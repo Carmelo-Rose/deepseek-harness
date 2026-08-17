@@ -826,6 +826,19 @@ describe('reasoning-dispatch compat switches', () => {
       anthropic: { compat: { thinkingFormat: 'openai' } },
     })).toThrow(/no model on the route speaks openai-completions/)
   })
+
+  it('forces the plain system role when the route disables the developer role', () => {
+    const models = modelsOf({
+      'acme-gateway': {
+        api: 'openai-completions',
+        baseURL: 'https://acme.test',
+        compat: { supportsDeveloperRole: false },
+        models: [{ id: 'local', reasoningEfforts: { off: null, high: 'high' } }],
+      },
+    }, 'acme-gateway')
+
+    expect(models.get('local')?.compat).toEqual({ supportsDeveloperRole: false })
+  })
 })
 
 describe('resolution snapshots', () => {
