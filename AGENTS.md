@@ -84,12 +84,11 @@ pnpm run demo:acp       # ACP automation server (needs DEEPSEEK_API_KEY)
 
 When required `gh`, `pnpm`, build, test, or generator commands fail because the agent sandbox blocks credentials, network, IPC, file watching, or nested `sandbox-exec`, retry unchanged with the narrowest host escalation before diagnosing authentication or project failure. Require sandbox evidence; never bypass genuine test failures or the product sandbox under test.
 
-### Run relevant checks locally
+### Two-speed checks
 
-Run checks before pushes via [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md); report only commands run. After `gh stack sync`, validate immediately; do not merge before checks pass.
+Local development runs focused behavior tests, package typechecks, and necessary lint. Preserve type safety, session-log reconstruction, security rules, and regression tests; select GUI, snapshots, browser, builds, docs, and Agent Notes at delivery ([decision](.agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md)).
 
-- Match evidence to the surface: focused tests for behavior, snapshots for model or user output, `doc-sync` for docs, build/hygiene and built smokes for published paths, and real-API e2e for provider behavior.
-- Never default to the full suite or repeat a passing check for commit or push. CI owns exhaustive coverage and the platform matrix; rehearse all locally only by explicit request, for CI diagnosis, or for an irreducibly repository-wide change.
+Before delivery, use [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md) to select evidence matching the diff. CI owns exhaustive coverage and the platform matrix; after `gh stack sync`, validate the selected checks before merging.
 - `test:coverage`, not `test`, is the CI coverage gate ([why](docs/testing.md)).
 
 ## Secrets / .env
@@ -120,8 +119,8 @@ Real-API tests and demos read `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`, 
 - Do not comment on facts obvious from code.
 - **Prefer symmetry for parallel values**; unexplained asymmetry usually signals a missed extraction.
 - **Tests describe behavior, not correctness.** Change obsolete behavior with its tests; explain why in the PR.
-- **Non-trivial changes MUST include an Agent Note in the same PR;** only mechanical/local edits are exempt ([scope](.agents/notes/README.md#when-to-write-one)). Archived notes are frozen: never edit or treat them as current authority ([archive policy](.agents/notes/README.md#archiving-and-deletion)).
-- **Testing policy** — [docs/testing.md](docs/testing.md). Every non-trivial model- or product-user-visible behavior change adds or updates a keyless snapshot through a real runnable example in the same PR; package tests, e2e-only assertions, and mock-only fixtures do not substitute for the assembled application transcript. Fixtures must replay on macOS/Linux; fix fixtures, not normalizers.
+- **Non-trivial changes MUST have an Agent Note before delivery** (commit, push, or review); local work may defer it while its design or visible behavior is unstable. Only mechanical/local edits are exempt ([scope](.agents/notes/README.md#when-to-write-one)); archived notes are frozen: never edit or treat them as current authority ([archive policy](.agents/notes/README.md#archiving-and-deletion)).
+- **Testing policy** — [docs/testing.md](docs/testing.md). Before delivery, every non-trivial model- or product-user-visible behavior change adds or updates a keyless snapshot through a real runnable example; local iteration may defer an unstable output. Package tests, e2e-only assertions, and mock-only fixtures do not substitute for the assembled application transcript. Fixtures must replay on macOS/Linux; fix fixtures, not normalizers.
 - **A new `packages/<group>/tool-*` plugin copies the scaffold**; do not write one from scratch ([dsh-add-tool-plugin](.agents/skills/dsh-add-tool-plugin/SKILL.md)). UI card kind (`generic`/`terminal`/`diff`, `locations`) is part of that design; presenters are pure functions of `args` ([cookbook](docs/cookbook/adding-a-tool.md)).
 - **Plan unit, e2e, and snapshot coverage** for capability seams, lifecycle paths, and transcript output; include missing snapshot-harness support in the same change.
 - **Both SDKs project the loop.** Agent-loop, session-lifecycle, and `SessionEventMap` changes update the TypeScript and Python SDK expected outputs in the same PR; `pnpm run test` covers neither ([surfaces](docs/testing.md#when-a-snapshot-test-is-required)).

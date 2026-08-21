@@ -119,15 +119,16 @@ The GUI test structure (three tiers, lane map) is settled in the [GUI testing sy
 - The jsdom environment comes from a per-file `// @vitest-environment jsdom` pragma on the spec's first line; the shared config stays node-env.
 - Each tier asserts its own layer. Data-layer semantics belong to the runtime and host suites; component specs cover presentation behavior.
 
-## Before you push: the local check ladder
+## Development and delivery checks
 
-Run the narrowest rung that covers what you touched; escalate only when the change surface demands it.
+During local development, run the narrowest owning test, package-level typecheck, and necessary local lint that provide useful feedback for the changed scope. Do not treat assembled snapshots, browser e2e, full builds, documentation gates, or Agent Note updates as checks to repeat after every edit.
 
-1. **Every GUI code change** — `pnpm run test:gui` (seconds; no browser, no server): the client suites plus the host-side GUI packages. This is the inner loop; run it as freely as a typecheck.
-2. **Any change that can alter the assembled browser or visible conversation/UI output** (client components or copy, `apps/web`, Vite, `dsh-host-webserver`, connection/handler/SSE) — additionally `DSH_SNAPSHOT=replay pnpm run test:web`: rebuilds the frontend dist, then runs the browser smoke pair (the real-host case self-skips without `DEEPSEEK_API_KEY`) plus the keyless replayed e2e scenarios. Linux PR CI uses the same read-only replay mode. Use `DSH_SNAPSHOT=refresh` only after confirming an intentional output change, or `DSH_SNAPSHOT=record` with a key to re-record fixtures.
-3. **Before a PR** — use [dsh-pre-push-checks](../../.agents/skills/dsh-pre-push-checks/SKILL.md) to select the narrow checks for the outgoing diff; there is no repo-wide pre-push aggregate.
+1. **GUI source delivery** — for a GUI source change, run `pnpm run test:gui` before committing, pushing, or requesting review. It covers the client suites and host-side GUI packages without a browser or server.
+2. **Assembled visible-output delivery** — for a change that can alter assembled conversation or UI semantics, run `DSH_EXAMPLE_MODE=lib pnpm run test:snapshot` before delivery. Keep an unstable expected output deferred during local iteration, then update and review it before delivery.
+3. **Browser-surface delivery** — for a change to the browser build, boot, carrier, connection, handler, or SSE path, run `DSH_SNAPSHOT=replay pnpm run test:web` before delivery. It rebuilds the frontend dist, then runs the browser smoke pair and keyless replayed e2e scenarios; use `DSH_SNAPSHOT=refresh` only after confirming an intentional output change, or `DSH_SNAPSHOT=record` with a key to re-record fixtures.
+4. **Diff-based selection** — use [dsh-pre-push-checks](../../.agents/skills/dsh-pre-push-checks/SKILL.md) before delivery to select the narrow checks for the outgoing diff; there is no repo-wide local aggregate.
 
-If `test:gui` is red on code you did not touch, neither silently fix nor ignore it: note it in your handoff so it lands in the next PR window's sweep.
+If a delivery check is red on code you did not touch, neither silently fix nor ignore it: report the unrelated failure with the outgoing diff so the review or CI owner can schedule it separately.
 
 ## New plugin package checklist
 
@@ -146,5 +147,5 @@ Bringing up a new `packages/client/<name>` plugin package (ui-workspace is a com
 2. Type the props as the four shares (`PropsRuntime` & `PropsRenderSlots` & `PropsStore` & inject face) — derive, don't hand-write. Shared/surviving state goes in a `createXXXStore()` factory declared at register; component-private state stays local.
 3. Component tests feed props directly (`createXXXStore().create()` for the store data; plain stubs for framework hooks) and assert behavior without render machinery.
 4. Tokens only in CSS; Chinese product copy; English comments.
-5. `pnpm run test:gui` green; if the component changes visible assembled output, also run `DSH_SNAPSHOT=replay pnpm run test:web`.
-6. Non-trivial change? It needs an Agent Note in the same PR (repo-wide rule) — the GUI notes above are the precedents to extend.
+5. Before delivery, run `pnpm run test:gui`; if the component changes visible assembled output, also run `DSH_SNAPSHOT=replay pnpm run test:web`.
+6. A non-trivial component change has an Agent Note before delivery (repo-wide rule) — the GUI notes above are the precedents to extend.
