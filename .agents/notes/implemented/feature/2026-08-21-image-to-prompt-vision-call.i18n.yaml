@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-vision-call.md
-2026-08-21-image-to-prompt-vision-call.md: 61fa9379c6e5e050bb27c228131ba03a918709f5
-2026-08-21-image-to-prompt-vision-call.zh.md: e99e050e7502f5d8dbbc131bd5748560b8ec806a
+2026-08-21-image-to-prompt-vision-call.md: f2d7ec81f1fb36aed291fe9bb479249e167c1574
+2026-08-21-image-to-prompt-vision-call.zh.md: 623e59568f65abab8a3a1262beb1791817b46255

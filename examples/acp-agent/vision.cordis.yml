@@ -16,3 +16,4 @@
             name: '@deepseek-ai/dsh-tool-image-to-prompt'
             config:
               baseUrl: 'http://127.0.0.1:43123/v1'
+              apiKey: ''

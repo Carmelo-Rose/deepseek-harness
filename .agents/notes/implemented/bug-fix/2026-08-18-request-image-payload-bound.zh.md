@@ -27,6 +27,7 @@ pi-ai provider profile 与直接 DeepSeek 适配器都提供 `maxRequestImageByt
 
 - [图片单边尺寸准入上限](2026-08-17-image-dimension-admission-limit.md)，准入层的配套修复；两者合起来封住已观测到的两类会话毒化故障（400 尺寸、413 请求体）。
 - [直接 DeepSeek 视觉输入](../feature/2026-08-19-direct-deepseek-vision-input.md)把这项提供方无关转换应用于官方多模态路由。
+- [image_to_prompt 不持久化厂商 data URL](2026-08-21-image-to-prompt-omit-data-url-meta.md) 是后来同一 `data:` 编码漏进 live mux 帧的工具结果问题；本说明仍持有对话框模型请求上限。
 
 ## Consequences
 

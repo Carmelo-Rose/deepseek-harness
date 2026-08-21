@@ -27,6 +27,7 @@ The placeholder is model-visible but not logged as a session event. It stays wit
 
 - [Per-side image dimension admission limit](2026-08-17-image-dimension-admission-limit.md) — the admission-layer companion fix; together they close the two observed session-poisoning failures (400 dimension, 413 body size).
 - [Direct DeepSeek vision input](../feature/2026-08-19-direct-deepseek-vision-input.md) — applies this provider-neutral conversion to the official multimodal route.
+- [image_to_prompt does not persist vendor data URLs](2026-08-21-image-to-prompt-omit-data-url-meta.md) — a later tool-result leak of the same `data:` encoding onto the live mux frame; this note still owns the chat-model request bound.
 
 ## Consequences
 

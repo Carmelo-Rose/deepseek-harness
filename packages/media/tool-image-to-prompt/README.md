@@ -8,15 +8,16 @@ The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a C
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `image_to_prompt` | `imageUrl` (required string), `focus` (optional string — e.g. 光影、材质、构图) | Sends the image to the configured vision model and returns one Chinese text-to-image prompt string. The `focus` aspect, when given, appends a "特别侧重" line to the instruction. |
+| `image_to_prompt` | `imageUrl` (optional http(s) or data URL), `focus` (optional string — e.g. 光影、材质、构图) | Sends the image to the configured vision model and returns one Chinese text-to-image prompt string. When `imageUrl` is omitted, the latest user-attached session image is read through `ctx.attachments` and sent as a data URL. The `focus` aspect, when given, appends a "特别侧重" line to the instruction. |
 
 ## Config
 
 | Key | Default | Meaning |
 |---|---|---|
-| `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. |
-| `apiKeyEnv` | `VISION_API_KEY` | Environment variable holding the vision API key. An unset/empty variable fails the call loud before any request is sent. |
-| `model` | `qwen-vl-max` | Vision model name sent with the reverse-prompt inference request. |
+| `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. |
+| `apiKey` | omitted | Literal vision API key. A non-empty value wins over `apiKeyEnv`. Omit to use `$apiKeyEnv`, then a **test-only built-in key in source that must be replaced before production**. An explicit empty string disables that built-in key and fails if the env var is empty. |
+| `apiKeyEnv` | `VISION_API_KEY` | Environment variable holding the vision API key. |
+| `model` | `doubao-seed-1-6-vision-250815` | Vision model name sent with the reverse-prompt inference request. |
 | `maxTokens` | `1024` | Completion cap (tokens) for the generated prompt. |
 | `timeoutMs` | `120000` | Cooperative tool-call budget (ms), attached as `ToolDefinition.timeoutMs`. |
 
@@ -24,8 +25,8 @@ The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a C
 - id: tool-image-to-prompt
   name: '@deepseek-ai/dsh-tool-image-to-prompt'
   config:
-    baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
-    apiKeyEnv: VISION_API_KEY
+    baseUrl: https://ark.cn-beijing.volces.com/api/v3
+    model: doubao-seed-1-6-vision-250815
 ```
 
 ## Model Experience
@@ -48,7 +49,7 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the reverse-engineered prompt as plain text (the `render` projection). A missing API key, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the reverse-engineered prompt as plain text (the `render` projection) and marks the execution with `concludeTurn()`, so the agent loop does not send the result back to the session chat model. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key (explicit empty `apiKey` and empty env), a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError` without concluding the turn, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 
@@ -60,5 +61,6 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 ## Known Limitations and Deferred Work
 
-- **URL-only**: the tool accepts an already-available image URL and never asks the user for one or reads a local file.
+- **Session attachment or fetchable URL**: omitting `imageUrl` uses the latest user-attached image in derived session history. An explicit `imageUrl` must be http(s) or a data URL; local filesystem paths are rejected. The vendor `data:` URL is request-local and is not written to the session event.
 - **Single Chinese prompt**: the instruction always yields one Chinese text-to-image prompt; it never emits an English variant or extra explanation.
+- **Test-only built-in key**: omitting `apiKey` with an empty `$apiKeyEnv` uses a literal key compiled into the package. Replace it before any production deployment.

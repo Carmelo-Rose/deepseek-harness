@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-`packages/media/tool-image-to-prompt` 骨架已交付 Cordis 注册、配置、schema 与展示逻辑，但 `callVisionApi()` 仍是抛异常的占位实现。图片反推业务在 trae 分支以 `packages/workbench/tool-image-to-prompt` 形态跑通，但该分支还捆绑了创作工具组装（生图、toolbox GPU 网关、Web 创作菜单），本 harness 并不需要这些。
+`packages/media/tool-image-to-prompt` 骨架已交付 Cordis 注册、配置、schema 与展示逻辑，但 `callVisionApi()` 仍是抛异常的占位实现。图片反推业务已在 trae 分支跑通（即该分支的 workbench `tool-image-to-prompt` 包），但该分支还捆绑了创作工具组装（生图、toolbox GPU 网关、Web 创作菜单），本 harness 并不需要这些。
 
 ## 决策
 
@@ -18,13 +18,14 @@ Status: implemented
 
 | 字段 | 默认值 |
 |---|---|
-| `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` |
+| `apiKey` | 省略（随后 `$apiKeyEnv`，再随后仅供测试的内置 key） |
 | `apiKeyEnv` | `VISION_API_KEY` |
-| `model` | `qwen-vl-max` |
+| `model` | `doubao-seed-1-6-vision-250815` |
 | `maxTokens` | `1024` |
 | `timeoutMs` | `120000` |
 
-fetch 设置 `redirect: 'error'`（与 `dsh-web-search-exa` 一致）。abort 原样抛出，因此取消不会被改写成厂商故障。在读取 `choices[0].message.content` 之前，厂商 JSON 由 Schemastery schema 校验——不使用 `as ChatCompletion` 类型断言。骨架的 `language` 参数替换为 `focus`：指令始终产出一条中文提示词，`focus` 会追加一行「特别侧重」。缺 key、非 2xx 状态、响应体不可处理或非法 JSON、空 completion 均抛错，注册表将该调用标记为 `isError`。
+fetch 设置 `redirect: 'error'`（与 `dsh-web-search-exa` 一致）。abort 原样抛出，因此取消不会被改写成厂商故障。在读取 `choices[0].message.content` 之前，厂商 JSON 由 Schemastery schema 校验——不使用 `as ChatCompletion` 类型断言。`message.content` 可以是字符串或 `{ type, text }` 片段数组。骨架的 `language` 参数替换为 `focus`：指令始终产出一条中文提示词，`focus` 会追加一行「特别侧重」。缺 key（显式空 `apiKey` 且环境变量为空）、非 2xx 状态、响应体不可处理或非法 JSON、空 completion 均抛错，注册表将该调用标记为 `isError`。成功调用会执行 `exec.concludeTurn()`，因此会话对话框模型不会再走一步。端点、密钥与成功后结束轮次的策略由 [Ark 反推默认配置说明](2026-08-21-image-to-prompt-ark-defaults.md) 持有。
 
 ### 测试
 
@@ -38,4 +39,4 @@ fetch 设置 `redirect: 'error'`（与 `dsh-web-search-exa` 一致）。abort �
 
 ## 影响
 
-`packages/media/tool-image-to-prompt` 是新 `media/` 包组下完整、独立的工具插件。`docs/tool-catalog.md` / `docs/config-catalog.md` 生成器及其中文对照版本收录其 schema 与配置。无需真实 API e2e：回环 fixture 与组装快照在无密钥条件下覆盖了模型可见路径，符合工具的无密钥部署契约。
+`packages/media/tool-image-to-prompt` 是新 `media/` 包组下完整、独立的工具插件。`docs/tool-catalog.md` / `docs/config-catalog.md` 生成器及其中文对照版本收录其 schema 与配置。回环 fixture 测试显式传入空 `apiKey`，因此不会用到仅供测试的内置 key。

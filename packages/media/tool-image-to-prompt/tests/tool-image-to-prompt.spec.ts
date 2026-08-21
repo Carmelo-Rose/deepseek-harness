@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { CallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -13,8 +15,18 @@ let ctx: Context
 let fiber: Awaited<ReturnType<Context['plugin']>>
 let counter = 0
 
-function call(name: string, args: unknown): ReturnType<typeof ctx.tools.execute> {
-  return ctx.tools.execute({ signal: testToolSignal, callId: CallId(`call-${++counter}`), name, arguments: args })
+function call(
+  name: string,
+  args: unknown,
+  extra: { agent?: unknown } = {},
+): ReturnType<typeof ctx.tools.execute> {
+  return ctx.tools.execute({
+    signal: testToolSignal,
+    callId: CallId(`call-${++counter}`),
+    name,
+    arguments: args,
+    ...extra.agent === undefined ? {} : { agent: extra.agent as never },
+  })
 }
 
 beforeEach(async () => {
@@ -40,11 +52,11 @@ const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
 } => JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as never
 
 describe('image_to_prompt schema', () => {
-  it('registers imageUrl as required and focus as optional', () => {
+  it('registers imageUrl and focus as optional', () => {
     const schema = ctx.tools.schemas().find(s => s.name === 'image_to_prompt')
     expect(schema).toBeDefined()
     const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
-    expect(parameters.required).toEqual(['imageUrl'])
+    expect(parameters.required ?? []).toEqual([])
     expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'imageUrl'])
   })
 })
@@ -60,14 +72,42 @@ describe('image_to_prompt is HMR-safe', () => {
 })
 
 describe('image_to_prompt execute()', () => {
-  it('fails loud when the configured API key env var is unset', async () => {
+  it('fails loud when apiKey is explicitly empty and the env var is unset', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolImageToPrompt, { apiKey: '', apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
     Reflect.deleteProperty(process.env, API_KEY_ENV)
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const out = await call('image_to_prompt', { imageUrl: 'https://example.test/cat.png' })
     expect(out.isError).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain(API_KEY_ENV)
+  })
+
+  it('uses the built-in test key when apiKey is omitted and the env var is unset', async () => {
+    Reflect.deleteProperty(process.env, API_KEY_ENV)
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: '默认密钥提示词' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('image_to_prompt', { imageUrl: 'https://example.test/default-key.png' })
+    expect(out.isError).toBe(false)
+    const auth = (fetchMock.mock.calls[0]?.[1]?.headers as { authorization?: string } | undefined)?.authorization
+    expect(auth).toMatch(/^Bearer \S+$/)
+  })
+
+  it('prefers a non-empty config apiKey over the env var', async () => {
+    process.env[API_KEY_ENV] = 'sk-from-env'
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolImageToPrompt, { apiKey: 'sk-from-config', apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: '配置密钥提示词' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('image_to_prompt', { imageUrl: 'https://example.test/config-key.png' })
+    expect(out.isError).toBe(false)
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer sk-from-config' })
   })
 
   it('sends the reverse-engineering instruction, image, and focus to the configured endpoint', async () => {
@@ -90,7 +130,7 @@ describe('image_to_prompt execute()', () => {
       'content-type': 'application/json',
     })
     const body = requestBody(fetchMock)
-    expect(body.model).toBe('qwen-vl-max')
+    expect(body.model).toBe('doubao-seed-1-6-vision-250815')
     expect(body.max_tokens).toBe(1024)
     expect(body.messages[0]!.role).toBe('system')
     expect(body.messages[0]!.content).toContain('中文提示词')
@@ -120,6 +160,7 @@ describe('image_to_prompt execute()', () => {
 
     const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d.png' })
     expect(out.isError).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('401')
   })
 
@@ -231,9 +272,169 @@ describe('image_to_prompt execute()', () => {
     const out = await call('image_to_prompt', { imageUrl: 'https://img.example/e.png' })
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
+    expect(out.concludesTurn).toBe(true)
     expect(out.value).toEqual({ imageUrl: 'https://img.example/e.png', prompt: '反推的提示词' })
+    expect(out.meta).toEqual({ prompt: '反推的提示词' })
     const text = out.content.filter(b => b.type === 'text').map(b => (b as { text?: string }).text).join('')
     expect(text).toBe('反推的提示词')
+  })
+
+  it('joins text parts when the vision API returns array content', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: [{ type: 'text', text: '数组' }, { type: 'text', text: '提示词' }] } }],
+    })))
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/parts.png' })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect(out.value).toEqual({ imageUrl: 'https://img.example/parts.png', prompt: '数组提示词' })
+    expect(out.concludesTurn).toBe(true)
+  })
+
+  it('ignores non-text completion parts when joining array content', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: [{ type: 'image', text: 'ignore' }, { type: 'text', text: '只留文本' }] } }],
+    })))
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/mixed.png' })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect(out.value.prompt).toBe('只留文本')
+  })
+
+  it('fails when imageUrl is omitted and user messages have no image blocks', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const messages: Array<{ role: string; content: unknown[] } | undefined> = [
+      { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+      { role: 'user', content: [{ type: 'text', text: 'no image here' }] },
+    ]
+    messages[5] = { role: 'user', content: [{ type: 'text', text: 'still none' }] }
+    const agent = { session: { deriveMessages: () => messages } }
+    const out = await call('image_to_prompt', {}, { agent })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('no image')
+  })
+
+  it('fails when a session image is present but the attachments service is missing', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const ref: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'b'.repeat(64)}`),
+      mediaType: 'image/png',
+      bytes: 3,
+      width: 1,
+      height: 1,
+    }
+    const agent = {
+      session: {
+        deriveMessages: () => [{
+          role: 'user',
+          content: [{ type: 'image', attachment: ref }],
+        }],
+      },
+    }
+    const out = await call('image_to_prompt', {}, { agent })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('attachments service')
+  })
+
+  it('fails when imageUrl is omitted and the session has no user image', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('image_to_prompt', {})
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('no image')
+  })
+
+  it('rejects a local path imageUrl', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('image_to_prompt', { imageUrl: '/tmp/cat.png' })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('http(s) or data URL')
+  })
+
+  it('encodes the latest user session image as a data URL when imageUrl is omitted', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const ref: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'image/png',
+      bytes: 3,
+      width: 1,
+      height: 1,
+    }
+    class MemoryStore extends AttachmentStore {
+      readonly imageLimits = {
+        maxImageBytes: 16,
+        maxImagesPerMessage: 2,
+        maxMessageImageBytes: 16,
+        maxImagePixels: 4,
+        maxImageDimension: 64,
+        mediaTypes: ['image/png'] as const,
+      }
+      async validateImage(_input: SaveImageAttachment): Promise<void> {}
+      async saveImage(_input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+        throw new Error('unused')
+      }
+      async readImage(
+        requested: ImageAttachmentRef,
+        _signal?: AbortSignal,
+      ): Promise<StoredImageAttachment> {
+        return { data: new Uint8Array([1, 2, 3]), ref: requested }
+      }
+    }
+    await ctx.plugin(MemoryStore)
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: '附件提示词' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const agent = {
+      session: {
+        deriveMessages: () => [{
+          role: 'user',
+          content: [{ type: 'image', attachment: ref }],
+        }],
+      },
+    }
+    const out = await call('image_to_prompt', {}, { agent })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect(out.value).toEqual({ imageUrl: 'session attachment', prompt: '附件提示词' })
+    expect(out.meta).toEqual({ prompt: '附件提示词' })
+    expect(JSON.stringify(out.meta)).not.toContain('data:')
+    const body = requestBody(fetchMock)
+    expect(body.messages[1]!.content[0]).toEqual({
+      type: 'image_url',
+      image_url: { url: 'data:image/png;base64,AQID' },
+    })
+  })
+
+  it('persists only the prompt when the model passes a data URL as imageUrl', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: 'data URL 提示词' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const dataUrl = `data:image/png;base64,${'A'.repeat(4096)}`
+    const out = await call('image_to_prompt', { imageUrl: dataUrl })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect(out.value).toEqual({ imageUrl: 'data URL', prompt: 'data URL 提示词' })
+    expect(out.meta).toEqual({ prompt: 'data URL 提示词' })
+    expect(JSON.stringify(out.meta)).not.toContain('data:')
+    expect(requestBody(fetchMock).messages[1]!.content[0]).toEqual({
+      type: 'image_url',
+      image_url: { url: dataUrl },
+    })
   })
 
   it('classifies as concurrency-safe and presents calls and results', async () => {
@@ -246,6 +447,18 @@ describe('image_to_prompt execute()', () => {
       kind: 'other',
       rawInput: 'https://img.example/f.png',
     })
+    expect(tool?.presentCall?.({ imageUrl: '' })).toEqual({
+      card: 'generic',
+      title: '图片反推',
+      kind: 'other',
+      rawInput: 'session attachment',
+    })
+    expect(tool?.presentCall?.({ imageUrl: 'data:image/png;base64,AAAA' })).toEqual({
+      card: 'generic',
+      title: '图片反推',
+      kind: 'other',
+      rawInput: 'data URL',
+    })
     expect(tool?.presentResult?.({ imageUrl: 'https://img.example/f.png' }, {
       content: [],
       isError: false,
@@ -253,12 +466,28 @@ describe('image_to_prompt execute()', () => {
     })).toEqual({
       card: 'generic',
       title: '图片反推结果',
-      content: [{ type: 'text', text: 'https://img.example/f.png\n一只水墨锦鲤' }],
+      content: [{ type: 'text', text: '一只水墨锦鲤' }],
+    })
+    expect(tool?.presentResult?.({ imageUrl: 'https://img.example/f.png' }, {
+      content: [],
+      isError: false,
+      meta: { prompt: '短提示词', imageUrl: `data:image/png;base64,${'A'.repeat(10_000)}` },
+    })).toEqual({
+      card: 'generic',
+      title: '图片反推结果',
+      content: [{ type: 'text', text: '短提示词' }],
     })
     expect(tool?.presentResult?.({ imageUrl: 'https://img.example/f.png' }, { content: [], isError: false })).toEqual({
       card: 'generic',
       title: '图片反推结果',
-      content: [{ type: 'text', text: 'https://img.example/f.png' }],
+    })
+    expect(tool?.presentResult?.({}, {
+      content: [{ type: 'text', text: '来自 content 的提示词' }],
+      isError: false,
+    })).toEqual({
+      card: 'generic',
+      title: '图片反推结果',
+      content: [{ type: 'text', text: '来自 content 的提示词' }],
     })
   })
 })

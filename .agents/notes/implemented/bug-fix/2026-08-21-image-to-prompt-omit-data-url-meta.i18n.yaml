@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-21-image-to-prompt-omit-data-url-meta.md
+2026-08-21-image-to-prompt-omit-data-url-meta.md: 1ea8ba0832aef9c50b5a394a4d0003218d352d07
+2026-08-21-image-to-prompt-omit-data-url-meta.zh.md: 5305bcf87dd76c26c071f1026746e9a11534d4a4

@@ -2231,7 +2231,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
 
 ### `image_to_prompt`
 
-把图片反推成可用于 AI 文生图的中文提示词。用户提供或提及一张可访问的图片时直接调用，不要向用户索取 URL，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。
+把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。成功时结果即最终答复，不要再改写。
 
 ```json
 {
@@ -2239,16 +2239,13 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
   "properties": {
     "imageUrl": {
       "type": "string",
-      "description": "The image URL to reverse-engineer. Use the URL the user already provided; never ask for one."
+      "description": "Optional http(s) or data URL. Omit when the user already attached an image in this session."
     },
     "focus": {
       "type": "string",
       "description": "Optional aspect to emphasize (e.g. 光影、材质、构图)."
     }
-  },
-  "required": [
-    "imageUrl"
-  ]
+  }
 }
 ```
 

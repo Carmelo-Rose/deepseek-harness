@@ -2591,11 +2591,17 @@ Requires: `tools`
 ```ts config-catalog
 /** Plugin config for the `image_to_prompt` tool. */
 export interface Config {
-  /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
+  /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the Ark Beijing v3 endpoint. */
   baseUrl?: string
-  /** Environment variable holding the vision API key. Missing/empty fails loud at call time. Defaults to `VISION_API_KEY`. */
+  /**
+   * Literal vision API key. A non-empty value wins over `apiKeyEnv`. Omit to
+   * use `$apiKeyEnv`, then the test-only built-in key. An explicit empty
+   * string disables the built-in key and fails if the env var is empty.
+   */
+  apiKey?: string
+  /** Environment variable holding the vision API key. Defaults to `VISION_API_KEY`. */
   apiKeyEnv?: string
-  /** Vision model name sent with the reverse-prompt inference request. Defaults to `qwen-vl-max`. */
+  /** Vision model name sent with the reverse-prompt inference request. Defaults to `doubao-seed-1-6-vision-250815`. */
   model?: string
   /** Completion cap (tokens) for the generated prompt. Defaults to 1024. */
   maxTokens?: number
@@ -2604,7 +2610,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-image-to-prompt/src/index.ts:22`](../packages/media/tool-image-to-prompt/src/index.ts)
+Source: [`packages/media/tool-image-to-prompt/src/index.ts:35`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-jobs"></a>
 

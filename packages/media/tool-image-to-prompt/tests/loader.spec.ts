@@ -50,7 +50,7 @@ describe('tool-image-to-prompt through a real Loader composition', () => {
     expect(report).toBeDefined()
     expect(report).toMatchObject({
       schemaHasFocus: true,
-      schemaImageUrlRequired: true,
+      schemaImageUrlRequired: false,
       toolInAssembly: true,
       isError: false,
     })
