@@ -223,3 +223,25 @@ describe('InputHub queue steering (empty-draft accelerated Enter)', () => {
     await b.runtime.dispose()
   })
 })
+
+describe('InputHub submit interceptors', () => {
+  it('returns the interceptor outcome and skips the agent prompt', async () => {
+    const b = await bench()
+    const intercept = vi.fn(async () => ({ kind: 'success' as const }))
+    b.root.registerSubmitInterceptor('s1' as never, intercept)
+    b.shell.setDraft('组图提示')
+    b.shell.submit('queue')
+    await vi.waitFor(() => { expect(intercept).toHaveBeenCalled() })
+    expect(b.prompt).not.toHaveBeenCalled()
+    await b.runtime.dispose()
+  })
+
+  it('falls through to the agent prompt when interceptors decline', async () => {
+    const b = await bench()
+    b.root.registerSubmitInterceptor('s1' as never, async () => null)
+    b.shell.setDraft('普通提问')
+    b.shell.submit('queue')
+    await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalled() })
+    await b.runtime.dispose()
+  })
+})

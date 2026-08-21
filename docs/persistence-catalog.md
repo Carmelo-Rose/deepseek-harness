@@ -90,7 +90,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 }[T]
 ```
 
-Sources: [`packages/core/session/src/types.ts:340`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:347`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:376`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:408`](../packages/core/session/src/types.ts)
+Sources: [`packages/core/session/src/types.ts:340`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:347`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:376`](../packages/core/session/src/types.ts) · [`packages/core/session/src/types.ts:418`](../packages/core/session/src/types.ts)
 
 ## Events
 
@@ -473,6 +473,50 @@ Source: [`packages/hooks/hook-protocol/src/types.ts:19`](../packages/hooks/hook-
 ```
 
 Source: [`packages/hooks/hook-protocol/src/types.ts:31`](../packages/hooks/hook-protocol/src/types.ts)
+
+### `image2/*`
+
+<a id="image2job-end--log-only"></a>
+
+#### `image2/job-end` — log-only
+
+```ts persistence-catalog
+/**
+ * Closes one Image2 generation job with its terminal snapshot.
+ * @param data - branded job id, request echo, and the final checkpoint.
+ */
+'image2/job-end': Image2JobEventData
+```
+
+Source: [`packages/media/image2-mode/src/types.ts:85`](../packages/media/image2-mode/src/types.ts)
+
+<a id="image2job-progress--log-only"></a>
+
+#### `image2/job-progress` — log-only
+
+```ts persistence-catalog
+/**
+ * Records a replayable checkpoint after a slot change.
+ * @param data - branded job id, request echo, and the latest checkpoint.
+ */
+'image2/job-progress': Image2JobEventData
+```
+
+Source: [`packages/media/image2-mode/src/types.ts:80`](../packages/media/image2-mode/src/types.ts)
+
+<a id="image2job-start--log-only"></a>
+
+#### `image2/job-start` — log-only
+
+```ts persistence-catalog
+/**
+ * Opens one Image2 generation job with its initial all-generating snapshot.
+ * @param data - branded job id, request echo, and the first checkpoint.
+ */
+'image2/job-start': Image2JobEventData
+```
+
+Source: [`packages/media/image2-mode/src/types.ts:75`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 

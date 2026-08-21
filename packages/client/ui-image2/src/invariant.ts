@@ -16,8 +16,8 @@ export const inject = ['invariants']
 
 /**
  * No runtime invariant: the plugin owns slot registrations and per-session
- * view state released by the same effect disposers; the presentation reads
- * only durable tool-result meta the tool registry already owns.
+ * view state released by the same effect disposers; galleries read durable
+ * tool-result meta or Image2 job snapshots the Host already owns.
  */
 const install: InvariantInstaller = () => {}
 

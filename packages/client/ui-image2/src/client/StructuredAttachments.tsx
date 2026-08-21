@@ -1,0 +1,82 @@
+import { useRef } from 'react'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import css from './StructuredAttachments.module.css'
+
+type StructuredAttachmentsProps =
+  PropsRuntime<'conversation.input.attachments'> & PropsLocale<'image2'>
+
+/**
+ * Two labeled slots for structured Image2 templates. Slot 0 is the product;
+ * slot 1 is the scene or inspiration reference. Filling is ordered.
+ */
+export function StructuredAttachments({
+  attachments, canAcceptDrop, onAddImages, onRemoveImage, t,
+}: StructuredAttachmentsProps) {
+  const input0 = useRef<HTMLInputElement>(null)
+  const input1 = useRef<HTMLInputElement>(null)
+
+  const setSlot = (index: 0 | 1, file: File | null): void => {
+    if (file === null) {
+      const existing = attachments[index]
+      if (existing !== undefined) onRemoveImage(existing.id)
+      return
+    }
+    const kept = attachments.slice(index + 1)
+      .flatMap(item => item === undefined ? [] : [item.file])
+    for (let i = attachments.length - 1; i >= index; i -= 1) {
+      const existing = attachments[i]
+      if (existing !== undefined) onRemoveImage(existing.id)
+    }
+    onAddImages([file, ...kept])
+  }
+
+  const slot = (index: 0 | 1, label: string, input: typeof input0) => {
+    const item = attachments[index]
+    const disabled = !canAcceptDrop || (index === 1 && attachments[0] === undefined)
+    return (
+      <div className={css.slot}>
+        <span className={css.label}>{label}</span>
+        {item === undefined ? (
+          <button
+            type="button"
+            className={css.empty}
+            disabled={disabled}
+            onClick={() => { input.current?.click() }}
+          >
+            {t('slot.add')}
+          </button>
+        ) : (
+          <div className={css.filled}>
+            <img className={css.thumb} src={item.previewUrl} alt={item.file.name} />
+            <button
+              type="button"
+              className={css.remove}
+              disabled={!canAcceptDrop}
+              onClick={() => { setSlot(index, null) }}
+            >
+              {t('slot.remove')}
+            </button>
+          </div>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            setSlot(index, file ?? null)
+          }}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className={css.row}>
+      {slot(0, t('slot.product'), input0)}
+      {slot(1, t('slot.reference'), input1)}
+    </div>
+  )
+}

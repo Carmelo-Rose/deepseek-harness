@@ -22,6 +22,11 @@ import { ConversationController, UnsupportedImageMediaTypeError } from './servic
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './input/blocks.ts'
+import {
+  ComposerAttachmentPresentationRegistry, DEFAULT_ATTACHMENT_PRESENTATION,
+} from './input/attachment-presentation.ts'
+import type { ComposerAttachmentPresentation } from './input/attachment-presentation.ts'
+import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import { InputHub } from './input/hub.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
 import { InputBar } from './skeleton/InputBar.tsx'
@@ -72,6 +77,10 @@ const ABSENT_LEXICON = {
 }
 const ABSENT_MENU_LAUNCHER = {
   getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
+const ABSENT_PRESENTATION = {
+  getSnapshot: (): ComposerAttachmentPresentation => DEFAULT_ATTACHMENT_PRESENTATION,
   subscribe: () => () => {},
 }
 
@@ -174,6 +183,8 @@ export function apply(ctx: Context): void {
   // here, and the bar reads its own session's store. It cannot flow the other
   // way: this package must not import the plugins that would know.
   const composerBlocks = new ComposerBlockRegistry()
+  const attachmentPresentation = new ComposerAttachmentPresentationRegistry()
+  const submitInterceptors = new ComposerSubmitInterceptorRegistry()
 
   // The input machine feeds every session-scope slot
   // component through the standard provide channel — the 'input' hook plus
@@ -283,7 +294,7 @@ export function apply(ctx: Context): void {
     // access control, model right); empty until their owning plugins
     // register.
     children: {
-      'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
+      'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
     },
@@ -299,7 +310,12 @@ export function apply(ctx: Context): void {
           toggleCommandMenu: undefined,
           stop: undefined,
           command: undefined,
-          hooks: { notices: ABSENT_NOTICES, lexicon: ABSENT_LEXICON, menuLauncher: ABSENT_MENU_LAUNCHER },
+          hooks: {
+            notices: ABSENT_NOTICES,
+            lexicon: ABSENT_LEXICON,
+            menuLauncher: ABSENT_MENU_LAUNCHER,
+            attachmentPresentation: ABSENT_PRESENTATION,
+          },
         }
       }
       const conversation = concreteConversation(ctx)
@@ -358,6 +374,7 @@ export function apply(ctx: Context): void {
           notices: shell.notices,
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
+          attachmentPresentation: attachmentPresentation.storeFor(sessionId),
         },
       }
     },
@@ -433,7 +450,12 @@ export function apply(ctx: Context): void {
   // registers itself as `conversation` and lives on its own child fiber.
   // Presentation registrants depend directly on their slot declarations;
   // this service remains only where conversation actions are required.
-  ctx.plugin(ConversationController, { input: inputHub, blocks: composerBlocks })
+  ctx.plugin(ConversationController, {
+    input: inputHub,
+    blocks: composerBlocks,
+    attachmentPresentation,
+    submitInterceptors,
+  })
 
   // The plan strip rides the input dock above the queue rows (same posture).
   ctx.plugin(todoDockEntry)

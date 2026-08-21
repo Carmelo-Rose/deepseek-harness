@@ -1,36 +1,37 @@
 /**
- * Image2 surface plugin, browser half: the keyed `generate_image` toolview —
- * the summary row plus the committed-image gallery — over the conversation
- * service's session-authorized image resolver. Later slices add the dedicated
- * Image2 composer mode.
+ * Image2 surface plugin, browser half: the keyed `generate_image` toolview
+ * plus, when the Host mounts `image2`, the composer-mode chip, dock, dual
+ * slots, job Node, history, and reverse-prompt handoff.
  * @module @deepseek-ai/dsh-client-ui-image2/client
  */
 
 import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
-// Type-only: pulls the ui-tool SlotMap merge (the keyed toolview slot).
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
-// Type-only: pulls the ui-conversation Context merge (ctx.conversation).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-// Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { GenerateImageRow } from './GenerateImageRow.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import { en, zh } from './locales.ts'
+import { apply as applyComposer, inject as composerInject } from './composer.ts'
 
 export type { GenerateImageFace } from './slots.ts'
 export type { GenerateImageRowProps } from './GenerateImageRow.tsx'
 export type { GenerateImageGallery, GeneratedImage, GeneratedSlotFailure } from './meta.ts'
-export { galleryOf } from './meta.ts'
+export { galleryOf, galleryFromSnapshot } from './meta.ts'
 export type { Image2Key } from './locales.ts'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'image2'
 
-/** Required services: the slot registry, the conversation image resolver, and the copy. */
+/**
+ * Required services for the toolview. The composer-mode nested plugin adds
+ * `remote.image2` so a Host without Image2 still shows `generate_image`.
+ */
 export const inject = ['slots', 'conversation', 'locale']
 
 /**
- * Client plugin body: register the generate_image toolview.
+ * Client plugin body: register the generate_image toolview and, when the
+ * Image2 Remote is present, the composer-mode nested plugin.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -47,4 +48,6 @@ export function apply(ctx: ClientContext): void {
       }),
     }, GenerateImageRow)
   })
+
+  ctx.plugin({ inject: [...composerInject], apply: applyComposer })
 }

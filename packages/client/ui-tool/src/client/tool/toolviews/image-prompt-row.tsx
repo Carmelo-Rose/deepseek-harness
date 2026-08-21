@@ -6,14 +6,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import {
   IconCheckOutline16, IconCopyOutline16, IconSparkle16, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import css from './ImagePromptRow.module.css'
 
-type ImagePromptRowProps = ToolCallViewProps & PropsLocale<'conversation'>
+type ImagePromptRowProps = ToolCallViewProps
+  & PropsLocale<'conversation'>
+  & PropsRenderSlots<'tool.call.imagePrompt.actions'>
 
 function PromptCopyButton({ text, t }: {
   text: string
@@ -65,9 +67,10 @@ function PromptCopyButton({ text, t }: {
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The image-to-prompt tool row.
  */
-export function ImagePromptRow({ toolName, block, inspect, t }: ImagePromptRowProps) {
+export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: ImagePromptRowProps) {
   const model = toolRowModel(toolName, block)
   const prompt = model.state === 'ok' ? model.output : null
+  const extra = prompt === null ? null : renderSlot('tool.call.imagePrompt.actions', { prompt })
   return (
     <ToolRow
       t={t}
@@ -78,7 +81,12 @@ export function ImagePromptRow({ toolName, block, inspect, t }: ImagePromptRowPr
       summary={model.summary}
       body={model.body}
       output={model.output}
-      outputActions={prompt === null ? undefined : <PromptCopyButton text={prompt} t={t} />}
+      outputActions={prompt === null ? undefined : (
+        <>
+          <PromptCopyButton text={prompt} t={t} />
+          {extra}
+        </>
+      )}
       errorSummary={model.errorSummary}
       state={model.state}
       inspect={inspect}
@@ -96,6 +104,13 @@ export const imagePromptToolview = {
    */
   apply(ctx: Context): void {
     ctx.slots.inject('tool.call.toolview', () =>
-      ctx.slots.register({ name: 'tool.call.toolview', key: 'image_to_prompt', locale: NS }, ImagePromptRow))
+      ctx.slots.register({
+        name: 'tool.call.toolview',
+        key: 'image_to_prompt',
+        locale: NS,
+        children: {
+          'tool.call.imagePrompt.actions': { kind: 'list', scope: 'session' },
+        },
+      }, ImagePromptRow))
   },
 }

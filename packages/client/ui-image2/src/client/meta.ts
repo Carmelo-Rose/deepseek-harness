@@ -5,6 +5,7 @@
  */
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 
 /** One committed image exactly as the tool's presentationMeta wrote it. */
 export type GeneratedImage = ImageAttachmentRef
@@ -84,4 +85,25 @@ export function galleryOf(block: ToolCallBlock): GenerateImageGallery | null {
     images,
     failedSlots,
   }
+}
+
+/**
+ * Project a kernel/Image2 snapshot into the same gallery view the tool row uses.
+ * @param snapshot - job checkpoint.
+ * @param aspectRatio - request aspect ratio for the summary line.
+ */
+export function galleryFromSnapshot(
+  snapshot: Image2JobSnapshot,
+  aspectRatio: string,
+): GenerateImageGallery | null {
+  const images: GeneratedImage[] = []
+  const failedSlots: GeneratedSlotFailure[] = []
+  for (const slot of snapshot.slots) {
+    if (slot.image !== undefined) images.push(slot.image)
+    else if (slot.status === 'failed' && slot.error !== undefined) {
+      failedSlots.push({ index: slot.index, error: slot.error })
+    }
+  }
+  if (images.length === 0 && failedSlots.length === 0) return null
+  return { aspectRatio, variants: snapshot.slots.length, images, failedSlots }
 }

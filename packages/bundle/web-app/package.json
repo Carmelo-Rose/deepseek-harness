@@ -103,6 +103,7 @@
     "@deepseek-ai/dsh-launch-environment": "workspace:^",
     "@deepseek-ai/dsh-message-feedback": "workspace:^",
     "@deepseek-ai/dsh-image-generation": "workspace:^",
+    "@deepseek-ai/dsh-image2-mode": "workspace:^",
     "@deepseek-ai/dsh-tool-generate-image": "workspace:^",
     "@deepseek-ai/dsh-session-projection-cache": "workspace:^",
     "@deepseek-ai/dsh-session-reference": "workspace:^",

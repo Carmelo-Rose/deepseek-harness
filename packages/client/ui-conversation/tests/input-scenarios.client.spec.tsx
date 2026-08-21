@@ -173,7 +173,9 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(controller.launcher),
+    useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const })),
     renderSlot: (() => null) as InputBarProps['renderSlot'],
+    renderSlotChain: (() => null) as InputBarProps['renderSlotChain'],
     stop: vi.fn(),
     command: () => Promise.resolve(true),
     // Mirrors the real lookup chain (conversation namespace, then common).

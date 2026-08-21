@@ -1,0 +1,12 @@
+.action {
+  flex: none;
+  margin-left: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}

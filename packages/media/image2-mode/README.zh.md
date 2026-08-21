@@ -1,0 +1,43 @@
+# @deepseek-ai/dsh-image2-mode
+
+[English](README.md) | 中文
+
+Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.md) 内核提供 `generate` / `cancel`，写入可忽略的 `image2/job-start|progress|end` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
+
+公开的请求、结果、失败与事件类型从包根和 `@deepseek-ai/dsh-image2-mode/types` 导出。
+
+## Remote
+
+| 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
+|---|---|---|---|
+| `generate` | `{ sessionId, prompt, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
+| `list` | `{}` | `{ items }`（新到旧） | — |
+| `setFavorite` | `{ jobId, favorite }` | 历史行 | `job-not-found` |
+| `delete` | `{ jobId }` | `{ absent: true }` | — |
+
+`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+
+```yaml
+- id: image2-mode
+  name: '@deepseek-ai/dsh-image2-mode'
+```
+
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。
+
+## 会话事件
+
+每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、比例、张数）。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+
+## 模型体验
+
+无。Remote 只写可忽略的会话事件和 Host 拥有的历史 sidecar；不注册工具、prompt 或面向模型的上下文。
+
+#### KV Cache 影响
+
+独立。Image2 任务不触碰模型请求前缀。
+
+## 已知限制与后续工作
+
+- **硬中止可能没有 end 事件** — 在 start 之后用内核 `AbortSignal` reject，可能留下 start/progress 而无 `image2/job-end`；Image2 UI 使用软取消。
+- **历史不是 Session 投影** — 删除 Session 不会级联清理 `image2_history` 行。

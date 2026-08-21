@@ -243,6 +243,7 @@
     { "path": "./packages/web/tool-web" },
     { "path": "./packages/media/tool-image-to-prompt" },
     { "path": "./packages/media/image-generation" },
+    { "path": "./packages/media/image2-mode" },
     { "path": "./packages/media/tool-generate-image" },
     { "path": "./packages/spill/spill" },
     { "path": "./packages/spill/spill-local" },

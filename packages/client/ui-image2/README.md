@@ -2,19 +2,24 @@
 
 English | [中文](README.zh.md)
 
-The Image2 surface, browser half: the keyed `generate_image` toolview — a summary row plus the committed-image gallery with lightbox preview and per-image download — over the conversation service's session-authorized image resolver. Later slices add the dedicated Image2 composer mode (chip, dock, structured dual slots, send interception, history) over the `image2` Host Remote.
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode chip, dock, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`.
 
 ## Slots
 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
+| `conversation.input.left` | list | Image2 mode chip. Hidden when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.dock` | list | Template rail, aspect ratio (UI default `9:16`), variant count, and history sheet. |
+| `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
+| `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
+| `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
-The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`, so rendering stays a pure projection of the session log.
+The toolview gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Mode state persists per session as `dsh.image2.mode`. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
 
 ## Model Experience
 
-None, as this is a browser-side presentation layer over durable tool results; dsh-tool-generate-image owns the model-visible schema and result.
+None, as this is a browser-side presentation layer over durable tool results and ignorable Image2 job events; dsh-tool-generate-image and dsh-image2-mode own the Host faces.
 
 #### KV Cache effect
 
@@ -22,6 +27,7 @@ None.
 
 ## Known Limitations and Deferred Work
 
-- **Gallery-only scope today**: the Image2 composer mode (chip, dock, dual slots, send interception, history sheet) ships in later slices; this package currently renders only the tool-result gallery.
-- **Meta is authoritative**: images missing from a settled result's meta (window truncation, malformed entries) simply do not render; the row never falls back to guessing attachment ids.
-- **No streaming progress**: the tool call is one settled result; intermediate slot states arrive only after the call ends.
+- **Meta is authoritative for the toolview**: images missing from a settled result's meta (window truncation, malformed entries) simply do not render; the row never falls back to guessing attachment ids.
+- **No streaming progress on the tool call**: the chat tool is one settled result; live slot states belong to the Image2 job Node.
+- **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
+- **No product-set / subject-library / seed / negative / `templateId` on the tool schema**: templates compile only in this client.

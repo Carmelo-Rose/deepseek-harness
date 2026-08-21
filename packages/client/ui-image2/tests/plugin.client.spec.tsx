@@ -11,6 +11,7 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-runtime/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { apply, inject } from '../src/client/index.ts'
+import { apply as nodeApply } from '../src/index.ts'
 import { GenerateImageRow } from '../src/client/GenerateImageRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -38,6 +39,10 @@ const block: ToolResultNode = {
 }
 
 describe('ui-image2 client plugin', () => {
+  it('keeps the host half empty', () => {
+    expect(() => { nodeApply() }).not.toThrow()
+  })
+
   it('declares the slot, conversation, and locale service injections', () => {
     expect(inject).toEqual(['slots', 'conversation', 'locale'])
   })
@@ -55,6 +60,7 @@ describe('ui-image2 client plugin', () => {
       conversation: { resolveImage },
       locale,
       slots,
+      plugin: vi.fn(),
       effect: vi.fn((callback: () => () => void) => {
         const dispose = callback()
         effects.push(dispose)
@@ -75,6 +81,9 @@ describe('ui-image2 client plugin', () => {
     const component = register.mock.calls[0]?.[1] as unknown as typeof GenerateImageRow
     expect(options).toMatchObject({ name: 'tool.call.toolview', key: 'generate_image', locale: 'image2' })
     expect(component).toBe(GenerateImageRow)
+    expect(ctx.plugin).toHaveBeenCalledWith(expect.objectContaining({
+      inject: expect.arrayContaining(['remote.image2']),
+    }))
 
     const face = options.inject('s1')
     const attachment: ImageAttachmentRef = {

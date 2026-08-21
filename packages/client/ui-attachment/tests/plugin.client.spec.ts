@@ -12,7 +12,7 @@ async function bench() {
   ctx.slots.register({
     name: 'root',
     children: {
-      'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
+      'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
       'conversation.message.images': { kind: 'single', scope: 'session' },
     },
   } as never, () => null)

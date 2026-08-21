@@ -14,6 +14,7 @@ import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives
 import type { MessageId } from '@deepseek-ai/dsh-client-connection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ComposerBlock } from '../input/blocks.ts'
+import type { ComposerAttachmentPresentation } from '../input/attachment-presentation.ts'
 import type {
   ComposerKeyboard, DraftAttachmentId, EditSelection, InputActions, InputNotice, InputState,
 } from '../input/contract.ts'
@@ -34,6 +35,12 @@ export interface ComposerAttachment {
 export interface ComposerAttachmentsOwnerProps {
   /** Browser-owned draft images in input order. */
   attachments: readonly ComposerAttachment[]
+  /**
+   * Attachment presenter routing. Chain selectors must be functions of this
+   * owner share only; Image2 writes the value through the conversation
+   * presentation registry, and InputBar copies it here.
+   */
+  presentation: ComposerAttachmentPresentation
   /** Whether a document-level file drop may add images now. */
   canAcceptDrop: boolean
   /** Add one dropped batch through the composer's validation path. */
@@ -235,7 +242,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
     /** Optional draft-image rail, drop target, and preview surface inside the composer. */
     'conversation.input.attachments': {
-      kind: 'single'
+      kind: 'chain'
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
     }
@@ -569,6 +576,8 @@ export interface ComposerBarInjected {
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     /** Source name opened by the programmatic menu launcher, or null. */
     menuLauncher: ObservableSnapshot<string | null>
+    /** Attachment-hole presentation for the attachment chain selectors. */
+    attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
   }
 }
 

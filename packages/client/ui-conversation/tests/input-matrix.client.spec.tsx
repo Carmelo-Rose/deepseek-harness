@@ -64,7 +64,9 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
+    useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const })),
     renderSlot: (() => null) as InputBarProps['renderSlot'],
+    renderSlotChain: (() => null) as InputBarProps['renderSlotChain'],
     stop: vi.fn(),
     command: () => Promise.resolve(true),
     // Mirrors the real lookup chain (conversation namespace, then common).

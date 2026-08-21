@@ -123,10 +123,14 @@ The GUI test structure (three tiers, lane map) is settled in the [GUI testing sy
 
 During local development, run the narrowest owning test, package-level typecheck, and necessary local lint that provide useful feedback for the changed scope. Do not treat assembled snapshots, browser e2e, full builds, documentation gates, or Agent Note updates as checks to repeat after every edit.
 
-1. **GUI source delivery** — for a GUI source change, run `pnpm run test:gui` before committing, pushing, or requesting review. It covers the client suites and host-side GUI packages without a browser or server.
-2. **Assembled visible-output delivery** — for a change that can alter assembled conversation or UI semantics, run `DSH_EXAMPLE_MODE=lib pnpm run test:snapshot` before delivery. Keep an unstable expected output deferred during local iteration, then update and review it before delivery.
-3. **Browser-surface delivery** — for a change to the browser build, boot, carrier, connection, handler, or SSE path, run `DSH_SNAPSHOT=replay pnpm run test:web` before delivery. It rebuilds the frontend dist, then runs the browser smoke pair and keyless replayed e2e scenarios; use `DSH_SNAPSHOT=refresh` only after confirming an intentional output change, or `DSH_SNAPSHOT=record` with a key to re-record fixtures.
-4. **Diff-based selection** — use [dsh-pre-push-checks](../../.agents/skills/dsh-pre-push-checks/SKILL.md) before delivery to select the narrow checks for the outgoing diff; there is no repo-wide local aggregate.
+Run delivery evidence **only** when the user sends `/dsh-check` (see [`.cursor/skills/dsh-check/SKILL.md`](../../.cursor/skills/dsh-check/SKILL.md)). The `delivery` mode reads [dsh-pre-push-checks](../../.agents/skills/dsh-pre-push-checks/SKILL.md) and selects checks from the outgoing diff:
+
+1. **GUI source** — `pnpm run test:gui` when the diff reaches client or host-side GUI packages.
+2. **Assembled visible output** — `DSH_EXAMPLE_MODE=lib pnpm run test:snapshot` when conversation or UI semantics can change.
+3. **Browser surface** — `DSH_SNAPSHOT=replay pnpm run test:web` when the browser build, boot, carrier, connection, handler, or SSE path changes.
+4. **Documentation and catalogs** — `pnpm run doc-sync` and pairing when docs, Agent Notes, or generated catalogs change.
+
+Do not run these commands during implementation unless the user explicitly invokes `/dsh-check` (or a named mode such as `/dsh-check delivery`).
 
 If a delivery check is red on code you did not touch, neither silently fix nor ignore it: report the unrelated failure with the outgoing diff so the review or CI owner can schedule it separately.
 

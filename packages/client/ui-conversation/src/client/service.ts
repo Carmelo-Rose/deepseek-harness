@@ -17,8 +17,14 @@ import type { SubmitImageAttachment, SubmitOutcome } from '@deepseek-ai/dsh-clie
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ComposerAttachment } from './contract/slots.ts'
 import type { QueueAction, QueueItemId } from './contract/queue.ts'
+import type { AttachmentPresentationRegistry } from './input/attachment-presentation.ts'
+import { ComposerAttachmentPresentationRegistry } from './input/attachment-presentation.ts'
 import type { ComposerBlocks } from './input/blocks.ts'
 import type { DraftAttachmentId, SessionInputResolver } from './input/contract.ts'
+import type {
+  ComposerSubmitInterceptor, SubmitInterceptorRegistry,
+} from './input/submit-interceptors.ts'
+import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 
 /**
@@ -34,6 +40,38 @@ export interface IConversation {
    * cannot import makes a session's input inert with its own reason.
    */
   readonly blocks: ComposerBlocks
+  /**
+   * Per-session attachment-hole presentation (rail vs structured). Image2
+   * writes; InputBar reads through the composer-bar inject hooks.
+   */
+  readonly attachmentPresentation: AttachmentPresentationRegistry
+  /**
+   * Register a session-scoped Send interceptor. Returning a settled outcome
+   * skips the agent prompt path; returning `null` leaves the attempt to the
+   * default sink.
+   * @param sessionId - session whose Send this interceptor may claim.
+   * @param interceptor - handler.
+   * @returns disposer that drops this interceptor.
+   */
+  registerSubmitInterceptor(
+    sessionId: SessionId,
+    interceptor: ComposerSubmitInterceptor,
+  ): () => void
+  /**
+   * Create runtime-only draft images and their object URLs.
+   * @param files - browser files to register after MIME validation.
+   */
+  createDraftImages(files: readonly File[]): readonly ComposerAttachment[]
+  /**
+   * Serialize ordered draft images to wire payloads without sending them.
+   * @param imageIds - ordered draft-local attachment ids.
+   */
+  serializeDraftImages(imageIds: readonly DraftAttachmentId[]): Promise<readonly SubmitImageAttachment[]>
+  /**
+   * Release one browser-owned draft image and preview URL.
+   * @param id - draft attachment id.
+   */
+  releaseDraftImage(id: DraftAttachmentId): void
   /**
    * Send a prompt into the caller scope's session (queued turn).
    * @param text - prompt text, sent verbatim as one text block.
@@ -102,6 +140,9 @@ export class ConversationController extends Service implements IConversation {
   readonly input: SessionInputResolver
   /** The per-session composer-block registry. */
   readonly blocks: ComposerBlocks
+  /** Per-session attachment-hole presentation. */
+  readonly attachmentPresentation: AttachmentPresentationRegistry
+  private readonly submitInterceptors: SubmitInterceptorRegistry
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
   private readonly imageUrls = new Map<string, ImageUrlEntry>()
   private readonly imageGenerations = new Map<SessionId, number>()
@@ -115,10 +156,19 @@ export class ConversationController extends Service implements IConversation {
    * constructed by the plugin apply (the same instances the slot inject
    * factories close over).
    */
-  constructor(ctx: Context, config: { input: SessionInputResolver; blocks: ComposerBlocks }) {
+  constructor(ctx: Context, config: {
+    input: SessionInputResolver
+    blocks: ComposerBlocks
+    attachmentPresentation?: AttachmentPresentationRegistry
+    submitInterceptors?: SubmitInterceptorRegistry
+  }) {
     super(ctx, 'conversation')
     this.input = config.input
     this.blocks = config.blocks
+    this.attachmentPresentation = config.attachmentPresentation
+      ?? new ComposerAttachmentPresentationRegistry()
+    this.submitInterceptors = config.submitInterceptors
+      ?? new ComposerSubmitInterceptorRegistry()
     ctx.effect(() => () => {
       this.disposed = true
       for (const url of this.createdImageUrls) revokePreview(url)
@@ -167,6 +217,25 @@ export class ConversationController extends Service implements IConversation {
     if (!result.ok) return { kind: 'error' }
     this.releaseDraftImages(attachments)
     return { kind: 'success' }
+  }
+
+  /**
+   * Dispatch session-scoped Send interceptors.
+   * @param request - the pending Send.
+   * @returns the claimed outcome, or `null` when every interceptor declined.
+   */
+  dispatchSubmitInterceptors(
+    request: Parameters<SubmitInterceptorRegistry['dispatch']>[0],
+  ): Promise<SubmitOutcome | null> {
+    return this.submitInterceptors.dispatch(request)
+  }
+
+  /** @inheritdoc */
+  registerSubmitInterceptor(
+    sessionId: SessionId,
+    interceptor: ComposerSubmitInterceptor,
+  ): () => void {
+    return this.submitInterceptors.register(sessionId, interceptor)
   }
 
   /**

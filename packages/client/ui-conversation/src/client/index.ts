@@ -35,6 +35,12 @@ export type {
   ConvViewProps, DetailsInjected, DetailsSlotProps, DetailsToolOwnerProps, EmptyWorkspaceOwnerProps, HeroBrandMarkOwnerProps,
   MessageImagesOwnerProps, MessageImagesProps, RenderMessageImages, TurnTailOwnerProps, UseChatNodeTurnData,
 } from './contract/slots.ts'
+export type {
+  AttachmentPresentationRegistry, ComposerAttachmentKind, ComposerAttachmentPresentation,
+} from './input/attachment-presentation.ts'
+export type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, SubmitInterceptorRegistry,
+} from './input/submit-interceptors.ts'
 // Export discipline: packages/client/AGENTS.md.
 
 declare module '@deepseek-ai/cordis' {

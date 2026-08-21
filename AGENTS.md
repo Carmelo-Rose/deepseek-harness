@@ -86,9 +86,9 @@ When required `gh`, `pnpm`, build, test, or generator commands fail because the 
 
 ### Two-speed checks
 
-Local development runs focused behavior tests, package typechecks, and necessary lint. Preserve type safety, session-log reconstruction, security rules, and regression tests; select GUI, snapshots, browser, builds, docs, and Agent Notes at delivery ([decision](.agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md)).
+Local development runs focused behavior tests, package typechecks, and necessary lint. Preserve type safety, session-log reconstruction, security rules, and regression tests; do not run GUI, snapshots, browser, full builds, documentation gates, `test:coverage`, or catalog generators during implementation ([decision](.agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md)).
 
-Before delivery, use [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md) to select evidence matching the diff. CI owns exhaustive coverage and the platform matrix; after `gh stack sync`, validate the selected checks before merging.
+Run repository validation **only** when the user explicitly sends `/dsh-check` (see [`.cursor/skills/dsh-check/SKILL.md`](.cursor/skills/dsh-check/SKILL.md)). Do not reflexively invoke [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md), `pnpm run doc-sync`, `pnpm run test:coverage`, `pnpm run test:gui`, or `pnpm run test:web` while implementing; `/dsh-check delivery` selects those checks from the outgoing diff. CI owns exhaustive coverage and the platform matrix; after `gh stack sync`, validate through `/dsh-check delivery` before merging.
 - `test:coverage`, not `test`, is the CI coverage gate ([why](docs/testing.md)).
 
 ## Secrets / .env

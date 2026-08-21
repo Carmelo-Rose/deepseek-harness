@@ -39,6 +39,7 @@ function props(block: ToolResultNode): Parameters<typeof ImagePromptRow>[0] {
     block,
     openFile: vi.fn(),
     t,
+    renderSlot: () => null,
   } as Parameters<typeof ImagePromptRow>[0]
 }
 
@@ -55,6 +56,16 @@ describe('ImagePromptRow', () => {
 
     expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。')
     expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
+  })
+
+  it('opens the extra output-actions hole with the reverse-engineered prompt', () => {
+    const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
+    const view = render(<ImagePromptRow {...props(result())} renderSlot={renderSlot} />)
+    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    expect(renderSlot).toHaveBeenCalledWith('tool.call.imagePrompt.actions', {
+      prompt: '暖色客厅，木质家具，柔和自然光。',
+    })
+    expect(view.getByRole('button', { name: '用它生图' })).toBeTruthy()
   })
 
   it('does not expose copy while the call is running or failed', () => {

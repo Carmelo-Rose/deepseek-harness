@@ -378,6 +378,16 @@ export type SurfaceOp =
   | { op: 'replace'; start: number; end: number }
 
 /**
+ * Optional envelope flag writers may set on any {@link Session.append}.
+ * `true` marks a record a reader may skip when it does not recognize `type`;
+ * omitting the field keeps the event required-on-read.
+ */
+export interface SessionAppendEnvelope {
+  /** Skip-on-unknown marker; the only accepted value is `true`. */
+  readonly ignorable?: true
+}
+
+/**
  * Surface placement and cited source-event seqs for {@link Session.append}. Required on
  * message-producing events and forbidden on log-only events.
  */

@@ -22,7 +22,23 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * function of what the turn already knows.
      */
     'tool.call.toolview': { kind: 'keyed'; scope: 'session'; owner: ToolCallOwnerProps }
+    /**
+     * Extra output actions for one settled `image_to_prompt` row. Image2
+     * occupies this hole with “use this prompt to generate”; the copy button
+     * stays in the row itself.
+     */
+    'tool.call.imagePrompt.actions': {
+      kind: 'list'
+      scope: 'session'
+      owner: ImagePromptActionsOwnerProps
+    }
   }
+}
+
+/** Owner share of extra image-prompt output actions. */
+export interface ImagePromptActionsOwnerProps {
+  /** The reverse-engineered prompt text. */
+  prompt: string
 }
 
 /** Standard owner currency supplied to every atomic Tool view. */

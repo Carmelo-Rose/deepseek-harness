@@ -10,6 +10,10 @@ describe('client-ui-image2 invariant companion', () => {
     expect(Invariant.name).toBe('client-ui-image2-invariant')
     expect(Invariant.inject).toEqual(['invariants'])
     expect(register).toHaveBeenCalledWith('@deepseek-ai/dsh-client-ui-image2', expect.any(Function))
+    const installerCall = register.mock.calls[0] as unknown as [string, () => void] | undefined
+    const installer = installerCall?.[1]
+    if (installer === undefined) throw new Error('missing invariant installer')
+    installer()
     expect(typeof dispose).toBe('function')
   })
 })

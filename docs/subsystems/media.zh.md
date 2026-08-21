@@ -4,6 +4,8 @@
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，历史是工作区级 storage-domain 表。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。
+
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
 ## 公开类型
@@ -73,6 +75,52 @@ interface ImageGenerationRun {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — this section is byte-identical in both language sides of the page. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctximage2--image2modeservice"></a>
+
+### `ctx.image2` — `Image2ModeService`
+
+Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
+
+```ts cordis-catalog
+/**
+ * Start one generation: admit references, append start, drive the kernel,
+ * append progress/end, persist history, and return the terminal snapshot.
+ * @param request - live Session, prompt, aspect ratio, variants, and images.
+ * @returns the terminal snapshot or `session-not-found`.
+ */
+@Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
+
+/**
+ * Soft-cancel one live job. In-flight vendor requests are not aborted.
+ * @param request - Session and job identity.
+ * @returns whether a live run accepted the stop, or `session-not-found`.
+ */
+@Remote('cancel') cancel(request: Image2CancelRequest): Promise<Image2CancelResult>
+
+/**
+ * List workspace-level history, newest first.
+ * @param _request - empty; history is not scoped to a Session.
+ * @returns immutable item snapshots.
+ */
+@Remote('list') list(_request: Image2ListRequest): Promise<Image2ListResult>
+
+/**
+ * Set or clear the favorite flag on one history row.
+ * @param request - job identity and desired flag.
+ * @returns the updated row or `job-not-found`.
+ */
+@Remote('setFavorite') setFavorite(request: Image2SetFavoriteRequest): Promise<Image2SetFavoriteResult>
+
+/**
+ * Delete one history row. Absence is successful.
+ * @param request - job identity.
+ * @returns the stable absent postcondition.
+ */
+@Remote('delete') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>
+```
+
+Source: [`packages/media/image2-mode/src/index.ts:98`](../../packages/media/image2-mode/src/index.ts)
+
 <a id="ctximagegeneration--imagegenerationservice"></a>
 
 ### `ctx.imageGeneration` — `ImageGenerationService`
@@ -89,5 +137,5 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:350`](../../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:354`](../../packages/media/image-generation/src/index.ts)
 <!-- END GENERATED cordis-surface -->

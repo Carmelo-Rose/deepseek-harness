@@ -808,6 +808,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'image2',
+    summary: 'Image2 Host Remote.',
+    description: 'Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.',
+    methods: [
+      {
+        signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
+        description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
+        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, and images.' }],
+        returns: 'the terminal snapshot or `session-not-found`.',
+      },
+      {
+        signature: '@Remote(\'cancel\') cancel(request: Image2CancelRequest): Promise<Image2CancelResult>',
+        description: 'Soft-cancel one live job. In-flight vendor requests are not aborted.',
+        parameters: [{ name: 'request', description: 'Session and job identity.' }],
+        returns: 'whether a live run accepted the stop, or `session-not-found`.',
+      },
+      {
+        signature: '@Remote(\'list\') list(_request: Image2ListRequest): Promise<Image2ListResult>',
+        description: 'List workspace-level history, newest first.',
+        parameters: [{ name: '_request', description: 'empty; history is not scoped to a Session.' }],
+        returns: 'immutable item snapshots.',
+      },
+      {
+        signature: '@Remote(\'setFavorite\') setFavorite(request: Image2SetFavoriteRequest): Promise<Image2SetFavoriteResult>',
+        description: 'Set or clear the favorite flag on one history row.',
+        parameters: [{ name: 'request', description: 'job identity and desired flag.' }],
+        returns: 'the updated row or `job-not-found`.',
+      },
+      {
+        signature: '@Remote(\'delete\') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>',
+        description: 'Delete one history row. Absence is successful.',
+        parameters: [{ name: 'request', description: 'job identity.' }],
+        returns: 'the stable absent postcondition.',
+      },
+    ],
+  },
+  {
     key: 'imageGeneration',
     summary: 'The image-generation kernel.',
     description: 'The image-generation kernel. One instance serves both model-facing and UI-facing consumers; every run is independent and keeps its state in the returned handle, so the service itself owns no mutable cross-run data.',
@@ -3268,6 +3305,110 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GoalView',
     declaration: 'export interface GoalView extends GoalSnapshot {\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly activation: GoalActivation;\n}',
+  },
+  {
+    name: 'Image2AspectRatio',
+    declaration: 'export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number];',
+  },
+  {
+    name: 'Image2CancelRequest',
+    declaration: 'export interface Image2CancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2CancelResult',
+    declaration: 'export type Image2CancelResult = Image2Success<Image2CancelValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2CancelValue',
+    declaration: 'export interface Image2CancelValue {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'Image2DeleteRequest',
+    declaration: 'export interface Image2DeleteRequest {\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2DeleteResult',
+    declaration: 'export type Image2DeleteResult = Image2Success<Image2DeleteValue>;',
+  },
+  {
+    name: 'Image2DeleteValue',
+    declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
+  },
+  {
+    name: 'Image2Failure',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound;',
+  },
+  {
+    name: 'Image2GenerateImage',
+    declaration: 'export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef;',
+  },
+  {
+    name: 'Image2GenerateRequest',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+  },
+  {
+    name: 'Image2GenerateResult',
+    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2GenerateValue',
+    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
+  },
+  {
+    name: 'Image2HistoryItem',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly favorite: boolean;\n}',
+  },
+  {
+    name: 'Image2JobId',
+    declaration: 'export type Image2JobId = Branded<\'Image2JobId\'>;',
+  },
+  {
+    name: 'Image2JobNotFound',
+    declaration: 'export interface Image2JobNotFound {\n    readonly code: \'job-not-found\';\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2JobSlot',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n}',
+  },
+  {
+    name: 'Image2JobSnapshot',
+    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n}',
+  },
+  {
+    name: 'Image2ListRequest',
+    declaration: 'export type Image2ListRequest = Record<string, never>;',
+  },
+  {
+    name: 'Image2ListResult',
+    declaration: 'export type Image2ListResult = Image2Success<Image2ListValue>;',
+  },
+  {
+    name: 'Image2ListValue',
+    declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
+  },
+  {
+    name: 'Image2Rejected',
+    declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
+  },
+  {
+    name: 'Image2SessionNotFound',
+    declaration: 'export interface Image2SessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'Image2SetFavoriteRequest',
+    declaration: 'export interface Image2SetFavoriteRequest {\n    readonly jobId: Image2JobId;\n    readonly favorite: boolean;\n}',
+  },
+  {
+    name: 'Image2SetFavoriteResult',
+    declaration: 'export type Image2SetFavoriteResult = Image2Success<Image2HistoryItem> | Image2Rejected<Image2JobNotFound>;',
+  },
+  {
+    name: 'Image2Success',
+    declaration: 'export interface Image2Success<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
+  },
+  {
+    name: 'Image2VariantCount',
+    declaration: 'export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number];',
   },
   {
     name: 'ImageAttachmentLimits',

@@ -208,6 +208,7 @@ function mount(
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useAttachmentPresentation={bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const }))}
           stop={stop}
           command={() => Promise.resolve(true)}
           t={t}
@@ -217,6 +218,7 @@ function mount(
             seatOwners.push({ key, owner: seatOwner })
             return null
           }) as InputBarProps['renderSlot']}
+          renderSlotChain={(() => null) as InputBarProps['renderSlotChain']}
           {...bar}
         />
       )

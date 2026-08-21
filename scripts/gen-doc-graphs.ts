@@ -212,7 +212,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'storage-domain',
     title: 'Domain data facility',
     mode: 'core',
-    consumers: ['workspace', 'message-feedback'],
+    consumers: ['workspace', 'message-feedback', 'image2-mode'],
     note: 'Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state.',
   },
   {
@@ -227,8 +227,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'image-generation',
     title: 'Image-generation kernel',
     mode: 'core',
-    consumers: ['tool-generate-image'],
+    consumers: ['tool-generate-image', 'image2-mode'],
     note: 'Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool and the Image2 mode consume the same service.',
+  },
+  {
+    key: 'image2',
+    pkg: 'image2-mode',
+    title: 'Image2 composer-mode Host Remote',
+    mode: 'core',
+    note: 'Owns generate/cancel over the shared kernel, ignorable image2/job session events, and workspace-level history; results stay out of model context.',
   },
   {
     key: 'workspaceRegistry',

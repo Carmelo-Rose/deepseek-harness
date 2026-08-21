@@ -154,8 +154,10 @@ describe('GenerateImageRow', () => {
     { label: 'no meta', meta: null },
     { label: 'non-object meta', meta: 'oops' },
     { label: 'meta without images or failures', meta: { aspectRatio: '1:1', variants: 1 } },
-    { label: 'invalid image entries', meta: { images: [{ attachmentId: 5 }, 'x'], failedSlots: [] } },
-    { label: 'invalid failure entries', meta: { images: [], failedSlots: [{ index: 'a' }] } },
+    { label: 'invalid image entries', meta: { images: [{ attachmentId: 5 }, 'x', { attachmentId: '', mediaType: 'image/png', bytes: 1, width: 1, height: 1 }, { attachmentId: 'a', mediaType: 'image/svg', bytes: 1, width: 1, height: 1 }], failedSlots: [] } },
+    { label: 'invalid failure entries', meta: { images: [], failedSlots: [{ index: 'a' }, 'x'] } },
+    { label: 'non-numeric dimensions', meta: { images: [{ attachmentId: 'a', mediaType: 'image/png', bytes: '3', width: 1, height: 1 }], failedSlots: [] } },
+    { label: 'numeric ratio string variants', meta: { images: [{ attachmentId: 'sha256:a', mediaType: 'image/png', bytes: 3, width: 1, height: 1 }], aspectRatio: 1, variants: '2' } },
   ])('settled call with $label renders the bare ok row', ({ meta }) => {
     const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, meta))} />)
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
@@ -166,5 +168,60 @@ describe('GenerateImageRow', () => {
   it('a non-JSON running summary falls back to the raw args head', () => {
     render(<GenerateImageRow {...rowProps(runningCall('partial json'))} />)
     expect(screen.getByText('partial json')).toBeTruthy()
+  })
+
+  it('uses the first line of a multiline prompt and the inspect control', () => {
+    const inspect = vi.fn()
+    render(<GenerateImageRow {...rowProps(
+      resultNode(JSON.stringify({ prompt: '第一行\n第二行' }), okMeta([image('sha256:a')])),
+    )} />)
+    cleanup()
+    render(<GenerateImageRow {...{
+      ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
+      inspect,
+    }} />)
+    expect(screen.getByText('{"prompt":""}')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    expect(inspect).toHaveBeenCalledOnce()
+    cleanup()
+    render(<GenerateImageRow {...rowProps(runningCall('line one\nline two'))} />)
+    expect(screen.getByText('line one')).toBeTruthy()
+  })
+
+  it('a settled call without argsRaw still renders the row', () => {
+    const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, null, {
+      call: { name: 'generate_image', argsRaw: undefined as never },
+    }))} />)
+    expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
+  })
+
+  it('unmounting during a failed load does not retry after dispose', async () => {
+    let rejectLoad: ((error: Error) => void) | undefined
+    const loadImage = vi.fn(() => new Promise<string>((_resolve, reject) => { rejectLoad = reject }))
+    const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
+    view.unmount()
+    rejectLoad?.(new Error('gone'))
+    await Promise.resolve()
+  })
+
+  it('downloads a jpeg with the jpg extension and ignores a click before the tile loads', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const loadImage = vi.fn(async () => {
+      await new Promise((resolve) => { setTimeout(resolve, 20) })
+      return 'blob:jpeg'
+    })
+    try {
+      render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([
+        image('sha256:j', { mediaType: 'image/jpeg' }),
+      ])), loadImage)} />)
+      fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => { expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy() })
+      fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
+      const anchor = click.mock.instances.at(-1) as HTMLAnchorElement
+      expect(anchor.download).toBe('生成图片-1.jpg')
+    } finally {
+      click.mockRestore()
+    }
   })
 })

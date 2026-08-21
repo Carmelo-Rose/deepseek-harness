@@ -27,6 +27,12 @@
       "path": "../ui-conversation"
     },
     {
+      "path": "../../api/remotes/tsconfig.client.json"
+    },
+    {
+      "path": "../../media/image2-mode"
+    },
+    {
       "path": "../ui-primitives"
     },
     {
