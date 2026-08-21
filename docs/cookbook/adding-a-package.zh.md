@@ -6,6 +6,8 @@
 
 ## 1. 创建包
 
+单一职责的、面向模型的**工具插件**（不设 capability seam 的 `packages/<group>/tool-<name>` 包）复制 [`.agents/templates/dsh-tool-plugin/pkg/`](../../.agents/templates/dsh-tool-plugin/README.md)，替换其中的 `__PKG__` / `__PLUGIN__` / `__TOOL__` 占位符，并遵循 [`dsh-add-tool-plugin` skill](../../.agents/skills/dsh-add-tool-plugin/SKILL.md) 以及模板 README 中的接线清单（`TOOL_PACKAGES`、`tsconfig.host.json`、组 README、`pnpm install`）。工具插件不手抄 `packages/core/tools`。下面的逐文件清单（含从 `packages/core/tools` 复制的 `package.json`）适用于服务、Provider 或能力缝三件套包。
+
 ```
 packages/<group>/<pkg>/
   package.json     # copy from packages/core/tools, adjust name/description/deps

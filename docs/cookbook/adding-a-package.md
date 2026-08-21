@@ -6,6 +6,8 @@ The file-by-file checklist for a new `@deepseek-ai/dsh-<name>` package. This che
 
 ## 1. Create the package
 
+A single-purpose, model-facing **tool plugin** (a `packages/<group>/tool-<name>` package with no capability seam) copies [`.agents/templates/dsh-tool-plugin/pkg/`](../../.agents/templates/dsh-tool-plugin/README.md), replaces its `__PKG__` / `__PLUGIN__` / `__TOOL__` placeholders, and follows the [`dsh-add-tool-plugin` skill](../../.agents/skills/dsh-add-tool-plugin/SKILL.md) and the wiring checklist in the template README (`TOOL_PACKAGES`, `tsconfig.host.json`, group README, `pnpm install`). A tool plugin does not hand-copy `packages/core/tools`. The file-by-file checklist below, including `package.json` copied from `packages/core/tools`, applies to service, provider, and capability-seam packages.
+
 ```
 packages/<group>/<pkg>/
   package.json     # copy from packages/core/tools, adjust name/description/deps

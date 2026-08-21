@@ -2,7 +2,7 @@
 
 English | [中文](adding-a-tool.zh.md)
 
-Reference for the contracts a model-facing tool must satisfy. For an ordered first tool, follow [Build a tool](../user/develop/basic/tool.md). `packages/shell/tool-bash` is the production-grade three-package example.
+Reference for the contracts a model-facing tool must satisfy. A workspace `packages/<group>/tool-*` package copies [`.agents/templates/dsh-tool-plugin`](../../.agents/templates/dsh-tool-plugin/README.md) and follows the [`dsh-add-tool-plugin` skill](../../.agents/skills/dsh-add-tool-plugin/SKILL.md); do not author that skeleton from scratch. A throwaway first tool in the Web UI scratch plugin follows [Build a tool](../user/develop/basic/tool.md). `packages/shell/tool-bash` is the production-grade three-package capability-seam example. This reference then covers the contracts.
 
 ## The minimal shape
 
