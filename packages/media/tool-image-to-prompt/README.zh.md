@@ -49,7 +49,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 
 #### 模型看到的内容
 
-调用成功时返回反推得到的提示词纯文本（`render` 投影），并调用 `concludeTurn()`，因此 agent loop 不会把结果再交给会话对话框模型。持久化的 `tool/result.meta` 与 generic 结果卡片只携带这段提示词，不会写入用于拉取会话附件的厂商 `data:` URL。API key 缺失（显式空 `apiKey` 且环境变量为空）、厂商返回非 2xx 状态、响应体不可处理或非法 JSON、或完成内容为空时返回 `Error: <message>`，注册表将该调用标记为 `isError` 且不结束轮次，会话模型可以继续。abort 原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，使重定向的厂商端点直接失败，而不是静默跟随。
+调用成功时返回反推得到的提示词纯文本（`render` 投影）。agent loop 随后继续，会话对话框模型可以把这段提示词作为最终答复输出。持久化的 `tool/result.meta` 与 generic 结果卡片只携带这段提示词，不会写入用于拉取会话附件的厂商 `data:` URL。API key 缺失（显式空 `apiKey` 且环境变量为空）、厂商返回非 2xx 状态、响应体不可处理或非法 JSON、或完成内容为空时返回 `Error: <message>`，注册表将该调用标记为 `isError`，会话模型可以继续。abort 原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，使重定向的厂商端点直接失败，而不是静默跟随。
 
 #### Token 影响
 

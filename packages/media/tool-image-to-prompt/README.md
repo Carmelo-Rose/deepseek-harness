@@ -49,7 +49,7 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the reverse-engineered prompt as plain text (the `render` projection) and marks the execution with `concludeTurn()`, so the agent loop does not send the result back to the session chat model. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key (explicit empty `apiKey` and empty env), a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError` without concluding the turn, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the reverse-engineered prompt as plain text (the `render` projection). The agent loop then continues, so the session chat model can output that prompt as its final reply. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key (explicit empty `apiKey` and empty env), a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 

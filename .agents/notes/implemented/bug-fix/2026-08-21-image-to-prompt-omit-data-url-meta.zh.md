@@ -22,7 +22,7 @@ Status: implemented
 
 - **meta 里保留 http(s) `imageUrl`，只丢掉 `data:` URL。** 否决：卡片已经展示提示词；把 URL 再复制进 meta 和 view，正是 `data:` 副本漏出去的路径。调用时一个压缩标签就够。
 - **提高或特判 WebSocket 帧大小上限。** 否决：这些字节本不该出现在结果事件上。传输层上限仍然会留下兆字节级的持久化日志行。
-- **去掉 `concludeTurn()`，改用助手气泡承载提示词。** 否决：对话框不再出气泡是终端工具成功的既定设计。实时 bug 是卡片停在 loading；提示词应出现在该卡片的 OUT。
+- **用去掉 `concludeTurn()` 代替缩小结果载荷。** 对本泄漏否决：只要 `data:` URL 还在，meta 再小卡片也会停在 loading。成功后的对话框回复由 [对话框回复说明](2026-08-21-image-to-prompt-dialog-reply.md) 持有。
 
 ## 影响
 

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-ark-defaults.md
-2026-08-21-image-to-prompt-ark-defaults.md: 9920db9cb48bbcbd425ac157afc03b76320b8452
-2026-08-21-image-to-prompt-ark-defaults.zh.md: 3522f4b079a5573b19feb63e4078d80aa46af95b
+2026-08-21-image-to-prompt-ark-defaults.md: d017dcfdb48e0e2e3c6075cf9a8e89d444edf630
+2026-08-21-image-to-prompt-ark-defaults.zh.md: 25289dcaeb50e008bccafe67093d456750a20709

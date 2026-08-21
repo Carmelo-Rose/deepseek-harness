@@ -25,7 +25,7 @@ Status: implemented
 | `maxTokens` | `1024` |
 | `timeoutMs` | `120000` |
 
-fetch 设置 `redirect: 'error'`（与 `dsh-web-search-exa` 一致）。abort 原样抛出，因此取消不会被改写成厂商故障。在读取 `choices[0].message.content` 之前，厂商 JSON 由 Schemastery schema 校验——不使用 `as ChatCompletion` 类型断言。`message.content` 可以是字符串或 `{ type, text }` 片段数组。骨架的 `language` 参数替换为 `focus`：指令始终产出一条中文提示词，`focus` 会追加一行「特别侧重」。缺 key（显式空 `apiKey` 且环境变量为空）、非 2xx 状态、响应体不可处理或非法 JSON、空 completion 均抛错，注册表将该调用标记为 `isError`。成功调用会执行 `exec.concludeTurn()`，因此会话对话框模型不会再走一步。端点、密钥与成功后结束轮次的策略由 [Ark 反推默认配置说明](2026-08-21-image-to-prompt-ark-defaults.md) 持有。
+fetch 设置 `redirect: 'error'`（与 `dsh-web-search-exa` 一致）。abort 原样抛出，因此取消不会被改写成厂商故障。在读取 `choices[0].message.content` 之前，厂商 JSON 由 Schemastery schema 校验——不使用 `as ChatCompletion` 类型断言。`message.content` 可以是字符串或 `{ type, text }` 片段数组。骨架的 `language` 参数替换为 `focus`：指令始终产出一条中文提示词，`focus` 会追加一行「特别侧重」。缺 key（显式空 `apiKey` 且环境变量为空）、非 2xx 状态、响应体不可处理或非法 JSON、空 completion 均抛错，注册表将该调用标记为 `isError`。成功调用不结束轮次，因此会话对话框模型可以回复（[对话框回复说明](../bug-fix/2026-08-21-image-to-prompt-dialog-reply.md)）。端点与密钥由 [Ark 反推默认配置说明](2026-08-21-image-to-prompt-ark-defaults.md) 持有。
 
 ### 测试
 

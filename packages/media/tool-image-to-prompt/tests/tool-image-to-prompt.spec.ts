@@ -272,7 +272,7 @@ describe('image_to_prompt execute()', () => {
     const out = await call('image_to_prompt', { imageUrl: 'https://img.example/e.png' })
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
-    expect(out.concludesTurn).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(out.value).toEqual({ imageUrl: 'https://img.example/e.png', prompt: '反推的提示词' })
     expect(out.meta).toEqual({ prompt: '反推的提示词' })
     const text = out.content.filter(b => b.type === 'text').map(b => (b as { text?: string }).text).join('')
@@ -288,7 +288,7 @@ describe('image_to_prompt execute()', () => {
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
     expect(out.value).toEqual({ imageUrl: 'https://img.example/parts.png', prompt: '数组提示词' })
-    expect(out.concludesTurn).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
   })
 
   it('ignores non-text completion parts when joining array content', async () => {
@@ -299,7 +299,7 @@ describe('image_to_prompt execute()', () => {
     const out = await call('image_to_prompt', { imageUrl: 'https://img.example/mixed.png' })
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
-    expect(out.value.prompt).toBe('只留文本')
+    expect((out.value as { prompt: string }).prompt).toBe('只留文本')
   })
 
   it('fails when imageUrl is omitted and user messages have no image blocks', async () => {
@@ -409,6 +409,7 @@ describe('image_to_prompt execute()', () => {
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
     expect(out.value).toEqual({ imageUrl: 'session attachment', prompt: '附件提示词' })
+    expect(out.concludesTurn).toBeUndefined()
     expect(out.meta).toEqual({ prompt: '附件提示词' })
     expect(JSON.stringify(out.meta)).not.toContain('data:')
     const body = requestBody(fetchMock)

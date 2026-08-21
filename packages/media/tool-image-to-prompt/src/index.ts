@@ -243,7 +243,7 @@ function isAbortError(error: unknown): boolean {
 async function callVisionApi(
   config: ResolvedConfig,
   apiKey: string,
-  args: ImageToPromptArgs,
+  args: ImageToPromptArgs & { imageUrl: string },
   signal: AbortSignal,
 ): Promise<ImageToPromptResult> {
   const userContent: unknown[] = [
@@ -323,7 +323,7 @@ export function apply(ctx: Context, config: Config): void {
     description: '把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；'
       + '只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，'
       + '也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。'
-      + '成功时结果即最终答复，不要再改写。',
+      + '成功时把返回的提示词原样作为最终答复输出给用户，不要再改写。',
     parameters: {
       imageUrl: {
         type: 'string',
@@ -372,7 +372,6 @@ export function apply(ctx: Context, config: Config): void {
       const apiKey = resolveVisionApiKey(resolved)
       const imageUrl = await resolveVisionImageUrl(ctx, args, exec)
       const value = await callVisionApi(resolved, apiKey, { ...args, imageUrl }, exec.signal)
-      exec.concludeTurn()
       return { imageUrl: compactImageRef(args.imageUrl), prompt: value.prompt }
     },
   }))

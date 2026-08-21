@@ -22,7 +22,7 @@ This is separate from the provider-request image bound in [the request-level pay
 
 - **Keep http(s) `imageUrl` in meta, omit only `data:` URLs.** Rejected: the card already shows the prompt; duplicating a URL in meta and view is how the `data:` copy leaked. One compact label at call time is enough.
 - **Raise or special-case a WebSocket frame-size cap.** Rejected: the bytes should not be on the result event. A transport cap would still leave a megabyte-scale durable log line.
-- **Drop `concludeTurn()` so an assistant bubble carries the prompt.** Rejected: the missing dialog text is the designed terminal-tool success. The live bug was the card never leaving loading; the prompt belongs in that card's OUT.
+- **Drop `concludeTurn()` instead of shrinking the result payload.** Rejected for this leak: a small meta still leaves the card loading if the `data:` URL remains. Dialog reply after success is owned by [the dialog-reply note](2026-08-21-image-to-prompt-dialog-reply.md).
 
 ## Consequences
 
