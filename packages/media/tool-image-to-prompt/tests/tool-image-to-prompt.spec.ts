@@ -49,7 +49,7 @@ const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
   model: string
   max_tokens: number
   messages: { role: string; content: unknown[] }[]
-} => JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as never
+} => JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as never
 
 describe('image_to_prompt schema', () => {
   it('registers imageUrl and focus as optional', () => {

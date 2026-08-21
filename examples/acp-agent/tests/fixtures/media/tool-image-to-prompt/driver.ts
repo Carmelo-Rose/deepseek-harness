@@ -31,7 +31,7 @@ try {
 
   await writeFile('./image-to-prompt-loader-report.json', JSON.stringify({
     schemaHasFocus: Object.hasOwn(schema.parameters.properties as object, 'focus'),
-    schemaImageUrlRequired: (((schema.parameters as { required?: string[] }).required ?? []) as string[]).includes('imageUrl'),
+    schemaImageUrlRequired: ((schema.parameters as { required?: string[] }).required ?? []).includes('imageUrl'),
     toolInAssembly: assembly.tools.some(tool => tool.name === 'image_to_prompt'),
     isError: result.isError,
     errorText: result.isError ? result.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join('') : '',
