@@ -64,6 +64,8 @@ import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
 import VmWorkflowEngine from '@deepseek-ai/dsh-workflow-worker-thread'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
@@ -616,6 +618,23 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       await ctx.plugin(ToolImageToPrompt)
     },
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-generate-image',
+    dir: 'tool-generate-image',
+    source: 'packages/media/tool-generate-image/src/index.ts',
+    requires: ['ctx.tools', 'ctx.imageGeneration'],
+    writes: ['tool/call', 'a durable attachment per generated image', 'tool/result'],
+    async mount(ctx) {
+      // The kernel commits results through the attachment store; the catalog
+      // seam marker satisfies its inject without attachment I/O. Schema
+      // harvest never executes the tool, so the vendor baseUrl stays unused.
+      await ctx.plugin(CatalogAttachmentStore)
+      await ctx.plugin(ImageGenerationService, { baseUrl: 'https://mono-image.example' })
+      await ctx.plugin(ToolGenerateImage)
+    },
+    note:
+      'generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.',
   },
 ]
 

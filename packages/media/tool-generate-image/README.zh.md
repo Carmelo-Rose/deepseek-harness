@@ -1,0 +1,64 @@
+# @deepseek-ai/dsh-tool-generate-image
+
+[English](README.md) | 中文
+
+面向模型的 `generate_image` 工具：经共享的 [`ctx.imageGeneration`](../image-generation/README.md) 内核调用 MONO_IMAGE 厂商生图。工具把模型参数加上最近的会话附件解析为一次内核请求，前台等到全部变体槽位结束（模型需要结果才能叙述），并返回紧凑的规范值——图片按附件引用，绝不内嵌图片内容。厂商端点配置在 `image-generation` 服务上，不在此包。
+
+## 工具
+
+| 工具 | 参数 | 行为 |
+|---|---|---|
+| `generate_image` | `prompt`（必填）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 发起一次内核请求并返回各槽位结果：已落盘图片（`attachmentId`、`mediaType`、`width`、`height`）加上失败槽位及其最后错误。省略 `referenceImageUrls` 时，读取最近最多 6 张用户会话附图（保留最新）经 `ctx.attachments` 转为 data URL 发送。 |
+
+## 配置
+
+| 键 | 默认值 | 含义 |
+|---|---|---|
+| `timeoutMs` | `180000` | 协作式工具调用预算（毫秒），按并行槽位加重试设定；挂到 `ToolDefinition.timeoutMs`。 |
+
+```yaml
+- id: image-generation
+  name: '@deepseek-ai/dsh-image-generation'
+  config:
+    baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+    apiKeyEnv: MONO_IMAGE_API_KEY
+
+- id: tool-generate-image
+  name: '@deepseek-ai/dsh-tool-generate-image'
+```
+
+## 模型体验
+
+### 工具 schema
+
+#### 模型看到什么
+
+模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-image)。
+
+#### Token 影响
+
+工具注册且未限定作用域时，每次请求固定 schema 开销。
+
+#### KV Cache 影响
+
+schema 不变则前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命周期可能从首个变化的 schema token 起使复用失效。
+
+### 工具结果
+
+#### 模型看到什么
+
+成功调用返回文本摘要（`render`）：生成张数、每张尺寸、每个失败槽位的原因——绝不输出 image block，因为附件会跟随会话后续每个请求，非视觉路由会被毒化。规范值以附件引用携带同样事实。持久化的 `tool/result.meta` 只存小字段（附件 id、比例、槽位事实）；`data:` URL 绝不出现。全部失败也以摘要 resolve，模型可以如实转述原因；内核校验失败与厂商未配置（缺 `baseUrl` 或密钥）返回 `Error: <message>` 并标记 `isError`，会话模型可以继续。工具绝不调用 `concludeTurn()`。
+
+#### Token 影响
+
+只有保留的结果或错误增加 token；压缩前持续重发。
+
+#### KV Cache 影响
+
+只追加；结果跟在可复用请求前缀之后，不使既有 KV-cache 条目失效。
+
+## 已知限制与后续工作
+
+- **此处没有模板层**：Workbench Image2 模板在 Image2 UI 里编译为提示词文本加参考图；`templateId` 绝不进入模型可见 schema。
+- **前台等待**：`execute()` 阻塞到全部槽位结束；厂商长轮询让调用时长等于槽位预算，而不是流式表面。
+- **自动参考图取最新**：省略 `referenceImageUrls` 时按时间正序取最近最多 6 张用户附图，对齐 Workbench 工具契约。

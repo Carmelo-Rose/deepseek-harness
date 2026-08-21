@@ -1,0 +1,7 @@
+{
+  "steps": [
+    { "op": "initialize" },
+    { "op": "newSession" },
+    { "op": "prompt", "text": "Use the generate_image tool exactly once with prompt 一只坐在窗台上的橘猫, then reply with exactly DONE. Do not describe the images." }
+  ]
+}

@@ -1,0 +1,618 @@
+/**
+ * Image-generation kernel (`ctx.imageGeneration`): validates one generation
+ * request, expands it into parallel variant slots, drives the MONO_IMAGE HTTP
+ * vendor (generate + optional result polling) with per-slot retries, supports
+ * soft cancellation that never aborts an in-flight vendor request, and commits
+ * each result image through the attachment store. Consumers — the
+ * `generate_image` tool and the Image2 mode — share this one vendor face.
+ * @module @deepseek-ai/dsh-image-generation
+ */
+
+import { Buffer } from 'node:buffer'
+import { Context, Service } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type Schema from '@deepseek-ai/schemastery'
+import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
+
+/** Aspect ratios the vendor accepts, in UI display order. */
+export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
+
+/** One accepted aspect-ratio tag. */
+export type AspectRatio = (typeof ASPECT_RATIOS)[number]
+
+/** Variant counts the vendor accepts. */
+export const VARIANT_COUNTS = [1, 2, 4, 6] as const
+
+/** One accepted parallel-slot count. */
+export type VariantCount = (typeof VARIANT_COUNTS)[number]
+
+/** Maximum reference images one request may carry. */
+export const MAX_REFERENCE_IMAGES = 6
+
+/** Maximum prompt length in UTF-16 code units. */
+export const MAX_PROMPT_LENGTH = 8000
+
+/**
+ * Polling budget for one vendor attempt, in milliseconds. Fixed by the
+ * upstream MONO_IMAGE contract, not deployment-tunable.
+ */
+const POLL_BUDGET_MS = 120_000
+
+/** Persist retries per slot; persistence failures never re-bill the vendor. */
+const PERSIST_ATTEMPTS = 3
+
+/** Default vendor generate path. */
+const DEFAULT_GENERATE_PATH = '/v1/api/generate'
+/** Default vendor result-polling path. */
+const DEFAULT_RESULT_PATH = '/v1/api/result'
+/** Default environment variable holding the vendor API key. */
+const DEFAULT_API_KEY_ENV = 'MONO_IMAGE_API_KEY'
+/** Default vendor model. */
+export const DEFAULT_MODEL = 'gpt-image-2'
+/** Default whole-run budget in milliseconds. */
+const DEFAULT_TIMEOUT_MS = 180_000
+/** Default poll interval in milliseconds. */
+const DEFAULT_POLL_INTERVAL_MS = 3_000
+/** Default vendor attempts per slot. */
+const DEFAULT_MAX_ATTEMPTS = 3
+
+/** Plugin config for the image-generation kernel. */
+export interface Config {
+  /**
+   * MONO_IMAGE vendor base URL. No default: a composition without it loads
+   * successfully and the first `generate` call fails loud. Deployments derive
+   * it from `MONO_IMAGE_BASE_URL` in cordis.yml.
+   */
+  baseUrl?: string
+  /** Vendor generate path under `baseUrl`. Defaults to `/v1/api/generate`. */
+  generatePath?: string
+  /** Vendor result-polling path under `baseUrl`. Defaults to `/v1/api/result`. */
+  resultPath?: string
+  /**
+   * Literal vendor API key. A non-empty value wins over `apiKeyEnv`. Omit to
+   * use the environment variable; there is no built-in key.
+   */
+  apiKey?: string
+  /** Environment variable holding the vendor API key. Defaults to `MONO_IMAGE_API_KEY`. */
+  apiKeyEnv?: string
+  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
+  model?: string
+  /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
+  timeoutMs?: number
+  /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
+  pollIntervalMs?: number
+  /** Vendor attempts per slot. Defaults to 3. */
+  maxAttempts?: number
+}
+
+/** Schemastery validator/default for {@link Config}. */
+export const Config: Schema<Config> = z.object({
+  baseUrl: z.string().description('MONO_IMAGE vendor base URL. No default: unset loads fine and the first generate call fails loud.'),
+  generatePath: z.string().default(DEFAULT_GENERATE_PATH).description('Vendor generate path under baseUrl.'),
+  resultPath: z.string().default(DEFAULT_RESULT_PATH).description('Vendor result-polling path under baseUrl.'),
+  apiKey: z.string().description('Literal vendor API key. Non-empty wins over apiKeyEnv. No built-in fallback key.'),
+  apiKeyEnv: z.string().default(DEFAULT_API_KEY_ENV).description('Environment variable holding the vendor API key.'),
+  model: z.string().default(DEFAULT_MODEL).description('Vendor model used when a request omits model.'),
+  timeoutMs: z.number().default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds.'),
+  pollIntervalMs: z.number().default(DEFAULT_POLL_INTERVAL_MS).description('Interval between vendor result polls in milliseconds.'),
+  maxAttempts: z.number().step(1).min(1).max(10).default(DEFAULT_MAX_ATTEMPTS).description('Vendor attempts per slot.'),
+})
+
+/** {@link Config} after defaults are applied; `baseUrl` and `apiKey` stay optional. */
+export interface ResolvedConfig {
+  readonly baseUrl: string | undefined
+  readonly generatePath: string
+  readonly resultPath: string
+  readonly apiKey: string | undefined
+  readonly apiKeyEnv: string
+  readonly model: string
+  readonly timeoutMs: number
+  readonly pollIntervalMs: number
+  readonly maxAttempts: number
+}
+
+/** One reference image: a vendor-fetchable URL or an already-admitted attachment. */
+export type ReferenceImage = string | ImageAttachmentRef
+
+/** One validated generation request; consumers own the defaulting. */
+export interface ImageGenerationRequest {
+  /** Generation prompt, 1..8000 characters, not blank. */
+  readonly prompt: string
+  /** Target aspect ratio. */
+  readonly aspectRatio: AspectRatio
+  /** Parallel result slots. */
+  readonly variants: VariantCount
+  /** Reference images, at most {@link MAX_REFERENCE_IMAGES}; never deduplicated here. */
+  readonly referenceImages?: readonly ReferenceImage[]
+  /** Vendor model override; defaults to the service config's `model`. */
+  readonly model?: string
+}
+
+/** Live state of one variant slot. */
+export interface ImageGenerationSlot {
+  /** Zero-based slot position. */
+  readonly index: number
+  /** `generating` while the first attempt runs, `retrying` on later attempts. */
+  status: 'generating' | 'retrying' | 'succeeded' | 'failed'
+  /** Attempt number the slot is on; 0 before the first attempt starts. */
+  attempt: number
+  /** Durable reference to the committed result image on success. */
+  image?: ImageAttachmentRef
+  /** Last failure reason of this slot. */
+  error?: string
+}
+
+/** Immutable progress view of one whole run. */
+export interface ImageGenerationSnapshot {
+  /** Every slot, in index order. */
+  readonly slots: readonly ImageGenerationSlot[]
+  /** Terminal slot count with a committed image. */
+  readonly succeeded: number
+  /** Terminal slot count without an image. */
+  readonly failed: number
+  /** True once soft cancellation was requested. */
+  readonly stopped: boolean
+  /** Model actually sent to the vendor. */
+  readonly model: string
+}
+
+/** Options for one run. */
+export interface ImageGenerationRunOptions {
+  /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
+  readonly signal?: AbortSignal
+  /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
+  readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+}
+
+/** Handle over one started run. */
+export interface ImageGenerationRun {
+  /**
+   * Resolves with the terminal snapshot once every slot ended. Rejects with
+   * the caller's abort reason on hard cancellation.
+   */
+  readonly result: Promise<ImageGenerationSnapshot>
+  /**
+   * Soft cancellation: blocks the next attempt or unstarted slot, while
+   * in-flight vendor requests run to completion (they are likely billable).
+   */
+  cancel(): void
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    imageGeneration: ImageGenerationService
+  }
+}
+
+/** A slot whose fields the run mutates before freezing each snapshot copy. */
+type MutableSlot = ImageGenerationSlot
+
+/** Bundle of per-run facts every slot shares. */
+interface SlotRun {
+  readonly prompt: string
+  readonly aspectRatio: AspectRatio
+  readonly referenceImages: readonly string[]
+  readonly model: string
+  readonly apiKey: string
+  readonly baseUrl: string
+  readonly deadline: number
+  readonly signal: AbortSignal | undefined
+  readonly cancelRequested: () => boolean
+  readonly notify: () => void
+}
+
+/** True when `url` is a vendor-fetchable image reference (http(s) or data URL). */
+function isFetchableImageUrl(url: string): boolean {
+  return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:')
+}
+
+/** True for a fetch/`AbortSignal` abort that must not be rewritten as a vendor failure. */
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+/** The error a caller-aborted run rejects with. */
+function callerAbortError(signal: AbortSignal): unknown {
+  return signal.reason instanceof Error ? signal.reason : new DOMException('image generation aborted', 'AbortError')
+}
+
+/** Join a possibly-absolute path onto a base URL. */
+function endpointUrl(baseUrl: string, path: string): string {
+  const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
+  return new URL(path, base).toString()
+}
+
+/** Normalize a response content type to an accepted attachment media type. */
+function mediaTypeFromContentType(contentType: string | null): ImageMediaType | undefined {
+  const normalized = contentType?.split(';', 1)[0]?.trim().toLowerCase()
+  if (normalized === 'image/jpg') return 'image/jpeg'
+  if (normalized === 'image/png' || normalized === 'image/jpeg' || normalized === 'image/webp'
+    || normalized === 'image/gif') return normalized
+  return undefined
+}
+
+/** A short, log-safe label for a reference that failed validation. */
+function shortRef(value: string): string {
+  return value.length <= 100 ? value : `${value.slice(0, 100)}…`
+}
+
+/** Display name for a persisted result image, derived from the vendor URL. */
+function displayNameFromUrl(url: string): string | undefined {
+  const basename = new URL(url, 'http://image.invalid').pathname.split('/').pop()
+  return basename === undefined || basename.length === 0 ? undefined : basename
+}
+
+/**
+ * Reject after `ms`, or earlier with the caller signal's abort reason.
+ * @param ms - delay in milliseconds.
+ * @param signal - caller cancellation; its reason rejects the wait.
+ */
+function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) {
+    return new Promise((resolve) => { setTimeout(() => resolve(undefined), ms) })
+  }
+  const owned = signal
+  return new Promise((resolve, reject) => {
+    if (owned.aborted) {
+      reject(callerAbortError(owned))
+      return
+    }
+    const timer = setTimeout(() => {
+      owned.removeEventListener('abort', onAbort)
+      resolve(undefined)
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(callerAbortError(owned))
+    }
+    owned.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** Read one string field out of a vendor JSON object. */
+function stringAt(value: Record<string, unknown>, key: string): string | undefined {
+  const candidate = value[key]
+  return typeof candidate === 'string' ? candidate : undefined
+}
+
+/** Read one string field nested under a parent object. */
+function nestedString(value: Record<string, unknown>, parent: string, key: string): string | undefined {
+  const candidate = value[parent]
+  return typeof candidate === 'object' && candidate !== null
+    ? stringAt(candidate as Record<string, unknown>, key)
+    : undefined
+}
+
+/** Extract the result image URL from one vendor response, across its documented field spellings. */
+function extractImageUrl(data: Record<string, unknown>): string | undefined {
+  const results = data.results
+  if (Array.isArray(results) && typeof results[0] === 'object' && results[0] !== null) {
+    const result = results[0] as Record<string, unknown>
+    const value = result.url ?? result.imageUrl ?? result.image_url
+    if (typeof value === 'string') return value
+  }
+  return stringAt(data, 'url') ?? stringAt(data, 'imageUrl') ?? nestedString(data, 'data', 'url')
+}
+
+/** Extract the async task id from one vendor generate response. */
+function extractTaskId(data: Record<string, unknown>): string | undefined {
+  return stringAt(data, 'id') ?? stringAt(data, 'task_id') ?? nestedString(data, 'data', 'id')
+}
+
+/** Validate one request at the service boundary; throws on the first violation. */
+function validateRequest(request: ImageGenerationRequest): ImageGenerationRequest {
+  if (typeof request.prompt !== 'string' || request.prompt.trim().length === 0
+    || request.prompt.length > MAX_PROMPT_LENGTH) {
+    throw new Error(`image-generation: prompt must be 1..${String(MAX_PROMPT_LENGTH)} characters and not blank`)
+  }
+  if (!(ASPECT_RATIOS as readonly string[]).includes(request.aspectRatio)) {
+    throw new Error(`image-generation: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}`)
+  }
+  if (!(VARIANT_COUNTS as readonly number[]).includes(request.variants)) {
+    throw new Error(`image-generation: variants must be one of ${VARIANT_COUNTS.join(' / ')}`)
+  }
+  const references = request.referenceImages
+  if (references !== undefined) {
+    if (!Array.isArray(references)) {
+      throw new Error('image-generation: referenceImages must be an array')
+    }
+    if (references.length > MAX_REFERENCE_IMAGES) {
+      throw new Error(`image-generation: referenceImages accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
+    }
+    for (const reference of references) {
+      if (typeof reference === 'string' && !isFetchableImageUrl(reference)) {
+        throw new Error(`image-generation: reference image must be an http(s) or data URL, got ${shortRef(reference)}`)
+      }
+    }
+  }
+  if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
+    throw new Error('image-generation: model must be a non-empty string when provided')
+  }
+  return request
+}
+
+/** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
+function resolveConfig(config: Config): ResolvedConfig {
+  return {
+    baseUrl: config.baseUrl,
+    generatePath: config.generatePath ?? DEFAULT_GENERATE_PATH,
+    resultPath: config.resultPath ?? DEFAULT_RESULT_PATH,
+    apiKey: config.apiKey,
+    apiKeyEnv: config.apiKeyEnv ?? DEFAULT_API_KEY_ENV,
+    model: config.model ?? DEFAULT_MODEL,
+    timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    pollIntervalMs: config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+    maxAttempts: config.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+  }
+}
+
+/**
+ * The image-generation kernel. One instance serves both model-facing and
+ * UI-facing consumers; every run is independent and keeps its state in the
+ * returned handle, so the service itself owns no mutable cross-run data.
+ */
+export class ImageGenerationService extends Service {
+  /** The attachment store commits result images and re-encodes attachment references. */
+  static inject = ['attachments']
+
+  /** Loader validation for {@link Config}. */
+  static Config: Schema<Config> = Config
+
+  private readonly resolved: ResolvedConfig
+
+  /**
+   * @param ctx - Host context carrying the attachment store.
+   * @param config - plugin configuration; defaults apply for omitted fields.
+   */
+  constructor(ctx: Context, config: Config = {}) {
+    super(ctx, 'imageGeneration')
+    this.resolved = resolveConfig(config)
+  }
+
+  /**
+   * Start one generation run.
+   * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
+   * @param options - hard cancellation and progress observation.
+   * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+   */
+  generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
+    let cancelRequested = false
+    const result = this.runGeneration(request, options, () => cancelRequested)
+    return {
+      result,
+      cancel: (): void => {
+        cancelRequested = true
+      },
+    }
+  }
+
+  /** Validate, resolve references, then drive every slot in parallel to a terminal state. */
+  private async runGeneration(
+    request: ImageGenerationRequest,
+    options: ImageGenerationRunOptions,
+    cancelRequested: () => boolean,
+  ): Promise<ImageGenerationSnapshot> {
+    validateRequest(request)
+    const baseUrl = this.requireBaseUrl()
+    const apiKey = this.resolveApiKey()
+    const model = request.model ?? this.resolved.model
+    const referenceImages = await this.resolveReferenceImages(request.referenceImages, options.signal)
+    const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
+      index,
+      status: 'generating',
+      attempt: 0,
+    }))
+    const snapshot = (): ImageGenerationSnapshot => {
+      const copies: ImageGenerationSlot[] = slots.map(slot => ({ ...slot }))
+      return Object.freeze({
+        slots: Object.freeze(copies),
+        succeeded: copies.filter(slot => slot.status === 'succeeded').length,
+        failed: copies.filter(slot => slot.status === 'failed').length,
+        stopped: cancelRequested(),
+        model,
+      })
+    }
+    const notify = (): void => {
+      options.onUpdate?.(snapshot())
+    }
+    const run: SlotRun = {
+      prompt: request.prompt,
+      aspectRatio: request.aspectRatio,
+      referenceImages,
+      model,
+      apiKey,
+      baseUrl,
+      deadline: Date.now() + this.resolved.timeoutMs,
+      signal: options.signal,
+      cancelRequested,
+      notify,
+    }
+    notify()
+    await Promise.all(slots.map(async slot => this.runSlot(slot, run)))
+    return snapshot()
+  }
+
+  /** Drive one slot through vendor attempts and persistence to a terminal state. */
+  private async runSlot(slot: MutableSlot, run: SlotRun): Promise<void> {
+    let lastError = '图片生成失败'
+    let providerUrl: string | undefined
+    for (let attempt = 1; attempt <= this.resolved.maxAttempts; attempt += 1) {
+      if (run.signal?.aborted) throw callerAbortError(run.signal)
+      if (run.cancelRequested()) {
+        slot.status = 'failed'
+        slot.error = '已停止，未再重试'
+        run.notify()
+        return
+      }
+      if (Date.now() >= run.deadline) {
+        slot.status = 'failed'
+        slot.error = '图片生成任务超时'
+        run.notify()
+        return
+      }
+      slot.status = attempt === 1 ? 'generating' : 'retrying'
+      slot.attempt = attempt
+      delete slot.error
+      run.notify()
+      try {
+        providerUrl = await this.runSingleGeneration(run)
+        break
+      } catch (error: unknown) {
+        if (run.signal?.aborted) throw error
+        lastError = error instanceof Error ? error.message : String(error)
+      }
+    }
+    if (providerUrl === undefined) {
+      slot.status = 'failed'
+      slot.error = lastError
+      run.notify()
+      return
+    }
+    // The vendor call may already be billable: persist failures retry without
+    // ever submitting another image.
+    for (let persistAttempt = 1; persistAttempt <= PERSIST_ATTEMPTS; persistAttempt += 1) {
+      try {
+        slot.image = await this.persistImage(providerUrl, run.signal)
+        slot.status = 'succeeded'
+        delete slot.error
+        run.notify()
+        return
+      } catch (error: unknown) {
+        if (run.signal?.aborted) throw error
+        lastError = error instanceof Error ? error.message : String(error)
+      }
+    }
+    slot.status = 'failed'
+    slot.error = `生成成功，但保存失败：${lastError}`
+    run.notify()
+  }
+
+  /** One vendor attempt: submit, extract a direct URL or poll the async result. */
+  private async runSingleGeneration(run: SlotRun): Promise<string> {
+    const generateUrl = endpointUrl(run.baseUrl, this.resolved.generatePath)
+    let response: Response
+    try {
+      response = await fetch(generateUrl, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${run.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: run.model,
+          prompt: run.prompt,
+          images: run.referenceImages,
+          aspectRatio: run.aspectRatio,
+          replyType: 'json',
+        }),
+        ...run.signal === undefined ? {} : { signal: run.signal },
+      })
+    } catch (error: unknown) {
+      if (isAbortError(error)) throw error
+      throw new Error(`图片生成请求失败：${String(error)}`)
+    }
+    const data = await this.readJson(response)
+    if (!response.ok || data === null) {
+      throw new Error(`图片生成服务返回 HTTP ${String(response.status)}`)
+    }
+    const imageUrl = extractImageUrl(data)
+    if (imageUrl !== undefined) return imageUrl
+    const taskId = extractTaskId(data)
+    if (taskId === undefined) throw new Error('图片生成服务没有返回图片或任务 ID')
+    return await this.pollResult(taskId, run)
+  }
+
+  /** Poll the vendor result endpoint until a URL appears or the budget ends. */
+  private async pollResult(taskId: string, run: SlotRun): Promise<string> {
+    const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
+    const pollDeadline = Math.min(Date.now() + POLL_BUDGET_MS, run.deadline)
+    while (Date.now() < pollDeadline) {
+      await wait(this.resolved.pollIntervalMs, run.signal)
+      if (Date.now() >= pollDeadline) break
+      const pollUrl = new URL(resultEndpoint)
+      pollUrl.searchParams.set('id', taskId)
+      let response: Response
+      try {
+        response = await fetch(pollUrl, {
+          headers: { authorization: `Bearer ${run.apiKey}` },
+          redirect: 'error',
+          ...run.signal === undefined ? {} : { signal: run.signal },
+        })
+      } catch (error: unknown) {
+        // A transient poll failure never re-submits generate; keep polling.
+        if (isAbortError(error)) throw error
+        continue
+      }
+      const result = await this.readJson(response)
+      if (!response.ok || result === null) continue
+      const url = extractImageUrl(result)
+      if (url !== undefined) return url
+    }
+    throw new Error('图片生成任务超时')
+  }
+
+  /** Decode one JSON body; non-JSON and aborts map to `null` and rethrow respectively. */
+  private async readJson(response: Response): Promise<Record<string, unknown> | null> {
+    try {
+      return await response.json() as Record<string, unknown>
+    } catch (error: unknown) {
+      if (isAbortError(error)) throw error
+      return null
+    }
+  }
+
+  /** Download one vendor image and commit it through the attachment store. */
+  private async persistImage(providerUrl: string, signal: AbortSignal | undefined): Promise<ImageAttachmentRef> {
+    const response = await fetch(providerUrl, {
+      redirect: 'error',
+      ...signal === undefined ? {} : { signal },
+    })
+    if (!response.ok) throw new Error(`图片下载失败：HTTP ${String(response.status)}`)
+    const data = new Uint8Array(await response.arrayBuffer())
+    if (data.byteLength === 0) throw new Error('图片下载失败：内容为空')
+    const mediaType = mediaTypeFromContentType(response.headers.get('content-type')) ?? 'image/png'
+    const name = displayNameFromUrl(providerUrl)
+    return await this.ctx.attachments.saveImage({
+      data,
+      mediaType,
+      ...name === undefined ? {} : { name },
+    })
+  }
+
+  /** Resolve reference inputs to vendor-ready URLs, encoding attachments as data URLs. */
+  private async resolveReferenceImages(
+    references: readonly ReferenceImage[] | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<string[]> {
+    if (references === undefined) return []
+    const urls: string[] = []
+    for (const reference of references) {
+      if (typeof reference === 'string') {
+        urls.push(reference)
+        continue
+      }
+      const stored = await this.ctx.attachments.readImage(reference, signal)
+      urls.push(`data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`)
+    }
+    return urls
+  }
+
+  /** Fail loud at call time when the vendor base URL is unconfigured. */
+  private requireBaseUrl(): string {
+    if (this.resolved.baseUrl === undefined || this.resolved.baseUrl.length === 0) {
+      throw new Error('image-generation: baseUrl is not configured; set the image-generation baseUrl config (deployments use MONO_IMAGE_BASE_URL)')
+    }
+    return this.resolved.baseUrl
+  }
+
+  /** Fail loud at call time when no API key resolves; there is no built-in key. */
+  private resolveApiKey(): string {
+    if (this.resolved.apiKey !== undefined && this.resolved.apiKey.length > 0) return this.resolved.apiKey
+    const fromEnv = process.env[this.resolved.apiKeyEnv]
+    if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
+    throw new Error(`image-generation: missing API key; set ${this.resolved.apiKeyEnv} or the image-generation apiKey config`)
+  }
+}
+
+export default ImageGenerationService

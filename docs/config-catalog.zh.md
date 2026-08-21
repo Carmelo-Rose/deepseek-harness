@@ -867,6 +867,45 @@ export interface Config {
 
 来源：[`packages/host/webserver/src/index.ts:45`](../packages/host/webserver/src/index.ts)
 
+<a id="deepseek-aidsh-image-generation"></a>
+
+## `@deepseek-ai/dsh-image-generation`
+
+需要：`attachments`
+
+```ts config-catalog
+/** Plugin config for the image-generation kernel. */
+export interface Config {
+  /**
+   * MONO_IMAGE vendor base URL. No default: a composition without it loads
+   * successfully and the first `generate` call fails loud. Deployments derive
+   * it from `MONO_IMAGE_BASE_URL` in cordis.yml.
+   */
+  baseUrl?: string
+  /** Vendor generate path under `baseUrl`. Defaults to `/v1/api/generate`. */
+  generatePath?: string
+  /** Vendor result-polling path under `baseUrl`. Defaults to `/v1/api/result`. */
+  resultPath?: string
+  /**
+   * Literal vendor API key. A non-empty value wins over `apiKeyEnv`. Omit to
+   * use the environment variable; there is no built-in key.
+   */
+  apiKey?: string
+  /** Environment variable holding the vendor API key. Defaults to `MONO_IMAGE_API_KEY`. */
+  apiKeyEnv?: string
+  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
+  model?: string
+  /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
+  timeoutMs?: number
+  /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
+  pollIntervalMs?: number
+  /** Vendor attempts per slot. Defaults to 3. */
+  maxAttempts?: number
+}
+```
+
+来源：[`packages/media/image-generation/src/index.ts:60`](../packages/media/image-generation/src/index.ts)
+
 <a id="deepseek-aidsh-invariants"></a>
 
 ## `@deepseek-ai/dsh-invariants`
@@ -2568,6 +2607,25 @@ export interface Config {
 
 来源：[`packages/fs/tool-fs-search/src/index.ts:73`](../packages/fs/tool-fs-search/src/index.ts)
 
+<a id="deepseek-aidsh-tool-generate-image"></a>
+
+## `@deepseek-ai/dsh-tool-generate-image`
+
+需要：`tools` · `imageGeneration`
+
+```ts config-catalog
+/** Plugin config for the `generate_image` tool. */
+export interface Config {
+  /**
+   * Tool-call budget in milliseconds; also the tool's cooperative timeout.
+   * Sized for parallel slots plus per-slot retries. Defaults to 180000.
+   */
+  timeoutMs?: number
+}
+```
+
+来源：[`packages/media/tool-generate-image/src/index.ts:32`](../packages/media/tool-generate-image/src/index.ts)
+
 <a id="deepseek-aidsh-tool-goal"></a>
 
 ## `@deepseek-ai/dsh-tool-goal`
@@ -3236,6 +3294,7 @@ export interface Config {
 - `@deepseek-ai/dsh-client-ui-directory-picker-browse`（[`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-directory-picker-native`（[`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-goal`（[`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-image2`（[`packages/client/ui-image2/src/index.ts`](../packages/client/ui-image2/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-input-trigger`（[`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-jobs`（[`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-layout`（[`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts)）

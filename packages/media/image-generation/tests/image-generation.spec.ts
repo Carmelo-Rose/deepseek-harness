@@ -1,0 +1,523 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+
+const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
+const BASE_URL = 'https://mono-image.example'
+
+let ctx: Context
+let fiber: Awaited<ReturnType<Context['plugin']>>
+let savedImages: SaveImageAttachment[]
+let saveImageError: Error | undefined
+let savedCount: number
+
+class MemoryStore extends AttachmentStore {
+  readonly imageLimits = {
+    maxImageBytes: 1024 * 1024,
+    maxImagesPerMessage: 8,
+    maxMessageImageBytes: 1024 * 1024,
+    maxImagePixels: 4096,
+    maxImageDimension: 2000,
+    mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const,
+  }
+
+  async validateImage(_input: SaveImageAttachment): Promise<void> {}
+
+  async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    if (saveImageError !== undefined) throw saveImageError
+    savedImages.push(input)
+    const index = savedCount++
+    return {
+      attachmentId: AttachmentId(`sha256:${String(index).padStart(64, '0')}`),
+      mediaType: input.mediaType,
+      bytes: input.data.byteLength,
+      width: 64,
+      height: 64,
+      ...(input.name === undefined ? {} : { name: input.name }),
+    }
+  }
+
+  async readImage(requested: ImageAttachmentRef, _signal?: AbortSignal): Promise<StoredImageAttachment> {
+    return { data: new Uint8Array([1, 2, 3]), ref: requested }
+  }
+}
+
+async function mount(config: Record<string, unknown> = {}): Promise<Awaited<ReturnType<Context['plugin']>>> {
+  process.env[API_KEY_ENV] = 'sk-test'
+  return await ctx.plugin(ImageGenerationService, {
+    baseUrl: BASE_URL,
+    apiKeyEnv: API_KEY_ENV,
+    pollIntervalMs: 1,
+    ...config,
+  })
+}
+
+const jsonResponse = (value: unknown, contentType = 'application/json'): Response =>
+  new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': contentType } })
+
+const pngResponse = (bytes: readonly number[] = [1, 2, 3]): Response =>
+  new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'image/png' } })
+
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> =>
+  JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string)
+
+const directResult = (url: string): Record<string, unknown> => ({ results: [{ url }] })
+
+const REQUEST = {
+  prompt: '一只坐在窗台上的橘猫',
+  aspectRatio: '1:1' as const,
+  variants: 1 as const,
+}
+
+beforeEach(async () => {
+  ctx = new Context()
+  await ctx.plugin(MemoryStore)
+  savedImages = []
+  savedCount = 0
+  saveImageError = undefined
+  fiber = await mount()
+})
+
+afterEach(async () => {
+  await fiber.dispose()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(process.env, API_KEY_ENV)
+})
+
+describe('imageGeneration request validation', () => {
+  it('rejects a blank prompt without any fetch', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, prompt: '   ' }).result).rejects.toThrow('prompt')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects an over-length prompt', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, prompt: 'a'.repeat(8001) }).result)
+      .rejects.toThrow('prompt')
+  })
+
+  it('rejects an unsupported aspectRatio', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, aspectRatio: '2:3' as never }).result)
+      .rejects.toThrow('aspectRatio')
+  })
+
+  it('rejects an unsupported variants count', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, variants: 3 as never }).result)
+      .rejects.toThrow('variants')
+  })
+
+  it('rejects more than six reference images', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const referenceImages = Array.from({ length: 7 }, (_, i) => `https://img.example/${String(i)}.png`)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages }).result)
+      .rejects.toThrow('referenceImages')
+  })
+
+  it('rejects a reference that is not an http(s) or data URL', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: ['/tmp/cat.png'] }).result)
+      .rejects.toThrow('http(s) or data URL')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('imageGeneration configuration', () => {
+  it('fails loud at call time when baseUrl is unconfigured', async () => {
+    await fiber.dispose()
+    fiber = await mount({ baseUrl: undefined })
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate(REQUEST).result).rejects.toThrow('baseUrl')
+  })
+
+  it('fails loud at call time when no API key resolves', async () => {
+    await fiber.dispose()
+    fiber = await mount({ apiKey: '', apiKeyEnv: API_KEY_ENV })
+    Reflect.deleteProperty(process.env, API_KEY_ENV)
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate(REQUEST).result).rejects.toThrow(API_KEY_ENV)
+  })
+
+  it('prefers a non-empty config apiKey over the environment', async () => {
+    await fiber.dispose()
+    fiber = await mount({ apiKey: 'sk-from-config' })
+    const fetchMock = vi.fn(async (_input: string | URL, _init?: RequestInit) =>
+      jsonResponse(directResult('https://cdn.example/out.png')))
+    vi.stubGlobal('fetch', fetchMock)
+    const run = ctx.imageGeneration.generate(REQUEST)
+    await run.result
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer sk-from-config' })
+  })
+})
+
+describe('imageGeneration vendor flow', () => {
+  it('submits the documented MONO_IMAGE body and saves the direct URL result', async () => {
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === `${BASE_URL}/v1/api/generate`) {
+        expect(init?.method).toBe('POST')
+        expect(init?.redirect).toBe('error')
+        return jsonResponse(directResult('https://cdn.example/out.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const run = ctx.imageGeneration.generate(REQUEST)
+    const snapshot = await run.result
+
+    const body = requestBody(fetchMock)
+    expect(body).toEqual({
+      model: 'gpt-image-2',
+      prompt: '一只坐在窗台上的橘猫',
+      images: [],
+      aspectRatio: '1:1',
+      replyType: 'json',
+    })
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({
+      'content-type': 'application/json',
+      authorization: 'Bearer sk-test',
+    })
+    expect(snapshot.succeeded).toBe(1)
+    expect(snapshot.failed).toBe(0)
+    expect(snapshot.model).toBe('gpt-image-2')
+    expect(snapshot.slots[0]).toMatchObject({ index: 0, status: 'succeeded', attempt: 1 })
+    expect(snapshot.slots[0]?.image).toMatchObject({ mediaType: 'image/png', width: 64, height: 64 })
+    expect(savedImages).toHaveLength(1)
+    expect(Array.from(savedImages[0]!.data)).toEqual([1, 2, 3])
+  })
+
+  it('extracts direct URLs across the documented field spellings', async () => {
+    for (const payload of [
+      { results: [{ image_url: 'https://cdn.example/a.png' }] },
+      { url: 'https://cdn.example/b.png' },
+      { imageUrl: 'https://cdn.example/c.png' },
+      { data: { url: 'https://cdn.example/d.png' } },
+    ]) {
+      const fetchMock = vi.fn(async (input: string | URL) =>
+        String(input).endsWith('/generate') ? jsonResponse(payload) : pngResponse())
+      vi.stubGlobal('fetch', fetchMock)
+      const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+      expect(snapshot.succeeded).toBe(1)
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('polls the result endpoint with the task id until a URL appears', async () => {
+    const polls: string[] = []
+    let pollCount = 0
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        return jsonResponse({ id: 'task-42' })
+      }
+      if (url.pathname === '/v1/api/result') {
+        polls.push(`${url.pathname}?${url.searchParams.get('id')}`)
+        expect(init?.method).toBeUndefined()
+        expect((init?.headers as { authorization?: string }).authorization).toBe('Bearer sk-test')
+        pollCount += 1
+        if (pollCount < 3) return jsonResponse({ status: 'running' })
+        return jsonResponse(directResult('https://cdn.example/polled.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+
+    expect(polls).toEqual(['/v1/api/result?task-42', '/v1/api/result?task-42', '/v1/api/result?task-42'])
+    expect(snapshot.succeeded).toBe(1)
+    expect(savedImages).toHaveLength(1)
+  })
+
+  it('accepts task_id and data.id spellings for the async task id', async () => {
+    for (const payload of [{ task_id: 't1' }, { data: { id: 't2' } }]) {
+      const fetchMock = vi.fn(async (input: string | URL) => {
+        const url = new URL(String(input))
+        if (url.pathname === '/v1/api/generate') return jsonResponse(payload)
+        return jsonResponse(directResult('https://cdn.example/x.png'))
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+      expect(snapshot.succeeded).toBe(1)
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps polling through transient poll HTTP failures', async () => {
+    let pollCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse({ id: 'task-7' })
+      if (url.pathname === '/v1/api/result') {
+        pollCount += 1
+        if (pollCount === 1) return new Response('busy', { status: 503 })
+        if (pollCount === 2) return new Response('not json', { status: 200 })
+        return jsonResponse(directResult('https://cdn.example/late.png'))
+      }
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.succeeded).toBe(1)
+    expect(pollCount).toBe(3)
+  })
+
+  it('encodes attachment references as data URLs in the vendor body', async () => {
+    const ref: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'image/png',
+      bytes: 3,
+      width: 1,
+      height: 1,
+    }
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/r.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      referenceImages: ['https://img.example/ref.png', ref],
+    }).result
+
+    expect(snapshot.succeeded).toBe(1)
+    const body = requestBody(fetchMock) as { images: string[] }
+    expect(body.images).toEqual(['https://img.example/ref.png', 'data:image/png;base64,AQID'])
+  })
+
+  it('passes the request model override instead of the config default', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/m.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, model: 'gpt-image-2-mini' }).result
+    expect(requestBody(fetchMock).model).toBe('gpt-image-2-mini')
+    expect(snapshot.model).toBe('gpt-image-2-mini')
+  })
+
+  it('surfaces a non-2xx generate response as a slot failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? new Response('unauthorized', { status: 401 })
+        : pngResponse()))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.succeeded).toBe(0)
+    expect(snapshot.failed).toBe(1)
+    expect(snapshot.slots[0]?.error).toContain('401')
+  })
+})
+
+describe('imageGeneration slots', () => {
+  it('runs variants in parallel and commits one attachment per slot', async () => {
+    let generated = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        generated += 1
+        return jsonResponse(directResult(`https://cdn.example/v${String(generated)}.png`))
+      }
+      return pngResponse([generated])
+    }))
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, variants: 4 }).result
+    expect(snapshot.succeeded).toBe(4)
+    expect(savedImages).toHaveLength(4)
+    expect(snapshot.slots.map(slot => slot.status)).toEqual(['succeeded', 'succeeded', 'succeeded', 'succeeded'])
+  })
+
+  it('retries a failed attempt within one slot and reports the attempt count', async () => {
+    let generateCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        generateCount += 1
+        if (generateCount === 1) return new Response('boom', { status: 500 })
+        return jsonResponse(directResult('https://cdn.example/second.png'))
+      }
+      return pngResponse()
+    }))
+    const snapshots: number[] = []
+    const snapshot = await ctx.imageGeneration.generate(REQUEST, {
+      onUpdate: update => snapshots.push(update.slots[0]!.attempt),
+    }).result
+    expect(generateCount).toBe(2)
+    expect(snapshot.succeeded).toBe(1)
+    expect(snapshot.slots[0]?.attempt).toBe(2)
+    expect(snapshots[0]).toBe(0)
+    expect(snapshots).toContain(2)
+  })
+
+  it('fails the slot after exhausting maxAttempts and still resolves the run', async () => {
+    await fiber.dispose()
+    fiber = await mount({ maxAttempts: 2 })
+    let generateCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        generateCount += 1
+        return new Response('down', { status: 503 })
+      }
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(generateCount).toBe(2)
+    expect(snapshot.succeeded).toBe(0)
+    expect(snapshot.failed).toBe(1)
+    expect(snapshot.slots[0]?.error).toContain('503')
+  })
+
+  it('reports a saveImage rejection as a persistence failure without another vendor call', async () => {
+    saveImageError = new Error('image exceeds the 2000px admission limit; shrink the image')
+    let generateCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        generateCount += 1
+        return jsonResponse(directResult('https://cdn.example/big.png'))
+      }
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(generateCount).toBe(1)
+    expect(snapshot.succeeded).toBe(0)
+    expect(snapshot.failed).toBe(1)
+    expect(snapshot.slots[0]?.error).toContain('保存失败')
+    expect(snapshot.slots[0]?.error).toContain('2000px')
+  })
+
+  it('retries persistence after a transient download failure', async () => {
+    let downloadCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse(directResult('https://cdn.example/flicker.png'))
+      downloadCount += 1
+      if (downloadCount === 1) return new Response('gone', { status: 502 })
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(downloadCount).toBe(2)
+    expect(snapshot.succeeded).toBe(1)
+  })
+
+  it('normalizes an image/jpg content type to image/jpeg and defaults unknown types to png', async () => {
+    let call = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      call += 1
+      if (call === 1) return jsonResponse(directResult('https://cdn.example/a.jpg'))
+      if (call === 2) return new Response(new Uint8Array([9]), { status: 200, headers: { 'content-type': 'image/jpg' } })
+      if (call === 3) return jsonResponse(directResult('https://cdn.example/b.bin'))
+      return new Response(new Uint8Array([8]), { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+    }))
+    await ctx.imageGeneration.generate(REQUEST).result
+    expect(savedImages[0]?.mediaType).toBe('image/jpeg')
+    await ctx.imageGeneration.generate(REQUEST).result
+    expect(savedImages[1]?.mediaType).toBe('image/png')
+  })
+})
+
+describe('imageGeneration cancellation', () => {
+  it('soft cancel lets an in-flight vendor request finish and commit', async () => {
+    const run = ctx.imageGeneration.generate(REQUEST)
+    let releaseGenerate: ((value: Response) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        run.cancel()
+        return await new Promise<Response>((resolve) => {
+          releaseGenerate = resolve
+        })
+      }
+      return pngResponse()
+    }))
+    await vi.waitFor(() => expect(releaseGenerate).toBeDefined())
+    releaseGenerate?.(jsonResponse(directResult('https://cdn.example/slow.png')))
+
+    const snapshot = await run.result
+    expect(snapshot.stopped).toBe(true)
+    expect(snapshot.succeeded).toBe(1)
+    expect(snapshot.slots[0]?.image).toBeDefined()
+  })
+
+  it('soft cancel before any slot starts blocks every slot without a fetch', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const run = ctx.imageGeneration.generate({ ...REQUEST, variants: 4 })
+    run.cancel()
+    const snapshot = await run.result
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(snapshot.stopped).toBe(true)
+    expect(snapshot.succeeded).toBe(0)
+    expect(snapshot.failed).toBe(4)
+    expect(snapshot.slots.every(slot => slot.error === '已停止，未再重试')).toBe(true)
+  })
+
+  it('soft cancel stops retries of a failing slot', async () => {
+    let generateCount = 0
+    const run = ctx.imageGeneration.generate(REQUEST)
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      generateCount += 1
+      run.cancel()
+      return new Response('down', { status: 503 })
+    }))
+    const snapshot = await run.result
+    expect(generateCount).toBe(1)
+    expect(snapshot.slots[0]?.error).toBe('已停止，未再重试')
+  })
+
+  it('rejects the run when the caller signal is already aborted', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort(new Error('caller cancelled'))
+    await expect(ctx.imageGeneration.generate(REQUEST, { signal: controller.signal }).result)
+      .rejects.toThrow('caller cancelled')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects the run with the fetch abort when the caller aborts mid-request', async () => {
+    const controller = new AbortController()
+    const run = ctx.imageGeneration.generate(REQUEST, { signal: controller.signal })
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      controller.abort(new DOMException('The operation was aborted.', 'AbortError'))
+      throw new DOMException('The operation was aborted.', 'AbortError')
+    }))
+    await expect(run.result).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('imageGeneration timeout budget', () => {
+  it('fails slots with the timeout message once the whole-run budget ends', async () => {
+    await fiber.dispose()
+    fiber = await mount({ timeoutMs: 20 })
+    let generateCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') {
+        generateCount += 1
+        return jsonResponse({ id: 'task-slow' })
+      }
+      return jsonResponse({ status: 'running' })
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(generateCount).toBe(1)
+    expect(snapshot.failed).toBe(1)
+    expect(snapshot.slots[0]?.error).toBe('图片生成任务超时')
+  })
+})
+
+describe('imageGeneration progress', () => {
+  it('emits an initial all-generating snapshot and updates on every change', async () => {
+    const statuses: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse()))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST, {
+      onUpdate: update => statuses.push(update.slots[0]!.status),
+    }).result
+    expect(statuses[0]).toBe('generating')
+    expect(statuses.at(-1)).toBe('succeeded')
+    expect(snapshot.slots).toHaveLength(1)
+  })
+})

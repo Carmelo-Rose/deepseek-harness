@@ -42,6 +42,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
+| `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2246,3 +2247,58 @@ web_search and web_fetch keep provider selection behind ctx.web so model-visible
 ```
 
 Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/tool-image-to-prompt/src/index.ts)
+
+<a id="deepseek-aidsh-tool-generate-image"></a>
+
+## `@deepseek-ai/dsh-tool-generate-image`
+
+### `generate_image`
+
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；variants 可选（1/2/4/6，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string",
+      "description": "Generation prompt; Chinese or English."
+    },
+    "aspectRatio": {
+      "type": "string",
+      "description": "Target aspect ratio. Defaults to 1:1.",
+      "enum": [
+        "1:1",
+        "3:4",
+        "9:16",
+        "4:3",
+        "16:9"
+      ]
+    },
+    "variants": {
+      "type": "number",
+      "description": "Parallel images to generate. Defaults to 1.",
+      "enum": [
+        1,
+        2,
+        4,
+        6
+      ]
+    },
+    "referenceImageUrls": {
+      "type": "array",
+      "description": "Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "prompt"
+  ]
+}
+```
+
+Source: [`packages/media/tool-generate-image/src/index.ts`](../packages/media/tool-generate-image/src/index.ts)
+
+generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.

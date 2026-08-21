@@ -73,6 +73,7 @@ const SUBAGENT_CONTINUABLE_INHERITANCE_CONFIG = fileURLToPath(
 const LSP_CONFIG = fileURLToPath(new URL('./lsp.cordis.yml', import.meta.url))
 const WEB_CONFIG = fileURLToPath(new URL('../web.cordis.yml', import.meta.url))
 const VISION_CONFIG = fileURLToPath(new URL('../vision.cordis.yml', import.meta.url))
+const IMAGE_GENERATION_CONFIG = fileURLToPath(new URL('../image-generation.cordis.yml', import.meta.url))
 const FS_SEARCH_CONFIG = fileURLToPath(new URL('./fs-search.cordis.yml', import.meta.url))
 const PARTIAL_LANDLOCK_CONFIG = fileURLToPath(new URL('../partial-landlock.cordis.yml', import.meta.url))
 const PWSH_CONFIG = fileURLToPath(new URL('./pwsh.cordis.yml', import.meta.url))
@@ -368,6 +369,25 @@ const SCENARIOS: Scenario[] = [
     systemPromptSource: 'text-turn',
     configPath: VISION_CONFIG,
     env: { VISION_API_KEY: 'snapshot-fixture-key' },
+  },
+  // Authored keyless replay of the generate_image tool: the overlay's loopback
+  // MONO_IMAGE fixture server answers the REAL HTTP generate fetch with a
+  // fixed 1x1 PNG, the shared image-generation kernel commits it through the
+  // durable attachment store, and the tool result pins the summary text plus
+  // small meta (attachment ids and slot facts only, never data URLs). The
+  // vendor key is gate-checked only (the fixture ignores auth), so the
+  // scenario sets it to a fixed non-empty value. The added tool changes the
+  // assembled tool list, so the scenario owns its own pinned tool-schema class
+  // while sharing the default ACP system prompt (`text-turn`).
+  {
+    name: 'image-generation',
+    hasModelTurn: true,
+    recorded: false,
+    pinsHeader: true,
+    headerClass: 'image-generation',
+    systemPromptSource: 'text-turn',
+    configPath: IMAGE_GENERATION_CONFIG,
+    env: { MONO_IMAGE_API_KEY: 'snapshot-fixture-key' },
   },
   {
     name: 'workspace-edit',

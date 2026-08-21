@@ -1,0 +1,64 @@
+# @deepseek-ai/dsh-tool-generate-image
+
+English | [中文](README.zh.md)
+
+The model-facing `generate_image` tool: generates images through the shared [`ctx.imageGeneration`](../image-generation/README.md) kernel over the MONO_IMAGE vendor. The tool resolves model arguments plus recent session attachments into one kernel request, waits in the foreground until every variant slot ends (the model needs the outcome to narrate it), and returns a compact canonical value — images by attachment reference, never image content. Vendor endpoint configuration lives on the `image-generation` service, not here.
+
+## Tool
+
+| Tool | Args | Behavior |
+|---|---|---|
+| `generate_image` | `prompt` (required), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Sends one kernel request and returns per-slot outcomes: committed images (`attachmentId`, `mediaType`, `width`, `height`) plus failed slots with their last error. When `referenceImageUrls` is omitted, the latest user-attached session images (at most 6, newest kept) are read through `ctx.attachments` and sent as data URLs. |
+
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `timeoutMs` | `180000` | Cooperative tool-call budget (ms), sized for parallel slots plus per-slot retries; attached as `ToolDefinition.timeoutMs`. |
+
+```yaml
+- id: image-generation
+  name: '@deepseek-ai/dsh-image-generation'
+  config:
+    baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+    apiKeyEnv: MONO_IMAGE_API_KEY
+
+- id: tool-generate-image
+  name: '@deepseek-ai/dsh-tool-generate-image'
+```
+
+## Model Experience
+
+### Tool schema
+
+#### What the model sees
+
+The model sees the generated [`generate_image` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-image).
+
+#### Token effect
+
+Fixed schema cost per request while the tool is registered and unscoped.
+
+#### KV Cache effect
+
+Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes or plugin lifecycle may invalidate reuse from the first changed schema token.
+
+### Tool result
+
+#### What the model sees
+
+A successful call returns a text summary (`render`): generated count, per-image sizes, and each failed slot's reason — never an image block, because attachments ride every later request of the session and a non-vision route would be poisoned by them. The canonical value carries the same facts by attachment reference. Persisted `tool/result.meta` stores only small fields (attachment ids, aspect ratio, slot facts); `data:` URLs never appear. A full failure still resolves with the summary so the model can narrate the reasons; kernel validation failures and an unconfigured vendor (missing `baseUrl` or API key) return `Error: <message>` with `isError`, so the session model may continue. The tool never calls `concludeTurn()`.
+
+#### Token effect
+
+Only the retained result or error adds tokens; resent until compaction.
+
+#### KV Cache effect
+
+Append-only; the result follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
+## Known Limitations and Deferred Work
+
+- **No template layer here**: Workbench Image2 templates compile to prompt text plus reference images in the Image2 UI; `templateId` never enters the model-facing schema.
+- **Foreground wait**: `execute()` blocks until every slot ends; long vendor polls make the call duration the slot budget, not a streaming surface.
+- **Auto-references are newest-first**: omitted `referenceImageUrls` takes the latest up-to-6 user-attached images in chronological order, matching the Workbench tool contract.

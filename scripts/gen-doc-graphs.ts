@@ -223,6 +223,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns local per-assistant-message feedback, lifecycle and target validation, per-item compare-and-set, and the Host unary Remote contract without entering Session history or telemetry.',
   },
   {
+    key: 'imageGeneration',
+    pkg: 'image-generation',
+    title: 'Image-generation kernel',
+    mode: 'core',
+    consumers: ['tool-generate-image'],
+    note: 'Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool and the Image2 mode consume the same service.',
+  },
+  {
     key: 'workspaceRegistry',
     pkg: 'workspace',
     title: 'Workspace entity registry',
