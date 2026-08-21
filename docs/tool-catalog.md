@@ -41,6 +41,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
+| `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2219,3 +2220,32 @@ Search the web for current information. Provide 1–4 queries in the required qu
 Source: [`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/index.ts)
 
 web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps.
+
+<a id="deepseek-aidsh-tool-image-to-prompt"></a>
+
+## `@deepseek-ai/dsh-tool-image-to-prompt`
+
+### `image_to_prompt`
+
+把图片反推成可用于 AI 文生图的中文提示词。用户提供或提及一张可访问的图片时直接调用，不要向用户索取 URL，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "imageUrl": {
+      "type": "string",
+      "description": "The image URL to reverse-engineer. Use the URL the user already provided; never ask for one."
+    },
+    "focus": {
+      "type": "string",
+      "description": "Optional aspect to emphasize (e.g. 光影、材质、构图)."
+    }
+  },
+  "required": [
+    "imageUrl"
+  ]
+}
+```
+
+Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/tool-image-to-prompt/src/index.ts)

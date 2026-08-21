@@ -1,0 +1,18 @@
+# image_to_prompt composition for the image-to-prompt snapshot scenario: the
+# model-facing tool, the deterministic loopback vision fixture server, and the
+# REAL HTTP fetch — no external network in recording or replay. The overlay
+# includes the base acp-agent tree, so the scenario carries the same loop and
+# tool surface plus image_to_prompt. The vision key is only gate-checked by the
+# tool (non-empty); the fixture ignores auth.
+- id: base
+  name: '@deepseek-ai/cordis-plugin-include'
+  config:
+    path: ./cordis.yml
+    patches:
+      - insert:
+          - id: vision-fixture
+            name: './tests/fixtures/media/tool-image-to-prompt/vision-fixture-server.mjs'
+          - id: tool-image-to-prompt
+            name: '@deepseek-ai/dsh-tool-image-to-prompt'
+            config:
+              baseUrl: 'http://127.0.0.1:43123/v1'

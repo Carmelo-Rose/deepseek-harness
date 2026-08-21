@@ -72,6 +72,7 @@ const SUBAGENT_CONTINUABLE_INHERITANCE_CONFIG = fileURLToPath(
 )
 const LSP_CONFIG = fileURLToPath(new URL('./lsp.cordis.yml', import.meta.url))
 const WEB_CONFIG = fileURLToPath(new URL('../web.cordis.yml', import.meta.url))
+const VISION_CONFIG = fileURLToPath(new URL('../vision.cordis.yml', import.meta.url))
 const FS_SEARCH_CONFIG = fileURLToPath(new URL('./fs-search.cordis.yml', import.meta.url))
 const PARTIAL_LANDLOCK_CONFIG = fileURLToPath(new URL('../partial-landlock.cordis.yml', import.meta.url))
 const PWSH_CONFIG = fileURLToPath(new URL('./pwsh.cordis.yml', import.meta.url))
@@ -350,6 +351,24 @@ const SCENARIOS: Scenario[] = [
   // turndown conversion. The fetched URL (fixed port) is part of the recorded
   // transcript; replay re-executes the real fetch against the same fixture.
   { name: 'web-fetch', hasModelTurn: true, recorded: true, pinsHeader: true, headerClass: 'web', configPath: WEB_CONFIG },
+  // Authored keyless replay of the image_to_prompt tool: the overlay's
+  // loopback vision fixture server answers the REAL HTTP chat/completions
+  // fetch with a deterministic Chinese prompt, and the tool result pins the
+  // reverse-engineered text. The vision key is gate-checked only (the fixture
+  // ignores auth), so the scenario sets it to a fixed non-empty value. The
+  // added tool changes the assembled tool list, so the scenario owns its own
+  // pinned tool-schema class while sharing the default ACP system prompt
+  // (`text-turn`): this overlay adds no prompt sections.
+  {
+    name: 'vision',
+    hasModelTurn: true,
+    recorded: false,
+    pinsHeader: true,
+    headerClass: 'vision',
+    systemPromptSource: 'text-turn',
+    configPath: VISION_CONFIG,
+    env: { VISION_API_KEY: 'snapshot-fixture-key' },
+  },
   {
     name: 'workspace-edit',
     hasModelTurn: true,

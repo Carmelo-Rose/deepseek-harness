@@ -43,6 +43,7 @@
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
+| `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | - |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2223,3 +2224,32 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 来源：[`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/index.ts)
 
 web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。
+
+<a id="deepseek-aidsh-tool-image-to-prompt"></a>
+
+## `@deepseek-ai/dsh-tool-image-to-prompt`
+
+### `image_to_prompt`
+
+把图片反推成可用于 AI 文生图的中文提示词。用户提供或提及一张可访问的图片时直接调用，不要向用户索取 URL，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "imageUrl": {
+      "type": "string",
+      "description": "The image URL to reverse-engineer. Use the URL the user already provided; never ask for one."
+    },
+    "focus": {
+      "type": "string",
+      "description": "Optional aspect to emphasize (e.g. 光影、材质、构图)."
+    }
+  },
+  "required": [
+    "imageUrl"
+  ]
+}
+```
+
+来源：[`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/tool-image-to-prompt/src/index.ts)

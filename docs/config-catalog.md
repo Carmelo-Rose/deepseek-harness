@@ -2582,6 +2582,30 @@ export interface Config {
 
 Source: [`packages/goal/tool-goal/src/index.ts:26`](../packages/goal/tool-goal/src/index.ts)
 
+<a id="deepseek-aidsh-tool-image-to-prompt"></a>
+
+## `@deepseek-ai/dsh-tool-image-to-prompt`
+
+Requires: `tools`
+
+```ts config-catalog
+/** Plugin config for the `image_to_prompt` tool. */
+export interface Config {
+  /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
+  baseUrl?: string
+  /** Environment variable holding the vision API key. Missing/empty fails loud at call time. Defaults to `VISION_API_KEY`. */
+  apiKeyEnv?: string
+  /** Vision model name sent with the reverse-prompt inference request. Defaults to `qwen-vl-max`. */
+  model?: string
+  /** Completion cap (tokens) for the generated prompt. Defaults to 1024. */
+  maxTokens?: number
+  /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 120000. */
+  timeoutMs?: number
+}
+```
+
+Source: [`packages/media/tool-image-to-prompt/src/index.ts:22`](../packages/media/tool-image-to-prompt/src/index.ts)
+
 <a id="deepseek-aidsh-tool-jobs"></a>
 
 ## `@deepseek-ai/dsh-tool-jobs`

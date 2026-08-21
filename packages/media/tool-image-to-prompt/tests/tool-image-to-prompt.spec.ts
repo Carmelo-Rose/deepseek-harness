@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { CallId } from '@deepseek-ai/dsh-llm'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
+
+const testToolSignal = new AbortController().signal
+const API_KEY_ENV = 'IMAGE_TO_PROMPT_TEST_KEY'
+const BASE_URL = 'https://vision.example/v1'
+
+let ctx: Context
+let fiber: Awaited<ReturnType<Context['plugin']>>
+let counter = 0
+
+function call(name: string, args: unknown): ReturnType<typeof ctx.tools.execute> {
+  return ctx.tools.execute({ signal: testToolSignal, callId: CallId(`call-${++counter}`), name, arguments: args })
+}
+
+beforeEach(async () => {
+  ctx = new Context()
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  fiber = await ctx.plugin(ToolImageToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
+})
+
+afterEach(async () => {
+  await fiber.dispose()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(process.env, API_KEY_ENV)
+})
+
+const jsonResponse = (value: unknown): Response =>
+  new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } })
+
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
+  model: string
+  max_tokens: number
+  messages: { role: string; content: unknown[] }[]
+} => JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as never
+
+describe('image_to_prompt schema', () => {
+  it('registers imageUrl as required and focus as optional', () => {
+    const schema = ctx.tools.schemas().find(s => s.name === 'image_to_prompt')
+    expect(schema).toBeDefined()
+    const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
+    expect(parameters.required).toEqual(['imageUrl'])
+    expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'imageUrl'])
+  })
+})
+
+describe('image_to_prompt is HMR-safe', () => {
+  it('unregisters the tool when the owning fiber is disposed', async () => {
+    expect(ctx.tools.schemas().map(s => s.name)).toContain('image_to_prompt')
+    await fiber.dispose()
+    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('image_to_prompt')
+    // Re-plug for the shared afterEach dispose.
+    fiber = await ctx.plugin(ToolImageToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
+  })
+})
+
+describe('image_to_prompt execute()', () => {
+  it('fails loud when the configured API key env var is unset', async () => {
+    Reflect.deleteProperty(process.env, API_KEY_ENV)
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('image_to_prompt', { imageUrl: 'https://example.test/cat.png' })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain(API_KEY_ENV)
+  })
+
+  it('sends the reverse-engineering instruction, image, and focus to the configured endpoint', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: '一只水墨风格的锦鲤，宣纸背景，柔和光线' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/a.png', focus: '光影' })
+    expect(out.isError).toBe(false)
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect(url).toBe(`${BASE_URL}/chat/completions`)
+    expect(init?.method).toBe('POST')
+    expect(init?.redirect).toBe('error')
+    expect(init?.headers).toMatchObject({
+      authorization: 'Bearer sk-test',
+      'content-type': 'application/json',
+    })
+    const body = requestBody(fetchMock)
+    expect(body.model).toBe('qwen-vl-max')
+    expect(body.max_tokens).toBe(1024)
+    expect(body.messages[0]!.role).toBe('system')
+    expect(body.messages[0]!.content).toContain('中文提示词')
+    expect(body.messages[0]!.content).toContain('特别侧重：光影')
+    expect(body.messages[1]!.content[0]).toEqual({ type: 'image_url', image_url: { url: 'https://img.example/a.png' } })
+    expect(body.messages[1]!.content[1]).toEqual({ type: 'text', text: '光影' })
+  })
+
+  it('omits the focus suffix and text part when no focus is given', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
+      choices: [{ message: { content: '提示词' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/b.png' })
+    expect(out.isError).toBe(false)
+    const body = requestBody(fetchMock)
+    expect(body.messages[0]!.content).not.toContain('特别侧重')
+    expect(body.messages[1]!.content).toHaveLength(1)
+  })
+
+  it('surfaces non-2xx responses as tool errors', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL, _init?: RequestInit) =>
+      new Response('unauthorized', { status: 401 })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d.png' })
+    expect(out.isError).toBe(true)
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('401')
+  })
+
+  it('surfaces non-2xx responses whose body cannot be read', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const broken = new ReadableStream({
+      pull(controller) {
+        controller.error(new Error('stream broken'))
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(broken, { status: 502 })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d2.png' })
+    expect(out.isError).toBe(true)
+  })
+
+  it('surfaces a rejected request (e.g. a rejected redirect) as a tool error', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    // `redirect: 'error'` rejects the fetch when the server answers with a
+    // redirect; the failure must surface as a tool error, not escape.
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('redirect')
+    }))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d4.png' })
+    expect(out.isError).toBe(true)
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('request failed')
+  })
+
+  it('rethrows an aborted fetch instead of wrapping it as a vendor failure', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const abort = new DOMException('The operation was aborted.', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw abort
+    }))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d4-abort.png' })
+    expect(out.isError).toBe(true)
+    const text = out.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(text).not.toContain('request failed')
+    expect(text).toContain('aborted')
+  })
+
+  it('rethrows an abort while reading a non-2xx body', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const abort = new DOMException('The operation was aborted.', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const response = new Response('unauthorized', { status: 401 })
+      vi.spyOn(response, 'text').mockRejectedValue(abort)
+      return response
+    }))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d4-abort-body.png' })
+    expect(out.isError).toBe(true)
+    const text = out.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(text).not.toContain('401')
+    expect(text).toContain('aborted')
+  })
+
+  it('fails loud when the vision API returns an invalid JSON body', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d5.png' })
+    expect(out.isError).toBe(true)
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('unprocessable response body')
+  })
+
+  it('rethrows an abort while decoding a 2xx JSON body', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    const abort = new DOMException('The operation was aborted.', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const response = new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+      vi.spyOn(response, 'json').mockRejectedValue(abort)
+      return response
+    }))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d5-abort.png' })
+    expect(out.isError).toBe(true)
+    const text = out.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(text).not.toContain('unprocessable response body')
+    expect(text).toContain('aborted')
+  })
+
+  it('fails loud when the vision API response fails Schemastery validation', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ choices: [{ message: {} }] })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d6.png' })
+    expect(out.isError).toBe(true)
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('unprocessable response')
+  })
+
+  it('fails loud when the vision API returns an empty completion', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ choices: [] })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d3.png' })
+    expect(out.isError).toBe(true)
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('empty completion')
+  })
+
+  it('renders the trimmed prompt as the model-visible text block', async () => {
+    process.env[API_KEY_ENV] = 'sk-test'
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: '  反推的提示词  ' } }],
+    })))
+
+    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/e.png' })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect(out.value).toEqual({ imageUrl: 'https://img.example/e.png', prompt: '反推的提示词' })
+    const text = out.content.filter(b => b.type === 'text').map(b => (b as { text?: string }).text).join('')
+    expect(text).toBe('反推的提示词')
+  })
+
+  it('classifies as concurrency-safe and presents calls and results', async () => {
+    const tool = ctx.tools.get('image_to_prompt')
+
+    expect(tool?.isConcurrencySafe?.({ imageUrl: 'x' })).toBe(true)
+    expect(tool?.presentCall?.({ imageUrl: 'https://img.example/f.png' })).toEqual({
+      card: 'generic',
+      title: '图片反推',
+      kind: 'other',
+      rawInput: 'https://img.example/f.png',
+    })
+    expect(tool?.presentResult?.({ imageUrl: 'https://img.example/f.png' }, {
+      content: [],
+      isError: false,
+      meta: { prompt: '一只水墨锦鲤' },
+    })).toEqual({
+      card: 'generic',
+      title: '图片反推结果',
+      content: [{ type: 'text', text: 'https://img.example/f.png\n一只水墨锦鲤' }],
+    })
+    expect(tool?.presentResult?.({ imageUrl: 'https://img.example/f.png' }, { content: [], isError: false })).toEqual({
+      card: 'generic',
+      title: '图片反推结果',
+      content: [{ type: 'text', text: 'https://img.example/f.png' }],
+    })
+  })
+})

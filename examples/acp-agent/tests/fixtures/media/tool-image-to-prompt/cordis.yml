@@ -1,0 +1,17 @@
+# Minimal tool-image-to-prompt composition: real app boot path, real tool
+# registration, real HTTP fetch against the loopback vision fixture server;
+# driven by the package's loader.spec.ts.
+- id: system-prompt
+  name: '@deepseek-ai/dsh-system-prompt'
+
+- id: tools
+  name: '@deepseek-ai/dsh-tools'
+
+- id: vision-fixture
+  name: './vision-fixture-server.mjs'
+
+- id: tool-image-to-prompt
+  name: '@deepseek-ai/dsh-tool-image-to-prompt'
+  config:
+    baseUrl: 'http://127.0.0.1:43123/v1'
+    apiKeyEnv: 'IMAGE_TO_PROMPT_LOADER_KEY'

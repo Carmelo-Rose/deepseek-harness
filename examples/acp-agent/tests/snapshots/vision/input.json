@@ -1,0 +1,7 @@
+{
+  "steps": [
+    { "op": "initialize" },
+    { "op": "newSession" },
+    { "op": "prompt", "text": "Use the image_to_prompt tool exactly once for the image at https://img.example/cat.png with focus 光影, then reply with exactly DONE. Do not describe the prompt." }
+  ]
+}
