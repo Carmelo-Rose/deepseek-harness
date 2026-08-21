@@ -53,6 +53,8 @@ export interface ToolRowProps {
   body: string | null
   /** Flattened result text for the expanded Output section; null/absent = no output section. */
   output?: string | null | undefined
+  /** Optional action rendered beside the expanded output; absent for generic tools. */
+  outputActions?: ReactNode
   /** Error first line shown as the collapsed summary on an error row; null/absent = keep `summary`. */
   errorSummary?: string | null | undefined
   /**
@@ -135,6 +137,7 @@ export function ToolRow({
   summarySuffix,
   body,
   output,
+  outputActions,
   errorSummary,
   terminal,
   diff,
@@ -281,9 +284,18 @@ export function ToolRow({
                             {outputText !== null && (
                               <div className={css.ioSection}>
                                 <span className={css.ioLabel}>OUT</span>
-                                <span className={css.ioText} data-error={state === 'error' || undefined}>
-                                  {outputText}
-                                </span>
+                                {outputActions === undefined ? (
+                                  <span className={css.ioText} data-error={state === 'error' || undefined}>
+                                    {outputText}
+                                  </span>
+                                ) : (
+                                  <div className={css.outputCell}>
+                                    <span className={css.ioText} data-error={state === 'error' || undefined}>
+                                      {outputText}
+                                    </span>
+                                    {outputActions}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>

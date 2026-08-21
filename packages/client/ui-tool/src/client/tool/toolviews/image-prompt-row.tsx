@@ -1,0 +1,101 @@
+// image_to_prompt toolview: the reverse-engineered prompt keeps the generic
+// ToolRow chrome, with a tool-owned copy action attached only to its OUT value.
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Context } from '@deepseek-ai/cordis'
+import {
+  IconCheckOutline16, IconCopyOutline16, IconSparkle16, Tooltip, writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ToolCallViewProps } from '../../contract/slots.ts'
+import { CONVERSATION_NS as NS } from '../../locale.ts'
+import { toolRowModel } from '../models/tool-call-model.ts'
+import { ToolRow } from '../components/ToolRow.tsx'
+import css from './ImagePromptRow.module.css'
+
+type ImagePromptRowProps = ToolCallViewProps & PropsLocale<'conversation'>
+
+function PromptCopyButton({ text, t }: {
+  text: string
+  t: ImagePromptRowProps['t']
+}) {
+  const [copied, setCopied] = useState(false)
+  const copyPending = useRef(false)
+  const copyTimer = useRef<number | null>(null)
+  const copyEpoch = useRef(0)
+
+  useEffect(() => () => {
+    copyEpoch.current += 1
+    copyPending.current = false
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+  }, [])
+
+  const onCopy = useCallback(() => {
+    if (copied || copyPending.current) return
+    const epoch = copyEpoch.current
+    copyPending.current = true
+    void writeClipboard(text).then((ok) => {
+      if (epoch !== copyEpoch.current) return
+      copyPending.current = false
+      if (!ok) return
+      setCopied(true)
+      copyTimer.current = window.setTimeout(() => {
+        copyTimer.current = null
+        setCopied(false)
+      }, 1000)
+    })
+  }, [copied, text])
+
+  return (
+    <Tooltip label={copied ? t('copied') : t('copy')} side="top">
+      <button
+        type="button"
+        className={css.copyButton}
+        aria-label={copied ? t('copied') : t('copy')}
+        onClick={onCopy}
+      >
+        {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
+      </button>
+    </Tooltip>
+  )
+}
+
+/**
+ * Render one `image_to_prompt` call with a copy action for its prompt output.
+ * @param props - Tool call lifecycle data and the conversation locale seat.
+ * @returns The image-to-prompt tool row.
+ */
+export function ImagePromptRow({ toolName, block, inspect, t }: ImagePromptRowProps) {
+  const model = toolRowModel(toolName, block)
+  const prompt = model.state === 'ok' ? model.output : null
+  return (
+    <ToolRow
+      t={t}
+      variant={model.variant}
+      toolName={toolName}
+      icon={<IconSparkle16 size={14} />}
+      title={model.title}
+      summary={model.summary}
+      body={model.body}
+      output={model.output}
+      outputActions={prompt === null ? undefined : <PromptCopyButton text={prompt} t={t} />}
+      errorSummary={model.errorSummary}
+      state={model.state}
+      inspect={inspect}
+    />
+  )
+}
+
+/** Register the image-prompt-specific keyed Tool view. */
+export const imagePromptToolview = {
+  name: 'image-prompt-toolview',
+  inject: ['slots'],
+  /**
+   * Register the copy-enabled row under the model-facing tool name.
+   * @param ctx - registrant context; disposal follows the slot registration.
+   */
+  apply(ctx: Context): void {
+    ctx.slots.inject('tool.call.toolview', () =>
+      ctx.slots.register({ name: 'tool.call.toolview', key: 'image_to_prompt', locale: NS }, ImagePromptRow))
+  },
+}

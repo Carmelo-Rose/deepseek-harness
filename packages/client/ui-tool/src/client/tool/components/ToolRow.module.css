@@ -246,6 +246,14 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* The output cell keeps an optional tool-owned action out of the copied text
+   while reserving a small top-right control slot. */
+.outputCell {
+  position: relative;
+  min-width: 0;
+  padding-right: 28px;
+}
+
 /* A failed call's OUT text shares the collapsed summary's error color. */
 .ioText[data-error] {
   color: var(--dsw-alias-state-error-primary);

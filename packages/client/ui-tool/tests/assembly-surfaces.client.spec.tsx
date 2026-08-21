@@ -55,6 +55,20 @@ const bashResult = (seq: number, callId: string, over?: Partial<ToolResultNode>)
   ...over,
 })
 
+const imagePromptResult = (seq: number): ToolResultNode => ({
+  kind: 'tool-result',
+  seq,
+  time: seq * 1_000,
+  callId: `image-prompt-${seq}`,
+  call: { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' },
+  callTime: seq * 1_000 - 500,
+  content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],
+  isError: false,
+  callView: null,
+  resultView: null,
+  subCalls: [],
+})
+
 /** Test-owned AppFrame role: declares and renders the resident conversation area. */
 type AppRootProps = PropsRenderSlots<'conversation' | 'details'>
 function AppRoot({ renderSlot }: AppRootProps) {
@@ -124,6 +138,24 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
       expect(view.container.querySelector('[data-testid="todo-panel"]')).toBeNull()
     })
     expect(view.container.querySelector('[data-tool="todo_write"]')).not.toBeNull()
+    await runtime.dispose()
+  })
+})
+
+describe('image_to_prompt assembly', () => {
+  it('uses the keyed row and keeps its copy action inside the expanded output', async () => {
+    const runtime = await bench([imagePromptResult(3)])
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = runtime.renderRoot()
+    const row = view.container.querySelector('[data-tool="image_to_prompt"]')
+
+    expect(row).not.toBeNull()
+    expect(view.queryByRole('button', { name: '复制' })).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(view.getByRole('button', { name: /^(复制|copy)$/ }))
+
+    await waitFor(() => { expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。') })
     await runtime.dispose()
   })
 })
