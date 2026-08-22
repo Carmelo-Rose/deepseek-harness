@@ -5,7 +5,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { Image2AspectRatio, Image2HistoryItem, Image2VariantCount } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { createImage2Store } from './stores.ts'
-import { image2Template, type Image2TemplateId } from './templates.ts'
+import { IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
 import css from './Image2Dock.module.css'
 
 /** Injected Host/conversation verbs for the Image2 dock and history sheet. */
