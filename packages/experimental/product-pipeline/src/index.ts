@@ -1,31 +1,33 @@
 /**
  * Product-set kernel (`ctx.productPipeline`): validates one folder run against
- * configured roots, then (in later slices) cutouts, WhiteField main/SKU,
- * paid detail slots through `ctx.imageGeneration`, layouts, and atomic publish.
- * Plugin load succeeds without vendor URLs. ComfyUI and `product_cutout`
- * HTTP clients fail loud on first use when URLs or the gateway token are
- * missing. A legal `run` prepares `原图/`, classifies, and writes WhiteField
- * V1 mains plus SKU squares into a staging directory; images and atomic
- * publish land in later slices.
+ * configured roots, then cutouts, WhiteField main/SKU, paid detail slots
+ * through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`.
+ * Plugin load succeeds without vendor URLs. ComfyUI, `product_cutout`, and
+ * `imageGeneration` fail loud on first vendor use when URLs or tokens are
+ * missing. Same-article `run` calls are serial; cutouts share a process-wide
+ * scheduler; WhiteField takes exclusive GPU.
  * @module @deepseek-ai/dsh-experimental-product-pipeline
  */
 
 import path from 'node:path'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-image-generation'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { readGatewayToken, resolveCutoutClient } from './cutout.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
+import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 
 /** Default ComfyUI per-job budget in milliseconds. */
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
-/** Default whole-run budget in milliseconds (covers multi-frame Comfy + cutout + later paid slots). */
+/** Default whole-run budget in milliseconds (covers multi-frame Comfy + cutout + paid slots). */
 const DEFAULT_TIMEOUT_MS = 3_600_000
 /** Default concurrent product folders, and the Workbench-safe ceiling. */
 const DEFAULT_ACTIVE_FOLDERS = 4
@@ -33,8 +35,14 @@ const DEFAULT_ACTIVE_FOLDERS = 4
 const DEFAULT_PER_FOLDER_CUTOUTS = 6
 /** Default global cutouts, and the Workbench-safe ceiling. */
 const DEFAULT_GLOBAL_CUTOUTS = 12
+/** Default paid-slot concurrency, and the Workbench-safe ceiling. */
+const DEFAULT_PAID_SLOT_CONCURRENCY = 8
 /** Environment variable holding the Toolbox gateway token. */
 const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
+/** Packaged ComfyUI JSON (not `process.cwd()`). */
+const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
+/** Packaged template bundles keyed by workflowId. */
+const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.url))
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
@@ -44,8 +52,8 @@ export interface Config {
    */
   sourceRoot?: string
   /**
-   * Absolute root of published 主图/SKU/images trees. No default: later slices
-   * fail loud at publish; plugin load does not require it.
+   * Absolute root of published 主图/SKU/images trees. No default: plugin load
+   * succeeds and the first `run` fails loud.
    */
   detailRoot?: string
   /**
@@ -56,8 +64,8 @@ export interface Config {
   /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
   comfyTimeoutMs?: number
   /**
-   * Directory of ComfyUI workflow JSON files. No default: runtime reads this
-   * path, never `process.cwd()`.
+   * Directory of ComfyUI workflow JSON files. Defaults to the packaged
+   * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
    */
   workflowsDir?: string
   /**
@@ -68,8 +76,9 @@ export interface Config {
   /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
   gatewayTokenEnv?: string
   /**
-   * Directory of product template bundles keyed by `workflowId`. No default:
-   * runtime reads this path, never `process.cwd()`.
+   * Directory of product template bundles keyed by `workflowId`. Defaults to
+   * the packaged `templates/` directory. Runtime reads this path, never
+   * `process.cwd()`.
    */
   templatesDir?: string
   /** Concurrent product folders. Defaults to 4; ceiling 4. */
@@ -78,6 +87,8 @@ export interface Config {
   perFolderCutouts?: number
   /** Cutouts in flight across folders. Defaults to 12; ceiling 12. */
   globalCutouts?: number
+  /** Paid model slots in flight. Defaults to 8; ceiling 8. */
+  paidSlotConcurrency?: number
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
 }
@@ -88,13 +99,14 @@ export const Config: Schema<Config> = z.object({
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
-  workflowsDir: z.string().description('Directory of ComfyUI workflow JSON files. Runtime reads this path, never process.cwd().'),
+  workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
   gatewayUrl: z.string().description('Toolbox gateway base URL for product_cutout. No default: unset loads fine and later cutout calls fail loud.'),
   gatewayTokenEnv: z.string().default(DEFAULT_GATEWAY_TOKEN_ENV).description('Environment variable holding the Toolbox gateway token.'),
-  templatesDir: z.string().description('Directory of product template bundles keyed by workflowId. Runtime reads this path, never process.cwd().'),
+  templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
   globalCutouts: z.number().step(1).min(1).max(DEFAULT_GLOBAL_CUTOUTS).default(DEFAULT_GLOBAL_CUTOUTS).description('Cutouts in flight across folders. Ceiling 12.'),
+  paidSlotConcurrency: z.number().step(1).min(1).max(DEFAULT_PAID_SLOT_CONCURRENCY).default(DEFAULT_PAID_SLOT_CONCURRENCY).description('Paid model slots in flight. Ceiling 8.'),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds. Defaults to 3600000 so a multi-frame Comfy + cutout + paid-slot run can finish.'),
 })
 
@@ -104,13 +116,14 @@ export interface ResolvedConfig {
   readonly detailRoot: string | undefined
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
-  readonly workflowsDir: string | undefined
+  readonly workflowsDir: string
   readonly gatewayUrl: string | undefined
   readonly gatewayTokenEnv: string
-  readonly templatesDir: string | undefined
+  readonly templatesDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
   readonly globalCutouts: number
+  readonly paidSlotConcurrency: number
   readonly timeoutMs: number
 }
 
@@ -139,13 +152,14 @@ function resolveConfig(config: Config): ResolvedConfig {
     detailRoot: config.detailRoot,
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
-    workflowsDir: config.workflowsDir,
+    workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
     gatewayUrl: config.gatewayUrl,
     gatewayTokenEnv: config.gatewayTokenEnv ?? DEFAULT_GATEWAY_TOKEN_ENV,
-    templatesDir: config.templatesDir,
+    templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
     globalCutouts: config.globalCutouts ?? DEFAULT_GLOBAL_CUTOUTS,
+    paidSlotConcurrency: config.paidSlotConcurrency ?? DEFAULT_PAID_SLOT_CONCURRENCY,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   }
 }
@@ -157,20 +171,21 @@ function isUnsafeWorkflowId(workflowId: string): boolean {
 }
 
 /**
- * Resolve `relativePath` under `sourceRoot` and reject escapes.
- * @param sourceRoot - absolute product source root.
+ * Resolve `relativePath` under `root` and reject escapes.
+ * @param root - absolute root.
  * @param relativePath - caller-supplied path; must be relative.
+ * @param label - error prefix (`sourceRoot` or `detailRoot`).
  * @returns the resolved absolute folder path.
  */
-function resolveSourceFolder(sourceRoot: string, relativePath: string): string {
+function resolveContained(root: string, relativePath: string, label: string): string {
   if (path.isAbsolute(relativePath)) {
-    throw new Error('product-pipeline: relativePath must be relative to sourceRoot')
+    throw new Error(`product-pipeline: relativePath must be relative to ${label}`)
   }
-  const resolvedRoot = path.resolve(sourceRoot)
+  const resolvedRoot = path.resolve(root)
   const resolved = path.resolve(resolvedRoot, relativePath)
   const relative = path.relative(resolvedRoot, resolved)
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error('product-pipeline: relativePath escapes sourceRoot')
+    throw new Error(`product-pipeline: relativePath escapes ${label}`)
   }
   return resolved
 }
@@ -206,7 +221,7 @@ function validateRequest(request: ProductPipelineRequest, sourceRoot: string | u
       }
     }
   }
-  return resolveSourceFolder(sourceRoot, request.relativePath)
+  return resolveContained(sourceRoot, request.relativePath, 'sourceRoot')
 }
 
 /** Coerce an unknown throw into an Error for Promise rejection. */
@@ -215,37 +230,47 @@ function asError(error: unknown): Error {
 }
 
 /**
- * Product-set kernel. One instance serves Host callers; each `run` owns its
- * staging directory. The service itself keeps no cross-run mutable data.
+ * Product-set kernel. One instance serves Host callers and owns the in-process
+ * cutout scheduler plus folder gate. Each `run` still owns its staging directory.
  */
 export class ProductPipeline extends Service {
-  /** Paid detail slots call this vendor; unused until the images slice. */
-  static inject = ['imageGeneration']
+  /** Paid slots read generation results through the attachment store. */
+  static inject = ['imageGeneration', 'attachments']
 
   /** Loader validation for {@link Config}. */
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
+  private readonly cutouts: ProductCutoutScheduler
+  private readonly folders: ProductFolderGate
 
   /**
-   * @param ctx - Host context carrying `imageGeneration`.
+   * @param ctx - Host context carrying `imageGeneration` and `attachments`.
    * @param config - plugin configuration; defaults apply for omitted fields.
    */
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'productPipeline')
     this.resolved = resolveConfig(config)
+    this.cutouts = new ProductCutoutScheduler({
+      globalCutouts: this.resolved.globalCutouts,
+      perFolderCutouts: this.resolved.perFolderCutouts,
+    })
+    this.folders = new ProductFolderGate(this.resolved.activeFolders)
   }
 
   /**
-   * Prepare `原图/`, classify, and write WhiteField V1 mains plus SKU squares
-   * into a per-run staging directory. Does not publish to `detailRoot` and
-   * does not run paid slots or layouts.
+   * Prepare `原图/`, classify, write WhiteField V1 mains, SKU squares, paid
+   * slots and layouts, then atomically publish into `detailRoot`.
    * @param request - relative source folder, template id, optional main-stem filter, optional abort.
-   * @returns staging result; `request.signal` already aborted rejects with that abort reason.
+   * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
     const sourceFolder = validateRequest(request, this.resolved.sourceRoot)
+    if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
+      throw new Error('product-pipeline: detailRoot is not configured')
+    }
+    const detailFolder = resolveContained(this.resolved.detailRoot, request.relativePath, 'detailRoot')
     await assertOriginalsDir(sourceFolder)
     const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
     const comfy = resolveComfyClient({
@@ -256,24 +281,34 @@ export class ProductPipeline extends Service {
       gatewayUrl: this.resolved.gatewayUrl,
       token: readGatewayToken(this.resolved.gatewayTokenEnv),
     })
-    const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
-    try {
-      return await runProductSet({
-        sourceFolder,
-        relativePath: request.relativePath,
-        workflowId: request.workflowId,
-        onlyMain: request.onlyMain,
-        stagingRoot,
-        comfy,
-        workflowsDir: this.resolved.workflowsDir,
-        cutout,
-        signal,
-        perFolderCutouts: this.resolved.perFolderCutouts,
-      })
-    } catch (error: unknown) {
-      await rm(stagingRoot, { recursive: true, force: true })
-      throw asError(error)
-    }
+    return await this.folders.run(request.relativePath, async () => {
+      const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
+      try {
+        const result = await runProductSet({
+          sourceFolder,
+          relativePath: request.relativePath,
+          workflowId: request.workflowId,
+          onlyMain: request.onlyMain,
+          stagingRoot,
+          comfy,
+          workflowsDir: this.resolved.workflowsDir,
+          templatesDir: this.resolved.templatesDir,
+          cutout,
+          signal,
+          perFolderCutouts: this.resolved.perFolderCutouts,
+          paidSlotConcurrency: this.resolved.paidSlotConcurrency,
+          scheduler: this.cutouts,
+          imageGeneration: this.ctx.imageGeneration,
+          attachments: this.ctx.attachments,
+          detailFolder,
+        })
+        await rm(stagingRoot, { recursive: true, force: true })
+        return result
+      } catch (error: unknown) {
+        await rm(stagingRoot, { recursive: true, force: true })
+        throw asError(error)
+      }
+    }, signal)
   }
 }
 

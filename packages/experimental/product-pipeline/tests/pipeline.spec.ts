@@ -11,6 +11,7 @@ import { runProductSet } from '../src/pipeline.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
 
 const workflowsDir = fileURLToPath(new URL('../workflows', import.meta.url))
+const templatesDir = fileURLToPath(new URL('../templates', import.meta.url))
 
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input
@@ -130,6 +131,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
         pollIntervalMs: 0,
       }),
       workflowsDir,
+      templatesDir,
       cutout: resolveCutoutClient({
         gatewayUrl: 'http://gw.example',
         token: 't',
@@ -138,10 +140,12 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       }),
       signal: new AbortController().signal,
       perFolderCutouts: 2,
+      paidSlotConcurrency: 2,
     })
 
     expect(result.mains).toHaveLength(1)
     expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
+    expect(result.slots).toEqual([])
     await expect(sharp(join(stagingRoot, '主图', 'cap1.png')).metadata())
       .resolves.toMatchObject({ width: 800, height: 800 })
     await expect(sharp(join(stagingRoot, 'SKU', 'SKU1.png')).metadata())

@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/capability-seams.md
 capability-seams.md: d5a03ec74197fac78daa546dc468ba79eef8d99a
-capability-seams.zh.md: 00abd35357676401d5c12e90978db9efbc1608c4
+capability-seams.zh.md: 00d5f0a61d8c211165188208d974a82df927aac9

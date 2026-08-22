@@ -1,0 +1,26 @@
+# Experimental overlay: Host kernel for product-set generation.
+#
+# This file is not the default headless composition. Load it as an include
+# patch (see team.cordis.snapshot.yml). Official bundles must not depend on
+# this package. `attachment-local` and `image-generation` are inserted here
+# because the default headless app does not mount them.
+#
+# Packaged ComfyUI JSON and the hat template bundle apply when
+# `workflowsDir` / `templatesDir` are omitted.
+
+- insert:
+    - id: attachment-local
+      name: '@deepseek-ai/dsh-attachment-local'
+    - id: image-generation
+      name: '@deepseek-ai/dsh-image-generation'
+      config:
+        baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+        apiKeyEnv: MONO_IMAGE_API_KEY
+    - id: product-pipeline
+      name: '@deepseek-ai/dsh-experimental-product-pipeline'
+      config:
+        sourceRoot: !!js process.env.PRODUCT_SOURCE_ROOT
+        detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
+        comfyUrl: !!js process.env.COMFYUI_URL
+        gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
+        gatewayTokenEnv: TOOLBOX_TOKEN

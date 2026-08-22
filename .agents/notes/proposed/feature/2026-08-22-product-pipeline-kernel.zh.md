@@ -24,9 +24,9 @@ dsh 需要同一套算法，但是 Host 内核，好让后续 Remote 或工具�
 
 ## Host 内核
 
-`inject` 在付费槽落地前就包含 `imageGeneration`，让组合从一开始就点名付费槽厂商。`run` 先校验请求、要求存在 `原图/`，再做 prepare/分类/WhiteField V1 主图与 SKU 方图到 staging。非法 `relativePath`、逃出根目录、空白 `workflowId`、以及带路径的 `onlyMain` 在厂商 HTTP 之前失败。缺少 `comfyUrl` / `gatewayUrl` 不得导致插件 load 失败。整轮 `timeoutMs` 默认 3600000，并与 `request.signal` 合并。原子发布和 images 分支是后续切片。
+`inject` 包含 `imageGeneration` 和 `attachments`。`run` 先校验请求、要求存在 `原图/` 和 `detailRoot`，再做 prepare/分类/WhiteField V1 主图、SKU 方图、付费槽与拼版，并原子发布到 `detailRoot`。非法 `relativePath`、逃出根目录、空白 `workflowId`、以及带路径的 `onlyMain` 在厂商 HTTP 之前失败。缺少 `comfyUrl` / `gatewayUrl` 不得导致插件 load 失败。整轮 `timeoutMs` 默认 3600000，并与 `request.signal` 合并。Config 默认指向包内 `workflows/` 和 `templates/`。
 
-主图只做 WhiteField V1（`whitefield-v1`，保留投影，800×800）。SKU 先去投影，再抠再构图。images 分支打开：付费槽失败记入 result，不得丢掉已经发布的主图或 SKU。拼版 `02` / `09` / `10` / `11` 使用 sharp 以及拷入包内的 hat 模板包。
+主图只做 WhiteField V1（`whitefield-v1`，保留投影，800×800）。SKU 先去投影，再抠再构图。付费槽失败记入 result，不得丢掉已经发布的主图或 SKU。拼版 `02` / `09` / `10` / `11` 使用 sharp 以及拷入包内的 hat 模板包。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。
 
 ## 迁移边界
 

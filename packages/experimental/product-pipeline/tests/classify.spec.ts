@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allocateModelSlots,
   catalogueRepresentative,
   classifySources,
   clusterByColor,
@@ -95,5 +96,12 @@ describe('shoot classification', () => {
     )
     expect(predicated).toEqual(clustered)
     expect(predicated.size).toBe(15)
+  })
+})
+
+describe('model-slot colour allocation', () => {
+  it('gives remainder slots to hero colourways', () => {
+    expect(allocateModelSlots(3, 7)).toEqual([0, 0, 0, 1, 1, 2, 2])
+    expect(allocateModelSlots(1, 7)).toEqual([0, 0, 0, 0, 0, 0, 0])
   })
 })

@@ -1,0 +1,202 @@
+/**
+ * REAL-composition: boot attachment-local, image-generation, and product-pipeline
+ * through the Loader. Vendor HTTP (ComfyUI, Toolbox, MONO_IMAGE) is mocked.
+ */
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Include from '@deepseek-ai/cordis-plugin-include'
+import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import ProductPipeline from '../src/index.ts'
+import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
+import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
+import sharp from 'sharp'
+import { writeFile } from 'node:fs/promises'
+
+let root: string | undefined
+let context: Context | undefined
+const originalFetch = globalThis.fetch
+const originalToken = process.env.TOOLBOX_TOKEN
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
+afterEach(async () => {
+  globalThis.fetch = originalFetch
+  vi.unstubAllGlobals()
+  if (originalToken === undefined) delete process.env.TOOLBOX_TOKEN
+  else process.env.TOOLBOX_TOKEN = originalToken
+  await context?.fiber.dispose()
+  context = undefined
+  if (root !== undefined) await rm(root, { recursive: true, force: true })
+  root = undefined
+})
+
+describe('product-pipeline Loader composition', () => {
+  it('publishes main, SKU, and images against mocked vendor HTTP', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
+    const sourceRoot = join(root, 'source')
+    const detailRoot = join(root, 'detail')
+    const dshHome = join(root, 'home')
+    const originals = join(sourceRoot, 'sku-1', '原图')
+    await mkdir(originals, { recursive: true })
+    const product = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: '#202020' },
+    }).png().toBuffer()
+    await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+      .composite([{ input: product, left: 20, top: 20 }])
+      .png()
+      .toFile(join(originals, 'cap1.png'))
+
+    const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
+      .composite([{
+        input: await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer(),
+        left: 20,
+        top: 20,
+      }])
+      .removeAlpha()
+      .png()
+      .toBuffer()
+    const mainPng = await sharp({
+      create: { width: 800, height: 800, channels: 3, background: '#f4f4f4' },
+    }).png().toBuffer()
+    const plate = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+      .composite([{ input: product, left: 20, top: 20 }])
+      .png()
+      .toBuffer()
+    const paidJpeg = await sharp({
+      create: { width: 32, height: 48, channels: 3, background: '#808080' },
+    }).jpeg().toBuffer()
+
+    let jobs = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
+      if (url.includes('/files/raw')) return Response.json({ file_id: `file-${jobs}` })
+      if (url.endsWith('/jobs') && init?.method === 'POST') {
+        jobs += 1
+        return Response.json({ id: `job-${jobs}` })
+      }
+      if (/\/jobs\/job-\d+$/u.test(url)) {
+        return Response.json({ status: 'succeeded', artifacts: [{ path: 'mask.png' }] })
+      }
+      if (url.includes('/artifacts/')) return new Response(matte, { status: 200 })
+      if (url.endsWith('/upload/image')) return Response.json({ name: 'in.png' })
+      if (url.endsWith('/prompt') && init?.method === 'POST') {
+        const body = JSON.parse(typeof init.body === 'string' ? init.body : '{}') as {
+          prompt?: Record<string, { inputs?: Record<string, unknown> }>
+        }
+        const prefixValue = body.prompt?.['15']?.inputs?.filename_prefix
+        const prefix = typeof prefixValue === 'string' ? prefixValue : ''
+        const isMain = prefix.includes('_main')
+        if (isMain) {
+          expect(body.prompt?.['7']?.inputs).toMatchObject({ shadow_gain: WHITE_FIELD_MAIN_PARAMS.SHADOW_GAIN })
+        } else {
+          expect(body.prompt?.['7']?.inputs).toMatchObject({ shadow_gain: WHITE_FIELD_SKU_FIELD_PARAMS.SHADOW_GAIN })
+        }
+        return Response.json({ prompt_id: isMain ? 'main-1' : 'field-1' })
+      }
+      if (url.endsWith('/history/main-1')) {
+        return Response.json({
+          'main-1': {
+            status: { completed: true, status_str: 'success' },
+            outputs: {
+              '9': { text: ['[0] product_delta_max=0.000'] },
+              '15': { images: [{ filename: 'cap_main_00001_.png', subfolder: '', type: 'output' }] },
+            },
+          },
+        })
+      }
+      if (url.endsWith('/history/field-1')) {
+        return Response.json({
+          'field-1': {
+            status: { completed: true, status_str: 'success' },
+            outputs: {
+              '9': { text: ['[0] product_delta_max=0.000'] },
+              '15': { images: [{ filename: 'cap_field_00001_.png', subfolder: '', type: 'output' }] },
+            },
+          },
+        })
+      }
+      if (url.includes('/view?')) {
+        const filename = new URL(url).searchParams.get('filename') ?? ''
+        return new Response(filename.includes('_main') ? mainPng : plate, { status: 200 })
+      }
+      if (url.endsWith('/v1/api/generate') && init?.method === 'POST') {
+        return Response.json({ url: 'http://image.example/result.jpg' })
+      }
+      if (url.endsWith('/result.jpg')) return new Response(paidJpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+      return new Response('not found', { status: 404 })
+    }))
+
+    process.env.TOOLBOX_TOKEN = 't'
+    const configPath = join(root, 'cordis.yml')
+    await writeFile(configPath, [
+      '- name: \'@deepseek-ai/dsh-attachment-local\'',
+      '  config:',
+      `    dshHome: ${JSON.stringify(dshHome)}`,
+      '- name: \'@deepseek-ai/dsh-image-generation\'',
+      '  config:',
+      '    baseUrl: http://image.example',
+      '    apiKey: test-key',
+      '    pollIntervalMs: 0',
+      '    timeoutMs: 60000',
+      '- name: \'@deepseek-ai/dsh-experimental-product-pipeline\'',
+      '  config:',
+      `    sourceRoot: ${JSON.stringify(sourceRoot)}`,
+      `    detailRoot: ${JSON.stringify(detailRoot)}`,
+      '    comfyUrl: http://comfy.example',
+      '    gatewayUrl: http://gw.example',
+      '    paidSlotConcurrency: 4',
+      '',
+    ].join('\n'))
+
+    context = new Context()
+    context.baseUrl = pathToFileURL(root).href + '/'
+    await context.plugin(Loader)
+    context.loader.builtins.include = Include
+    const modules = new Map<string, unknown>([
+      ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
+      ['@deepseek-ai/dsh-image-generation', ImageGenerationService],
+      ['@deepseek-ai/dsh-experimental-product-pipeline', ProductPipeline],
+    ])
+    context.loader.internal = {
+      version: 'v2',
+      async import(specifier: string) {
+        if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
+        return modules.get(specifier)
+      },
+    } as unknown as NonNullable<typeof context.loader.internal>
+    await context.loader.create({
+      name: 'cordis:include',
+      config: { path: pathToFileURL(configPath).href },
+    })
+    await context.loader.await()
+
+    const result = await context.productPipeline.run({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })
+    expect(result.mains).toHaveLength(1)
+    expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
+    expect(result.slots.map(slot => slot.slot).sort()).toEqual(
+      ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],
+    )
+    expect(result.failedBranches).toEqual([])
+    await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1.png')).metadata())
+      .resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(detailRoot, 'sku-1', 'SKU', 'SKU1.png')).metadata())
+      .resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
+      .resolves.toMatchObject({ width: 790, height: 1243 })
+    await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
+      .resolves.toMatchObject({ width: 790, height: 610 })
+  }, 60_000)
+})

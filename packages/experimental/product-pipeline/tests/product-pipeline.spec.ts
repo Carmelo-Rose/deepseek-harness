@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import ProductPipeline, { Config } from '../src/index.ts'
 
+class AttachmentStub extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'attachments')
+  }
+}
+
 class ImageGenerationStub extends Service {
   constructor(ctx: Context) {
     super(ctx, 'imageGeneration')
@@ -16,6 +22,7 @@ async function mount(config: Config = {}): Promise<{
   fiber: Awaited<ReturnType<Context['plugin']>>
 }> {
   const ctx = new Context()
+  await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
   const fiber = await ctx.plugin(ProductPipeline, config)
   return { ctx, fiber }
@@ -32,13 +39,17 @@ describe('productPipeline Config schema', () => {
     expect(resolved.activeFolders).toBe(4)
     expect(resolved.perFolderCutouts).toBe(6)
     expect(resolved.globalCutouts).toBe(12)
+    expect(resolved.paidSlotConcurrency).toBe(8)
     expect(resolved.gatewayTokenEnv).toBe('TOOLBOX_TOKEN')
+    expect(resolved.workflowsDir).toContain('workflows')
+    expect(resolved.templatesDir).toContain('templates')
   })
 
   it('rejects a concurrency value above the Workbench ceiling', () => {
     expect(() => Config({ activeFolders: 5 })).toThrow()
     expect(() => Config({ perFolderCutouts: 7 })).toThrow()
     expect(() => Config({ globalCutouts: 13 })).toThrow()
+    expect(() => Config({ paidSlotConcurrency: 9 })).toThrow()
   })
 
   it('rejects a non-positive timeout', () => {
@@ -118,11 +129,24 @@ describe('productPipeline HMR and run validation', () => {
   it('fails loud when 原图 is missing', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
     mkdirSync(join(sourceRoot, 'sku-1'))
-    const mounted = await mount({ sourceRoot })
+    const detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('原图')
+    rmSync(detailRoot, { recursive: true, force: true })
+  })
+
+  it('fails loud when detailRoot is unconfigured', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
+    const mounted = await mount({ sourceRoot })
+    fiber = mounted.fiber
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })).rejects.toThrow('detailRoot')
   })
 })

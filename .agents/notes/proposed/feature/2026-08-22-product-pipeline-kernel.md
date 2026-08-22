@@ -24,9 +24,9 @@ Queueing stays in-process: same article serial, cutout and WhiteField concurrenc
 
 ## Host kernel
 
-`inject` includes `imageGeneration` before paid slots exist so compositions already name the paid-slot vendor. `run` validates the request, requires `原图/`, then prepare/classify/WhiteField V1 mains and SKU squares into staging. Invalid `relativePath`, escaped roots, blank `workflowId`, and `onlyMain` path stems fail before vendor HTTP. Missing `comfyUrl` / `gatewayUrl` must not fail plugin load. Whole-run `timeoutMs` defaults to 3600000 and is merged with `request.signal`. Atomic publish and the images branch are later slices.
+`inject` includes `imageGeneration` and `attachments`. `run` validates the request, requires `原图/` and `detailRoot`, then prepare/classify/WhiteField V1 mains, SKU squares, paid slots plus layouts, and atomically publishes into `detailRoot`. Invalid `relativePath`, escaped roots, blank `workflowId`, and `onlyMain` path stems fail before vendor HTTP. Missing `comfyUrl` / `gatewayUrl` must not fail plugin load. Whole-run `timeoutMs` defaults to 3600000 and is merged with `request.signal`. Packaged `workflows/` and `templates/` are the Config defaults.
 
-Main images are WhiteField V1 only (`whitefield-v1`, keep shadow, 800×800). SKU images deshadow, recut, then compose. The images branch is on: paid-slot failures record into the result and must not drop already published main or SKU files. Layouts `02` / `09` / `10` / `11` use sharp plus the hat template bundle copied into the package.
+Main images are WhiteField V1 only (`whitefield-v1`, keep shadow, 800×800). SKU images deshadow, recut, then compose. Paid-slot failures record into the result and must not drop already published main or SKU files. Layouts `02` / `09` / `10` / `11` use sharp plus the hat template bundle copied into the package. Same-article `run` calls are serial; cutouts share the process scheduler; WhiteField takes exclusive GPU.
 
 ## Migration boundary
 

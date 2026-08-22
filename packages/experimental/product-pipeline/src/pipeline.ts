@@ -1,27 +1,47 @@
 /**
- * One folder: prepare, classify, WhiteField main V1, SKU field. No publish, no images.
+ * One folder: prepare, classify, WhiteField main/SKU, images, optional publish.
  * @module @deepseek-ai/dsh-experimental-product-pipeline/pipeline
  */
 
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
+import type { ImageByteStore, ImageSlotVendor } from './images.ts'
+import { runImagesBranch } from './images.ts'
+import type { FailedModelSlot, ImageSlotRecord } from './images.ts'
 import type { ComfyClient } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
 import { runMainBranch } from './main.ts'
 import type { FailedMainFrame, MainRecord } from './main.ts'
 import { prepareFolder } from './prepare.ts'
+import { atomicPublish, publishNamedFiles } from './publish.ts'
+import type { CutoutScheduler } from './scheduler.ts'
+import { passthroughScheduler } from './scheduler.ts'
 import { runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
+import { loadProductTemplate, validateTemplateBundle } from './template.ts'
 
-/** Staging result of prepare + main + SKU. */
+/** One independently settled deliverable branch. */
+export type PipelineBranchId = 'main' | 'sku' | 'images'
+
+/** Branch-level failure that did not drop the other published directories. */
+export interface PipelineBranchFailure {
+  readonly branch: PipelineBranchId
+  readonly reason: string
+}
+
+/** Staging plus publish result. */
 export interface ProductPipelineResult {
   readonly relativePath: string
   readonly workflowId: string
   readonly stagingRoot: string
+  readonly publishedRoot?: string
   readonly warnings: readonly string[]
   readonly mains: readonly MainRecord[]
   readonly failedMain: readonly FailedMainFrame[]
   readonly skus: readonly SkuRecord[]
+  readonly slots: readonly ImageSlotRecord[]
+  readonly failedSlots: readonly FailedModelSlot[]
+  readonly failedBranches: readonly PipelineBranchFailure[]
 }
 
 /** Inputs after Config URLs have been resolved into HTTP clients. */
@@ -32,20 +52,49 @@ export interface ProductSetRun {
   readonly onlyMain: readonly string[] | undefined
   readonly stagingRoot: string
   readonly comfy: ComfyClient
-  readonly workflowsDir: string | undefined
+  readonly workflowsDir: string
+  readonly templatesDir: string
   readonly cutout: CutoutClient
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
+  readonly paidSlotConcurrency: number
+  readonly scheduler?: CutoutScheduler
+  readonly imageGeneration?: ImageSlotVendor
+  readonly attachments?: ImageByteStore
+  readonly detailFolder?: string
 }
 
 /**
- * Cut out `原图/`, classify, write V1 mains and SKU squares into staging.
- * @param run - resolved folder, clients, and staging root.
- * @returns staging paths and warnings. Does not write `detailRoot`.
+ * Run the three deliverable branches at once; each failure is recorded alone.
+ * @param branches - named work.
+ * @returns failures in declaration order.
+ */
+export async function runPipelineBranches(
+  branches: readonly { id: PipelineBranchId; run: () => Promise<void> }[],
+): Promise<PipelineBranchFailure[]> {
+  const failures = new Map<PipelineBranchId, string>()
+  await Promise.all(branches.map(async ({ id, run }) => {
+    try {
+      await run()
+    } catch (error: unknown) {
+      failures.set(id, error instanceof Error ? error.message : String(error))
+    }
+  }))
+  return branches.flatMap(({ id }) => {
+    const reason = failures.get(id)
+    return reason === undefined ? [] : [{ branch: id, reason }]
+  })
+}
+
+/**
+ * Cut out `原图/`, classify, write mains, SKU, and images; publish when `detailFolder` is set.
+ * @param run - resolved folder, clients, staging, and optional publish root.
+ * @returns staging and publish records.
  */
 export async function runProductSet(run: ProductSetRun): Promise<ProductPipelineResult> {
   const originalDir = path.join(run.sourceFolder, '原图')
   await mkdir(run.stagingRoot, { recursive: true })
+  const scheduler = run.scheduler ?? passthroughScheduler
   const prepared = await prepareFolder(
     originalDir,
     path.join(run.stagingRoot, 'masters'),
@@ -53,34 +102,130 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     run.cutout,
     run.signal,
     run.perFolderCutouts,
+    scheduler,
   )
-  const main = await runMainBranch(
-    prepared.prepared,
-    run.onlyMain,
-    run.stagingRoot,
-    run.comfy,
-    run.workflowsDir,
-    run.signal,
-    run.perFolderCutouts,
-  )
-  const skus = await runSkuBranch(
-    prepared.classification,
-    prepared.prepared,
-    run.stagingRoot,
-    run.comfy,
-    run.workflowsDir,
-    run.cutout,
-    run.relativePath,
-    run.signal,
-    run.perFolderCutouts,
-  )
+  if (prepared.classification.colors.length === 0) {
+    throw new Error('product-pipeline: no usable colourway; paid slots were not called')
+  }
+  const templateRoot = path.join(run.templatesDir, run.workflowId)
+  const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
+  const template = await loadProductTemplate(templateRoot)
+  if (template.version !== manifest.version) {
+    throw new Error('product-pipeline: template.json version does not match manifest')
+  }
+
+  let mains: MainRecord[] = []
+  let failedMain: FailedMainFrame[] = []
+  let skus: SkuRecord[] = []
+  let slots: ImageSlotRecord[] = []
+  let failedSlots: FailedModelSlot[] = []
+  let imageWarnings: readonly string[] = []
+
+  const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = [
+    {
+      id: 'main',
+      run: async () => {
+        const main = await runMainBranch(
+          prepared.prepared,
+          run.onlyMain,
+          run.stagingRoot,
+          run.comfy,
+          run.workflowsDir,
+          run.signal,
+          run.perFolderCutouts,
+          scheduler,
+        )
+        mains = [...main.records]
+        failedMain = [...main.failedMain]
+        if (run.detailFolder !== undefined && mains.length > 0) {
+          await publishNamedFiles(
+            path.join(run.stagingRoot, '主图'),
+            path.join(run.detailFolder, '主图'),
+            new Set(mains.map(item => item.fileName)),
+          )
+        }
+      },
+    },
+    {
+      id: 'sku',
+      run: async () => {
+        skus = await runSkuBranch(
+          prepared.classification,
+          prepared.prepared,
+          run.stagingRoot,
+          run.comfy,
+          run.workflowsDir,
+          run.cutout,
+          run.relativePath,
+          run.signal,
+          run.perFolderCutouts,
+          scheduler,
+        )
+        if (run.detailFolder !== undefined && skus.length > 0) {
+          await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(run.detailFolder, 'SKU'))
+        }
+      },
+    },
+  ]
+  if (run.imageGeneration !== undefined && run.attachments !== undefined) {
+    const imageGeneration = run.imageGeneration
+    const attachments = run.attachments
+    branches.push({
+      id: 'images',
+      run: async () => {
+        const images = await runImagesBranch({
+          classification: prepared.classification,
+          prepared: prepared.prepared,
+          namedDetails: prepared.namedDetails,
+          template,
+          templateRoot,
+          baseName: path.basename(run.sourceFolder),
+          stagingRoot: run.stagingRoot,
+          imageGeneration,
+          attachments,
+          signal: run.signal,
+          paidSlotConcurrency: run.paidSlotConcurrency,
+        })
+        slots = [...images.records]
+        failedSlots = [...images.failedSlots]
+        imageWarnings = images.warnings
+        if (run.detailFolder !== undefined && slots.length > 0) {
+          await publishNamedFiles(
+            path.join(run.stagingRoot, 'images'),
+            path.join(run.detailFolder, 'images'),
+            new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
+          )
+        }
+      },
+    })
+  }
+
+  const failedBranches = await runPipelineBranches(branches)
+  if (run.signal.aborted) throw new Error('product-pipeline: aborted')
+  if (failedBranches.length === branches.length) {
+    throw new Error(
+      `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
+    )
+  }
+
+  await rm(path.join(run.stagingRoot, 'masters'), { recursive: true, force: true })
+
   return {
     relativePath: run.relativePath,
     workflowId: run.workflowId,
     stagingRoot: run.stagingRoot,
-    warnings: prepared.classification.warnings,
-    mains: main.records,
-    failedMain: main.failedMain,
+    ...run.detailFolder === undefined ? {} : { publishedRoot: run.detailFolder },
+    warnings: [
+      ...prepared.classification.warnings,
+      ...imageWarnings,
+      ...failedMain.map(item => `main ${item.name} failed: ${item.reason}`),
+      ...failedBranches.map(item => `${item.branch} failed; other directories still published: ${item.reason}`),
+    ],
+    mains,
+    failedMain,
     skus,
+    slots,
+    failedSlots,
+    failedBranches,
   }
 }

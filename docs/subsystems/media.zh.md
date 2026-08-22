@@ -143,18 +143,17 @@ Source: [`packages/media/image-generation/src/index.ts:354`](../../packages/medi
 
 ### `ctx.productPipeline` — `ProductPipeline`
 
-Product-set kernel. One instance serves Host callers; each `run` owns its staging directory. The service itself keeps no cross-run mutable data.
+Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.
 
 ```ts cordis-catalog
 /**
- * Prepare `原图/`, classify, and write WhiteField V1 mains plus SKU squares
- * into a per-run staging directory. Does not publish to `detailRoot` and
- * does not run paid slots or layouts.
+ * Prepare `原图/`, classify, write WhiteField V1 mains, SKU squares, paid
+ * slots and layouts, then atomically publish into `detailRoot`.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.
- * @returns staging result; `request.signal` already aborted rejects with that abort reason.
+ * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
  */
 async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
-Source: [`packages/experimental/product-pipeline/src/index.ts:221`](../../packages/experimental/product-pipeline/src/index.ts)
+Source: [`packages/experimental/product-pipeline/src/index.ts:236`](../../packages/experimental/product-pipeline/src/index.ts)
 <!-- END GENERATED cordis-surface -->

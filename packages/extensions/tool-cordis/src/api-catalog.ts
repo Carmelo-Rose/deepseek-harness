@@ -1114,13 +1114,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'productPipeline',
     summary: 'Product-set kernel.',
-    description: 'Product-set kernel. One instance serves Host callers; each `run` owns its staging directory. The service itself keeps no cross-run mutable data.',
+    description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
     methods: [
       {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
-        description: 'Prepare `原图/`, classify, and write WhiteField V1 mains plus SKU squares into a per-run staging directory. Does not publish to `detailRoot` and does not run paid slots or layouts.',
+        description: 'Prepare `原图/`, classify, write WhiteField V1 mains, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
-        returns: 'staging result; `request.signal` already aborted rejects with that abort reason.',
+        returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
       },
     ],
   },
@@ -3220,6 +3220,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n}',
   },
   {
+    name: 'FailedModelSlot',
+    declaration: 'export interface FailedModelSlot {\n    readonly slot: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'FileDiff',
     declaration: 'export interface FileDiff {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
   },
@@ -3462,6 +3466,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageMediaType',
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
+  },
+  {
+    name: 'ImageSlotRecord',
+    declaration: 'export interface ImageSlotRecord {\n    readonly slot: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly warning?: string;\n    readonly colorRank?: number;\n    readonly colorPresence?: number;\n}',
   },
   {
     name: 'Inbox',
@@ -3800,6 +3808,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PermissionSelect {\n    options: PresetOption[];\n    currentValue: string;\n}',
   },
   {
+    name: 'PipelineBranchFailure',
+    declaration: 'export interface PipelineBranchFailure {\n    readonly branch: PipelineBranchId;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'PipelineBranchId',
+    declaration: 'export type PipelineBranchId = \'main\' | \'sku\' | \'images\';',
+  },
+  {
     name: 'PostToolDecision',
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
@@ -3841,7 +3857,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineResult',
-    declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n}',
+    declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
   },
   {
     name: 'ProjectionChangeListener',

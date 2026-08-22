@@ -318,6 +318,67 @@ export function classifySources(
 }
 
 /**
+ * Crop a shot to the article plus padding, so letterboxing later does not shrink it.
+ * @param file - raster path.
+ * @param box - relative product extent.
+ * @param padding - extra margin as a fraction of the frame.
+ * @returns the cropped raster.
+ */
+export async function cropToProduct(file: string, box: RelativeBox, padding = 0.04): Promise<Buffer> {
+  const image = sharp(file)
+  const { width, height } = await image.metadata()
+  if (!width || !height) {
+    throw new Error(`product-pipeline: cannot read image size: ${file}`)
+  }
+  const left = Math.max(0, Math.round((box.left - padding) * width))
+  const top = Math.max(0, Math.round((box.top - padding) * height))
+  const right = Math.min(width, Math.round((box.left + box.width + padding) * width))
+  const bottom = Math.min(height, Math.round((box.top + box.height + padding) * height))
+  if (right - left < 8 || bottom - top < 8) return image.toBuffer()
+  return image.extract({ left, top, width: right - left, height: bottom - top }).toBuffer()
+}
+
+/**
+ * Share of a generated frame within `tolerance` CIE76 ΔE of `target`.
+ * @param file - generated slot path.
+ * @param target - colourway Lab.
+ * @param tolerance - ΔE cutoff.
+ * @returns matched pixel ratio.
+ */
+export async function measureColorPresence(file: string, target: Lab, tolerance: number): Promise<number> {
+  const { data, info } = await sharp(file)
+    .resize(PROBE_WIDTH, PROBE_HEIGHT, { fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  let matched = 0
+  for (let offset = 0; offset < data.length; offset += info.channels) {
+    const lab = srgbToLab(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0)
+    if (deltaE(lab, target) <= tolerance) matched += 1
+  }
+  return matched / (info.width * info.height)
+}
+
+/**
+ * Spread `slotCount` model slots across colourways; remainder goes to hero ranks.
+ * @param colorCount - classified colourway count.
+ * @param slotCount - paid model slot count.
+ * @returns colour rank per slot index.
+ */
+export function allocateModelSlots(colorCount: number, slotCount: number): number[] {
+  if (colorCount <= 1) return Array.from({ length: slotCount }, () => 0)
+  const usable = Math.min(colorCount, slotCount)
+  const base = Math.floor(slotCount / usable)
+  const remainder = slotCount % usable
+  const allocation: number[] = []
+  for (let rank = 0; rank < usable; rank += 1) {
+    const share = base + (rank < remainder ? 1 : 0)
+    for (let n = 0; n < share; n += 1) allocation.push(rank)
+  }
+  return allocation
+}
+
+/**
  * Measure then classify a folder's white-master set.
  * @param masters - paths to flattened masters.
  * @param options - named-detail flag.

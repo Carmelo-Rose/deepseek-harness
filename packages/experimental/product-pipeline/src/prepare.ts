@@ -12,6 +12,8 @@ import type { SourceClassification, SourceMetric } from './classify.ts'
 import { composeWhiteMaster, refineProductForeground, refineSkuForeground } from './compose.ts'
 import type { CutoutClient } from './cutout.ts'
 import { requestCutoutBytes } from './cutout.ts'
+import type { CutoutScheduler } from './scheduler.ts'
+import { passthroughScheduler } from './scheduler.ts'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
@@ -140,9 +142,14 @@ async function prepareArticleSource(
   folderKey: string,
   cutout: CutoutClient,
   signal: AbortSignal,
+  scheduler: CutoutScheduler,
 ): Promise<PreparedArticleSource> {
   const bytes = await readFile(source.path)
-  const mask = await requestCutoutBytes(cutout, bytes, source.name, folderKey, signal)
+  const mask = await scheduler.run(
+    folderKey,
+    () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
+    signal,
+  )
   const rawForeground = await composeWhiteMaster(source.path, mask, output)
   const [foreground, skuForeground, metric] = await Promise.all([
     refineProductForeground(rawForeground),
@@ -160,6 +167,7 @@ async function prepareArticleSource(
  * @param cutout - Toolbox client.
  * @param signal - cancellation.
  * @param perFolderCutouts - in-flight cutout limit for this folder.
+ * @param scheduler - shared cutout arbiter; tests may pass {@link passthroughScheduler}.
  * @returns prepared frames and classification.
  */
 export async function prepareFolder(
@@ -169,6 +177,7 @@ export async function prepareFolder(
   cutout: CutoutClient,
   signal: AbortSignal,
   perFolderCutouts: number,
+  scheduler: CutoutScheduler = passthroughScheduler,
 ): Promise<PrepareResult> {
   const sources = await listSourceImages(originalDir)
   const { article, details } = partitionSources(sources)
@@ -184,6 +193,7 @@ export async function prepareFolder(
       folderKey,
       cutout,
       signal,
+      scheduler,
     )
   })
   const ready = prepared.filter((item): item is PreparedArticleSource => item !== undefined)

@@ -15,9 +15,8 @@ export const name = 'product-pipeline-invariant'
 export const inject = ['invariants']
 
 /**
- * No runtime invariant: each `run` keeps staging and publish state inside that
- * call, so the service owns no cross-call event sequence or shared mutable
- * data beyond image-generation's own contracts.
+ * No runtime invariant: the in-process scheduler is instance-local and is not
+ * a session-log event sequence. Each `run` keeps staging inside that call.
  */
 const install: InvariantInstaller = () => {}
 

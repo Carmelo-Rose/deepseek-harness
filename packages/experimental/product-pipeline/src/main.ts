@@ -13,6 +13,8 @@ import type { ComfyClient } from './comfyui.ts'
 import { downloadComfyOutput, loadComfyWorkflow, runComfyWorkflow, uploadComfyInput } from './comfyui.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
+import type { CutoutScheduler } from './scheduler.ts'
+import { passthroughScheduler } from './scheduler.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
 export const WHITE_FIELD_MAIN_PARAMS = {
@@ -180,7 +182,8 @@ export interface MainBranchResult {
  * @param comfy - ComfyUI client.
  * @param workflowsDir - workflow JSON directory.
  * @param signal - cancellation.
- * @param concurrency - in-flight WhiteField submissions (no exclusive GPU lock yet).
+ * @param concurrency - in-flight WhiteField submissions.
+ * @param scheduler - exclusive GPU lock for WhiteField.
  * @returns successful records and per-frame failures.
  */
 export async function runMainBranch(
@@ -191,6 +194,7 @@ export async function runMainBranch(
   workflowsDir: string | undefined,
   signal: AbortSignal,
   concurrency: number,
+  scheduler: CutoutScheduler = passthroughScheduler,
 ): Promise<MainBranchResult> {
   const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
   if (eligibleShots.length === 0) {
@@ -210,7 +214,10 @@ export async function runMainBranch(
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     try {
       const fileName = `${item.source.stem}.png`
-      const frame = await requestWhiteFieldMain(comfy, workflowsDir, item.source, signal)
+      const frame = await scheduler.runExclusive(
+        () => requestWhiteFieldMain(comfy, workflowsDir, item.source, signal),
+        signal,
+      )
       await writeFile(path.join(stage, fileName), frame.image)
       records.push({
         stem: item.source.stem,
@@ -220,7 +227,7 @@ export async function runMainBranch(
         sha256: createHash('sha256').update(frame.image).digest('hex'),
       })
     } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'AbortError') throw error
+      if (signal.reason !== undefined) throw error
       failedMain.push({
         stem: item.source.stem,
         name: item.source.name,

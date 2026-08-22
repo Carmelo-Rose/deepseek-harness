@@ -15,6 +15,8 @@ import { parseWhiteFieldQaReport, WHITE_FIELD_MAIN_PARAMS } from './main.ts'
 import type { WhiteFieldQaReport } from './main.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
+import type { CutoutScheduler } from './scheduler.ts'
+import { passthroughScheduler } from './scheduler.ts'
 
 /** SKU field params: same as main except `SHADOW_GAIN` flattens the contact shadow. */
 export const WHITE_FIELD_SKU_FIELD_PARAMS = {
@@ -95,6 +97,7 @@ export interface SkuRecord {
  * @param folderKey - opaque cutout queue label.
  * @param signal - cancellation.
  * @param concurrency - in-flight SKU jobs.
+ * @param scheduler - exclusive GPU for WhiteField and shared cutout arbiter.
  * @returns staging file names `SKU1.png`….
  */
 export async function runSkuBranch(
@@ -107,6 +110,7 @@ export async function runSkuBranch(
   folderKey: string,
   signal: AbortSignal,
   concurrency: number,
+  scheduler: CutoutScheduler = passthroughScheduler,
 ): Promise<SkuRecord[]> {
   const byMaster = new Map(prepared.map(item => [item.master, item]))
   const stage = path.join(stagingRoot, 'SKU')
@@ -118,12 +122,19 @@ export async function runSkuBranch(
     if (item === undefined) {
       throw new Error(`product-pipeline: missing SKU representative intermediates: ${color.representative.path}`)
     }
-    const field = await requestWhiteFieldSkuField(comfy, workflowsDir, item.source, signal)
-    const mask = await requestCutoutBytes(
-      cutout,
-      field.image,
-      `${item.source.stem}_field.png`,
+    const field = await scheduler.runExclusive(
+      () => requestWhiteFieldSkuField(comfy, workflowsDir, item.source, signal),
+      signal,
+    )
+    const mask = await scheduler.run(
       folderKey,
+      () => requestCutoutBytes(
+        cutout,
+        field.image,
+        `${item.source.stem}_field.png`,
+        folderKey,
+        signal,
+      ),
       signal,
     )
     const { foreground, box } = await composeSkuFromField(field.image, mask)
