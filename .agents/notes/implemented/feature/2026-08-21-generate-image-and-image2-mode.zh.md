@@ -33,7 +33,7 @@ Workbench 的 Image2 组图器跑在 MONO_IMAGE 厂商上（`POST /v1/api/genera
 - **画廊住在 ui-tool 之外。** `ui-image2` 以 keyed `tool.call.toolview`（`image_to_prompt` 的 keyed 模式）注册，自带行外观；`ui-tool` 保持通用。跨插件值导入被禁止，因此 `ImageLightbox` 住在 `ui-primitives`，`IConversation` 暴露 `resolveImage(sessionId, attachment)` 作为 sanctioned 图片解析路线。反推交接是 `ImagePromptRow` 上的 list slot，而不是对该行的值导入。
 - **不 fork ChatView，也不整块接管 composer。** Image2 注册座位、一个只读 `owner.presentation` 的 chain selector，以及 hub submit interceptor。整包 `ui-image2` 不 inject `remote.image2`；只有嵌套组图插件这样做。
 
-仍不交付：商品套图、主体库 / `@主体`、seed/negative、工具 schema 里的 `templateId`、伪造 `tool/call`、新的 `card: 'image'`。
+仍不在 Image2 交付：商品套图（独立的 experimental Host 内核见[商品套图内核笔记](../../proposed/feature/2026-08-22-product-pipeline-kernel.md)）、主体库 / `@主体`、seed/negative、工具 schema 里的 `templateId`、伪造 `tool/call`、新的 `card: 'image'`。
 
 ## 备选方案
 

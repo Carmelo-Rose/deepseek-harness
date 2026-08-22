@@ -227,8 +227,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'image-generation',
     title: 'Image-generation kernel',
     mode: 'core',
-    consumers: ['tool-generate-image', 'image2-mode'],
-    note: 'Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool and the Image2 mode consume the same service.',
+    consumers: ['tool-generate-image', 'image2-mode', 'product-pipeline'],
+    note: 'Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool, Image2 mode, and product pipeline consume the same service.',
+  },
+  {
+    key: 'productPipeline',
+    pkg: 'product-pipeline',
+    title: 'Product-set image pipeline',
+    mode: 'core',
+    note: 'Owns one product folder run: source discovery, cutout and WhiteField HTTP clients, classification, staged 主图 and SKU files, and later detail-image composition before atomic publication.',
   },
   {
     key: 'image2',

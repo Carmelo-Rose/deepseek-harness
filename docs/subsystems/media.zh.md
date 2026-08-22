@@ -138,4 +138,23 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
 ```
 
 Source: [`packages/media/image-generation/src/index.ts:354`](../../packages/media/image-generation/src/index.ts)
+
+<a id="ctxproductpipeline--productpipeline"></a>
+
+### `ctx.productPipeline` — `ProductPipeline`
+
+Product-set kernel. One instance serves Host callers; each `run` owns its staging directory. The service itself keeps no cross-run mutable data.
+
+```ts cordis-catalog
+/**
+ * Prepare `原图/`, classify, and write WhiteField V1 mains plus SKU squares
+ * into a per-run staging directory. Does not publish to `detailRoot` and
+ * does not run paid slots or layouts.
+ * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+ * @returns staging result; `request.signal` already aborted rejects with that abort reason.
+ */
+async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
+```
+
+Source: [`packages/experimental/product-pipeline/src/index.ts:221`](../../packages/experimental/product-pipeline/src/index.ts)
 <!-- END GENERATED cordis-surface -->

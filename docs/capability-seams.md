@@ -66,6 +66,8 @@ flowchart LR
   pkg_image_generation["image-generation"]
   svc_imageGeneration["ctx.imageGeneration<br/>Image-generation kernel"]
   pkg_tool_generate_image["tool-generate-image"]
+  pkg_product_pipeline["product-pipeline"]
+  svc_productPipeline["ctx.productPipeline<br/>Product-set image pipeline"]
   svc_image2["ctx.image2<br/>Image2 composer-mode Host Remote"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
@@ -253,6 +255,7 @@ flowchart LR
   pkg_modules --> svc_clientModules
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
+  pkg_product_pipeline --> svc_productPipeline
   pkg_pwsh_local --> svc_shell
   pkg_sandbox --> svc_sandbox
   pkg_sandbox_local --> svc_sandbox
@@ -335,6 +338,7 @@ flowchart LR
   svc_e2b --> pkg_subprocess_e2b
   svc_fs --> pkg_tool_fs
   svc_imageGeneration --> pkg_image2_mode
+  svc_imageGeneration --> pkg_product_pipeline
   svc_imageGeneration --> pkg_tool_generate_image
   svc_invariants --> pkg_agent
   svc_invariants --> pkg_agent_loop
@@ -446,7 +450,8 @@ flowchart LR
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | Backends register side by side under names; data forms (domain first) mount on the hub and translate typed operations into opaque KV-unit primitives. |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback), [`image2-mode`](../packages/media/image2-mode) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | Owns local per-assistant-message feedback, lifecycle and target validation, per-item compare-and-set, and the Host unary Remote contract without entering Session history or telemetry. |
-| `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode) | - | Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool and the Image2 mode consume the same service. |
+| `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), `product-pipeline` | - | Owns the MONO_IMAGE vendor face — request validation, parallel variant slots, per-slot retries with result polling, soft cancellation, and attachment persistence; the generate_image tool, Image2 mode, and product pipeline consume the same service. |
+| `ctx.productPipeline` | `core` | `product-pipeline` | - | - | - | Owns one product folder run: source discovery, cutout and WhiteField HTTP clients, classification, staged 主图 and SKU files, and later detail-image composition before atomic publication. |
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | Owns generate/cancel over the shared kernel, ignorable image2/job session events, and workspace-level history; results stay out of model context. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | `apiproxy` | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/session-query/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |

@@ -33,7 +33,7 @@ Design decisions:
 - **The gallery lives outside ui-tool.** `ui-image2` registers the keyed `tool.call.toolview` (the `image_to_prompt` keyed pattern) with its own row chrome; `ui-tool` stays generic. Cross-plugin value imports are forbidden, so `ImageLightbox` lives in `ui-primitives`, and `IConversation` exposes `resolveImage(sessionId, attachment)` as the sanctioned image-resolution route. Reverse-prompt handoff is a list slot on `ImagePromptRow`, not a value import of that row.
 - **No ChatView fork and no composer takeover.** Image2 registers seats, a chain selector that is a pure function of `owner.presentation`, and a hub submit interceptor. The whole `ui-image2` plugin does not inject `remote.image2`; only the nested composer plugin does.
 
-Out of scope (still not shipped): product-set generation, subject library / `@主体`, seed/negative, `templateId` on the tool schema, forged `tool/call`, a new `card: 'image'`.
+Out of scope for Image2 (still not shipped there): product-set generation (a separate experimental Host kernel is proposed in the [product-pipeline kernel note](../../proposed/feature/2026-08-22-product-pipeline-kernel.md)), subject library / `@主体`, seed/negative, `templateId` on the tool schema, forged `tool/call`, a new `card: 'image'`.
 
 ## Alternatives considered
 

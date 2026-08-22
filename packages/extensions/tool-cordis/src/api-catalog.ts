@@ -1112,6 +1112,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'productPipeline',
+    summary: 'Product-set kernel.',
+    description: 'Product-set kernel. One instance serves Host callers; each `run` owns its staging directory. The service itself keeps no cross-run mutable data.',
+    methods: [
+      {
+        signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
+        description: 'Prepare `原图/`, classify, and write WhiteField V1 mains plus SKU squares into a per-run staging directory. Does not publish to `detailRoot` and does not run paid slots or layouts.',
+        parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
+        returns: 'staging result; `request.signal` already aborted rejects with that abort reason.',
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -3203,6 +3216,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    system?: string;\n    tools?: ToolSchema[];\n}',
   },
   {
+    name: 'FailedMainFrame',
+    declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'FileDiff',
     declaration: 'export interface FileDiff {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
   },
@@ -3659,6 +3676,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LspRange {\n    readonly start: LspPosition;\n    readonly end: LspPosition;\n}',
   },
   {
+    name: 'MainRecord',
+    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n}',
+  },
+  {
     name: 'ManualCompactAgentContext',
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
@@ -3813,6 +3834,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PreToolDecision',
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n} | {\n    kind: \'ask\';\n    reason?: string;\n};',
+  },
+  {
+    name: 'ProductPipelineRequest',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n}',
+  },
+  {
+    name: 'ProductPipelineResult',
+    declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n}',
   },
   {
     name: 'ProjectionChangeListener',
@@ -4381,6 +4410,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SkuRecord',
+    declaration: 'export interface SkuRecord {\n    readonly rank: number;\n    readonly fileName: string;\n}',
   },
   {
     name: 'SpawnTeammateRequest',

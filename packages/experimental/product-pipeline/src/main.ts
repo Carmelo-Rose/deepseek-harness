@@ -1,0 +1,232 @@
+/**
+ * WhiteField V1 main images: keep photographed shadow, 800×800 PNG.
+ * @module @deepseek-ai/dsh-experimental-product-pipeline/main
+ */
+
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import sharp from 'sharp'
+import { isFullArticleShot } from './classify.ts'
+import type { ComfyClient } from './comfyui.ts'
+import { downloadComfyOutput, loadComfyWorkflow, runComfyWorkflow, uploadComfyInput } from './comfyui.ts'
+import type { PreparedArticleSource, SourceImage } from './prepare.ts'
+import { runWithConcurrency } from './prepare.ts'
+
+/** Fixed WhiteField production parameters for main V1 (keep shadow). */
+export const WHITE_FIELD_MAIN_PARAMS = {
+  MASK_LONG_EDGE: 2400,
+  DELIVER_LONG_EDGE: 3000,
+  EXCLUDE_PX: 40,
+  DILATE_PX: 0,
+  FEATHER_PX: 1,
+  WHITE_AT: 0.965,
+  SHADOW_GAIN: 1,
+  HOLE_WHITE: 0,
+  SQUARE_FILL: 0.90,
+  SQUARE_SIDE: 800,
+} as const
+
+/** Parsed node-9 QA gate. */
+export interface WhiteFieldQaReport {
+  readonly text: string
+  readonly productDeltaMax: number
+}
+
+function reportStrings(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(reportStrings)
+  return []
+}
+
+/**
+ * Parse node 9 UI text and require `product_delta_max=0.000`.
+ * @param nodeOutput - Comfy history output for node `9`.
+ * @returns the QA report when the product pixels were preserved.
+ */
+export function parseWhiteFieldQaReport(nodeOutput: Record<string, unknown> | undefined): WhiteFieldQaReport {
+  const text = [...reportStrings(nodeOutput?.text), ...reportStrings(nodeOutput?.report)].join('\n').trim()
+  const matches = [...text.matchAll(/product_delta_max=([0-9]+(?:\.[0-9]+)?)/gu)]
+  if (text.length === 0 || matches.length !== 1) {
+    throw new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
+  }
+  const raw = matches[0]?.[1]
+  if (raw === undefined) throw new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
+  const productDeltaMax = Number(raw)
+  if (raw !== '0.000' || productDeltaMax !== 0) {
+    throw new Error(`product-pipeline: WhiteField QA failed: product_delta_max=${raw}`)
+  }
+  return { text, productDeltaMax }
+}
+
+function sourceMimeType(file: string): string {
+  const extension = path.extname(file).toLowerCase()
+  if (extension === '.png') return 'image/png'
+  if (extension === '.webp') return 'image/webp'
+  return 'image/jpeg'
+}
+
+/** Successful WhiteField main render. */
+export interface WhiteFieldMainResult {
+  readonly image: Buffer
+  readonly qa: WhiteFieldQaReport
+  readonly attempts: number
+}
+
+/**
+ * Run `product-main-image` with three local retries. No V2 fallback.
+ * @param comfy - resolved ComfyUI client.
+ * @param workflowsDir - directory containing `product-main-image.json`.
+ * @param source - original article frame.
+ * @param signal - cancellation.
+ * @returns 800×800 PNG bytes and QA text.
+ */
+export async function requestWhiteFieldMain(
+  comfy: ComfyClient,
+  workflowsDir: string | undefined,
+  source: SourceImage,
+  signal: AbortSignal,
+): Promise<WhiteFieldMainResult> {
+  let lastFailure = ''
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const extension = path.extname(source.path).toLowerCase() || '.jpg'
+      const inputImage = await uploadComfyInput(
+        comfy,
+        await readFile(source.path),
+        `${source.hash}${extension}`,
+        sourceMimeType(source.path),
+        signal,
+      )
+      const workflow = await loadComfyWorkflow(workflowsDir, 'product-main-image', {
+        INPUT_IMAGE: inputImage,
+        OUTPUT_PREFIX: `dsh-product-pipeline/main/${source.hash.slice(0, 16)}_main`,
+        ...WHITE_FIELD_MAIN_PARAMS,
+      })
+      const result = await runComfyWorkflow(comfy, workflow, signal)
+      const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
+      const main = result.outputs.find(output => output.nodeId === '15')
+      if (main === undefined || !/_main/iu.test(main.filename)) {
+        throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
+      }
+      const image = await downloadComfyOutput(comfy, main, signal)
+      const metadata = await sharp(image).metadata()
+      if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
+        || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
+        throw new Error(
+          `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
+        )
+      }
+      return { image, qa, attempts: attempt }
+    } catch (error: unknown) {
+      if (signal.aborted) throw error
+      lastFailure = error instanceof Error ? error.message : String(error)
+    }
+  }
+  throw new Error(`product-pipeline: WhiteField main failed three times: ${lastFailure}`)
+}
+
+/**
+ * Narrow a main-image retry to requested stems.
+ * @param available - eligible whole-article stems.
+ * @param onlyMain - optional caller filter; omitted or empty means every stem.
+ * @returns stems in requested order (or all available).
+ */
+export function selectMainSourceStems(
+  available: readonly string[],
+  onlyMain: readonly string[] | undefined,
+): string[] {
+  if (onlyMain === undefined || onlyMain.length === 0) return [...available]
+  const byStem = new Map(available.map(stem => [stem.toLocaleLowerCase(), stem]))
+  const wanted = [...new Set(onlyMain.map(stem => stem.trim().toLocaleLowerCase()))]
+  const invalid = wanted.filter(stem => !byStem.has(stem))
+  if (invalid.length > 0) {
+    throw new Error(`product-pipeline: onlyMain names stems that are not eligible mains: ${invalid.join(', ')}`)
+  }
+  return wanted.flatMap((stem) => {
+    const matched = byStem.get(stem)
+    return matched === undefined ? [] : [matched]
+  })
+}
+
+/** One published-to-staging main frame. */
+export interface MainRecord {
+  readonly stem: string
+  readonly fileName: string
+  readonly attempts: number
+  readonly qa: string
+  readonly sha256: string
+}
+
+/** One WhiteField failure that did not abort the rest of the mains. */
+export interface FailedMainFrame {
+  readonly stem: string
+  readonly name: string
+  readonly reason: string
+}
+
+/** Staging result of the main branch (no atomic publish). */
+export interface MainBranchResult {
+  readonly records: MainRecord[]
+  readonly failedMain: FailedMainFrame[]
+}
+
+/**
+ * Render WhiteField V1 mains into `stagingRoot/主图`. Failed frames are recorded.
+ * @param prepared - article frames with metrics.
+ * @param onlyMain - optional stem filter.
+ * @param stagingRoot - per-run staging directory.
+ * @param comfy - ComfyUI client.
+ * @param workflowsDir - workflow JSON directory.
+ * @param signal - cancellation.
+ * @param concurrency - in-flight WhiteField submissions (no exclusive GPU lock yet).
+ * @returns successful records and per-frame failures.
+ */
+export async function runMainBranch(
+  prepared: readonly PreparedArticleSource[],
+  onlyMain: readonly string[] | undefined,
+  stagingRoot: string,
+  comfy: ComfyClient,
+  workflowsDir: string | undefined,
+  signal: AbortSignal,
+  concurrency: number,
+): Promise<MainBranchResult> {
+  const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
+  if (eligibleShots.length === 0) {
+    throw new Error('product-pipeline: no usable whole-article shot for 主图')
+  }
+  const selectedStems = selectMainSourceStems(eligibleShots.map(item => item.source.stem), onlyMain)
+  const byStem = new Map(eligibleShots.map(item => [item.source.stem, item]))
+  const shots = selectedStems.flatMap((stem) => {
+    const item = byStem.get(stem)
+    return item === undefined ? [] : [item]
+  })
+  const stage = path.join(stagingRoot, '主图')
+  await mkdir(stage, { recursive: true })
+  const records: MainRecord[] = []
+  const failedMain: FailedMainFrame[] = []
+  await runWithConcurrency(shots, concurrency, async (item) => {
+    if (signal.aborted) throw new Error('product-pipeline: aborted')
+    try {
+      const fileName = `${item.source.stem}.png`
+      const frame = await requestWhiteFieldMain(comfy, workflowsDir, item.source, signal)
+      await writeFile(path.join(stage, fileName), frame.image)
+      records.push({
+        stem: item.source.stem,
+        fileName,
+        attempts: frame.attempts,
+        qa: frame.qa.text,
+        sha256: createHash('sha256').update(frame.image).digest('hex'),
+      })
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') throw error
+      failedMain.push({
+        stem: item.source.stem,
+        name: item.source.name,
+        reason: error instanceof Error ? error.message : String(error),
+      })
+    }
+  })
+  return { records, failedMain }
+}

@@ -7,6 +7,7 @@ This group contains prototypes and internal-only Cordis plugins that use the rep
 | Package | Role | ctx key |
 |---|---|---|
 | `agent-team/` | Implicit-root Agent Teams roster, durable peer mailbox, shared task DAG, and runtime coordination | `ctx.agentTeams` |
+| `product-pipeline/` | Host kernel for product-set cutout, WhiteField main/SKU, paid detail slots, layouts, and publish | `ctx.productPipeline` |
 | `tool-agent-team/` | Scoped model-facing Agent Teams tools and collaboration guidance | — |
 
 The [subtree rules](AGENTS.md) define dependency isolation, release exclusion, and promotion.
