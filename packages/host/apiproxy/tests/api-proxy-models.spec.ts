@@ -276,6 +276,40 @@ describe('Web session model selection', () => {
     expect(readImage).toHaveBeenCalledOnce()
     await ctx.fiber.dispose()
   })
+
+  it('authorizes an image committed by an Image2 job event', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    const ref = {
+      attachmentId: 'att-image2', mediaType: 'image/png' as const, bytes: 2, width: 1, height: 1,
+    }
+    const readImage = vi.fn(() => Promise.resolve({ ref, data: Uint8Array.of(1, 2) }))
+    ctx.provide('attachments', { readImage } as never)
+    const api = createApiProxy(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
+      cwd: '/tmp',
+    })
+    agent.session.append('image2/job-end', {
+      jobId: '00000000-0000-4000-8000-000000000001',
+      prompt: '商品详情页',
+      aspectRatio: '16:9',
+      variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }],
+        succeeded: 1,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2',
+      },
+    } as never, { ignorable: true })
+
+    const allowed = await api.sessions.attachment(request({
+      sessionId, attachmentId: 'att-image2' as never,
+    }))
+    expect(allowed.result).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
+    expect(readImage).toHaveBeenCalledOnce()
+    await ctx.fiber.dispose()
+  })
+
   it('groups successful providers and leaves an unlisted current selection out of the catalog', async () => {
     const { ctx, sessionId } = await harness({
       provider: 'deepseek-official',

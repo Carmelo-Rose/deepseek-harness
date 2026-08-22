@@ -277,6 +277,30 @@ describe('live event path', () => {
     expect(snapshot.composerPhase).toBe('blank')
   })
 
+  it('clears blank when Image2 job start arrives through history or the live stream', async () => {
+    const { api, session: historySession } = makeSession()
+    api.onHistory = () => histResponse([ev.image2JobStart(0)])
+    await historySession.open()
+    expect(historySession.getSnapshot().blank).toBe(false)
+
+    const { session: liveSession } = await opened([])
+    liveSession.handleBlank(true)
+    liveSession.handleMuxEnvelope('r' as never, {
+      type: 'session/event', sessionId: SID, event: ev.image2JobStart(0),
+    })
+    await Promise.resolve()
+    expect(liveSession.getSnapshot().blank).toBe(false)
+  })
+
+  it('engage() lowers blank without a prompt RPC', () => {
+    const { session } = makeSession()
+    expect(session.getSnapshot().blank).toBe(true)
+    session.engage()
+    expect(session.getSnapshot().blank).toBe(false)
+    session.engage()
+    expect(session.getSnapshot().blank).toBe(false)
+  })
+
   it('activates a fresh conversation for a command-input View Node without opening a model turn', async () => {
     const { session } = await opened([])
     session.handleBlank(true)

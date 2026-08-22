@@ -295,6 +295,35 @@ describe('WorkspaceRuntime', () => {
     expect(api.callsOf('session.create')).toEqual([])
   })
 
+  it('does not reuse a workspace session after its Image2 job starts', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onWorkspaceList = () => Promise.resolve(ok({ items: [workspace('alpha', [sid('s-image2')])] as never[] }))
+    api.onList = () => Promise.resolve(ok({
+      items: [{ sessionId: sid('s-image2'), updatedAt: 1, running: false, blank: true, cwd: '/w/alpha' }] as never[],
+    }))
+    await Promise.all([workspaces.refresh(), sessions.refresh()])
+    await Promise.resolve()
+
+    sessions.handleMuxEnvelope({
+      rpcId: 'image2' as never,
+      payload: {
+        type: 'session/event',
+        sessionId: sid('s-image2'),
+        event: { seq: 0, time: 2, type: 'image2/job-start', data: {} },
+      } as never,
+    })
+    await Promise.resolve()
+    expect(sessions.list.getSnapshot().byId[sid('s-image2')]).toMatchObject({ blank: false, updatedAt: 2 })
+    expect(sessions.binding(sid('s-image2'))?.session.getSnapshot().blank).toBe(false)
+
+    api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh') }))
+    await expect(workspaces.connectWorkspace(wid('alpha'))).resolves.toBe('s-fresh')
+    expect(api.callsOf('session.create')).toEqual([{ workspaceId: 'alpha' }])
+  })
+
   it('returns created Workspaces and preserves Host business errors', async () => {
     const ctx = new Context()
     const api = new FakeApiClient()

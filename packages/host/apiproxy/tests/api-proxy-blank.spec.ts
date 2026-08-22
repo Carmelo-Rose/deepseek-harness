@@ -1,13 +1,14 @@
 /**
- * The summary blank bit means "conversation not started" (no turn has run),
- * not "log empty": standalone plugin events — command lifecycle records,
- * plan/mode, permission knob events, session titles — never flip it, so running /plan or /goal on a
- * fresh session keeps it list-hidden and reusable, while the first accepted
- * prompt's turn/start clears it. The host/session-added frame shares the
- * same predicate function (covered by the workspace spec's frame assertion).
+ * The summary blank bit means "conversation not started" (no model-loop turn
+ * or Image2 job has started), not "log empty": standalone plugin events —
+ * command lifecycle records, plan/mode, permission knob events, session titles
+ * — never flip it, so running /plan or /goal on a fresh session keeps it
+ * list-hidden and reusable. The first accepted prompt's turn/start or
+ * image2/job-start clears it. The host/session-added frame shares the same
+ * predicate function (covered by the workspace spec's frame assertion).
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -19,6 +20,7 @@ import { CommandId } from '@deepseek-ai/dsh-commands/brand'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-user-approval'
+import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type { ApiProxy, RpcRequest } from '@deepseek-ai/dsh-host-apiproxy/api'
 import { RpcId } from '@deepseek-ai/dsh-host-apiproxy/api/rpc'
 import { createApiProxy } from '@deepseek-ai/dsh-host-apiproxy'
@@ -81,5 +83,26 @@ describe('summary blank = conversation not started', () => {
     appendStandalone(session)
     session.append('turn/start', { turn: 0 })
     expect(await listBlank(api, session.id)).toBe(false)
+  })
+
+  it('an Image2 job start clears blank and advances the latest prompt time', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(1_000))
+      const { ctx, api, attach } = await harness()
+      const session = ctx.sessions.create()
+      attach(session)
+      vi.setSystemTime(new Date(2_000))
+      session.append('image2/job-start', {} as never, { ignorable: true })
+
+      const response = await api.sessions.list(request({}))
+      if (!response.result.ok) throw new Error('list failed')
+      expect(response.result.value.items.find(item => item.sessionId === session.id)).toMatchObject({
+        blank: false,
+        updatedAt: 2_000,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

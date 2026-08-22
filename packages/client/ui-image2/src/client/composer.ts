@@ -56,6 +56,9 @@ export function apply(ctx: ClientContext): void {
         variants: 1 | 2 | 4 | 6
         images?: readonly { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; name?: string }[]
       }) => {
+        // Flip list blank before the vendor wait so New Session during a run
+        // does not reuse this session. Hub also engages on interceptor success.
+        ctx.sessions.binding?.(sessionId)?.session.engage()
         const result = await ctx.remote.image2.generate({ sessionId, ...request })
         if (!result.ok) throw new Error(result.error.code)
         return result.value

@@ -90,6 +90,12 @@ export class FixtureSession implements SessionFace {
   }
 
   /**
+   * No-op list engagement. Interceptor success calls this on every fixture;
+   * tests that care override it on the session face.
+   */
+  engage(): void {}
+
+  /**
    * Fail-loud stub; supply `readAttachment` on the fixture's session face to exercise it.
    * @param _attachmentId - opaque durable attachment id.
    * @returns never — always throws.

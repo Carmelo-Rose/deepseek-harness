@@ -180,7 +180,10 @@ export class InputHub implements SessionInputResolver {
       mode,
       signal,
     })
-    if (intercepted !== null) return intercepted
+    if (intercepted !== null) {
+      if (intercepted.kind === 'success') session.engage()
+      return intercepted
+    }
     return this.conversation().sendSession(session, text, imageIds, mode, signal)
   }
 

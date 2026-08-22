@@ -155,7 +155,22 @@ function imageBlockIn(content: unknown, match: (ref: ImageAttachmentRef) => bool
   return undefined
 }
 
-/** Search every durable event carrier that can own model-visible content. */
+/** Search Image2 task result slots for one persisted result image reference. */
+function image2ResultImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
+  if (!event.type.startsWith('image2/job-')) return undefined
+  const data = event.data as { snapshot?: { slots?: unknown } }
+  if (!Array.isArray(data.snapshot?.slots)) return undefined
+  for (const slot of data.snapshot.slots) {
+    if (typeof slot !== 'object' || slot === null || Array.isArray(slot)) continue
+    const image = (slot as { image?: unknown }).image
+    if (typeof image !== 'object' || image === null || Array.isArray(image)) continue
+    const ref = image as ImageAttachmentRef
+    if (match(ref)) return ref
+  }
+  return undefined
+}
+
+/** Search every durable event carrier that can own a session-authorized image reference. */
 function imageInEvent(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
   const data = event.data as {
     content?: unknown
@@ -176,9 +191,10 @@ function imageInEvent(event: SessionEvent, match: (ref: ImageAttachmentRef) => b
     }
   }
   if (event.type === 'assistant/chunk' && data.chunk?.type === 'block-end') {
-    return imageBlockIn([data.chunk.block], match)
+    const chunk = imageBlockIn([data.chunk.block], match)
+    if (chunk !== undefined) return chunk
   }
-  return undefined
+  return image2ResultImageIn(event, match)
 }
 
 /** True when the current model-visible surface contains an image. */
@@ -442,21 +458,26 @@ function jobViews(snapshots: readonly JobSnapshot[]): JobView[] {
   }))
 }
 
+/** Whether one durable event starts an Image2 generation. */
+function isImage2JobStart(event: { type: string }): boolean {
+  return event.type === 'image2/job-start'
+}
+
 /**
- * Whether the session's conversation has started: no turn has run yet (a
- * turn is one model-loop execution). Standalone plugin events — command
- * lifecycle records, plan/mode, titles, goals — never open a turn, so
- * running `/plan` or `/goal` on a fresh session keeps it blank
- * (list-hidden, reusable).
+ * Whether the session's conversation has started. A model-loop turn or a user-
+ * initiated Image2 job starts a conversation; standalone plugin events — command
+ * lifecycle records, plan/mode, titles, goals — do not, so running `/plan` or
+ * `/goal` on a fresh session keeps it blank (list-hidden, reusable).
  */
 function sessionBlank(session: Session): boolean {
-  return !session.events.some(event => event.type === 'turn/start')
+  return !session.events.some(event => event.type === 'turn/start' || isImage2JobStart(event))
 }
 
 /** Advance the Session-list hint projection by one committed event. */
 function applySessionListMetadata(state: SessionListMetadata, event: SessionEvent): SessionListMetadata {
-  const blank = state.blank && event.type !== 'turn/start'
-  const lastPromptAt = event.type === 'user/message' && event.data.source.kind === 'user'
+  const image2Start = isImage2JobStart(event)
+  const blank = state.blank && event.type !== 'turn/start' && !image2Start
+  const lastPromptAt = image2Start || (event.type === 'user/message' && event.data.source.kind === 'user')
     ? event.time
     : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt

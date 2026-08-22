@@ -76,6 +76,11 @@ type SessionListMutation =
   /** Local first-send flip: the sender clears blank without waiting for a host frame. */
   | { kind: 'engaged'; sessionId: SessionId }
 
+/** Whether one mux event starts an Image2 generation. */
+function isImage2JobStart(event: { type: string }): boolean {
+  return event.type === 'image2/job-start'
+}
+
 /** Stable identity of a frame retained until an uninstantiated Session can consume it. */
 function bufferedRequestKey(envelope: RpcRequest<MuxFrame>): string | undefined {
   const frame = envelope.payload
@@ -316,6 +321,9 @@ export class SessionManager {
       // session surfaces (lists filter on blank) before any host frame lands.
       onEngaged: (engaged) => {
         this.recordMutation({ kind: 'engaged', sessionId: engaged.sessionId })
+        // connectWorkspace reads the projected list store; flush before the
+        // next user gesture so New Session does not reuse this row.
+        this.notifier.notifyNow()
       },
       projections: this.projectionStore(sessionId),
       ...this.conversation === undefined ? {} : { conversation: this.conversation },
@@ -683,15 +691,19 @@ export class SessionManager {
   handleMuxEnvelope(envelope: RpcRequest<MuxFrame>): void {
     const frame = envelope.payload
     if (frame.type === 'stream/error') return // Controller already treats this as stream failure
-    if (
-      frame.type === 'session/event'
-      && frame.event.type === 'user/message'
-      && frame.event.data.source.kind === 'user'
-    ) {
-      // session.list supplies the cold baseline, while a direct prompt or an
-      // admitted steer advances it between pulls. Max keeps replayed or
-      // repaired older user messages from moving the row backwards.
-      this.recordMutation({ kind: 'activity', sessionId: frame.sessionId, updatedAt: frame.event.time })
+    if (frame.type === 'session/event') {
+      const image2Start = isImage2JobStart(frame.event)
+      const humanPrompt = frame.event.type === 'user/message' && frame.event.data.source.kind === 'user'
+      if (image2Start) {
+        this.recordMutation({ kind: 'engaged', sessionId: frame.sessionId })
+        this.notifier.notifyNow()
+      }
+      if (humanPrompt || image2Start) {
+        // session.list supplies the cold baseline, while a direct prompt, an
+        // admitted steer, or a started Image2 job advances it between pulls.
+        // Max keeps replayed or repaired events from moving the row backwards.
+        this.recordMutation({ kind: 'activity', sessionId: frame.sessionId, updatedAt: frame.event.time })
+      }
     }
     if (frame.type === 'session/projection') {
       // Finished host-computed value: land it in the resident store whether or

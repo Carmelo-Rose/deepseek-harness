@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-05-workspace-blank-session-reuse-membership.md
-2026-08-05-workspace-blank-session-reuse-membership.md: 0d46a0ccf6924c508db2e6c0f3591468e2956722
-2026-08-05-workspace-blank-session-reuse-membership.zh.md: e67810dc3a45d494f64a2b774557d04297b6fce3
+2026-08-05-workspace-blank-session-reuse-membership.md: f318c2bdd014b6a30532197e4e3394252459afe4
+2026-08-05-workspace-blank-session-reuse-membership.zh.md: 115db92b2d080cef30751701d338cd6df313af99

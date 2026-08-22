@@ -44,6 +44,13 @@ export interface ISession {
     signal?: AbortSignal,
   ): Promise<RpcResult<{ accepted: true }>>
   /**
+   * Mark this session as started for list reuse. Image2 Send (and any later
+   * composer interceptor) never calls {@link ISession.prompt}, so the list
+   * blank bit would otherwise stay true until the next `session.list` pull.
+   * Monotone: a later call is a no-op.
+   */
+  engage(): void
+  /**
    * Resolve one durable image referenced by this session.
    * @param attachmentId - opaque id found in the folded session log.
    * @returns the authenticated reference and decoded bytes.

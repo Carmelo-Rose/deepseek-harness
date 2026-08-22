@@ -16,12 +16,13 @@ import { zh } from '../src/client/locales.ts'
 async function bench(readAttachment?: SessionFace['readAttachment']) {
   const runtime = await SlotTestRuntime.create()
   const prompt = vi.fn(() => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
+  const engage = vi.fn()
   const updateQueue = vi.fn(() => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
   const cancel = vi.fn(() => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
   const loadOlder = vi.fn(() => Promise.resolve())
   await runtime.sessions.add({
     id: 's1',
-    session: { prompt, updateQueue, cancel, loadOlder, ...(readAttachment === undefined ? {} : { readAttachment }) },
+    session: { prompt, engage, updateQueue, cancel, loadOlder, ...(readAttachment === undefined ? {} : { readAttachment }) },
   })
   // config.input is required (the apply shares its hub with the inject
   // factories); the bench passes its own instance explicitly.
@@ -34,7 +35,7 @@ async function bench(readAttachment?: SessionFace['readAttachment']) {
   const root = runtime.ctx.get('conversation') as ConversationController
   const scoped = runtime.sessions.scope('s1')!.get('conversation') as ConversationController
   const shell = hub.shellFor(runtime.sessions.binding('s1')!)
-  return { runtime, fiber, root, scoped, hub, shell, prompt, updateQueue, cancel, loadOlder }
+  return { runtime, fiber, root, scoped, hub, shell, prompt, engage, updateQueue, cancel, loadOlder }
 }
 
 describe('ConversationController', () => {
@@ -231,7 +232,7 @@ describe('InputHub submit interceptors', () => {
     b.root.registerSubmitInterceptor('s1' as never, intercept)
     b.shell.setDraft('组图提示')
     b.shell.submit('queue')
-    await vi.waitFor(() => { expect(intercept).toHaveBeenCalled() })
+    await vi.waitFor(() => { expect(b.engage).toHaveBeenCalledOnce() })
     expect(b.prompt).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
@@ -242,6 +243,7 @@ describe('InputHub submit interceptors', () => {
     b.shell.setDraft('普通提问')
     b.shell.submit('queue')
     await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalled() })
+    expect(b.engage).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
 })

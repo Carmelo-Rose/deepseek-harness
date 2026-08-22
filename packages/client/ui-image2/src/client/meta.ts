@@ -91,6 +91,7 @@ export function galleryOf(block: ToolCallBlock): GenerateImageGallery | null {
  * Project a kernel/Image2 snapshot into the same gallery view the tool row uses.
  * @param snapshot - job checkpoint.
  * @param aspectRatio - request aspect ratio for the summary line.
+ * @returns the gallery when the snapshot contains media; null for an empty run.
  */
 export function galleryFromSnapshot(
   snapshot: Image2JobSnapshot,

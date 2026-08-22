@@ -17,6 +17,8 @@ export const ev = {
     at(seq, { type: 'user/message', surfaceOp: 'append', data: createUserMessage({
       content: text(body), source: { kind: 'user' },
     }) }),
+  image2JobStart: (seq: number): SessionEvent =>
+    at(seq, { type: 'image2/job-start', data: {} }),
   stepStart: (seq: number, turn: number, step = 0): SessionEvent =>
     at(seq, { type: 'step/start', data: { turn, step } }),
   chunkStart: (seq: number, turn: number, step = 0, index = 0): SessionEvent =>

@@ -68,14 +68,15 @@ describe('FishLogo', () => {
 })
 
 describe('BrandWordmark', () => {
-  it('can render the name artwork with or without its leading mark', () => {
-    const view = render(<primitives.BrandWordmark />)
-    const svg = view.container.querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe('182')
-    expect(svg.getAttribute('viewBox')).toBe('0 0 182 24')
+  it('can render the Baoluo name with or without its leading logo', () => {
+    const view = render(<primitives.BrandWordmark size={24} />)
+    expect(view.getByText('Baoluo')).toBeTruthy()
+    expect(view.getByText('HARNESS')).toBeTruthy()
+    const logo = view.container.querySelector('img')!
+    expect(logo.getAttribute('src')).toBe('/baoluo-logo.png')
+    expect(logo.getAttribute('width')).toBe('24')
 
     view.rerender(<primitives.BrandWordmark includeMark={false} />)
-    expect(svg.getAttribute('width')).toBe('156')
-    expect(svg.getAttribute('viewBox')).toBe('26 0 156 24')
+    expect(view.container.querySelector('img')).toBeNull()
   })
 })

@@ -79,7 +79,11 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
 ]
 
-/** Look up one template by id. */
+/**
+ * Look up one template by id.
+ * @param id - template identifier to resolve.
+ * @returns the matched template or undefined when the id is absent.
+ */
 export function image2Template(id: string | null | undefined): Image2Template | undefined {
   return IMAGE2_TEMPLATES.find(template => template.id === id)
 }

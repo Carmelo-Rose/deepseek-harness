@@ -31,6 +31,11 @@ import { SessionQueueMirror } from './queue-mirror.ts'
 /** Messages requested per history page. */
 export const PAGE_MESSAGES = 50
 
+/** Whether one durable event starts an Image2 generation. */
+function isImage2JobStart(event: { type: string }): boolean {
+  return event.type === 'image2/job-start'
+}
+
 /** Manager-owned observers of a Session object's local state edges. */
 export interface SessionOptions {
   /** Catalog-discovered address selecting non-activating subagent transport. */
@@ -255,12 +260,24 @@ export class Session implements SessionFace {
     // flipping early on a failure would surface the session forever and
     // strip its connectWorkspace reuse eligibility against the host's
     // authority.
-    if (this.blankBit) {
-      this.blankBit = false
-      this.options.onEngaged?.(this)
-      this.notifier.markDirty()
-    }
+    this.markEngaged()
     return result
+  }
+
+  /**
+   * Flip blank for list reuse after a composer Send that does not go through
+   * {@link Session.prompt}. Same monotone lowering as an accepted first prompt.
+   */
+  engage(): void {
+    this.markEngaged()
+  }
+
+  /** Lower blank and notify the list row. No-op once the session has started. */
+  private markEngaged(): void {
+    if (!this.blankBit) return
+    this.blankBit = false
+    this.options.onEngaged?.(this)
+    this.notifier.markDirty()
   }
 
   /**
@@ -660,6 +677,7 @@ export class Session implements SessionFace {
     this.baseSeq = this.events[0]?.seq ?? 0
     this.hasMore = hasMore
     if (this.events.some(event => event.type === 'turn/start')) this.firstPromptPendingTurn = false
+    if (this.events.some(isImage2JobStart)) this.markEngaged()
     this.conversation.replaceWindow(entries.map(conversationInput), hasMore)
     if (projections !== undefined) this.projections.seed(projections)
     const buffered = this.liveBuffer
@@ -675,6 +693,7 @@ export class Session implements SessionFace {
     this.events.push(event)
     this.views.push(view)
     if (event.type === 'turn/start') this.firstPromptPendingTurn = false
+    if (isImage2JobStart(event)) this.markEngaged()
     const queueChanged = this.queueMirror.acceptDurable(event)
     const publication = this.conversation.append({ event, view })
     return queueChanged ? 'immediate' : publication

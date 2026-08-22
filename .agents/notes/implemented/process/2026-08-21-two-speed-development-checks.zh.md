@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-开发与交付使用两种检查速度。本地迭代运行聚焦的行为测试、包级类型检查，以及改动范围所需的局部 lint。类型安全、从会话日志重建模型可见输入、安全规则，以及保护当前回归的行为测试继续属于这条本地循环。
+开发与交付使用两种检查速度。手动执行的 `/dsh-check quick` 会运行 `git diff --check`、聚焦的行为测试、改动范围所属包的类型检查，以及所需的局部 lint。它只在显式调用后执行，绝不会在开发结束时自动运行。类型安全、从会话日志重建模型可见输入、安全规则，以及保护当前回归的行为测试继续属于这条本地循环。
 
 本地迭代不要求每次编辑后重复运行 GUI 检查、组装快照、浏览器 e2e、完整构建、文档门禁或 Agent Note 更新。有意保持不稳定的可见输出或设计说明，可以等到足够稳定、适合评审时再完成。
 
@@ -20,7 +20,7 @@ Status: implemented
 
 ## Verification
 
-分层规则由[根目录 AGENTS.md](../../../../AGENTS.md)、[客户端规则](../../../../packages/client/AGENTS.md)、[文档规范](../../../../docs/AGENTS.md)、[测试策略](../../../../docs/testing.md)和 [Agent Notes README](../../README.md)共同承载。[GUI 测试体系](2026-07-20-gui-testing-system.md)记录交付时机；[快速本地 Git 钩子](2026-07-22-fast-local-git-hooks.md)和 [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md)继续分别负责钩子与证据选择。Agent Note 的要求本身仍由[每项实质性变更都必须附带 Agent Note](2026-07-19-require-agent-notes-for-non-trivial-changes.md)持有。
+分层规则由[根目录 AGENTS.md](../../../../AGENTS.md)、[dsh-check](../../../../.cursor/skills/dsh-check/SKILL.md)、[客户端规则](../../../../packages/client/AGENTS.md)、[文档规范](../../../../docs/AGENTS.md)、[测试策略](../../../../docs/testing.md)和 [Agent Notes README](../../README.md)共同承载。[GUI 测试体系](2026-07-20-gui-testing-system.md)记录交付时机；[快速本地 Git 钩子](2026-07-22-fast-local-git-hooks.md)和 [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md)继续分别负责钩子与证据选择。Agent Note 的要求本身仍由[每项实质性变更都必须附带 Agent Note](2026-07-19-require-agent-notes-for-non-trivial-changes.md)持有。
 
 这项仅涉及文档的策略由 `pnpm run doc-sync` 与 `git diff --check` 验证；只有当待交付 diff 触及 GUI、浏览器、构建或运行时范围时，才选择对应的 GUI、浏览器、构建和运行时测试。
 

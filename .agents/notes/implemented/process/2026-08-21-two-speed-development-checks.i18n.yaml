@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md
-2026-08-21-two-speed-development-checks.md: cc0eabbbd589b1c67cb88ac2f1c8c9273cf4767e
-2026-08-21-two-speed-development-checks.zh.md: b3432a42329d909f2ec1b4ec0957e332e23087fb
+2026-08-21-two-speed-development-checks.md: 4bc58ad1c58aabeaadf3c05d9a66b22aff9f95bc
+2026-08-21-two-speed-development-checks.zh.md: 99330f660131f267d0a2eb345071d4408ec81efe

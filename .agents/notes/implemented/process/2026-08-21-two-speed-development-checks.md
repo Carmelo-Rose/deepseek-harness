@@ -10,7 +10,7 @@ Running GUI, assembled-snapshot, browser, documentation, and Agent Note checks a
 
 ## Decision
 
-Development and delivery use two check speeds. Local iteration runs focused behavior tests, package-level typechecks, and only the local lint needed for the changed scope. Type safety, reconstruction of model-visible inputs from the session log, security rules, and behavior tests that protect the active regression remain in this loop.
+Development and delivery use two check speeds. The manual `/dsh-check quick` workflow runs `git diff --check`, focused behavior tests, owning package-level typechecks, and only the local lint needed for the changed scope. It runs only after explicit invocation, never automatically at the end of development. Type safety, reconstruction of model-visible inputs from the session log, security rules, and behavior tests that protect the active regression remain in this loop.
 
 Local iteration does not require repeating GUI checks, assembled snapshots, browser e2e, full builds, documentation gates, or Agent Note updates after every edit. An unstable visible output or design explanation may wait until it is stable enough to review.
 
@@ -20,7 +20,7 @@ Required Agent Notes and product-visible keyless snapshots are complete before d
 
 ## Verification
 
-The two-speed rule is carried by [root AGENTS.md](../../../../AGENTS.md), [the client rules](../../../../packages/client/AGENTS.md), [the documentation standard](../../../../docs/AGENTS.md), [the testing policy](../../../../docs/testing.md), and [the Agent Notes README](../../README.md). The [GUI testing system](2026-07-20-gui-testing-system.md) records delivery timing, while [Fast local Git hooks](2026-07-22-fast-local-git-hooks.md) and [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md) retain hook and evidence-selection ownership. The note requirement itself remains owned by [Require an Agent Note for every non-trivial change](2026-07-19-require-agent-notes-for-non-trivial-changes.md).
+The two-speed rule is carried by [root AGENTS.md](../../../../AGENTS.md), [dsh-check](../../../../.cursor/skills/dsh-check/SKILL.md), [the client rules](../../../../packages/client/AGENTS.md), [the documentation standard](../../../../docs/AGENTS.md), [the testing policy](../../../../docs/testing.md), and [the Agent Notes README](../../README.md). The [GUI testing system](2026-07-20-gui-testing-system.md) records delivery timing, while [Fast local Git hooks](2026-07-22-fast-local-git-hooks.md) and [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md) retain hook and evidence-selection ownership. The note requirement itself remains owned by [Require an Agent Note for every non-trivial change](2026-07-19-require-agent-notes-for-non-trivial-changes.md).
 
 This documentation-only policy is validated by `pnpm run doc-sync` and `git diff --check`; GUI, browser, build, and runtime tests remain selected only when an outgoing diff reaches their surfaces.
 
