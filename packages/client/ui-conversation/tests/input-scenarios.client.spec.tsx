@@ -159,17 +159,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
       file: new File([Uint8Array.of(1)], `${id}.png`, { type: 'image/png' }),
       previewUrl: `blob:${id}`,
     })),
+    toggleCommandMenu: undefined,
     resolveSubmitMode: () => 'queue',
-    toggleCommandMenu: (selection) => {
-      const snapshot = shell.snapshot
-      controller.toggleSource('command', {
-        trigger: '/',
-        query: '',
-        quoted: false,
-        position: snapshot.draft.slice(0, selection.start).trim() === '' ? 'leading' : 'inline',
-        span: { ...selection, draftRev: snapshot.draftRev },
-      })
-    },
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(controller.launcher),

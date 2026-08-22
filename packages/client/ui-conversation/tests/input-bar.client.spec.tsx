@@ -56,6 +56,8 @@ interface BenchOptions {
   /** The `plan` projection value the standard-kit useProjection serves. */
   plan?: { active: boolean; pending: boolean }
   modelEntry?: React.ReactNode
+  plusEntry?: React.ReactNode
+  toggleCommandMenu?: InputBarProps['toggleCommandMenu']
   /** Hot text-ref lexicon (injects a minimal slash stub exposing only lexicon()). */
   lexicon?: ReadonlyMap<'/' | '@', readonly string[]>
   permissions?: { options: { value: string; name: string; description?: string }[]; currentValue: string }
@@ -92,7 +94,6 @@ interface BenchOptions {
   addImages?: (files: readonly File[]) => string | null
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
-  toggleCommandMenu?: (selection: { start: number; end: number }) => void
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -147,6 +148,7 @@ function bench(over?: BenchOptions) {
   const slotCalls: { key: string; owner: unknown }[] = []
   const renderSlot = ((key: string, owner: object) => {
     slotCalls.push({ key, owner })
+    if (key === 'conversation.input.plus') return over?.plusEntry ?? null
     if (key === 'conversation.input.plan') return over?.planEntry ?? null
     if (key === 'conversation.input.model') return over?.modelEntry ?? null
     return null
@@ -185,7 +187,7 @@ function bench(over?: BenchOptions) {
       const preferred = over?.busyEnter ?? 'queue'
       return gesture === 'enter' ? preferred : preferred === 'queue' ? 'steer' : 'queue'
     },
-    toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
+    toggleCommandMenu: over?.toggleCommandMenu,
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(menuLauncher),
@@ -244,6 +246,58 @@ describe('image draft rail', () => {
     })
     expect(addImages).toHaveBeenCalledWith([image])
     expect(shell.snapshot.draft).toBe('同时粘贴的文字')
+  })
+
+  it('classifies picker batches into images, draft text, and rejected files', async () => {
+    const addImages = vi.fn(() => null)
+    const { view, shell } = bench({ addImages })
+    const picker = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const image = new File([Uint8Array.of(1, 2, 3)], 'pixel.png', { type: 'image/png' })
+    const text = new File(['fixture'], 'notes.txt', { type: 'text/plain' })
+    Object.defineProperty(text, 'text', { value: () => Promise.resolve('picker text') })
+    const pdf = new File([Uint8Array.of(37)], 'spec.pdf', { type: 'application/pdf' })
+
+    await act(async () => {
+      fireEvent.change(picker, { target: { files: [image, text, pdf] } })
+      await Promise.resolve()
+    })
+
+    expect(addImages).toHaveBeenCalledWith([image])
+    expect(shell.snapshot.draft).toBe('--- file: notes.txt ---\npicker text\n--- end file ---')
+    expect(view.getByRole('alert').textContent).toContain('仅支持 PNG、JPG、WebP、GIF 图片及')
+  })
+
+  it('passes attachment-slot drops through the same text-file classifier', async () => {
+    const { shell, slotCalls } = bench()
+    const text = new File(['fixture'], 'drop.log', { type: '' })
+    Object.defineProperty(text, 'text', { value: () => Promise.resolve('drop text') })
+
+    await act(async () => {
+      attachmentOwner(slotCalls).onAddFiles([text])
+      await Promise.resolve()
+    })
+
+    expect(shell.snapshot.draft).toBe('--- file: drop.log ---\ndrop text\n--- end file ---')
+  })
+  it('prioritizes the oversized-text notice when the batch also has an unsupported file', async () => {
+    const { view } = bench({
+      imageLimits: {
+        maxImageBytes: 5,
+        maxImagesPerMessage: 2,
+        maxMessageImageBytes: 10,
+        maxImagePixels: 40_000_000,
+        maxImageDimension: 2000,
+        mediaTypes: ['image/png'],
+      },
+    })
+    const picker = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const text = new File(['123456'], 'too-large.txt', { type: 'text/plain' })
+    const pdf = new File(['x'], 'unsupported.pdf', { type: 'application/pdf' })
+    await act(async () => {
+      fireEvent.change(picker, { target: { files: [text, pdf] } })
+      await Promise.resolve()
+    })
+    expect(view.getByRole('alert').textContent).toContain('文本文件不能超过')
   })
 
   it('pre-checks projected limits at intake: whole-batch refusal with product copy, none added', () => {
@@ -379,7 +433,7 @@ describe('image draft rail', () => {
       const paste = () => {
         fireEvent.paste(textarea, {
           clipboardData: {
-            items: [{ kind: 'file', type: 'text/plain', getAsFile: () => new File(['x'], 'note.txt', { type: 'text/plain' }) }],
+            items: [{ kind: 'file', type: 'image/png', getAsFile: () => new File(['x'], 'pixel.png', { type: 'image/png' }) }],
             getData: () => '',
           },
         })
@@ -671,7 +725,7 @@ describe('running and lock semantics', () => {
     })
     expect(textarea.disabled).toBe(true)
     expect(textarea.placeholder).toBe('父会话已离线，无法继续发送；仍可停止当前运行')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
     expect(button.getAttribute('aria-label')).toBe('发送消息')
     expect(button.disabled).toBe(true)
     expect(interruptButton?.disabled).toBe(false)
@@ -719,7 +773,7 @@ describe('running and lock semantics', () => {
     const { textarea, view } = bench({ disabled: true })
     expect(textarea.disabled).toBe(true)
     expect(textarea.placeholder).toBe('会话不可用')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('idle primary sends and disables on empty draft', () => {
@@ -1076,7 +1130,7 @@ describe('running and lock semantics', () => {
     expect(textarea.readOnly).toBe(true)
     expect(textarea.getAttribute('aria-haspopup')).toBe('menu')
     expect(textarea.getAttribute('aria-expanded')).toBe('false')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.click(textarea)
     fireEvent.keyDown(textarea, { key: 'Enter' })
@@ -1346,30 +1400,42 @@ describe('strips and variants', () => {
   })
 })
 
-describe('command launcher chrome and control seats', () => {
-  it('renders the command launcher; the Access chip is absent without the permissions projection; the control seats render EMPTY without entries', () => {
+describe('Composer “+” menu and control seats', () => {
+  it('renders the expandable “+” trigger; the Access chip is absent without the permissions projection; the control seats render EMPTY without entries', () => {
     const { view, slotCalls } = bench()
-    expect(view.getByLabelText('命令')).toBeTruthy()
+    expect(view.getByLabelText('添加')).toBeTruthy()
     // Capability absent (no projection value): the chip renders nothing.
     expect(view.queryByLabelText(/^访问模式/)).toBeNull()
     // Every seat dispatched, nothing rendered.
     expect(slotCalls.map(c => c.key)).toEqual([
-      'conversation.input.attachments', 'conversation.input.plan', 'conversation.input.model',
+      'conversation.input.attachments', 'conversation.input.plus', 'conversation.input.plan', 'conversation.input.model',
     ])
     expect(view.queryByLabelText('Plan mode')).toBeNull()
     expect(view.queryByLabelText('Model')).toBeNull()
   })
 
-  it('passes the textarea selection to the command menu launcher and reflects its expanded state', () => {
+  it('opens a menu before the picker, then routes attachment and command selections', () => {
     const toggleCommandMenu = vi.fn()
-    const { view, textarea, menuLauncher } = bench({ draft: 'draft text', toggleCommandMenu })
+    const { view, textarea } = bench({ draft: 'draft text', toggleCommandMenu })
+    const picker = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const open = vi.spyOn(picker, 'click')
+    const plus = view.getByLabelText('添加')
+    expect(picker.multiple).toBe(true)
+    expect(picker.accept).toContain('image/png')
+    expect(picker.accept).toContain('.txt')
+    expect(plus.getAttribute('aria-haspopup')).toBe('menu')
+    expect(plus.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(plus)
+    expect(open).not.toHaveBeenCalled()
+    expect(plus.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(view.getByRole('menuitem', { name: '上传附件' }))
+    expect(open).toHaveBeenCalledExactlyOnceWith()
+    expect(plus.getAttribute('aria-expanded')).toBe('false')
     textarea.setSelectionRange(2, 7)
-    const launcher = view.getByLabelText('命令')
-    expect(launcher.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(launcher)
+    fireEvent.click(plus)
+    fireEvent.click(view.getByRole('menuitem', { name: '命令' }))
     expect(toggleCommandMenu).toHaveBeenCalledExactlyOnceWith({ start: 2, end: 7 })
-    act(() => { menuLauncher.set('command') })
-    expect(launcher.getAttribute('aria-expanded')).toBe('true')
+    expect(plus.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('the Access chip renders the projection value and submits a non-Full-access pick directly', async () => {
@@ -1514,7 +1580,7 @@ describe('command launcher chrome and control seats', () => {
   it('disabled locks the Access chip and command launcher (running does not)', () => {
     const permissions = { options: [{ value: 'workspace-write', name: 'workspace-write' }], currentValue: 'workspace-write' }
     const { view } = bench({ disabled: true, permissions })
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
     expect((view.getByLabelText(/^访问模式/) as HTMLButtonElement).disabled).toBe(true)
     cleanup()
     const live = bench({ running: true, permissions })
