@@ -119,7 +119,7 @@ Real-API tests and demos read `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`, 
 - Do not comment on facts obvious from code.
 - **Prefer symmetry for parallel values**; unexplained asymmetry usually signals a missed extraction.
 - **Tests describe behavior, not correctness.** Change obsolete behavior with its tests; explain why in the PR.
-- **Non-trivial changes MUST have an Agent Note before delivery** (commit, push, or review); local work may defer it while its design or visible behavior is unstable. Only mechanical/local edits are exempt ([scope](.agents/notes/README.md#when-to-write-one)); archived notes are frozen: never edit or treat them as current authority ([archive policy](.agents/notes/README.md#archiving-and-deletion)).
+- **Non-trivial changes need an Agent Note before delivery** (commit, push, or review); defer only while design or visible behavior is unstable. Mechanical/local edits are exempt ([scope](.agents/notes/README.md#when-to-write-one)); archived notes are frozen: never edit or treat them as current authority ([archive policy](.agents/notes/README.md#archiving-and-deletion)).
 - **Testing policy** — [docs/testing.md](docs/testing.md). Before delivery, every non-trivial model- or product-user-visible behavior change adds or updates a keyless snapshot through a real runnable example; local iteration may defer an unstable output. Package tests, e2e-only assertions, and mock-only fixtures do not substitute for the assembled application transcript. Fixtures must replay on macOS/Linux; fix fixtures, not normalizers.
 - **A new `packages/<group>/tool-*` plugin copies the scaffold**; do not write one from scratch ([dsh-add-tool-plugin](.agents/skills/dsh-add-tool-plugin/SKILL.md)). UI card kind (`generic`/`terminal`/`diff`, `locations`) is part of that design; presenters are pure functions of `args` ([cookbook](docs/cookbook/adding-a-tool.md)).
 - **Plan unit, e2e, and snapshot coverage** for capability seams, lifecycle paths, and transcript output; include missing snapshot-harness support in the same change.
@@ -143,8 +143,8 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 
 ## Editing these instructions
 
-`CLAUDE.md` symlinks `AGENTS.md` at root, `packages/`, and `examples/`; edit the real file. Keep each rule self-contained while linking high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when the required content genuinely needs more space.
+`CLAUDE.md` symlinks `AGENTS.md` at root, `packages/`, and `examples/`; edit the real file. Keep rules self-contained and link high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when required content needs space.
 
 ## Vendoring policy
 
-`vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `pnpm run test && pnpm run build`.
+`vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Use its sync procedure; re-apply or retire modifications; rerun `pnpm run test && pnpm run build`.

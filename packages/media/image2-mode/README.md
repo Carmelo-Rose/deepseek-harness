@@ -31,7 +31,7 @@ Each `image2/job-*` event carries a branded `jobId` plus a whole-run snapshot ch
 
 ## Model Experience
 
-None. The Remote writes ignorable session events and a Host-owned history sidecar; it registers no tool, prompt, or model-facing context.
+None, as the Remote writes ignorable session events and a Host-owned history sidecar while registering no tool, prompt, or model-facing context.
 
 #### KV Cache effect
 

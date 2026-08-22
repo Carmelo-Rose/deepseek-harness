@@ -613,6 +613,65 @@ export interface Config {
 
 来源：[`packages/experimental/agent-team/src/types.ts:125`](../packages/experimental/agent-team/src/types.ts)
 
+<a id="deepseek-aidsh-experimental-product-pipeline"></a>
+
+## `@deepseek-ai/dsh-experimental-product-pipeline`
+
+需要：`imageGeneration` · `attachments`
+
+```ts config-catalog
+/** Plugin config for the product-pipeline kernel. */
+export interface Config {
+  /**
+   * Absolute root of product source folders. No default: a composition without
+   * it loads successfully and the first `run` call fails loud.
+   */
+  sourceRoot?: string
+  /**
+   * Absolute root of published 主图/SKU/images trees. No default: plugin load
+   * succeeds and the first `run` fails loud.
+   */
+  detailRoot?: string
+  /**
+   * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
+   * calls fail loud.
+   */
+  comfyUrl?: string
+  /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
+  comfyTimeoutMs?: number
+  /**
+   * Directory of ComfyUI workflow JSON files. Defaults to the packaged
+   * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
+   */
+  workflowsDir?: string
+  /**
+   * Toolbox gateway base URL for `product_cutout`. No default: plugin load
+   * succeeds and later cutout calls fail loud.
+   */
+  gatewayUrl?: string
+  /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
+  gatewayTokenEnv?: string
+  /**
+   * Directory of product template bundles keyed by `workflowId`. Defaults to
+   * the packaged `templates/` directory. Runtime reads this path, never
+   * `process.cwd()`.
+   */
+  templatesDir?: string
+  /** Concurrent product folders. Defaults to 4; ceiling 4. */
+  activeFolders?: number
+  /** Cutouts in flight for one folder. Defaults to 6; ceiling 6. */
+  perFolderCutouts?: number
+  /** Cutouts in flight across folders. Defaults to 12; ceiling 12. */
+  globalCutouts?: number
+  /** Paid model slots in flight. Defaults to 8; ceiling 8. */
+  paidSlotConcurrency?: number
+  /** Whole-run budget in milliseconds. Defaults to 3600000. */
+  timeoutMs?: number
+}
+```
+
+来源：[`packages/experimental/product-pipeline/src/index.ts:48`](../packages/experimental/product-pipeline/src/index.ts)
+
 <a id="deepseek-aidsh-experimental-tool-agent-team"></a>
 
 ## `@deepseek-ai/dsh-experimental-tool-agent-team`
@@ -3329,6 +3388,7 @@ export interface Config {
 - `@deepseek-ai/dsh-host-directory-picker-auto` — 需要 `webServer` · `loader`（[`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts)）
 - `@deepseek-ai/dsh-host-directory-picker-native`（[`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts)）
 - `@deepseek-ai/dsh-host-plugin-inventory` — 需要 `loader`（[`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts)）
+- `@deepseek-ai/dsh-image2-mode` — 需要 `storageDomain` · `sessions` · `imageGeneration` · `attachments`（[`packages/media/image2-mode/src/index.ts`](../packages/media/image2-mode/src/index.ts)）
 - `@deepseek-ai/dsh-llm`（[`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts)）
 - `@deepseek-ai/dsh-lsp`（[`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts)）
 - `@deepseek-ai/dsh-schedule` — 需要 `agents` · `sessions` · `tools` · `sessionPersistence`（[`packages/schedule/schedule/src/index.ts`](../packages/schedule/schedule/src/index.ts)）
