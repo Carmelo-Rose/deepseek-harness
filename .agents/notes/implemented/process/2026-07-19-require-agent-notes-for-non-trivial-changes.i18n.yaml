@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-07-19-require-agent-notes-for-non-trivial-changes.md
 2026-07-19-require-agent-notes-for-non-trivial-changes.md: 4d4f62ecb9c3b14d9e0292bab5231e4fa8175817
-2026-07-19-require-agent-notes-for-non-trivial-changes.zh.md: 8bf53657ca9d57bdfbb17a25c03078331ffea994
+2026-07-19-require-agent-notes-for-non-trivial-changes.zh.md: cc342547fa1977cf2a38240e79cd7e326a0cc010

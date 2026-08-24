@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sidebar/README.md
 README.md: df403cac54cc0ee1601160f5ae8cf3600f47789d
-README.zh.md: 9bf31aeefddef18814c49f5ffa6641aa0f9723c7
+README.zh.md: a58e53ce7d4b3cc41351dbd0e0905aabfa67ba12

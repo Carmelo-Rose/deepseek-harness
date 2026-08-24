@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/adding-a-tool.md
 adding-a-tool.md: 42b7491c1d2b09361d8d04c9e617c2520e71b78c
-adding-a-tool.zh.md: f1aa441e0583b5624ad150e684356413cd473852
+adding-a-tool.zh.md: 6a24d5dc303990f9fe13e77c9a92b3a24ca16647

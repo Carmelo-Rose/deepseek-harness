@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/development.md
 development.md: b4ded50975ff4ad5391b69e20041397a5fdab9fa
-development.zh.md: 57e7407bfe8ddae0f3e53227e71f6244afd31c29
+development.zh.md: 81a471e0726832a1aed889049c543db12a88c6a2
