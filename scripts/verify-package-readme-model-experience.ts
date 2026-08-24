@@ -103,6 +103,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/fs/fs': { kind: 'indirect', reason: 'The service interface delegates model rendering to dsh-tool-fs.' },
   'packages/media/image-generation': { kind: 'indirect', reason: 'The vendor kernel registers no prompt or schema; dsh-tool-generate-image owns the model-visible tool.' },
   'packages/experimental/product-pipeline': { kind: 'none', reason: 'Host kernel that writes product image files; it registers no prompt, schema, or model-visible session event.' },
+  'packages/experimental/ui-product-pipeline': { kind: 'none', reason: 'Browser conversation entry routes human requests to the Host Remote and renders ignorable job events without registering model context.' },
   'packages/media/image2-mode': { kind: 'none', reason: 'Host Remote and ignorable session events; generation results do not enter model context.' },
   'packages/e2b/fs-e2b': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-fs.' },
   'packages/fs/fs-local': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-fs.' },

@@ -9,6 +9,7 @@
  * @module @deepseek-ai/dsh-experimental-product-pipeline
  */
 
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,12 +19,31 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-image-generation'
+import type { Session } from '@deepseek-ai/dsh-session'
+import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { readGatewayToken, resolveCutoutClient } from './cutout.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
+import type {
+  ProductPipelineCancelRequest,
+  ProductPipelineCancelResult,
+  ProductPipelineCancelValue,
+  ProductPipelineFailure,
+  ProductPipelineInvalidRequest,
+  ProductPipelineJobEndEventData,
+  ProductPipelineJobId,
+  ProductPipelineJobStartEventData,
+  ProductPipelineRejected,
+  ProductPipelineStartRequest,
+  ProductPipelineStartResult,
+  ProductPipelineStartValue,
+  ProductPipelineSuccess,
+} from './types.ts'
+
+export type * from './types.ts'
 
 /** Default ComfyUI per-job budget in milliseconds. */
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
@@ -39,6 +59,8 @@ const DEFAULT_GLOBAL_CUTOUTS = 12
 const DEFAULT_PAID_SLOT_CONCURRENCY = 8
 /** Environment variable holding the Toolbox gateway token. */
 const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
+/** Built-in template for the currently supported hat product category. */
+const DEFAULT_HAT_WORKFLOW_ID = 'hat-62604171-v1'
 /** Packaged ComfyUI JSON (not `process.cwd()`). */
 const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
 /** Packaged template bundles keyed by workflowId. */
@@ -229,13 +251,43 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+/** One live product-set job and the Session allowed to cancel it. */
+interface LiveJob {
+  readonly sessionId: string
+  readonly controller: AbortController
+}
+
+/** Request fields shared by Remote and slash-command callers. */
+type ProductPipelineJobRequest = Omit<ProductPipelineStartRequest, 'sessionId'>
+
+/** Build a frozen success branch. */
+function success<T>(value: T): ProductPipelineSuccess<T> {
+  return Object.freeze({ ok: true, value })
+}
+
+/** Build a frozen business-failure branch. */
+function rejected<E extends ProductPipelineFailure>(error: E): ProductPipelineRejected<E> {
+  return Object.freeze({ ok: false, error: Object.freeze(error) })
+}
+
+/** Parse the product folder and optional template argument without accepting extra fields. */
+function parseProductSetInput(rawInput: string): ProductPipelineJobRequest | undefined {
+  const fields = rawInput.trim().split(/\s+/).filter(field => field !== '')
+  const [relativePath, workflowId] = fields
+  if (fields.length < 1 || fields.length > 2 || relativePath === undefined) return undefined
+  return { relativePath, workflowId: workflowId ?? DEFAULT_HAT_WORKFLOW_ID }
+}
+
 /**
  * Product-set kernel. One instance serves Host callers and owns the in-process
  * cutout scheduler plus folder gate. Each `run` still owns its staging directory.
  */
 export class ProductPipeline extends Service {
   /** Paid slots read generation results through the attachment store. */
-  static inject = ['imageGeneration', 'attachments']
+  static inject = ['imageGeneration', 'attachments', 'sessions']
+
+  /** Visible binding consumed by Typert Gateway source-mode discovery. */
+  readonly typertRemote = bindTypertRemote(this, 'productPipeline')
 
   /** Loader validation for {@link Config}. */
   static Config: Schema<Config> = Config
@@ -243,6 +295,8 @@ export class ProductPipeline extends Service {
   private readonly resolved: ResolvedConfig
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
+  private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
+  private readonly jobTails = new Set<Promise<void>>()
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -256,6 +310,41 @@ export class ProductPipeline extends Service {
       perFolderCutouts: this.resolved.perFolderCutouts,
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
+    this.registerCommand()
+    this.ctx.effect(() => async () => {
+      for (const { controller } of this.liveJobs.values()) controller.abort()
+      await Promise.all(this.jobTails)
+    }, 'productPipeline.liveJobs')
+  }
+
+  /**
+   * Start one background product-set run and return after the job is admitted.
+   * @param request - live Session and product folder/template inputs.
+   * @returns a job id or a tagged request/session failure.
+   */
+  @Remote('start')
+  start(request: ProductPipelineStartRequest): ProductPipelineStartResult {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    return this.startJob(session, request)
+  }
+
+  /**
+   * Abort one live product-set run owned by the requested Session.
+   * @param request - Session and background job identities.
+   * @returns whether a live run accepted the abort request.
+   */
+  @Remote('cancel')
+  cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) {
+      return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    }
+    const live = this.liveJobs.get(request.jobId)
+    if (live === undefined || live.sessionId !== request.sessionId) {
+      return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: false }))
+    }
+    live.controller.abort()
+    return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: true }))
   }
 
   /**
@@ -309,6 +398,87 @@ export class ProductPipeline extends Service {
         throw asError(error)
       }
     }, signal)
+  }
+
+  /** Register the optional slash command only when a command service is composed. */
+  private registerCommand(): void {
+    const commands = this.ctx.get('commands')
+    if (commands === undefined) return
+    this.ctx.effect(() => commands.register({
+      name: 'product-set',
+      description: '启动商品套图后台任务',
+      input: { hint: '<relativePath> [workflowId]' },
+      handler: ({ agent, rawInput }: { agent: { session: Session }; rawInput: string }) => {
+        const request = parseProductSetInput(rawInput)
+        if (request === undefined) return { kind: 'error' as const, text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' }
+        const result = this.startJob(agent.session, request)
+        if (result.ok) return { kind: 'success' as const, text: `已启动商品套图任务 ${result.value.jobId}` }
+        return {
+          kind: 'error' as const,
+          text: result.error.code === 'invalid-request' ? result.error.message : '会话不存在',
+        }
+      },
+    }), 'productPipeline.command')
+  }
+
+  /** Validate, append the start event, and schedule the run without blocking the caller. */
+  private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
+    try {
+      validateRequest(request, this.resolved.sourceRoot)
+      if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
+        throw new Error('product-pipeline: detailRoot is not configured')
+      }
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({ code: 'invalid-request', message: asError(error).message })
+    }
+
+    const jobId = randomUUID() as ProductPipelineJobId
+    const controller = new AbortController()
+    const live: LiveJob = { sessionId: session.id, controller }
+    this.liveJobs.set(jobId, live)
+    session.append('productPipeline/job-start', Object.freeze({
+      jobId,
+      relativePath: request.relativePath,
+      workflowId: request.workflowId,
+    } satisfies ProductPipelineJobStartEventData), { ignorable: true })
+
+    const task = this.runJob(session, jobId, request, controller).finally(() => {
+      this.liveJobs.delete(jobId)
+      this.jobTails.delete(task)
+    })
+    this.jobTails.add(task)
+    void task
+    return success<ProductPipelineStartValue>(Object.freeze({ jobId }))
+  }
+
+  /** Execute a background run and record exactly one terminal event. */
+  private async runJob(
+    session: Session,
+    jobId: ProductPipelineJobId,
+    request: ProductPipelineJobRequest,
+    controller: AbortController,
+  ): Promise<void> {
+    try {
+      const result = await this.run({ ...request, signal: controller.signal })
+      session.append('productPipeline/job-end', Object.freeze({
+        jobId,
+        relativePath: request.relativePath,
+        workflowId: request.workflowId,
+        status: 'succeeded',
+        ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
+        failedSlotCount: result.failedSlots.length,
+      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+    } catch (error: unknown) {
+      const failure = asError(error)
+      session.append('productPipeline/job-end', Object.freeze({
+        jobId,
+        relativePath: request.relativePath,
+        workflowId: request.workflowId,
+        status: controller.signal.aborted ? 'cancelled' : 'failed',
+        failedSlotCount: 0,
+        error: failure.message,
+      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+    }
   }
 }
 

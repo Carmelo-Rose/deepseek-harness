@@ -240,6 +240,7 @@
       "@deepseek-ai/dsh-sdk-jsonrpc-server": ["./packages/sdk/server/src"],
       "@deepseek-ai/dsh-experimental-agent-team": ["./packages/experimental/agent-team/src"],
       "@deepseek-ai/dsh-experimental-product-pipeline": ["./packages/experimental/product-pipeline/src"],
+      "@deepseek-ai/dsh-experimental-ui-product-pipeline": ["./packages/experimental/ui-product-pipeline/src"],
       "@deepseek-ai/dsh-experimental-tool-agent-team": ["./packages/experimental/tool-agent-team/src"],
       "@deepseek-ai/dsh-*": [
         "./packages/core/*/src",

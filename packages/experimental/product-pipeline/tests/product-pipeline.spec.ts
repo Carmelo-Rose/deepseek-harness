@@ -17,6 +17,12 @@ class ImageGenerationStub extends Service {
   }
 }
 
+class SessionRegistryStub extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'sessions')
+  }
+}
+
 async function mount(config: Config = {}): Promise<{
   ctx: Context
   fiber: Awaited<ReturnType<Context['plugin']>>
@@ -24,6 +30,7 @@ async function mount(config: Config = {}): Promise<{
   const ctx = new Context()
   await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
+  await ctx.plugin(SessionRegistryStub)
   const fiber = await ctx.plugin(ProductPipeline, config)
   return { ctx, fiber }
 }

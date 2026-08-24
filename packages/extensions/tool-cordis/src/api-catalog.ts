@@ -1117,6 +1117,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
     methods: [
       {
+        signature: '@Remote(\'start\') start(request: ProductPipelineStartRequest): ProductPipelineStartResult',
+        description: 'Start one background product-set run and return after the job is admitted.',
+        parameters: [{ name: 'request', description: 'live Session and product folder/template inputs.' }],
+        returns: 'a job id or a tagged request/session failure.',
+      },
+      {
+        signature: '@Remote(\'cancel\') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult',
+        description: 'Abort one live product-set run owned by the requested Session.',
+        parameters: [{ name: 'request', description: 'Session and background job identities.' }],
+        returns: 'whether a live run accepted the abort request.',
+      },
+      {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
         description: 'Prepare `原图/`, classify, write WhiteField V1 mains, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
@@ -3852,12 +3864,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n} | {\n    kind: \'ask\';\n    reason?: string;\n};',
   },
   {
+    name: 'ProductPipelineCancelRequest',
+    declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
+  },
+  {
+    name: 'ProductPipelineCancelResult',
+    declaration: 'export type ProductPipelineCancelResult = ProductPipelineSuccess<ProductPipelineCancelValue> | ProductPipelineRejected<ProductPipelineSessionNotFound>;',
+  },
+  {
+    name: 'ProductPipelineCancelValue',
+    declaration: 'export interface ProductPipelineCancelValue {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'ProductPipelineFailure',
+    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
+  },
+  {
+    name: 'ProductPipelineInvalidRequest',
+    declaration: 'export interface ProductPipelineInvalidRequest {\n    readonly code: \'invalid-request\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ProductPipelineJobId',
+    declaration: 'export type ProductPipelineJobId = Branded<\'ProductPipelineJobId\'>;',
+  },
+  {
+    name: 'ProductPipelineRejected',
+    declaration: 'export interface ProductPipelineRejected<E extends ProductPipelineFailure> {\n    readonly ok: false;\n    readonly error: E;\n}',
+  },
+  {
     name: 'ProductPipelineRequest',
     declaration: 'export interface ProductPipelineRequest {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineResult',
     declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
+  },
+  {
+    name: 'ProductPipelineSessionNotFound',
+    declaration: 'export interface ProductPipelineSessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'ProductPipelineStartRequest',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n}',
+  },
+  {
+    name: 'ProductPipelineStartResult',
+    declaration: 'export type ProductPipelineStartResult = ProductPipelineSuccess<ProductPipelineStartValue> | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineStartValue',
+    declaration: 'export interface ProductPipelineStartValue {\n    readonly jobId: ProductPipelineJobId;\n}',
+  },
+  {
+    name: 'ProductPipelineSuccess',
+    declaration: 'export interface ProductPipelineSuccess<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
   },
   {
     name: 'ProjectionChangeListener',

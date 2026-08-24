@@ -1,0 +1,115 @@
+/**
+ * Public Remote request, result, and session-event types for product-set jobs.
+ * This module contains types only so generated Remote clients and the Web
+ * Conversation Node can consume it without importing Host runtime code.
+ * @module @deepseek-ai/dsh-experimental-product-pipeline/types
+ */
+
+import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+
+/** Opaque identity of one product-set job. */
+export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
+
+/** Start one product-set run in a live Session. */
+export interface ProductPipelineStartRequest {
+  /** Live Session that receives `productPipeline/job-*` events. */
+  readonly sessionId: SessionId
+  /** Product folder path relative to the configured `sourceRoot`. */
+  readonly relativePath: string
+  /** Template bundle id under the configured `templatesDir`. */
+  readonly workflowId: string
+  /** Optional main-image source stems to rerun; omitted reruns every main source. */
+  readonly onlyMain?: readonly string[]
+}
+
+/** Immediate acknowledgement returned after the background run is admitted. */
+export interface ProductPipelineStartValue {
+  /** Stable identity for the newly started job. */
+  readonly jobId: ProductPipelineJobId
+}
+
+/** Cancel one live product-set job. */
+export interface ProductPipelineCancelRequest {
+  /** Live Session that owns the job. */
+  readonly sessionId: SessionId
+  /** Background job to abort. */
+  readonly jobId: ProductPipelineJobId
+}
+
+/** Acknowledgement that cancellation reached a live job or it had already settled. */
+export interface ProductPipelineCancelValue {
+  /** True when a live job received an abort request. */
+  readonly cancelled: boolean
+}
+
+/** The supplied Session no longer exists. */
+export interface ProductPipelineSessionNotFound {
+  readonly code: 'session-not-found'
+  readonly sessionId: SessionId
+}
+
+/** Request fields or configured roots failed validation before job admission. */
+export interface ProductPipelineInvalidRequest {
+  readonly code: 'invalid-request'
+  readonly message: string
+}
+
+/** Stable business failures returned by the product-pipeline Remote. */
+export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest
+
+/** Successful public operation result. */
+export interface ProductPipelineSuccess<T> {
+  readonly ok: true
+  readonly value: T
+}
+
+/** Rejected public operation result with a stable business failure. */
+export interface ProductPipelineRejected<E extends ProductPipelineFailure> {
+  readonly ok: false
+  readonly error: E
+}
+
+/** Result returned by the `start` Remote operation. */
+export type ProductPipelineStartResult =
+  | ProductPipelineSuccess<ProductPipelineStartValue>
+  | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>
+
+/** Result returned by the `cancel` Remote operation. */
+export type ProductPipelineCancelResult =
+  | ProductPipelineSuccess<ProductPipelineCancelValue>
+  | ProductPipelineRejected<ProductPipelineSessionNotFound>
+
+/** Data emitted when one product-set job begins. */
+export interface ProductPipelineJobStartEventData {
+  /** Stable identity of the background run. */
+  readonly jobId: ProductPipelineJobId
+  /** Product folder path relative to `sourceRoot`. */
+  readonly relativePath: string
+  /** Template bundle selected for this run. */
+  readonly workflowId: string
+}
+
+/** Final state recorded for one product-set job. */
+export type ProductPipelineJobStatus = 'succeeded' | 'failed' | 'cancelled'
+
+/** Data emitted when one product-set job settles. */
+export interface ProductPipelineJobEndEventData extends ProductPipelineJobStartEventData {
+  /** Terminal job state. */
+  readonly status: ProductPipelineJobStatus
+  /** Detail-tree root written by the run when at least one branch published. */
+  readonly publishedRoot?: string
+  /** Count of paid model slots that failed after the pipeline settled. */
+  readonly failedSlotCount: number
+  /** Failure message when the run did not finish successfully. */
+  readonly error?: string
+}
+
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap {
+    /** Opens one product-set background job. @param data - job identity and request echo. */
+    'productPipeline/job-start': ProductPipelineJobStartEventData
+    /** Closes one product-set background job. @param data - request echo and terminal summary. */
+    'productPipeline/job-end': ProductPipelineJobEndEventData
+  }
+}

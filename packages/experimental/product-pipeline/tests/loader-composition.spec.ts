@@ -12,6 +12,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import SessionStore from '@deepseek-ai/dsh-session'
 import ProductPipeline from '../src/index.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
@@ -148,6 +149,7 @@ describe('product-pipeline Loader composition', () => {
       '    apiKey: test-key',
       '    pollIntervalMs: 0',
       '    timeoutMs: 60000',
+      '- name: \'@deepseek-ai/dsh-session\'',
       '- name: \'@deepseek-ai/dsh-experimental-product-pipeline\'',
       '  config:',
       `    sourceRoot: ${JSON.stringify(sourceRoot)}`,
@@ -165,6 +167,7 @@ describe('product-pipeline Loader composition', () => {
     const modules = new Map<string, unknown>([
       ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
       ['@deepseek-ai/dsh-image-generation', ImageGenerationService],
+      ['@deepseek-ai/dsh-session', SessionStore],
       ['@deepseek-ai/dsh-experimental-product-pipeline', ProductPipeline],
     ])
     context.loader.internal = {

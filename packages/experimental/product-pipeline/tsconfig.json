@@ -21,10 +21,19 @@
       "path": "../../attachment/attachment"
     },
     {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
       "path": "../../attachment/attachment-local"
     },
     {
       "path": "../../media/image-generation"
+    },
+    {
+      "path": "../../typert/protocol"
     },
     {
       "path": "../../runtime-diagnostics/invariants"

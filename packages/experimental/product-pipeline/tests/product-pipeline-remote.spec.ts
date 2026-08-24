@@ -1,0 +1,254 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context, Service } from '@deepseek-ai/cordis'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
+import ProductPipeline, { type Config, type ProductPipelineJobId } from '../src/index.ts'
+
+class AttachmentStub extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'attachments')
+  }
+}
+
+class ImageGenerationStub extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'imageGeneration')
+  }
+}
+
+class SessionRegistryStub extends Service {
+  private readonly sessions = new Map<string, Session>()
+
+  constructor(ctx: Context) {
+    super(ctx, 'sessions')
+  }
+
+  get(id: string): Session | undefined {
+    return this.sessions.get(id)
+  }
+
+  add(session: Session): void {
+    this.sessions.set(session.id, session)
+  }
+}
+
+interface CommandDefinition {
+  readonly name: string
+  readonly handler: (input: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
+}
+
+class CommandsStub extends Service {
+  definition: CommandDefinition | undefined
+
+  constructor(ctx: Context) {
+    super(ctx, 'commands')
+  }
+
+  register(definition: CommandDefinition): () => void {
+    this.definition = definition
+    return () => {
+      this.definition = undefined
+    }
+  }
+}
+
+async function mount(config: Config, options: { commands?: boolean } = {}): Promise<{
+  ctx: Context
+  fiber: Awaited<ReturnType<Context['plugin']>>
+  sessions: SessionRegistryStub
+  commands?: CommandsStub
+}> {
+  const ctx = new Context()
+  await ctx.plugin(AttachmentStub)
+  await ctx.plugin(ImageGenerationStub)
+  await ctx.plugin(SessionRegistryStub)
+  const sessions = ctx.get('sessions') as unknown as SessionRegistryStub
+  let commands: CommandsStub | undefined
+  if (options.commands) {
+    await ctx.plugin(CommandsStub)
+    commands = ctx.get('commands') as unknown as CommandsStub
+  }
+  const fiber = await ctx.plugin(ProductPipeline, config)
+  return commands === undefined ? { ctx, fiber, sessions } : { ctx, fiber, sessions, commands }
+}
+
+function session(id = 'session-1'): { value: Session; append: ReturnType<typeof vi.fn> } {
+  const append = vi.fn()
+  return { value: { id, append } as unknown as Session, append }
+}
+
+function result() {
+  return {
+    relativePath: 'sku-1',
+    workflowId: 'hat-62604171-v1',
+    stagingRoot: '/tmp/staging',
+    publishedRoot: '/tmp/detail/sku-1',
+    warnings: [],
+    mains: [],
+    failedMain: [],
+    skus: [],
+    slots: [],
+    failedSlots: [{ slot: 'detail-1', reason: 'vendor rejected' }],
+    failedBranches: [],
+  }
+}
+
+describe('productPipeline Remote', () => {
+  let sourceRoot: string | undefined
+  let detailRoot: string | undefined
+  let fiber: Awaited<ReturnType<Context['plugin']>> | undefined
+
+  afterEach(async () => {
+    if (fiber !== undefined) await fiber.dispose()
+    fiber = undefined
+    if (sourceRoot !== undefined) rmSync(sourceRoot, { recursive: true, force: true })
+    if (detailRoot !== undefined) rmSync(detailRoot, { recursive: true, force: true })
+    sourceRoot = undefined
+    detailRoot = undefined
+  })
+
+  it('exposes start and cancel through the productPipeline Typert binding', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+
+    expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel'])
+  })
+
+  it('returns a tagged invalid request before it admits a background job', async () => {
+    const mounted = await mount({})
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+
+    const started = mounted.ctx.productPipeline.start({
+      sessionId: current.value.id as SessionId,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })
+
+    expect(started).toEqual({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') } })
+    expect(current.append).not.toHaveBeenCalled()
+  })
+
+  it('returns a job id before the background run settles and records terminal summary', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+    let resolveRun!: (value: ReturnType<typeof result>) => void
+    vi.spyOn(mounted.ctx.productPipeline, 'run').mockImplementation(async () => await new Promise((resolve) => {
+      resolveRun = resolve
+    }))
+
+    const started = mounted.ctx.productPipeline.start({
+      sessionId: current.value.id as SessionId,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })
+
+    expect(started.ok).toBe(true)
+    if (!started.ok) throw new Error('expected product-pipeline start success')
+    expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-start', expect.objectContaining({
+      jobId: started.value.jobId,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    }), { ignorable: true })
+
+    resolveRun(result())
+    await vi.waitFor(() => expect(current.append).toHaveBeenCalledTimes(2))
+    expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
+      jobId: started.value.jobId,
+      status: 'succeeded',
+      publishedRoot: '/tmp/detail/sku-1',
+      failedSlotCount: 1,
+    }), { ignorable: true })
+  })
+
+  it('aborts a live job only for its owning Session', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+    let signal: AbortSignal | undefined
+    let rejectRun!: (reason: Error) => void
+    vi.spyOn(mounted.ctx.productPipeline, 'run').mockImplementation(async request => await new Promise((_, reject) => {
+      signal = request.signal
+      rejectRun = reject
+    }))
+
+    const started = mounted.ctx.productPipeline.start({
+      sessionId: current.value.id as SessionId,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })
+    if (!started.ok) throw new Error('expected product-pipeline start success')
+    const jobId = started.value.jobId as ProductPipelineJobId
+
+    expect(mounted.ctx.productPipeline.cancel({ sessionId: 'other-session' as SessionId, jobId }))
+      .toEqual({ ok: false, error: { code: 'session-not-found', sessionId: 'other-session' } })
+    expect(mounted.ctx.productPipeline.cancel({ sessionId: current.value.id as SessionId, jobId }))
+      .toEqual({ ok: true, value: { cancelled: true } })
+    expect(signal?.aborted).toBe(true)
+
+    rejectRun(new Error('aborted'))
+    await vi.waitFor(() => expect(current.append).toHaveBeenCalledTimes(2))
+    expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
+      status: 'cancelled',
+    }), { ignorable: true })
+  })
+
+  it('shares slash-command startup, defaults the omitted template, and rejects extra arguments', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot }, { commands: true })
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+
+    expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1' }))
+      .toMatchObject({ kind: 'success', text: expect.stringContaining('已启动商品套图任务') })
+    expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({
+      relativePath: 'sku-1', workflowId: 'hat-62604171-v1',
+    }), { ignorable: true })
+    expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1 hat-62604171-v1 extra' }))
+      .toEqual({ kind: 'error', text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' })
+  })
+
+  it('aborts and waits for live jobs when the service unloads', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+    let signal: AbortSignal | undefined
+    vi.spyOn(mounted.ctx.productPipeline, 'run').mockImplementation(async request => await new Promise((_, reject) => {
+      signal = request.signal
+      request.signal?.addEventListener('abort', () => reject(new Error('disposed')), { once: true })
+    }))
+
+    const started = mounted.ctx.productPipeline.start({
+      sessionId: current.value.id as SessionId,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+    })
+    expect(started.ok).toBe(true)
+
+    await fiber.dispose()
+    fiber = undefined
+    expect(signal?.aborted).toBe(true)
+    expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
+      status: 'cancelled',
+    }), { ignorable: true })
+  })
+})

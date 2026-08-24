@@ -9,6 +9,8 @@ Host kernel for product-set generation (`ctx.productPipeline`). It validates one
 | Method | Behavior |
 |---|---|
 | `run(request)` | Validates `relativePath` inside `sourceRoot`, `workflowId` as one path segment, and optional `onlyMain` stems as file names. Requires `sourceFolder/原图` and configured `detailRoot`. Prepares cutouts and white masters, classifies colourways, writes WhiteField V1 800×800 mains (keep shadow) and SKU 800×800 squares (deshadow, recut, compose), runs seven paid slots through `ctx.imageGeneration` (`gpt-image-2`, at most three product reference images, no `modelPairId`) plus unpaid `02/09/10/11` pages, then publishes `主图/`, `SKU/`, and `images/` under `detailRoot/<relativePath>/`. Same-article runs are serial; cutouts share the process scheduler; WhiteField takes exclusive GPU. Paid-slot failures record into `failedSlots` and do not drop already published main or SKU files. `request.signal` already aborted rejects with that abort reason. Combined with Config `timeoutMs` (default 3600000). |
+| `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. |
+| `cancel(request)` | Aborts a live job owned by the supplied Session and reports whether cancellation was delivered. |
 
 There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. They send `x-toolbox-token` only — no Workbench tenant headers. Packaged workflow JSON lives in `workflows/`; the hat template bundle lives in `templates/hat-62604171-v1/`. Config `workflowsDir` and `templatesDir` default to those packaged directories and never read `process.cwd()`. Paid slots map each slot's pixel size onto the closed `imageGeneration` aspect-ratio set, then cover-fit the JPEG to the slot pixels.
 
@@ -41,11 +43,11 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
-The service injects `imageGeneration` and `attachments`. A composition without those services does not activate it. An examples overlay that inserts the kernel lives at [examples/headless-agent/product-pipeline.cordis.yml](../../../examples/headless-agent/product-pipeline.cordis.yml).
+The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The headless overlay lives at [examples/headless-agent/product-pipeline.cordis.yml](../../../examples/headless-agent/product-pipeline.cordis.yml); the opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml).
 
 ## Model Experience
 
-None, as this Host kernel writes product image files and registers no prompt, schema, or model-visible session event.
+None, as the Host kernel registers no prompt, schema, or model-visible event.
 
 #### KV Cache effect
 
@@ -53,7 +55,8 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 
 ## Known Limitations and Deferred Work
 
-- **No official-bundle mount** — experimental isolation forbids `dsh-base` and `web-app` from depending on this package; the `examples/` overlay is the composition.
+- **No official-bundle mount** — experimental isolation forbids `dsh-base` and `web-app` from depending on this package. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) is the only conversation entry and it also composes the experimental UI package.
+- **No model tool** — the long-running product-set operation remains outside the agent loop; chip, Send interception, and `/product-set` share the same background-job starter.
 - **No subject library** — paid slots omit `modelPairId` and identity reference images; model consistency across slots is not guaranteed.
 - **Main image V1 only** — calibrated-shadow V2 is out of this kernel.
 - **No `ctx.jobs`** — queueing is in-process only (same article serial plus concurrency ceilings).

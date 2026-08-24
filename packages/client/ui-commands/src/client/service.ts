@@ -387,13 +387,11 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
 
   /**
    * The command.execute transaction, addressed to the session's agent — pure
-   * admission semantics. An unmatched line reports an error outcome (the
-   * composer's immediate admission feedback); an admitted command reports
-   * plain success regardless of its handler outcome, because the host
-   * executor durably logged the lifecycle (`command/run`/`command/done`) and
-   * the outcome renders as a persistent flow node — the composer never
-   * echoes it. A handler error result reports an error outcome so the
-   * composer keeps the submission (draft and images) for correction.
+   * admission semantics. An unmatched line reports an error outcome through
+   * the composer. A matched handler result succeeds only when its own result
+   * succeeds; a handler error returns its text so the composer keeps the draft
+   * and any images for correction. Successful command lifecycles still render
+   * through their persistent flow node instead of echoing the handler text.
    * Transport failures throw.
    */
   private async execute(
@@ -405,9 +403,9 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     if (!result.ok) throw new Error(`command.execute failed: ${result.error.code}: ${result.error.message}`)
     if (result.value === undefined) return { kind: 'error', text: `unknown or malformed command: ${line}` }
     this.notifyExecuted(session.sessionId, submittedCommandName(line), result.value.result)
-    // An image-carrying submission consumed its images only on handler
-    // success; an error outcome keeps draft and images in the composer.
-    if (images.length > 0 && result.value.result.kind === 'error') {
+    // A handler error keeps the command draft visible for correction. Image
+    // submissions additionally retain their pending attachments on this path.
+    if (result.value.result.kind === 'error') {
       return { kind: 'error', text: result.value.result.text }
     }
     return { kind: 'success' }
