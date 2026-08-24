@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ChangeEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconPlusOutline16, IconWarningOutline16, Toast, Tooltip,
+  IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16, IconWarningOutline16, Menu, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -25,6 +25,7 @@ import type { ComposerBarProps } from '../contract/slots.ts'
 import { deriveDecorations } from '../input/decorations.ts'
 import type { DraftDecorations } from '../input/decorations.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
+import { COMPOSER_FILE_ACCEPT, classifyFiles, formatTextFiles, readTextFiles } from '../intake-files.ts'
 import { ReferenceIcon } from '../reference/ReferenceIcon.tsx'
 import { ContextMeter } from './ContextMeter.tsx'
 import { PermissionSelect } from './PermissionSelect.tsx'
@@ -69,6 +70,7 @@ export function InputBar({
   // Transient error banner (machine notices, image-intake rejections, and
   // prompt failures): the seq keys the Toast so an identical repeated message
   // restarts the hold-then-fade cycle instead of reusing the faded one.
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
   const toastSeq = useRef(0)
   const showToast = useCallback((text: string) => {
@@ -100,6 +102,7 @@ export function InputBar({
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const mirrorRef = useRef<HTMLDivElement | null>(null)
@@ -417,7 +420,7 @@ export function InputBar({
       .filter(item => item.kind === 'file')
       .map(item => item.getAsFile())
       .filter((file): file is File => file !== null)
-    if (files.length > 0) intakeImages(files)
+    if (files.length > 0) void intakeFiles(files)
     const text = e.clipboardData.getData('text/plain')
     if (text === '') {
       if (files.length > 0) e.preventDefault()
@@ -468,7 +471,57 @@ export function InputBar({
     if (rejected !== null) showToast(rejected)
   }, [addImages, attachments, imageLimits, maxImageCount, showToast, t])
 
-  const canAcceptDrop = !locked && !machineBusy && addImages !== undefined
+  const insertText = useCallback((text: string): void => {
+    const el = inputRef.current
+    if (keyboard === undefined || el === null || machineBusy || locked) return
+    const selection = selectionOf(el)
+    keyboard.pasteBegin(text, selection)
+    const caret = selection.start + text.length
+    restoreCaret(el, caret)
+    keyboard.track(keyboard.snapshot.draft, caret)
+  }, [keyboard, locked, machineBusy])
+
+  const intakeFiles = useCallback(async (files: readonly File[]): Promise<void> => {
+    const { images, texts, unsupported } = classifyFiles(files)
+    if (images.length > 0) intakeImages(images)
+    if (texts.length === 0) {
+      if (unsupported.length > 0) showToast(t('file.unsupportedType'))
+      return
+    }
+    const textLimit = imageLimits
+    const acceptedText = textLimit === undefined ? texts : texts.filter(file => file.size <= textLimit.maxImageBytes)
+    const oversizedText = textLimit === undefined || acceptedText.length === texts.length
+      ? []
+      : texts.filter(file => file.size > textLimit.maxImageBytes)
+    const { accepted, rejected } = await readTextFiles(acceptedText)
+    if (accepted.length > 0) insertText(formatTextFiles(accepted))
+    if (oversizedText.length > 0 && textLimit !== undefined) showToast(t('file.tooLarge', { size: imageSizeText(textLimit.maxImageBytes) }))
+    else if (unsupported.length > 0 || rejected.length > 0) showToast(t('file.unsupportedType'))
+  }, [imageLimits, intakeImages, insertText, showToast, t])
+
+  const canAcceptDrop = !locked && !machineBusy
+
+  const onFileChange = (e: ChangeEvent<HTMLInputElement>): void => {
+    const files = [...e.currentTarget.files ?? []]
+    if (files.length > 0) void intakeFiles(files)
+    e.currentTarget.value = ''
+  }
+
+  const closePlusMenu = (): void => { setPlusMenuOpen(false) }
+  const onAttach = (): void => {
+    closePlusMenu()
+    fileInputRef.current?.click()
+  }
+  const onCommandMenu = (): void => {
+    closePlusMenu()
+    const el = inputRef.current
+    if (el === null || toggleCommandMenu === undefined) return
+    toggleCommandMenu(selectionOf(el))
+  }
+  const onPlusMenuSelect = (id: string): void => {
+    if (id === 'attachment') onAttach()
+    else if (id === 'command') onCommandMenu()
+  }
 
   const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>): void => {
     // Any caret/selection gesture ends a live paste attempt (the machine
@@ -486,10 +539,6 @@ export function InputBar({
     inputRef.current?.focus({ preventScroll: true })
   }
 
-  const onToggleCommandMenu = (): void => {
-    const el = inputRef.current
-    if (el !== null) toggleCommandMenu?.(selectionOf(el))
-  }
 
   // Ordinary sessions retain their primary Send/Stop toggle. A continuable
   // child keeps Send as the primary action and exposes Stop independently so
@@ -640,6 +689,7 @@ export function InputBar({
           attachments,
           presentation,
           canAcceptDrop,
+          onAddFiles: (files) => { void intakeFiles(files) },
           onAddImages: intakeImages,
           onRemoveImage: (id) => { removeImage?.(id) },
           dropLimits: imageLimits === undefined ? undefined : {
@@ -697,22 +747,38 @@ export function InputBar({
             <div ref={mirrorRef} aria-hidden className={css.mirror} data-input-mirror>{`${draft}\n`}</div>
           </div>
         </div>
+        <input ref={fileInputRef} type="file" multiple hidden accept={COMPOSER_FILE_ACCEPT} onChange={onFileChange} />
         <div className={css.row}>
           <div className={css.tools}>
-            <Tooltip label={t('input.commands')} side="top" delayMs={500}>
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.commands')}
-                aria-haspopup="listbox"
-                aria-expanded={commandMenuOpen}
-                disabled={locked || toggleCommandMenu === undefined}
-                onMouseDown={keepFocus}
-                onClick={onToggleCommandMenu}
-              >
-                <IconPlusOutline16 size={14} />
-              </button>
-            </Tooltip>
+            <Menu
+              open={plusMenuOpen}
+              portal
+              side="top"
+              items={[
+                { id: 'attachment', label: t('input.uploadAttachment'), icon: <IconPaperclipOutline16 /> },
+                { id: 'command', label: t('command.title'), icon: <IconTerminalPromptOutline16 />, disabled: toggleCommandMenu === undefined },
+              ]}
+              onSelect={onPlusMenuSelect}
+              onClose={closePlusMenu}
+              anchor={(
+                <Tooltip label={t('input.plus')} side="top" delayMs={500}>
+                  <button
+                    type="button"
+                    className={css.add}
+                    aria-label={t('input.plus')}
+                    aria-haspopup="menu"
+                    aria-expanded={plusMenuOpen}
+                    disabled={locked || machineBusy}
+                    onMouseDown={keepFocus}
+                    onClick={() => { setPlusMenuOpen(open => !open) }}
+                  >
+                    <IconPlusOutline16 size={14} />
+                  </button>
+                </Tooltip>
+              )}
+            >
+              {renderSlot('conversation.input.plus', { close: closePlusMenu, locked })}
+            </Menu>
             <div className={css.modes}>
               {accessSelect}
               {renderSlot('conversation.input.plan', { locked })}

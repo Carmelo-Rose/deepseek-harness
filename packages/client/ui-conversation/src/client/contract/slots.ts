@@ -41,9 +41,11 @@ export interface ComposerAttachmentsOwnerProps {
    * presentation registry, and InputBar copies it here.
    */
   presentation: ComposerAttachmentPresentation
-  /** Whether a document-level file drop may add images now. */
+  /** Whether a document-level file drop may add files now. */
   canAcceptDrop: boolean
-  /** Add one dropped batch through the composer's validation path. */
+  /** Classify one dropped batch through the composer's unified intake path. */
+  onAddFiles: (files: readonly File[]) => void
+  /** Add one image batch through the composer's image validation path. */
   onAddImages: (files: readonly File[]) => void
   /** Remove one draft image through the conversation service. */
   onRemoveImage: (id: DraftAttachmentId) => void
@@ -245,6 +247,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       kind: 'chain'
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
+    }
+    /** Extra rows after the resident attachment and command actions in the Composer “+” menu. */
+    'conversation.input.plus': {
+      kind: 'list'
+      scope: 'session'
+      owner: InputPlusOwnerProps
     }
     /**
      * The named plan-status seat in the composer tool row, immediately right
@@ -590,11 +598,19 @@ export interface InputControlOwnerProps {
   locked: boolean
 }
 
+/** Owner share for rows added to the Composer “+” menu. */
+export interface InputPlusOwnerProps {
+  /** Dismiss the parent menu before a row begins its action. */
+  close: () => void
+  /** Whether the Composer refuses input actions. */
+  locked: boolean
+}
+
 /** Full composer-bar props: standard kit & owner share & control-seat render share & injected share (hooks bound) & locale seat. */
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    'conversation.input.attachments' | 'conversation.input.plan' | 'conversation.input.model'
+    'conversation.input.attachments' | 'conversation.input.plus' | 'conversation.input.plan' | 'conversation.input.model'
   >
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>

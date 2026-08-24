@@ -295,6 +295,7 @@ export function apply(ctx: Context): void {
     // register.
     children: {
       'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
+      'conversation.input.plus': { kind: 'list', scope: 'session' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
     },

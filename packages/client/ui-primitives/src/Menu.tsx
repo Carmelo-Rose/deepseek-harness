@@ -85,9 +85,11 @@ const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
  * scroll/resize; return null to skip placement for that frame.
  * @param props.footer - rows pinned below the scrolling items area, separated
  * by a hairline; they stay visible while the items above scroll.
+ * @param props.children - additional host-supplied rows rendered after the
+ * regular menu items.
  * @returns anchor wrapper with the conditional list.
  */
-export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, onClose, align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false, dense = false, compact = false, getAnchorRect, footer, className }: {
+export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, onClose, align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false, dense = false, compact = false, getAnchorRect, footer, children, className }: {
   open: boolean
   anchor: ReactNode
   items: readonly MenuEntry[]
@@ -103,6 +105,7 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
   dense?: boolean
   compact?: boolean
   getAnchorRect?: () => DOMRect | null
+  children?: ReactNode
   className?: string
 }) {
   const rootRef = useRef<HTMLSpanElement>(null)
@@ -136,15 +139,20 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
 
       let x: number
       let y: number
-      if (side === 'right') {
+      const placedSide = side !== 'top' && side !== 'bottom'
+        ? side
+        : lh > 0 && lh > (side === 'bottom' ? vh - r.bottom - 4 : r.top - 4)
+          ? side === 'bottom' ? 'top' : 'bottom'
+          : side
+      if (placedSide === 'right') {
         x = r.right + 4
         y = r.top
       } else if (align === 'start') {
         x = r.left
-        y = side === 'bottom' ? r.bottom + 4 : r.top - lh - 4
+        y = placedSide === 'bottom' ? r.bottom + 4 : r.top - lh - 4
       } else {
         x = r.right - lw
-        y = side === 'bottom' ? r.bottom + 4 : r.top - lh - 4
+        y = placedSide === 'bottom' ? r.bottom + 4 : r.top - lh - 4
       }
 
       if (lw > 0) x = Math.min(Math.max(x, MARGIN), vw - lw - MARGIN)
@@ -275,6 +283,7 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
     >
       <div className={css.viewport} role="presentation">
         {items.map(renderEntry)}
+        {children}
       </div>
       {footer !== undefined && footer.length > 0 && (
         <div className={css.footer} role="presentation">
