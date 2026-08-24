@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { InjectFace, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { createProductPipelineStore } from './store.ts'
-import { parseOnlyMain, resolveWorkflowId } from './request.ts'
+import { buildProductPipelineStartFields } from './request.ts'
 
 /** Injected browser operation used by the product-pipeline dock. */
 export interface ProductPipelineDockInjected {
@@ -9,6 +9,8 @@ export interface ProductPipelineDockInjected {
     relativePath: string
     workflowId: string
     onlyMain?: readonly string[]
+    onlySlots?: readonly string[]
+    retryMain?: boolean
   }) => Promise<void>
 }
 
@@ -24,6 +26,8 @@ export function ProductPipelineDock({ useStore, actions, start }: ProductPipelin
   const relativePath = useStore(state => state.relativePath)
   const workflowId = useStore(state => state.workflowId)
   const onlyMain = useStore(state => state.onlyMain)
+  const onlySlots = useStore(state => state.onlySlots)
+  const retryMain = useStore(state => state.retryMain)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
@@ -31,19 +35,19 @@ export function ProductPipelineDock({ useStore, actions, start }: ProductPipelin
 
   const begin = async (): Promise<void> => {
     const resolvedPath = relativePath.trim()
-    const resolvedWorkflow = resolveWorkflowId(workflowId)
     if (resolvedPath === '') {
       setError('请填写货号相对路径')
       return
     }
     setStarting(true)
     try {
-      const parsedOnlyMain = parseOnlyMain(onlyMain)
-      await start({
+      await start(buildProductPipelineStartFields({
         relativePath: resolvedPath,
-        workflowId: resolvedWorkflow,
-        ...parsedOnlyMain === undefined ? {} : { onlyMain: parsedOnlyMain },
-      })
+        workflowId,
+        onlyMain,
+        onlySlots,
+        retryMain,
+      }))
       setError(null)
     } catch (reason: unknown) {
       setError(reason instanceof Error ? reason.message : String(reason))
@@ -80,6 +84,24 @@ export function ProductPipelineDock({ useStore, actions, start }: ProductPipelin
           placeholder="例如：main-1,main-2"
           onChange={(event) => { actions.setOnlyMain(event.target.value) }}
         />
+      </label>
+      <label>
+        仅重跑详情槽（可选，逗号分隔）
+        <input
+          aria-label="仅重跑详情槽"
+          value={onlySlots}
+          placeholder="例如：01,04"
+          onChange={(event) => { actions.setOnlySlots(event.target.value) }}
+        />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          aria-label="重跑全部主图"
+          checked={retryMain}
+          onChange={(event) => { actions.setRetryMain(event.target.checked) }}
+        />
+        重跑全部主图
       </label>
       <button type="button" disabled={starting} onClick={() => { void begin() }}>
         {starting ? '启动中…' : '开始'}

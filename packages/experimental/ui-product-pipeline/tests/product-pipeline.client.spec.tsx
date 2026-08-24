@@ -10,6 +10,8 @@ type State = {
   relativePath: string
   workflowId: string
   onlyMain: string
+  onlySlots: string
+  retryMain: boolean
 }
 
 function propsFor(state: State) {
@@ -20,6 +22,8 @@ function propsFor(state: State) {
       setRelativePath: vi.fn((_draft: State, relativePath: string) => { state.relativePath = relativePath }),
       setWorkflowId: vi.fn((_draft: State, workflowId: string) => { state.workflowId = workflowId }),
       setOnlyMain: vi.fn((_draft: State, onlyMain: string) => { state.onlyMain = onlyMain }),
+      setOnlySlots: vi.fn((_draft: State, onlySlots: string) => { state.onlySlots = onlySlots }),
+      setRetryMain: vi.fn((_draft: State, retryMain: boolean) => { state.retryMain = retryMain }),
     },
   }
 }
@@ -28,7 +32,10 @@ afterEach(cleanup)
 
 describe('ProductPipelineChip', () => {
   it('toggles the product-pipeline mode', () => {
-    const state: State = { active: false, relativePath: '', workflowId: 'hat-62604171-v1', onlyMain: '' }
+    const state: State = {
+      active: false, relativePath: '', workflowId: 'hat-62604171-v1',
+      onlyMain: '', onlySlots: '', retryMain: false,
+    }
     const props = propsFor(state)
     render(<ProductPipelineChip {...{
       ...props,
@@ -46,6 +53,8 @@ describe('ProductPipelineChip', () => {
       relativePath: '2026-08/sku-001',
       workflowId: 'hat-62604171-v1',
       onlyMain: 'main-1, main-2',
+      onlySlots: '04',
+      retryMain: true,
     }
     const props = propsFor(state)
     const start = vi.fn(async () => undefined)
@@ -64,11 +73,16 @@ describe('ProductPipelineChip', () => {
       relativePath: '2026-08/sku-001',
       workflowId: 'hat-62604171-v1',
       onlyMain: ['main-1', 'main-2'],
+      onlySlots: ['04'],
+      retryMain: true,
     })
   })
 
   it('returns a Chinese validation error before the Remote is called', async () => {
-    const state: State = { active: true, relativePath: '', workflowId: 'hat-62604171-v1', onlyMain: '' }
+    const state: State = {
+      active: true, relativePath: '', workflowId: 'hat-62604171-v1',
+      onlyMain: '', onlySlots: '', retryMain: false,
+    }
     const props = propsFor(state)
     let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
     const start = vi.fn(async () => undefined)
@@ -90,7 +104,10 @@ describe('ProductPipelineChip', () => {
 
 describe('ProductPipelineDock', () => {
   it('uses the default hat template when the manual template field is blank', async () => {
-    const state: State = { active: true, relativePath: 'sku-002', workflowId: '', onlyMain: '' }
+    const state: State = {
+      active: true, relativePath: 'sku-002', workflowId: '',
+      onlyMain: '', onlySlots: '', retryMain: false,
+    }
     const props = propsFor(state)
     const start = vi.fn(async () => undefined)
     render(<ProductPipelineDock {...{

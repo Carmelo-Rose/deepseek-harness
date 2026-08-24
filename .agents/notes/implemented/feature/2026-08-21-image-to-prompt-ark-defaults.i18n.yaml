@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-ark-defaults.md
 2026-08-21-image-to-prompt-ark-defaults.md: d017dcfdb48e0e2e3c6075cf9a8e89d444edf630
-2026-08-21-image-to-prompt-ark-defaults.zh.md: 25289dcaeb50e008bccafe67093d456750a20709
+2026-08-21-image-to-prompt-ark-defaults.zh.md: 5b7b4f25753fea505c372fce20540520f3fc67f8

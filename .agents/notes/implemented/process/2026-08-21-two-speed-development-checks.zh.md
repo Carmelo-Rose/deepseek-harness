@@ -20,7 +20,7 @@ Status: implemented
 
 ## Verification
 
-分层规则由[根目录 AGENTS.md](../../../../AGENTS.md)、[dsh-check](../../../../.cursor/skills/dsh-check/SKILL.md)、[客户端规则](../../../../packages/client/AGENTS.md)、[文档规范](../../../../docs/AGENTS.md)、[测试策略](../../../../docs/testing.md)和 [Agent Notes README](../../README.md)共同承载。[GUI 测试体系](2026-07-20-gui-testing-system.md)记录交付时机；[快速本地 Git 钩子](2026-07-22-fast-local-git-hooks.md)和 [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md)继续分别负责钩子与证据选择。Agent Note 的要求本身仍由[每项实质性变更都必须附带 Agent Note](2026-07-19-require-agent-notes-for-non-trivial-changes.md)持有。
+分层规则由[根目录 AGENTS.md](../../../../AGENTS.md)、[dsh-check](../../../../.cursor/skills/dsh-check/SKILL.md)、[客户端规则](../../../../packages/client/AGENTS.md)、[文档规范](../../../../docs/AGENTS.md)、[测试策略](../../../../docs/testing.zh.md)和 [Agent Notes README](../../README.zh.md)共同承载。[GUI 测试体系](2026-07-20-gui-testing-system.zh.md)记录交付时机；[快速本地 Git 钩子](2026-07-22-fast-local-git-hooks.zh.md)和 [dsh-pre-push-checks](../../../skills/dsh-pre-push-checks/SKILL.md)继续分别负责钩子与证据选择。Agent Note 的要求本身仍由[每项实质性变更都必须附带 Agent Note](2026-07-19-require-agent-notes-for-non-trivial-changes.zh.md)持有。
 
 这项仅涉及文档的策略由 `pnpm run doc-sync` 与 `git diff --check` 验证；只有当待交付 diff 触及 GUI、浏览器、构建或运行时范围时，才选择对应的 GUI、浏览器、构建和运行时测试。
 

@@ -2,15 +2,15 @@
 
 [English](README.md) | 中文
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图模式 chip、dock、结构化双槽、Send 拦截、job Conversation Node、历史 sheet 与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图模式 pill、模板卡片轨、结构化双槽、Send 拦截、job Conversation Node、历史 sheet 与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。
 
 ## 槽位
 
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | Image2 模式 chip。未组合本嵌套插件时隐藏（Host 未挂 `image2`）。 |
-| `conversation.input.dock` | list | 模板轨、比例（UI 默认 `9:16`）、张数、历史 sheet。 |
+| `conversation.input.left` | list | 组图模式 pill：模板 / 比例 / 张数菜单与退出。未组合本嵌套插件时隐藏（Host 未挂 `image2`）。 |
+| `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）与历史 sheet。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：画廊、灯箱、下载、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |

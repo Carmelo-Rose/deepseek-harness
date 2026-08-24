@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-21-image-to-prompt-omit-data-url-meta.md
 2026-08-21-image-to-prompt-omit-data-url-meta.md: c49797f9cfcc885fdc7aea46c1e0db106b090682
-2026-08-21-image-to-prompt-omit-data-url-meta.zh.md: b18e3b059e74a3de9f7f76a13ef8339a14646b3f
+2026-08-21-image-to-prompt-omit-data-url-meta.zh.md: b30593b365fbf3be98e717168100c96101fcffe2

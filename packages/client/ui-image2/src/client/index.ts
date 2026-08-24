@@ -1,6 +1,6 @@
 /**
  * Image2 surface plugin, browser half: the keyed `generate_image` toolview
- * plus, when the Host mounts `image2`, the composer-mode chip, dock, dual
+ * plus, when the Host mounts `image2`, the composer-mode pill, dock, dual
  * slots, job Node, history, and reverse-prompt handoff.
  * @module @deepseek-ai/dsh-client-ui-image2/client
  */

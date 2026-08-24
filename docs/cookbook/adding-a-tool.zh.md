@@ -2,7 +2,7 @@
 
 [English](adding-a-tool.md) | 中文
 
-面向模型的工具必须满足哪些约定，均以本文为准。如需按步骤构建第一个工具，请阅读[构建工具](../user/develop/basic/tool.zh.md)。`packages/shell/tool-bash` 是生产级的三包示例。
+面向模型的工具必须满足哪些约定，均以本文为准。工作区 `packages/<group>/tool-*` 包应复制 [`.agents/templates/dsh-tool-plugin`](../../.agents/templates/dsh-tool-plugin/README.md) 并遵循 [`dsh-add-tool-plugin` skill](../../.agents/skills/dsh-add-tool-plugin/SKILL.md)；不要从头编写脚手架。如需按步骤构建第一个工具，请阅读[构建工具](../user/develop/basic/tool.zh.md)。`packages/shell/tool-bash` 是生产级的三包示例。
 
 ## 最小形态
 

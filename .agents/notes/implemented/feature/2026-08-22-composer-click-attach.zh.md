@@ -42,4 +42,4 @@ Status: implemented
 
 ## Related work
 
-本实现取代了[Web 多模态图片输入 Note](2026-07-22-web-multimodal-image-input-and-durable-attachments.md)中的文件选择后续项；该 Note 仍延后 PDF、通用二进制文件、音频和视频。
+本实现取代了[Web 多模态图片输入 Note](2026-07-22-web-multimodal-image-input-and-durable-attachments.zh.md)中的文件选择后续项；该 Note 仍延后 PDF、通用二进制文件、音频和视频。

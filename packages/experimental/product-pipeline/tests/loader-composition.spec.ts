@@ -56,6 +56,12 @@ describe('product-pipeline Loader composition', () => {
       .composite([{ input: product, left: 20, top: 20 }])
       .png()
       .toFile(join(originals, 'cap1.png'))
+    for (const index of [2, 3, 4, 5, 6]) {
+      await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+        .composite([{ input: product, left: 20, top: 20 }])
+        .png()
+        .toFile(join(originals, `cap${index}.png`))
+    }
 
     const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
       .composite([{
@@ -78,8 +84,11 @@ describe('product-pipeline Loader composition', () => {
     }).jpeg().toBuffer()
 
     let jobs = 0
+    let mains = 0
+    let whitefieldV1Cutouts = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
+      if (url.includes('whitefield-v1')) whitefieldV1Cutouts += 1
       if (url.includes('/files/raw')) return Response.json({ file_id: `file-${jobs}` })
       if (url.endsWith('/jobs') && init?.method === 'POST') {
         jobs += 1
@@ -98,15 +107,17 @@ describe('product-pipeline Loader composition', () => {
         const prefix = typeof prefixValue === 'string' ? prefixValue : ''
         const isMain = prefix.includes('_main')
         if (isMain) {
+          mains += 1
           expect(body.prompt?.['7']?.inputs).toMatchObject({ shadow_gain: WHITE_FIELD_MAIN_PARAMS.SHADOW_GAIN })
-        } else {
-          expect(body.prompt?.['7']?.inputs).toMatchObject({ shadow_gain: WHITE_FIELD_SKU_FIELD_PARAMS.SHADOW_GAIN })
+          return Response.json({ prompt_id: `main-${mains}` })
         }
-        return Response.json({ prompt_id: isMain ? 'main-1' : 'field-1' })
+        expect(body.prompt?.['7']?.inputs).toMatchObject({ shadow_gain: WHITE_FIELD_SKU_FIELD_PARAMS.SHADOW_GAIN })
+        return Response.json({ prompt_id: 'field-1' })
       }
-      if (url.endsWith('/history/main-1')) {
+      if (/\/history\/main-\d+$/u.test(url)) {
+        const id = url.split('/').at(-1)
         return Response.json({
-          'main-1': {
+          [id ?? 'main-1']: {
             status: { completed: true, status_str: 'success' },
             outputs: {
               '9': { text: ['[0] product_delta_max=0.000'] },
@@ -187,7 +198,10 @@ describe('product-pipeline Loader composition', () => {
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })
-    expect(result.mains).toHaveLength(1)
+    expect(result.mains).toHaveLength(6)
+    expect(whitefieldV1Cutouts).toBe(4)
+    expect(result.mains.filter(item => item.angleSlot === 5 || item.angleSlot === 6)
+      .every(item => item.actualVersion === 'whitefield-v1' && item.fallbackReason !== undefined)).toBe(true)
     expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
       ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],

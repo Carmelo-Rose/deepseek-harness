@@ -47,9 +47,11 @@ describe('productPipeline Config schema', () => {
     expect(resolved.perFolderCutouts).toBe(6)
     expect(resolved.globalCutouts).toBe(12)
     expect(resolved.paidSlotConcurrency).toBe(8)
+    expect(resolved.paidSlotsEnabled).toBe(true)
     expect(resolved.gatewayTokenEnv).toBe('TOOLBOX_TOKEN')
     expect(resolved.workflowsDir).toContain('workflows')
     expect(resolved.templatesDir).toContain('templates')
+    expect(resolved.shadowsDir).toContain('hat-ps-shadow-v2.5')
   })
 
   it('rejects a concurrency value above the Workbench ceiling', () => {
@@ -62,6 +64,11 @@ describe('productPipeline Config schema', () => {
   it('rejects a non-positive timeout', () => {
     expect(() => Config({ timeoutMs: 0 })).toThrow()
     expect(() => Config({ comfyTimeoutMs: 0 })).toThrow()
+  })
+
+  it('honours an explicit paidSlotsEnabled off switch', () => {
+    expect(Config({ paidSlotsEnabled: false }).paidSlotsEnabled).toBe(false)
+    expect(Config({ paidSlotsEnabled: true }).paidSlotsEnabled).toBe(true)
   })
 })
 
@@ -131,6 +138,17 @@ describe('productPipeline HMR and run validation', () => {
       workflowId: 'hat-62604171-v1',
       onlyMain: ['../escape'],
     })).rejects.toThrow('onlyMain')
+  })
+
+  it('rejects an illegal onlySlots id before vendor HTTP', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    const mounted = await mount({ sourceRoot })
+    fiber = mounted.fiber
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      onlySlots: ['02'],
+    })).rejects.toThrow('onlySlots')
   })
 
   it('fails loud when 原图 is missing', async () => {

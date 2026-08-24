@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-面向模型的 `image_to_prompt` 工具：通过调用可配置的 OpenAI 兼容视觉端点，把图片 URL 反推为描述其主体、风格、构图、光影、色调与镜头/质感的中文文生图提示词。它是一个独立的单一职责工具插件（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态与 [`dsh-web-search-exa`](../../web/web-search-exa/README.md) 一致。反推指令固定且始终为中文。
+面向模型的 `image_to_prompt` 工具：通过调用可配置的 OpenAI 兼容视觉端点，把图片 URL 反推为描述其主体、风格、构图、光影、色调与镜头/质感的中文文生图提示词。它是一个独立的单一职责工具插件（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态与 [`dsh-web-search-exa`](../../web/web-search-exa/README.zh.md) 一致。反推指令固定且始终为中文。
 
 ## 工具
 
@@ -35,7 +35,7 @@
 
 #### 模型看到的内容
 
-模型会看到生成的 [`image_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-image-to-prompt)。
+模型会看到生成的 [`image_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-image-to-prompt)。
 
 #### Token 影响
 

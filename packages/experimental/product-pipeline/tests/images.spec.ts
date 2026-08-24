@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tileRects } from '../src/layouts.ts'
-import { detailPageSources, modelSlotColorRanks, nearestAspectRatio } from '../src/images.ts'
+import { detailPageSources, modelSlotColorRanks, nearestAspectRatio, selectModelSlots } from '../src/images.ts'
 
 describe('layout geometry', () => {
   it('centres a short last row for three tiles', () => {
@@ -30,5 +30,12 @@ describe('detail slot helpers', () => {
       hero: 'd',
       grid: ['a', 'b', 'c', 'd'],
     })
+  })
+
+  it('narrows paid slots for a targeted retry', () => {
+    expect(selectModelSlots(['04']).map(slot => slot[0])).toEqual(['04'])
+    expect(selectModelSlots(undefined).map(slot => slot[0])).toEqual(
+      ['01', '03', '04', '05', '06', '07', '08'],
+    )
   })
 })

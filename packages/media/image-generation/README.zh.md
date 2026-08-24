@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-图片生成内核（`ctx.imageGeneration`）：面向 MONO_IMAGE HTTP 服务的唯一共享厂商入口，服务所有生图消费方——[`generate_image`](../tool-generate-image/README.md) 聊天工具与 Image2 模式。内核校验一次请求、展开为并行的变体槽位、驱动厂商（`POST` generate，抽取直链 URL 或轮询 result 端点）、按槽重试、支持软取消，并把每张结果图经附件存储落盘。刻意不拆 Service Definition / Provider / Consumer 三件套：目前只有一家厂商，出现第二家时再拆分（见 [media/README.md](../README.md)）。
+图片生成内核（`ctx.imageGeneration`）：面向 MONO_IMAGE HTTP 服务的唯一共享厂商入口，服务所有生图消费方——[`generate_image`](../tool-generate-image/README.zh.md) 聊天工具与 Image2 模式。内核校验一次请求、展开为并行的变体槽位、驱动厂商（`POST` generate，抽取直链 URL 或轮询 result 端点）、按槽重试、支持软取消，并把每张结果图经附件存储落盘。刻意不拆 Service Definition / Provider / Consumer 三件套：目前只有一家厂商，出现第二家时再拆分（见 [media/README.md](../README.zh.md)）。
 
 ## 服务
 

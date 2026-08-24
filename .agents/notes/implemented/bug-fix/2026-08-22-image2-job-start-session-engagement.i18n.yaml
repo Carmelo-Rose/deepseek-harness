@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-22-image2-job-start-session-engagement.md
 2026-08-22-image2-job-start-session-engagement.md: c6f743355d9ae21777446f4494e5b23297dd7942
-2026-08-22-image2-job-start-session-engagement.zh.md: 4e960897bfb063f8f31bbe417050b19835c8d8f1
+2026-08-22-image2-job-start-session-engagement.zh.md: df1ef7e511c6c6a279713b187842df7ec88aae2d

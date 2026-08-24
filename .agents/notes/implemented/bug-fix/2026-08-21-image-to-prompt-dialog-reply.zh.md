@@ -8,7 +8,7 @@ Status: implemented
 
 成功的 `image_to_prompt` 在工具结果处结束了物理轮次，因此视觉完成后会话对话框模型不再说话。Web 测试能看到已收尾的工具卡片，但没有助手气泡。反推提示词只留在卡片 OUT 里。所要求的产品输出是这段提示词以普通对话框文本出现。
 
-硬停止来自 [Ark 默认配置说明](../feature/2026-08-21-image-to-prompt-ark-defaults.md) 的成功后结束轮次条款，本说明取代该条款。live mux 体积泄漏仍由 [不持久化 data URL 说明](2026-08-21-image-to-prompt-omit-data-url-meta.md) 持有。
+硬停止来自 [Ark 默认配置说明](../feature/2026-08-21-image-to-prompt-ark-defaults.zh.md) 的成功后结束轮次条款，本说明取代该条款。live mux 体积泄漏仍由 [不持久化 data URL 说明](2026-08-21-image-to-prompt-omit-data-url-meta.zh.md) 持有。
 
 ## 决策
 

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-image-to-prompt",
   "description": "Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API",
-  "version": "0.1.0-rc.8",
+  "version": "0.1.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

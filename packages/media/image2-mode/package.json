@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-image2-mode",
   "description": "Image2 composer-mode Host Remote: generate/cancel over the shared kernel, ignorable session job events, and workspace-level history",
-  "version": "0.1.0-rc.8",
+  "version": "0.1.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

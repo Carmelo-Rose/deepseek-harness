@@ -1974,6 +1974,21 @@
       "doc": "docs/subsystems/feedback.md",
       "symbol": "MessageFeedbackDeleteResult",
       "source": "packages/feedback/message-feedback/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/media.md",
+      "symbol": "ImageGenerationRequest",
+      "source": "packages/media/image-generation/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/media.md",
+      "symbol": "ImageGenerationRunOptions",
+      "source": "packages/media/image-generation/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/media.md",
+      "symbol": "ImageGenerationRun",
+      "source": "packages/media/image-generation/src/index.ts"
     }
   ]
 }

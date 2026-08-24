@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md
 2026-08-21-two-speed-development-checks.md: 4bc58ad1c58aabeaadf3c05d9a66b22aff9f95bc
-2026-08-21-two-speed-development-checks.zh.md: 99330f660131f267d0a2eb345071d4408ec81efe
+2026-08-21-two-speed-development-checks.zh.md: 92cde70bcc6b7eab8e1d6312a54cbd5f30ec3008

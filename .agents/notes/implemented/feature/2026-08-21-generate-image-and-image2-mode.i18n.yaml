@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-generate-image-and-image2-mode.md
-2026-08-21-generate-image-and-image2-mode.md: 0ef50dc262960a6783543809d06c21867380c9ec
-2026-08-21-generate-image-and-image2-mode.zh.md: 62ecf131f6ddbcb4ae0e24dbdbd66ca930ecb36e
+2026-08-21-generate-image-and-image2-mode.md: 16da45059e83d1b65b77a15e3467c32ad2e2a43f
+2026-08-21-generate-image-and-image2-mode.zh.md: ac26e0e7e7dc43e083bf13409452c5743c1fff2a

@@ -73,7 +73,7 @@ interface ImageGenerationRun {
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — this section is byte-identical in both language sides of the page. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctximage2--image2modeservice"></a>
 
@@ -119,7 +119,7 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 @Remote('delete') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>
 ```
 
-Source: [`packages/media/image2-mode/src/index.ts:98`](../../packages/media/image2-mode/src/index.ts)
+Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)
 
 <a id="ctximagegeneration--imagegenerationservice"></a>
 
@@ -137,7 +137,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:354`](../../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
 <a id="ctxproductpipeline--productpipeline"></a>
 
@@ -147,7 +147,21 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 
 ```ts cordis-catalog
 /**
- * Prepare `原图/`, classify, write WhiteField V1 mains, SKU squares, paid
+ * Start one background product-set run and return after the job is admitted.
+ * @param request - live Session and product folder/template inputs.
+ * @returns a job id or a tagged request/session failure.
+ */
+@Remote('start') start(request: ProductPipelineStartRequest): ProductPipelineStartResult
+
+/**
+ * Abort one live product-set run owned by the requested Session.
+ * @param request - Session and background job identities.
+ * @returns whether a live run accepted the abort request.
+ */
+@Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
+
+/**
+ * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
  * slots and layouts, then atomically publish into `detailRoot`.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.
  * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
@@ -155,5 +169,5 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
-Source: [`packages/experimental/product-pipeline/src/index.ts:236`](../../packages/experimental/product-pipeline/src/index.ts)
+Source: [`packages/experimental/product-pipeline/src/index.ts`](../../packages/experimental/product-pipeline/src/index.ts)
 <!-- END GENERATED cordis-surface -->

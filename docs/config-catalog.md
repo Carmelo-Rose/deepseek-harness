@@ -621,7 +621,7 @@ Source: [`packages/experimental/agent-team/src/types.ts:125`](../packages/experi
 
 ## `@deepseek-ai/dsh-experimental-product-pipeline`
 
-Requires: `imageGeneration` · `attachments`
+Requires: `imageGeneration` · `attachments` · `sessions`
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -656,11 +656,28 @@ export interface Config {
   /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
   gatewayTokenEnv?: string
   /**
+   * Workbench tenant workspace id sent as `x-workbench-workspace-id` on every
+   * gateway request. Defaults to `deepseek-harness`.
+   */
+  gatewayWorkspaceId?: string
+  /**
+   * Workbench tenant user id sent as `x-workbench-user-id` on every gateway
+   * request. Defaults to `product-pipeline`.
+   */
+  gatewayUserId?: string
+  /**
    * Directory of product template bundles keyed by `workflowId`. Defaults to
    * the packaged `templates/` directory. Runtime reads this path, never
    * `process.cwd()`.
    */
   templatesDir?: string
+  /**
+   * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
+   * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
+   * never `process.cwd()`. Missing or hash-mismatched files fail at first main
+   * compose and every frame falls back to WhiteField V1.
+   */
+  shadowsDir?: string
   /** Concurrent product folders. Defaults to 4; ceiling 4. */
   activeFolders?: number
   /** Cutouts in flight for one folder. Defaults to 6; ceiling 6. */
@@ -669,12 +686,14 @@ export interface Config {
   globalCutouts?: number
   /** Paid model slots in flight. Defaults to 8; ceiling 8. */
   paidSlotConcurrency?: number
+  /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
+  paidSlotsEnabled?: boolean
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
 }
 ```
 
-Source: [`packages/experimental/product-pipeline/src/index.ts:48`](../packages/experimental/product-pipeline/src/index.ts)
+Source: [`packages/experimental/product-pipeline/src/index.ts:77`](../packages/experimental/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-agent-team"></a>
 
@@ -3415,6 +3434,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@deepseek-ai/dsh-command-goal` — requires `commands` · `goals` ([`packages/goal/command-goal/src/index.ts`](../packages/goal/command-goal/src/index.ts))
 - `@deepseek-ai/dsh-commands` ([`packages/interaction/commands/src/index.ts`](../packages/interaction/commands/src/index.ts))
 - `@deepseek-ai/dsh-cordis-client-runner` ([`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts))
+- `@deepseek-ai/dsh-experimental-ui-product-pipeline` ([`packages/experimental/ui-product-pipeline/src/index.ts`](../packages/experimental/ui-product-pipeline/src/index.ts))
 - `@deepseek-ai/dsh-fs-e2b` — requires `e2b` ([`packages/e2b/fs-e2b/src/index.ts`](../packages/e2b/fs-e2b/src/index.ts))
 - `@deepseek-ai/dsh-fs-observation-policy` ([`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts))
 - `@deepseek-ai/dsh-goal-round-driver` — requires `agents` · `goals` · `sessions` ([`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts))

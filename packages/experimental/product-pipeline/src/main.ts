@@ -1,16 +1,27 @@
 /**
- * WhiteField V1 main images: keep photographed shadow, 800×800 PNG.
+ * Main images: WhiteField V1 then calibrated-shadow v2 with `hat-ps-shadow-v2.5`.
  * @module @deepseek-ai/dsh-experimental-product-pipeline/main
  */
 
-import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import {
+  buildCalibratedShadowAssignments,
+  CALIBRATED_SHADOW_MAIN_IMAGE_VERSION,
+  composeCalibratedShadowMain,
+  loadCalibratedShadowBundle,
+  WHITEFIELD_MAIN_IMAGE_VERSION,
+  type LoadedCalibratedShadowBundle,
+  type MainImageActualVersion,
+} from './calibrated-shadow.ts'
 import { isFullArticleShot } from './classify.ts'
+import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
 import { downloadComfyOutput, loadComfyWorkflow, runComfyWorkflow, uploadComfyInput } from './comfyui.ts'
+import type { CutoutClient } from './cutout.ts'
+import { requestCutoutBytes } from './cutout.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
@@ -77,7 +88,7 @@ export interface WhiteFieldMainResult {
 }
 
 /**
- * Run `product-main-image` with three local retries. No V2 fallback.
+ * Run `product-main-image` with three local retries. Compose failures fall back to these bytes.
  * @param comfy - resolved ComfyUI client.
  * @param workflowsDir - directory containing `product-main-image.json`.
  * @param source - original article frame.
@@ -159,6 +170,10 @@ export interface MainRecord {
   readonly attempts: number
   readonly qa: string
   readonly sha256: string
+  readonly actualVersion: MainImageActualVersion
+  readonly presetId?: string
+  readonly angleSlot?: number
+  readonly fallbackReason?: string
 }
 
 /** One WhiteField failure that did not abort the rest of the mains. */
@@ -175,23 +190,33 @@ export interface MainBranchResult {
 }
 
 /**
- * Render WhiteField V1 mains into `stagingRoot/主图`. Failed frames are recorded.
+ * Render mains into `stagingRoot/主图`: WhiteField V1, then v2.5 compose.
+ * WhiteField three-strike failures go to `failedMain`. Compose/slot failures
+ * write V1 bytes and record `fallbackReason`.
  * @param prepared - article frames with metrics.
+ * @param classification - colourways keyed by white-master path.
  * @param onlyMain - optional stem filter.
  * @param stagingRoot - per-run staging directory.
  * @param comfy - ComfyUI client.
  * @param workflowsDir - workflow JSON directory.
+ * @param shadowsDir - pinned `hat-ps-shadow-v2.5` directory.
+ * @param cutout - Toolbox client for the second V1 matte.
+ * @param folderKey - same-article scheduler id (`relativePath`).
  * @param signal - cancellation.
  * @param concurrency - in-flight WhiteField submissions.
- * @param scheduler - exclusive GPU lock for WhiteField.
- * @returns successful records and per-frame failures.
+ * @param scheduler - cutout ceiling plus exclusive GPU for WhiteField.
+ * @returns successful records and per-frame WhiteField failures.
  */
 export async function runMainBranch(
   prepared: readonly PreparedArticleSource[],
+  classification: SourceClassification,
   onlyMain: readonly string[] | undefined,
   stagingRoot: string,
   comfy: ComfyClient,
   workflowsDir: string | undefined,
+  shadowsDir: string,
+  cutout: CutoutClient,
+  folderKey: string,
   signal: AbortSignal,
   concurrency: number,
   scheduler: CutoutScheduler = passthroughScheduler,
@@ -206,6 +231,14 @@ export async function runMainBranch(
     const item = byStem.get(stem)
     return item === undefined ? [] : [item]
   })
+  let bundle: LoadedCalibratedShadowBundle | undefined
+  let bundleFailure: string | undefined
+  try {
+    bundle = await loadCalibratedShadowBundle(shadowsDir)
+  } catch (error: unknown) {
+    bundleFailure = error instanceof Error ? error.message : String(error)
+  }
+  const assignments = buildCalibratedShadowAssignments(classification.colors, bundle?.presets ?? [])
   const stage = path.join(stagingRoot, '主图')
   await mkdir(stage, { recursive: true })
   const records: MainRecord[] = []
@@ -218,13 +251,51 @@ export async function runMainBranch(
         () => requestWhiteFieldMain(comfy, workflowsDir, item.source, signal),
         signal,
       )
-      await writeFile(path.join(stage, fileName), frame.image)
+      let image = frame.image
+      let actualVersion: MainImageActualVersion = WHITEFIELD_MAIN_IMAGE_VERSION
+      let fallbackReason: string | undefined
+      const assignment = assignments.get(item.master)
+      if (bundleFailure !== undefined) {
+        fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
+      } else if (assignment?.presetId === undefined) {
+        fallbackReason = assignment?.fallbackReason ?? 'product-pipeline: colourway six-frame order could not be determined'
+      } else {
+        const preset = bundle?.presets.find(candidate => candidate.id === assignment.presetId)
+        if (bundle === undefined || preset === undefined) {
+          fallbackReason = 'product-pipeline: approved shadow preset is missing'
+        } else {
+          try {
+            const mask = await scheduler.run(
+              folderKey,
+              () => requestCutoutBytes(
+                cutout,
+                frame.image,
+                `${item.source.stem}-whitefield-v1.png`,
+                folderKey,
+                signal,
+              ),
+              signal,
+            )
+            const rendered = await composeCalibratedShadowMain(frame.image, mask, bundle, preset)
+            image = rendered.image
+            actualVersion = CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
+          } catch (error: unknown) {
+            if (signal.aborted) throw error
+            fallbackReason = `product-pipeline: V2 native render failed: ${error instanceof Error ? error.message : String(error)}`
+          }
+        }
+      }
+      await writeFile(path.join(stage, fileName), image)
       records.push({
         stem: item.source.stem,
         fileName,
         attempts: frame.attempts,
         qa: frame.qa.text,
-        sha256: createHash('sha256').update(frame.image).digest('hex'),
+        sha256: createHash('sha256').update(image).digest('hex'),
+        actualVersion,
+        ...assignment?.presetId === undefined ? {} : { presetId: assignment.presetId },
+        ...assignment?.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
+        ...fallbackReason === undefined ? {} : { fallbackReason },
       })
     } catch (error: unknown) {
       if (signal.reason !== undefined) throw error

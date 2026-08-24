@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-[商品套图内核](../../proposed/feature/2026-08-22-product-pipeline-kernel.md)可以跑一次 GPU 密集型套图任务，但浏览器对话框无法启动它：要么把 experimental 依赖放进正式 bundle，要么把长任务伪装成模型工具。
+[商品套图内核](../../proposed/feature/2026-08-22-product-pipeline-kernel.zh.md)可以跑一次 GPU 密集型套图任务，但浏览器对话框无法启动它：要么把 experimental 依赖放进正式 bundle，要么把长任务伪装成模型工具。
 
 ## Decision
 

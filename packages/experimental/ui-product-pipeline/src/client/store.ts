@@ -6,6 +6,8 @@ export interface ProductPipelineState {
   relativePath: string
   workflowId: string
   onlyMain: string
+  onlySlots: string
+  retryMain: boolean
 }
 
 type ProductPipelineActions = {
@@ -13,6 +15,8 @@ type ProductPipelineActions = {
   setRelativePath: (draft: ProductPipelineState, relativePath: string) => void
   setWorkflowId: (draft: ProductPipelineState, workflowId: string) => void
   setOnlyMain: (draft: ProductPipelineState, onlyMain: string) => void
+  setOnlySlots: (draft: ProductPipelineState, onlySlots: string) => void
+  setRetryMain: (draft: ProductPipelineState, retryMain: boolean) => void
 }
 
 /**
@@ -26,6 +30,8 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
       relativePath: '',
       workflowId: 'hat-62604171-v1',
       onlyMain: '',
+      onlySlots: '',
+      retryMain: false,
     }),
     persist: 'dsh.product-pipeline.mode',
     actions: {
@@ -33,6 +39,8 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
       setRelativePath: (draft, relativePath: string) => { draft.relativePath = relativePath },
       setWorkflowId: (draft, workflowId: string) => { draft.workflowId = workflowId },
       setOnlyMain: (draft, onlyMain: string) => { draft.onlyMain = onlyMain },
+      setOnlySlots: (draft, onlySlots: string) => { draft.onlySlots = onlySlots },
+      setRetryMain: (draft, retryMain: boolean) => { draft.retryMain = retryMain },
     },
   })
 }

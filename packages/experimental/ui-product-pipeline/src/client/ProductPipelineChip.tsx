@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { ComposerSubmitInterceptor } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { createProductPipelineStore, ProductPipelineState } from './store.ts'
-import { parseOnlyMain, resolveWorkflowId } from './request.ts'
+import { buildProductPipelineStartFields } from './request.ts'
 
 /** Injected browser operations used by the product-pipeline chip. */
 export interface ProductPipelineChipInjected {
@@ -11,6 +11,8 @@ export interface ProductPipelineChipInjected {
     relativePath: string
     workflowId: string
     onlyMain?: readonly string[]
+    onlySlots?: readonly string[]
+    retryMain?: boolean
   }) => Promise<void>
 }
 
@@ -26,24 +28,28 @@ export function ProductPipelineChip({ useStore, actions, registerSubmitIntercept
   const relativePath = useStore(state => state.relativePath)
   const workflowId = useStore(state => state.workflowId)
   const onlyMain = useStore(state => state.onlyMain)
-  const stateRef = useRef<ProductPipelineState>({ active, relativePath, workflowId, onlyMain })
-  stateRef.current = { active, relativePath, workflowId, onlyMain }
+  const onlySlots = useStore(state => state.onlySlots)
+  const retryMain = useStore(state => state.retryMain)
+  const stateRef = useRef<ProductPipelineState>({
+    active, relativePath, workflowId, onlyMain, onlySlots, retryMain,
+  })
+  stateRef.current = { active, relativePath, workflowId, onlyMain, onlySlots, retryMain }
 
   useEffect(() => registerSubmitInterceptor(async () => {
     const state = stateRef.current
     if (!state.active) return null
     const resolvedPath = state.relativePath.trim()
-    const resolvedWorkflow = resolveWorkflowId(state.workflowId)
     if (resolvedPath === '') {
       return { kind: 'error', text: '请填写货号相对路径' }
     }
     try {
-      const parsedOnlyMain = parseOnlyMain(state.onlyMain)
-      await start({
+      await start(buildProductPipelineStartFields({
         relativePath: resolvedPath,
-        workflowId: resolvedWorkflow,
-        ...parsedOnlyMain === undefined ? {} : { onlyMain: parsedOnlyMain },
-      })
+        workflowId: state.workflowId,
+        onlyMain: state.onlyMain,
+        onlySlots: state.onlySlots,
+        retryMain: state.retryMain,
+      }))
       return { kind: 'success' }
     } catch (error: unknown) {
       return { kind: 'error', text: error instanceof Error ? error.message : String(error) }

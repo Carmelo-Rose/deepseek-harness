@@ -1,12 +1,16 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  IconCloseOutline16, IconSparkle16, Menu, type MenuEntry,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type { Image2GenerateResult } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
-import { image2Template } from './templates.ts'
+import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -30,12 +34,15 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
+type OpenMenu = 'template' | 'ratio' | 'variants' | null
+
 /**
- * Toggle Image2 composer mode. Hidden only when this nested plugin is not
- * composed (Host `image2` Remote missing).
+ * Toggle Image2 composer mode. While on, a pill exposes template, aspect, and
+ * variant menus. Hidden only when this nested plugin is not composed (Host
+ * `image2` Remote missing).
  */
 export function Image2Chip({
-  useStore, actions, setPresentation, registerSubmitInterceptor,
+  useStore, actions, inputActions, setPresentation, registerSubmitInterceptor,
   serializeDraftImages, releaseDraftImage, generate, t,
 }: Image2ChipProps) {
   const active = useStore(s => s.active)
@@ -43,15 +50,17 @@ export function Image2Chip({
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const historyOpen = useStore(s => s.historyOpen)
+  const [open, setOpen] = useState<OpenMenu>(null)
   const stateRef = useRef<Image2ModeState>({
     active, templateId, aspectRatio, variants, historyOpen,
   })
   stateRef.current = { active, templateId, aspectRatio, variants, historyOpen }
+  const template = image2Template(templateId)
 
   useEffect(() => {
-    const template = image2Template(templateId)
+    const next = image2Template(templateId)
     if (!active) setPresentation({ kind: 'rail' })
-    else if (template?.structuredMode !== undefined) setPresentation({ kind: 'structured' })
+    else if (next?.structuredMode !== undefined) setPresentation({ kind: 'structured' })
     else setPresentation({ kind: 'rail', maxImages: 6 })
     return () => { setPresentation({ kind: 'rail' }) }
   }, [active, setPresentation, templateId])
@@ -60,12 +69,12 @@ export function Image2Chip({
     return registerSubmitInterceptor(async (request) => {
       const state = stateRef.current
       if (!state.active) return null
-      const template = image2Template(state.templateId)
-      const prompt = request.text.trim() === '' ? (template?.prompt ?? '') : request.text
+      const selected = image2Template(state.templateId)
+      const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
       if (prompt.trim() === '') {
         return { kind: 'error', text: 'Image2: prompt is required' }
       }
-      if (template?.structuredMode !== undefined && request.imageIds.length !== 2) {
+      if (selected?.structuredMode !== undefined && request.imageIds.length !== 2) {
         return { kind: 'error', text: 'Image2: structured templates need exactly two reference images' }
       }
       try {
@@ -87,16 +96,148 @@ export function Image2Chip({
     })
   }, [generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages])
 
+  if (!active) {
+    return (
+      <button
+        type="button"
+        className={css.idle}
+        aria-pressed={false}
+        aria-label={t('chip.off.aria')}
+        onClick={() => { actions.setActive(true) }}
+      >
+        <IconSparkle16 size={14} />
+        {t('chip.label')}
+      </button>
+    )
+  }
+
+  const templateItems: MenuEntry[] = IMAGE2_TEMPLATES.map(item => ({
+    id: item.id,
+    icon: <img src={item.thumbnail} alt="" className={css.menuThumb} />,
+    label: (
+      <span className={css.menuCopy}>
+        <span className={css.menuTitle}>{t(item.titleKey)}</span>
+        <span className={css.menuDesc}>{t(item.descriptionKey)}</span>
+      </span>
+    ),
+  }))
+
   return (
-    <button
-      type="button"
-      className={css.chip}
-      data-active={active || undefined}
-      aria-pressed={active}
-      aria-label={active ? t('chip.on.aria') : t('chip.off.aria')}
-      onClick={() => { actions.setActive(!active) }}
-    >
-      {t('chip.label')}
-    </button>
+    <span className={css.pill} data-active>
+      <Menu
+        open={open === 'template'}
+        portal
+        side="top"
+        selectedId={templateId ?? undefined}
+        items={templateItems}
+        footer={[{ id: 'history', label: t('history.open') }]}
+        onSelect={(id) => {
+          if (id === 'history') {
+            actions.setHistoryOpen(true)
+            setOpen(null)
+            return
+          }
+          const next = image2Template(id)
+          /* v8 ignore next -- menu ids are IMAGE2_TEMPLATES plus history */
+          if (next === undefined) return
+          applyImage2Template(next, {
+            setTemplateId: actions.setTemplateId,
+            setAspectRatio: actions.setAspectRatio,
+            setDraft: inputActions?.setDraft,
+          })
+          setOpen(null)
+        }}
+        onClose={() => { setOpen(current => current === 'template' ? null : current) }}
+        anchor={(
+          <button
+            type="button"
+            className={css.segment}
+            aria-expanded={open === 'template'}
+            aria-haspopup="menu"
+            onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
+          >
+            <IconSparkle16 size={14} />
+            <span>{template === undefined ? t('chip.label') : t(template.titleKey)}</span>
+          </button>
+        )}
+      />
+      <span className={css.rule} aria-hidden />
+      <QuickMenu
+        open={open === 'ratio'}
+        label={t('control.ratio')}
+        value={aspectRatio}
+        selectedId={aspectRatio}
+        items={IMAGE2_ASPECT_RATIOS.map(ratio => ({ id: ratio, label: ratio }))}
+        onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
+        onSelect={(id) => {
+          actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
+          setOpen(null)
+        }}
+      />
+      <span className={css.rule} aria-hidden />
+      <QuickMenu
+        open={open === 'variants'}
+        label={t('control.variants')}
+        value={t('control.variants.value', { count: variants })}
+        selectedId={String(variants)}
+        items={IMAGE2_VARIANT_COUNTS.map(count => ({
+          id: String(count),
+          label: t('control.variants.value', { count }),
+        }))}
+        onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+        onSelect={(id) => {
+          actions.setVariants(Number(id) as Image2ModeState['variants'])
+          setOpen(null)
+        }}
+      />
+      <button
+        type="button"
+        className={css.exit}
+        aria-label={t('chip.on.aria')}
+        onClick={() => {
+          setOpen(null)
+          actions.setActive(false)
+        }}
+      >
+        <IconCloseOutline16 size={12} />
+      </button>
+    </span>
+  )
+}
+
+function QuickMenu({
+  open, label, value, selectedId, items, onOpenChange, onSelect,
+}: {
+  open: boolean
+  label: string
+  value: string
+  selectedId: string
+  items: readonly MenuEntry[]
+  onOpenChange: (open: boolean) => void
+  onSelect: (id: string) => void
+}): ReactNode {
+  return (
+    <Menu
+      open={open}
+      portal
+      side="top"
+      compact
+      selectedId={selectedId}
+      items={items}
+      onSelect={onSelect}
+      onClose={() => { onOpenChange(false) }}
+      anchor={(
+        <button
+          type="button"
+          className={css.segment}
+          aria-label={label}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          onClick={() => { onOpenChange(!open) }}
+        >
+          {value}
+        </button>
+      )}
+    />
   )
 }

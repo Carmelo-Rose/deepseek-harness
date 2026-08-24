@@ -10,23 +10,23 @@ Workbench 已经在跑商品套图流水线：抠图、分类、生成 WhiteFiel
 
 dsh 需要同一套算法，但是 Host 内核，好让后续 Remote 或工具只调一个服务。把 Workbench 模块拷进 `dsh-base` 或 `web-app`，会把实验性厂商工作流放进正式 bundle；做成 `defineTool` 插件，又会把一次 GPU 批处理伪装成模型工具。
 
-[Image2 决策](../../implemented/feature/2026-08-21-generate-image-and-image2-mode.md)把商品套图列在 Image2 范围之外。那一行约束的是 Image2，不是禁止另做内核。
+[Image2 决策](../../implemented/feature/2026-08-21-generate-image-and-image2-mode.zh.md)把商品套图列在 Image2 范围之外。那一行约束的是 Image2，不是禁止另做内核。
 
 ## 提案
 
 在 `packages/experimental/product-pipeline` 增加私有包 `@deepseek-ai/dsh-experimental-product-pipeline`。default-export 名为 `ProductPipeline` 的 Cordis `Service`，挂在 `ctx.productPipeline` 上，服务形态跟随 `dsh-image-generation`（缺厂商时 load 成功，真正用到厂商时才响亮失败），experimental 约束为 `private: true`、无 `publishConfig`、正式 bundle 不得依赖。
 
-调用方使用 `ctx.productPipeline.run({ relativePath, workflowId, signal, onlyMain? })`。输入是 `sourceRoot` 加上必须解析在该根目录内的相对路径。没有 UI `folderId`，也没有 `modelPairId`。付费槽实现后走 `ctx.imageGeneration`，模型 `gpt-image-2`，参考图最多 6 张，不使用主体库身份参考图。
+调用方使用 `ctx.productPipeline.run({ relativePath, workflowId, signal, onlyMain?, retryMain?, onlySlots? })`。输入是 `sourceRoot` 加上必须解析在该根目录内的相对路径。没有 UI `folderId`，也没有 `modelPairId`。付费槽实现后走 `ctx.imageGeneration`，模型 `gpt-image-2`，参考图最多 6 张，不使用主体库身份参考图。
 
-抽算法、重写 I/O。不拷贝 Next.js `@/` 导入、租户上下文或 SQLite 任务行。HTTP 客户端只打已有的 ComfyUI 与 Toolbox `product_cutout` 部署；本包不迁 AILAB Python，也不迁 WhiteField 节点源码。Config 包含 `comfyUrl`、`comfyTimeoutMs`、`workflowsDir`、`gatewayUrl`、`gatewayTokenEnv`、`templatesDir`、`sourceRoot`、`detailRoot`、并发上限和 `timeoutMs`。运行时读这些路径，不使用 `process.cwd()`。
+抽算法、重写 I/O。不拷贝 Next.js `@/` 导入、租户上下文或 SQLite 任务行。HTTP 客户端只打已有的 ComfyUI 与 Toolbox `product_cutout` 部署；本包不迁 AILAB Python，也不迁 WhiteField 节点源码。Config 包含 `comfyUrl`、`comfyTimeoutMs`、`workflowsDir`、`gatewayUrl`、`gatewayTokenEnv`、`templatesDir`、`shadowsDir`、`sourceRoot`、`detailRoot`、并发上限和 `timeoutMs`。运行时读这些路径，不使用 `process.cwd()`。
 
-队列留在进程内：同货号串行，抠图与白场有并发上限。`ctx.jobs`、Host Remote、Web UI、主图 V2、主体库 / 自动模特配对，以及聊天工具，都是后续工作，不是本提案的第一期交付。
+队列留在进程内：同货号串行，抠图与白场有并发上限。`ctx.jobs`、overlay 以外的 Host Remote、主体库 / 自动模特配对，以及聊天工具，都是后续工作。主图不是后续切片：每次运行都用算法 `calibrated-shadow-v2` 和钉死的预设 `hat-ps-shadow-v2.5`（schema v3，slot 1/4 自适应白场，slot 2/3 固定白点）。slot 5/6 与合成失败把 WhiteField V1 字节写入 `主图/` 并记录 `fallbackReason`。历史预设 v2.1–v2.4、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 不进本包。
 
 ## Host 内核
 
-`inject` 包含 `imageGeneration` 和 `attachments`。`run` 先校验请求、要求存在 `原图/` 和 `detailRoot`，再做 prepare/分类/WhiteField V1 主图、SKU 方图、付费槽与拼版，并原子发布到 `detailRoot`。非法 `relativePath`、逃出根目录、空白 `workflowId`、以及带路径的 `onlyMain` 在厂商 HTTP 之前失败。缺少 `comfyUrl` / `gatewayUrl` 不得导致插件 load 失败。整轮 `timeoutMs` 默认 3600000，并与 `request.signal` 合并。Config 默认指向包内 `workflows/` 和 `templates/`。
+`inject` 包含 `imageGeneration` 和 `attachments`。`run` 先校验请求、要求存在 `原图/` 和 `detailRoot`，再做 prepare/分类/标定主图、SKU 方图、付费槽与拼版，并原子发布到 `detailRoot`。非法 `relativePath`、逃出根目录、空白 `workflowId`、带路径的 `onlyMain`、以及非法 `onlySlots` 在厂商 HTTP 之前失败。缺少 `comfyUrl` / `gatewayUrl` 不得导致插件 load 失败。整轮 `timeoutMs` 默认 3600000，并与 `request.signal` 合并。Config 默认指向包内 `workflows/`、`templates/` 和 `shadows/hat-ps-shadow-v2.5/`。
 
-主图只做 WhiteField V1（`whitefield-v1`，保留投影，800×800）。SKU 先去投影，再抠再构图。付费槽失败记入 result，不得丢掉已经发布的主图或 SKU。拼版 `02` / `09` / `10` / `11` 使用 sharp 以及拷入包内的 hat 模板包。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。
+主图固定先做 WhiteField V1（`whitefield-v1`，保留投影，800×800），再在色组能分到批准 slot 时二次 `product_cutout` 并做原生合成。对话发布目录始终是 `主图/`，包括标定成功的帧。SKU 先去投影，再抠再构图。付费槽失败记入 result，不得丢掉已经发布的主图或 SKU。拼版 `02` / `09` / `10` / `11` 使用 sharp 以及拷入包内的 hat 模板包。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。
 
 ## 迁移边界
 

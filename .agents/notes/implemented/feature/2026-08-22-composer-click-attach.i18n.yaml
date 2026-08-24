@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-composer-click-attach.md
 2026-08-22-composer-click-attach.md: abbd3d31a6e8b6357332e21626870a7a0106c140
-2026-08-22-composer-click-attach.zh.md: f68b29109103013abf11991be5f82814cd274089
+2026-08-22-composer-click-attach.zh.md: 612eed78ec8bfa16bcb6713bf47e566055278a8f

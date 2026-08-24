@@ -160,8 +160,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-sandbox-windows-acl': ['lib/runner.js', 'lib/types-*.js'],
   // SQLite loads every statement from immutable package resources at runtime.
   '@deepseek-ai/dsh-session-persistence-sqlite': ['resources/sql/**/*.sql'],
-  // Packaged ComfyUI JSON and hat template rasters; runtime reads Config paths.
-  '@deepseek-ai/dsh-experimental-product-pipeline': ['workflows/**/*.json', 'templates/**/*'],
+  // Packaged ComfyUI JSON, hat template rasters, and the calibrated-shadow preset bundle; runtime reads Config paths.
+  '@deepseek-ai/dsh-experimental-product-pipeline': ['workflows/**/*.json', 'templates/**/*', 'shadows/**/*'],
   '@deepseek-ai/dsh-skill-badge': ['assets'],
   '@deepseek-ai/dsh-subprocess-local': ['scripts/ensure-spawn-helper.mjs'],
 }

@@ -1,5 +1,5 @@
 /**
- * One folder: prepare, classify, WhiteField main/SKU, images, optional publish.
+ * One folder: prepare, classify, calibrated main, SKU, images, optional publish.
  * @module @deepseek-ai/dsh-experimental-product-pipeline/pipeline
  */
 
@@ -50,14 +50,19 @@ export interface ProductSetRun {
   readonly relativePath: string
   readonly workflowId: string
   readonly onlyMain: readonly string[] | undefined
+  readonly retryMain: boolean
+  readonly onlySlots: readonly string[] | undefined
   readonly stagingRoot: string
   readonly comfy: ComfyClient
   readonly workflowsDir: string
   readonly templatesDir: string
+  readonly shadowsDir: string
   readonly cutout: CutoutClient
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
   readonly paidSlotConcurrency: number
+  /** Paid detail slots enabled; false skips the images branch even when a vendor is mounted. */
+  readonly paidSlotsEnabled: boolean
   readonly scheduler?: CutoutScheduler
   readonly imageGeneration?: ImageSlotVendor
   readonly attachments?: ImageByteStore
@@ -114,6 +119,15 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     throw new Error('product-pipeline: template.json version does not match manifest')
   }
 
+  const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
+  const hasOnlyMain = run.onlyMain !== undefined && run.onlyMain.length > 0
+  const retryMain = run.retryMain || hasOnlyMain
+  const isTargetedRetry = hasOnlySlots || retryMain
+  const runMain = !isTargetedRetry || retryMain
+  const runSku = !isTargetedRetry
+  const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
+    && (!isTargetedRetry || hasOnlySlots)
+
   let mains: MainRecord[] = []
   let failedMain: FailedMainFrame[] = []
   let skus: SkuRecord[] = []
@@ -121,16 +135,21 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
   let failedSlots: FailedModelSlot[] = []
   let imageWarnings: readonly string[] = []
 
-  const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = [
-    {
+  const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = []
+  if (runMain) {
+    branches.push({
       id: 'main',
       run: async () => {
         const main = await runMainBranch(
           prepared.prepared,
+          prepared.classification,
           run.onlyMain,
           run.stagingRoot,
           run.comfy,
           run.workflowsDir,
+          run.shadowsDir,
+          run.cutout,
+          run.relativePath,
           run.signal,
           run.perFolderCutouts,
           scheduler,
@@ -145,8 +164,10 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           )
         }
       },
-    },
-    {
+    })
+  }
+  if (runSku) {
+    branches.push({
       id: 'sku',
       run: async () => {
         skus = await runSkuBranch(
@@ -165,39 +186,46 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(run.detailFolder, 'SKU'))
         }
       },
-    },
-  ]
-  if (run.imageGeneration !== undefined && run.attachments !== undefined) {
+    })
+  }
+  if (runImages) {
     const imageGeneration = run.imageGeneration
     const attachments = run.attachments
-    branches.push({
-      id: 'images',
-      run: async () => {
-        const images = await runImagesBranch({
-          classification: prepared.classification,
-          prepared: prepared.prepared,
-          namedDetails: prepared.namedDetails,
-          template,
-          templateRoot,
-          baseName: path.basename(run.sourceFolder),
-          stagingRoot: run.stagingRoot,
-          imageGeneration,
-          attachments,
-          signal: run.signal,
-          paidSlotConcurrency: run.paidSlotConcurrency,
-        })
-        slots = [...images.records]
-        failedSlots = [...images.failedSlots]
-        imageWarnings = images.warnings
-        if (run.detailFolder !== undefined && slots.length > 0) {
-          await publishNamedFiles(
-            path.join(run.stagingRoot, 'images'),
-            path.join(run.detailFolder, 'images'),
-            new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
-          )
-        }
-      },
-    })
+    if (imageGeneration !== undefined && attachments !== undefined) {
+      branches.push({
+        id: 'images',
+        run: async () => {
+          const images = await runImagesBranch({
+            classification: prepared.classification,
+            prepared: prepared.prepared,
+            namedDetails: prepared.namedDetails,
+            template,
+            templateRoot,
+            baseName: path.basename(run.sourceFolder),
+            stagingRoot: run.stagingRoot,
+            imageGeneration,
+            attachments,
+            signal: run.signal,
+            paidSlotConcurrency: run.paidSlotConcurrency,
+            ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+          })
+          slots = [...images.records]
+          failedSlots = [...images.failedSlots]
+          imageWarnings = images.warnings
+          if (run.detailFolder !== undefined && slots.length > 0) {
+            await publishNamedFiles(
+              path.join(run.stagingRoot, 'images'),
+              path.join(run.detailFolder, 'images'),
+              new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
+            )
+          }
+        },
+      })
+    }
+  }
+
+  if (branches.length === 0) {
+    throw new Error('product-pipeline: targeted retry selected no deliverable branch')
   }
 
   const failedBranches = await runPipelineBranches(branches)

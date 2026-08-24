@@ -28,7 +28,13 @@ export function apply(ctx: ClientContext): void {
 
   const start = async (
     sessionId: SessionId,
-    request: { relativePath: string; workflowId: string; onlyMain?: readonly string[] },
+    request: {
+      relativePath: string
+      workflowId: string
+      onlyMain?: readonly string[]
+      onlySlots?: readonly string[]
+      retryMain?: boolean
+    },
   ): Promise<void> => {
     ctx.sessions.binding?.(sessionId)?.session.engage()
     const result = await ctx.remote.productPipeline.start({ sessionId, ...request })
@@ -44,8 +50,7 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId) => ({
       registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
         ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
-      start: (request: { relativePath: string; workflowId: string; onlyMain?: readonly string[] }) =>
-        start(sessionId, request),
+      start: (request: Parameters<typeof start>[1]) => start(sessionId, request),
     }),
   }, ProductPipelineChip))
 
@@ -55,8 +60,7 @@ export function apply(ctx: ClientContext): void {
     order: 40,
     store,
     inject: (sessionId: SessionId) => ({
-      start: (request: { relativePath: string; workflowId: string; onlyMain?: readonly string[] }) =>
-        start(sessionId, request),
+      start: (request: Parameters<typeof start>[1]) => start(sessionId, request),
     }),
   }, ProductPipelineDock))
 

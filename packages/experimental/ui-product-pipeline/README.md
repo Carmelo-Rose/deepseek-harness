@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-Experimental browser conversation entry for `@deepseek-ai/dsh-experimental-product-pipeline`. It mounts the kernel's generated `./remote` contribution directly, adds the **商品套图** chip and a dock with manual `relativePath`, `workflowId`, and optional `onlyMain` values, and renders `productPipeline/job-start` and `productPipeline/job-end` as one conversation Job Node.
+Experimental browser conversation entry for `@deepseek-ai/dsh-experimental-product-pipeline`. It mounts the kernel's generated `./remote` contribution directly, adds the **商品套图** chip and a dock with manual `relativePath`, `workflowId`, optional `onlyMain` / `onlySlots`, and `retryMain`, and renders `productPipeline/job-start` and `productPipeline/job-end` as one conversation Job Node.
 
 Compose it only through [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml):
 
@@ -25,4 +25,4 @@ No effect. The chip intercepts human submission before a model turn and calls th
 - **Overlay only** — this package is experimental and is absent from `dsh-web-app` and `dsh-api-remotes`.
 - **Manual folder inputs** — it accepts only a source-root-relative path and a workflow id; there is no directory picker or chat-attachment intake.
 - **Terminal-only job view** — the Job Node folds start/end events only; the kernel has no checkpoint API for stage progress.
-- **No subject selection or durable job queue** — `onlyMain` is the only optional run filter, and cancellation targets only live in-process work.
+- **No subject selection or durable job queue** — optional filters are `onlyMain`, `retryMain`, and `onlySlots`; cancellation targets only live in-process work.

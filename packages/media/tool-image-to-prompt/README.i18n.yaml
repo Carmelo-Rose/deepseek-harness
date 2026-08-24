@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/tool-image-to-prompt/README.md
 README.md: 84f4bb4cdd491e655e96d9f836c0d5e442c7b00a
-README.zh.md: a77eaa69c4629c223db400255b242a2c0378a784
+README.zh.md: 1434d3519e0fea7891cbfcc6fc7204632d42c947

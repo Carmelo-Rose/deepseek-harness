@@ -579,6 +579,30 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 来源：[`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/src/index.ts)
 
+### `productPipeline/*`
+
+<a id="productpipelinejob-end--log-only"></a>
+
+#### `productPipeline/job-end` — log-only
+
+```ts persistence-catalog
+/** Closes one product-set background job. @param data - request echo and terminal summary. */
+'productPipeline/job-end': ProductPipelineJobEndEventData
+```
+
+来源：[`packages/experimental/product-pipeline/src/types.ts:117`](../packages/experimental/product-pipeline/src/types.ts)
+
+<a id="productpipelinejob-start--log-only"></a>
+
+#### `productPipeline/job-start` — log-only
+
+```ts persistence-catalog
+/** Opens one product-set background job. @param data - job identity and request echo. */
+'productPipeline/job-start': ProductPipelineJobStartEventData
+```
+
+来源：[`packages/experimental/product-pipeline/src/types.ts:115`](../packages/experimental/product-pipeline/src/types.ts)
+
 ### `request/*`
 
 <a id="requestcontext--log-only"></a>

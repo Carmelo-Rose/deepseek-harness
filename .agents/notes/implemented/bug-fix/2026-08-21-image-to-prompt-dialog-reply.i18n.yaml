@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-21-image-to-prompt-dialog-reply.md
 2026-08-21-image-to-prompt-dialog-reply.md: 07838e7ceb0e5db3867bcbccbd4864e1a72d1d79
-2026-08-21-image-to-prompt-dialog-reply.zh.md: 7d3527c3981a450031c29fe37f32657f830fafaf
+2026-08-21-image-to-prompt-dialog-reply.zh.md: 0a5e7534ee076284c6e19d87d24a98a9c04b619f

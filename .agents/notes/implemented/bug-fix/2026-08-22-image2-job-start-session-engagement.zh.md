@@ -12,7 +12,7 @@ Image2 组图器在不进入 agent 循环的情况下记录 `image2/job-*` 事�
 
 为会话列表的目的，`image2/job-start` 表示对话已经开始。Host 在 `packages/host/apiproxy/src/api-proxy.ts` 清除 `blank` 并把事件时间记为 `lastPromptAt`。客户端不等这次折叠：`Session.engage()` 会降低 live blank 位和列表行（与首次被接受的 prompt 同一条路径），Image2 `generate` 在等待厂商前调用它，成功的 composer 拦截器也会调用它。mux 上的 `image2/job-start` 仍镜像参与状态和活动。`notifyNow` 在同一轮发布列表 store，避免「新会话」复用该行。
 
-该事件仍是可忽略的 Image2 事件。Host 不伪造 `user/message` 或 `turn/start`，会话事件格式保持不变。相关的[成员关系决策](2026-08-05-workspace-blank-session-reuse-membership.md)中的工作区复用规则仍依赖权威的 `blank` 位，不新增 Image2 专用分支。
+该事件仍是可忽略的 Image2 事件。Host 不伪造 `user/message` 或 `turn/start`，会话事件格式保持不变。相关的[成员关系决策](2026-08-05-workspace-blank-session-reuse-membership.zh.md)中的工作区复用规则仍依赖权威的 `blank` 位，不新增 Image2 专用分支。
 
 ## 曾考虑的替代方案
 

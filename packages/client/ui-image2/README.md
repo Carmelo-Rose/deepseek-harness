@@ -2,15 +2,15 @@
 
 English | [中文](README.zh.md)
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode chip, dock, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`.
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode pill, template card rail, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`.
 
 ## Slots
 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | Image2 mode chip. Hidden when this nested plugin is not composed (Host `image2` missing). |
-| `conversation.input.dock` | list | Template rail, aspect ratio (UI default `9:16`), variant count, and history sheet. |
+| `conversation.input.left` | list | Generate-image mode pill: template / aspect / count menus and exit. Hidden when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.dock` | list | Template card rail (UI default aspect `9:16`) and history sheet. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |

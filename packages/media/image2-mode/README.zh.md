@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.md) 内核提供 `generate` / `cancel`，写入可忽略的 `image2/job-start|progress|end` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
+Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.zh.md) 内核提供 `generate` / `cancel`，写入可忽略的 `image2/job-start|progress|end` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
 
 公开的请求、结果、失败与事件类型从包根和 `@deepseek-ai/dsh-image2-mode/types` 导出。
 

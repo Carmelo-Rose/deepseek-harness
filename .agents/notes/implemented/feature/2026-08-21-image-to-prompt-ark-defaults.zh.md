@@ -8,7 +8,7 @@ Status: implemented
 
 `image_to_prompt` 插件默认走 DashScope 的 `qwen-vl-max`，并要求 `$VISION_API_KEY`。本地 Web 组合挂上该工具却未设置该环境变量时，反推轮次会 fail-loud，随后会话对话框模型（常常本身也有视觉能力）再写一份兜底提示词。测试需要一条可用的默认视觉路径；该路径失败时仍要露出工具错误。
 
-本说明持有这些默认值。原先的迁移决策仍由 [视觉调用说明](2026-08-21-image-to-prompt-vision-call.md) 持有。成功后的对话框回复由 [对话框回复说明](../bug-fix/2026-08-21-image-to-prompt-dialog-reply.md) 持有。
+本说明持有这些默认值。原先的迁移决策仍由 [视觉调用说明](2026-08-21-image-to-prompt-vision-call.zh.md) 持有。成功后的对话框回复由 [对话框回复说明](../bug-fix/2026-08-21-image-to-prompt-dialog-reply.zh.md) 持有。
 
 ## 决策
 
@@ -23,7 +23,7 @@ Status: implemented
 
 `message.content` 可以是字符串或 `{ type, text }` 片段数组；只拼接 `type === 'text'` 的片段。
 
-省略 `imageUrl` 时，`execute()` 从 `exec.agent.session.deriveMessages()` 取最近一张用户消息图片，经 `ctx.attachments` 读出后以 `data:` URL 发送。显式 `imageUrl` 必须是 http(s) 或 `data:`。该厂商 `data:` URL 仅用于本次请求：`presentationMeta` 与结果卡片只持久化提示词（[不持久化 data URL 说明](../bug-fix/2026-08-21-image-to-prompt-omit-data-url-meta.md)）。
+省略 `imageUrl` 时，`execute()` 从 `exec.agent.session.deriveMessages()` 取最近一张用户消息图片，经 `ctx.attachments` 读出后以 `data:` URL 发送。显式 `imageUrl` 必须是 http(s) 或 `data:`。该厂商 `data:` URL 仅用于本次请求：`presentationMeta` 与结果卡片只持久化提示词（[不持久化 data URL 说明](../bug-fix/2026-08-21-image-to-prompt-omit-data-url-meta.zh.md)）。
 
 该插件仍不挂入 `dsh-base`。需要它的 profile 仍在 `cordis.yml` 中加一行。
 
@@ -35,4 +35,4 @@ Status: implemented
 
 ## 影响
 
-本地 Web 测试可以在不设置 `VISION_API_KEY` 的情况下走 Ark 反推。Fixture 与快照组合传入 `apiKey: ''` 外加 fixture 环境变量，因此不会发送内置 key。反推成功时会话对话框模型继续（[对话框回复说明](../bug-fix/2026-08-21-image-to-prompt-dialog-reply.md)）；失败时仍露出红色工具错误。编译进源码的测试 key 是密钥，任何公开发布前必须轮换。
+本地 Web 测试可以在不设置 `VISION_API_KEY` 的情况下走 Ark 反推。Fixture 与快照组合传入 `apiKey: ''` 外加 fixture 环境变量，因此不会发送内置 key。反推成功时会话对话框模型继续（[对话框回复说明](../bug-fix/2026-08-21-image-to-prompt-dialog-reply.zh.md)）；失败时仍露出红色工具错误。编译进源码的测试 key 是密钥，任何公开发布前必须轮换。

@@ -43,6 +43,20 @@ export type DetailSlot = typeof DETAIL_SLOTS[number]
 /** The seven paid model slots. */
 export const MODEL_SLOTS: readonly DetailSlot[] = DETAIL_SLOTS.filter(slot => slot[3] === 'model')
 
+/** Paid model-slot ids accepted by `onlySlots`. */
+export const MODEL_SLOT_IDS: ReadonlySet<string> = new Set(MODEL_SLOTS.map(slot => slot[0]))
+
+/**
+ * Narrow a retry to requested paid model slots, in template order.
+ * @param onlySlots - optional paid slot ids; omitted or empty means every model slot.
+ * @returns the selected model slots.
+ */
+export function selectModelSlots(onlySlots: readonly string[] | undefined): DetailSlot[] {
+  if (onlySlots === undefined || onlySlots.length === 0) return [...MODEL_SLOTS]
+  const wanted = new Set(onlySlots)
+  return MODEL_SLOTS.filter(slot => wanted.has(slot[0]))
+}
+
 /** Image-generation kernel as used by paid slots. */
 export interface ImageSlotVendor {
   generate(request: ImageGenerationRequest, options?: ImageGenerationRunOptions): ImageGenerationRun
@@ -134,9 +148,12 @@ export async function runImagesBranch(input: {
   readonly attachments: ImageByteStore
   readonly signal: AbortSignal
   readonly paidSlotConcurrency: number
+  /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
+  readonly onlySlots?: readonly string[]
 }): Promise<ImagesBranchResult> {
   const { classification, signal } = input
   const slotColorRank = modelSlotColorRanks(classification.colors.length)
+  const modelSlots = selectModelSlots(input.onlySlots)
   const warnings: string[] = []
   const masterToOriginal = new Map(input.prepared.map(item => [item.master, item.source.path]))
   const byMaster = new Map(input.prepared.map(item => [item.master, item]))
@@ -151,7 +168,7 @@ export async function runImagesBranch(input: {
   await mkdir(detailStage, { recursive: true })
   const records: ImageSlotRecord[] = []
   const failedSlots: FailedModelSlot[] = []
-  await runWithConcurrency([...MODEL_SLOTS], input.paidSlotConcurrency, async (slot) => {
+  await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     try {
       const rank = slotColorRank.get(slot[0]) ?? 0
@@ -179,7 +196,9 @@ export async function runImagesBranch(input: {
       })
     }
   })
-  const composited = DETAIL_SLOTS.filter(item => item[3] !== 'model')
+  const composited = input.onlySlots !== undefined && input.onlySlots.length > 0
+    ? []
+    : DETAIL_SLOTS.filter(item => item[3] !== 'model')
   for (const slot of composited) {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)

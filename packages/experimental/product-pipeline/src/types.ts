@@ -21,6 +21,10 @@ export interface ProductPipelineStartRequest {
   readonly workflowId: string
   /** Optional main-image source stems to rerun; omitted reruns every main source. */
   readonly onlyMain?: readonly string[]
+  /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
+  readonly retryMain?: boolean
+  /** Optional paid detail slot ids (`01`, `03`–`08`) to rerun. */
+  readonly onlySlots?: readonly string[]
 }
 
 /** Immediate acknowledgement returned after the background run is admitted. */

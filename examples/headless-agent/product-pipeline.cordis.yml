@@ -24,3 +24,4 @@
         comfyUrl: !!js process.env.COMFYUI_URL
         gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
         gatewayTokenEnv: TOOLBOX_TOKEN
+        paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'

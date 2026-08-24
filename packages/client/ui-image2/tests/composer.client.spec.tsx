@@ -17,7 +17,7 @@ import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
 import { zh } from '../src/client/locales.ts'
 import { createImage2Store } from '../src/client/stores.ts'
-import { image2Template } from '../src/client/templates.ts'
+import { applyImage2Template, image2Template } from '../src/client/templates.ts'
 
 type RegisterCall = [{
   name: string
@@ -100,9 +100,11 @@ describe('Image2Chip', () => {
     }))
     const serializeDraftImages = vi.fn(async () => [])
     const releaseDraftImage = vi.fn()
+    const setDraft = vi.fn()
     render(<Image2Chip {...{
       useStore: store.useStore,
       actions: store.actions,
+      inputActions: { setDraft },
       setPresentation,
       registerSubmitInterceptor: (fn: typeof interceptor) => {
         interceptor = fn
@@ -113,14 +115,32 @@ describe('Image2Chip', () => {
       generate,
       t,
     } as unknown as Image2ChipProps} />)
-    const chip = screen.getByRole('button', { name: '打开 Image2 组图模式' })
+    const chip = screen.getByRole('button', { name: '打开生成图片模式' })
     fireEvent.click(chip)
     await waitFor(() => { expect(store.getState().active).toBe(true) })
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
     expect(interceptor).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
+    expect(store.getState().aspectRatio).toBe('4:3')
+    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
+    expect(store.getState().variants).toBe(6)
+    fireEvent.click(screen.getByRole('button', { name: '生成图片' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
+    expect(store.getState().historyOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
+    expect(store.getState().active).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
     await expect(interceptor?.({ text: '一只猫', imageIds: [] })).resolves.toEqual({ kind: 'success' })
     expect(generate).toHaveBeenCalledWith({
-      prompt: '一只猫', aspectRatio: '9:16', variants: 1,
+      prompt: '一只猫', aspectRatio: '4:3', variants: 6,
     })
   })
 
@@ -377,7 +397,9 @@ describe('Image2Dock controls and history actions', () => {
       attachImages: vi.fn(),
       t,
     } as unknown as Image2DockProps} />)
-    fireEvent.click(screen.getByRole('button', { name: '历史' }))
+    fireEvent.click(screen.getByRole('listitem', { name: '电商详情页' }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    store.actions.setHistoryOpen(true)
     await waitFor(() => { expect(screen.getByText('history down')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(store.getState().historyOpen).toBe(false)
@@ -408,9 +430,9 @@ describe('Image2Dock controls and history actions', () => {
       t,
     } as unknown as Image2DockProps} />)
     await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
-    fireEvent.change(screen.getByDisplayValue('9:16'), { target: { value: '4:3' } })
+    store.actions.setAspectRatio('4:3')
+    store.actions.setVariants(6)
     expect(store.getState().aspectRatio).toBe('4:3')
-    fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '6' } })
     expect(store.getState().variants).toBe(6)
     fireEvent.click(screen.getByRole('button', { name: '取消收藏' }))
     await waitFor(() => { expect(setFavorite).toHaveBeenCalledWith(item.jobId, false) })
@@ -805,6 +827,15 @@ describe('stores and templates', () => {
     expect(store.getState()).toMatchObject({ aspectRatio: '4:3', variants: 4 })
     expect(image2Template(null)).toBeUndefined()
     expect(image2Template('tpl-ecommerce')?.id).toBe('tpl-ecommerce')
+    const setTemplateId = vi.fn()
+    const setAspectRatio = vi.fn()
+    applyImage2Template(image2Template('tpl-ecommerce')!, { setTemplateId, setAspectRatio })
+    expect(setTemplateId).toHaveBeenCalledWith('tpl-ecommerce')
+    expect(setAspectRatio).not.toHaveBeenCalled()
+    const setDraft = vi.fn()
+    applyImage2Template(image2Template('tpl-triptych')!, { setTemplateId, setAspectRatio, setDraft })
+    expect(setAspectRatio).toHaveBeenCalledWith('16:9')
+    expect(setDraft).toHaveBeenCalled()
   })
 })
 

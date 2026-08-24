@@ -1,5 +1,5 @@
 /**
- * Image2 composer-mode nested plugin: chip, dock, structured attachments,
+ * Image2 composer-mode nested plugin: mode pill, dock, structured attachments,
  * job Node, history, and reverse-prompt handoff. Injects `remote.image2` so
  * the generate_image toolview on the parent plugin still loads without it.
  */
@@ -26,7 +26,7 @@ export const inject = [
 ]
 
 /**
- * Register chip, dock, structured dual slots, job Node, and prompt handoff.
+ * Register the mode pill, dock, structured dual slots, job Node, and prompt handoff.
  * @param ctx - client root with the Image2 Remote mounted.
  */
 export function apply(ctx: ClientContext): void {

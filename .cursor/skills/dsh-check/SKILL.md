@@ -1,6 +1,6 @@
 ---
 name: dsh-check
-description: Run DeepSeek Harness checks on demand by changed-scope impact. Use only when the user explicitly invokes /dsh-check or asks for quick, all, delivery, or documentation validation.
+description: Run DeepSeek Harness checks on demand by changed-scope impact, then dispatch repairs — hard failures fixed in-session, mechanical failures exported as repair prompts for an external model. Use only when the user explicitly invokes /dsh-check or asks for quick, all, delivery, or documentation validation.
 disable-model-invocation: true
 ---
 
@@ -32,4 +32,20 @@ If no mode is supplied, use `all`. `/dsh-check` and `/dsh-check all` have the sa
 
 ## Reporting
 
-Report the selected mode, commands actually run, pass/fail status, and any failure that is outside the changed scope. Do not claim delivery readiness when a required check is pending or failed. Do not include secrets or dump unbounded command output.
+Report the selected mode, commands actually run, pass/fail status, and any failure that is outside the changed scope. When in-scope failures exist, classify each one as host-fixed or prompt-generated (see Repair dispatch) in the report. Do not claim delivery readiness when a required check is pending or failed. Do not include secrets or dump unbounded command output.
+
+## Repair dispatch
+
+After reporting, dispatch each in-scope failure by difficulty. Classify from the failing command and error kind, not from a model judgment of difficulty.
+
+- **Host-fixed**: failures that alter development logic, change session-log or snapshot contracts, cross-package type errors, or require deciding whether a behavior test is obsolete. Fix these directly in the current session, still honoring selection rule 7, then re-run the failed check and report what changed.
+- **Prompt-generated**: mechanical and local failures — trailing whitespace, lint/format violations, missing JSDoc, simple type errors, single owning-package test failures, fixture drift.
+
+Finish host-fixed repairs before generating prompts, and generate prompts from the post-fix file state so line numbers and context are current. Write each prompt in the user's conversation language and include:
+
+1. File paths and line numbers, the failed command, and an error summary.
+2. The exact verification command to re-run after the fix.
+3. Red lines: never delete tests, weaken assertions, or loosen fixtures to turn checks green; never use `--no-verify` or skip hooks; files end with exactly one trailing newline.
+4. A requirement to report what was changed.
+
+When the user returns with the external model's result: re-run the failed checks — all green means the fix landed. Then inspect the `git diff` of the external model's changes for deleted tests, weakened assertions, or bypassed hooks. This is a diff-only cheat inspection, not a full re-review; if it finds a cheat, reject the change and regenerate the prompt naming the violated red line.

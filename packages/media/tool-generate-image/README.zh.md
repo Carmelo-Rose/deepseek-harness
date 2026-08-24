@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-面向模型的 `generate_image` 工具：经共享的 [`ctx.imageGeneration`](../image-generation/README.md) 内核调用 MONO_IMAGE 厂商生图。工具把模型参数加上最近的会话附件解析为一次内核请求，前台等到全部变体槽位结束（模型需要结果才能叙述），并返回紧凑的规范值——图片按附件引用，绝不内嵌图片内容。厂商端点配置在 `image-generation` 服务上，不在此包。
+面向模型的 `generate_image` 工具：经共享的 [`ctx.imageGeneration`](../image-generation/README.zh.md) 内核调用 MONO_IMAGE 厂商生图。工具把模型参数加上最近的会话附件解析为一次内核请求，前台等到全部变体槽位结束（模型需要结果才能叙述），并返回紧凑的规范值——图片按附件引用，绝不内嵌图片内容。厂商端点配置在 `image-generation` 服务上，不在此包。
 
 ## 工具
 
@@ -33,7 +33,7 @@
 
 #### 模型看到什么
 
-模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-image)。
+模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-image)。
 
 #### Token 影响
 

@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { Image2AspectRatio, Image2HistoryItem, Image2VariantCount } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './constants.ts'
+import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import type { createImage2Store } from './stores.ts'
-import { IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
+import { applyImage2Template, IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
 import css from './Image2Dock.module.css'
 
 /** Injected Host/conversation verbs for the Image2 dock and history sheet. */
@@ -24,16 +23,14 @@ export type Image2DockProps =
   & PropsLocale<'image2'>
 
 /**
- * Template rail, aspect/variant pickers, and history sheet. Hidden while
- * Image2 mode is off.
+ * Template card rail and history sheet. Hidden while Image2 mode is off.
+ * Aspect and variant pickers live on the composer pill.
  */
 export function Image2Dock({
   sessionId, useStore, actions, inputActions, listHistory, setFavorite, deleteJob, attachImages, t,
 }: Image2DockProps) {
   const active = useStore(s => s.active)
   const templateId = useStore(s => s.templateId)
-  const aspectRatio = useStore(s => s.aspectRatio)
-  const variants = useStore(s => s.variants)
   const historyOpen = useStore(s => s.historyOpen)
   const [items, setItems] = useState<readonly Image2HistoryItem[]>([])
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -55,10 +52,13 @@ export function Image2Dock({
 
   const applyTemplate = (id: Image2TemplateId): void => {
     const template = image2Template(id)
+    /* v8 ignore next -- ids are drawn from IMAGE2_TEMPLATES */
     if (template === undefined) return
-    actions.setTemplateId(id)
-    if (template.aspectRatio !== undefined) actions.setAspectRatio(template.aspectRatio)
-    inputActions?.setDraft(template.prompt)
+    applyImage2Template(template, {
+      setTemplateId: actions.setTemplateId,
+      setAspectRatio: actions.setAspectRatio,
+      setDraft: inputActions?.setDraft,
+    })
   }
 
   const restore = (item: Image2HistoryItem): void => {
@@ -87,41 +87,19 @@ export function Image2Dock({
             key={template.id}
             type="button"
             role="listitem"
-            className={css.thumb}
+            className={css.card}
             data-active={templateId === template.id || undefined}
-            style={{ background: template.swatch }}
             aria-label={t(template.titleKey)}
             title={t(template.descriptionKey)}
             onClick={() => { applyTemplate(template.id) }}
-          />
+          >
+            <img src={template.thumbnail} alt="" className={css.thumb} />
+            <span className={css.copy}>
+              <strong className={css.title}>{t(template.titleKey)}</strong>
+              <span className={css.desc}>{t(template.descriptionKey)}</span>
+            </span>
+          </button>
         ))}
-      </div>
-      <div className={css.controls}>
-        <label className={css.control}>
-          {t('control.ratio')}
-          <select
-            value={aspectRatio}
-            onChange={(event) => { actions.setAspectRatio(event.target.value as Image2AspectRatio) }}
-          >
-            {IMAGE2_ASPECT_RATIOS.map(ratio => (
-              <option key={ratio} value={ratio}>{ratio}</option>
-            ))}
-          </select>
-        </label>
-        <label className={css.control}>
-          {t('control.variants')}
-          <select
-            value={String(variants)}
-            onChange={(event) => { actions.setVariants(Number(event.target.value) as Image2VariantCount) }}
-          >
-            {IMAGE2_VARIANT_COUNTS.map(count => (
-              <option key={count} value={count}>{count}</option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className={css.history} onClick={() => { actions.setHistoryOpen(!historyOpen) }}>
-          {t('history.open')}
-        </button>
       </div>
       {historyOpen && (
         <div className={css.sheet} role="dialog" aria-label={t('history.title')}>
