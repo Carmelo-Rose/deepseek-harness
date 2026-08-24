@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { resolveComfyClient } from '../src/comfyui.ts'
 import { resolveCutoutClient } from '../src/cutout.ts'
+import type { ImageSlotVendor } from '../src/images.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { runProductSet } from '../src/pipeline.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
@@ -141,6 +142,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       signal: new AbortController().signal,
       perFolderCutouts: 2,
       paidSlotConcurrency: 2,
+      paidSlotsEnabled: true,
     })
 
     expect(result.mains).toHaveLength(1)
@@ -150,5 +152,131 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       .resolves.toMatchObject({ width: 800, height: 800 })
     await expect(sharp(join(stagingRoot, 'SKU', 'SKU1.png')).metadata())
       .resolves.toMatchObject({ width: 800, height: 800 })
+  })
+
+  it('skips the images branch when paidSlotsEnabled is false even with a mounted vendor', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-pipeline-paid-off-'))
+    const folder = join(root, 'sku-1')
+    const originals = join(folder, '原图')
+    await mkdir(originals, { recursive: true })
+    const product = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: '#202020' },
+    }).png().toBuffer()
+    await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+      .composite([{ input: product, left: 20, top: 20 }])
+      .png()
+      .toFile(join(originals, 'cap1.png'))
+
+    const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
+      .composite([{
+        input: await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer(),
+        left: 20,
+        top: 20,
+      }])
+      .removeAlpha()
+      .png()
+      .toBuffer()
+    const mainPng = await sharp({
+      create: { width: 800, height: 800, channels: 3, background: '#f4f4f4' },
+    }).png().toBuffer()
+    const plate = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+      .composite([{ input: product, left: 20, top: 20 }])
+      .png()
+      .toBuffer()
+
+    let jobs = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
+      if (url.includes('/files/raw')) return Response.json({ file_id: `file-${jobs}` })
+      if (url.endsWith('/jobs') && init?.method === 'POST') {
+        jobs += 1
+        return Response.json({ id: `job-${jobs}` })
+      }
+      if (/\/jobs\/job-\d+$/u.test(url)) {
+        return Response.json({ status: 'succeeded', artifacts: [{ path: 'mask.png' }] })
+      }
+      if (url.includes('/artifacts/')) return new Response(matte, { status: 200 })
+      if (url.endsWith('/upload/image')) return Response.json({ name: 'in.png' })
+      if (url.endsWith('/prompt') && init?.method === 'POST') {
+        const body = JSON.parse(typeof init.body === 'string' ? init.body : '{}') as {
+          prompt?: Record<string, { inputs?: Record<string, unknown> }>
+        }
+        const prefixValue = body.prompt?.['15']?.inputs?.filename_prefix
+        const prefix = typeof prefixValue === 'string' ? prefixValue : ''
+        return Response.json({ prompt_id: prefix.includes('_main') ? 'main-1' : 'field-1' })
+      }
+      if (url.endsWith('/history/main-1')) {
+        return Response.json({
+          'main-1': {
+            status: { completed: true, status_str: 'success' },
+            outputs: {
+              '9': { text: ['[0] product_delta_max=0.000'] },
+              '15': { images: [{ filename: 'cap_main_00001_.png', subfolder: '', type: 'output' }] },
+            },
+          },
+        })
+      }
+      if (url.endsWith('/history/field-1')) {
+        return Response.json({
+          'field-1': {
+            status: { completed: true, status_str: 'success' },
+            outputs: {
+              '9': { text: ['[0] product_delta_max=0.000'] },
+              '15': { images: [{ filename: 'cap_field_00001_.png', subfolder: '', type: 'output' }] },
+            },
+          },
+        })
+      }
+      if (url.includes('/view?')) {
+        const filename = new URL(url).searchParams.get('filename') ?? ''
+        return new Response(filename.includes('_main') ? mainPng : plate, { status: 200 })
+      }
+      return new Response('not found', { status: 404 })
+    }))
+
+    const imageGeneration: ImageSlotVendor = {
+      generate: vi.fn(() => {
+        throw new Error('images branch must not run when paidSlotsEnabled is false')
+      }),
+    }
+    const attachments = {
+      readImage: vi.fn(() => {
+        throw new Error('images branch must not run when paidSlotsEnabled is false')
+      }),
+    }
+
+    const stagingRoot = join(root, 'staging')
+    const result = await runProductSet({
+      sourceFolder: folder,
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      onlyMain: undefined,
+      stagingRoot,
+      comfy: resolveComfyClient({
+        comfyUrl: 'http://comfy.example',
+        timeoutMs: 5_000,
+        pollIntervalMs: 0,
+      }),
+      workflowsDir,
+      templatesDir,
+      cutout: resolveCutoutClient({
+        gatewayUrl: 'http://gw.example',
+        token: 't',
+        timeoutMs: 5_000,
+        pollIntervalMs: 0,
+      }),
+      signal: new AbortController().signal,
+      perFolderCutouts: 2,
+      paidSlotConcurrency: 2,
+      paidSlotsEnabled: false,
+      imageGeneration,
+      attachments,
+    })
+
+    expect(result.slots).toEqual([])
+    expect(result.failedSlots).toEqual([])
+    expect(result.failedBranches).toEqual([])
+    expect(imageGeneration.generate).not.toHaveBeenCalled()
+    expect(attachments.readImage).not.toHaveBeenCalled()
   })
 })

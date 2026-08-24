@@ -12,7 +12,7 @@
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。它们只发送 `x-toolbox-token`，不发送 Workbench 租户头。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/hat-62604171-v1/`。Config `workflowsDir` 和 `templatesDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/hat-62604171-v1/`。Config `workflowsDir` 和 `templatesDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
 
 ## 配置
 
@@ -24,12 +24,15 @@
 | `comfyTimeoutMs` | `600000` | 单次 ComfyUI 任务预算（毫秒）。 |
 | `workflowsDir` | 包内 `workflows/` | ComfyUI 工作流 JSON 目录。运行时读该路径，绝不使用 `process.cwd()`。 |
 | `gatewayUrl` | 省略 | Toolbox 网关上 `product_cutout` 的基础 URL。 |
-| `gatewayTokenEnv` | `TOOLBOX_TOKEN` | 持有 Toolbox 网关 token 的环境变量。不发送 Workbench 租户头。 |
+| `gatewayTokenEnv` | `TOOLBOX_TOKEN` | 持有 Toolbox 网关 token 的环境变量。 |
+| `gatewayWorkspaceId` | `deepseek-harness` | 每个网关请求随 `x-workbench-workspace-id` 发送的租户 id。 |
+| `gatewayUserId` | `product-pipeline` | 每个网关请求随 `x-workbench-user-id` 发送的租户 id。 |
 | `templatesDir` | 包内 `templates/` | 按 `workflowId` 索引的模板包目录。运行时读该路径，绝不使用 `process.cwd()`。 |
 | `activeFolders` | `4` | 并发商品文件夹数；上限 4。 |
 | `perFolderCutouts` | `6` | 单个文件夹内在飞抠图数；上限 6。 |
 | `globalCutouts` | `12` | 跨文件夹在飞抠图数；上限 12。 |
 | `paidSlotConcurrency` | `8` | 在飞付费槽数；上限 8。 |
+| `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
 
 ```yaml

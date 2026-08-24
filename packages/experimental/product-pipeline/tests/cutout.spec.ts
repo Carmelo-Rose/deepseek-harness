@@ -24,12 +24,17 @@ describe('product_cutout client', () => {
     expect(() => resolveCutoutClient({ gatewayUrl: 'http://gw.example', token: '' })).toThrow('token')
     expect(() => readGatewayToken('TOOLBOX_TOKEN', {})).toThrow('TOOLBOX_TOKEN')
     expect(readGatewayToken('TOOLBOX_TOKEN', { TOOLBOX_TOKEN: 'secret' })).toBe('secret')
+    const defaulted = resolveCutoutClient({ gatewayUrl: 'http://gw.example', token: 't' })
+    expect(defaulted.workspaceId).toBe('deepseek-harness')
+    expect(defaulted.userId).toBe('product-pipeline')
   })
 
-  it('uploads, creates, polls, and downloads PNG over mock HTTP without tenant headers', async () => {
+  it('uploads, creates, polls, and downloads PNG over mock HTTP with tenant headers', async () => {
     const client = resolveCutoutClient({
       gatewayUrl: 'http://gw.example/',
       token: 'secret-token',
+      workspaceId: 'ws-1',
+      userId: 'user-1',
       timeoutMs: 5_000,
       pollIntervalMs: 0,
     })
@@ -39,8 +44,8 @@ describe('product_cutout client', () => {
       const url = requestUrl(input)
       const headers = requestHeaders(init)
       expect(headers.get('x-toolbox-token')).toBe('secret-token')
-      expect(headers.has('x-workbench-user-id')).toBe(false)
-      expect(headers.has('x-workbench-workspace-id')).toBe(false)
+      expect(headers.get('x-workbench-workspace-id')).toBe('ws-1')
+      expect(headers.get('x-workbench-user-id')).toBe('user-1')
       if (url.includes('/files/raw') && init?.method === 'POST') {
         expect(url).toContain('name=source.png')
         return Response.json({ file_id: 'file-1' })

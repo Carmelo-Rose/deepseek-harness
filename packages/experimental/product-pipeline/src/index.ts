@@ -23,7 +23,9 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { resolveComfyClient } from './comfyui.ts'
-import { readGatewayToken, resolveCutoutClient } from './cutout.ts'
+import {
+  DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
+} from './cutout.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
@@ -98,6 +100,16 @@ export interface Config {
   /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
   gatewayTokenEnv?: string
   /**
+   * Workbench tenant workspace id sent as `x-workbench-workspace-id` on every
+   * gateway request. Defaults to `deepseek-harness`.
+   */
+  gatewayWorkspaceId?: string
+  /**
+   * Workbench tenant user id sent as `x-workbench-user-id` on every gateway
+   * request. Defaults to `product-pipeline`.
+   */
+  gatewayUserId?: string
+  /**
    * Directory of product template bundles keyed by `workflowId`. Defaults to
    * the packaged `templates/` directory. Runtime reads this path, never
    * `process.cwd()`.
@@ -111,6 +123,8 @@ export interface Config {
   globalCutouts?: number
   /** Paid model slots in flight. Defaults to 8; ceiling 8. */
   paidSlotConcurrency?: number
+  /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
+  paidSlotsEnabled?: boolean
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
 }
@@ -124,11 +138,14 @@ export const Config: Schema<Config> = z.object({
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
   gatewayUrl: z.string().description('Toolbox gateway base URL for product_cutout. No default: unset loads fine and later cutout calls fail loud.'),
   gatewayTokenEnv: z.string().default(DEFAULT_GATEWAY_TOKEN_ENV).description('Environment variable holding the Toolbox gateway token.'),
+  gatewayWorkspaceId: z.string().default(DEFAULT_GATEWAY_WORKSPACE_ID).description('Workbench tenant workspace id sent as x-workbench-workspace-id on every gateway request.'),
+  gatewayUserId: z.string().default(DEFAULT_GATEWAY_USER_ID).description('Workbench tenant user id sent as x-workbench-user-id on every gateway request.'),
   templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
   globalCutouts: z.number().step(1).min(1).max(DEFAULT_GLOBAL_CUTOUTS).default(DEFAULT_GLOBAL_CUTOUTS).description('Cutouts in flight across folders. Ceiling 12.'),
   paidSlotConcurrency: z.number().step(1).min(1).max(DEFAULT_PAID_SLOT_CONCURRENCY).default(DEFAULT_PAID_SLOT_CONCURRENCY).description('Paid model slots in flight. Ceiling 8.'),
+  paidSlotsEnabled: z.boolean().default(true).description('Paid detail slots enabled. Set false to skip the images branch without a MONO_IMAGE vendor.'),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds. Defaults to 3600000 so a multi-frame Comfy + cutout + paid-slot run can finish.'),
 })
 
@@ -141,11 +158,14 @@ export interface ResolvedConfig {
   readonly workflowsDir: string
   readonly gatewayUrl: string | undefined
   readonly gatewayTokenEnv: string
+  readonly gatewayWorkspaceId: string
+  readonly gatewayUserId: string
   readonly templatesDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
   readonly globalCutouts: number
   readonly paidSlotConcurrency: number
+  readonly paidSlotsEnabled: boolean
   readonly timeoutMs: number
 }
 
@@ -177,11 +197,14 @@ function resolveConfig(config: Config): ResolvedConfig {
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
     gatewayUrl: config.gatewayUrl,
     gatewayTokenEnv: config.gatewayTokenEnv ?? DEFAULT_GATEWAY_TOKEN_ENV,
+    gatewayWorkspaceId: config.gatewayWorkspaceId ?? DEFAULT_GATEWAY_WORKSPACE_ID,
+    gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
     globalCutouts: config.globalCutouts ?? DEFAULT_GLOBAL_CUTOUTS,
     paidSlotConcurrency: config.paidSlotConcurrency ?? DEFAULT_PAID_SLOT_CONCURRENCY,
+    paidSlotsEnabled: config.paidSlotsEnabled ?? true,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   }
 }
@@ -369,6 +392,8 @@ export class ProductPipeline extends Service {
     const cutout = resolveCutoutClient({
       gatewayUrl: this.resolved.gatewayUrl,
       token: readGatewayToken(this.resolved.gatewayTokenEnv),
+      workspaceId: this.resolved.gatewayWorkspaceId,
+      userId: this.resolved.gatewayUserId,
     })
     return await this.folders.run(request.relativePath, async () => {
       const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
@@ -386,6 +411,7 @@ export class ProductPipeline extends Service {
           signal,
           perFolderCutouts: this.resolved.perFolderCutouts,
           paidSlotConcurrency: this.resolved.paidSlotConcurrency,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled,
           scheduler: this.cutouts,
           imageGeneration: this.ctx.imageGeneration,
           attachments: this.ctx.attachments,

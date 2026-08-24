@@ -12,7 +12,7 @@ Host kernel for product-set generation (`ctx.productPipeline`). It validates one
 | `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. |
 | `cancel(request)` | Aborts a live job owned by the supplied Session and reports whether cancellation was delivered. |
 
-There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. They send `x-toolbox-token` only — no Workbench tenant headers. Packaged workflow JSON lives in `workflows/`; the hat template bundle lives in `templates/hat-62604171-v1/`. Config `workflowsDir` and `templatesDir` default to those packaged directories and never read `process.cwd()`. Paid slots map each slot's pixel size onto the closed `imageGeneration` aspect-ratio set, then cover-fit the JPEG to the slot pixels.
+There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. Every gateway request sends `x-toolbox-token` plus the Workbench tenant headers `x-workbench-workspace-id` / `x-workbench-user-id` (`gatewayWorkspaceId` / `gatewayUserId`; the gateway rejects requests without them). Packaged workflow JSON lives in `workflows/`; the hat template bundle lives in `templates/hat-62604171-v1/`. Config `workflowsDir` and `templatesDir` default to those packaged directories and never read `process.cwd()`. Paid slots map each slot's pixel size onto the closed `imageGeneration` aspect-ratio set, then cover-fit the JPEG to the slot pixels.
 
 ## Config
 
@@ -24,12 +24,15 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
 | `comfyTimeoutMs` | `600000` | Per-job ComfyUI budget (ms). |
 | `workflowsDir` | packaged `workflows/` | Directory of ComfyUI workflow JSON files. Runtime reads this path, never `process.cwd()`. |
 | `gatewayUrl` | omitted | Toolbox gateway base URL for `product_cutout`. |
-| `gatewayTokenEnv` | `TOOLBOX_TOKEN` | Environment variable holding the Toolbox gateway token. No Workbench tenant headers. |
+| `gatewayTokenEnv` | `TOOLBOX_TOKEN` | Environment variable holding the Toolbox gateway token. |
+| `gatewayWorkspaceId` | `deepseek-harness` | Tenant id sent as `x-workbench-workspace-id` on every gateway request. |
+| `gatewayUserId` | `product-pipeline` | Tenant id sent as `x-workbench-user-id` on every gateway request. |
 | `templatesDir` | packaged `templates/` | Directory of template bundles keyed by `workflowId`. Runtime reads this path, never `process.cwd()`. |
 | `activeFolders` | `4` | Concurrent product folders; ceiling 4. |
 | `perFolderCutouts` | `6` | Cutouts in flight for one folder; ceiling 6. |
 | `globalCutouts` | `12` | Cutouts in flight across folders; ceiling 12. |
 | `paidSlotConcurrency` | `8` | Paid model slots in flight; ceiling 8. |
+| `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
 
 ```yaml

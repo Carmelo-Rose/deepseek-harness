@@ -58,6 +58,8 @@ export interface ProductSetRun {
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
   readonly paidSlotConcurrency: number
+  /** Paid detail slots enabled; false skips the images branch even when a vendor is mounted. */
+  readonly paidSlotsEnabled: boolean
   readonly scheduler?: CutoutScheduler
   readonly imageGeneration?: ImageSlotVendor
   readonly attachments?: ImageByteStore
@@ -167,7 +169,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       },
     },
   ]
-  if (run.imageGeneration !== undefined && run.attachments !== undefined) {
+  if (run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined) {
     const imageGeneration = run.imageGeneration
     const attachments = run.attachments
     branches.push({
