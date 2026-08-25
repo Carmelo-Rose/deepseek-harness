@@ -65,6 +65,14 @@ function moreLabel(t: ProducedFilesProps['t'], count: number): string {
   return count === 1 ? t('produced.moreOne') : t('produced.more', { count: String(count) })
 }
 
+/** Parent directory of one Host-facing path; a separator-free relative path belongs to the workspace root. */
+function parentDirectory(path: string): string {
+  const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (at === -1) return '.'
+  if (at === 0) return path.slice(0, 1)
+  return path.slice(0, at)
+}
+
 /**
  * Render one turn's produced files as openable chips.
  * @param props - selector-matched paths, the chat view's file opener, and the locale seat.
@@ -112,6 +120,7 @@ export function ProducedFiles({
   const visibleCount = Math.min(shownCount, limit)
   const shown = paths.slice(0, visibleCount)
   const hidden = paths.length - shown.length
+  const outputFolder = paths.length === 0 ? '.' : parentDirectory(paths[0] as string)
   return (
     <div className={css.root}>
       <span className={css.label}>{t('produced.label')}</span>
@@ -132,8 +141,8 @@ export function ProducedFiles({
         ))}
         {hidden > 0 && <span className={css.more}>{moreLabel(t, hidden)}</span>}
       </div>
-      {hidden > 0 && canOpenPath && (
-        <button type="button" className={css.showFolder} onClick={() => { openFile('.') }}>
+      {canOpenPath && (
+        <button type="button" className={css.showFolder} onClick={() => { openFile(outputFolder) }}>
           {t('produced.showInFolder')}
         </button>
       )}

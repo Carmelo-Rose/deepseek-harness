@@ -306,7 +306,7 @@ describe('ProducedFiles row', () => {
     expect(fitProducedFiles(20, 8, [60], [70, 50])).toBe(0)
   })
 
-  it('keeps one measured line, updates on resize, and opens a file or the workspace folder', () => {
+  it('keeps one measured line, updates on resize, and opens a file or its parent folder', () => {
     const paths = ['deep/a.html', 'b.css', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts']
     const openFile = vi.fn<(path: string) => void>()
     let available = 226
@@ -354,7 +354,7 @@ describe('ProducedFiles row', () => {
 
     const showFolder = view.getByRole('button', { name: '在文件夹中显示' })
     fireEvent.click(showFolder)
-    expect(openFile).toHaveBeenLastCalledWith('.')
+    expect(openFile).toHaveBeenLastCalledWith('deep')
 
     available = 150
     act(() => { resize?.([], {} as ResizeObserver) })
@@ -381,13 +381,24 @@ describe('ProducedFiles row', () => {
     bounds.mockRestore()
   })
 
-  it('keeps the folder action absent without overflow or a local native opener', () => {
+  it('shows the folder action without overflow when a local Host can open paths', () => {
     const openFile = vi.fn<(path: string) => void>()
     const view = render(
       <ProducedFiles matched={['a.md']} openFile={openFile} {...capability(true)} t={t} />,
     )
+    const showFolder = view.getByRole('button', { name: '在文件夹中显示' })
+    fireEvent.click(showFolder)
+    expect(openFile).toHaveBeenCalledWith('.')
+
+    view.rerender(<ProducedFiles matched={['/report.html']} openFile={openFile} {...capability(true)} t={t} />)
+    fireEvent.click(view.getByRole('button', { name: '在文件夹中显示' }))
+    expect(openFile).toHaveBeenLastCalledWith('/')
+
+    view.rerender(<ProducedFiles matched={[]} openFile={openFile} {...capability(true)} t={t} />)
+    fireEvent.click(view.getByRole('button', { name: '在文件夹中显示' }))
+    expect(openFile).toHaveBeenLastCalledWith('.')
+
     const overflowing = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md', 'g.md']
-    expect(view.queryByRole('button', { name: '在文件夹中显示' })).toBeNull()
     for (const unavailable of [capability(false), capability(true, false), capability(undefined)]) {
       view.rerender(<ProducedFiles matched={overflowing} openFile={openFile} {...unavailable} t={t} />)
       expect(view.queryByRole('button', { name: '在文件夹中显示' })).toBeNull()

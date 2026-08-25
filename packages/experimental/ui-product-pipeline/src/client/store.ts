@@ -28,7 +28,7 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
     init: (): ProductPipelineState => ({
       active: false,
       relativePath: '',
-      workflowId: 'hat-62604171-v1',
+      workflowId: '',
       onlyMain: '',
       onlySlots: '',
       retryMain: false,

@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -137,6 +137,8 @@ export interface Config {
   paidSlotConcurrency?: number
   /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
   paidSlotsEnabled?: boolean
+  /** Test-only path that writes a local completion marker without calling product vendors. Defaults to false. */
+  testMode?: boolean
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
 }
@@ -159,6 +161,7 @@ export const Config: Schema<Config> = z.object({
   globalCutouts: z.number().step(1).min(1).max(DEFAULT_GLOBAL_CUTOUTS).default(DEFAULT_GLOBAL_CUTOUTS).description('Cutouts in flight across folders. Ceiling 12.'),
   paidSlotConcurrency: z.number().step(1).min(1).max(DEFAULT_PAID_SLOT_CONCURRENCY).default(DEFAULT_PAID_SLOT_CONCURRENCY).description('Paid model slots in flight. Ceiling 8.'),
   paidSlotsEnabled: z.boolean().default(true).description('Paid detail slots enabled. Set false to skip the images branch without a MONO_IMAGE vendor.'),
+  testMode: z.boolean().default(false).description('Test-only path that writes a local completion marker without calling product vendors.'),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds. Defaults to 3600000 so a multi-frame Comfy + cutout + paid-slot run can finish.'),
 })
 
@@ -180,6 +183,7 @@ export interface ResolvedConfig {
   readonly globalCutouts: number
   readonly paidSlotConcurrency: number
   readonly paidSlotsEnabled: boolean
+  readonly testMode: boolean
   readonly timeoutMs: number
 }
 
@@ -224,6 +228,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     globalCutouts: config.globalCutouts ?? DEFAULT_GLOBAL_CUTOUTS,
     paidSlotConcurrency: config.paidSlotConcurrency ?? DEFAULT_PAID_SLOT_CONCURRENCY,
     paidSlotsEnabled: config.paidSlotsEnabled ?? true,
+    testMode: config.testMode ?? false,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   }
 }
@@ -414,8 +419,15 @@ export class ProductPipeline extends Service {
       throw new Error('product-pipeline: detailRoot is not configured')
     }
     const detailFolder = resolveContained(this.resolved.detailRoot, request.relativePath, 'detailRoot')
-    await assertOriginalsDir(sourceFolder)
     const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
+    if (this.resolved.testMode) {
+      return await this.folders.run(
+        request.relativePath,
+        async () => await runTestProductSet(request, detailFolder, signal),
+        signal,
+      )
+    }
+    await assertOriginalsDir(sourceFolder)
     const comfy = resolveComfyClient({
       comfyUrl: this.resolved.comfyUrl,
       timeoutMs: this.resolved.comfyTimeoutMs,
@@ -472,7 +484,7 @@ export class ProductPipeline extends Service {
         const request = parseProductSetInput(rawInput)
         if (request === undefined) return { kind: 'error' as const, text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' }
         const result = this.startJob(agent.session, request)
-        if (result.ok) return { kind: 'success' as const, text: `已启动商品套图任务 ${result.value.jobId}` }
+        if (result.ok) return { kind: 'success' as const, text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' }
         return {
           kind: 'error' as const,
           text: result.error.code === 'invalid-request' ? result.error.message : '会话不存在',
@@ -539,6 +551,42 @@ export class ProductPipeline extends Service {
         error: failure.message,
       } satisfies ProductPipelineJobEndEventData), { ignorable: true })
     }
+  }
+}
+
+/**
+ * Write a deterministic local completion marker for the browser test path.
+ * @param request - validated product-set request echoed into the test result.
+ * @param detailFolder - contained output folder for the test marker.
+ * @param signal - caller cancellation and the configured timeout.
+ * @returns a successful pipeline result without vendor-generated artifacts.
+ */
+async function runTestProductSet(
+  request: ProductPipelineRequest,
+  detailFolder: string,
+  signal: AbortSignal,
+): Promise<ProductPipelineResult> {
+  if (signal.aborted) throw callerAbortError(signal)
+  await mkdir(detailFolder, { recursive: true })
+  await writeFile(path.join(detailFolder, 'TEST_RESULT.txt'), [
+    '商品套图测试闭环已完成。',
+    `商品路径: ${request.relativePath}`,
+    `模板: ${request.workflowId}`,
+    '真实抠图、ComfyUI 与付费图片生成均未调用。',
+    '',
+  ].join('\n'))
+  return {
+    relativePath: request.relativePath,
+    workflowId: request.workflowId,
+    stagingRoot: detailFolder,
+    publishedRoot: detailFolder,
+    warnings: ['product-pipeline test mode: returned a local completion marker without vendor calls'],
+    mains: [],
+    failedMain: [],
+    skus: [],
+    slots: [],
+    failedSlots: [],
+    failedBranches: [],
   }
 }
 

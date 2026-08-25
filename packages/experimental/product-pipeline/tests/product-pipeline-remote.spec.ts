@@ -216,7 +216,7 @@ describe('productPipeline Remote', () => {
     mounted.sessions.add(current.value)
 
     expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1' }))
-      .toMatchObject({ kind: 'success', text: expect.stringContaining('已启动商品套图任务') })
+      .toEqual({ kind: 'success', text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' })
     expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({
       relativePath: 'sku-1', workflowId: 'hat-62604171-v1',
     }), { ignorable: true })

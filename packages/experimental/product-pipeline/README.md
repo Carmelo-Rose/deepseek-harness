@@ -9,7 +9,7 @@ Host kernel for product-set generation (`ctx.productPipeline`). It validates one
 | Method | Behavior |
 |---|---|
 | `run(request)` | Validates `relativePath` inside `sourceRoot`, `workflowId` as one path segment, optional `onlyMain` stems as file names, optional `retryMain`, and optional `onlySlots` paid ids (`01`, `03`–`08`). Requires `sourceFolder/原图` and configured `detailRoot`. Prepares cutouts and white masters, classifies colourways, writes 800×800 mains into `主图/` (WhiteField V1 keep-shadow, then calibrated-shadow v2 with packaged `hat-ps-shadow-v2.5`; slots 5/6 and compose failures write V1 bytes with `fallbackReason`), writes SKU 800×800 squares (deshadow, recut, compose), runs seven paid slots through `ctx.imageGeneration` (`gpt-image-2`, at most three product reference images, no `modelPairId`) plus unpaid `02/09/10/11` pages, then publishes `主图/`, `SKU/`, and `images/` under `detailRoot/<relativePath>/`. `onlyMain` / `retryMain` rerun mains only; `onlySlots` reruns those paid frames only. Same-article runs are serial; cutouts share the process scheduler; WhiteField takes exclusive GPU. Paid-slot failures record into `failedSlots` and do not drop already published main or SKU files. `request.signal` already aborted rejects with that abort reason. Combined with Config `timeoutMs` (default 3600000). |
-| `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. |
+| `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. The corresponding terminal event carries the published root when work produced output; the browser Job Node owns presenting it and its output-directory action. |
 | `cancel(request)` | Aborts a live job owned by the supplied Session and reports whether cancellation was delivered. |
 
 There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. Every gateway request sends `x-toolbox-token` plus the Workbench tenant headers `x-workbench-workspace-id` / `x-workbench-user-id` (`gatewayWorkspaceId` / `gatewayUserId`; the gateway rejects requests without them). Packaged workflow JSON lives in `workflows/`; the hat template bundle lives in `templates/hat-62604171-v1/`; the calibrated main preset lives in `shadows/hat-ps-shadow-v2.5/` (`manifest.json` plus `regression/` PNGs). Config `workflowsDir`, `templatesDir`, and `shadowsDir` default to those packaged directories and never read `process.cwd()`. There is no `mainImageVersion` request field and no V1 product switch. Paid slots map each slot's pixel size onto the closed `imageGeneration` aspect-ratio set, then cover-fit the JPEG to the slot pixels.
@@ -34,6 +34,7 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
 | `globalCutouts` | `12` | Cutouts in flight across folders; ceiling 12. |
 | `paidSlotConcurrency` | `8` | Paid model slots in flight; ceiling 8. |
 | `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
+| `testMode` | `false` | Writes `TEST_RESULT.txt` under `detailRoot/<relativePath>/` and returns success without reading originals or calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
 
 ```yaml
@@ -60,7 +61,7 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 ## Known Limitations and Deferred Work
 
 - **No official-bundle mount** — experimental isolation forbids `dsh-base` and `web-app` from depending on this package. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) is the only conversation entry and it also composes the experimental UI package.
-- **No model tool** — the long-running product-set operation remains outside the agent loop; chip, Send interception, and `/product-set` share the same background-job starter.
+- **No model tool** — the long-running product-set operation remains outside the agent loop; chip, Send interception, and `/product-set` share the same background-job starter. The command confirmation intentionally omits the internal job id; the conversation Job Node is the user-facing progress and completion surface.
 - **No subject library** — paid slots omit `modelPairId` and identity reference images; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.
 - **No `ctx.jobs`** — queueing is in-process only (same article serial plus concurrency ceilings).

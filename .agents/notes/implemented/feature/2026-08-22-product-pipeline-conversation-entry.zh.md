@@ -14,7 +14,7 @@ Status: implemented
 
 Host 通过 `ctx.get('commands')` 可选登记 `/product-set <relativePath> [workflowId]`。它接受一个或两个字段；省略第二个字段时使用内置帽子模板，并调用与 Remote 相同的私有启动器。没有 commands 的 headless 组合仍能 load，所有交互入口也共享同一套校验和生命周期。
 
-`@deepseek-ai/dsh-experimental-ui-product-pipeline` 直接挂载生成的 `./remote` contribution，把中文 chip 和 dock 注册到对话输入，并把 start/end 事件折叠成 keyed `product-pipeline-job` Conversation Node。模式在 session store 保存手打的相对路径、可选模板 ID 和可选的逗号分隔主图 stem。模板留空与单参数 slash 命令会使用内置 `hat-62604171-v1` 帽子模板。它不接入聊天附件，也不暴露模型可见工具。
+`@deepseek-ai/dsh-experimental-ui-product-pipeline` 直接挂载生成的 `./remote` contribution，把中文 chip 和结构化 dock 注册到对话输入，并把 start/end 事件折叠成 keyed `product-pipeline-job` Conversation Node。dock 先展示必填相对路径和可选模板，把逗号分隔的主图/详情槽筛选与全主图重跑折叠到需要时再展开的高级选项。session store 的模板字段初始为空；模板留空与单参数 slash 命令会解析为内置 `hat-62604171-v1` 帽子模板。终态卡展示状态、请求摘要、发布根目录和失败槽计数，而不暴露内部 job id。loopback Host 报告 `canOpenPath` 时，卡片通过既有原生打开器调用 `ctx.workspaces.openPath(publishedRoot)`；不可用或远程连接只保留复制路径反馈。它不接入聊天附件，也不暴露模型可见工具。
 
 [examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) 是这两个包唯一的 Web 组合。正式 `dsh-web-app` bundle 和 `dsh-api-remotes` 继续独立于 experimental 包图。
 
@@ -30,6 +30,6 @@ Host 通过 `ctx.get('commands')` 可选登记 `/product-set <relativePath> [wor
 
 ## Consequences
 
-Web 入口需要 `--patch examples/web-cordis/product-pipeline.cordis.yml`，以及商品根目录和 vendor 环境变量。它接受相对商品文件夹和可选 workflow id；目录选择器、附件接入、阶段级进度、`ctx.jobs` 和主体库选择仍未提供。包括未配置根目录或缺少 `原图` 目录在内的 Handler 错误会回显到输入区，不再静默吞掉 slash 命令。
+Web 入口需要 `--patch examples/web-cordis/product-pipeline.cordis.yml`，以及商品根目录和 vendor 环境变量。它接受相对商品文件夹和可选 workflow id；目录选择器、附件接入、阶段级进度、`ctx.jobs` 和主体库选择仍未提供。`/product-set` 的确认文本刻意不展示内部 job id，而是引导用户查看持久完成卡。包括未配置根目录或缺少 `原图` 目录在内的 Handler 错误会回显到输入区，不再静默吞掉 slash 命令。远程浏览器或原生能力受限的浏览器无法打开 Host 目录，因而只提供复制路径，而非无效按钮。
 
 实验内核包通过 `./typert` 和 `./remote` 导出生成的 Remote。浏览器包使用该直连 contribution，不经过正式 Remote 选型表。商品套图事件标记为 ignorable，因为它们只服务展示，永不进入模型请求。

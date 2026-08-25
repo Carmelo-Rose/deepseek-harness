@@ -688,6 +688,8 @@ export interface Config {
   paidSlotConcurrency?: number
   /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
   paidSlotsEnabled?: boolean
+  /** Test-only path that writes a local completion marker without calling product vendors. Defaults to false. */
+  testMode?: boolean
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
 }

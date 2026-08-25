@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -48,6 +48,7 @@ describe('productPipeline Config schema', () => {
     expect(resolved.globalCutouts).toBe(12)
     expect(resolved.paidSlotConcurrency).toBe(8)
     expect(resolved.paidSlotsEnabled).toBe(true)
+    expect(resolved.testMode).toBe(false)
     expect(resolved.gatewayTokenEnv).toBe('TOOLBOX_TOKEN')
     expect(resolved.workflowsDir).toContain('workflows')
     expect(resolved.templatesDir).toContain('templates')
@@ -149,6 +150,22 @@ describe('productPipeline HMR and run validation', () => {
       workflowId: 'hat-62604171-v1',
       onlySlots: ['02'],
     })).rejects.toThrow('onlySlots')
+  })
+
+  it('writes a successful local marker in test mode without originals or vendor URLs', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-test-'))
+    const detailRoot = join(sourceRoot, 'detail')
+    const mounted = await mount({ sourceRoot, detailRoot, testMode: true })
+    fiber = mounted.fiber
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: 'sku-test',
+      workflowId: 'hat-62604171-v1',
+    })).resolves.toMatchObject({
+      publishedRoot: join(detailRoot, 'sku-test'),
+      failedBranches: [],
+    })
+    expect(readFileSync(join(detailRoot, 'sku-test', 'TEST_RESULT.txt'), 'utf8'))
+      .toContain('真实抠图、ComfyUI 与付费图片生成均未调用。')
   })
 
   it('fails loud when 原图 is missing', async () => {

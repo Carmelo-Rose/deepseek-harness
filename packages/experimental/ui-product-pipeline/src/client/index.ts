@@ -3,6 +3,7 @@
  * @module @deepseek-ai/dsh-experimental-ui-product-pipeline/client
  */
 
+import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-experimental-product-pipeline/types'
@@ -14,7 +15,7 @@ import { productPipelineJobDefinition } from './product-pipeline-job-definition.
 import { createProductPipelineStore } from './store.ts'
 
 /** Services required by the browser product-pipeline entry. */
-export const inject = ['slots', 'remote', 'conversation', 'conversationEvents', 'sessions']
+export const inject = ['slots', 'remote', 'conversation', 'conversationEvents', 'sessions', 'workspaces', 'connection']
 
 /**
  * Mount the experimental Remote and register conversation controls only for the
@@ -22,6 +23,7 @@ export const inject = ['slots', 'remote', 'conversation', 'conversationEvents', 
  * @param ctx - browser client context.
  */
 export function apply(ctx: ClientContext): void {
+  const connection = ctx.get('connection') as ConnectionHandle
   const store = createProductPipelineStore()
   ctx.remote.$mount(productPipelineRemote)
   ctx.effect(() => ctx.conversationEvents.register(productPipelineJobDefinition), 'ui-product-pipeline.jobNode')
@@ -67,5 +69,16 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
     key: 'product-pipeline-job',
+    inject: () => ({
+      isLoopback: connection.isLoopback,
+      hooks: { hostDescription: connection.hostDescription },
+      openOutputFolder: (path: string) => ctx.workspaces.openPath(path),
+      copyPath: async (path: string) => {
+        if (navigator.clipboard?.writeText === undefined) {
+          throw new Error('当前浏览器不支持复制路径')
+        }
+        await navigator.clipboard.writeText(path)
+      },
+    }),
   }, ProductPipelineJobNode))
 }

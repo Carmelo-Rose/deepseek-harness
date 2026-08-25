@@ -10,5 +10,6 @@
         gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
         gatewayTokenEnv: TOOLBOX_TOKEN
         paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
+        testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
     - id: ui-product-pipeline
       name: '@deepseek-ai/dsh-experimental-ui-product-pipeline'
