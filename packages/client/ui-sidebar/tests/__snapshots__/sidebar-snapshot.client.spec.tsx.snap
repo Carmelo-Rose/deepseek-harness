@@ -136,12 +136,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
               <span
                 class="fallbackBrandName"
               >
-                Baoluo Harness
-              </span>
-              <span
-                class="buildRevision"
-              >
-                abc1234
+                Baoluo
               </span>
             </div>
           </span>
@@ -260,12 +255,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
               <span
                 class="fallbackBrandName"
               >
-                Baoluo Harness
-              </span>
-              <span
-                class="buildRevision"
-              >
-                abc1234
+                Baoluo
               </span>
             </div>
           </span>

@@ -17,6 +17,7 @@ Use the mode named by the user:
 - `quick` — run `git diff --check`, then focused behavior tests and owning package-level typechecks for the changed scope. Run local lint only when the changed package owns a relevant lint command. Do not run GUI, browser, snapshot, full-build, or documentation gates within this mode.
 - `delivery` — first perform the `closure` audit, then read and follow [dsh-pre-push-checks](../../../.agents/skills/dsh-pre-push-checks/SKILL.md), inspect the outgoing diff, and run the smallest evidence set required by its impact. Select GUI, snapshots, browser, build, hygiene, documentation, pairing, Agent Note, or provider checks only when the diff reaches those surfaces.
 - `docs` — run the documentation checks needed by the changed files. At minimum cover translation pairing, Agent Note format when notes changed, Markdown links and wrapping, document budgets, and `git diff --check`; run `pnpm run doc-sync` when the user requests the repository documentation gate or when generated catalogs or doc-linked source contracts are affected.
+- `cp` — run the `delivery` workflow, then inspect the current diff for unrelated changes. If the intended changes are unambiguous and all checks pass, stage them, create a concise commit message, commit without skipping hooks, and push the current branch to its configured upstream. Stop before writing or pushing when the intended file set or remote target is ambiguous.
 
 If no mode is supplied, use `all`. `/dsh-check` and `/dsh-check all` have the same behavior.
 

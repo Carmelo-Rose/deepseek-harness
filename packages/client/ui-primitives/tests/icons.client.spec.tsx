@@ -68,10 +68,10 @@ describe('FishLogo', () => {
 })
 
 describe('BrandWordmark', () => {
-  it('can render the Baoluo name with or without its leading logo', () => {
+  it('can render only the Baoluo name with or without its leading logo', () => {
     const view = render(<primitives.BrandWordmark size={24} />)
     expect(view.getByText('Baoluo')).toBeTruthy()
-    expect(view.getByText('HARNESS')).toBeTruthy()
+    expect(view.queryByText('HARNESS')).toBeNull()
     const logo = view.container.querySelector('img')!
     expect(logo.getAttribute('src')).toBe('/baoluo-logo.png')
     expect(logo.getAttribute('width')).toBe('24')

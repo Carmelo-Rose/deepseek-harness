@@ -1,0 +1,107 @@
+import { spawnSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  existsSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, normalize, resolve } from 'node:path'
+
+const STATE_TTL_MS = 2 * 60 * 60 * 1000
+const VALID_MODES = new Set(['all', 'quick', 'delivery', 'docs', 'cp'])
+
+/**
+ * Resolve the worktree root so all hooks use one state key.
+ *
+ * @returns {string | undefined} The normalized worktree root.
+ */
+export function worktreeRoot() {
+  const result = spawnSync('git', ['rev-parse', '--show-toplevel'], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+  })
+  if (result.status !== 0 || typeof result.stdout !== 'string') return undefined
+  const root = result.stdout.trim()
+  return root === '' ? undefined : normalize(resolve(root))
+}
+
+/**
+ * Return the state file used by this worktree.
+ *
+ * @param {string} root The normalized worktree root.
+ * @returns {string} The state file path.
+ */
+export function statePath(root) {
+  const key = createHash('sha256').update(root).digest('hex')
+  return join(tmpdir(), `dsh-check-${key}.json`)
+}
+
+/**
+ * Read and validate the current worktree's check authorization.
+ *
+ * @param {string} root The normalized worktree root.
+ * @returns {{ mode: string, token: string, expiresAt: number } | undefined} The authorization.
+ */
+export function readState(root) {
+  const path = statePath(root)
+  if (!existsSync(path)) return undefined
+  let parsed
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    // Invalid state cannot authorize checks.
+    return undefined
+  }
+  if (
+    typeof parsed !== 'object'
+    || parsed === null
+    || parsed.root !== root
+    || typeof parsed.mode !== 'string'
+    || !VALID_MODES.has(parsed.mode)
+    || typeof parsed.token !== 'string'
+    || parsed.token.length < 32
+    || typeof parsed.expiresAt !== 'number'
+    || parsed.expiresAt <= Date.now()
+  ) {
+    return undefined
+  }
+  return {
+    mode: parsed.mode,
+    token: parsed.token,
+    expiresAt: parsed.expiresAt,
+  }
+}
+
+/**
+ * Authorize one check mode for the current worktree.
+ *
+ * @param {string} root The normalized worktree root.
+ * @param {string} mode The check mode.
+ * @returns {void}
+ */
+export function writeState(root, mode) {
+  if (!VALID_MODES.has(mode)) throw new Error(`unsupported check mode: ${mode}`)
+  const path = statePath(root)
+  writeFileSync(
+    path,
+    `${JSON.stringify({
+      root,
+      mode,
+      token: randomUUID() + randomUUID(),
+      expiresAt: Date.now() + STATE_TTL_MS,
+    })}\n`,
+    { mode: 0o600 },
+  )
+}
+
+/**
+ * Remove the current worktree's check authorization.
+ *
+ * @param {string} root The normalized worktree root.
+ * @returns {void}
+ */
+export function clearState(root) {
+  rmSync(statePath(root), { force: true })
+}

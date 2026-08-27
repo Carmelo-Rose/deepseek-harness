@@ -14,8 +14,8 @@ export function OfficialBrandMark({ size, className }: OfficialBrandMarkProps) {
 }
 
 /**
- * Render the official Baoluo Harness wordmark without its independently slotted logo.
- * @returns the official name wordmark.
+ * Render the official Baoluo wordmark without its independently slotted logo.
+ * @returns the official Baoluo name wordmark.
  */
 export function OfficialBrandName() {
   return <BrandWordmark includeMark={false} />

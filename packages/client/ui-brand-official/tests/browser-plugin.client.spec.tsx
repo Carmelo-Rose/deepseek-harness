@@ -68,7 +68,7 @@ describe('official browser-brand plugin', () => {
   it('renders the official name independently from both requested logo sizes', () => {
     const name = render(<OfficialBrandName />)
     expect(name.getByText('Baoluo')).toBeTruthy()
-    expect(name.getByText('HARNESS')).toBeTruthy()
+    expect(name.queryByText('HARNESS')).toBeNull()
     name.unmount()
 
     const mark = render(<OfficialBrandMark size={34} className="hero-mark" />)
