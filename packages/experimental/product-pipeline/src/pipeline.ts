@@ -19,6 +19,7 @@ import { passthroughScheduler } from './scheduler.ts'
 import { runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
 import { loadProductTemplate, validateTemplateBundle } from './template.ts'
+import { timeStage } from './timing.ts'
 
 /** One independently settled deliverable branch. */
 export type PipelineBranchId = 'main' | 'sku' | 'images'
@@ -97,163 +98,174 @@ export async function runPipelineBranches(
  * @returns staging and publish records.
  */
 export async function runProductSet(run: ProductSetRun): Promise<ProductPipelineResult> {
-  const originalDir = path.join(run.sourceFolder, '原图')
-  await mkdir(run.stagingRoot, { recursive: true })
-  const scheduler = run.scheduler ?? passthroughScheduler
-  const prepared = await prepareFolder(
-    originalDir,
-    path.join(run.stagingRoot, 'masters'),
-    run.relativePath,
-    run.cutout,
-    run.signal,
-    run.perFolderCutouts,
-    scheduler,
-  )
-  if (prepared.classification.colors.length === 0) {
-    throw new Error('product-pipeline: no usable colourway; paid slots were not called')
-  }
-  const templateRoot = path.join(run.templatesDir, run.workflowId)
-  const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
-  const template = await loadProductTemplate(templateRoot)
-  if (template.version !== manifest.version) {
-    throw new Error('product-pipeline: template.json version does not match manifest')
-  }
+  return await timeStage('run', { folderKey: run.relativePath, detail: run.workflowId }, async () => {
+    const originalDir = path.join(run.sourceFolder, '原图')
+    await mkdir(run.stagingRoot, { recursive: true })
+    const scheduler = run.scheduler ?? passthroughScheduler
+    const prepared = await prepareFolder(
+      originalDir,
+      path.join(run.stagingRoot, 'masters'),
+      run.relativePath,
+      run.cutout,
+      run.signal,
+      run.perFolderCutouts,
+      scheduler,
+    )
+    if (prepared.classification.colors.length === 0) {
+      throw new Error('product-pipeline: no usable colourway; paid slots were not called')
+    }
+    const templateRoot = path.join(run.templatesDir, run.workflowId)
+    const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
+    const template = await loadProductTemplate(templateRoot)
+    if (template.version !== manifest.version) {
+      throw new Error('product-pipeline: template.json version does not match manifest')
+    }
 
-  const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
-  const hasOnlyMain = run.onlyMain !== undefined && run.onlyMain.length > 0
-  const retryMain = run.retryMain || hasOnlyMain
-  const isTargetedRetry = hasOnlySlots || retryMain
-  const runMain = !isTargetedRetry || retryMain
-  const runSku = !isTargetedRetry
-  const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
-    && (!isTargetedRetry || hasOnlySlots)
+    const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
+    const hasOnlyMain = run.onlyMain !== undefined && run.onlyMain.length > 0
+    const retryMain = run.retryMain || hasOnlyMain
+    const isTargetedRetry = hasOnlySlots || retryMain
+    const runMain = !isTargetedRetry || retryMain
+    const runSku = !isTargetedRetry
+    const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
+      && (!isTargetedRetry || hasOnlySlots)
 
-  let mains: MainRecord[] = []
-  let failedMain: FailedMainFrame[] = []
-  let skus: SkuRecord[] = []
-  let slots: ImageSlotRecord[] = []
-  let failedSlots: FailedModelSlot[] = []
-  let imageWarnings: readonly string[] = []
+    let mains: MainRecord[] = []
+    let failedMain: FailedMainFrame[] = []
+    let skus: SkuRecord[] = []
+    let slots: ImageSlotRecord[] = []
+    let failedSlots: FailedModelSlot[] = []
+    let imageWarnings: readonly string[] = []
 
-  const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = []
-  if (runMain) {
-    branches.push({
-      id: 'main',
-      run: async () => {
-        const main = await runMainBranch(
-          prepared.prepared,
-          prepared.classification,
-          run.onlyMain,
-          run.stagingRoot,
-          run.comfy,
-          run.workflowsDir,
-          run.shadowsDir,
-          run.cutout,
-          run.relativePath,
-          run.signal,
-          run.perFolderCutouts,
-          scheduler,
-        )
-        mains = [...main.records]
-        failedMain = [...main.failedMain]
-        if (run.detailFolder !== undefined && mains.length > 0) {
-          await publishNamedFiles(
-            path.join(run.stagingRoot, '主图'),
-            path.join(run.detailFolder, '主图'),
-            new Set(mains.map(item => item.fileName)),
-          )
-        }
-      },
-    })
-  }
-  if (runSku) {
-    branches.push({
-      id: 'sku',
-      run: async () => {
-        skus = await runSkuBranch(
-          prepared.classification,
-          prepared.prepared,
-          run.stagingRoot,
-          run.comfy,
-          run.workflowsDir,
-          run.cutout,
-          run.relativePath,
-          run.signal,
-          run.perFolderCutouts,
-          scheduler,
-        )
-        if (run.detailFolder !== undefined && skus.length > 0) {
-          await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(run.detailFolder, 'SKU'))
-        }
-      },
-    })
-  }
-  if (runImages) {
-    const imageGeneration = run.imageGeneration
-    const attachments = run.attachments
-    if (imageGeneration !== undefined && attachments !== undefined) {
+    const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = []
+    if (runMain) {
       branches.push({
-        id: 'images',
+        id: 'main',
         run: async () => {
-          const images = await runImagesBranch({
-            classification: prepared.classification,
-            prepared: prepared.prepared,
-            namedDetails: prepared.namedDetails,
-            template,
-            templateRoot,
-            baseName: path.basename(run.sourceFolder),
-            stagingRoot: run.stagingRoot,
-            imageGeneration,
-            attachments,
-            signal: run.signal,
-            paidSlotConcurrency: run.paidSlotConcurrency,
-            ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
-          })
-          slots = [...images.records]
-          failedSlots = [...images.failedSlots]
-          imageWarnings = images.warnings
-          if (run.detailFolder !== undefined && slots.length > 0) {
-            await publishNamedFiles(
-              path.join(run.stagingRoot, 'images'),
-              path.join(run.detailFolder, 'images'),
-              new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
-            )
+          const main = await runMainBranch(
+            prepared.prepared,
+            prepared.classification,
+            run.onlyMain,
+            run.stagingRoot,
+            run.comfy,
+            run.workflowsDir,
+            run.shadowsDir,
+            run.cutout,
+            run.relativePath,
+            run.signal,
+            run.perFolderCutouts,
+            scheduler,
+          )
+          mains = [...main.records]
+          failedMain = [...main.failedMain]
+          const detailFolder = run.detailFolder
+          if (detailFolder !== undefined && mains.length > 0) {
+            await timeStage('publish.main', { folderKey: run.relativePath }, async () => {
+              await publishNamedFiles(
+                path.join(run.stagingRoot, '主图'),
+                path.join(detailFolder, '主图'),
+                new Set(mains.map(item => item.fileName)),
+              )
+            })
           }
         },
       })
     }
-  }
+    if (runSku) {
+      branches.push({
+        id: 'sku',
+        run: async () => {
+          skus = await runSkuBranch(
+            prepared.classification,
+            prepared.prepared,
+            run.stagingRoot,
+            run.comfy,
+            run.workflowsDir,
+            run.cutout,
+            run.relativePath,
+            run.signal,
+            run.perFolderCutouts,
+            scheduler,
+          )
+          const detailFolder = run.detailFolder
+          if (detailFolder !== undefined && skus.length > 0) {
+            await timeStage('publish.sku', { folderKey: run.relativePath }, async () => {
+              await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(detailFolder, 'SKU'))
+            })
+          }
+        },
+      })
+    }
+    if (runImages) {
+      const imageGeneration = run.imageGeneration
+      const attachments = run.attachments
+      if (imageGeneration !== undefined && attachments !== undefined) {
+        branches.push({
+          id: 'images',
+          run: async () => {
+            const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
+              classification: prepared.classification,
+              prepared: prepared.prepared,
+              namedDetails: prepared.namedDetails,
+              template,
+              templateRoot,
+              baseName: path.basename(run.sourceFolder),
+              stagingRoot: run.stagingRoot,
+              imageGeneration,
+              attachments,
+              signal: run.signal,
+              paidSlotConcurrency: run.paidSlotConcurrency,
+              ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+            }))
+            slots = [...images.records]
+            failedSlots = [...images.failedSlots]
+            imageWarnings = images.warnings
+            const detailFolder = run.detailFolder
+            if (detailFolder !== undefined && slots.length > 0) {
+              await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
+                await publishNamedFiles(
+                  path.join(run.stagingRoot, 'images'),
+                  path.join(detailFolder, 'images'),
+                  new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
+                )
+              })
+            }
+          },
+        })
+      }
+    }
 
-  if (branches.length === 0) {
-    throw new Error('product-pipeline: targeted retry selected no deliverable branch')
-  }
+    if (branches.length === 0) {
+      throw new Error('product-pipeline: targeted retry selected no deliverable branch')
+    }
 
-  const failedBranches = await runPipelineBranches(branches)
-  if (run.signal.aborted) throw new Error('product-pipeline: aborted')
-  if (failedBranches.length === branches.length) {
-    throw new Error(
-      `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
-    )
-  }
+    const failedBranches = await runPipelineBranches(branches)
+    if (run.signal.aborted) throw new Error('product-pipeline: aborted')
+    if (failedBranches.length === branches.length) {
+      throw new Error(
+        `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
+      )
+    }
 
-  await rm(path.join(run.stagingRoot, 'masters'), { recursive: true, force: true })
+    await rm(path.join(run.stagingRoot, 'masters'), { recursive: true, force: true })
 
-  return {
-    relativePath: run.relativePath,
-    workflowId: run.workflowId,
-    stagingRoot: run.stagingRoot,
-    ...run.detailFolder === undefined ? {} : { publishedRoot: run.detailFolder },
-    warnings: [
-      ...prepared.classification.warnings,
-      ...imageWarnings,
-      ...failedMain.map(item => `main ${item.name} failed: ${item.reason}`),
-      ...failedBranches.map(item => `${item.branch} failed; other directories still published: ${item.reason}`),
-    ],
-    mains,
-    failedMain,
-    skus,
-    slots,
-    failedSlots,
-    failedBranches,
-  }
+    return {
+      relativePath: run.relativePath,
+      workflowId: run.workflowId,
+      stagingRoot: run.stagingRoot,
+      ...run.detailFolder === undefined ? {} : { publishedRoot: run.detailFolder },
+      warnings: [
+        ...prepared.classification.warnings,
+        ...imageWarnings,
+        ...failedMain.map(item => `main ${item.name} failed: ${item.reason}`),
+        ...failedBranches.map(item => `${item.branch} failed; other directories still published: ${item.reason}`),
+      ],
+      mains,
+      failedMain,
+      skus,
+      slots,
+      failedSlots,
+      failedBranches,
+    }
+  })
 }

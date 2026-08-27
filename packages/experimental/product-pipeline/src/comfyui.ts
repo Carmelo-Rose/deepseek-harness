@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { callerAbortError, wait } from './abort.ts'
+import { emitPipelineTiming, timeStage } from './timing.ts'
 
 /** Default interval between ComfyUI history polls, matching Workbench. */
 const DEFAULT_POLL_INTERVAL_MS = 2_000
@@ -121,15 +122,17 @@ export async function uploadComfyInput(
   mimeType: string | undefined,
   signal: AbortSignal,
 ): Promise<string> {
-  const form = new FormData()
-  form.append('image', new Blob([new Uint8Array(bytes)], { type: mimeType ?? 'application/octet-stream' }), filename)
-  form.append('overwrite', 'true')
-  const response = await fetch(`${client.baseUrl}/upload/image`, { method: 'POST', body: form, signal })
-  const data = await response.json().catch(() => null) as { name?: string; subfolder?: string } | null
-  if (!response.ok || data?.name === undefined) {
-    throw new Error(`product-pipeline: ComfyUI input upload failed: HTTP ${response.status}`)
-  }
-  return data.subfolder ? `${data.subfolder}/${data.name}` : data.name
+  return await timeStage('comfy.upload', { detail: filename }, async () => {
+    const form = new FormData()
+    form.append('image', new Blob([new Uint8Array(bytes)], { type: mimeType ?? 'application/octet-stream' }), filename)
+    form.append('overwrite', 'true')
+    const response = await fetch(`${client.baseUrl}/upload/image`, { method: 'POST', body: form, signal })
+    const data = await response.json().catch(() => null) as { name?: string; subfolder?: string } | null
+    if (!response.ok || data?.name === undefined) {
+      throw new Error(`product-pipeline: ComfyUI input upload failed: HTTP ${response.status}`)
+    }
+    return data.subfolder ? `${data.subfolder}/${data.name}` : data.name
+  })
 }
 
 /**
@@ -144,18 +147,44 @@ export async function runComfyWorkflow(
   workflow: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<ComfyWorkflowResult> {
-  const promptId = await submitComfyWorkflow(client, workflow, signal)
+  const promptId = await timeStage('comfy.submit', {}, () => submitComfyWorkflow(client, workflow, signal))
+  const pollStarted = performance.now()
+  let leftQueueAt: number | undefined
+  let polls = 0
   const deadline = Date.now() + client.timeoutMs
-  while (Date.now() < deadline) {
-    if (signal.aborted) throw callerAbortError(signal)
-    await wait(client.pollIntervalMs, signal)
-    const result = await pollComfyWorkflow(client, promptId, signal)
-    if (result.status === 'failed') throw new Error('product-pipeline: ComfyUI workflow failed')
-    if (result.status === 'succeeded') {
-      return { promptId, outputs: result.outputs, nodeOutputs: result.nodeOutputs }
-    }
+  const emitPoll = (ok: boolean, error?: string): void => {
+    const pollMs = performance.now() - pollStarted
+    emitPipelineTiming('comfy.poll', pollMs, ok, {
+      promptId,
+      polls,
+      queueMs: Math.max(0, Math.round((leftQueueAt ?? performance.now()) - pollStarted)),
+      runMs: leftQueueAt === undefined ? 0 : Math.max(0, Math.round(performance.now() - leftQueueAt)),
+      ...error === undefined ? {} : { error },
+    })
   }
-  throw new Error('product-pipeline: ComfyUI job timed out')
+  try {
+    while (Date.now() < deadline) {
+      if (signal.aborted) throw callerAbortError(signal)
+      await wait(client.pollIntervalMs, signal)
+      polls += 1
+      const result = await pollComfyWorkflow(client, promptId, signal)
+      if (result.status === 'queued') {
+        // Still absent from history.
+      } else if (result.status === 'running') {
+        leftQueueAt ??= performance.now()
+      } else if (result.status === 'failed') {
+        throw new Error('product-pipeline: ComfyUI workflow failed')
+      } else {
+        leftQueueAt ??= performance.now()
+        emitPoll(true)
+        return { promptId, outputs: result.outputs, nodeOutputs: result.nodeOutputs }
+      }
+    }
+    throw new Error('product-pipeline: ComfyUI job timed out')
+  } catch (error: unknown) {
+    emitPoll(false, error instanceof Error ? error.message : String(error))
+    throw error
+  }
 }
 
 /**
@@ -170,10 +199,12 @@ export async function downloadComfyOutput(
   file: ComfyOutputFile,
   signal: AbortSignal,
 ): Promise<Buffer> {
-  const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type })
-  const response = await fetch(`${client.baseUrl}/view?${query}`, { signal })
-  if (!response.ok) throw new Error(`product-pipeline: ComfyUI output download failed: HTTP ${response.status}`)
-  return Buffer.from(await response.arrayBuffer())
+  return await timeStage('comfy.download', { detail: file.filename }, async () => {
+    const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type })
+    const response = await fetch(`${client.baseUrl}/view?${query}`, { signal })
+    if (!response.ok) throw new Error(`product-pipeline: ComfyUI output download failed: HTTP ${response.status}`)
+    return Buffer.from(await response.arrayBuffer())
+  })
 }
 
 async function submitComfyWorkflow(
@@ -198,6 +229,7 @@ async function submitComfyWorkflow(
 }
 
 async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: AbortSignal): Promise<
+  | { status: 'queued' }
   | { status: 'running' }
   | { status: 'failed' }
   | { status: 'succeeded'; outputs: ComfyOutputFile[]; nodeOutputs: ComfyNodeOutputs }
@@ -209,7 +241,7 @@ async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: 
     outputs?: Record<string, Record<string, unknown>>
   }> | null
   const entry = history?.[promptId]
-  if (entry === undefined) return { status: 'running' }
+  if (entry === undefined) return { status: 'queued' }
   if (entry.status?.status_str === 'error') return { status: 'failed' }
   if (entry.status?.completed !== true) return { status: 'running' }
   const nodeOutputs = entry.outputs ?? {}

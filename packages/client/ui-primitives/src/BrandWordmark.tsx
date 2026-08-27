@@ -1,17 +1,17 @@
 import type { IconProps } from './icons/props.ts'
 
-/** Display options for the Baoluo Harness wordmark. */
+/** Display options for the Baoluo wordmark. */
 export interface BrandWordmarkProps extends IconProps {
   /** Whether to include the leading Baoluo logo; defaults to true. */
   includeMark?: boolean | undefined
 }
 
 /**
- * Render the Baoluo Harness wordmark.
+ * Render the Baoluo wordmark.
  * @param props.size - height in px (default 28; the artwork scales with it).
  * @param props.className - extra class for layout placement.
  * @param props.includeMark - whether to include the leading Baoluo logo.
- * @returns the decorative logo and wordmark group.
+ * @returns the decorative logo and Baoluo wordmark group.
  */
 export function BrandWordmark({ size = 28, className, includeMark = true }: BrandWordmarkProps) {
   return (
@@ -55,20 +55,6 @@ export function BrandWordmark({ size = 28, className, includeMark = true }: Bran
         }}
       >
         Baoluo
-      </span>
-      <span
-        style={{
-          flex: 'none',
-          borderRadius: Math.max(2, Math.round(size * 0.1)),
-          padding: `${Math.max(2, Math.round(size * 0.11))}px ${Math.max(4, Math.round(size * 0.22))}px`,
-          background: 'currentColor',
-          color: 'var(--dsw-alias-label-primary-inverted)',
-          fontSize: Math.max(9, Math.round(size * 0.38)),
-          fontWeight: 700,
-          letterSpacing: '0.06em',
-        }}
-      >
-        HARNESS
       </span>
     </span>
   )

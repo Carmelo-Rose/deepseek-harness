@@ -34,4 +34,4 @@ Host 内核新增 Remote `listCandidates`：在已配置的 `sourceRoot` 下查�
 
 ## Consequences
 
-Web 套图工作以 `user/message` 加 `tool/call` / `tool/result`（以及随后的 `job_output`）出现，同一会话可继续用 `onlyMain` / `onlySlots` 重试。已写入 ignorable 任务事件的旧会话在本 UI 变更后不再渲染专用 Job Node。需要 agent 可调套图的组合必须同时加载 `jobs` / `tool-jobs` 与新 tool 包。大网络盘列举可能较慢；遍历有深度上限并跳过隐藏目录名。
+Web 套图工作以 `user/message` 加 `tool/call` / `tool/result`（以及完成通知后再调用一次 `job_output` — 见 [禁止轮询收集](2026-08-27-product-set-no-poll-completion.zh.md)）出现，同一会话可继续用 `onlyMain` / `onlySlots` 重试。已写入 ignorable 任务事件的旧会话在本 UI 变更后不再渲染专用 Job Node。需要 agent 可调套图的组合必须同时加载 `jobs` / `tool-jobs` 与新 tool 包。大网络盘列举可能较慢；遍历有深度上限并跳过隐藏目录名。

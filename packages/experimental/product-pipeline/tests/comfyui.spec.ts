@@ -45,6 +45,16 @@ describe('ComfyUI client', () => {
   })
 
   it('uploads, polls, and downloads over mock HTTP', async () => {
+    const events: Array<{ stage: string; queueMs?: number; runMs?: number; polls?: number }> = []
+    const { setPipelineTimingSink } = await import('../src/timing.ts')
+    setPipelineTimingSink((event) => {
+      events.push({
+        stage: event.stage,
+        ...event.queueMs === undefined ? {} : { queueMs: event.queueMs },
+        ...event.runMs === undefined ? {} : { runMs: event.runMs },
+        ...event.polls === undefined ? {} : { polls: event.polls },
+      })
+    })
     const client = resolveComfyClient({
       comfyUrl: 'http://comfy.example/',
       timeoutMs: 5_000,
@@ -84,6 +94,14 @@ describe('ComfyUI client', () => {
     expect(result.outputs[0]?.filename).toBe('out.png')
     const bytes = await downloadComfyOutput(client, result.outputs[0]!, new AbortController().signal)
     expect(Buffer.from(bytes)).toEqual(Buffer.from(png))
+    expect(events.map(event => event.stage)).toEqual([
+      'comfy.upload',
+      'comfy.submit',
+      'comfy.poll',
+      'comfy.download',
+    ])
+    expect(events.find(event => event.stage === 'comfy.poll')).toMatchObject({ polls: 2 })
+    setPipelineTimingSink(undefined)
   })
 
   it('times out when history never completes', async () => {

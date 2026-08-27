@@ -2,13 +2,13 @@
 
 [English](README.md) | 中文
 
-面向模型的 `product_set` Consumer，封装 `ctx.productPipeline`。它把一次货号流水线作为后台 `ctx.jobs` 任务启动（`kind: product-set`），立即返回 job id，完成结果由 `job_output` 收集。只能通过 experimental overlay 组合，例如 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。正式 bundle 不得依赖本包。
+面向模型的 `product_set` Consumer，封装 `ctx.productPipeline`。它把一次货号流水线作为后台 `ctx.jobs` 任务启动（`kind: product-set`），立即返回 job id；模型应等待会话内完成通知后，再调用一次 `job_output` 收集结果。只能通过 experimental overlay 组合，例如 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。正式 bundle 不得依赖本包。
 
 ## Tool
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `product_set` | `relativePath`（必填）；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。完成输出摘要 `publishedRoot`、主图/SKU/槽计数、失败与 warnings。 |
+| `product_set` | `relativePath`（必填）；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出摘要 `publishedRoot`、主图/SKU/槽计数、失败与 warnings。 |
 
 ## Config
 
@@ -20,7 +20,7 @@
 
 #### What the model sees
 
-生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具。
+生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，确认后台已启动后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。
 
 #### Token effect
 
@@ -34,7 +34,7 @@ schema 不变时前缀可复用。插件 dispose 移除 schema 后，从首个�
 
 #### What the model sees
 
-成功启动渲染为 `started background product-set job <id>`。空白 `relativePath` 或缺少 `ctx.jobs` 等失败产生带 `isError` 的 `Error:` 结果。完成后 `job_output` 返回发布根与失败摘要文本。
+成功启动渲染为 `started background product-set job <id>; wait for the in-session completion notice, then call job_output once`。空白 `relativePath` 或缺少 `ctx.jobs` 等失败产生带 `isError` 的 `Error:` 结果。收到完成通知后，`job_output` 返回发布根与失败摘要文本。
 
 #### Token effect
 
@@ -48,4 +48,4 @@ schema 不变时前缀可复用。插件 dispose 移除 schema 后，从首个�
 
 - **仅 overlay** — experimental 隔离禁止正式 bundle 依赖本包。
 - **需要 jobs 控制器** — 后台准入要求同一组合加载 `@deepseek-ai/dsh-jobs` 与 `@deepseek-ai/dsh-tool-jobs`。
-- **无阶段进度** — 工具只报告启动确认与终态 job 输出；内核仍无 checkpoint API。
+- **无阶段进度** — 工具只报告启动确认与终态 job 输出；人可看 `ui-jobs` 的运行时长。内核阶段耗时只写在 Host 日志（`product-pipeline.timing`），不进入模型上下文。

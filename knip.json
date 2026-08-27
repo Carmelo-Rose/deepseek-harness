@@ -203,6 +203,12 @@
       ]
     },
     "packages/experimental/product-pipeline": {
+      "entry": [
+        "src/index.ts",
+        "src/invariant.ts",
+        "scripts/**/*.ts",
+        "tests/**/*.spec.ts"
+      ],
       "ignoreDependencies": [
         "zod"
       ]

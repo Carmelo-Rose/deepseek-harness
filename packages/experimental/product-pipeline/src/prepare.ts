@@ -14,6 +14,7 @@ import type { CutoutClient } from './cutout.ts'
 import { requestCutoutBytes } from './cutout.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
+import { timeStage } from './timing.ts'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
@@ -144,19 +145,21 @@ async function prepareArticleSource(
   signal: AbortSignal,
   scheduler: CutoutScheduler,
 ): Promise<PreparedArticleSource> {
-  const bytes = await readFile(source.path)
-  const mask = await scheduler.run(
-    folderKey,
-    () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
-    signal,
-  )
-  const rawForeground = await composeWhiteMaster(source.path, mask, output)
-  const [foreground, skuForeground, metric] = await Promise.all([
-    refineProductForeground(rawForeground),
-    refineSkuForeground(rawForeground),
-    measureProductImage(output),
-  ])
-  return { source, master: output, metric, foreground, skuForeground }
+  return await timeStage('prepare.frame', { folderKey, stem: source.stem, detail: source.name }, async () => {
+    const bytes = await readFile(source.path)
+    const mask = await scheduler.run(
+      folderKey,
+      () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
+      signal,
+    )
+    const rawForeground = await composeWhiteMaster(source.path, mask, output)
+    const [foreground, skuForeground, metric] = await Promise.all([
+      refineProductForeground(rawForeground),
+      refineSkuForeground(rawForeground),
+      measureProductImage(output),
+    ])
+    return { source, master: output, metric, foreground, skuForeground }
+  })
 }
 
 /**
@@ -179,29 +182,31 @@ export async function prepareFolder(
   perFolderCutouts: number,
   scheduler: CutoutScheduler = passthroughScheduler,
 ): Promise<PrepareResult> {
-  const sources = await listSourceImages(originalDir)
-  const { article, details } = partitionSources(sources)
-  if (article.length === 0) {
-    throw new Error('product-pipeline: 原图 contains only x_ detail shots; missing whole-article frames')
-  }
-  await mkdir(mastersDir, { recursive: true })
-  const prepared: Array<PreparedArticleSource | undefined> = Array.from({ length: article.length })
-  await runWithConcurrency(article, perFolderCutouts, async (source, index) => {
-    prepared[index] = await prepareArticleSource(
-      source,
-      path.join(mastersDir, `${source.stem}.jpg`),
-      folderKey,
-      cutout,
-      signal,
-      scheduler,
+  return await timeStage('prepare', { folderKey }, async () => {
+    const sources = await listSourceImages(originalDir)
+    const { article, details } = partitionSources(sources)
+    if (article.length === 0) {
+      throw new Error('product-pipeline: 原图 contains only x_ detail shots; missing whole-article frames')
+    }
+    await mkdir(mastersDir, { recursive: true })
+    const prepared: Array<PreparedArticleSource | undefined> = Array.from({ length: article.length })
+    await runWithConcurrency(article, perFolderCutouts, async (source, index) => {
+      prepared[index] = await prepareArticleSource(
+        source,
+        path.join(mastersDir, `${source.stem}.jpg`),
+        folderKey,
+        cutout,
+        signal,
+        scheduler,
+      )
+    })
+    const ready = prepared.filter((item): item is PreparedArticleSource => item !== undefined)
+    const classification = classifySources(
+      ready.map(item => ({ path: item.master, metric: item.metric })),
+      { hasNamedDetailShots: details.length > 0 },
     )
+    return { article, namedDetails: details, prepared: ready, classification }
   })
-  const ready = prepared.filter((item): item is PreparedArticleSource => item !== undefined)
-  const classification = classifySources(
-    ready.map(item => ({ path: item.master, metric: item.metric })),
-    { hasNamedDetailShots: details.length > 0 },
-  )
-  return { article, namedDetails: details, prepared: ready, classification }
 }
 
 export { isFullArticleShot }

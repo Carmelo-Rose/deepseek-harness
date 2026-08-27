@@ -85,6 +85,8 @@ describe('product_set schema', () => {
     const schema = ctx.tools.schemas().find(s => s.name === 'product_set')
     expect(schema).toBeDefined()
     expect(schema?.description).toContain('请制作商品套图')
+    expect(schema?.description).toContain('notified in-session')
+    expect(schema?.description).toContain('Do not busy-poll')
   })
 })
 
@@ -105,6 +107,8 @@ describe('product_set execute', () => {
     expect(value).toEqual({ kind: 'background', jobId: expect.stringMatching(/^product-set-\d+$/) })
     const text = call.content.filter(block => block.type === 'text').map(block => block.text).join('')
     expect(text).toContain('started background product-set job')
+    expect(text).toContain('completion notice')
+    expect(text).toContain('job_output once')
 
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000)
     expect(settled.status).toBe('completed')

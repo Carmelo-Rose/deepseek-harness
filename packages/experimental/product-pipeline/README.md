@@ -66,3 +66,4 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 - **No subject library** — paid slots omit `modelPairId` and identity reference images; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.
 - **In-process folder/cutout scheduling** — same-article serial plus concurrency ceilings remain inside this kernel; `ctx.jobs` only wraps whole-run admission for the tool Consumer.
+- **Stage timing is structured logs** — each `run` writes one JSON line per stage to `console.info` (`kind: product-pipeline.timing`) covering prepare, cutout, Comfy upload/submit/poll (with `queueMs`/`runMs`)/download, WhiteField main/SKU, exclusive-lock wait/hold, and publish. Timing does not enter session events or `job_output`; tests may replace the sink.

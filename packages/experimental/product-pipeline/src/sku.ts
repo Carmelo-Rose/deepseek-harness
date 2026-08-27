@@ -17,6 +17,7 @@ import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
+import { timeStage } from './timing.ts'
 
 /** SKU field params: same as main except `SHADOW_GAIN` flattens the contact shadow. */
 export const WHITE_FIELD_SKU_FIELD_PARAMS = {
@@ -54,24 +55,26 @@ export async function requestWhiteFieldSkuField(
   let lastFailure = ''
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const extension = path.extname(source.path).toLowerCase() || '.jpg'
-      const inputImage = await uploadComfyInput(
-        comfy,
-        await readFile(source.path),
-        `${source.hash}${extension}`,
-        sourceMimeType(source.path),
-        signal,
-      )
-      const workflow = await loadComfyWorkflow(workflowsDir, 'product-sku-field', {
-        INPUT_IMAGE: inputImage,
-        OUTPUT_PREFIX: `dsh-product-pipeline/sku/${source.hash.slice(0, 16)}_field`,
-        ...WHITE_FIELD_SKU_FIELD_PARAMS,
+      return await timeStage('whitefield.sku', { stem: source.stem, attempt }, async () => {
+        const extension = path.extname(source.path).toLowerCase() || '.jpg'
+        const inputImage = await uploadComfyInput(
+          comfy,
+          await readFile(source.path),
+          `${source.hash}${extension}`,
+          sourceMimeType(source.path),
+          signal,
+        )
+        const workflow = await loadComfyWorkflow(workflowsDir, 'product-sku-field', {
+          INPUT_IMAGE: inputImage,
+          OUTPUT_PREFIX: `dsh-product-pipeline/sku/${source.hash.slice(0, 16)}_field`,
+          ...WHITE_FIELD_SKU_FIELD_PARAMS,
+        })
+        const result = await runComfyWorkflow(comfy, workflow, signal)
+        const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
+        const field = result.outputs.find(output => output.nodeId === '15')
+        if (field === undefined) throw new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
+        return { image: await downloadComfyOutput(comfy, field, signal), qa }
       })
-      const result = await runComfyWorkflow(comfy, workflow, signal)
-      const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
-      const field = result.outputs.find(output => output.nodeId === '15')
-      if (field === undefined) throw new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
-      return { image: await downloadComfyOutput(comfy, field, signal), qa }
     } catch (error: unknown) {
       if (signal.aborted) throw error
       lastFailure = error instanceof Error ? error.message : String(error)
@@ -122,25 +125,27 @@ export async function runSkuBranch(
     if (item === undefined) {
       throw new Error(`product-pipeline: missing SKU representative intermediates: ${color.representative.path}`)
     }
-    const field = await scheduler.runExclusive(
-      () => requestWhiteFieldSkuField(comfy, workflowsDir, item.source, signal),
-      signal,
-    )
-    const mask = await scheduler.run(
-      folderKey,
-      () => requestCutoutBytes(
-        cutout,
-        field.image,
-        `${item.source.stem}_field.png`,
-        folderKey,
+    await timeStage('sku.frame', { stem: item.source.stem, folderKey, detail: `SKU${color.rank + 1}` }, async () => {
+      const field = await scheduler.runExclusive(
+        () => requestWhiteFieldSkuField(comfy, workflowsDir, item.source, signal),
         signal,
-      ),
-      signal,
-    )
-    const { foreground, box } = await composeSkuFromField(field.image, mask)
-    const fileName = `SKU${color.rank + 1}.png`
-    await composeSquareDeliverable(foreground, box, path.join(stage, fileName))
-    records.push({ rank: color.rank, fileName })
+      )
+      const mask = await scheduler.run(
+        folderKey,
+        () => requestCutoutBytes(
+          cutout,
+          field.image,
+          `${item.source.stem}_field.png`,
+          folderKey,
+          signal,
+        ),
+        signal,
+      )
+      const { foreground, box } = await composeSkuFromField(field.image, mask)
+      const fileName = `SKU${color.rank + 1}.png`
+      await composeSquareDeliverable(foreground, box, path.join(stage, fileName))
+      records.push({ rank: color.rank, fileName })
+    })
   })
   records.sort((a, b) => a.rank - b.rank)
   return records

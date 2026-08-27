@@ -2,7 +2,8 @@
  * Model-facing `product_set` tool: starts one product-folder pipeline run through
  * `ctx.productPipeline` as a background `ctx.jobs` task. Call when the user asks
  * to make a product set (for example `请制作商品套图：123`). Returns a job id
- * immediately; collect the published root and failure summary with `job_output`.
+ * immediately; wait for the in-session job completion notice, then collect the
+ * published root and failure summary with one `job_output` — do not poll.
  * @module @deepseek-ai/dsh-experimental-tool-product-pipeline
  */
 
@@ -94,8 +95,10 @@ export function apply(ctx: Context, _config: Config): void {
       'Start one product-set image pipeline for a relative product folder under the Host '
       + 'source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, '
       + 'including prompts like `请制作商品套图：<relativePath>`. Returns a background job id '
-      + 'immediately; read the published root and failure summary with job_output. '
-      + 'Do not block the turn waiting for completion.',
+      + 'immediately — acknowledge that start and stop; a multi-frame run can take many minutes. '
+      + 'You are notified in-session when the job finishes; then call job_output once to read '
+      + 'the published root and failure summary. Do not busy-poll job_output, do not sleep on '
+      + 'the job, and do not set wait:true (the default wait is far shorter than a product-set).',
     parameters: {
       relativePath: {
         type: 'string',
@@ -132,7 +135,8 @@ export function apply(ctx: Context, _config: Config): void {
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `started background product-set job ${value.jobId}`,
+        text: `started background product-set job ${value.jobId}; `
+          + 'wait for the in-session completion notice, then call job_output once',
       }],
     },
     presentCall: args => ({

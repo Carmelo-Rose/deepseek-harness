@@ -8,6 +8,7 @@
 
 import { Buffer } from 'node:buffer'
 import { callerAbortError, wait } from './abort.ts'
+import { emitPipelineTiming, timeStage } from './timing.ts'
 
 /** Default interval between job polls, matching Workbench. */
 const DEFAULT_POLL_INTERVAL_MS = 1_000
@@ -93,54 +94,91 @@ export async function requestCutoutBytes(
   folderKey: string,
   signal: AbortSignal,
 ): Promise<Buffer> {
-  const headers = {
-    'x-toolbox-token': client.token,
-    'x-workbench-workspace-id': client.workspaceId,
-    'x-workbench-user-id': client.userId,
-  }
-  const uploaded = await fetch(`${client.gatewayUrl}/files/raw?name=${encodeURIComponent(name)}`, {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'application/octet-stream' },
-    body: new Uint8Array(bytes),
-    signal,
-  })
-  if (!uploaded.ok) throw new Error(`product-pipeline: product_cutout upload failed: ${uploaded.status}`)
-  const file = await uploaded.json() as { file_id?: string }
-  if (file.file_id === undefined) throw new Error('product-pipeline: product_cutout returned no input file id')
-  const created = await fetch(`${client.gatewayUrl}/jobs`, {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      capability: 'product_cutout',
-      params: { productFolderKey: folderKey },
-      inputs: { image: file.file_id },
-    }),
-    signal,
-  })
-  if (!created.ok) throw new Error(`product-pipeline: product_cutout create failed: ${created.status}`)
-  const gatewayJob = await created.json() as { id?: string }
-  if (gatewayJob.id === undefined) throw new Error('product-pipeline: product_cutout returned no job id')
-  const deadline = Date.now() + client.timeoutMs
-  while (Date.now() < deadline) {
-    if (signal.aborted) throw callerAbortError(signal)
-    const current = await fetch(`${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}`, { headers, signal })
-    if (!current.ok) throw new Error(`product-pipeline: product_cutout query failed: ${current.status}`)
-    const info = await current.json() as { status?: string; error?: string; artifacts?: { path: string }[] }
-    if (info.status === 'failed' || info.status === 'canceled') {
-      throw new Error(info.error ?? 'product-pipeline: product_cutout failed')
+  return await timeStage('cutout', { folderKey, detail: name }, async () => {
+    const headers = {
+      'x-toolbox-token': client.token,
+      'x-workbench-workspace-id': client.workspaceId,
+      'x-workbench-user-id': client.userId,
     }
-    if (info.status === 'succeeded') {
-      const artifact = info.artifacts?.find(item => item.path.toLowerCase().endsWith('.png'))
-      if (artifact === undefined) throw new Error('product-pipeline: product_cutout returned no PNG artifact')
-      const artifactPath = artifact.path.split('/').map(encodeURIComponent).join('/')
-      const response = await fetch(
-        `${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}/artifacts/${artifactPath}`,
-        { headers, signal },
-      )
-      if (!response.ok) throw new Error(`product-pipeline: product_cutout download failed: ${response.status}`)
-      return Buffer.from(await response.arrayBuffer())
+    const file = await timeStage('cutout.upload', { folderKey, detail: name }, async () => {
+      const uploaded = await fetch(`${client.gatewayUrl}/files/raw?name=${encodeURIComponent(name)}`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/octet-stream' },
+        body: new Uint8Array(bytes),
+        signal,
+      })
+      if (!uploaded.ok) throw new Error(`product-pipeline: product_cutout upload failed: ${uploaded.status}`)
+      const body = await uploaded.json() as { file_id?: string }
+      if (body.file_id === undefined) throw new Error('product-pipeline: product_cutout returned no input file id')
+      return body
+    })
+    const gatewayJob = await timeStage('cutout.create', { folderKey, detail: name }, async () => {
+      const created = await fetch(`${client.gatewayUrl}/jobs`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          capability: 'product_cutout',
+          params: { productFolderKey: folderKey },
+          inputs: { image: file.file_id },
+        }),
+        signal,
+      })
+      if (!created.ok) throw new Error(`product-pipeline: product_cutout create failed: ${created.status}`)
+      const body = await created.json() as { id?: string }
+      if (body.id === undefined) throw new Error('product-pipeline: product_cutout returned no job id')
+      return body
+    })
+    const pollStarted = performance.now()
+    let polls = 0
+    const deadline = Date.now() + client.timeoutMs
+    while (Date.now() < deadline) {
+      if (signal.aborted) throw callerAbortError(signal)
+      polls += 1
+      const current = await fetch(`${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}`, { headers, signal })
+      if (!current.ok) throw new Error(`product-pipeline: product_cutout query failed: ${current.status}`)
+      const info = await current.json() as { status?: string; error?: string; artifacts?: { path: string }[] }
+      if (info.status === 'failed' || info.status === 'canceled') {
+        emitPipelineTiming('cutout.poll', performance.now() - pollStarted, false, {
+          folderKey,
+          jobId: gatewayJob.id,
+          polls,
+          detail: name,
+          error: info.error ?? 'product-pipeline: product_cutout failed',
+        })
+        throw new Error(info.error ?? 'product-pipeline: product_cutout failed')
+      }
+      if (info.status === 'succeeded') {
+        emitPipelineTiming('cutout.poll', performance.now() - pollStarted, true, {
+          folderKey,
+          jobId: gatewayJob.id,
+          polls,
+          detail: name,
+        })
+        const artifact = info.artifacts?.find(item => item.path.toLowerCase().endsWith('.png'))
+        if (artifact === undefined) throw new Error('product-pipeline: product_cutout returned no PNG artifact')
+        const artifactPath = artifact.path.split('/').map(encodeURIComponent).join('/')
+        return await timeStage('cutout.download', {
+          folderKey,
+          jobId: gatewayJob.id,
+          detail: name,
+        }, async () => {
+          const response = await fetch(
+            `${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}/artifacts/${artifactPath}`,
+            { headers, signal },
+          )
+          if (!response.ok) throw new Error(`product-pipeline: product_cutout download failed: ${response.status}`)
+          return Buffer.from(await response.arrayBuffer())
+        })
+      }
+      await wait(client.pollIntervalMs, signal)
     }
-    await wait(client.pollIntervalMs, signal)
-  }
-  throw new Error('product-pipeline: product_cutout timed out')
+    emitPipelineTiming('cutout.poll', performance.now() - pollStarted, false, {
+      folderKey,
+      jobId: gatewayJob.id,
+      polls,
+      detail: name,
+      error: 'product-pipeline: product_cutout timed out',
+    })
+    throw new Error('product-pipeline: product_cutout timed out')
+  })
 }

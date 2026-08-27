@@ -5,6 +5,7 @@
  */
 
 import { callerAbortError } from './abort.ts'
+import { emitPipelineTiming } from './timing.ts'
 
 type CutoutWaiter = {
   folderKey: string
@@ -75,9 +76,19 @@ export class ProductCutoutScheduler implements CutoutScheduler {
   }
 
   async runExclusive<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const waitStarted = performance.now()
     const release = await this.acquireExclusive(signal)
+    emitPipelineTiming('exclusive.wait', performance.now() - waitStarted, true)
+    const holdStarted = performance.now()
     try {
-      return await work()
+      const value = await work()
+      emitPipelineTiming('exclusive.hold', performance.now() - holdStarted, true)
+      return value
+    } catch (error: unknown) {
+      emitPipelineTiming('exclusive.hold', performance.now() - holdStarted, false, {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      throw error
     } finally {
       release()
     }

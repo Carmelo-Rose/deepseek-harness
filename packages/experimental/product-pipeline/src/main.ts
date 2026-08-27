@@ -26,6 +26,7 @@ import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
+import { timeStage } from './timing.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
 export const WHITE_FIELD_MAIN_PARAMS = {
@@ -104,34 +105,36 @@ export async function requestWhiteFieldMain(
   let lastFailure = ''
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const extension = path.extname(source.path).toLowerCase() || '.jpg'
-      const inputImage = await uploadComfyInput(
-        comfy,
-        await readFile(source.path),
-        `${source.hash}${extension}`,
-        sourceMimeType(source.path),
-        signal,
-      )
-      const workflow = await loadComfyWorkflow(workflowsDir, 'product-main-image', {
-        INPUT_IMAGE: inputImage,
-        OUTPUT_PREFIX: `dsh-product-pipeline/main/${source.hash.slice(0, 16)}_main`,
-        ...WHITE_FIELD_MAIN_PARAMS,
-      })
-      const result = await runComfyWorkflow(comfy, workflow, signal)
-      const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
-      const main = result.outputs.find(output => output.nodeId === '15')
-      if (main === undefined || !/_main/iu.test(main.filename)) {
-        throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
-      }
-      const image = await downloadComfyOutput(comfy, main, signal)
-      const metadata = await sharp(image).metadata()
-      if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
-        || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
-        throw new Error(
-          `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
+      return await timeStage('whitefield.main', { stem: source.stem, attempt }, async () => {
+        const extension = path.extname(source.path).toLowerCase() || '.jpg'
+        const inputImage = await uploadComfyInput(
+          comfy,
+          await readFile(source.path),
+          `${source.hash}${extension}`,
+          sourceMimeType(source.path),
+          signal,
         )
-      }
-      return { image, qa, attempts: attempt }
+        const workflow = await loadComfyWorkflow(workflowsDir, 'product-main-image', {
+          INPUT_IMAGE: inputImage,
+          OUTPUT_PREFIX: `dsh-product-pipeline/main/${source.hash.slice(0, 16)}_main`,
+          ...WHITE_FIELD_MAIN_PARAMS,
+        })
+        const result = await runComfyWorkflow(comfy, workflow, signal)
+        const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
+        const main = result.outputs.find(output => output.nodeId === '15')
+        if (main === undefined || !/_main/iu.test(main.filename)) {
+          throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
+        }
+        const image = await downloadComfyOutput(comfy, main, signal)
+        const metadata = await sharp(image).metadata()
+        if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
+          || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
+          throw new Error(
+            `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
+          )
+        }
+        return { image, qa, attempts: attempt }
+      })
     } catch (error: unknown) {
       if (signal.aborted) throw error
       lastFailure = error instanceof Error ? error.message : String(error)
@@ -246,56 +249,58 @@ export async function runMainBranch(
   await runWithConcurrency(shots, concurrency, async (item) => {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     try {
-      const fileName = `${item.source.stem}.png`
-      const frame = await scheduler.runExclusive(
-        () => requestWhiteFieldMain(comfy, workflowsDir, item.source, signal),
-        signal,
-      )
-      let image = frame.image
-      let actualVersion: MainImageActualVersion = WHITEFIELD_MAIN_IMAGE_VERSION
-      let fallbackReason: string | undefined
-      const assignment = assignments.get(item.master)
-      if (bundleFailure !== undefined) {
-        fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
-      } else if (assignment?.presetId === undefined) {
-        fallbackReason = assignment?.fallbackReason ?? 'product-pipeline: colourway six-frame order could not be determined'
-      } else {
-        const preset = bundle?.presets.find(candidate => candidate.id === assignment.presetId)
-        if (bundle === undefined || preset === undefined) {
-          fallbackReason = 'product-pipeline: approved shadow preset is missing'
+      await timeStage('main.frame', { stem: item.source.stem, folderKey }, async () => {
+        const fileName = `${item.source.stem}.png`
+        const frame = await scheduler.runExclusive(
+          () => requestWhiteFieldMain(comfy, workflowsDir, item.source, signal),
+          signal,
+        )
+        let image = frame.image
+        let actualVersion: MainImageActualVersion = WHITEFIELD_MAIN_IMAGE_VERSION
+        let fallbackReason: string | undefined
+        const assignment = assignments.get(item.master)
+        if (bundleFailure !== undefined) {
+          fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
+        } else if (assignment?.presetId === undefined) {
+          fallbackReason = assignment?.fallbackReason ?? 'product-pipeline: colourway six-frame order could not be determined'
         } else {
-          try {
-            const mask = await scheduler.run(
-              folderKey,
-              () => requestCutoutBytes(
-                cutout,
-                frame.image,
-                `${item.source.stem}-whitefield-v1.png`,
+          const preset = bundle?.presets.find(candidate => candidate.id === assignment.presetId)
+          if (bundle === undefined || preset === undefined) {
+            fallbackReason = 'product-pipeline: approved shadow preset is missing'
+          } else {
+            try {
+              const mask = await scheduler.run(
                 folderKey,
+                () => requestCutoutBytes(
+                  cutout,
+                  frame.image,
+                  `${item.source.stem}-whitefield-v1.png`,
+                  folderKey,
+                  signal,
+                ),
                 signal,
-              ),
-              signal,
-            )
-            const rendered = await composeCalibratedShadowMain(frame.image, mask, bundle, preset)
-            image = rendered.image
-            actualVersion = CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
-          } catch (error: unknown) {
-            if (signal.aborted) throw error
-            fallbackReason = `product-pipeline: V2 native render failed: ${error instanceof Error ? error.message : String(error)}`
+              )
+              const rendered = await composeCalibratedShadowMain(frame.image, mask, bundle, preset)
+              image = rendered.image
+              actualVersion = CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
+            } catch (error: unknown) {
+              if (signal.aborted) throw error
+              fallbackReason = `product-pipeline: V2 native render failed: ${error instanceof Error ? error.message : String(error)}`
+            }
           }
         }
-      }
-      await writeFile(path.join(stage, fileName), image)
-      records.push({
-        stem: item.source.stem,
-        fileName,
-        attempts: frame.attempts,
-        qa: frame.qa.text,
-        sha256: createHash('sha256').update(image).digest('hex'),
-        actualVersion,
-        ...assignment?.presetId === undefined ? {} : { presetId: assignment.presetId },
-        ...assignment?.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
-        ...fallbackReason === undefined ? {} : { fallbackReason },
+        await writeFile(path.join(stage, fileName), image)
+        records.push({
+          stem: item.source.stem,
+          fileName,
+          attempts: frame.attempts,
+          qa: frame.qa.text,
+          sha256: createHash('sha256').update(image).digest('hex'),
+          actualVersion,
+          ...assignment?.presetId === undefined ? {} : { presetId: assignment.presetId },
+          ...assignment?.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
+          ...fallbackReason === undefined ? {} : { fallbackReason },
+        })
       })
     } catch (error: unknown) {
       if (signal.reason !== undefined) throw error
