@@ -112,7 +112,7 @@ export async function requestCutoutBytes(
       if (body.file_id === undefined) throw new Error('product-pipeline: product_cutout returned no input file id')
       return body
     })
-    const gatewayJob = await timeStage('cutout.create', { folderKey, detail: name }, async () => {
+    const gatewayJobId = await timeStage('cutout.create', { folderKey, detail: name }, async () => {
       const created = await fetch(`${client.gatewayUrl}/jobs`, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
@@ -126,7 +126,7 @@ export async function requestCutoutBytes(
       if (!created.ok) throw new Error(`product-pipeline: product_cutout create failed: ${created.status}`)
       const body = await created.json() as { id?: string }
       if (body.id === undefined) throw new Error('product-pipeline: product_cutout returned no job id')
-      return body
+      return body.id
     })
     const pollStarted = performance.now()
     let polls = 0
@@ -134,13 +134,13 @@ export async function requestCutoutBytes(
     while (Date.now() < deadline) {
       if (signal.aborted) throw callerAbortError(signal)
       polls += 1
-      const current = await fetch(`${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}`, { headers, signal })
+      const current = await fetch(`${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJobId)}`, { headers, signal })
       if (!current.ok) throw new Error(`product-pipeline: product_cutout query failed: ${current.status}`)
       const info = await current.json() as { status?: string; error?: string; artifacts?: { path: string }[] }
       if (info.status === 'failed' || info.status === 'canceled') {
         emitPipelineTiming('cutout.poll', performance.now() - pollStarted, false, {
           folderKey,
-          jobId: gatewayJob.id,
+          jobId: gatewayJobId,
           polls,
           detail: name,
           error: info.error ?? 'product-pipeline: product_cutout failed',
@@ -150,7 +150,7 @@ export async function requestCutoutBytes(
       if (info.status === 'succeeded') {
         emitPipelineTiming('cutout.poll', performance.now() - pollStarted, true, {
           folderKey,
-          jobId: gatewayJob.id,
+          jobId: gatewayJobId,
           polls,
           detail: name,
         })
@@ -159,11 +159,11 @@ export async function requestCutoutBytes(
         const artifactPath = artifact.path.split('/').map(encodeURIComponent).join('/')
         return await timeStage('cutout.download', {
           folderKey,
-          jobId: gatewayJob.id,
+          jobId: gatewayJobId,
           detail: name,
         }, async () => {
           const response = await fetch(
-            `${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJob.id)}/artifacts/${artifactPath}`,
+            `${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJobId)}/artifacts/${artifactPath}`,
             { headers, signal },
           )
           if (!response.ok) throw new Error(`product-pipeline: product_cutout download failed: ${response.status}`)
@@ -174,7 +174,7 @@ export async function requestCutoutBytes(
     }
     emitPipelineTiming('cutout.poll', performance.now() - pollStarted, false, {
       folderKey,
-      jobId: gatewayJob.id,
+      jobId: gatewayJobId,
       polls,
       detail: name,
       error: 'product-pipeline: product_cutout timed out',
