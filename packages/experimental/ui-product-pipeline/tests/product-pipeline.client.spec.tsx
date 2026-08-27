@@ -137,7 +137,10 @@ describe('product-pipeline client entry', () => {
           return () => undefined
         },
         register: (spec: { name: string; id?: string }, _component: unknown) => {
-          registers.push({ name: spec.name, id: spec.id })
+          registers.push({
+            name: spec.name,
+            ...(spec.id === undefined ? {} : { id: spec.id }),
+          })
           return () => undefined
         },
       },
