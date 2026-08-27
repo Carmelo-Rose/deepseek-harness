@@ -284,6 +284,7 @@
     { "path": "./packages/experimental/agent-team" },
     { "path": "./packages/experimental/product-pipeline" },
     { "path": "./packages/experimental/tool-agent-team" },
+    { "path": "./packages/experimental/tool-product-pipeline" },
     { "path": "./packages/workflow/workflow" },
     { "path": "./packages/workflow/workflow-worker-thread" },
     { "path": "./packages/workflow/tool-workflow" },

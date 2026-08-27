@@ -717,6 +717,19 @@ export interface Config {
 
 来源：[`packages/experimental/tool-agent-team/src/index.ts:17`](../packages/experimental/tool-agent-team/src/index.ts)
 
+<a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
+
+需要：`tools` · `productPipeline`
+
+```ts config-catalog
+/** Plugin config for the `product_set` tool. */
+export interface Config {}
+```
+
+来源：[`packages/experimental/tool-product-pipeline/src/index.ts:30`](../packages/experimental/tool-product-pipeline/src/index.ts)
+
 <a id="deepseek-aidsh-file-reference-local"></a>
 
 ## `@deepseek-ai/dsh-file-reference-local`

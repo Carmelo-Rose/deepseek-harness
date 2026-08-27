@@ -14,15 +14,15 @@ Status: implemented
 
 Host 通过 `ctx.get('commands')` 可选登记 `/product-set <relativePath> [workflowId]`。它接受一个或两个字段；省略第二个字段时使用内置帽子模板，并调用与 Remote 相同的私有启动器。没有 commands 的 headless 组合仍能 load，所有交互入口也共享同一套校验和生命周期。
 
-`@deepseek-ai/dsh-experimental-ui-product-pipeline` 直接挂载生成的 `./remote` contribution，把中文 chip 和结构化 dock 注册到对话输入，并把 start/end 事件折叠成 keyed `product-pipeline-job` Conversation Node。dock 先展示必填相对路径和可选模板，把逗号分隔的主图/详情槽筛选与全主图重跑折叠到需要时再展开的高级选项。session store 的模板字段初始为空；模板留空与单参数 slash 命令会解析为内置 `hat-62604171-v1` 帽子模板。终态卡展示状态、请求摘要、发布根目录和失败槽计数，而不暴露内部 job id。loopback Host 报告 `canOpenPath` 时，卡片通过既有原生打开器调用 `ctx.workspaces.openPath(publishedRoot)`；不可用或远程连接只保留复制路径反馈。它不接入聊天附件，也不暴露模型可见工具。
+Host 可选登记 `/product-set`，并暴露 Remote `start`/`cancel` 以及 ignorable 任务事件给非 Web 调用方。原先的 Web Chip 拦截、结构化过滤 dock 与 `product-pipeline-job` Conversation Node 路径，由[工具化与 chip 提示决策](2026-08-26-product-pipeline-agent-tool.zh.md)取代。
 
-[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) 是这两个包唯一的 Web 组合。正式 `dsh-web-app` bundle 和 `dsh-api-remotes` 继续独立于 experimental 包图。
+[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) 仍是这些 experimental 包的 Web 组合入口。正式 `dsh-web-app` bundle 和 `dsh-api-remotes` 继续独立于 experimental 包图。
 
 ## Alternatives considered
 
 **把 Consumer 加入 `dsh-web-app` 或 `dsh-api-remotes`。** 不采用，因为任一正式包都会命名 experimental 依赖，把可选 vendor 工作流变成正式 bundle 的义务。
 
-**把商品套图做成模型工具。** 不采用，因为该任务最长可运行一小时，由用户明确输入发起，而不是由 agent loop 的模型决策发起。
+**在本交付中把商品套图做成模型工具。** 此处不采用，因为首版 Web 入口优先提供不经 agent loop 的显式人工 Remote 启动。该否决已被后续[工具化决策](2026-08-26-product-pipeline-agent-tool.zh.md)取代：后者增加后台 `product_set` 工具，并把人工选文件夹写成普通用户消息。
 
 **让 Remote 调用一直等待 `run()` 结束。** 不采用，因为浏览器 RPC 必须快速确认任务已受理；Session event 为 Conversation Node 提供持久的进度边界，不需要 HTTP 轮询。
 
@@ -30,6 +30,6 @@ Host 通过 `ctx.get('commands')` 可选登记 `/product-set <relativePath> [wor
 
 ## Consequences
 
-Web 入口需要 `--patch examples/web-cordis/product-pipeline.cordis.yml`，以及商品根目录和 vendor 环境变量。它接受相对商品文件夹和可选 workflow id；目录选择器、附件接入、阶段级进度、`ctx.jobs` 和主体库选择仍未提供。`/product-set` 的确认文本刻意不展示内部 job id，而是引导用户查看持久完成卡。包括未配置根目录或缺少 `原图` 目录在内的 Handler 错误会回显到输入区，不再静默吞掉 slash 命令。远程浏览器或原生能力受限的浏览器无法打开 Host 目录，因而只提供复制路径，而非无效按钮。
+Slash 与 Remote `start`/`cancel` 仍需要 `--patch` overlay 以及商品根目录和 vendor 环境变量。`/product-set` 的确认文本刻意不展示内部 job id。包括未配置根目录或缺少 `原图` 目录在内的 Handler 错误会回显到输入区，不再静默吞掉 slash 命令。
 
-实验内核包通过 `./typert` 和 `./remote` 导出生成的 Remote。浏览器包使用该直连 contribution，不经过正式 Remote 选型表。商品套图事件标记为 ignorable，因为它们只服务展示，永不进入模型请求。
+实验内核包通过 `./typert` 和 `./remote` 导出生成的 Remote。商品套图任务事件对仅展示的 Remote/slash 调用方仍为 ignorable；工具化路径改为记录模型可见的 tool 与 job 表面。

@@ -1,18 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { InjectFace, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ProductPipelineCandidate } from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import type { createProductPipelineStore } from './store.ts'
-import { buildProductPipelineStartFields } from './request.ts'
+import { productSetUserMessage } from './prompt.ts'
 import css from './ProductPipelineDock.module.css'
 
-/** Injected browser operation used by the product-pipeline dock. */
+/** Injected browser operations used by the product-pipeline folder picker. */
 export interface ProductPipelineDockInjected {
-  start: (request: {
-    relativePath: string
-    workflowId: string
-    onlyMain?: readonly string[]
-    onlySlots?: readonly string[]
-    retryMain?: boolean
-  }) => Promise<void>
+  listCandidates: () => Promise<readonly ProductPipelineCandidate[]>
 }
 
 /** Product-pipeline dock props. */
@@ -21,140 +16,95 @@ export type ProductPipelineDockProps =
   & PropsStore<ReturnType<typeof createProductPipelineStore>>
   & InjectFace<ProductPipelineDockInjected>
 
-/** Render the structured manual controls while product-pipeline mode is active. */
-export function ProductPipelineDock({ useStore, actions, start }: ProductPipelineDockProps) {
+/** List network-drive product folders and submit one as an ordinary user message. */
+export function ProductPipelineDock({
+  useStore, actions, listCandidates, inputActions,
+}: ProductPipelineDockProps) {
   const active = useStore(state => state.active)
-  const relativePath = useStore(state => state.relativePath)
-  const workflowId = useStore(state => state.workflowId)
-  const onlyMain = useStore(state => state.onlyMain)
-  const onlySlots = useStore(state => state.onlySlots)
-  const retryMain = useStore(state => state.retryMain)
+  const [candidates, setCandidates] = useState<readonly ProductPipelineCandidate[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [starting, setStarting] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!active) {
+      setCandidates(null)
+      setError(null)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    void listCandidates().then(
+      (next) => {
+        if (cancelled) return
+        setCandidates(next)
+        setLoading(false)
+      },
+      (reason: unknown) => {
+        if (cancelled) return
+        setCandidates([])
+        setError(reason instanceof Error ? reason.message : String(reason))
+        setLoading(false)
+      },
+    )
+    return () => { cancelled = true }
+  }, [active, listCandidates])
 
   if (!active) return null
 
-  const begin = async (): Promise<void> => {
-    const resolvedPath = relativePath.trim()
-    if (resolvedPath === '') {
-      setError('请填写货号相对路径，例如：2026-08/sku-001')
+  const select = (relativePath: string): void => {
+    if (inputActions === undefined) {
+      setError('当前会话不可提交消息')
       return
     }
-    setStarting(true)
-    try {
-      await start(buildProductPipelineStartFields({
-        relativePath: resolvedPath,
-        workflowId,
-        onlyMain,
-        onlySlots,
-        retryMain,
-      }))
-      setError(null)
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setStarting(false)
-    }
+    inputActions.setDraft(productSetUserMessage(relativePath))
+    inputActions.submit()
+    actions.setActive(false)
   }
 
   return (
-    <form
-      className={css.panel}
-      aria-label="商品套图设置"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void begin()
-      }}
-    >
+    <section className={css.panel} aria-label="商品套图货号选择">
       <header className={css.header}>
         <div>
-          <h2 className={css.title}>生成商品套图</h2>
-          <p className={css.description}>填写货号文件夹后开始；生成完成后可直接打开输出目录。</p>
+          <h2 className={css.title}>选择待生成货号</h2>
+          <p className={css.description}>从网络盘原图根目录选择货号后，将自动发送「请制作商品套图：…」。</p>
         </div>
         <span className={css.badge}>商品套图</span>
       </header>
 
-      <div className={css.fields}>
-        <label className={`${css.field} ${css.fieldWide}`}>
-          <span className={css.label}>
-            货号相对路径 <span className={css.required}>*</span>
-            <span className={css.hint}>相对于已配置的原图根目录</span>
-          </span>
-          <input
-            className={css.input}
-            aria-label="货号相对路径"
-            value={relativePath}
-            placeholder="例如：2026-08/sku-001"
-            autoComplete="off"
-            onChange={(event) => { actions.setRelativePath(event.target.value) }}
-          />
-        </label>
+      {error !== null ? <p className={css.error} role="alert">{error}</p> : null}
+      {loading ? <p className={css.description}>正在加载货号列表…</p> : null}
+      {!loading && candidates !== null && candidates.length === 0 && error === null
+        ? <p className={css.description}>未找到包含「原图」的货号文件夹。</p>
+        : null}
 
-        <label className={css.field}>
-          <span className={css.label}>
-            商品模板
-            <span className={css.hint}>可选，留空使用默认帽子模板</span>
-          </span>
-          <input
-            className={css.input}
-            aria-label="商品模板"
-            value={workflowId}
-            placeholder="留空使用默认帽子模板"
-            autoComplete="off"
-            onChange={(event) => { actions.setWorkflowId(event.target.value) }}
-          />
-        </label>
-      </div>
-
-      <details className={css.advanced}>
-        <summary className={css.advancedSummary}>高级重跑选项</summary>
-        <div className={css.fields}>
-          <label className={css.field}>
-            <span className={css.label}>
-              仅重跑主图
-              <span className={css.hint}>用逗号分隔</span>
-            </span>
-            <input
-              className={css.input}
-              aria-label="仅重跑主图"
-              value={onlyMain}
-              placeholder="例如：main-1, main-2"
-              autoComplete="off"
-              onChange={(event) => { actions.setOnlyMain(event.target.value) }}
-            />
-          </label>
-          <label className={css.field}>
-            <span className={css.label}>
-              仅重跑详情槽
-              <span className={css.hint}>用逗号分隔</span>
-            </span>
-            <input
-              className={css.input}
-              aria-label="仅重跑详情槽"
-              value={onlySlots}
-              placeholder="例如：01, 04"
-              autoComplete="off"
-              onChange={(event) => { actions.setOnlySlots(event.target.value) }}
-            />
-          </label>
-          <label className={`${css.checkbox} ${css.fieldWide}`}>
-            <input
-              type="checkbox"
-              aria-label="重跑全部主图"
-              checked={retryMain}
-              onChange={(event) => { actions.setRetryMain(event.target.checked) }}
-            />
-            同时重跑全部主图
-          </label>
-        </div>
-      </details>
+      {candidates !== null && candidates.length > 0 ? (
+        <ul className={css.fields} aria-label="待生成货号列表">
+          {candidates.map(candidate => (
+            <li key={candidate.relativePath} className={`${css.field} ${css.fieldWide}`}>
+              <button
+                type="button"
+                className={css.submit}
+                aria-label={`选择货号 ${candidate.relativePath}`}
+                onClick={() => { select(candidate.relativePath) }}
+              >
+                <span>{candidate.relativePath}</span>
+                <span className={css.hint}>
+                  {candidate.hasPublishedOutput ? '已有输出' : '待生成'}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <footer className={css.footer}>
-        {error !== null ? <p className={css.error} role="alert">{error}</p> : <span />}
-        <button type="submit" className={css.submit} disabled={starting}>
-          {starting ? '正在启动…' : '开始生成商品套图'}
+        <span />
+        <button type="button" className={css.submit} onClick={() => { actions.setActive(false) }}>
+          关闭
         </button>
       </footer>
-    </form>
+    </section>
   )
 }

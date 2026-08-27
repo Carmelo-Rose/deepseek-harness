@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -117,7 +117,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -250,5 +250,30 @@ describe('productPipeline Remote', () => {
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       status: 'cancelled',
     }), { ignorable: true })
+  })
+
+  it('lists product candidates under sourceRoot', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
+    mkdirSync(join(detailRoot, 'sku-1'), { recursive: true })
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true,
+      value: {
+        candidates: [{ relativePath: 'sku-1', hasPublishedOutput: true }],
+      },
+    })
+  })
+
+  it('rejects listCandidates when sourceRoot is unset', async () => {
+    const mounted = await mount({})
+    fiber = mounted.fiber
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: false,
+      error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') },
+    })
   })
 })

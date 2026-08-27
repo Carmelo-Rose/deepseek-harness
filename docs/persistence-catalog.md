@@ -588,7 +588,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/s
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/experimental/product-pipeline/src/types.ts:117`](../packages/experimental/product-pipeline/src/types.ts)
+Source: [`packages/experimental/product-pipeline/src/types.ts:139`](../packages/experimental/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -599,7 +599,7 @@ Source: [`packages/experimental/product-pipeline/src/types.ts:117`](../packages/
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/experimental/product-pipeline/src/types.ts:115`](../packages/experimental/product-pipeline/src/types.ts)
+Source: [`packages/experimental/product-pipeline/src/types.ts:137`](../packages/experimental/product-pipeline/src/types.ts)
 
 ### `request/*`
 

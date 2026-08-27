@@ -9,8 +9,9 @@
 | 方法 | 行为 |
 |---|---|
 | `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按包内 `hat-ps-shadow-v2.5` 做标定阴影 v2；slot 5/6 与合成失败写入 V1 字节并记录 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
-| `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。对应的终态事件会在有产物时携带已发布根目录；浏览器 Job Node 负责展示该目录及其输出目录操作。 |
+| `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
+| `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
 
 没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/hat-62604171-v1/`；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
 
@@ -52,7 +53,7 @@
 
 ## 模型体验
 
-无。本 Host 内核不注册 prompt、schema 或模型可见事件。
+本 Host 内核无模型面。experimental [`tool-product-pipeline`](../tool-product-pipeline) Consumer 注册面向模型的 `product_set` schema。
 
 #### KV Cache 影响
 
@@ -60,8 +61,8 @@
 
 ## 已知限制与后续工作
 
-- **不挂正式 bundle** — experimental 隔离禁止 `dsh-base` 和 `web-app` 依赖本包。唯一对话入口是 [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml)，它也组合实验性 UI 包。
-- **不是模型工具** — 这类长任务始终不进 agent loop；chip、发送拦截和 `/product-set` 共用同一个后台任务启动器。命令确认刻意不展示内部任务 id，对话 Job Node 才是面向用户的进度与完成界面。
+- **不挂正式 bundle** — experimental 隔离禁止 `dsh-base` 和 `web-app` 依赖本包。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 experimental UI、tool 包。
+- **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；`/product-set` 仍是非模型的 Remote/slash 路径。
 - **无主体库** — 付费槽不传 `modelPairId` 和身份参考图；不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
-- **无 `ctx.jobs`** — 队列只在进程内（同货号串行加并发上限）。
+- **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。

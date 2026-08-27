@@ -8,7 +8,7 @@
 
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -60,6 +60,8 @@ import * as ToolSessionQuery from '@deepseek-ai/dsh-tool-session-query'
 import * as ToolTasks from '@deepseek-ai/dsh-tool-jobs'
 import type TeamService from '@deepseek-ai/dsh-experimental-agent-team'
 import * as ToolTeam from '@deepseek-ai/dsh-experimental-tool-agent-team'
+import ProductPipeline from '@deepseek-ai/dsh-experimental-product-pipeline'
+import * as ToolProductPipeline from '@deepseek-ai/dsh-experimental-tool-product-pipeline'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
@@ -563,6 +565,45 @@ const TOOL_PACKAGES: ToolPackage[] = [
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
       'All ten tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-experimental-tool-product-pipeline',
+    dir: 'tool-product-pipeline',
+    source: 'packages/experimental/tool-product-pipeline/src/index.ts',
+    requires: ['ctx.tools', 'ctx.productPipeline', 'ctx.jobs (background admission)'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      class CatalogProductAttachments extends Service {
+        constructor(inner: Context) {
+          super(inner, 'attachments')
+        }
+      }
+      class CatalogProductImageGeneration extends Service {
+        constructor(inner: Context) {
+          super(inner, 'imageGeneration')
+        }
+      }
+      class CatalogProductSessions extends Service {
+        constructor(inner: Context) {
+          super(inner, 'sessions')
+        }
+
+        get(): undefined {
+          return undefined
+        }
+      }
+      await ctx.plugin(CatalogProductAttachments)
+      await ctx.plugin(CatalogProductImageGeneration)
+      await ctx.plugin(CatalogProductSessions)
+      await ctx.plugin(ProductPipeline, {
+        sourceRoot: '/tmp/product-source',
+        detailRoot: '/tmp/product-detail',
+        testMode: true,
+      })
+      await ctx.plugin(ToolProductPipeline)
+    },
+    note:
+      'Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-todo',

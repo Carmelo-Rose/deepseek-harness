@@ -42,6 +42,7 @@
 | `@deepseek-ai/dsh-tool-subagent-report` | `report` | `ctx.subagents`、`ctx.systemPrompt`、`a live continuable in-process child Agent` | `tool/call`、`tool/result`、`a user-role message in the direct parent session` | - | 按可继续的进程内子级注册，而非全局注册，因此该 schema 仅在这种子级内部可见，并且不受其全局 `toolFilter` 影响。同一份贡献还会安装子级作用域的 `tool:report` 系统提示词 section，本目录不渲染该 section。面向父级的 `send_message` 工具单独安装。 |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令、PTY 发送和 subagent 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
 | `@deepseek-ai/dsh-experimental-tool-agent-team` | `followup_task`、`interrupt_agent`、`list_agents`、`send_message`、`spawn_teammate`、`team_task_create`、`team_task_get`、`team_task_list`、`team_task_update`、`wait_agent` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agentTeams`、`an exact live Team member Agent` | `tool/call`、`team/member`、`team/message/queued`、`team/message/delivered`、`team/task`、`tool/result` | - | 这 10 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。 |
+| `@deepseek-ai/dsh-experimental-tool-product-pipeline` | `product_set` | `ctx.tools`、`ctx.productPipeline`、`ctx.jobs (background admission)` | `tool/call`、`tool/result` | - | Experimental 商品套图 Consumer。经 `ctx.jobs` 启动 `ctx.productPipeline.run` 并立即返回后台 job id；正式 bundle 保持独立于本包。`job_*` 收集工具在同时加载 `@deepseek-ai/dsh-tool-jobs` 时提供。 |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
@@ -2031,6 +2032,55 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 来源：[`packages/experimental/tool-agent-team/src/index.ts`](../packages/experimental/tool-agent-team/src/index.ts)
 
 这 10 个工具限定于隐式 Team Lead 与持久 teammate 作用域。随产品发布的 dsh-base bundle 默认禁用该包；文档中的 Agent Teams profile patch 会启用它，并禁用旧 continuable child 的同名控制工具。
+
+<a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
+
+### `product_set`
+
+为 Host 原图根目录下的一个相对货号文件夹启动商品套图流水线（原图 → 主图/SKU/images）。当用户要求制作商品套图时调用，包括 `请制作商品套图：<relativePath>` 这类提示。立即返回后台 job id；用 job_output 读取发布根目录与失败摘要。不要阻塞当前回合等待完成。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "relativePath": {
+      "type": "string",
+      "description": "Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`)."
+    },
+    "workflowId": {
+      "type": "string",
+      "description": "Template bundle id under templatesDir. Defaults to hat-62604171-v1."
+    },
+    "onlyMain": {
+      "type": "array",
+      "description": "Optional main-image source stems to rerun; file names only.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "retryMain": {
+      "type": "boolean",
+      "description": "When true, rerun every eligible main image."
+    },
+    "onlySlots": {
+      "type": "array",
+      "description": "Optional paid detail slot ids to rerun (`01`, `03`–`08`).",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "relativePath"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-product-pipeline/src/index.ts`](../packages/experimental/tool-product-pipeline/src/index.ts)
+
+Experimental 商品套图 Consumer。经 `ctx.jobs` 启动 `ctx.productPipeline.run` 并立即返回后台 job id；正式 bundle 保持独立于本包。`job_*` 收集工具在同时加载 `@deepseek-ai/dsh-tool-jobs` 时提供。
 
 
 <a id="deepseek-aidsh-tool-todo"></a>

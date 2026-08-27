@@ -1,0 +1,21 @@
+/**
+ * Package-owned invariant companion for the product-set tool.
+ * @module @deepseek-ai/dsh-experimental-tool-product-pipeline/invariant
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import type { InvariantInstaller } from '@deepseek-ai/dsh-invariants'
+
+const PACKAGE_NAME = '@deepseek-ai/dsh-experimental-tool-product-pipeline'
+
+/** Cordis companion plugin name. */
+export const name = 'tool-product-pipeline-invariant'
+/** Invariant registry dependency. */
+export const inject = ['invariants']
+
+/** No runtime invariant: the product-pipeline kernel owns durable job and publish relations. */
+const install: InvariantInstaller = () => {}
+
+/** Register this package's invariant ownership. */
+export const apply = (ctx: Context): Promise<() => void> =>
+  Promise.resolve(ctx.invariants.register(PACKAGE_NAME, install))

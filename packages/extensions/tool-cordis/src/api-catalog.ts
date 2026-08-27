@@ -1202,6 +1202,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether a live run accepted the abort request.',
       },
       {
+        signature: '@Remote(\'listCandidates\') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
+        description: 'List product folders under `sourceRoot` that contain an immediate `原图/` directory. Absolute paths stay on the Host; callers receive relative paths.',
+        parameters: [{ name: '_request', description: 'empty request object for the Typert Remote signature.' }],
+        returns: 'sorted candidates, or `invalid-request` when `sourceRoot` is unset.',
+      },
+      {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
         description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
@@ -4093,6 +4099,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductPipelineCancelValue {\n    readonly cancelled: boolean;\n}',
   },
   {
+    name: 'ProductPipelineCandidate',
+    declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n}',
+  },
+  {
     name: 'ProductPipelineFailure',
     declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
   },
@@ -4103,6 +4113,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineJobId',
     declaration: 'export type ProductPipelineJobId = Branded<\'ProductPipelineJobId\'>;',
+  },
+  {
+    name: 'ProductPipelineListCandidatesRequest',
+    declaration: 'export interface ProductPipelineListCandidatesRequest {\n}',
+  },
+  {
+    name: 'ProductPipelineListCandidatesResult',
+    declaration: 'export type ProductPipelineListCandidatesResult = ProductPipelineSuccess<ProductPipelineListCandidatesValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineListCandidatesValue',
+    declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly candidates: readonly ProductPipelineCandidate[];\n}',
   },
   {
     name: 'ProductPipelineRejected',

@@ -84,6 +84,28 @@ export type ProductPipelineCancelResult =
   | ProductPipelineSuccess<ProductPipelineCancelValue>
   | ProductPipelineRejected<ProductPipelineSessionNotFound>
 
+/** Empty request for listing product folders under the configured source root. */
+export interface ProductPipelineListCandidatesRequest {}
+
+/** One product folder that contains `原图/` under `sourceRoot`. */
+export interface ProductPipelineCandidate {
+  /** Path relative to the configured `sourceRoot`. */
+  readonly relativePath: string
+  /** True when `detailRoot/<relativePath>` already exists as a directory. */
+  readonly hasPublishedOutput: boolean
+}
+
+/** Successful candidate listing. */
+export interface ProductPipelineListCandidatesValue {
+  /** Sorted relative product folders. */
+  readonly candidates: readonly ProductPipelineCandidate[]
+}
+
+/** Result returned by the `listCandidates` Remote operation. */
+export type ProductPipelineListCandidatesResult =
+  | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest>
+
 /** Data emitted when one product-set job begins. */
 export interface ProductPipelineJobStartEventData {
   /** Stable identity of the background run. */

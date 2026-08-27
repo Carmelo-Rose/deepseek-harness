@@ -14,15 +14,15 @@ The [product-pipeline kernel](../../proposed/feature/2026-08-22-product-pipeline
 
 The Host optionally registers `/product-set <relativePath> [workflowId]` through `ctx.get('commands')`. It accepts one or two fields, using the built-in hat template when the second field is omitted, and calls the same private starter as the Remote. Headless compositions without commands still load and every interactive entry shares the same validation and lifecycle behavior.
 
-`@deepseek-ai/dsh-experimental-ui-product-pipeline` mounts the generated `./remote` contribution directly, registers a Chinese chip and structured dock into the conversation input, and folds only the start/end events into the keyed `product-pipeline-job` Conversation Node. The dock shows the required relative path first, keeps the optional template visible, and collapses the optional comma-separated main-image/detail-slot filters and whole-main retry until needed. Its session store starts with a blank workflow field; that field and a one-argument slash command resolve to the built-in `hat-62604171-v1` hat template. The terminal card renders status, request summary, publish root, and failed-slot count without surfacing the internal job id. When a loopback Host reports `canOpenPath`, the card calls `ctx.workspaces.openPath(publishedRoot)` through the existing native opener; unavailable and remote connections retain only copy-path feedback. It does not ingest chat attachments or expose a model-visible tool.
+The Host optionally registers `/product-set` and exposes Remote `start`/`cancel` plus ignorable job events for non-Web callers. The original Web Chip interceptor, structured filter dock, and `product-pipeline-job` Conversation Node path are superseded by the [agent-tool and chip-prompt decision](2026-08-26-product-pipeline-agent-tool.md).
 
-[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) is the only Web composition for these packages. The release `dsh-web-app` bundle and `dsh-api-remotes` remain independent of the experimental package graph.
+[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) remains the Web composition entry for these experimental packages. The release `dsh-web-app` bundle and `dsh-api-remotes` remain independent of the experimental package graph.
 
 ## Alternatives considered
 
 **Add the consumer to `dsh-web-app` or `dsh-api-remotes`.** Rejected because either release package would name an experimental dependency and turn an opt-in vendor workflow into a release-bundle obligation.
 
-**Expose product-set generation as a model tool.** Rejected because the operation can run for an hour and is initiated by explicit human input, not by an agent-loop model decision.
+**Expose product-set generation as a model tool in this delivery.** Rejected here because the first Web entry prioritized an explicit human Remote launch without agent-loop participation. That rejection is superseded by the later [agent-tool decision](2026-08-26-product-pipeline-agent-tool.md), which adds a background `product_set` tool while keeping human folder picking as an ordinary user message.
 
 **Keep the Remote call open until `run()` settles.** Rejected because a browser RPC must acknowledge admission promptly; session events give the Conversation Node its durable progress boundary without HTTP polling.
 
@@ -30,6 +30,6 @@ The Host optionally registers `/product-set <relativePath> [workflowId]` through
 
 ## Consequences
 
-The Web entry requires `--patch examples/web-cordis/product-pipeline.cordis.yml` and the product roots plus vendor environment variables. It accepts a relative product folder and an optional workflow id; directory pickers, attachment ingestion, step-level progress, `ctx.jobs`, and subject-library selection remain absent. The `/product-set` acknowledgement intentionally omits the internal job id and points users to the durable completion card. Handler errors, including an unconfigured root or a missing `原图` directory, return a composer error instead of silently consuming a slash command. A remote or native-capability-limited browser cannot open a Host directory and therefore receives a copy-path route instead of a dead action.
+Slash and Remote `start`/`cancel` still require `--patch` overlays plus product roots and vendor environment variables. The `/product-set` acknowledgement intentionally omits the internal job id. Handler errors, including an unconfigured root or a missing `原图` directory, return a composer error instead of silently consuming a slash command.
 
-The generated Remote is exported as `./typert` and `./remote` by the experimental kernel package. The browser package uses that direct contribution instead of the release Remote selection table. Product-set events are ignorable because they are presentation-only and never reach a model request.
+The generated Remote is exported as `./typert` and `./remote` by the experimental kernel package. Product-set job events remain ignorable for presentation-only Remote/slash callers; the agent-tool path records model-visible tool and job surfaces instead.

@@ -24,6 +24,7 @@ import type {} from '@deepseek-ai/dsh-image-generation'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
+import { listProductCandidates } from './candidates.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
@@ -41,12 +42,18 @@ import type {
   ProductPipelineJobEndEventData,
   ProductPipelineJobId,
   ProductPipelineJobStartEventData,
+  ProductPipelineListCandidatesRequest,
+  ProductPipelineListCandidatesResult,
+  ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
   ProductPipelineStartValue,
   ProductPipelineSuccess,
 } from './types.ts'
+
+/** Built-in hat template id used when callers omit `workflowId`. */
+export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v1'
 
 export type * from './types.ts'
 
@@ -65,7 +72,7 @@ const DEFAULT_PAID_SLOT_CONCURRENCY = 8
 /** Environment variable holding the Toolbox gateway token. */
 const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
 /** Built-in template for the currently supported hat product category. */
-const DEFAULT_HAT_WORKFLOW_ID = 'hat-62604171-v1'
+const DEFAULT_HAT_WORKFLOW_ID = DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
 /** Packaged ComfyUI JSON (not `process.cwd()`). */
 const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
 /** Packaged template bundles keyed by workflowId. */
@@ -404,6 +411,36 @@ export class ProductPipeline extends Service {
     }
     live.controller.abort()
     return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: true }))
+  }
+
+  /**
+   * List product folders under `sourceRoot` that contain an immediate `原图/`
+   * directory. Absolute paths stay on the Host; callers receive relative paths.
+   * @param _request - empty request object for the Typert Remote signature.
+   * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+   */
+  @Remote('listCandidates')
+  async listCandidates(
+    _request: ProductPipelineListCandidatesRequest,
+  ): Promise<ProductPipelineListCandidatesResult> {
+    const sourceRoot = this.resolved.sourceRoot
+    if (sourceRoot === undefined || sourceRoot.length === 0) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: 'product-pipeline: sourceRoot is not configured',
+      })
+    }
+    try {
+      const candidates = await listProductCandidates(sourceRoot, this.resolved.detailRoot)
+      return success<ProductPipelineListCandidatesValue>(Object.freeze({
+        candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
+      }))
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: asError(error).message,
+      })
+    }
   }
 
   /**

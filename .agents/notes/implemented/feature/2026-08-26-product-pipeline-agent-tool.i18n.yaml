@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-26-product-pipeline-agent-tool.md
+2026-08-26-product-pipeline-agent-tool.md: 3bcdbf4627dfbbf2df956fe718619811f28316f2
+2026-08-26-product-pipeline-agent-tool.zh.md: 26c46f6c3555d61df61ce25651d1ebafc35d0918

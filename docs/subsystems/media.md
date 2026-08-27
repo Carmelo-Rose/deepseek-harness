@@ -161,6 +161,14 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 @Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
 
 /**
+ * List product folders under `sourceRoot` that contain an immediate `原图/`
+ * directory. Absolute paths stay on the Host; callers receive relative paths.
+ * @param _request - empty request object for the Typert Remote signature.
+ * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+ */
+@Remote('listCandidates') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
+
+/**
  * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
  * slots and layouts, then atomically publish into `detailRoot`.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.

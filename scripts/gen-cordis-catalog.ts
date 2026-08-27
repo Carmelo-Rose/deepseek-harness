@@ -590,6 +590,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ProductPipelineResult: 'product-pipeline service result is owned by packages/experimental/product-pipeline/README.md',
   ProductPipelineStartRequest: 'product-pipeline Remote request is owned by packages/experimental/product-pipeline/README.md',
   ProductPipelineStartResult: 'product-pipeline Remote result is owned by packages/experimental/product-pipeline/README.md',
+  ProductPipelineListCandidatesRequest: 'product-pipeline Remote request is owned by packages/experimental/product-pipeline/README.md',
+  ProductPipelineListCandidatesResult: 'product-pipeline Remote result is owned by packages/experimental/product-pipeline/README.md',
   BeginCommandRequest: 'event-local request contract is owned by packages/client/ui-input-trigger/src/types.ts',
   InsertReferenceRequest: 'event-local request contract is owned by packages/client/ui-input-trigger/src/types.ts',
   ConsumeTokenRequest: 'event-local request contract is owned by packages/client/ui-input-trigger/src/types.ts',
