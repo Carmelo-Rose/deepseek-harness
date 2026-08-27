@@ -1,5 +1,13 @@
 # Explicit opt-in product-pipeline Web overlay. The release web-app bundle remains
 # independent of experimental packages; this file adds them only through --patch.
+#
+# Web disables host `tool-jobs` so presets opt in. `product_set` starts background
+# work through `ctx.jobs` and needs a controller for the owning agent — re-enable
+# the host row here so every session on this overlay can start product-set jobs.
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+  disabled: false
+
 - insert:
     - id: product-pipeline
       name: '@deepseek-ai/dsh-experimental-product-pipeline'

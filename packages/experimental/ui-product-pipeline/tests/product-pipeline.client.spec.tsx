@@ -46,28 +46,110 @@ describe('ProductPipelineChip', () => {
 })
 
 describe('ProductPipelineDock', () => {
-  it('submits a user message when a candidate is selected', async () => {
+  it('filters the candidate list from the search field', async () => {
+    const state: State = { active: true }
+    const props = propsFor(state)
+    render(<ProductPipelineDock {...{
+      sessionId: 'session-1',
+      ...props,
+      listCandidates: vi.fn(async () => [
+        { relativePath: '123', hasPublishedOutput: false },
+        { relativePath: 'brand/456', hasPublishedOutput: true },
+      ]),
+      getCachedCandidates: () => [
+        { relativePath: '123', hasPublishedOutput: false },
+        { relativePath: 'brand/456', hasPublishedOutput: true },
+      ],
+      inputActions: {
+        setDraft: vi.fn(),
+        submit: vi.fn(),
+        addImages: () => false,
+        removeImage: () => undefined,
+        pruneImages: () => undefined,
+      },
+    } as unknown as ProductPipelineDockProps} />)
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选货号' }), { target: { value: 'brand' } })
+    expect(screen.queryByRole('button', { name: '选择货号 123' })).toBeNull()
+    expect(screen.getByRole('button', { name: '选择货号 brand/456' })).toBeTruthy()
+  })
+
+  it('fills the composer draft when a candidate is selected without submitting', async () => {
     const state: State = { active: true }
     const props = propsFor(state)
     const setDraft = vi.fn()
     const submit = vi.fn()
-    const listCandidates = vi.fn(async () => ([
+    const candidates = [
       { relativePath: '123', hasPublishedOutput: false },
       { relativePath: 'brand/456', hasPublishedOutput: true },
-    ]))
+    ]
+    const listCandidates = vi.fn(async () => candidates)
 
     render(<ProductPipelineDock {...{
       sessionId: 'session-1',
       ...props,
       listCandidates,
+      getCachedCandidates: () => null,
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
     } as unknown as ProductPipelineDockProps} />)
 
     await waitFor(() => expect(screen.getByRole('button', { name: '选择货号 123' })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: '选择货号 123' }))
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123')
-    expect(submit).toHaveBeenCalledOnce()
+    expect(submit).not.toHaveBeenCalled()
     expect(props.actions.setActive).toHaveBeenCalledWith(false)
+  })
+
+  it('shows a cached listing immediately without refetching', async () => {
+    const state: State = { active: true }
+    const props = propsFor(state)
+    const listCandidates = vi.fn(async () => {
+      throw new Error('should not fetch when cache hits')
+    })
+
+    render(<ProductPipelineDock {...{
+      sessionId: 'session-1',
+      ...props,
+      listCandidates,
+      getCachedCandidates: () => [{ relativePath: 'cached-sku', hasPublishedOutput: false }],
+      inputActions: {
+        setDraft: vi.fn(),
+        submit: vi.fn(),
+        addImages: () => false,
+        removeImage: () => undefined,
+        pruneImages: () => undefined,
+      },
+    } as unknown as ProductPipelineDockProps} />)
+
+    expect(screen.getByRole('button', { name: '选择货号 cached-sku' })).toBeTruthy()
+    expect(listCandidates).not.toHaveBeenCalled()
+  })
+
+  it('refetches when the refresh control is used', async () => {
+    const state: State = { active: true }
+    const props = propsFor(state)
+    const listCandidates = vi.fn(async (force?: boolean) => {
+      if (force) return [{ relativePath: 'fresh-sku', hasPublishedOutput: true }]
+      return [{ relativePath: 'stale-sku', hasPublishedOutput: false }]
+    })
+
+    render(<ProductPipelineDock {...{
+      sessionId: 'session-1',
+      ...props,
+      listCandidates,
+      getCachedCandidates: () => [{ relativePath: 'stale-sku', hasPublishedOutput: false }],
+      inputActions: {
+        setDraft: vi.fn(),
+        submit: vi.fn(),
+        addImages: () => false,
+        removeImage: () => undefined,
+        pruneImages: () => undefined,
+      },
+    } as unknown as ProductPipelineDockProps} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新列表' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '选择货号 fresh-sku' })).toBeTruthy())
+    expect(listCandidates).toHaveBeenCalledWith(true)
   })
 
   it('stays hidden while the picker is inactive', () => {
@@ -77,6 +159,7 @@ describe('ProductPipelineDock', () => {
       sessionId: 'session-1',
       ...props,
       listCandidates: vi.fn(async () => []),
+      getCachedCandidates: () => null,
       inputActions: {
         setDraft: vi.fn(),
         submit: vi.fn(),
@@ -98,6 +181,7 @@ describe('ProductPipelineDock', () => {
       listCandidates: vi.fn(async () => {
         throw new Error('product-pipeline: sourceRoot is not configured')
       }),
+      getCachedCandidates: () => null,
       inputActions: {
         setDraft: vi.fn(),
         submit: vi.fn(),
@@ -155,19 +239,21 @@ describe('product-pipeline client entry', () => {
     ])
   })
 
-  it('unwraps listCandidates Remote results', async () => {
-    let listCandidates: (() => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>) | undefined
+  it('caches listCandidates Remote results across calls', async () => {
+    let listing: {
+      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
+      getCachedCandidates?: () => readonly { relativePath: string; hasPublishedOutput: boolean }[] | null
+    } | undefined
+    const remoteList = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true as const,
+        value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
+      },
+    }))
     const ctx = {
       remote: { $mount: vi.fn() },
-      get: vi.fn(() => ({
-        listCandidates: vi.fn(async () => ({
-          ok: true,
-          value: {
-            ok: true,
-            value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
-          },
-        })),
-      })),
+      get: vi.fn(() => ({ listCandidates: remoteList })),
       slots: {
         inject: (_name: string, factory: () => unknown) => {
           factory()
@@ -175,10 +261,10 @@ describe('product-pipeline client entry', () => {
         },
         register: (spec: {
           name: string
-          inject?: (sessionId: string) => { listCandidates?: typeof listCandidates }
+          inject?: (sessionId: string) => typeof listing
         }, _component: unknown) => {
           if (spec.name === 'conversation.input.dock') {
-            listCandidates = spec.inject?.('session-1').listCandidates
+            listing = spec.inject?.('session-1')
           }
           return () => undefined
         },
@@ -187,7 +273,14 @@ describe('product-pipeline client entry', () => {
       sessions: {},
     }
     apply(ctx as never)
-    await expect(listCandidates?.()).resolves.toEqual([
+    await expect(listing?.listCandidates?.()).resolves.toEqual([
+      { relativePath: 'sku-1', hasPublishedOutput: false },
+    ])
+    await expect(listing?.listCandidates?.()).resolves.toEqual([
+      { relativePath: 'sku-1', hasPublishedOutput: false },
+    ])
+    expect(remoteList).toHaveBeenCalledOnce()
+    expect(listing?.getCachedCandidates?.()).toEqual([
       { relativePath: 'sku-1', hasPublishedOutput: false },
     ])
     expect(ctx.get).toHaveBeenCalledWith('remote.productPipeline')

@@ -16,9 +16,9 @@ Users still need a one-click human entry for network-drive product folders, but 
 
 The Host kernel gains Remote `listCandidates`, which walks configured `sourceRoot` for directories that contain an immediate `原图/` child (bounded depth), returns relative paths sorted by name, and marks whether `detailRoot/<relativePath>` already exists. Absolute network paths never enter the model surface.
 
-`@deepseek-ai/dsh-experimental-ui-product-pipeline` keeps the **商品套图** chip. Clicking it opens a dock list backed by `listCandidates`. Choosing a folder sets the composer draft to `请制作商品套图：{relativePath}` and submits that ordinary user message — no SubmitInterceptor and no direct `start` Remote from the chip. The structured filter dock, Job Conversation Node registration, and Chip Remote bypass are removed from the Web entry. `/product-set` and Remote `start`/`cancel` remain for headless and recovery.
+`@deepseek-ai/dsh-experimental-ui-product-pipeline` keeps the **商品套图** chip. Clicking it opens a dock list backed by `listCandidates`. Choosing a folder sets the composer draft to `请制作商品套图：{relativePath}` without submitting — the operator sends when ready. The browser caches the listing for fast reopen and offers an explicit refresh. No SubmitInterceptor and no direct `start` Remote from the chip. The structured filter dock, Job Conversation Node registration, and Chip Remote bypass are removed from the Web entry. `/product-set` and Remote `start`/`cancel` remain for headless and recovery.
 
-[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) and the headless overlay insert both the kernel and the tool Consumer. Official bundles stay independent of the experimental graph.
+[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) and the headless overlay insert both the kernel and the tool Consumer; the Web overlay also re-enables host `tool-jobs` so `product_set` can start background work under Web presets. Official bundles stay independent of the experimental graph.
 
 This note supersedes the conversation-entry decision's rejection of a model tool and its Chip-intercept Web path. Remote job events and slash admission from that note remain valid for non-Web callers.
 

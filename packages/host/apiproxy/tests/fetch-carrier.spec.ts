@@ -768,6 +768,31 @@ describe('envelope observation', () => {
   })
 })
 
+describe('mintRpcId', () => {
+  it('falls back to getRandomValues when a browser gates randomUUID outside HTTPS', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: {
+        getRandomValues(bytes: Uint8Array): Uint8Array {
+          bytes.forEach((_, index) => { bytes[index] = index })
+          return bytes
+        },
+      },
+    })
+    class Probe extends AbstractApiClient {
+      mint(): ReturnType<AbstractApiClient['mintRpcId']> { return this.mintRpcId() }
+      protected async doFetch(): Promise<Response> { throw new Error('not used') }
+    }
+    try {
+      expect(new Probe().mint()).toBe('00010203-0405-4607-8809-0a0b0c0d0e0f')
+    } finally {
+      if (original === undefined) delete (globalThis as { crypto?: Crypto }).crypto
+      else Object.defineProperty(globalThis, 'crypto', original)
+    }
+  })
+})
+
 describe('resolveBase', () => {
   it('prefers a real location.origin and falls back to the internal authority', async () => {
     class Probe extends AbstractApiClient {

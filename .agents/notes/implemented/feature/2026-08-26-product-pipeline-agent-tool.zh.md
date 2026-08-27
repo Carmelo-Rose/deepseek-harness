@@ -16,9 +16,9 @@ Status: implemented
 
 Host 内核新增 Remote `listCandidates`：在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。绝对网络路径不进入模型面。
 
-`@deepseek-ai/dsh-experimental-ui-product-pipeline` 保留「商品套图」chip。点击后打开由 `listCandidates` 支撑的 dock 列表；点选文件夹会把草稿设为 `请制作商品套图：{relativePath}` 并作为普通用户消息提交——不再使用 SubmitInterceptor，也不从 chip 直调 `start` Remote。结构化过滤 dock、Job Conversation Node 注册，以及 Chip Remote 旁路从 Web 入口移除。`/product-set` 与 Remote `start`/`cancel` 仍留给 headless 与排障。
+`@deepseek-ai/dsh-experimental-ui-product-pipeline` 保留「商品套图」chip。点击后打开由 `listCandidates` 支撑的 dock 列表；点选文件夹会把输入框草稿设为 `请制作商品套图：{relativePath}`，不自动发送，由操作者确认后再发。浏览器缓存列表以便再次打开时更快，并提供显式刷新。不再使用 SubmitInterceptor，也不从 chip 直调 `start` Remote。结构化过滤 dock、Job Conversation Node 注册，以及 Chip Remote 旁路从 Web 入口移除。`/product-set` 与 Remote `start`/`cancel` 仍留给 headless 与排障。
 
-[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) 与 headless overlay 同时插入内核与 tool Consumer。正式 bundle 仍不依赖 experimental 图。
+[examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) 与 headless overlay 同时插入内核与 tool Consumer；Web overlay 还会重新启用 Host 的 `tool-jobs`，以便 Web 预设下 `product_set` 能启动后台任务。正式 bundle 仍不依赖 experimental 图。
 
 本笔记取代对话入口决策中「拒绝模型工具」以及 Chip 拦截 Send 的 Web 路径。该笔记里 Remote 任务事件与 slash 准入对非 Web 调用方仍然有效。
 

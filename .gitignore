@@ -39,3 +39,6 @@ apps/web/dist/
 worktrees/
 .agents/worktrees/
 .typert-*/
+
+# Local-only run fixtures (product-pipeline Mac smoke, etc.)
+.local/

@@ -10,7 +10,10 @@ import type {} from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import type { ProductPipelineCandidate } from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import productPipelineRemote from '@deepseek-ai/dsh-experimental-product-pipeline/remote'
 import { ProductPipelineChip } from './ProductPipelineChip.tsx'
-import { ProductPipelineDock } from './ProductPipelineDock.tsx'
+import {
+  ProductPipelineDock,
+  type ProductPipelineCandidateListing,
+} from './ProductPipelineDock.tsx'
 import { createProductPipelineStore } from './store.ts'
 
 /** Services required by the browser product-pipeline entry. */
@@ -24,7 +27,10 @@ export function apply(ctx: ClientContext): void {
   const store = createProductPipelineStore()
   ctx.remote.$mount(productPipelineRemote)
 
-  const listCandidates = async (): Promise<readonly ProductPipelineCandidate[]> => {
+  let cached: readonly ProductPipelineCandidate[] | null = null
+  let inflight: Promise<readonly ProductPipelineCandidate[]> | null = null
+
+  const fetchRemote = async (): Promise<readonly ProductPipelineCandidate[]> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
     const response = await remoteProductPipeline.listCandidates({})
     if (!response.ok) {
@@ -37,6 +43,31 @@ export function apply(ctx: ClientContext): void {
     return result.value.candidates
   }
 
+  const listCandidates = async (force = false): Promise<readonly ProductPipelineCandidate[]> => {
+    if (!force && cached !== null) return cached
+    if (!force && inflight !== null) return inflight
+    const pending = fetchRemote().then((candidates) => {
+      cached = candidates
+      return candidates
+    })
+    inflight = pending
+    try {
+      return await pending
+    } finally {
+      if (inflight === pending) inflight = null
+    }
+  }
+
+  const listing: ProductPipelineCandidateListing = {
+    listCandidates,
+    getCachedCandidates: () => cached,
+  }
+
+  // Warm the cache so the first chip open is usually instant after boot.
+  void listCandidates().catch(() => {
+    // First-open fetch will surface the error in the dock.
+  })
+
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: 'product-pipeline',
@@ -48,8 +79,6 @@ export function apply(ctx: ClientContext): void {
     id: 'product-pipeline',
     order: 40,
     store,
-    inject: (_sessionId: SessionId) => ({
-      listCandidates,
-    }),
+    inject: (_sessionId: SessionId) => listing,
   }, ProductPipelineDock))
 }

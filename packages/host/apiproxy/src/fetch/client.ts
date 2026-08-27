@@ -68,6 +68,25 @@ import {
   subagentPromptValueSchema,
 } from '../api/subagents.schema.ts'
 
+/** Generate a UUID v4 in browsers that expose getRandomValues but gate randomUUID behind HTTPS. */
+function mintUuid(): string {
+  const cryptoApi = globalThis.crypto
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
+  if (typeof cryptoApi?.getRandomValues !== 'function') {
+    throw new Error('The current runtime does not provide a secure random number generator')
+  }
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16))
+  const version = bytes[6]
+  const variant = bytes[8]
+  if (version === undefined || variant === undefined) {
+    throw new Error('The secure random number generator returned an incomplete UUID buffer')
+  }
+  bytes[6] = (version & 0x0f) | 0x40
+  bytes[8] = (variant & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 /**
  * Client consumption face of the contract (shape a): same domain tree as ApiProxy, but unary
  * methods take the business payload directly — the carrier mints the rpcId and wraps the
@@ -296,8 +315,7 @@ export abstract class AbstractApiClient implements IApiClient {
   }
 
   protected mintRpcId(): RpcId {
-    // crypto.randomUUID is a Web API (browser + Node ≥19): keeps this base platform-neutral.
-    return RpcId(crypto.randomUUID())
+    return RpcId(mintUuid())
   }
 
   /**
