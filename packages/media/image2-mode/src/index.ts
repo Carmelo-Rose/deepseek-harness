@@ -140,7 +140,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: request.variants,
       snapshot,
     })
-    let started = false
+    const started: { value: boolean } = { value: false }
     const run = this.ctx.imageGeneration.generate({
       prompt: request.prompt,
       aspectRatio: request.aspectRatio,
@@ -149,8 +149,8 @@ export class Image2ModeService extends TypertRemoteService {
     }, {
       onUpdate: (kernelSnapshot) => {
         const checkpoint = snapshotOf(kernelSnapshot)
-        if (!started) {
-          started = true
+        if (!started.value) {
+          started.value = true
           session.append('image2/job-start', payload(checkpoint), { ignorable: true })
           return
         }
@@ -160,7 +160,7 @@ export class Image2ModeService extends TypertRemoteService {
     this.liveJobs.set(jobId, run)
     try {
       const terminal = snapshotOf(await run.result)
-      if (!started) {
+      if (!started.value) {
         session.append('image2/job-start', payload(terminal), { ignorable: true })
       }
       session.append('image2/job-end', payload(terminal), { ignorable: true })

@@ -556,13 +556,13 @@ describe('Image2JobNode readings', () => {
 
   it('reads stopped, failed, partial, and generating-only running states', () => {
     const stopped = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '停', aspectRatio: '1:1', variants: 1,
+      jobId: 'job-1', prompt: '停', aspectRatio: '1:1', variants: 1,
       snapshot: { ...snapshot, stopped: true }, status: 'completed',
     })
     expect(stopped.container.querySelector('[data-state="stopped"]')).not.toBeNull()
     stopped.unmount()
     const failed = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '败', aspectRatio: '1:1', variants: 1,
+      jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 1, error: '超时' }],
         succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
@@ -573,7 +573,7 @@ describe('Image2JobNode readings', () => {
     expect(screen.getByText('超时')).toBeTruthy()
     failed.unmount()
     const partial = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '半', aspectRatio: '1:1', variants: 2,
+      jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
       snapshot: {
         slots: [
           snapshot.slots[0]!,
@@ -586,7 +586,7 @@ describe('Image2JobNode readings', () => {
     expect(partial.container.querySelector('[data-state="partial"]')).not.toBeNull()
     partial.unmount()
     const running = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '跑', aspectRatio: '1:1', variants: 1,
+      jobId: 'job-1', prompt: '跑', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'generating', attempt: 1 }],
         succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
@@ -597,13 +597,13 @@ describe('Image2JobNode readings', () => {
     expect(screen.getByText('生成中')).toBeTruthy()
     running.unmount()
     const ok = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '成', aspectRatio: '9:16', variants: 1,
+      jobId: 'job-1', prompt: '成', aspectRatio: '9:16', variants: 1,
       snapshot, status: 'completed',
     })
     expect(ok.container.querySelector('[data-state="ok"]')).not.toBeNull()
     ok.unmount()
     const emptyOk = renderJob({
-      jobId: 'job-1' as Image2JobId, prompt: '空', aspectRatio: '1:1', variants: 1,
+      jobId: 'job-1', prompt: '空', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'generating', attempt: 1 }],
         succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
@@ -633,20 +633,20 @@ describe('image2JobDefinition match and update', () => {
       event: { type: 'image2/job-end', seq: 3, data },
       view: undefined, role: 'update', location: { kind: 'unresolved' },
     } as never)).toBe('immediate')
-    expect(() => image2JobDefinition.start!({} as never, {
+    expect(() => image2JobDefinition.start({} as never, {
       event: { type: 'tool/call', seq: 1, data: {} },
       view: undefined, role: 'start', location: { kind: 'unresolved' },
     } as never, {} as never)).toThrow(/start match is not an image2\/job event/u)
-    const started = image2JobDefinition.start!({} as never, {
+    const started = image2JobDefinition.start({} as never, {
       event: { type: 'image2/job-start', seq: 1, data },
       view: undefined, role: 'start', location: { kind: 'turn', turn: 1 },
     } as never, {} as never)
     expect(started.ended).toBe(false)
-    expect(image2JobDefinition.update!({ state: started } as never, {
+    expect(image2JobDefinition.update({ state: started } as never, {
       event: { type: 'tool/call', seq: 2, data: {} },
       view: undefined, role: 'update', location: { kind: 'unresolved' },
     } as never)).toBe(started)
-    const ended = image2JobDefinition.update!({ state: started } as never, {
+    const ended = image2JobDefinition.update({ state: started } as never, {
       event: { type: 'image2/job-end', seq: 3, data },
       view: undefined, role: 'update', location: { kind: 'unresolved' },
     } as never)

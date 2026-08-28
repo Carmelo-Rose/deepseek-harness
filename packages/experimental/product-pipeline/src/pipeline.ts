@@ -202,40 +202,38 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     if (runImages) {
       const imageGeneration = run.imageGeneration
       const attachments = run.attachments
-      if (imageGeneration !== undefined && attachments !== undefined) {
-        branches.push({
-          id: 'images',
-          run: async () => {
-            const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
-              classification: prepared.classification,
-              prepared: prepared.prepared,
-              namedDetails: prepared.namedDetails,
-              template,
-              templateRoot,
-              baseName: path.basename(run.sourceFolder),
-              stagingRoot: run.stagingRoot,
-              imageGeneration,
-              attachments,
-              signal: run.signal,
-              paidSlotConcurrency: run.paidSlotConcurrency,
-              ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
-            }))
-            slots = [...images.records]
-            failedSlots = [...images.failedSlots]
-            imageWarnings = images.warnings
-            const detailFolder = run.detailFolder
-            if (detailFolder !== undefined && slots.length > 0) {
-              await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
-                await publishNamedFiles(
-                  path.join(run.stagingRoot, 'images'),
-                  path.join(detailFolder, 'images'),
-                  new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
-                )
-              })
-            }
-          },
-        })
-      }
+      branches.push({
+        id: 'images',
+        run: async () => {
+          const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
+            classification: prepared.classification,
+            prepared: prepared.prepared,
+            namedDetails: prepared.namedDetails,
+            template,
+            templateRoot,
+            baseName: path.basename(run.sourceFolder),
+            stagingRoot: run.stagingRoot,
+            imageGeneration,
+            attachments,
+            signal: run.signal,
+            paidSlotConcurrency: run.paidSlotConcurrency,
+            ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+          }))
+          slots = [...images.records]
+          failedSlots = [...images.failedSlots]
+          imageWarnings = images.warnings
+          const detailFolder = run.detailFolder
+          if (detailFolder !== undefined && slots.length > 0) {
+            await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
+              await publishNamedFiles(
+                path.join(run.stagingRoot, 'images'),
+                path.join(detailFolder, 'images'),
+                new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
+              )
+            })
+          }
+        },
+      })
     }
 
     if (branches.length === 0) {

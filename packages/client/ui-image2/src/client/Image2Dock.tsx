@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import type { createImage2Store } from './stores.ts'
@@ -27,8 +26,10 @@ export type Image2DockProps =
  * Aspect and variant pickers live on the composer pill.
  */
 export function Image2Dock({
-  sessionId, useStore, actions, inputActions, listHistory, setFavorite, deleteJob, attachImages, t,
+  sessionId, useStore, actions, inputActions: baseInputActions, listHistory, setFavorite, deleteJob, attachImages, t,
 }: Image2DockProps) {
+  // inputActions may be absent until the session input kit attaches.
+  const inputActions = baseInputActions as (typeof baseInputActions) | undefined
   const active = useStore(s => s.active)
   const templateId = useStore(s => s.templateId)
   const historyOpen = useStore(s => s.historyOpen)
@@ -57,7 +58,7 @@ export function Image2Dock({
     applyImage2Template(template, {
       setTemplateId: actions.setTemplateId,
       setAspectRatio: actions.setAspectRatio,
-      setDraft: inputActions?.setDraft,
+      setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
     })
   }
 
@@ -80,7 +81,7 @@ export function Image2Dock({
   }
 
   return (
-    <div className={css.dock} data-session={sessionId as SessionId}>
+    <div className={css.dock} data-session={sessionId}>
       <div className={css.rail} role="list">
         {IMAGE2_TEMPLATES.map(template => (
           <button

@@ -25,7 +25,7 @@ export const inject = ['slots', 'remote', 'sessions']
  */
 export function apply(ctx: ClientContext): void {
   const store = createProductPipelineStore()
-  ctx.remote.$mount(productPipelineRemote)
+  void ctx.remote.$mount(productPipelineRemote)
 
   let cached: readonly ProductPipelineCandidate[] | null = null
   let inflight: Promise<readonly ProductPipelineCandidate[]> | null = null

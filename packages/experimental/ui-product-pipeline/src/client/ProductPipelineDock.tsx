@@ -92,10 +92,6 @@ export function ProductPipelineDock({
   }
 
   const select = (relativePath: string): void => {
-    if (inputActions === undefined) {
-      setError('当前会话不可写入输入框')
-      return
-    }
     inputActions.setDraft(productSetUserMessage(relativePath))
     actions.setActive(false)
   }

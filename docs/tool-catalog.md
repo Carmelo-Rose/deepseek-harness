@@ -2033,7 +2033,7 @@ All ten tools are scoped to implicit Team Leads and durable teammates. The shipp
 
 ### `product_set`
 
-Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately; read the published root and failure summary with job_output. Do not block the turn waiting for completion.
+Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately — acknowledge that start and stop; a multi-frame run can take many minutes. You are notified in-session when the job finishes; then call job_output once to read the published root and failure summary. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
 
 ```json
 {

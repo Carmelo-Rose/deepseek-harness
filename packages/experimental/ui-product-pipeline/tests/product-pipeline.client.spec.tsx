@@ -93,7 +93,7 @@ describe('ProductPipelineDock', () => {
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
     } as unknown as ProductPipelineDockProps} />)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '选择货号 123' })).toBeTruthy())
+    await waitFor(() => { expect(screen.getByRole('button', { name: '选择货号 123' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '选择货号 123' }))
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123')
     expect(submit).not.toHaveBeenCalled()
@@ -148,7 +148,7 @@ describe('ProductPipelineDock', () => {
     } as unknown as ProductPipelineDockProps} />)
 
     fireEvent.click(screen.getByRole('button', { name: '刷新列表' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: '选择货号 fresh-sku' })).toBeTruthy())
+    await waitFor(() => { expect(screen.getByRole('button', { name: '选择货号 fresh-sku' })).toBeTruthy() })
     expect(listCandidates).toHaveBeenCalledWith(true)
   })
 
@@ -191,8 +191,10 @@ describe('ProductPipelineDock', () => {
       },
     } as unknown as ProductPipelineDockProps} />)
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent)
-      .toBe('product-pipeline: sourceRoot is not configured'))
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent)
+        .toBe('product-pipeline: sourceRoot is not configured')
+    })
   })
 })
 

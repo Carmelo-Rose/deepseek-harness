@@ -244,11 +244,10 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       return new Response('not found', { status: 404 })
     }))
 
-    const imageGeneration: ImageSlotVendor = {
-      generate: vi.fn(() => {
-        throw new Error('images branch must not run when paidSlotsEnabled is false')
-      }),
-    }
+    const generate = vi.fn(() => {
+      throw new Error('images branch must not run when paidSlotsEnabled is false')
+    })
+    const imageGeneration: ImageSlotVendor = { generate }
     const attachments = {
       readImage: vi.fn(() => {
         throw new Error('images branch must not run when paidSlotsEnabled is false')
@@ -290,7 +289,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
     expect(result.slots).toEqual([])
     expect(result.failedSlots).toEqual([])
     expect(result.failedBranches).toEqual([])
-    expect(imageGeneration.generate).not.toHaveBeenCalled()
+    expect(generate).not.toHaveBeenCalled()
     expect(attachments.readImage).not.toHaveBeenCalled()
   })
 
@@ -332,13 +331,12 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       return new Response('not found', { status: 404 })
     }))
 
-    const imageGeneration: ImageSlotVendor = {
-      generate: vi.fn(() => ({
-        result: Promise.resolve({
-          slots: [{ status: 'succeeded', attempt: 1, image: { id: 'img-1' } }],
-        }),
-      } as never)),
-    }
+    const generate = vi.fn(() => ({
+      result: Promise.resolve({
+        slots: [{ status: 'succeeded', attempt: 1, image: { id: 'img-1' } }],
+      }),
+    } as never))
+    const imageGeneration: ImageSlotVendor = { generate }
     const attachments = {
       readImage: vi.fn(async () => ({
         ref: {
@@ -387,6 +385,6 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
     expect(result.mains).toEqual([])
     expect(result.skus).toEqual([])
     expect(result.slots.map(slot => slot.slot)).toEqual(['04'])
-    expect(imageGeneration.generate).toHaveBeenCalledTimes(1)
+    expect(generate).toHaveBeenCalledTimes(1)
   })
 })

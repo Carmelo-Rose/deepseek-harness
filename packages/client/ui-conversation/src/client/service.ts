@@ -113,12 +113,17 @@ export interface IConversation {
  */
 function mintDraftId(): string {
   const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
-  const bytes = cryptoApi?.getRandomValues?.(new Uint8Array(16))
-  if (!bytes) return `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
+  if (typeof cryptoApi.getRandomValues !== 'function') {
+    return `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  }
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16))
+  const hex = Array.from(bytes, (byte, index) => {
+    // RFC 4122: set the version (4) and variant (1) bits.
+    if (index === 6) return ((byte & 0x0f) | 0x40).toString(16).padStart(2, '0')
+    if (index === 8) return ((byte & 0x3f) | 0x80).toString(16).padStart(2, '0')
+    return byte.toString(16).padStart(2, '0')
+  }).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 

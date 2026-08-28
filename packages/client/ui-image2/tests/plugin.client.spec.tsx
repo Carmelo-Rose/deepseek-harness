@@ -69,7 +69,7 @@ describe('ui-image2 client plugin', () => {
     }
     apply(ctx as never)
 
-    expect(locale.register).toHaveBeenCalledWith('image2', { zh: expect.anything(), en: expect.anything() })
+    expect(locale.register).toHaveBeenCalledWith('image2', { zh: expect.anything() as string, en: expect.anything() as string })
     expect(slots.inject).toHaveBeenCalledWith('tool.call.toolview', expect.any(Function))
     interface RegisterOptions {
       name: string
@@ -78,11 +78,11 @@ describe('ui-image2 client plugin', () => {
       inject: (sessionId: string) => { loadImage: (attachment: ImageAttachmentRef) => Promise<string> }
     }
     const options = register.mock.calls[0]?.[0] as RegisterOptions
-    const component = register.mock.calls[0]?.[1] as unknown as typeof GenerateImageRow
+    const component = register.mock.calls[0]?.[1] as typeof GenerateImageRow
     expect(options).toMatchObject({ name: 'tool.call.toolview', key: 'generate_image', locale: 'image2' })
     expect(component).toBe(GenerateImageRow)
     expect(ctx.plugin).toHaveBeenCalledWith(expect.objectContaining({
-      inject: expect.arrayContaining(['remote.image2']),
+      inject: expect.arrayContaining(['remote.image2']) as string[],
     }))
 
     const face = options.inject('s1')

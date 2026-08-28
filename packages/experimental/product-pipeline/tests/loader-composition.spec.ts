@@ -207,7 +207,7 @@ describe('product-pipeline Loader composition', () => {
       ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],
     )
     expect(result.failedBranches).toEqual([])
-    await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1.png')).metadata())
+    await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1_slot1.png')).metadata())
       .resolves.toMatchObject({ width: 800, height: 800 })
     await expect(sharp(join(detailRoot, 'sku-1', 'SKU', 'SKU1.png')).metadata())
       .resolves.toMatchObject({ width: 800, height: 800 })

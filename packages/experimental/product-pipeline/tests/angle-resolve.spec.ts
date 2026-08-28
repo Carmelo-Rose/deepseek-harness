@@ -63,7 +63,7 @@ describe('per-frame shadow assignment', () => {
     })
     expect(assignments.get('/masters/cap1.jpg')).toMatchObject({
       angleSource: 'unknown',
-      fallbackReason: expect.stringContaining('unknown'),
+      fallbackReason: expect.stringContaining('unknown') as string,
     })
   })
 

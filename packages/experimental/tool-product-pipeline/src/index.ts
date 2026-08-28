@@ -150,7 +150,7 @@ export function apply(ctx: Context, _config: Config): void {
       title: '商品套图',
       content: result.content,
     }),
-    async execute(args: ProductSetArgs, exec) {
+    execute(args: ProductSetArgs, exec) {
       const relativePath = typeof args.relativePath === 'string' ? args.relativePath.trim() : ''
       if (relativePath === '') {
         throw new Error('product_set: relativePath must be a non-empty string')
@@ -199,7 +199,7 @@ export function apply(ctx: Context, _config: Config): void {
           ),
         }),
       })
-      return { kind: 'background' as const, jobId: id } satisfies ProductSetBackgroundValue
+      return Promise.resolve({ kind: 'background' as const, jobId: id } satisfies ProductSetBackgroundValue)
     },
   }))
 }

@@ -212,7 +212,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 /** The error a caller-aborted run rejects with. */
-function callerAbortError(signal: AbortSignal): unknown {
+function callerAbortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new DOMException('image generation aborted', 'AbortError')
 }
 
@@ -249,7 +249,7 @@ function displayNameFromUrl(url: string): string | undefined {
  */
 function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (signal === undefined) {
-    return new Promise((resolve) => { setTimeout(() => resolve(undefined), ms) })
+    return new Promise((resolve) => { setTimeout(() => { resolve(undefined) }, ms) })
   }
   const owned = signal
   return new Promise((resolve, reject) => {

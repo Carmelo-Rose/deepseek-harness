@@ -62,7 +62,7 @@ function parseVisionJson(text: string): VisionJson | undefined {
   try {
     const value = JSON.parse(trimmed.slice(start, end + 1)) as unknown
     if (!value || typeof value !== 'object') return undefined
-    return value as VisionJson
+    return value
   } catch {
     return undefined
   }
@@ -71,9 +71,10 @@ function parseVisionJson(text: string): VisionJson | undefined {
 function contentText(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
-  return content
+  return (content as unknown[])
     .filter((part): part is { type: string; text: string } =>
-      Boolean(part) && typeof part === 'object' && 'type' in part && part.type === 'text'
+      part !== null && typeof part === 'object'
+      && 'type' in part && part.type === 'text'
       && 'text' in part && typeof part.text === 'string')
     .map(part => part.text)
     .join('')
@@ -175,7 +176,7 @@ export async function classifyProductAngleVision(
     }
   }
 
-  const resolvedLabel: string = label ?? SLOT_LABELS[slot]!
+  const resolvedLabel: string = label ?? SLOT_LABELS[slot] ?? ''
 
   if (confidence !== undefined && confidence < config.minConfidence) {
     return {

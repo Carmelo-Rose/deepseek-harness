@@ -104,7 +104,7 @@ describe('product_set execute', () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
     expect(call.isError).toBe(false)
     const value = call.value as { kind: string; jobId: string }
-    expect(value).toEqual({ kind: 'background', jobId: expect.stringMatching(/^product-set-\d+$/) })
+    expect(value).toEqual({ kind: 'background', jobId: expect.stringMatching(/^product-set-\d+$/) as string })
     const text = call.content.filter(block => block.type === 'text').map(block => block.text).join('')
     expect(text).toContain('started background product-set job')
     expect(text).toContain('completion notice')

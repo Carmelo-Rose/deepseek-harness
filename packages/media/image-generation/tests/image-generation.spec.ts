@@ -61,7 +61,7 @@ const pngResponse = (bytes: readonly number[] = [1, 2, 3]): Response =>
   new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'image/png' } })
 
 const requestBody = (fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> =>
-  JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string)
+  JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
 
 const directResult = (url: string): Record<string, unknown> => ({ results: [{ url }] })
 
@@ -432,7 +432,7 @@ describe('imageGeneration cancellation', () => {
       }
       return pngResponse()
     }))
-    await vi.waitFor(() => expect(releaseGenerate).toBeDefined())
+    await vi.waitFor(() => { expect(releaseGenerate).toBeDefined() })
     releaseGenerate?.(jsonResponse(directResult('https://cdn.example/slow.png')))
 
     const snapshot = await run.result

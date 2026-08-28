@@ -156,7 +156,7 @@ describe('real Loader composition', () => {
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
     } as unknown as ProductPipelineDockProps} />)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '选择货号 sku-1' })).toBeTruthy())
+    await waitFor(() => { expect(screen.getByRole('button', { name: '选择货号 sku-1' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '选择货号 sku-1' }))
 
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1')

@@ -71,8 +71,8 @@ import {
 /** Generate a UUID v4 in browsers that expose getRandomValues but gate randomUUID behind HTTPS. */
 function mintUuid(): string {
   const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
-  if (typeof cryptoApi?.getRandomValues !== 'function') {
+  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
+  if (typeof cryptoApi.getRandomValues !== 'function') {
     throw new Error('The current runtime does not provide a secure random number generator')
   }
   const bytes = cryptoApi.getRandomValues(new Uint8Array(16))

@@ -2963,6 +2963,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
+    name: 'AngleSource',
+    declaration: 'export type AngleSource = \'manual\' | \'filename\' | \'vision\' | \'unknown\';',
+  },
+  {
     name: 'ApiKeyRecord',
     declaration: 'export interface ApiKeyRecord {\n    readonly kind: \'api-key\';\n    readonly key?: string;\n    readonly env?: Readonly<Record<string, string>>;\n}',
   },
@@ -3916,7 +3920,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MainRecord',
-    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly fallbackReason?: string;\n}',
+    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n}',
   },
   {
     name: 'ManualCompactAgentContext',

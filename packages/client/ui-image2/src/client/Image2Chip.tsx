@@ -42,9 +42,11 @@ type OpenMenu = 'template' | 'ratio' | 'variants' | null
  * `image2` Remote missing).
  */
 export function Image2Chip({
-  useStore, actions, inputActions, setPresentation, registerSubmitInterceptor,
+  useStore, actions, inputActions: baseInputActions, setPresentation, registerSubmitInterceptor,
   serializeDraftImages, releaseDraftImage, generate, t,
 }: Image2ChipProps) {
+  // inputActions may be absent until the session input kit attaches.
+  const inputActions = baseInputActions as (typeof baseInputActions) | undefined
   const active = useStore(s => s.active)
   const templateId = useStore(s => s.templateId)
   const aspectRatio = useStore(s => s.aspectRatio)
@@ -86,7 +88,7 @@ export function Image2Chip({
           ...encoded.length === 0 ? {} : { images: encoded },
         })
         if (!result.ok) {
-          return { kind: 'error', text: `${result.error.code}` }
+          return { kind: 'error', text: result.error.code }
         }
         for (const id of request.imageIds) releaseDraftImage(id)
         return { kind: 'success' }
@@ -143,7 +145,7 @@ export function Image2Chip({
           applyImage2Template(next, {
             setTemplateId: actions.setTemplateId,
             setAspectRatio: actions.setAspectRatio,
-            setDraft: inputActions?.setDraft,
+            setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
           })
           setOpen(null)
         }}

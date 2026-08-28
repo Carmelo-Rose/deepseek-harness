@@ -21,8 +21,11 @@ export function StructuredAttachments({
       if (existing !== undefined) onRemoveImage(existing.id)
       return
     }
-    const kept = attachments.slice(index + 1)
-      .flatMap(item => item === undefined ? [] : [item.file])
+    const kept: File[] = []
+    for (let i = index + 1; i < attachments.length; i += 1) {
+      const item = attachments[i]
+      if (item !== undefined) kept.push(item.file)
+    }
     for (let i = attachments.length - 1; i >= index; i -= 1) {
       const existing = attachments[i]
       if (existing !== undefined) onRemoveImage(existing.id)

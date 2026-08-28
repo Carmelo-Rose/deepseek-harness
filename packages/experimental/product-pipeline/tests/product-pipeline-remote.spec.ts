@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
-import ProductPipeline, { type Config, type ProductPipelineJobId } from '../src/index.ts'
+import ProductPipeline, { type Config } from '../src/index.ts'
 
 class AttachmentStub extends Service {
   constructor(ctx: Context) {
@@ -127,12 +127,12 @@ describe('productPipeline Remote', () => {
     mounted.sessions.add(current.value)
 
     const started = mounted.ctx.productPipeline.start({
-      sessionId: current.value.id as SessionId,
+      sessionId: current.value.id,
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })
 
-    expect(started).toEqual({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') } })
+    expect(started).toEqual({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string } })
     expect(current.append).not.toHaveBeenCalled()
   })
 
@@ -149,7 +149,7 @@ describe('productPipeline Remote', () => {
     }))
 
     const started = mounted.ctx.productPipeline.start({
-      sessionId: current.value.id as SessionId,
+      sessionId: current.value.id,
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })
@@ -163,7 +163,7 @@ describe('productPipeline Remote', () => {
     }), { ignorable: true })
 
     resolveRun(result())
-    await vi.waitFor(() => expect(current.append).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => { expect(current.append).toHaveBeenCalledTimes(2) })
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       jobId: started.value.jobId,
       status: 'succeeded',
@@ -187,21 +187,21 @@ describe('productPipeline Remote', () => {
     }))
 
     const started = mounted.ctx.productPipeline.start({
-      sessionId: current.value.id as SessionId,
+      sessionId: current.value.id,
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })
     if (!started.ok) throw new Error('expected product-pipeline start success')
-    const jobId = started.value.jobId as ProductPipelineJobId
+    const jobId = started.value.jobId
 
-    expect(mounted.ctx.productPipeline.cancel({ sessionId: 'other-session' as SessionId, jobId }))
+    expect(mounted.ctx.productPipeline.cancel({ sessionId: 'other-session', jobId }))
       .toEqual({ ok: false, error: { code: 'session-not-found', sessionId: 'other-session' } })
-    expect(mounted.ctx.productPipeline.cancel({ sessionId: current.value.id as SessionId, jobId }))
+    expect(mounted.ctx.productPipeline.cancel({ sessionId: current.value.id, jobId }))
       .toEqual({ ok: true, value: { cancelled: true } })
     expect(signal?.aborted).toBe(true)
 
     rejectRun(new Error('aborted'))
-    await vi.waitFor(() => expect(current.append).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => { expect(current.append).toHaveBeenCalledTimes(2) })
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       status: 'cancelled',
     }), { ignorable: true })
@@ -234,11 +234,11 @@ describe('productPipeline Remote', () => {
     let signal: AbortSignal | undefined
     vi.spyOn(mounted.ctx.productPipeline, 'run').mockImplementation(async request => await new Promise((_, reject) => {
       signal = request.signal
-      request.signal?.addEventListener('abort', () => reject(new Error('disposed')), { once: true })
+      request.signal?.addEventListener('abort', () => { reject(new Error('disposed')) }, { once: true })
     }))
 
     const started = mounted.ctx.productPipeline.start({
-      sessionId: current.value.id as SessionId,
+      sessionId: current.value.id,
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })
@@ -273,7 +273,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
       ok: false,
-      error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') },
+      error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string },
     })
   })
 })

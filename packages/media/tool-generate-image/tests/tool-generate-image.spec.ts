@@ -146,7 +146,7 @@ describe('generate_image execute()', () => {
       }],
       failedSlots: [],
     })
-    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string)
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
     expect(body).toEqual({
       model: 'gpt-image-2',
       prompt: '一只坐在窗台上的橘猫',
@@ -203,7 +203,7 @@ describe('generate_image execute()', () => {
       referenceImageUrls: ['https://img.example/a.png', 'https://img.example/b.png'],
     })
     expect(out.isError).toBe(false)
-    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string)
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
     expect(body.images).toEqual(['https://img.example/a.png', 'https://img.example/b.png'])
   })
 
@@ -227,7 +227,7 @@ describe('generate_image execute()', () => {
     }
     const out = await call('generate_image', { prompt: 'p' }, { agent })
     expect(out.isError).toBe(false)
-    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string)
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
     expect(body.images).toEqual(['data:image/png;base64,AQID'])
   })
 

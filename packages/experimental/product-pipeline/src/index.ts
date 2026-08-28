@@ -547,7 +547,14 @@ export class ProductPipeline extends Service {
 
   /** Register the optional slash command only when a command service is composed. */
   private registerCommand(): void {
-    const commands = this.ctx.get('commands')
+    const commands = this.ctx.get('commands') as Readonly<{
+      register(definition: {
+        name: string
+        description: string
+        input: { hint: string }
+        handler: (invocation: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
+      }): () => void
+    }> | undefined
     if (commands === undefined) return
     this.ctx.effect(() => commands.register({
       name: 'product-set',
