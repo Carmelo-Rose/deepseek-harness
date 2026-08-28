@@ -1,7 +1,10 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
+import {
+  IconCheckOutline16, IconCopyOutline16, Tooltip, writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionId, SessionListState, SessionSummary } from '@deepseek-ai/dsh-client-runtime/client'
 import type {
   ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
@@ -56,6 +59,60 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
       const other = right.at(index)
       return other !== undefined && item.id === other.id && item.displayTitle === other.displayTitle
     })
+}
+
+/** How long the copy button shows the success check, in ms. */
+const COPIED_FEEDBACK_MS = 1000
+
+/**
+ * Header "copy session id" control: writes the session id to the clipboard and
+ * flips to a check glyph for a moment on success. A refused write leaves the
+ * idle glyph untouched, so the control never claims a copy the host declined.
+ * @param props.sessionId - the current session id to copy.
+ * @param props.t - the conversation locale seat.
+ * @returns the copy button.
+ */
+function HeaderSessionIdCopy({ sessionId, t }: {
+  sessionId: SessionId
+  t: ConversationSessionHeaderProps['t']
+}) {
+  const [copied, setCopied] = useState(false)
+  const copyPending = useRef(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const copyEpoch = useRef(0)
+  useEffect(() => () => {
+    copyEpoch.current += 1
+    copyPending.current = false
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current)
+  }, [])
+  const onCopy = useCallback(() => {
+    if (copied || copyPending.current) return
+    const epoch = copyEpoch.current
+    copyPending.current = true
+    void writeClipboard(sessionId).then((ok) => {
+      if (epoch !== copyEpoch.current) return
+      copyPending.current = false
+      if (!ok) return
+      setCopied(true)
+      copyTimer.current = window.setTimeout(() => {
+        copyTimer.current = null
+        setCopied(false)
+      }, COPIED_FEEDBACK_MS)
+    })
+  }, [copied, sessionId])
+  const label = copied ? t('copied') : t('header.copySessionId')
+  return (
+    <Tooltip label={label} side="bottom" delayMs={500}>
+      <button
+        type="button"
+        className={css.copySessionId}
+        aria-label={label}
+        onClick={onCopy}
+      >
+        {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
+      </button>
+    </Tooltip>
+  )
 }
 
 /**
@@ -134,6 +191,7 @@ export function ConversationSessionHeader({
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
               </nav>
+              <HeaderSessionIdCopy sessionId={sessionId} t={t} />
               <div className={css.headerActions}>
                 {renderSlot('conversation.session.header.actions', {})}
               </div>

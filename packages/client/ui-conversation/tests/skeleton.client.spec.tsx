@@ -388,6 +388,19 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.session.header.utilities')
   })
 
+  it('copies the current session id from the header and shows the success state', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const b = mount(conversationSnapshot())
+    const button = b.view.getByRole('button', { name: t('header.copySessionId') })
+    fireEvent.click(button)
+    // Two microtask ticks: writeClipboard's own await, then the .then that
+    // flips the copied flag.
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(writeText).toHaveBeenCalledWith(SID)
+    expect(button.getAttribute('aria-label')).toBe(t('copied'))
+  })
+
   it('sticky composer seat wraps the whole overlay chain, not only the fallback stack', () => {
     const b = mount(conversationSnapshot(), undefined, undefined, { overlayTakeover: true })
     const seat = b.view.container.querySelector('[data-composer-seat]')
