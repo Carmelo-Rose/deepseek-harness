@@ -55,12 +55,12 @@ describe('product-pipeline Loader composition', () => {
     await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
       .composite([{ input: product, left: 20, top: 20 }])
       .png()
-      .toFile(join(originals, 'cap1.png'))
+      .toFile(join(originals, 'cap1_slot1.png'))
     for (const index of [2, 3, 4, 5, 6]) {
       await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
         .composite([{ input: product, left: 20, top: 20 }])
         .png()
-        .toFile(join(originals, `cap${index}.png`))
+        .toFile(join(originals, `cap${index}_slot${index}.png`))
     }
 
     const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
@@ -201,7 +201,7 @@ describe('product-pipeline Loader composition', () => {
     expect(result.mains).toHaveLength(6)
     expect(whitefieldV1Cutouts).toBe(4)
     expect(result.mains.filter(item => item.angleSlot === 5 || item.angleSlot === 6)
-      .every(item => item.actualVersion === 'whitefield-v1' && item.fallbackReason !== undefined)).toBe(true)
+      .every(item => item.actualVersion === 'whitefield-v1' && item.fallbackReason === undefined)).toBe(true)
     expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
       ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],

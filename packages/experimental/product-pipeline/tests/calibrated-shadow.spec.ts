@@ -7,7 +7,6 @@ import sharp from 'sharp'
 import {
   ADAPTIVE_WHITE_SAMPLE_POLICY,
   applyLevelsChannel,
-  buildCalibratedShadowAssignments,
   calibratedShadowManifestSha256,
   composeCalibratedShadowMain,
   loadCalibratedShadowBundle,
@@ -27,43 +26,6 @@ const temporaryRoots: string[] = []
 
 afterEach(async () => {
   await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
-})
-
-describe('six-frame assignment', () => {
-  const slot2 = {
-    id: 'hat-angle-slot-2',
-    angleSlot: 2,
-    humanAngleLabel: 'left',
-    approved: true as const,
-    roi: { x: 0, y: 277, width: 800, height: 569 },
-    whitePoint: { x: 11, y: 658 },
-    goldStandardIds: ['a', 'b'],
-  }
-
-  it('assigns consecutive numbered masters and falls back on slots 5/6', () => {
-    const members = Array.from({ length: 6 }, (_, index) => ({ path: `/masters/cap${8208 + index}.jpg` }))
-    const assignments = buildCalibratedShadowAssignments([{ members }], [slot2])
-    expect(assignments.get(members[1]?.path ?? '')).toEqual({ angleSlot: 2, presetId: slot2.id })
-    expect(assignments.get(members[0]?.path ?? '')).toMatchObject({
-      angleSlot: 1,
-      fallbackReason: expect.stringContaining('no approved shadow preset'),
-    })
-    expect(assignments.get(members[5]?.path ?? '')).toMatchObject({
-      angleSlot: 6,
-      fallbackReason: expect.stringContaining('no approved shadow preset'),
-    })
-  })
-
-  it('falls back when the colourway is not six consecutive numbered frames', () => {
-    const short = Array.from({ length: 5 }, (_, index) => ({ path: `/short/${index + 1}.png` }))
-    const gap = [1, 2, 4, 5, 6, 7].map(number => ({ path: `/gap/${number}.png` }))
-    const assignments = buildCalibratedShadowAssignments(
-      [{ members: short }, { members: gap }],
-      [slot2],
-    )
-    expect(short.every(item => assignments.get(item.path)?.fallbackReason?.includes('six-angle'))).toBe(true)
-    expect(gap.every(item => assignments.get(item.path)?.fallbackReason?.includes('gapped'))).toBe(true)
-  })
 })
 
 describe('800-reference pixel math', () => {

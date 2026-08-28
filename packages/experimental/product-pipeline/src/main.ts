@@ -16,6 +16,7 @@ import {
   type LoadedCalibratedShadowBundle,
   type MainImageActualVersion,
 } from './calibrated-shadow.ts'
+import type { AngleSource } from './angle-resolve.ts'
 import { isFullArticleShot } from './classify.ts'
 import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
@@ -176,6 +177,9 @@ export interface MainRecord {
   readonly actualVersion: MainImageActualVersion
   readonly presetId?: string
   readonly angleSlot?: number
+  readonly angleSource?: AngleSource
+  readonly detectedAngleLabel?: string
+  readonly angleConfidence?: number
   readonly fallbackReason?: string
 }
 
@@ -197,7 +201,7 @@ export interface MainBranchResult {
  * WhiteField three-strike failures go to `failedMain`. Compose/slot failures
  * write V1 bytes and record `fallbackReason`.
  * @param prepared - article frames with metrics.
- * @param classification - colourways keyed by white-master path.
+ * @param _classification - colourways for SKU/images; main V2.5 uses per-frame angle resolution.
  * @param onlyMain - optional stem filter.
  * @param stagingRoot - per-run staging directory.
  * @param comfy - ComfyUI client.
@@ -212,7 +216,7 @@ export interface MainBranchResult {
  */
 export async function runMainBranch(
   prepared: readonly PreparedArticleSource[],
-  classification: SourceClassification,
+  _classification: SourceClassification,
   onlyMain: readonly string[] | undefined,
   stagingRoot: string,
   comfy: ComfyClient,
@@ -241,7 +245,14 @@ export async function runMainBranch(
   } catch (error: unknown) {
     bundleFailure = error instanceof Error ? error.message : String(error)
   }
-  const assignments = buildCalibratedShadowAssignments(classification.colors, bundle?.presets ?? [])
+  const assignments = buildCalibratedShadowAssignments(
+    shots.map(item => ({
+      masterPath: item.master,
+      stem: item.source.stem,
+      originalName: item.source.name,
+    })),
+    bundle?.presets ?? [],
+  )
   const stage = path.join(stagingRoot, '主图')
   await mkdir(stage, { recursive: true })
   const records: MainRecord[] = []
@@ -262,7 +273,10 @@ export async function runMainBranch(
         if (bundleFailure !== undefined) {
           fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
         } else if (assignment?.presetId === undefined) {
-          fallbackReason = assignment?.fallbackReason ?? 'product-pipeline: colourway six-frame order could not be determined'
+          if (!assignment?.silentV1) {
+            fallbackReason = assignment?.fallbackReason
+              ?? 'product-pipeline: product angle could not be matched to an approved shadow preset'
+          }
         } else {
           const preset = bundle?.presets.find(candidate => candidate.id === assignment.presetId)
           if (bundle === undefined || preset === undefined) {
@@ -299,6 +313,9 @@ export async function runMainBranch(
           actualVersion,
           ...assignment?.presetId === undefined ? {} : { presetId: assignment.presetId },
           ...assignment?.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
+          ...assignment?.angleSource === undefined ? {} : { angleSource: assignment.angleSource },
+          ...assignment?.detectedAngleLabel === undefined ? {} : { detectedAngleLabel: assignment.detectedAngleLabel },
+          ...assignment?.angleConfidence === undefined ? {} : { angleConfidence: assignment.angleConfidence },
           ...fallbackReason === undefined ? {} : { fallbackReason },
         })
       })

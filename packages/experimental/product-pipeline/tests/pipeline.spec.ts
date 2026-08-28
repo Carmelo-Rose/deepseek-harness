@@ -153,7 +153,8 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
 
     expect(result.mains).toHaveLength(1)
     expect(result.mains[0]?.actualVersion).toBe(WHITEFIELD_MAIN_IMAGE_VERSION)
-    expect(result.mains[0]?.fallbackReason).toMatch(/six-angle/u)
+    expect(result.mains[0]?.fallbackReason).toMatch(/unknown/u)
+    expect(result.mains[0]?.angleSource).toBe('unknown')
     expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
     expect(result.slots).toEqual([])
     await expect(sharp(join(stagingRoot, '主图', 'cap1.png')).metadata())

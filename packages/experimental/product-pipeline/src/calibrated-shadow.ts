@@ -161,11 +161,27 @@ export type LoadedCalibratedShadowBundle = CalibratedShadowManifest & {
   manifestSha256: string
 }
 
+/** One frame passed into per-image shadow assignment. */
+export type ShadowAssignmentFrame = {
+  readonly masterPath: string
+  readonly stem: string
+  readonly originalName: string
+  readonly manualAngleSlot?: number
+}
+
 /** One master's calibrated outcome: preset and slot, or a fallback reason. */
 export type ShadowAngleAssignment = {
   angleSlot?: number
   presetId?: string
   fallbackReason?: string
+  angleSource?: AngleSource
+  detectedAngleLabel?: string
+  angleConfidence?: number
+  /**
+   * Slot 5/6 lack approved presets, gold standards, and regression assets.
+   * Keep WhiteField V1 without `fallbackReason` until those assets ship.
+   */
+  silentV1?: true
 }
 
 /** Calibrated compose output: PNG bytes, sampling, product box, and gate results. */
@@ -448,52 +464,63 @@ export async function loadCalibratedShadowBundle(shadowsDir: string): Promise<Lo
   return validateCalibratedShadowBundle(shadowsDir)
 }
 
-function lastNumericToken(file: string): number | undefined {
-  const matches = path.parse(file).name.match(/\d+/gu)
-  if (!matches?.length) return undefined
-  const value = Number(matches.at(-1))
-  return Number.isSafeInteger(value) ? value : undefined
-}
+import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource } from './angle-resolve.ts'
 
 /**
- * Assign presets only when each colourway is an unambiguous, strictly increasing six-frame set.
- * @param colors - classified colourways whose `members[].path` values are white-master paths.
+ * Assign an approved preset per main frame from resolved shoot angles.
+ * @param frames - one entry per eligible main; colourway size is not an admission gate.
  * @param presets - approved presets from the loaded v2.5 bundle.
- * @returns master-path → slot/preset or a fallback reason.
+ * @returns master-path → slot/preset, silent V1 for pending slots 5/6, or a fallback reason.
  */
 export function buildCalibratedShadowAssignments(
-  colors: readonly { members: readonly { path: string }[] }[],
+  frames: readonly ShadowAssignmentFrame[],
   presets: readonly CalibratedShadowPreset[],
 ): Map<string, ShadowAngleAssignment> {
   const bySlot = new Map(presets.filter(preset => preset.approved).map(preset => [preset.angleSlot, preset]))
   const assignments = new Map<string, ShadowAngleAssignment>()
-  for (const color of colors) {
-    if (color.members.length !== 6) {
-      for (const member of color.members) {
-        assignments.set(member.path, {
-          fallbackReason: `product-pipeline: colourway is not a standard six-angle set (got ${color.members.length})`,
-        })
-      }
+  for (const frame of frames) {
+    const resolved = resolveProductAngle({
+      masterPath: frame.masterPath,
+      stem: frame.stem,
+      originalName: frame.originalName,
+      manualAngleSlot: frame.manualAngleSlot,
+    })
+    const shared = {
+      angleSource: resolved.source,
+      ...resolved.label === undefined ? {} : { detectedAngleLabel: resolved.label },
+      ...resolved.confidence === undefined ? {} : { angleConfidence: resolved.confidence },
+    }
+    if (resolved.angleSlot === undefined) {
+      assignments.set(frame.masterPath, {
+        ...shared,
+        fallbackReason: resolved.fallbackReason
+          ?? 'product-pipeline: product angle is unknown',
+      })
       continue
     }
-    const tokens = color.members.map(member => lastNumericToken(member.path))
-    const firstToken = tokens[0]
-    const consecutive = firstToken !== undefined
-      && tokens.every((token, index) => token !== undefined && token === firstToken + index)
-    if (!consecutive) {
-      for (const member of color.members) {
-        assignments.set(member.path, {
-          fallbackReason: 'product-pipeline: colourway file numbers are missing, gapped, unordered, or duplicated',
-        })
-      }
+    if (isPendingShadowAngleSlot(resolved.angleSlot)) {
+      // Slot 5/6: no preset package yet — keep V1 silently; add fallbackReason when assets ship.
+      assignments.set(frame.masterPath, {
+        ...shared,
+        angleSlot: resolved.angleSlot,
+        silentV1: true,
+      })
       continue
     }
-    color.members.forEach((member, index) => {
-      const angleSlot = index + 1
-      const preset = bySlot.get(angleSlot)
-      assignments.set(member.path, preset
-        ? { angleSlot, presetId: preset.id }
-        : { angleSlot, fallbackReason: `product-pipeline: angle slot ${angleSlot} has no approved shadow preset` })
+    const preset = bySlot.get(resolved.angleSlot)
+    if (preset === undefined) {
+      assignments.set(frame.masterPath, {
+        ...shared,
+        angleSlot: resolved.angleSlot,
+        fallbackReason: `product-pipeline: angle slot ${resolved.angleSlot} has no approved shadow preset`,
+      })
+      continue
+    }
+    assignments.set(frame.masterPath, {
+      ...shared,
+      angleSlot: resolved.angleSlot,
+      presetId: preset.id,
+      detectedAngleLabel: resolved.label ?? preset.humanAngleLabel,
     })
   }
   return assignments
