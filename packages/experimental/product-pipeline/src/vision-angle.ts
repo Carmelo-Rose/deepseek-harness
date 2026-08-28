@@ -175,10 +175,12 @@ export async function classifyProductAngleVision(
     }
   }
 
+  const resolvedLabel: string = label ?? SLOT_LABELS[slot]!
+
   if (confidence !== undefined && confidence < config.minConfidence) {
     return {
       source: 'vision',
-      label: label ?? SLOT_LABELS[slot],
+      label: resolvedLabel,
       confidence,
       fallbackReason: `product-pipeline: angle vision confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
     }
@@ -187,7 +189,7 @@ export async function classifyProductAngleVision(
   return {
     angleSlot: slot,
     source: 'vision',
-    label: label ?? SLOT_LABELS[slot],
+    label: resolvedLabel,
     confidence: confidence ?? 1,
   }
 }

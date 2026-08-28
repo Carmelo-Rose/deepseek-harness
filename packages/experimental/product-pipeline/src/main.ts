@@ -265,7 +265,7 @@ export async function runMainBranch(
           stem: item.source.stem,
           originalName: item.source.name,
         }, {
-          vision: angleVision.enabled ? angleVision : undefined,
+          ...(angleVision.enabled ? { vision: angleVision } : {}),
           imageBytes: sourceBytes,
           mimeType: sourceMimeType(item.source.path),
           signal,

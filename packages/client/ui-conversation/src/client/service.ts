@@ -105,11 +105,28 @@ export interface IConversation {
   resolveImage(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string>
 }
 
+/**
+ * Mint a browser-only UUID v4 for a draft descriptor. Browsers expose
+ * `crypto.randomUUID` only in secure contexts (https / localhost); on a
+ * plain-HTTP LAN origin it is absent even though `getRandomValues` works,
+ * so fall back to a manual v4 from secure random bytes.
+ */
+function mintDraftId(): string {
+  const cryptoApi = globalThis.crypto
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
+  const bytes = cryptoApi?.getRandomValues?.(new Uint8Array(16))
+  if (!bytes) return `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 /** Create one browser-only draft descriptor; only its id enters input state. */
 function browserDraftAttachment(file: File): ComposerAttachment {
   return {
     kind: 'image',
-    id: crypto.randomUUID() as DraftAttachmentId,
+    id: mintDraftId() as DraftAttachmentId,
     previewUrl: URL.createObjectURL(file),
     file,
   }

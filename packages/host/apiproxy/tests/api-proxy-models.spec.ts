@@ -327,7 +327,7 @@ describe('Web session model selection', () => {
         }],
       },
       meta: { aspectRatio: '3:4', variants: 1, images: [ref], failedSlots: [] },
-    } as never)
+    } as never, { surfaceOp: 'append' })
 
     const allowed = await api.sessions.attachment(request({
       sessionId, attachmentId: 'att-generated' as never,

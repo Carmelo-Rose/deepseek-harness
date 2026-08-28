@@ -465,8 +465,6 @@ export async function loadCalibratedShadowBundle(shadowsDir: string): Promise<Lo
   return validateCalibratedShadowBundle(shadowsDir)
 }
 
-import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource, type ResolvedProductAngle } from './angle-resolve.ts'
-
 /**
  * Map one resolved angle to a shadow preset assignment.
  * @param resolved - output of {@link resolveProductAngle} or vision classification.
@@ -530,7 +528,7 @@ export function buildCalibratedShadowAssignments(
       masterPath: frame.masterPath,
       stem: frame.stem,
       originalName: frame.originalName,
-      manualAngleSlot: frame.manualAngleSlot,
+      ...(frame.manualAngleSlot !== undefined ? { manualAngleSlot: frame.manualAngleSlot } : {}),
     })
     assignments.set(frame.masterPath, shadowAssignmentFromResolved(resolved, presets))
   }
