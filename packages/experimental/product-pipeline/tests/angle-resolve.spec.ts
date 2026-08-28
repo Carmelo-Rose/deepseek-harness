@@ -30,10 +30,7 @@ describe('resolveProductAngle', () => {
   })
 
   it('returns unknown when no manual or filename match exists', () => {
-    expect(resolveProductAngle(base)).toMatchObject({
-      source: 'unknown',
-      fallbackReason: expect.stringContaining('vision classifier not configured'),
-    })
+    expect(resolveProductAngle(base)).toEqual({ source: 'unknown' })
   })
 })
 

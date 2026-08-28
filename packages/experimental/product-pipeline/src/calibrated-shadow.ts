@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource, type ResolvedProductAngle } from './angle-resolve.ts'
 
 /** WhiteField keep-shadow delivery before calibrated compose. */
 export const WHITEFIELD_MAIN_IMAGE_VERSION = 'whitefield-v1' as const
@@ -464,7 +465,54 @@ export async function loadCalibratedShadowBundle(shadowsDir: string): Promise<Lo
   return validateCalibratedShadowBundle(shadowsDir)
 }
 
-import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource } from './angle-resolve.ts'
+import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource, type ResolvedProductAngle } from './angle-resolve.ts'
+
+/**
+ * Map one resolved angle to a shadow preset assignment.
+ * @param resolved - output of {@link resolveProductAngle} or vision classification.
+ * @param presets - approved presets from the loaded v2.5 bundle.
+ * @returns preset id, silent V1 for pending slots 5/6, or a fallback reason.
+ */
+export function shadowAssignmentFromResolved(
+  resolved: ResolvedProductAngle,
+  presets: readonly CalibratedShadowPreset[],
+): ShadowAngleAssignment {
+  const bySlot = new Map(presets.filter(preset => preset.approved).map(preset => [preset.angleSlot, preset]))
+  const shared = {
+    angleSource: resolved.source,
+    ...resolved.label === undefined ? {} : { detectedAngleLabel: resolved.label },
+    ...resolved.confidence === undefined ? {} : { angleConfidence: resolved.confidence },
+  }
+  if (resolved.angleSlot === undefined) {
+    return {
+      ...shared,
+      fallbackReason: resolved.fallbackReason
+        ?? 'product-pipeline: product angle is unknown',
+    }
+  }
+  if (isPendingShadowAngleSlot(resolved.angleSlot)) {
+    // Slot 5/6: no preset package yet — keep V1 silently; add fallbackReason when assets ship.
+    return {
+      ...shared,
+      angleSlot: resolved.angleSlot,
+      silentV1: true,
+    }
+  }
+  const preset = bySlot.get(resolved.angleSlot)
+  if (preset === undefined) {
+    return {
+      ...shared,
+      angleSlot: resolved.angleSlot,
+      fallbackReason: `product-pipeline: angle slot ${resolved.angleSlot} has no approved shadow preset`,
+    }
+  }
+  return {
+    ...shared,
+    angleSlot: resolved.angleSlot,
+    presetId: preset.id,
+    detectedAngleLabel: resolved.label ?? preset.humanAngleLabel,
+  }
+}
 
 /**
  * Assign an approved preset per main frame from resolved shoot angles.
@@ -476,7 +524,6 @@ export function buildCalibratedShadowAssignments(
   frames: readonly ShadowAssignmentFrame[],
   presets: readonly CalibratedShadowPreset[],
 ): Map<string, ShadowAngleAssignment> {
-  const bySlot = new Map(presets.filter(preset => preset.approved).map(preset => [preset.angleSlot, preset]))
   const assignments = new Map<string, ShadowAngleAssignment>()
   for (const frame of frames) {
     const resolved = resolveProductAngle({
@@ -485,43 +532,7 @@ export function buildCalibratedShadowAssignments(
       originalName: frame.originalName,
       manualAngleSlot: frame.manualAngleSlot,
     })
-    const shared = {
-      angleSource: resolved.source,
-      ...resolved.label === undefined ? {} : { detectedAngleLabel: resolved.label },
-      ...resolved.confidence === undefined ? {} : { angleConfidence: resolved.confidence },
-    }
-    if (resolved.angleSlot === undefined) {
-      assignments.set(frame.masterPath, {
-        ...shared,
-        fallbackReason: resolved.fallbackReason
-          ?? 'product-pipeline: product angle is unknown',
-      })
-      continue
-    }
-    if (isPendingShadowAngleSlot(resolved.angleSlot)) {
-      // Slot 5/6: no preset package yet — keep V1 silently; add fallbackReason when assets ship.
-      assignments.set(frame.masterPath, {
-        ...shared,
-        angleSlot: resolved.angleSlot,
-        silentV1: true,
-      })
-      continue
-    }
-    const preset = bySlot.get(resolved.angleSlot)
-    if (preset === undefined) {
-      assignments.set(frame.masterPath, {
-        ...shared,
-        angleSlot: resolved.angleSlot,
-        fallbackReason: `product-pipeline: angle slot ${resolved.angleSlot} has no approved shadow preset`,
-      })
-      continue
-    }
-    assignments.set(frame.masterPath, {
-      ...shared,
-      angleSlot: resolved.angleSlot,
-      presetId: preset.id,
-      detectedAngleLabel: resolved.label ?? preset.humanAngleLabel,
-    })
+    assignments.set(frame.masterPath, shadowAssignmentFromResolved(resolved, presets))
   }
   return assignments
 }

@@ -3,6 +3,9 @@
  * @module @deepseek-ai/dsh-experimental-product-pipeline/angle-resolve
  */
 
+import type { AngleVisionConfig } from './vision-angle.ts'
+import { classifyProductAngleVision, resolveAngleVisionApiKey } from './vision-angle.ts'
+
 /** How the angle slot was chosen for one main frame. */
 export type AngleSource = 'manual' | 'filename' | 'vision' | 'unknown'
 
@@ -85,9 +88,9 @@ function isValidAngleSlot(value: number | undefined): value is number {
 }
 
 /**
- * Resolve one frame's angle: manual override, filename tokens, then vision (stub).
+ * Resolve one frame's angle from manual override or filename tokens only.
  * @param input - master path, names, and optional manual slot.
- * @returns resolved slot, source, and optional fallback reason when unknown.
+ * @returns resolved slot when annotated; otherwise `source: unknown` without calling Ark.
  */
 export function resolveProductAngle(input: AngleResolveInput): ResolvedProductAngle {
   if (isValidAngleSlot(input.manualAngleSlot)) {
@@ -107,17 +110,44 @@ export function resolveProductAngle(input: AngleResolveInput): ResolvedProductAn
       label: fromFilename.label,
     }
   }
-  return resolveProductAngleVisionStub(input)
+  return { source: 'unknown' }
 }
 
 /**
- * Vision angle classifier placeholder. Returns `unknown` until a model path is approved.
- * @param _input - frame identity; unused until vision ships.
- * @returns unknown angle with a diagnostic fallback reason.
+ * Resolve one frame's angle: manual, filename, then optional Ark vision.
+ * @param input - frame identity.
+ * @param options - optional vision config, source bytes, and cancellation.
+ * @returns resolved angle or a diagnostic fallback reason.
  */
-export function resolveProductAngleVisionStub(_input: AngleResolveInput): ResolvedProductAngle {
-  return {
-    source: 'unknown',
-    fallbackReason: 'product-pipeline: product angle is unknown (vision classifier not configured)',
+export async function resolveProductAngleAsync(
+  input: AngleResolveInput,
+  options: {
+    readonly vision?: AngleVisionConfig
+    readonly imageBytes?: Buffer
+    readonly mimeType?: string
+    readonly signal?: AbortSignal
+  } = {},
+): Promise<ResolvedProductAngle> {
+  const sync = resolveProductAngle(input)
+  if (sync.angleSlot !== undefined) return sync
+
+  const vision = options.vision
+  const apiKey = vision !== undefined ? resolveAngleVisionApiKey(vision) : undefined
+  if (vision?.enabled !== true || apiKey === undefined
+    || options.imageBytes === undefined || options.mimeType === undefined) {
+    return {
+      source: 'unknown',
+      fallbackReason: vision?.enabled === true && apiKey === undefined
+        ? `product-pipeline: angle vision is enabled but ${vision.apiKeyEnv} is not set`
+        : 'product-pipeline: product angle is unknown (no filename annotation and vision not configured)',
+    }
   }
+
+  return await classifyProductAngleVision(
+    vision,
+    apiKey,
+    options.imageBytes,
+    options.mimeType,
+    options.signal ?? AbortSignal.timeout(vision.timeoutMs),
+  )
 }

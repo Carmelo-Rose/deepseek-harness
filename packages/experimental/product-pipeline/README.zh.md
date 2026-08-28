@@ -8,7 +8,7 @@
 
 | 方法 | 行为 |
 |---|---|
-| `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按每张图解析的拍摄角度（人工/文件名；视觉识别接口预留）独立匹配包内 `hat-ps-shadow-v2.5` 的 Slot 1–4 预设；未识别角度、合成失败写入 V1 并记录 `fallbackReason`；Slot 5/6 暂无声影资产，保留 V1 且不写 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
+| `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按每张图解析的拍摄角度（人工/文件名优先，否则 Ark 视觉 `doubao-seed-2.0-lite`）独立匹配包内 `hat-ps-shadow-v2.5` 的 Slot 1–4 预设；未识别角度、合成失败写入 V1 并记录 `fallbackReason`；Slot 5/6 暂无声影资产，保留 V1 且不写 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
@@ -37,6 +37,12 @@
 | `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
 | `testMode` | `false` | 直接在 `detailRoot/<relativePath>/` 写入 `TEST_RESULT.txt` 并返回成功；不读取原图，也不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
+| `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 Ark 视觉分类。 |
+| `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI 兼容端点（自动追加 `/chat/completions`）。 |
+| `angleVisionModel` | `doubao-seed-2.0-lite` | 主图角度视觉模型。 |
+| `angleVisionApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API Key 的环境变量名。 |
+| `angleVisionMinConfidence` | `0.7` | 视觉置信度低于此值时保留 WhiteField V1。 |
+| `angleVisionTimeoutMs` | `30000` | 单帧视觉调用超时（毫秒）。 |
 
 ```yaml
 - id: product-pipeline

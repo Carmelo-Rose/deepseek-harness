@@ -301,6 +301,42 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('authorizes an image listed on generate_image tool/result meta', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    const ref = {
+      attachmentId: 'att-generated', mediaType: 'image/png' as const, bytes: 2, width: 1, height: 1,
+    }
+    const readImage = vi.fn(() => Promise.resolve({ ref, data: Uint8Array.of(1, 2) }))
+    ctx.provide('attachments', { readImage } as never)
+    const api = createApiProxy(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
+      cwd: '/tmp',
+    })
+    agent.session.append('tool/result', {
+      turn: 1,
+      step: 1,
+      message: {
+        role: 'user',
+        id: 'tool-result-generated',
+        source: { kind: 'tool', callId: 'generate-call' },
+        content: [{
+          type: 'tool-result',
+          toolCallId: 'generate-call',
+          isError: false,
+          content: [{ type: 'text', text: '已生成 1/1 张图片' }],
+        }],
+      },
+      meta: { aspectRatio: '3:4', variants: 1, images: [ref], failedSlots: [] },
+    } as never)
+
+    const allowed = await api.sessions.attachment(request({
+      sessionId, attachmentId: 'att-generated' as never,
+    }))
+    expect(allowed.result).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
+    expect(readImage).toHaveBeenCalledOnce()
+    await ctx.fiber.dispose()
+  })
+
   it('groups successful providers and leaves an unlisted current selection out of the catalog', async () => {
     const { ctx, sessionId } = await harness({
       provider: 'deepseek-official',

@@ -8,15 +8,16 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import {
-  buildCalibratedShadowAssignments,
   CALIBRATED_SHADOW_MAIN_IMAGE_VERSION,
   composeCalibratedShadowMain,
   loadCalibratedShadowBundle,
+  shadowAssignmentFromResolved,
   WHITEFIELD_MAIN_IMAGE_VERSION,
   type LoadedCalibratedShadowBundle,
   type MainImageActualVersion,
 } from './calibrated-shadow.ts'
 import type { AngleSource } from './angle-resolve.ts'
+import { resolveProductAngleAsync } from './angle-resolve.ts'
 import { isFullArticleShot } from './classify.ts'
 import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
@@ -28,6 +29,8 @@ import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
+import type { AngleVisionConfig } from './vision-angle.ts'
+import { DISABLED_ANGLE_VISION_CONFIG } from './vision-angle.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
 export const WHITE_FIELD_MAIN_PARAMS = {
@@ -212,6 +215,7 @@ export interface MainBranchResult {
  * @param signal - cancellation.
  * @param concurrency - in-flight WhiteField submissions.
  * @param scheduler - cutout ceiling plus exclusive GPU for WhiteField.
+ * @param angleVision - optional Ark vision classifier for unannotated frames.
  * @returns successful records and per-frame WhiteField failures.
  */
 export async function runMainBranch(
@@ -227,6 +231,7 @@ export async function runMainBranch(
   signal: AbortSignal,
   concurrency: number,
   scheduler: CutoutScheduler = passthroughScheduler,
+  angleVision: AngleVisionConfig = DISABLED_ANGLE_VISION_CONFIG,
 ): Promise<MainBranchResult> {
   const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
   if (eligibleShots.length === 0) {
@@ -245,14 +250,6 @@ export async function runMainBranch(
   } catch (error: unknown) {
     bundleFailure = error instanceof Error ? error.message : String(error)
   }
-  const assignments = buildCalibratedShadowAssignments(
-    shots.map(item => ({
-      masterPath: item.master,
-      stem: item.source.stem,
-      originalName: item.source.name,
-    })),
-    bundle?.presets ?? [],
-  )
   const stage = path.join(stagingRoot, '主图')
   await mkdir(stage, { recursive: true })
   const records: MainRecord[] = []
@@ -262,6 +259,18 @@ export async function runMainBranch(
     try {
       await timeStage('main.frame', { stem: item.source.stem, folderKey }, async () => {
         const fileName = `${item.source.stem}.png`
+        const sourceBytes = await readFile(item.source.path)
+        const resolved = await resolveProductAngleAsync({
+          masterPath: item.master,
+          stem: item.source.stem,
+          originalName: item.source.name,
+        }, {
+          vision: angleVision.enabled ? angleVision : undefined,
+          imageBytes: sourceBytes,
+          mimeType: sourceMimeType(item.source.path),
+          signal,
+        })
+        const assignment = shadowAssignmentFromResolved(resolved, bundle?.presets ?? [])
         const frame = await scheduler.runExclusive(
           () => requestWhiteFieldMain(comfy, workflowsDir, item.source, signal),
           signal,
@@ -269,12 +278,11 @@ export async function runMainBranch(
         let image = frame.image
         let actualVersion: MainImageActualVersion = WHITEFIELD_MAIN_IMAGE_VERSION
         let fallbackReason: string | undefined
-        const assignment = assignments.get(item.master)
         if (bundleFailure !== undefined) {
           fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
-        } else if (assignment?.presetId === undefined) {
-          if (!assignment?.silentV1) {
-            fallbackReason = assignment?.fallbackReason
+        } else if (assignment.presetId === undefined) {
+          if (!assignment.silentV1) {
+            fallbackReason = assignment.fallbackReason
               ?? 'product-pipeline: product angle could not be matched to an approved shadow preset'
           }
         } else {
@@ -311,11 +319,11 @@ export async function runMainBranch(
           qa: frame.qa.text,
           sha256: createHash('sha256').update(image).digest('hex'),
           actualVersion,
-          ...assignment?.presetId === undefined ? {} : { presetId: assignment.presetId },
-          ...assignment?.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
-          ...assignment?.angleSource === undefined ? {} : { angleSource: assignment.angleSource },
-          ...assignment?.detectedAngleLabel === undefined ? {} : { detectedAngleLabel: assignment.detectedAngleLabel },
-          ...assignment?.angleConfidence === undefined ? {} : { angleConfidence: assignment.angleConfidence },
+          ...assignment.presetId === undefined ? {} : { presetId: assignment.presetId },
+          ...assignment.angleSlot === undefined ? {} : { angleSlot: assignment.angleSlot },
+          ...assignment.angleSource === undefined ? {} : { angleSource: assignment.angleSource },
+          ...assignment.detectedAngleLabel === undefined ? {} : { detectedAngleLabel: assignment.detectedAngleLabel },
+          ...assignment.angleConfidence === undefined ? {} : { angleConfidence: assignment.angleConfidence },
           ...fallbackReason === undefined ? {} : { fallbackReason },
         })
       })

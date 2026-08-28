@@ -33,6 +33,12 @@ import { MODEL_SLOT_IDS } from './images.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
+import {
+  DEFAULT_ANGLE_VISION_API_KEY_ENV,
+  DEFAULT_ANGLE_VISION_BASE_URL,
+  DEFAULT_ANGLE_VISION_MODEL,
+  type AngleVisionConfig,
+} from './vision-angle.ts'
 import type {
   ProductPipelineCancelRequest,
   ProductPipelineCancelResult,
@@ -61,6 +67,8 @@ export type * from './types.ts'
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
 /** Default whole-run budget in milliseconds (covers multi-frame Comfy + cutout + paid slots). */
 const DEFAULT_TIMEOUT_MS = 3_600_000
+const DEFAULT_ANGLE_VISION_MIN_CONFIDENCE = 0.7
+const DEFAULT_ANGLE_VISION_TIMEOUT_MS = 30_000
 /** Default concurrent product folders, and the Workbench-safe ceiling. */
 const DEFAULT_ACTIVE_FOLDERS = 4
 /** Default cutouts per folder, and the Workbench-safe ceiling. */
@@ -148,6 +156,18 @@ export interface Config {
   testMode?: boolean
   /** Whole-run budget in milliseconds. Defaults to 3600000. */
   timeoutMs?: number
+  /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
+  angleVisionEnabled?: boolean
+  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
+  angleVisionBaseUrl?: string
+  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
+  angleVisionModel?: string
+  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
+  angleVisionApiKeyEnv?: string
+  /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
+  angleVisionMinConfidence?: number
+  /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
+  angleVisionTimeoutMs?: number
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -170,6 +190,12 @@ export const Config: Schema<Config> = z.object({
   paidSlotsEnabled: z.boolean().default(true).description('Paid detail slots enabled. Set false to skip the images branch without a MONO_IMAGE vendor.'),
   testMode: z.boolean().default(false).description('Test-only path that writes a local completion marker without calling product vendors.'),
   timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds. Defaults to 3600000 so a multi-frame Comfy + cutout + paid-slot run can finish.'),
+  angleVisionEnabled: z.boolean().default(true).description('When true, classify main angles through Ark vision when filename/manual tokens are absent.'),
+  angleVisionBaseUrl: z.string().default(DEFAULT_ANGLE_VISION_BASE_URL).description('Ark OpenAI-compatible base URL; /chat/completions is appended.'),
+  angleVisionModel: z.string().default(DEFAULT_ANGLE_VISION_MODEL).description('Ark vision model id for per-frame angle classification.'),
+  angleVisionApiKeyEnv: z.string().default(DEFAULT_ANGLE_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key.'),
+  angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
+  angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
 })
 
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
@@ -192,6 +218,7 @@ export interface ResolvedConfig {
   readonly paidSlotsEnabled: boolean
   readonly testMode: boolean
   readonly timeoutMs: number
+  readonly angleVision: AngleVisionConfig
 }
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
@@ -237,6 +264,14 @@ function resolveConfig(config: Config): ResolvedConfig {
     paidSlotsEnabled: config.paidSlotsEnabled ?? true,
     testMode: config.testMode ?? false,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    angleVision: {
+      enabled: config.angleVisionEnabled ?? true,
+      baseUrl: config.angleVisionBaseUrl ?? DEFAULT_ANGLE_VISION_BASE_URL,
+      model: config.angleVisionModel ?? DEFAULT_ANGLE_VISION_MODEL,
+      apiKeyEnv: config.angleVisionApiKeyEnv ?? DEFAULT_ANGLE_VISION_API_KEY_ENV,
+      minConfidence: config.angleVisionMinConfidence ?? DEFAULT_ANGLE_VISION_MIN_CONFIDENCE,
+      timeoutMs: config.angleVisionTimeoutMs ?? DEFAULT_ANGLE_VISION_TIMEOUT_MS,
+    },
   }
 }
 
@@ -495,6 +530,7 @@ export class ProductPipeline extends Service {
           perFolderCutouts: this.resolved.perFolderCutouts,
           paidSlotConcurrency: this.resolved.paidSlotConcurrency,
           paidSlotsEnabled: this.resolved.paidSlotsEnabled,
+          angleVision: this.resolved.angleVision,
           scheduler: this.cutouts,
           imageGeneration: this.ctx.imageGeneration,
           attachments: this.ctx.attachments,

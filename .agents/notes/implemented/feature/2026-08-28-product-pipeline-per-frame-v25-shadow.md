@@ -24,7 +24,7 @@ manifest 尚无 slot 5/6 预设、金标准与回归资产。解析到 slot 5/6 
 
 ## Vision
 
-`resolveProductAngleVisionStub()` 固定返回 `unknown`；接入视觉模型前不调用外部 API。
+`resolveProductAngleAsync()` calls Ark `chat/completions` when `angleVisionEnabled` is true and `ARK_API_KEY` (or `angleVisionApiKeyEnv`) is set. Default model: `doubao-seed-2.0-lite`. Low confidence or unmapped angles keep WhiteField V1.
 
 ## MainRecord
 

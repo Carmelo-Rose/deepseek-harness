@@ -156,6 +156,22 @@ function imageBlockIn(content: unknown, match: (ref: ImageAttachmentRef) => bool
   return undefined
 }
 
+/** Search tool/result presentation meta for committed image references (generate_image gallery). */
+function toolResultMetaImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
+  if (event.type !== 'tool/result') return undefined
+  const meta = (event.data as { meta?: unknown }).meta
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
+  const images = (meta as { images?: unknown }).images
+  if (!Array.isArray(images)) return undefined
+  for (const item of images) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+    const ref = item as ImageAttachmentRef
+    if (typeof ref.attachmentId !== 'string' || ref.attachmentId === '') continue
+    if (match(ref)) return ref
+  }
+  return undefined
+}
+
 /** Search Image2 task result slots for one persisted result image reference. */
 function image2ResultImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
   if (!event.type.startsWith('image2/job-')) return undefined
@@ -195,6 +211,8 @@ function imageInEvent(event: SessionEvent, match: (ref: ImageAttachmentRef) => b
     const chunk = imageBlockIn([data.chunk.block], match)
     if (chunk !== undefined) return chunk
   }
+  const metaImage = toolResultMetaImageIn(event, match)
+  if (metaImage !== undefined) return metaImage
   return image2ResultImageIn(event, match)
 }
 

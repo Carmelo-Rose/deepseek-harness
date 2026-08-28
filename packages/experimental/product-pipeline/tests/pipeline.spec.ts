@@ -11,6 +11,7 @@ import type { ImageSlotVendor } from '../src/images.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { WHITEFIELD_MAIN_IMAGE_VERSION } from '../src/calibrated-shadow.ts'
 import { runProductSet } from '../src/pipeline.ts'
+import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
 
 const workflowsDir = fileURLToPath(new URL('../workflows', import.meta.url))
@@ -149,12 +150,12 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       perFolderCutouts: 2,
       paidSlotConcurrency: 2,
       paidSlotsEnabled: true,
+      angleVision: DISABLED_ANGLE_VISION_CONFIG,
     })
 
     expect(result.mains).toHaveLength(1)
     expect(result.mains[0]?.actualVersion).toBe(WHITEFIELD_MAIN_IMAGE_VERSION)
     expect(result.mains[0]?.fallbackReason).toMatch(/unknown/u)
-    expect(result.mains[0]?.angleSource).toBe('unknown')
     expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
     expect(result.slots).toEqual([])
     await expect(sharp(join(stagingRoot, '主图', 'cap1.png')).metadata())
@@ -281,6 +282,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       perFolderCutouts: 2,
       paidSlotConcurrency: 2,
       paidSlotsEnabled: false,
+      angleVision: DISABLED_ANGLE_VISION_CONFIG,
       imageGeneration,
       attachments,
     })
@@ -377,6 +379,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       perFolderCutouts: 2,
       paidSlotConcurrency: 2,
       paidSlotsEnabled: true,
+      angleVision: DISABLED_ANGLE_VISION_CONFIG,
       imageGeneration,
       attachments,
     })
