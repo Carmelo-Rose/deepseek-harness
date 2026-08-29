@@ -22,6 +22,7 @@ describe('intent-clarification-prompt', () => {
     const section = assembly.sections.find(entry => entry.name === INTENT_CLARIFICATION_SECTION)
     expect(section?.text).toBe(INTENT_CLARIFICATION_TEXT)
     expect(section?.text).toContain('ask_user_question')
+    expect(section?.text).toContain('Simplified Chinese')
     expect(section?.text).toContain('todo_write')
   })
 
