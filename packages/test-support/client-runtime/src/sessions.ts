@@ -96,6 +96,12 @@ export class FixtureSession implements SessionFace {
   }
 
   /**
+   * No-op list-blank flip; Image2 and composer interceptors call this instead of prompt.
+   * @returns nothing.
+   */
+  engage(): void {}
+
+  /**
    * Minimal local-echo registration: mints an identity without touching the
    * fixture snapshot (submission echoes are client-only presentation state).
    * Supply `beginSubmission` on the fixture's session face to observe echoes.

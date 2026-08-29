@@ -10,3 +10,17 @@ export interface GenerateImageFace {
    */
   loadImage: (attachment: import('@deepseek-ai/dsh-attachment').ImageAttachmentRef) => Promise<string>
 }
+
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotMap {
+    /**
+     * Extra actions on a settled `image_to_prompt` toolview. Image2 fills
+     * this list with the composer-handoff control.
+     */
+    'tool.call.imagePrompt.actions': {
+      kind: 'list'
+      scope: 'session'
+      owner: { readonly prompt: string }
+    }
+  }
+}

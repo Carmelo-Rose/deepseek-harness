@@ -13,6 +13,7 @@ import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
 import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
 import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2UsePrompt.tsx'
+import { ImageToPromptRow } from '../src/client/ImageToPromptRow.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
 import { zh } from '../src/client/locales.ts'
@@ -80,6 +81,7 @@ describe('composer nested plugin', () => {
       'conversation.input.dock',
       'conversation.input.attachments',
       'conversation.chat.node',
+      'tool.call.toolview',
       'tool.call.imagePrompt.actions',
     ])
   })
@@ -868,5 +870,82 @@ describe('image2JobDefinition', () => {
       anchorSeq: 12,
       data: { jobId: 'job-1', status: 'running', prompt: '猫' },
     })
+  })
+})
+
+describe('ImageToPromptRow', () => {
+  const t = makeTranslate(zh)
+
+  it('shows running copy and withholds the handoff slot', () => {
+    const renderSlot = vi.fn(() => <span>handoff</span>)
+    render(<ImageToPromptRow {...{
+      callId: 'c1',
+      toolName: 'image_to_prompt',
+      block: { callId: 'c1', name: 'image_to_prompt', argsRaw: '{}', turn: 1, step: 1, time: 1, subCalls: [] },
+      t,
+      renderSlot,
+      openFile: vi.fn(),
+      sessionId: 's1',
+      useSessions: () => undefined,
+    } as unknown as Parameters<typeof ImageToPromptRow>[0]} />)
+    expect(screen.getByText('反推提示词')).toBeTruthy()
+    expect(screen.getByText('反推中')).toBeTruthy()
+    expect(renderSlot).not.toHaveBeenCalled()
+  })
+
+  it('withholds the handoff slot when the result is empty or errored', () => {
+    const renderSlot = vi.fn(() => <span>handoff</span>)
+    const result = {
+      kind: 'tool-result' as const,
+      seq: 1, time: 2, callId: 'c1', call: { name: 'image_to_prompt', argsRaw: '{}' },
+      callTime: 1, content: [] as const, isError: true, subCalls: [],
+    }
+    const view = render(<ImageToPromptRow {...{
+      callId: 'c1',
+      toolName: 'image_to_prompt',
+      block: result,
+      t,
+      renderSlot,
+      openFile: vi.fn(),
+      sessionId: 's1',
+      useSessions: () => undefined,
+    } as unknown as Parameters<typeof ImageToPromptRow>[0]} />)
+    expect(renderSlot).not.toHaveBeenCalled()
+    view.rerender(<ImageToPromptRow {...{
+      callId: 'c1',
+      toolName: 'image_to_prompt',
+      block: { ...result, isError: false },
+      t,
+      renderSlot,
+      openFile: vi.fn(),
+      sessionId: 's1',
+      useSessions: () => undefined,
+    } as unknown as Parameters<typeof ImageToPromptRow>[0]} />)
+    expect(renderSlot).not.toHaveBeenCalled()
+  })
+
+  it('renders the settled prompt and the handoff slot owner', () => {
+    const renderSlot = vi.fn(() => <span>handoff</span>)
+    render(<ImageToPromptRow {...{
+      callId: 'c1',
+      toolName: 'image_to_prompt',
+      block: {
+        kind: 'tool-result', seq: 1, time: 2, callId: 'c1',
+        call: { name: 'image_to_prompt', argsRaw: '{}' },
+        callTime: 1,
+        content: [{ type: 'text', text: '一只橘猫' }, { type: 'image', attachment: {
+          attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+          mediaType: 'image/png', bytes: 1, width: 1, height: 1,
+        } }],
+        isError: false, subCalls: [],
+      },
+      t,
+      renderSlot,
+      openFile: vi.fn(),
+      sessionId: 's1',
+      useSessions: () => undefined,
+    } as unknown as Parameters<typeof ImageToPromptRow>[0]} />)
+    expect(screen.getByText('一只橘猫')).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('tool.call.imagePrompt.actions', { prompt: '一只橘猫' })
   })
 })

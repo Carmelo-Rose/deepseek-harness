@@ -35,7 +35,7 @@ const meta = {
 const block: ToolResultNode = {
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
   call: { name: 'generate_image', argsRaw: ARGS },
-  content: [], isError: false, meta, callView: null, resultView: null, subCalls: [],
+  content: [], isError: false, meta, subCalls: [],
 }
 
 describe('ui-image2 client plugin', () => {

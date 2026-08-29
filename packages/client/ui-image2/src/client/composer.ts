@@ -17,9 +17,11 @@ import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
+import { ImageToPromptRow } from './ImageToPromptRow.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { createImage2Store } from './stores.ts'
+import type {} from './slots.ts'
 
 const NS = 'image2'
 
@@ -126,6 +128,15 @@ export function apply(ctx: ClientContext): void {
         }),
     }),
   }, Image2JobNode))
+
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview',
+    key: 'image_to_prompt',
+    locale: NS,
+    children: {
+      'tool.call.imagePrompt.actions': { kind: 'list', scope: 'session' },
+    },
+  }, ImageToPromptRow))
 
   ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
     name: 'tool.call.imagePrompt.actions',

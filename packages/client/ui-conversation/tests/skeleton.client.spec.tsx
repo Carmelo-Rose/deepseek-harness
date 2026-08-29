@@ -264,6 +264,7 @@ function mount(
             seatOwners.push({ key, owner: seatOwner })
             return null
           }) as InputBarProps['renderSlot']}
+          renderSlotChain={(() => null) as InputBarProps['renderSlotChain']}
           {...bar}
         />
       )

@@ -32,11 +32,11 @@ const image = (id: string, over: Partial<ImageAttachmentRef> = {}): ImageAttachm
 const resultNode = (argsRaw: string, meta: unknown, over?: Partial<ToolResultNode>): ToolResultNode => ({
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
   call: { name: 'generate_image', argsRaw },
-  content: [], isError: false, meta, callView: null, resultView: null, subCalls: [], ...over,
+  content: [], isError: false, meta, subCalls: [], ...over,
 })
 
 const runningCall = (argsRaw: string) =>
-  ({ callId: 'c1', name: 'generate_image', argsRaw, turn: 1, step: 1, time: 1_000, callView: null, subCalls: [] })
+  ({ callId: 'c1', name: 'generate_image', argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] })
 
 function rowProps(
   block: unknown,
