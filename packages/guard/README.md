@@ -6,7 +6,7 @@ Behavioral guard plugins watch the agent loop for unproductive patterns and enfo
 
 | Package | Role | ctx key |
 |---|---|---|
-| [`intent-clarification-prompt/`](intent-clarification-prompt/README.md) | System-prompt guidance to clarify before acting on ambiguous intent | registers `policy:intent-clarification` |
+| [`intent-clarification-prompt/`](intent-clarification-prompt/README.md) | User-language policy plus intent-clarification guidance before side effects | registers `policy:user-language` and `policy:intent-clarification` |
 | [`repeat-tool-reminder/`](repeat-tool-reminder/README.md) | Advisory reminders for repeated tool calls | listens on tool and agent events |
 | [`timeout-policy/`](timeout-policy/README.md) | Arms per-call tool deadlines as deployment policy | registers a `tools/execute` listener |
 

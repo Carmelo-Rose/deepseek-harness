@@ -6,7 +6,7 @@
 
 | 包 | 职责 | ctx key |
 |---|---|---|
-| [`intent-clarification-prompt/`](intent-clarification-prompt/README.zh.md) | 意图不明确时先澄清的系统提示词指导 | 注册 `policy:intent-clarification` |
+| [`intent-clarification-prompt/`](intent-clarification-prompt/README.zh.md) | 用户语言策略 + 意图不明确时先澄清 | 注册 `policy:user-language` 与 `policy:intent-clarification` |
 | [`repeat-tool-reminder/`](repeat-tool-reminder/README.zh.md) | 针对重复工具调用的建议性提醒 | 监听工具和 agent 事件 |
 | [`timeout-policy/`](timeout-policy/README.zh.md) | 以部署策略形式设置单次工具调用截止时间 | 注册 `tools/execute` 监听器 |
 
