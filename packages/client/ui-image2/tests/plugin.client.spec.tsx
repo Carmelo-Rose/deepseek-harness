@@ -7,7 +7,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ToolResultNode } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { apply, inject } from '../src/client/index.ts'
@@ -35,7 +35,7 @@ const meta = {
 const block: ToolResultNode = {
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
   call: { name: 'generate_image', argsRaw: ARGS },
-  content: [], isError: false, meta, callView: null, resultView: null, subCalls: [],
+  content: [], isError: false, meta, subCalls: [],
 }
 
 describe('ui-image2 client plugin', () => {

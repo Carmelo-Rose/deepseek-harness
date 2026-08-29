@@ -3,8 +3,10 @@
  * @module @deepseek-ai/dsh-experimental-ui-product-pipeline/client
  */
 
-import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import type { ProductPipelineCandidate } from '@deepseek-ai/dsh-experimental-product-pipeline/types'
@@ -23,7 +25,7 @@ export const inject = ['slots', 'remote', 'sessions']
  * Mount the experimental Remote and register the chip plus folder picker.
  * @param ctx - browser client context.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   const store = createProductPipelineStore()
   void ctx.remote.$mount(productPipelineRemote)
 

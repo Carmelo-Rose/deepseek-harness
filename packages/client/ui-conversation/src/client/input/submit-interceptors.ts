@@ -3,9 +3,9 @@
  * can swallow Send without replacing the InputBar or the agent loop.
  */
 
-import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
-import type { SubmitOutcome } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type { DraftAttachmentId } from './contract.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SubmitOutcome } from '../contract/input.ts'
+import type { DraftAttachmentId } from '../contract/input.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 
 /** One Send attempt the default sink is about to deliver. */

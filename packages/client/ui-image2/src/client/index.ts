@@ -5,10 +5,12 @@
  * @module @deepseek-ai/dsh-client-ui-image2/client
  */
 
-import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { GenerateImageRow } from './GenerateImageRow.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import { en, zh } from './locales.ts'
@@ -34,7 +36,7 @@ export const inject = ['slots', 'conversation', 'locale']
  * Image2 Remote is present, the composer-mode nested plugin.
  * @param ctx - client root context.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-image2: dictionaries')
 
   ctx.slots.inject('tool.call.toolview', () => {

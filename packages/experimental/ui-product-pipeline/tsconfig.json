@@ -18,9 +18,6 @@
       "path": "../../core/session"
     },
     {
-      "path": "../../client/runtime"
-    },
-    {
       "path": "../../client/locale"
     },
     {

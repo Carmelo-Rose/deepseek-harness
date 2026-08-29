@@ -4,8 +4,8 @@
  * that plugin writes here and InputBar reads the same session store.
  */
 
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
-import type { SessionId, SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** Default rail, or Image2's labeled dual-slot presenter. */
 export type ComposerAttachmentKind = 'rail' | 'structured'

@@ -1,7 +1,7 @@
 import type {
-  ChatConversationViewNode, ConversationLocation, ConversationNodeContext,
-  ConversationNodeDefinition,
-} from '@deepseek-ai/dsh-client-runtime/client'
+  ConversationLocation, ConversationNodeContext, ConversationNodeDefinition,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2JobEventData, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 

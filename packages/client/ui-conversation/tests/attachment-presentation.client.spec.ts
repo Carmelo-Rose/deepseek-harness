@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   ComposerAttachmentPresentationRegistry,
   DEFAULT_ATTACHMENT_PRESENTATION,

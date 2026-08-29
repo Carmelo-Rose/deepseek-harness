@@ -5,9 +5,12 @@
  */
 
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
@@ -22,16 +25,16 @@ const NS = 'image2'
 
 /** Services required by the composer-mode nested plugin. */
 export const inject = [
-  'slots', 'remote', 'remote.image2', 'conversation', 'conversationEvents', 'locale', 'sessions',
+  'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
 ]
 
 /**
  * Register the mode pill, dock, structured dual slots, job Node, and prompt handoff.
  * @param ctx - client root with the Image2 Remote mounted.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   const image2Store = createImage2Store()
-  ctx.conversationEvents.register(image2JobDefinition)
+  ctx.uiConversation.events.register(image2JobDefinition)
 
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',

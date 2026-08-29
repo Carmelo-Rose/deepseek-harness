@@ -54,14 +54,14 @@ const snapshot: Image2JobSnapshot = {
 describe('composer nested plugin', () => {
   it('injects remote.image2 and registers chip, dock, attachments, node, handoff', () => {
     expect(composerInject).toEqual([
-      'slots', 'remote', 'remote.image2', 'conversation', 'conversationEvents', 'locale', 'sessions',
+      'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
     ])
     const register = vi.fn(() => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
-    const conversationEvents = { register: vi.fn() }
+    const uiConversation = { events: { register: vi.fn() } }
     applyComposer({
       slots,
-      conversationEvents,
+      uiConversation,
       conversation: {
         attachmentPresentation: { set: vi.fn() },
         registerSubmitInterceptor: vi.fn(),
@@ -74,7 +74,7 @@ describe('composer nested plugin', () => {
       remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
       sessions: { scope: vi.fn() },
     } as never)
-    expect(conversationEvents.register).toHaveBeenCalledWith(image2JobDefinition)
+    expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
     const names = (register.mock.calls as unknown as RegisterCall[]).map(([options]) => options.name)
     expect(names).toEqual([
       'conversation.input.left',
@@ -714,7 +714,7 @@ describe('composer inject closures', () => {
     const cancel = vi.fn()
     applyComposer({
       slots,
-      conversationEvents: { register: vi.fn() },
+      uiConversation: { events: { register: vi.fn() } },
       conversation: {
         attachmentPresentation: { set },
         registerSubmitInterceptor,
@@ -784,7 +784,7 @@ describe('composer inject closures', () => {
     register.mockClear()
     applyComposer({
       slots,
-      conversationEvents: { register: vi.fn() },
+      uiConversation: { events: { register: vi.fn() } },
       conversation: {
         attachmentPresentation: { set },
         registerSubmitInterceptor,

@@ -16,11 +16,11 @@ import { describe, expect, it } from 'vitest'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
 
 const driver = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-generate-image/driver.ts',
+  '../../../test-support/session-snapshot/tests/fixtures/media/tool-generate-image/driver.ts',
   import.meta.url,
 ))
 const configPath = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-generate-image/cordis.yml',
+  '../../../test-support/session-snapshot/tests/fixtures/media/tool-generate-image/cordis.yml',
   import.meta.url,
 ))
 const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))

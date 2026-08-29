@@ -4,7 +4,7 @@
  * a defensive narrow parse, never a cast.
  */
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
-import type { ToolCallBlock } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 
 /** One committed image exactly as the tool's presentationMeta wrote it. */

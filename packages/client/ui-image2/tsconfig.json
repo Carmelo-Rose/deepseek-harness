@@ -21,10 +21,22 @@
       "path": "../locale"
     },
     {
-      "path": "../runtime"
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../api/session-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../store"
+    },
+    {
+      "path": "../ui-chat"
     },
     {
       "path": "../ui-conversation"
+    },
+    {
+      "path": "../ui-renderer"
     },
     {
       "path": "../../api/remotes/tsconfig.client.json"
