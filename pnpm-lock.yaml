@@ -526,6 +526,9 @@ importers:
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:*
         version: link:../packages/media/image-generation
+      '@deepseek-ai/dsh-intent-clarification-prompt':
+        specifier: workspace:*
+        version: link:../packages/guard/intent-clarification-prompt
       '@deepseek-ai/dsh-invariants':
         specifier: workspace:*
         version: link:../packages/runtime-diagnostics/invariants
@@ -1081,6 +1084,9 @@ importers:
       '@deepseek-ai/dsh-goal-round-driver':
         specifier: workspace:^
         version: link:../../goal/goal-round-driver
+      '@deepseek-ai/dsh-intent-clarification-prompt':
+        specifier: workspace:^
+        version: link:../../guard/intent-clarification-prompt
       '@deepseek-ai/dsh-jobs-local':
         specifier: workspace:^
         version: link:../../jobs/jobs-local
@@ -5013,6 +5019,18 @@ importers:
       '@deepseek-ai/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools
+
+  packages/guard/intent-clarification-prompt:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: workspace:^
+        version: link:../../core/system-prompt
 
   packages/guard/repeat-tool-reminder:
     dependencies:
@@ -9125,6 +9143,9 @@ importers:
       '@deepseek-ai/dsh-hooks-codex':
         specifier: workspace:^
         version: link:../../packages/hooks/hooks-codex
+      '@deepseek-ai/dsh-intent-clarification-prompt':
+        specifier: workspace:^
+        version: link:../../packages/guard/intent-clarification-prompt
       '@deepseek-ai/dsh-invariants':
         specifier: workspace:^
         version: link:../../packages/runtime-diagnostics/invariants
