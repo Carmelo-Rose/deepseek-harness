@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('@deepseek-ai/dsh-experimental-product-pipeline/remote', () => ({ default: {} }))
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
 import { ProductPipelineDock, type ProductPipelineDockProps } from '../src/client/ProductPipelineDock.tsx'
-import { apply, inject } from '../src/client/index.ts'
+import { inject, mountProductPipelineUi } from '../src/client/mount.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 
@@ -207,15 +206,20 @@ describe('product-pipeline store', () => {
   })
 })
 
+const REMOTE: TypertRemoteContribution = {
+  package: '@deepseek-ai/dsh-experimental-product-pipeline',
+  descriptors: [],
+}
+
 describe('product-pipeline client entry', () => {
   it('declares the expected inject list', () => {
     expect(inject).toEqual(['slots', 'remote', 'sessions'])
   })
 
-  it('registers the chip and picker without a job node', () => {
+  it('registers the chip and picker without a job node', async () => {
     const registers: { name: string; id?: string }[] = []
     const ctx = {
-      remote: { $mount: vi.fn() },
+      remote: { $mount: vi.fn(async () => async () => {}) },
       get: vi.fn(),
       slots: {
         inject: (_name: string, factory: () => unknown) => {
@@ -233,8 +237,8 @@ describe('product-pipeline client entry', () => {
       conversation: {},
       sessions: {},
     }
-    apply(ctx as never)
-    expect(ctx.remote.$mount).toHaveBeenCalled()
+    await mountProductPipelineUi(ctx as never, REMOTE)
+    expect(ctx.remote.$mount).toHaveBeenCalledWith(REMOTE)
     expect(registers).toEqual([
       { name: 'conversation.input.left', id: 'product-pipeline' },
       { name: 'conversation.input.dock', id: 'product-pipeline' },
@@ -254,7 +258,7 @@ describe('product-pipeline client entry', () => {
       },
     }))
     const ctx = {
-      remote: { $mount: vi.fn() },
+      remote: { $mount: vi.fn(async () => async () => {}) },
       get: vi.fn(() => ({ listCandidates: remoteList })),
       slots: {
         inject: (_name: string, factory: () => unknown) => {
@@ -274,7 +278,7 @@ describe('product-pipeline client entry', () => {
       conversation: {},
       sessions: {},
     }
-    apply(ctx as never)
+    await mountProductPipelineUi(ctx as never, REMOTE)
     await expect(listing?.listCandidates?.()).resolves.toEqual([
       { relativePath: 'sku-1', hasPublishedOutput: false },
     ])
@@ -286,5 +290,173 @@ describe('product-pipeline client entry', () => {
       { relativePath: 'sku-1', hasPublishedOutput: false },
     ])
     expect(ctx.get).toHaveBeenCalledWith('remote.productPipeline')
+  })
+
+  it('throws when listCandidates transport fails', async () => {
+    let listing: {
+      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
+    } | undefined
+    const ctx = {
+      remote: { $mount: vi.fn(async () => async () => {}) },
+      get: vi.fn(() => ({
+        listCandidates: vi.fn(async () => ({
+          ok: false as const,
+          error: { message: 'mux down' },
+        })),
+      })),
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof listing
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.dock') listing = spec.inject?.('session-1')
+          return () => undefined
+        },
+      },
+      conversation: {},
+      sessions: {},
+    }
+    await mountProductPipelineUi(ctx as never, REMOTE)
+    await expect(listing?.listCandidates?.()).rejects.toThrow('mux down')
+  })
+
+  it('throws when listCandidates returns an application error', async () => {
+    let listing: {
+      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
+    } | undefined
+    const ctx = {
+      remote: { $mount: vi.fn(async () => async () => {}) },
+      get: vi.fn(() => ({
+        listCandidates: vi.fn(async () => ({
+          ok: true as const,
+          value: {
+            ok: false as const,
+            error: { message: 'sourceRoot is not configured' },
+          },
+        })),
+      })),
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof listing
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.dock') listing = spec.inject?.('session-1')
+          return () => undefined
+        },
+      },
+      conversation: {},
+      sessions: {},
+    }
+    await mountProductPipelineUi(ctx as never, REMOTE)
+    await expect(listing?.listCandidates?.()).rejects.toThrow('sourceRoot is not configured')
+  })
+
+  it('shares an in-flight listCandidates call', async () => {
+    let listing: {
+      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
+    } | undefined
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const remoteList = vi.fn(async () => {
+      await gate
+      return {
+        ok: true as const,
+        value: {
+          ok: true as const,
+          value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
+        },
+      }
+    })
+    const ctx = {
+      remote: { $mount: vi.fn(async () => async () => {}) },
+      get: vi.fn(() => ({ listCandidates: remoteList })),
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof listing
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.dock') listing = spec.inject?.('session-1')
+          return () => undefined
+        },
+      },
+      conversation: {},
+      sessions: {},
+    }
+    await mountProductPipelineUi(ctx as never, REMOTE)
+    const first = listing?.listCandidates?.()
+    const second = listing?.listCandidates?.()
+    release()
+    await expect(first).resolves.toEqual([{ relativePath: 'sku-1', hasPublishedOutput: false }])
+    await expect(second).resolves.toEqual([{ relativePath: 'sku-1', hasPublishedOutput: false }])
+    expect(remoteList).toHaveBeenCalledOnce()
+  })
+
+  it('refetches when listCandidates is forced', async () => {
+    let listing: {
+      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
+    } | undefined
+    const remoteList = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true as const,
+        value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
+      },
+    }))
+    const ctx = {
+      remote: { $mount: vi.fn(async () => async () => {}) },
+      get: vi.fn(() => ({ listCandidates: remoteList })),
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof listing
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.dock') listing = spec.inject?.('session-1')
+          return () => undefined
+        },
+      },
+      conversation: {},
+      sessions: {},
+    }
+    await mountProductPipelineUi(ctx as never, REMOTE)
+    await listing?.listCandidates?.()
+    expect(remoteList).toHaveBeenCalledOnce()
+    await listing?.listCandidates?.(true)
+    expect(remoteList).toHaveBeenCalledTimes(2)
+  })
+
+  it('withdraws the Remote namespace on dispose', async () => {
+    const disposeRemote = vi.fn(async () => {})
+    const ctx = {
+      remote: { $mount: vi.fn(async () => disposeRemote) },
+      get: vi.fn(),
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: () => () => undefined,
+      },
+      conversation: {},
+      sessions: {},
+    }
+    const dispose = await mountProductPipelineUi(ctx as never, REMOTE)
+    await dispose()
+    expect(disposeRemote).toHaveBeenCalledOnce()
   })
 })

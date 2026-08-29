@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { CallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -56,7 +56,7 @@ function call(
 ): ReturnType<typeof ctx.tools.execute> {
   return ctx.tools.execute({
     signal: testToolSignal,
-    callId: CallId(`call-${++counter}`),
+    callId: ToolCallId(`call-${++counter}`),
     name,
     arguments: args,
     ...extra.agent === undefined ? {} : { agent: extra.agent as never },

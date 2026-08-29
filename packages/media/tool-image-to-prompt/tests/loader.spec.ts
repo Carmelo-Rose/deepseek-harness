@@ -1,5 +1,5 @@
 /**
- * REAL-composition tier (packages/AGENTS.md): boot the examples-owned
+ * REAL-composition tier (packages/AGENTS.md): boot the package-owned
  * tool-image-to-prompt Loader fixture as a subprocess through the same app/boot
  * path a deployment uses, execute a real `image_to_prompt` call against the
  * loopback vision fixture server, and assert the assembled model-visible
@@ -13,11 +13,11 @@ import { describe, expect, it } from 'vitest'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
 
 const driver = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-image-to-prompt/driver.ts',
+  './fixtures/loader/driver.ts',
   import.meta.url,
 ))
 const configPath = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-image-to-prompt/cordis.yml',
+  './fixtures/loader/cordis.yml',
   import.meta.url,
 ))
 const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))

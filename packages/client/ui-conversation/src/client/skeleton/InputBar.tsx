@@ -501,7 +501,7 @@ export function InputBar({
                     aria-label={t('input.plus')}
                     aria-haspopup="menu"
                     aria-expanded={plusOpen || commandMenuOpen}
-                    disabled={locked && toggleCommandMenu === undefined}
+                    disabled={locked}
                     onMouseDown={keepFocus}
                     onClick={() => { setPlusOpen(open => !open) }}
                   >

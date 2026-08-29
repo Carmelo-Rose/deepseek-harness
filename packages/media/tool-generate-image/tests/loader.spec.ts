@@ -1,5 +1,5 @@
 /**
- * REAL-composition tier (packages/AGENTS.md): boot the examples-owned
+ * REAL-composition tier (packages/AGENTS.md): boot the package-owned
  * tool-generate-image Loader fixture as a subprocess through the same app/boot
  * path a deployment uses, execute a real `generate_image` call against the
  * loopback MONO_IMAGE fixture server and a real durable attachment store, and
@@ -16,11 +16,11 @@ import { describe, expect, it } from 'vitest'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
 
 const driver = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-generate-image/driver.ts',
+  './fixtures/loader/driver.ts',
   import.meta.url,
 ))
 const configPath = fileURLToPath(new URL(
-  '../../../../examples/acp-agent/tests/fixtures/media/tool-generate-image/cordis.yml',
+  './fixtures/loader/cordis.yml',
   import.meta.url,
 ))
 const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))
@@ -38,7 +38,7 @@ interface GenerateImageLoaderReport {
   isError: boolean
   errorText: string
   imageCount: number
-  firstImage: { attachmentId: string; mediaType: string; width: number; height: number } | null
+  firstImage: { attachmentId: string; mediaType: string; width: number; height: number; bytes: number } | null
   failedSlots: Array<{ index: number; error: string }>
   metaIsSmall: boolean
   renderedText: string

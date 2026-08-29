@@ -15,8 +15,11 @@ Product work is copied onto a new branch from current `main`. Add-only packages 
 - Gallery and Image2 attachment authorization live in `packages/api/session-controller` (`tool/result` `meta.images` and `image2/job-*` `snapshot.slots[].image`), not a restored apiproxy package.
 - Image2 blank-session engagement lives in session-controller list/client (`image2/job-start` clears `blank`; `Session.engage()`).
 - The Image2 Typert Remote mounts in `packages/api/remotes` Client assembly (`ctx.remote.image2`). Experimental `productPipeline` stays off that assembly and `$mount`s from the overlay UI plugin.
-- Composer `+` menu, mixed-file intake, attachment presentation, submit interceptors, and copy-session-id are implemented on the Lexical composer and data-driven `Menu`.
+- Composer `+` menu, mixed-file intake, attachment presentation, submit interceptors, and copy-session-id are implemented on the Lexical composer and data-driven `Menu`. The `+` control stays disabled whenever the composer is locked.
+- `ImageLightbox` lives in `dsh-client-ui-primitives` so `ui-attachment` and `ui-image2` share the atom; feature plugins do not import each other's values.
 - Image bytes resolve through `ctx.uiConversation.imageUrl`. Conversation Nodes register on `ctx.uiConversation.events`. Chat payloads merge `ChatNodeDataMap` on `dsh-client-ui-chat`.
+- Experimental product-pipeline UI splits generated-remote `apply` glue (`src/client/index.ts`) from source-safe `mountProductPipelineUi`, matching Agent Teams.
+- Loader smokes for `generate_image` and `image_to_prompt` live under each package's `tests/fixtures/loader/`.
 - `intent-clarification-prompt` mounts in `dsh-base`. Image generation, Image2, `generate_image`, and `ui-image2` mount in `dsh-web-app`. Experimental product-set packages stay off official bundles and load from `apps/cli/config/examples/product-pipeline/`.
 - Generated catalogs, lockfile, i18n pairing dumps, and docs-site graphs are regenerated on the new tree, not copied from `pipeline`.
 
@@ -36,4 +39,4 @@ Web sessions on this tree get generate_image, Image2, and intent-clarification o
 
 ## Testing
 
-`packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` covers gallery `meta.images` and Image2 slot authorization. `packages/api/session-controller/tests/session-list-blank.host.spec.ts` and `session.client.spec.ts` cover Image2 engagement. Package tests under `packages/media`, `packages/client/ui-image2`, `packages/guard/intent-clarification-prompt`, `packages/experimental/product-pipeline`, and `packages/client/ui-conversation` cover the ported tools, UI, and composer intake.
+`packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` covers gallery `meta.images` and Image2 slot authorization. `packages/api/session-controller/tests/session-list-blank.host.spec.ts` and `session.client.spec.ts` cover Image2 engagement. Package tests under `packages/media`, `packages/client/ui-image2`, `packages/client/ui-primitives`, `packages/guard/intent-clarification-prompt`, `packages/experimental/{product-pipeline,ui-product-pipeline}`, and `packages/client/ui-conversation` cover the ported tools, UI, lightbox, overlay mount, and composer intake.

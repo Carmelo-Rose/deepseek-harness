@@ -15,8 +15,11 @@ Status: implemented
 - 画廊与 Image2 附件鉴权落在 `packages/api/session-controller`（`tool/result` 的 `meta.images` 与 `image2/job-*` 的 `snapshot.slots[].image`），不复活 apiproxy 包。
 - Image2 空白会话参与落在 session-controller 的列表/客户端（`image2/job-start` 清除 `blank`；`Session.engage()`）。
 - Image2 Typert Remote 挂在 `packages/api/remotes` 的 Client 组装（`ctx.remote.image2`）。实验 `productPipeline` 不进该组装，由 overlay UI 插件自行 `$mount`。
-- Composer 的 `+` 菜单、混合文件摄入、附件呈现、提交拦截器与复制会话 ID 做在 Lexical composer 与数据驱动 `Menu` 上。
+- Composer 的 `+` 菜单、混合文件摄入、附件呈现、提交拦截器与复制会话 ID 做在 Lexical composer 与数据驱动 `Menu` 上。composer 锁定时 `+` 保持禁用。
+- `ImageLightbox` 放在 `dsh-client-ui-primitives`，供 `ui-attachment` 与 `ui-image2` 共用；功能插件不互相导入运行时值。
 - 图片字节经 `ctx.uiConversation.imageUrl` 解析。Conversation Node 注册到 `ctx.uiConversation.events`。Chat 载荷在 `dsh-client-ui-chat` 上合并 `ChatNodeDataMap`。
+- 实验商品套图 UI 把生成式 Remote 的 `apply` 胶水（`src/client/index.ts`）与源码可测的 `mountProductPipelineUi` 拆开，与 Agent Teams 相同。
+- `generate_image` 与 `image_to_prompt` 的 Loader smoke 放在各包 `tests/fixtures/loader/`。
 - `intent-clarification-prompt` 挂在 `dsh-base`。图像生成、Image2、`generate_image` 与 `ui-image2` 挂在 `dsh-web-app`。实验商品套图包不进正式 bundle，从 `apps/cli/config/examples/product-pipeline/` 加载。
 - 生成目录、lockfile、i18n pairing dump 与文档站图在新树上重新生成，不从 `pipeline` 拷贝。
 
@@ -36,4 +39,4 @@ Status: implemented
 
 ## Testing
 
-`packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` 覆盖画廊 `meta.images` 与 Image2 槽鉴权。`packages/api/session-controller/tests/session-list-blank.host.spec.ts` 与 `session.client.spec.ts` 覆盖 Image2 参与。`packages/media`、`packages/client/ui-image2`、`packages/guard/intent-clarification-prompt`、`packages/experimental/product-pipeline` 与 `packages/client/ui-conversation` 下的包测试覆盖移植后的工具、UI 与 composer 摄入。
+`packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` 覆盖画廊 `meta.images` 与 Image2 槽鉴权。`packages/api/session-controller/tests/session-list-blank.host.spec.ts` 与 `session.client.spec.ts` 覆盖 Image2 参与。`packages/media`、`packages/client/ui-image2`、`packages/client/ui-primitives`、`packages/guard/intent-clarification-prompt`、`packages/experimental/{product-pipeline,ui-product-pipeline}` 与 `packages/client/ui-conversation` 下的包测试覆盖移植后的工具、UI、灯箱、overlay 挂载与 composer 摄入。

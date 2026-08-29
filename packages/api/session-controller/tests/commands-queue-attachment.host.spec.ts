@@ -3,7 +3,7 @@ import AgentRegistry, { Inbox } from '@deepseek-ai/dsh-agent'
 import type { Agent, ModelSelectionRef } from '@deepseek-ai/dsh-agent'
 import { AttachmentError, AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { createAssistantMessage, createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
+import { createAssistantMessage, createToolResultMessage, createUserMessage, MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import { describe, expect, it, vi } from 'vitest'
@@ -202,7 +202,19 @@ describe('Session attachment authorization', () => {
     const gallery = imageRef('gallery')
     const readImage = vi.fn((ref: ImageAttachmentRef) => Promise.resolve({ ref, data: Uint8Array.of(1) }))
     const { ctx, controller, sessionId } = await persistedController([
-      event('tool/result', 0, { meta: { images: [gallery] } }),
+      {
+        ...event('tool/result', 0, {
+          turn: 1,
+          step: 1,
+          message: createToolResultMessage({
+            callId: ToolCallId('gallery-call'),
+            content: [{ type: 'text', text: 'gallery' }],
+            isError: false,
+          }),
+          meta: { images: [gallery] },
+        }),
+        surfaceOp: 'append' as const,
+      },
     ], readImage)
     await expect(controller.attachment({ sessionId, attachmentId: gallery.attachmentId }))
       .resolves.toEqual({ attachment: gallery, data: 'AQ==' })
