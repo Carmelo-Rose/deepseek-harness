@@ -214,7 +214,7 @@ describe('Session attachment authorization', () => {
           meta: { images: [gallery] },
         }),
         surfaceOp: 'append' as const,
-      },
+      } as SessionEvent,
     ], readImage)
     await expect(controller.attachment({ sessionId, attachmentId: gallery.attachmentId }))
       .resolves.toEqual({ attachment: gallery, data: 'AQ==' })

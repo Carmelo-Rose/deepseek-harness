@@ -79,6 +79,11 @@ export interface SessionControllerInternals {
   readonly canOpenPath?: () => boolean
 }
 
+/** Whether one durable event starts an Image2 generation. */
+function isImage2JobStart(event: { readonly type: string }): boolean {
+  return event.type === 'image2/job-start'
+}
+
 /** Host service backing the generated `ctx.remote.session` namespace. */
 export class SessionController extends TypertRemoteService {
   static inject = [
@@ -155,7 +160,7 @@ export class SessionController extends TypertRemoteService {
           event.data.header.config.reasoningEffort,
         )
       }
-      const image2Start = event.type === 'image2/job-start'
+      const image2Start = isImage2JobStart(event)
       if (event.type !== 'user/message' || event.data.source.kind !== 'user') {
         if (image2Start) ctx.emit('api-session/activity', session.id, event.time)
         return

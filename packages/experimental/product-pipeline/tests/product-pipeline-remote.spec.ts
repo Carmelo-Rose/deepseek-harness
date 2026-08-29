@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { Session } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
 
@@ -194,8 +194,8 @@ describe('productPipeline Remote', () => {
     if (!started.ok) throw new Error('expected product-pipeline start success')
     const jobId = started.value.jobId
 
-    expect(mounted.ctx.productPipeline.cancel({ sessionId: 'other-session', jobId }))
-      .toEqual({ ok: false, error: { code: 'session-not-found', sessionId: 'other-session' } })
+    expect(mounted.ctx.productPipeline.cancel({ sessionId: SessionId('other-session'), jobId }))
+      .toEqual({ ok: false, error: { code: 'session-not-found', sessionId: SessionId('other-session') } })
     expect(mounted.ctx.productPipeline.cancel({ sessionId: current.value.id, jobId }))
       .toEqual({ ok: true, value: { cancelled: true } })
     expect(signal?.aborted).toBe(true)
