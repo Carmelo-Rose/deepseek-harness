@@ -1080,6 +1080,23 @@ describe('Session', () => {
         .toThrow(/invalid event envelope/)
     }
   })
+
+  it('stamps ignorable on a live non-surface append', () => {
+    const session = Session.create(SessionId('ignorable-append'))
+    const event = session.append('turn/start', { turn: 1 }, { ignorable: true })
+    expect(event.ignorable).toBe(true)
+    expect(session.events[0]?.ignorable).toBe(true)
+  })
+
+  it('rejects seed records whose ignorable marker is not true', () => {
+    expect(() => Session.create(SessionId('bad-ignorable'), [{
+      type: 'turn/start',
+      seq: 0,
+      time: 1,
+      data: { turn: 1 },
+      ignorable: false,
+    } as SessionEvent])).toThrow(/invalid event envelope/)
+  })
 })
 
 

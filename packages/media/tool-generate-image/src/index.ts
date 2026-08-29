@@ -1,0 +1,311 @@
+/**
+ * Model-facing `generate_image` tool: generates images through the shared
+ * `ctx.imageGeneration` kernel over the MONO_IMAGE vendor. The tool resolves
+ * model arguments plus recent session attachments into one kernel request,
+ * waits in the foreground until every variant slot ends (the model needs the
+ * outcome to narrate it), and returns a compact canonical value — image
+ * attachments by reference, never image content. Vendor endpoint
+ * configuration lives on the `image-generation` service, not here.
+ * @module @deepseek-ai/dsh-tool-generate-image
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type Schema from '@deepseek-ai/schemastery'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
+import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
+
+/** Cordis plugin name. */
+export const name = 'tool-generate-image'
+/** Services this plugin requires before it can register the tool. */
+export const inject = ['tools', 'imageGeneration']
+
+/** Aspect ratio used when the model omits `aspectRatio` (Workbench tool contract). */
+export const TOOL_DEFAULT_ASPECT_RATIO: AspectRatio = '1:1'
+/** Variant count used when the model omits `variants`. */
+export const TOOL_DEFAULT_VARIANTS: VariantCount = 1
+
+/** Plugin config for the `generate_image` tool. */
+export interface Config {
+  /**
+   * Tool-call budget in milliseconds; also the tool's cooperative timeout.
+   * Sized for parallel slots plus per-slot retries. Defaults to 180000.
+   */
+  timeoutMs?: number
+}
+
+/** Schemastery validator/default for {@link Config}. */
+export const Config: Schema<Config> = z.object({
+  timeoutMs: z.number().default(180_000).description('Tool-call budget in milliseconds, sized for parallel slots plus per-slot retries.'),
+})
+
+/** Config after schemastery applies the field default. */
+type ResolvedConfig = {
+  timeoutMs: number
+}
+
+/** `generate_image` tool arguments. */
+export interface GenerateImageArgs {
+  /** Generation prompt. */
+  prompt: string
+  /** Target aspect ratio; defaults to `1:1`. */
+  aspectRatio?: AspectRatio
+  /** Parallel result count; defaults to 1. */
+  variants?: VariantCount
+  /** Optional reference image URLs (http(s) or data). Omit to reuse recent user-attached session images (at most 6). */
+  referenceImageUrls?: string[]
+}
+
+/** One committed image on the canonical value. */
+export interface GeneratedImageRef {
+  /** Opaque attachment identifier for UI lookup. */
+  attachmentId: string
+  /** Verified media type of the stored image. */
+  mediaType: string
+  /** Intrinsic width in pixels. */
+  width: number
+  /** Intrinsic height in pixels. */
+  height: number
+  /** Exact encoded byte length; completes the durable display reference the UI resolves. */
+  bytes: number
+}
+
+/** One failed slot on the canonical value. */
+export interface FailedSlot {
+  /** Zero-based slot position. */
+  index: number
+  /** Last failure reason of the slot. */
+  error: string
+}
+
+/** Canonical `generate_image` output. */
+export interface GenerateImageValue {
+  /** Echoed generation prompt. */
+  prompt: string
+  /** Aspect ratio actually used. */
+  aspectRatio: AspectRatio
+  /** Variant count actually used. */
+  variants: VariantCount
+  /** Committed images in slot order; absent slots are in `failedSlots`. */
+  images: GeneratedImageRef[]
+  /** Slots that ended without an image, with their last failure reason. */
+  failedSlots: FailedSlot[]
+}
+
+/**
+ * Up to `limit` image attachments from recent user messages, newest message
+ * searched first, returned in chronological order.
+ * @param exec - tool execution that may carry the calling agent.
+ * @param limit - maximum references to collect.
+ * @returns the attachment references, possibly empty.
+ */
+function latestUserImageRefs(exec: ToolRunContext, limit: number): ImageAttachmentRef[] {
+  const messages = exec.agent?.session.deriveMessages()
+  if (messages === undefined) return []
+  const refs: ImageAttachmentRef[] = []
+  for (let index = messages.length - 1; index >= 0 && refs.length < limit; index -= 1) {
+    const message = messages[index]
+    if (message === undefined || message.role !== 'user') continue
+    for (let blockIndex = message.content.length - 1; blockIndex >= 0 && refs.length < limit; blockIndex -= 1) {
+      const block = message.content[blockIndex]
+      if (block?.type === 'image') refs.unshift(block.attachment)
+    }
+  }
+  return refs
+}
+
+/**
+ * Narrow one validated `aspectRatio` argument to its union member. The
+ * registry already enforces the parameter enum; the switch also guards direct
+ * programmatic callers that bypass schema validation.
+ * @param value - raw argument value; `undefined` takes the tool default.
+ * @returns the narrowed aspect ratio.
+ */
+function resolveAspectRatio(value: string | undefined): AspectRatio {
+  switch (value) {
+    case undefined:
+    case '1:1':
+      return '1:1'
+    case '3:4':
+    case '9:16':
+    case '4:3':
+    case '16:9':
+      return value
+    default:
+      throw new Error(`generate_image: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}, got ${value}`)
+  }
+}
+
+/**
+ * Narrow one validated `variants` argument to its union member.
+ * @param value - raw argument value; `undefined` takes the tool default.
+ * @returns the narrowed variant count.
+ */
+function resolveVariants(value: number | undefined): VariantCount {
+  switch (value) {
+    case undefined:
+      return TOOL_DEFAULT_VARIANTS
+    case 1:
+    case 2:
+    case 4:
+    case 6:
+      return value
+    default:
+      throw new Error(`generate_image: variants must be one of ${VARIANT_COUNTS.join(' / ')}, got ${String(value)}`)
+  }
+}
+
+/**
+ * Compact one-line label of a committed image for summary text.
+ * @param image - committed image reference.
+ * @returns `WIDTHxHEIGHT MEDIATYPE` with the `image/` prefix stripped.
+ */
+function imageSizeLabel(image: GeneratedImageRef): string {
+  return `${String(image.width)}x${String(image.height)} ${image.mediaType.replace(/^image\//, '')}`
+}
+
+/** Inputs of {@link summaryText}: counts and slot outcomes only. */
+interface SummaryInput {
+  /** Variant count the run used. */
+  variants: number
+  /** Committed images. */
+  images: readonly GeneratedImageRef[]
+  /** Slots that ended without an image. */
+  failedSlots: readonly FailedSlot[]
+}
+
+/**
+ * Human/model-readable summary of one run: counts, sizes, and failure reasons.
+ * @param value - canonical tool value, or the meta projection of one.
+ * @returns the summary text.
+ */
+export function summaryText(value: SummaryInput): string {
+  const lines: string[] = []
+  lines.push(`已生成 ${String(value.images.length)}/${String(value.variants)} 张图片`)
+  if (value.images.length > 0) {
+    lines.push(value.images.map(imageSizeLabel).join('、'))
+  }
+  if (value.failedSlots.length > 0) {
+    lines.push('失败：')
+    for (const slot of value.failedSlots) {
+      lines.push(`第 ${String(slot.index + 1)} 张：${slot.error}`)
+    }
+  }
+  return lines.join('\n')
+}
+
+/**
+ * Register `generate_image` into `ctx.tools`.
+ * @param ctx - Cordis context carrying the tool registry and the image-generation kernel.
+ * @param config - plugin configuration; schemastery has already applied every default.
+ */
+export function apply(ctx: Context, config: Config): void {
+  const resolved = config as ResolvedConfig
+  ctx.tools.register(defineTool({
+    name: 'generate_image',
+    description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
+      + 'variants 可选（1/2/4/6，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
+      + '用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，'
+      + '如实转述张数、尺寸和失败原因，不要编造图片内容。',
+    parameters: {
+      prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
+      aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
+      variants: { type: 'number', enum: [1, 2, 4, 6], description: 'Parallel images to generate. Defaults to 1.' },
+      referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          prompt: { type: 'string', required: true },
+          aspectRatio: { type: 'string', required: true },
+          variants: { type: 'number', required: true },
+          images: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                attachmentId: { type: 'string', required: true },
+                mediaType: { type: 'string', required: true },
+                width: { type: 'number', required: true },
+                height: { type: 'number', required: true },
+                bytes: { type: 'number', required: true },
+              },
+            },
+          },
+          failedSlots: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                index: { type: 'number', required: true },
+                error: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: summaryText(value) }],
+      presentationMeta: (_args, value) => ({
+        aspectRatio: value.aspectRatio,
+        variants: value.variants,
+        images: value.images,
+        failedSlots: value.failedSlots,
+      }),
+    },
+    timeoutMs: resolved.timeoutMs,
+    isConcurrencySafe: () => true,
+    presentCall: args => ({
+      card: 'generic',
+      title: '生成图片',
+      kind: 'other',
+      rawInput: args.prompt.length > 80 ? `${args.prompt.slice(0, 80)}…` : args.prompt,
+    }),
+    presentResult: (_args, result) => {
+      const meta = result.meta as { images?: GeneratedImageRef[]; failedSlots?: FailedSlot[] } | undefined
+      const images = meta?.images ?? []
+      const failedSlots = meta?.failedSlots ?? []
+      return {
+        card: 'generic',
+        title: '生成图片结果',
+        content: [{ type: 'text' as const, text: summaryText({ variants: images.length + failedSlots.length, images, failedSlots }) }],
+      }
+    },
+    async execute(args: GenerateImageArgs, exec: ToolRunContext) {
+      const aspectRatio = resolveAspectRatio(args.aspectRatio)
+      const variants = resolveVariants(args.variants)
+      const referenceImages = args.referenceImageUrls ?? latestUserImageRefs(exec, 6)
+      const run = ctx.imageGeneration.generate({
+        prompt: args.prompt,
+        aspectRatio,
+        variants,
+        referenceImages,
+      }, { signal: exec.signal })
+      const snapshot = await run.result
+      const images: GeneratedImageRef[] = []
+      const failedSlots: FailedSlot[] = []
+      for (const slot of snapshot.slots) {
+        if (slot.status === 'succeeded' && slot.image !== undefined) {
+          images.push({
+            attachmentId: slot.image.attachmentId,
+            mediaType: slot.image.mediaType,
+            width: slot.image.width,
+            height: slot.image.height,
+            bytes: slot.image.bytes,
+          })
+        } else if (slot.error !== undefined) {
+          failedSlots.push({ index: slot.index, error: slot.error })
+        }
+      }
+      return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }
+    },
+  }))
+}

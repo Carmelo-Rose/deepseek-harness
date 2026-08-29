@@ -154,6 +154,21 @@ function collectEventImageRefs(event: unknown, refs: Map<string, ImageAttachment
     for (const message of carrier.inserted) collectImageRefs(message.content, refs)
   }
   if (carrier.chunk?.type === 'block-end') collectImageRefs([carrier.chunk.block], refs)
+  if ((event as { type?: unknown }).type === 'tool/result') {
+    const meta = (data as { meta?: unknown }).meta
+    if (typeof meta === 'object' && meta !== null && !Array.isArray(meta)) {
+      const images = (meta as { images?: unknown }).images
+      if (Array.isArray(images)) {
+        for (const item of images) {
+          if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+          const ref = item as ImageAttachmentRef
+          if (typeof ref.attachmentId === 'string' && ref.attachmentId !== '') {
+            refs.set(String(ref.attachmentId), ref)
+          }
+        }
+      }
+    }
+  }
 }
 
 /**

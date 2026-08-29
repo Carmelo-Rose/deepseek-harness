@@ -1,0 +1,37 @@
+# Agent Note: Product-pipeline agent tool and chip prompt
+
+Status: implemented
+
+English | [中文](2026-08-26-product-pipeline-agent-tool.zh.md)
+
+## Problem
+
+The [conversation-entry decision](2026-08-22-product-pipeline-conversation-entry.md) started product-set jobs from a Chip that intercepted Send and called the Host Remote directly. Progress lived only in ignorable `productPipeline/job-*` events, so the model never saw the request or the outcome and the conversation could not continue about the same product folder.
+
+Users still need a one-click human entry for network-drive product folders, but the resulting turn must be an ordinary user message that the agent can act on with a model-visible tool.
+
+## Decision
+
+`@deepseek-ai/dsh-experimental-tool-product-pipeline` registers the model-facing `product_set` tool over `ctx.productPipeline`. The tool starts `run()` through `ctx.jobs` with kind `product-set`, returns `{ kind: 'background', jobId }` immediately, and leaves completion collection to `job_output` / the generic job completion notice. Default `workflowId` is the built-in hat template `hat-62604171-v1`. Canonical completion text includes `publishedRoot`, failed mains/slots/branches, and warnings.
+
+The Host kernel gains Remote `listCandidates`, which walks configured `sourceRoot` for directories that contain an immediate `原图/` child (bounded depth), returns relative paths sorted by name, and marks whether `detailRoot/<relativePath>` already exists. Absolute network paths never enter the model surface.
+
+`@deepseek-ai/dsh-experimental-ui-product-pipeline` keeps the **商品套图** chip. Clicking it opens a dock list backed by `listCandidates`. Choosing a folder sets the composer draft to `请制作商品套图：{relativePath}` without submitting — the operator sends when ready. The browser caches the listing for fast reopen and offers an explicit refresh. No SubmitInterceptor and no direct `start` Remote from the chip. The structured filter dock, Job Conversation Node registration, and Chip Remote bypass are removed from the Web entry. `/product-set` and Remote `start`/`cancel` remain for headless and recovery.
+
+[apps/cli/config/examples/product-pipeline/web.cordis.yml](../../../../apps/cli/config/examples/product-pipeline/web.cordis.yml) and the headless overlay insert both the kernel and the tool Consumer; the Web overlay also re-enables host `tool-jobs` so `product_set` can start background work under Web presets. Official bundles stay independent of the experimental graph.
+
+This note supersedes the conversation-entry decision's rejection of a model tool and its Chip-intercept Web path. Remote job events and slash admission from that note remain valid for non-Web callers.
+
+## Alternatives considered
+
+**Keep Chip interceptor + ignorable Job Node as the only Web path.** Rejected because the model cannot reconstruct or continue the work from session history.
+
+**Block the agent turn until `run()` finishes.** Rejected because a product-set can run for about an hour; background jobs already exist for that shape of work.
+
+**Remove the chip and rely only on free-form typing.** Rejected because operators need a network-drive folder picker that produces a stable prompt template.
+
+**Drive the Web chip through Remote `start` while also registering a tool.** Rejected for the primary path because a dual entry recreates context-free cards beside conversational turns; slash/Remote stay secondary only.
+
+## Consequences
+
+Web product-set work appears as `user/message` plus `tool/call` / `tool/result` (and later one `job_output` after the completion notice — see [no-poll completion](2026-08-27-product-set-no-poll-completion.md)), so follow-up retries with `onlyMain` / `onlySlots` can stay in the same session. Old sessions that already logged ignorable job events no longer render a dedicated Job Node after this UI change. Compositions that want agent-callable product-set must load `jobs` / `tool-jobs` together with the new tool package. Listing candidates can be slow on a large network share; the walk is depth-capped and skips hidden directory names.

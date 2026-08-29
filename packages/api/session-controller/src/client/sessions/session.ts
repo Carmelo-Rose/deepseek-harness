@@ -284,12 +284,24 @@ export class Session implements SessionFace {
     // flipping early on a failure would surface the session forever and
     // strip its connectWorkspace reuse eligibility against the host's
     // authority.
-    if (this.blankBit) {
-      this.blankBit = false
-      this.options.onEngaged?.(this)
-      this.notifier.markDirty()
-    }
+    this.markEngaged()
     return result
+  }
+
+  /**
+   * Flip blank for list reuse after a composer Send that does not go through
+   * {@link Session.prompt}. Same monotone lowering as an accepted first prompt.
+   */
+  engage(): void {
+    this.markEngaged()
+  }
+
+  /** Lower blank and notify the list row. No-op once the session has started. */
+  private markEngaged(): void {
+    if (!this.blankBit) return
+    this.blankBit = false
+    this.options.onEngaged?.(this)
+    this.notifier.markDirty()
   }
 
   /**
@@ -540,7 +552,7 @@ export class Session implements SessionFace {
    */
   handleBlank(blank: boolean): void {
     if (blank === this.blankBit) return
-    if (blank && (this.promptAttempted || this.running)) return
+    if (blank && (!this.blankBit || this.promptAttempted || this.running)) return
     this.blankBit = blank
     this.notifier.markDirty()
   }
@@ -627,6 +639,7 @@ export class Session implements SessionFace {
     this.baseSeq = entries[0]?.event.seq ?? 0
     this.hasMore = hasMore
     if (entries.some(entry => entry.event.type === 'turn/start')) this.firstPromptPendingTurn = false
+    if (entries.some(entry => isImage2JobStart(entry.event))) this.markEngaged()
     if (projections !== undefined) this.projections.seed(projections)
     this.eventSource.replace(entries, hasMore)
     for (const entry of entries) this.observeSubmissionEvent(entry.event)
@@ -645,6 +658,7 @@ export class Session implements SessionFace {
     const event = entry.event
     const awaitingFirstTurn = this.firstPromptPendingTurn
     if (event.type === 'turn/start') this.firstPromptPendingTurn = false
+    if (isImage2JobStart(event)) this.markEngaged()
     const queueChanged = this.queueMirror.acceptDurable(event)
     this.eventSource.append(entry)
     // After the feed append: the conversation assembly's animation frame is
@@ -753,6 +767,11 @@ export class Session implements SessionFace {
       ? { kind: 'session', sessionId: this.sessionId }
       : { kind: 'subagent', ...this.address }
   }
+}
+
+/** Whether one durable event starts an Image2 generation. */
+function isImage2JobStart(event: { readonly type: string }): boolean {
+  return event.type === 'image2/job-start'
 }
 
 /** Run one callback on the next animation frame, or a macrotask where no frame clock exists. */

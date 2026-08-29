@@ -155,7 +155,11 @@ export class SessionController extends TypertRemoteService {
           event.data.header.config.reasoningEffort,
         )
       }
-      if (event.type !== 'user/message' || event.data.source.kind !== 'user') return
+      const image2Start = event.type === 'image2/job-start'
+      if (event.type !== 'user/message' || event.data.source.kind !== 'user') {
+        if (image2Start) ctx.emit('api-session/activity', session.id, event.time)
+        return
+      }
       ctx.emit('api-session/activity', session.id, event.time)
     })
   }

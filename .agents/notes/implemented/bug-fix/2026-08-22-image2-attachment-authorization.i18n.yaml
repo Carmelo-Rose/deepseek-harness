@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-22-image2-attachment-authorization.md
+2026-08-22-image2-attachment-authorization.md: 16fe4bca40b54679ce2de98b6c61897391d63b45
+2026-08-22-image2-attachment-authorization.zh.md: 664468b97f7c314e0deb2d2661966b0054011b5b

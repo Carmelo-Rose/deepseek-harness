@@ -8,9 +8,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeTranslate, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { QueuedMessage } from '@deepseek-ai/dsh-api-session-controller/client'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
+import { ComposerAttachmentPresentationRegistry } from '../src/client/input/attachment-presentation.ts'
+import { ComposerSubmitInterceptorRegistry } from '../src/client/input/submit-interceptors.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { ConversationController, UnsupportedImageMediaTypeError } from '../src/client/service.ts'
 import { zh } from '../src/client/locales.ts'
+
+function conversationConfig(input: InputHub) {
+  return {
+    input,
+    blocks: new ComposerBlockRegistry(),
+    attachmentPresentation: new ComposerAttachmentPresentationRegistry(),
+    submitInterceptors: new ComposerSubmitInterceptorRegistry(),
+  }
+}
 
 async function bench() {
   const runtime = await SlotTestRuntime.create()
@@ -25,10 +36,7 @@ async function bench() {
   // config.input is required (the apply shares its hub with the inject
   // factories); the bench passes its own instance explicitly.
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
-  const fiber = runtime.ctx.plugin(ConversationController, {
-    input: hub,
-    blocks: new ComposerBlockRegistry(),
-  })
+  const fiber = runtime.ctx.plugin(ConversationController, conversationConfig(hub))
   await fiber.await()
   const root = runtime.ctx.get('conversation') as ConversationController
   const scoped = runtime.sessions.scope('s1')!.get('conversation') as ConversationController
@@ -144,10 +152,7 @@ describe('ConversationController', () => {
     await b.runtime.dispose()
     // No Client Sessions service at all: a bare context lacks the assembled controller.
     const bare = new Context()
-    await bare.plugin(ConversationController, {
-      input: new InputHub(bare, makeTranslate(zh, {})),
-      blocks: new ComposerBlockRegistry(),
-    }).await()
+    await bare.plugin(ConversationController, conversationConfig(new InputHub(bare, makeTranslate(zh, {})))).await()
     const orphan = bare.get('conversation') as ConversationController
     await expect(orphan.send('x')).rejects.toThrow(/sessions service unavailable/)
   })

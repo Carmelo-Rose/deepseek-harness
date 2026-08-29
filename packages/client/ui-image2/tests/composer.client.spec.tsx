@@ -1,0 +1,872 @@
+// @vitest-environment jsdom
+/**
+ * Image2 composer-mode: chip toggle and Send interceptor, template dock,
+ * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
+import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
+import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
+import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
+import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
+import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2UsePrompt.tsx'
+import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
+import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
+import { zh } from '../src/client/locales.ts'
+import { createImage2Store } from '../src/client/stores.ts'
+import { applyImage2Template, image2Template } from '../src/client/templates.ts'
+
+type RegisterCall = [{
+  name: string
+  key?: string
+  inject?: (sessionId: string) => unknown
+  select?: (owner: { presentation: { kind: string } }) => true | null
+}, unknown]
+type StructuredAttachmentsProps = Parameters<typeof StructuredAttachments>[0]
+
+afterEach(cleanup)
+
+const t = makeTranslate(zh)
+
+function makeStore(scopeKey: string) {
+  const inst = createImage2Store().create(scopeKey)
+  return {
+    useStore: bindSnapshotSelector(inst),
+    actions: inst.actions,
+    getState: () => inst.getSnapshot(),
+  }
+}
+
+const snapshot: Image2JobSnapshot = {
+  slots: [{
+    index: 0, status: 'succeeded', attempt: 1,
+    image: {
+      attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+      mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+    },
+  }],
+  succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+}
+
+describe('composer nested plugin', () => {
+  it('injects remote.image2 and registers chip, dock, attachments, node, handoff', () => {
+    expect(composerInject).toEqual([
+      'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
+    ])
+    const register = vi.fn(() => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const uiConversation = { events: { register: vi.fn() }, imageUrl: vi.fn() }
+    applyComposer({
+      slots,
+      uiConversation,
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftImages: vi.fn(),
+        releaseDraftImage: vi.fn(),
+        createDraftImages: vi.fn(),
+        input: { for: vi.fn() },
+      },
+      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      sessions: { scope: vi.fn() },
+    } as never)
+    expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
+    const names = (register.mock.calls as unknown as RegisterCall[]).map(([options]) => options.name)
+    expect(names).toEqual([
+      'conversation.input.left',
+      'conversation.input.dock',
+      'conversation.input.attachments',
+      'conversation.chat.node',
+      'tool.call.imagePrompt.actions',
+    ])
+  })
+})
+
+describe('Image2Chip', () => {
+  it('toggles mode, switches presentation, and intercepts Send', async () => {
+    const store = makeStore('chip-toggle')
+    const setPresentation = vi.fn()
+    let interceptor: ((request: {
+      text: string
+      imageIds: readonly string[]
+    }) => Promise<{ kind: string } | null>) | undefined
+    const generate = vi.fn(async () => ({
+      ok: true as const,
+      value: { jobId: 'job-1' as Image2JobId, snapshot },
+    }))
+    const serializeDraftImages = vi.fn(async () => [])
+    const releaseDraftImage = vi.fn()
+    const setDraft = vi.fn()
+    render(<Image2Chip {...{
+      useStore: store.useStore,
+      actions: store.actions,
+      inputActions: { setDraft },
+      setPresentation,
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        interceptor = fn
+        return () => { interceptor = undefined }
+      },
+      serializeDraftImages,
+      releaseDraftImage,
+      generate,
+      t,
+    } as unknown as Image2ChipProps} />)
+    const chip = screen.getByRole('button', { name: '打开生成图片模式' })
+    fireEvent.click(chip)
+    await waitFor(() => { expect(store.getState().active).toBe(true) })
+    expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
+    expect(interceptor).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
+    expect(store.getState().aspectRatio).toBe('4:3')
+    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
+    expect(store.getState().variants).toBe(6)
+    fireEvent.click(screen.getByRole('button', { name: '生成图片' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
+    expect(store.getState().historyOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
+    expect(store.getState().active).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
+    await expect(interceptor?.({ text: '一只猫', imageIds: [] })).resolves.toEqual({ kind: 'success' })
+    expect(generate).toHaveBeenCalledWith({
+      prompt: '一只猫', aspectRatio: '4:3', variants: 6,
+    })
+  })
+
+  it('declines Send while inactive', async () => {
+    const store = makeStore('chip-idle')
+    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
+    render(<Image2Chip {...{
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        interceptor = fn
+        return () => undefined
+      },
+      serializeDraftImages: vi.fn(),
+      releaseDraftImage: vi.fn(),
+      generate: vi.fn(),
+      t,
+    } as unknown as Image2ChipProps} />)
+    await expect(interceptor?.({ text: 'x', imageIds: [] })).resolves.toBeNull()
+  })
+})
+
+describe('Image2Dock', () => {
+  it('prefills a template prompt and restores history without sending', async () => {
+    const store = makeStore('dock-history')
+    store.actions.setActive(true)
+    store.actions.setHistoryOpen(true)
+    const setDraft = vi.fn()
+    const attachImages = vi.fn(async () => undefined)
+    const item: Image2HistoryItem = {
+      jobId: '00000000-0000-4000-8000-000000000001' as Image2JobId,
+      createdAt: 1,
+      prompt: '历史提示',
+      aspectRatio: '1:1',
+      variants: 2,
+      snapshot,
+      references: [{
+        attachmentId: 'sha256:ref' as ImageAttachmentRef['attachmentId'],
+        mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+      }],
+      favorite: false,
+    }
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      inputActions: { setDraft },
+      listHistory: async () => [item],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages,
+      t,
+    } as unknown as Image2DockProps} />)
+    fireEvent.click(screen.getByRole('listitem', { name: '电商详情页' }))
+    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    await waitFor(() => { expect(screen.getByText('历史提示')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
+    expect(setDraft).toHaveBeenCalledWith('历史提示')
+    expect(attachImages).toHaveBeenCalledWith(item.references)
+    expect(store.getState()).toMatchObject({
+      active: true, aspectRatio: '1:1', variants: 2, templateId: null, historyOpen: false,
+    })
+  })
+})
+
+describe('StructuredAttachments', () => {
+  it('keeps slot 1 disabled until slot 0 is filled', () => {
+    const onAddImages = vi.fn()
+    render(<StructuredAttachments {...{
+      attachments: [],
+      presentation: { kind: 'structured' },
+      canAcceptDrop: true,
+      onAddImages,
+      onRemoveImage: vi.fn(),
+      t,
+    } as unknown as StructuredAttachmentsProps} />)
+    const buttons = screen.getAllByRole('button', { name: '添加图片' })
+    expect(buttons[1]?.hasAttribute('disabled')).toBe(true)
+    expect(buttons[0]?.hasAttribute('disabled')).toBe(false)
+  })
+})
+
+describe('Image2JobNode', () => {
+  it('renders the gallery and stops a running job', async () => {
+    const cancel = vi.fn(async () => undefined)
+    const loadImage = vi.fn(async () => 'blob:job')
+    render(<Image2JobNode {...{
+      node: {
+        key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
+        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+        data: {
+          jobId: 'job-1' as Image2JobId,
+          prompt: '一只猫',
+          aspectRatio: '9:16',
+          variants: 1,
+          snapshot,
+          status: 'running',
+        },
+      },
+      loadImage,
+      cancel,
+      t,
+    } as unknown as Image2JobNodeProps} />)
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(cancel).toHaveBeenCalledWith('job-1')
+    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+  })
+})
+
+describe('Image2UsePrompt', () => {
+  it('writes the prompt into the composer and activates Image2 without attaching', () => {
+    const store = makeStore('handoff')
+    const setDraft = vi.fn()
+    render(<Image2UsePrompt {...{
+      prompt: '反推提示',
+      inputActions: { setDraft },
+      useStore: store.useStore,
+      actions: store.actions,
+      t,
+    } as unknown as Image2UsePromptProps} />)
+    fireEvent.click(screen.getByRole('button', { name: '用它生图' }))
+    expect(setDraft).toHaveBeenCalledWith('反推提示')
+    expect(store.getState().active).toBe(true)
+  })
+})
+
+function chipProps(over: Record<string, unknown>) {
+  return over as unknown as Image2ChipProps
+}
+
+describe('Image2Chip intercept branches', () => {
+  it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
+    const store = makeStore('chip-errors')
+    store.actions.setActive(true)
+    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
+    const generate = vi.fn()
+    const setPresentation = vi.fn()
+    const { unmount } = render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation,
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        interceptor = fn
+        return () => { interceptor = undefined }
+      },
+      serializeDraftImages: vi.fn(async () => [{ mediaType: 'image/png', data: 'AQID' }]),
+      releaseDraftImage: vi.fn(),
+      generate,
+      t,
+    })} />)
+    await waitFor(() => { expect(interceptor).toBeDefined() })
+    await expect(interceptor?.({ text: '   ', imageIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'Image2: prompt is required',
+    })
+    store.actions.setTemplateId('tpl-replace-product')
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
+    await expect(interceptor?.({ text: '结构化', imageIds: ['only-one'] })).resolves.toEqual({
+      kind: 'error', text: 'Image2: structured templates need exactly two reference images',
+    })
+    generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
+    store.actions.setTemplateId(null)
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+    await expect(interceptor?.({ text: '失败', imageIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'session-not-found',
+    })
+    generate.mockRejectedValueOnce(new Error('vendor down'))
+    await expect(interceptor?.({ text: '抛错', imageIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'vendor down',
+    })
+    generate.mockRejectedValueOnce('boom')
+    await expect(interceptor?.({ text: '字符串', imageIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'boom',
+    })
+    generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1', snapshot } })
+    const releaseDraftImage = vi.fn()
+    unmount()
+    let second: typeof interceptor
+    const setPresentationAfter = vi.fn()
+    const view = render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: setPresentationAfter,
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        second = fn
+        return () => undefined
+      },
+      serializeDraftImages: vi.fn(async () => [{ mediaType: 'image/png', data: 'AQID' }]),
+      releaseDraftImage,
+      generate,
+      t,
+    })} />)
+    await expect(second?.({ text: '带图', imageIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: '带图', images: [{ mediaType: 'image/png', data: 'AQID' }],
+    }))
+    expect(releaseDraftImage).toHaveBeenCalledWith('d1')
+    view.unmount()
+    expect(setPresentationAfter).toHaveBeenCalledWith({ kind: 'rail' })
+  })
+
+  it('uses the template prompt when Send text is empty and switches to structured presentation', async () => {
+    const store = makeStore('chip-template')
+    store.actions.setActive(true)
+    store.actions.setTemplateId('tpl-ecommerce')
+    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
+    const generate = vi.fn(async () => ({ ok: true as const, value: { jobId: 'job-1' as Image2JobId, snapshot } }))
+    const setPresentation = vi.fn()
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation,
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        interceptor = fn
+        return () => undefined
+      },
+      serializeDraftImages: vi.fn(async () => []),
+      releaseDraftImage: vi.fn(),
+      generate,
+      t,
+    })} />)
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+    store.actions.setTemplateId('tpl-replace-product')
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
+    await expect(interceptor?.({ text: '  ', imageIds: ['a', 'b'] })).resolves.toEqual({ kind: 'success' })
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: '参考图1是产品图，参考图2是场景参考图。使用参考图2作为最终画面的背景、构图、机位、视角、光线、色调和画幅。将参考图1中的产品完整替换到参考图2里原本对应的产品位置，只替换产品本身，不改变参考图2的背景、空间结构、人物姿态、道具关系和整体构图。保持产品外观、材质、颜色、logo和关键细节准确，边缘融合自然，阴影、透视、接触关系与参考图2一致，输出真实商业摄影质感。',
+    }))
+  })
+})
+
+describe('Image2Dock controls and history actions', () => {
+  it('hides while inactive and drives ratio, variants, favorite, delete, and as-reference', async () => {
+    const store = makeStore('dock-controls')
+    const { rerender } = render(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    expect(screen.queryByRole('list')).toBeNull()
+    store.actions.setActive(true)
+    rerender(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      listHistory: async () => { throw new Error('history down') },
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    fireEvent.click(screen.getByRole('listitem', { name: '电商详情页' }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    store.actions.setHistoryOpen(true)
+    await waitFor(() => { expect(screen.getByText('history down')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(store.getState().historyOpen).toBe(false)
+
+    const setFavorite = vi.fn(async () => undefined)
+    const deleteJob = vi.fn(async () => undefined)
+    const attachImages = vi.fn(async () => undefined)
+    const item: Image2HistoryItem = {
+      jobId: '00000000-0000-4000-8000-000000000002' as Image2JobId,
+      createdAt: 2,
+      prompt: '再生成',
+      aspectRatio: '16:9',
+      variants: 4,
+      snapshot,
+      references: [],
+      favorite: true,
+    }
+    store.actions.setHistoryOpen(true)
+    rerender(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      inputActions: { setDraft: vi.fn() },
+      listHistory: async () => [item],
+      setFavorite,
+      deleteJob,
+      attachImages,
+      t,
+    } as unknown as Image2DockProps} />)
+    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
+    store.actions.setAspectRatio('4:3')
+    store.actions.setVariants(6)
+    expect(store.getState().aspectRatio).toBe('4:3')
+    expect(store.getState().variants).toBe(6)
+    fireEvent.click(screen.getByRole('button', { name: '取消收藏' }))
+    await waitFor(() => { expect(setFavorite).toHaveBeenCalledWith(item.jobId, false) })
+    fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
+    fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
+    expect(store.getState().aspectRatio).toBe('16:9')
+    store.actions.setHistoryOpen(true)
+    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '作为参考图' }))
+    await waitFor(() => {
+      expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
+    })
+    fireEvent.click(screen.getByRole('listitem', { name: '电影感三联剧照' }))
+    expect(store.getState().aspectRatio).toBe('16:9')
+  })
+
+  it('shows the empty history copy and stringifies non-Error list failures', async () => {
+    const store = makeStore('dock-empty')
+    store.actions.setActive(true)
+    store.actions.setHistoryOpen(true)
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      listHistory: async () => { throw 'offline' },
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    await waitFor(() => { expect(screen.getByText('offline')).toBeTruthy() })
+    cleanup()
+    store.actions.setHistoryOpen(true)
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+  })
+})
+
+describe('StructuredAttachments filling', () => {
+  it('fills slot 0 then slot 1, replaces, and removes', () => {
+    const onAddImages = vi.fn()
+    const onRemoveImage = vi.fn()
+    const file0 = new File([Uint8Array.of(1)], 'product.png', { type: 'image/png' })
+    const file1 = new File([Uint8Array.of(2)], 'scene.png', { type: 'image/png' })
+    const { rerender, container } = render(<StructuredAttachments {...{
+      attachments: [],
+      presentation: { kind: 'structured' },
+      canAcceptDrop: true,
+      onAddImages,
+      onRemoveImage,
+      t,
+    } as unknown as StructuredAttachmentsProps} />)
+    fireEvent.click(screen.getAllByRole('button', { name: '添加图片' })[0]!)
+    const inputs = container.querySelectorAll('input[type="file"]')
+    fireEvent.change(inputs[0]!, { target: { files: [file0] } })
+    expect(onAddImages).toHaveBeenCalledWith([file0])
+    rerender(<StructuredAttachments {...{
+      attachments: [{
+        kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0',
+      }],
+      presentation: { kind: 'structured' },
+      canAcceptDrop: true,
+      onAddImages,
+      onRemoveImage,
+      t,
+    } as unknown as StructuredAttachmentsProps} />)
+    fireEvent.change(container.querySelectorAll('input[type="file"]')[1]!, { target: { files: [file1] } })
+    expect(onAddImages).toHaveBeenLastCalledWith([file1])
+    rerender(<StructuredAttachments {...{
+      attachments: [
+        { kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' },
+        { kind: 'image', id: 'd1', file: file1, previewUrl: 'blob:1' },
+      ],
+      presentation: { kind: 'structured' },
+      canAcceptDrop: true,
+      onAddImages,
+      onRemoveImage,
+      t,
+    } as unknown as StructuredAttachmentsProps} />)
+    fireEvent.click(screen.getAllByRole('button', { name: '移除' })[0]!)
+    expect(onRemoveImage).toHaveBeenCalledWith('d0')
+    fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [] } })
+    fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
+    expect(onRemoveImage).toHaveBeenCalledWith('d1')
+    rerender(<StructuredAttachments {...{
+      attachments: [
+        { kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' },
+        undefined,
+      ],
+      presentation: { kind: 'structured' },
+      canAcceptDrop: false,
+      onAddImages,
+      onRemoveImage,
+      t,
+    } as unknown as StructuredAttachmentsProps} />)
+    fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
+  })
+})
+
+describe('Image2JobNode readings', () => {
+  const renderJob = (over: Record<string, unknown>) => render(<Image2JobNode {...{
+    node: {
+      key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
+      anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+      data: over,
+    },
+    loadImage: vi.fn(async () => 'blob:job'),
+    cancel: vi.fn(async () => undefined),
+    t,
+  } as unknown as Image2JobNodeProps} />)
+
+  it('reads stopped, failed, partial, and generating-only running states', () => {
+    const stopped = renderJob({
+      jobId: 'job-1', prompt: '停', aspectRatio: '1:1', variants: 1,
+      snapshot: { ...snapshot, stopped: true }, status: 'completed',
+    })
+    expect(stopped.container.querySelector('[data-state="stopped"]')).not.toBeNull()
+    stopped.unmount()
+    const failed = renderJob({
+      jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 1, error: '超时' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    expect(failed.container.querySelector('[data-state="failed"]')).not.toBeNull()
+    expect(screen.getByText('超时')).toBeTruthy()
+    failed.unmount()
+    const partial = renderJob({
+      jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          snapshot.slots[0]!,
+          { index: 1, status: 'failed', attempt: 1, error: '503' },
+        ],
+        succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    expect(partial.container.querySelector('[data-state="partial"]')).not.toBeNull()
+    partial.unmount()
+    const running = renderJob({
+      jobId: 'job-1', prompt: '跑', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'generating', attempt: 1 }],
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'running',
+    })
+    expect(running.container.querySelector('[data-state="running"]')).not.toBeNull()
+    expect(screen.getByText('生成中')).toBeTruthy()
+    running.unmount()
+    const ok = renderJob({
+      jobId: 'job-1', prompt: '成', aspectRatio: '9:16', variants: 1,
+      snapshot, status: 'completed',
+    })
+    expect(ok.container.querySelector('[data-state="ok"]')).not.toBeNull()
+    ok.unmount()
+    const emptyOk = renderJob({
+      jobId: 'job-1', prompt: '空', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'generating', attempt: 1 }],
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    expect(emptyOk.container.querySelector('[data-state="ok"]')).not.toBeNull()
+  })
+})
+
+describe('image2JobDefinition match and update', () => {
+  const data = {
+    jobId: 'job-1' as Image2JobId,
+    prompt: '猫',
+    aspectRatio: '9:16' as const,
+    variants: 1 as const,
+    snapshot,
+  }
+
+  it('matches start/end, ignores other events, and builds from start location', () => {
+    expect(image2JobDefinition.match({ type: 'image2/job-start', seq: 1, data } as never))
+      .toEqual({ id: 'job-1', role: 'start' })
+    expect(image2JobDefinition.match({ type: 'image2/job-end', seq: 3, data } as never))
+      .toEqual({ id: 'job-1', role: 'update' })
+    expect(image2JobDefinition.match({ type: 'tool/call', seq: 4, data: {} } as never)).toBeNull()
+    expect(image2JobDefinition.publication?.({
+      event: { type: 'image2/job-end', seq: 3, data },
+      view: undefined, role: 'update', location: { kind: 'unresolved' },
+    } as never)).toBe('immediate')
+    expect(() => image2JobDefinition.start({} as never, {
+      event: { type: 'tool/call', seq: 1, data: {} },
+      view: undefined, role: 'start', location: { kind: 'unresolved' },
+    } as never, {} as never)).toThrow(/start match is not an image2\/job event/u)
+    const started = image2JobDefinition.start({} as never, {
+      event: { type: 'image2/job-start', seq: 1, data },
+      view: undefined, role: 'start', location: { kind: 'turn', turn: 1 },
+    } as never, {} as never)
+    expect(started.ended).toBe(false)
+    expect(image2JobDefinition.update({ state: started } as never, {
+      event: { type: 'tool/call', seq: 2, data: {} },
+      view: undefined, role: 'update', location: { kind: 'unresolved' },
+    } as never)).toBe(started)
+    const ended = image2JobDefinition.update({ state: started } as never, {
+      event: { type: 'image2/job-end', seq: 3, data },
+      view: undefined, role: 'update', location: { kind: 'unresolved' },
+    } as never)
+    expect(ended.ended).toBe(true)
+    expect(image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1', matches: [], start: undefined, state: undefined, current: new Map(),
+    })).toBeNull()
+    expect(image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1',
+      matches: [{
+        event: { type: 'tool/call', seq: 9, data: {} },
+        view: undefined, role: 'update', location: { kind: 'unresolved' },
+      }],
+      start: undefined, state: undefined, current: new Map(),
+    } as never)).toBeNull()
+    const located = image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1',
+      matches: [],
+      start: {
+        event: { type: 'image2/job-start', seq: 1, data },
+        view: undefined, role: 'start', location: { kind: 'turn', turn: 2 },
+      },
+      state: ended,
+      current: new Map(),
+    } as never)
+    expect(located).toMatchObject({ location: { kind: 'turn', turn: 2 }, data: { status: 'completed' } })
+    expect(image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1',
+      matches: [], start: undefined, state: ended, current: new Map(),
+    })).toBeNull()
+    expect(image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1',
+      matches: [{
+        event: { type: 'tool/call', seq: 1, data: {} },
+        view: undefined, role: 'start', location: undefined,
+      }],
+      start: undefined, state: ended, current: new Map(),
+    } as never)).toBeNull()
+    expect(image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1', matches: [],
+      start: {
+        event: { type: 'image2/job-start', seq: 1, data },
+        view: undefined, role: 'start', location: undefined,
+      },
+      state: ended, current: new Map(),
+    } as never)).toMatchObject({ location: { kind: 'unresolved' } })
+  })
+})
+
+describe('composer inject closures', () => {
+  it('forwards Remote and conversation verbs from slot inject factories', async () => {
+    const register = vi.fn((_options: unknown, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const set = vi.fn()
+    const registerSubmitInterceptor = vi.fn(() => () => undefined)
+    const serializeDraftImages = vi.fn(async () => [])
+    const releaseDraftImage = vi.fn()
+    const imageUrl = vi.fn(async () => 'blob:ref')
+    const addImages = vi.fn()
+    const createDraftImages = vi.fn(() => [{ id: 'd1' }])
+    const generate = vi.fn(async () => ({ ok: true, value: {} }))
+    const list = vi.fn()
+    const setFavorite = vi.fn()
+    const deleteRemote = vi.fn()
+    const cancel = vi.fn()
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() }, imageUrl },
+      conversation: {
+        attachmentPresentation: { set },
+        registerSubmitInterceptor,
+        serializeDraftImages,
+        releaseDraftImage,
+        createDraftImages,
+        input: { for: () => ({ addImages }) },
+      },
+      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
+      sessions: { scope: vi.fn(() => ({})) },
+    } as never)
+    type Inject = (sessionId: string) => {
+      setPresentation: (presentation: unknown) => void
+      registerSubmitInterceptor: (interceptor: unknown) => () => void
+      serializeDraftImages: (imageIds: readonly string[]) => Promise<unknown>
+      releaseDraftImage: (id: string) => void
+      generate: (request: unknown) => Promise<unknown>
+      listHistory: () => Promise<unknown>
+      setFavorite: (jobId: string, favorite: boolean) => Promise<void>
+      deleteJob: (jobId: string) => Promise<void>
+      attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
+      loadImage: (attachment: ImageAttachmentRef) => Promise<string>
+      cancel: (jobId: string) => Promise<void>
+    }
+    const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')
+    left.setPresentation({ kind: 'rail', maxImages: 6 })
+    expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
+    left.registerSubmitInterceptor(vi.fn())
+    expect(registerSubmitInterceptor).toHaveBeenCalled()
+    await left.serializeDraftImages([])
+    left.releaseDraftImage('d1')
+    await left.generate({ prompt: 'p', aspectRatio: '9:16', variants: 1 })
+    expect(generate).toHaveBeenCalledWith({ sessionId: 's1', prompt: 'p', aspectRatio: '9:16', variants: 1 })
+
+    const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
+    list.mockResolvedValueOnce({ ok: false })
+    await expect(dock.listHistory()).rejects.toThrow('image2.list failed')
+    list.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { items: [{ jobId: 'j' }] } } })
+    await expect(dock.listHistory()).resolves.toEqual([{ jobId: 'j' }])
+    setFavorite.mockResolvedValueOnce({ ok: false, error: { code: 'job-not-found' } })
+    await expect(dock.setFavorite('j', true)).rejects.toThrow('job-not-found')
+    setFavorite.mockResolvedValueOnce({ ok: true, value: {} })
+    await dock.setFavorite('j', true)
+    deleteRemote.mockResolvedValueOnce({ ok: false })
+    await expect(dock.deleteJob('j')).rejects.toThrow('image2.delete failed')
+    deleteRemote.mockResolvedValueOnce({ ok: true, value: { absent: true } })
+    await dock.deleteJob('j')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ blob: async () => new Blob(['x']) })))
+    const ref = {
+      attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+      mediaType: 'image/png' as const, bytes: 3, width: 64, height: 64, name: 'a.png',
+    }
+    await dock.attachImages([ref])
+    expect(createDraftImages).toHaveBeenCalled()
+    expect(addImages).toHaveBeenCalledWith(['d1'])
+    const unnamed: ImageAttachmentRef = {
+      attachmentId: ref.attachmentId,
+      mediaType: ref.mediaType,
+      bytes: ref.bytes,
+      width: ref.width,
+      height: ref.height,
+    }
+    await dock.attachImages([unnamed])
+    await dock.attachImages([])
+    const scope = vi.fn(() => undefined)
+    register.mockClear()
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() }, imageUrl },
+      conversation: {
+        attachmentPresentation: { set },
+        registerSubmitInterceptor,
+        serializeDraftImages,
+        releaseDraftImage,
+        createDraftImages,
+        input: { for: () => ({ addImages }) },
+      },
+      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
+      sessions: { scope },
+    } as never)
+    const orphanDock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s2')
+    await orphanDock.attachImages([ref])
+    expect(scope).toHaveBeenCalled()
+
+    const attachments = (register.mock.calls as RegisterCall[]).find(([options]) =>
+      options.name === 'conversation.input.attachments')?.[0] as unknown as {
+      select: (owner: { presentation: { kind: string } }) => true | null
+    }
+    expect(attachments.select({ presentation: { kind: 'structured' } })).toBe(true)
+    expect(attachments.select({ presentation: { kind: 'rail' } })).toBeNull()
+
+    const node = (register.mock.calls as RegisterCall[]).find(([options]) =>
+      options.name === 'conversation.chat.node')?.[0] as unknown as { inject: Inject }
+    const face = node.inject('s1')
+    await face.loadImage(ref)
+    cancel.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
+    await expect(face.cancel('job-1')).rejects.toThrow('session-not-found')
+    cancel.mockResolvedValueOnce({ ok: true, value: { cancelled: true } })
+    await face.cancel('job-1')
+  })
+})
+
+describe('stores and templates', () => {
+  it('writes aspect and variant actions and looks up templates', () => {
+    const store = makeStore('store-actions')
+    store.actions.setAspectRatio('4:3')
+    store.actions.setVariants(4)
+    expect(store.getState()).toMatchObject({ aspectRatio: '4:3', variants: 4 })
+    expect(image2Template(null)).toBeUndefined()
+    expect(image2Template('tpl-ecommerce')?.id).toBe('tpl-ecommerce')
+    const setTemplateId = vi.fn()
+    const setAspectRatio = vi.fn()
+    applyImage2Template(image2Template('tpl-ecommerce')!, { setTemplateId, setAspectRatio })
+    expect(setTemplateId).toHaveBeenCalledWith('tpl-ecommerce')
+    expect(setAspectRatio).not.toHaveBeenCalled()
+    const setDraft = vi.fn()
+    applyImage2Template(image2Template('tpl-triptych')!, { setTemplateId, setAspectRatio, setDraft })
+    expect(setAspectRatio).toHaveBeenCalledWith('16:9')
+    expect(setDraft).toHaveBeenCalled()
+  })
+})
+
+describe('image2JobDefinition', () => {
+  it('builds a Node from a progress-only window using the checkpoint payload', () => {
+    const event = {
+      type: 'image2/job-progress' as const,
+      seq: 12,
+      time: 0,
+      data: {
+        jobId: 'job-1' as Image2JobId,
+        prompt: '猫',
+        aspectRatio: '9:16' as const,
+        variants: 1 as const,
+        snapshot,
+      },
+    }
+    const match = {
+      event, view: undefined, role: 'update' as const, location: { kind: 'unresolved' as const },
+    }
+    expect(image2JobDefinition.publication?.(match)).toBe('animation-frame')
+    const node = image2JobDefinition.buildViewNode!({
+      key: 'image2-job:job-1',
+      kind: 'image2-job',
+      id: 'job-1',
+      matches: [match],
+      start: undefined,
+      state: undefined,
+      current: new Map(),
+    })
+    expect(node).toMatchObject({
+      kind: 'image2-job',
+      anchorSeq: 12,
+      data: { jobId: 'job-1', status: 'running', prompt: '猫' },
+    })
+  })
+})

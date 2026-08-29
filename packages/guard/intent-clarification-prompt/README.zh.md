@@ -1,0 +1,54 @@
+# @deepseek-ai/dsh-intent-clarification-prompt
+
+[English](README.md) | 中文
+
+全局系统提示词段落：当用户意图不明确时，要求模型先澄清，再规划或调用有副作用的工具。这只是软约束，不会否决工具、不会注册 guard 监听器，也不会写入 session 事件。部署通过共享的 `dsh-base` bundle 挂载，使 standard preset 继承同一策略。
+
+## 接线
+
+```yaml
+- id: intent-clarification-prompt
+  name: '@deepseek-ai/dsh-intent-clarification-prompt'
+```
+
+无配置项。段落名为 `policy:intent-clarification`，顺序为 `30`（位于 `deployment:persona` 之后、`plan:policy` 与 `tool:*` 引导之前）。
+
+## Model Experience
+
+### 系统提示词段落 `policy:intent-clarification`
+
+#### 模型会看到什么
+
+挂载本插件后，每次组装的请求都会包含以下指导。
+
+##### 段落原文
+
+```markdown
+When the user's goal cannot be determined uniquely from their message, clarify before acting.
+
+Treat intent as insufficient when any of these apply:
+- The message is only attachments with no instruction, or the instruction does not say what to do with them.
+- The request uses vague verbs ("handle this", "fix it", "do something") without naming the outcome.
+- Pronouns or references ("this", "that file", "the bug") lack a clear referent in the conversation.
+- Multiple reasonable tasks could satisfy the input (for example: analyze vs recreate vs edit vs summarize).
+
+When intent is insufficient:
+1. Ask what the user wants using ask_user_question, or ask in plain text if you cannot reach the user through tools. Write questions, headers, and option labels in Simplified Chinese unless the user's messages are clearly in another language; when the user has sent no text yet, use Simplified Chinese.
+2. Do not guess the task, infer output dimensions or formats from attachment metadata alone, or assume the user wants you to reproduce or modify what they sent.
+3. Do not call todo_write, and do not call tools with side effects (writing files, running shell commands, generating images, or other mutations), until the user confirms the goal or supplies enough detail that only one reasonable interpretation remains.
+
+Read-only inspection is allowed when it helps you ask a better question, not to begin executing an assumed task.
+```
+
+#### Token 影响
+
+插件保持挂载时，每轮请求都会固定增加这段前缀。
+
+#### KV Cache 影响
+
+前缀稳定：段落文本不变，因此参与可复用的系统提示词前缀，本身不会使既有 KV cache 失效。
+
+## Known Limitations and Deferred Work
+
+- **仅建议性** — 模型仍可能不澄清就行动；若此指导不足，硬拦截应放在单独的 guard 中。
+- **依赖 `ask_user_question`** — 段落点名该工具；未挂载 `@deepseek-ai/dsh-tool-ask-user` 的 preset 不应挂载本插件，除非纯文本追问对该部署已足够。

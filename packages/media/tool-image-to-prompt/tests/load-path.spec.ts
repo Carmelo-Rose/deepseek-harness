@@ -1,0 +1,39 @@
+/**
+ * Real Loader-path guard for an injected namespace plugin. A default export would make
+ * `unwrapExports` collapse the namespace and drop `inject`, causing access to `ctx.tools` to
+ * fail. Hand-built mounting bypasses that path, so this test unwraps through the real Loader
+ * first; see postmortem 0001.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as toolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
+
+describe('dsh-tool-image-to-prompt real-load-path guard', () => {
+  it('has no default export and keeps name/inject/Config through unwrapExports', () => {
+    expect('default' in toolImageToPrompt).toBe(false)
+
+    const loader = Object.create(Loader.prototype) as Loader
+    const unwrapped = loader.unwrapExports(toolImageToPrompt) as Record<string, unknown>
+    expect(unwrapped).toBe(toolImageToPrompt)
+    expect(unwrapped.name).toBe('tool-image-to-prompt')
+    expect(unwrapped.inject).toEqual(['tools'])
+    expect(typeof unwrapped.apply).toBe('function')
+  })
+
+  it('boots over ctx.tools through the unwrapped module without an inject error', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+
+    const loader = Object.create(Loader.prototype) as Loader
+    const unwrapped = loader.unwrapExports(toolImageToPrompt) as Parameters<Context['plugin']>[0]
+    // Mounting the collapsed shape would throw for missing injection here.
+    const fiber = await ctx.plugin(unwrapped, {})
+    expect(ctx.tools.schemas().map(s => s.name)).toEqual(expect.arrayContaining(['image_to_prompt']))
+    await fiber.dispose()
+  })
+})

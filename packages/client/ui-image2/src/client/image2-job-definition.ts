@@ -1,0 +1,116 @@
+import type {
+  ConversationLocation, ConversationNodeContext, ConversationNodeDefinition,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2JobEventData, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
+
+/** Keyed Chat payload for one Image2 job. */
+export interface Image2JobChatData {
+  readonly jobId: Image2JobId
+  readonly prompt: string
+  readonly aspectRatio: string
+  readonly variants: number
+  readonly snapshot: Image2JobSnapshot
+  readonly status: 'running' | 'completed'
+}
+
+declare module '@deepseek-ai/dsh-client-ui-chat/client' {
+  interface ChatNodeDataMap {
+    /** Image2 composer-mode generation job. */
+    'image2-job': Image2JobChatData
+  }
+}
+
+interface Image2JobState {
+  readonly prompt: string
+  readonly aspectRatio: string
+  readonly variants: number
+  readonly snapshot: Image2JobSnapshot
+  readonly ended: boolean
+}
+
+function payloadOf(event: { readonly type: string; readonly data: unknown }): Image2JobEventData | undefined {
+  if (
+    event.type !== 'image2/job-start'
+    && event.type !== 'image2/job-progress'
+    && event.type !== 'image2/job-end'
+  ) return undefined
+  return event.data as Image2JobEventData
+}
+
+function stateOf(data: Image2JobEventData, ended: boolean): Image2JobState {
+  return {
+    prompt: data.prompt,
+    aspectRatio: data.aspectRatio,
+    variants: data.variants,
+    snapshot: data.snapshot,
+    ended,
+  }
+}
+
+function locationOf(context: ConversationNodeContext): ConversationLocation {
+  return context.start?.location ?? context.matches[0]?.location ?? { kind: 'unresolved' }
+}
+
+function fallbackState(context: ConversationNodeContext<Image2JobState>): Image2JobState | undefined {
+  const last = context.matches.at(-1)
+  if (last === undefined) return undefined
+  const data = payloadOf(last.event)
+  if (data === undefined) return undefined
+  return stateOf(data, last.event.type === 'image2/job-end')
+}
+
+function viewData(jobId: Image2JobId, state: Image2JobState): Image2JobChatData {
+  return {
+    jobId,
+    prompt: state.prompt,
+    aspectRatio: state.aspectRatio,
+    variants: state.variants,
+    snapshot: state.snapshot,
+    status: state.ended ? 'completed' : 'running',
+  }
+}
+
+/** Image2 job Conversation Node: whole-snapshot checkpoints, progress on animation frames. */
+export const image2JobDefinition: ConversationNodeDefinition<Image2JobState> = {
+  kind: 'image2-job',
+  target: 'chat',
+  match: (event) => {
+    const data = payloadOf(event)
+    if (data === undefined) return null
+    const role = event.type === 'image2/job-start' ? 'start' : 'update'
+    return { id: String(data.jobId), role }
+  },
+  publication: match => match.event.type === 'image2/job-progress' ? 'animation-frame' : 'immediate',
+  start: (_context, match) => {
+    const data = payloadOf(match.event)
+    if (data === undefined) {
+      throw new Error('image2-job: start match is not an image2/job event')
+    }
+    return stateOf(data, false)
+  },
+  update: (_context, match) => {
+    const data = payloadOf(match.event)
+    if (data === undefined) return _context.state
+    return stateOf(data, match.event.type === 'image2/job-end')
+  },
+  buildViewNode: (context): ChatConversationViewNode | null => {
+    const state = context.state ?? fallbackState(context)
+    if (state === undefined) return null
+    const first = context.start ?? context.matches[0]
+    if (first === undefined) return null
+    const jobId = payloadOf(first.event)?.jobId
+    if (jobId === undefined) return null
+    return {
+      key: context.key,
+      kind: 'image2-job',
+      id: context.id,
+      target: 'chat',
+      anchorSeq: first.event.seq,
+      location: locationOf(context),
+      visibility: 'visible',
+      data: viewData(jobId, state),
+    }
+  },
+}

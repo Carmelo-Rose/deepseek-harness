@@ -30,6 +30,7 @@ import { SessionInputShell } from '../src/client/input/facade.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
 import { zh } from '../src/client/locales.ts'
+import { DEFAULT_ATTACHMENT_PRESENTATION } from '../src/client/input/attachment-presentation.ts'
 
 // jsdom implements no Range geometry (Lexical's scroll-into-view measures the
 // caret with one once the surface is genuinely contenteditable).
@@ -175,6 +176,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(controller.launcher),
     renderSlot: (() => null) as InputBarProps['renderSlot'],
+    renderSlotChain: (() => null) as InputBarProps['renderSlotChain'],
+    useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore(DEFAULT_ATTACHMENT_PRESENTATION)),
     stop: vi.fn(),
     command: () => Promise.resolve(true),
     t: makeTranslate(zh, commonZh),

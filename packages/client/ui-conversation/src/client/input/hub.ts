@@ -44,6 +44,13 @@ interface ConversationAttachmentFace {
   ): Promise<SubmitOutcome>
   serializeDraftImages(imageIds: readonly DraftAttachmentId[]): Promise<readonly SubmitImageAttachment[]>
   releaseDraftImage(id: DraftAttachmentId): void
+  dispatchSubmitInterceptors(request: {
+    sessionId: SessionId
+    text: string
+    imageIds: readonly DraftAttachmentId[]
+    mode: InputSubmitMode
+    signal: AbortSignal
+  }): Promise<SubmitOutcome | null>
 }
 
 /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
@@ -172,7 +179,7 @@ export class InputHub implements SessionInputResolver {
    * exactly one path; a failed first prompt is an ordinary prompt failure
    * (banner via promptError, draft restored only while untouched).
    */
-  private sink(
+  private async sink(
     session: SessionFace,
     text: string,
     imageIds: readonly DraftAttachmentId[],
@@ -180,6 +187,17 @@ export class InputHub implements SessionInputResolver {
     signal: AbortSignal,
   ): Promise<SubmitOutcome> {
     if (text === '' && imageIds.length === 0) return Promise.resolve({ kind: 'success' })
+    const intercepted = await this.conversation().dispatchSubmitInterceptors({
+      sessionId: session.sessionId,
+      text,
+      imageIds,
+      mode,
+      signal,
+    })
+    if (intercepted !== null) {
+      if (intercepted.kind === 'success') session.engage()
+      return intercepted
+    }
     return this.conversation().sendSession(session, text, imageIds, mode, signal)
   }
 

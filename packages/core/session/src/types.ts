@@ -369,6 +369,16 @@ export type SurfaceOp =
  * Surface placement and cited source-event seqs for {@link Session.append}. Required on
  * message-producing events and forbidden on log-only events.
  */
+/**
+ * Optional envelope flag writers may set on any {@link Session.append}.
+ * `true` marks a record a reader may skip when it does not recognize `type`;
+ * omitting the field keeps the event required-on-read.
+ */
+export interface SessionAppendEnvelope {
+  /** Skip-on-unknown marker; the only accepted value is `true`. */
+  readonly ignorable?: true
+}
+
 export interface SurfaceIntent {
   surfaceOp: SurfaceOp
   /**
@@ -401,6 +411,17 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
     /** Unix epoch milliseconds. */
     time: number
     data: SessionEventMap[K]
+    /**
+     * Marks an event a reader may safely skip when it does not recognize
+     * `type`. Absent means required: a reader meeting an unrecognized type
+     * without this marker MUST refuse to reconstruct the session instead of
+     * silently dropping the event, because an unrecognized required event may
+     * change how the rest of the log is interpreted. A writer sets `true` only
+     * on purely informational records whose loss cannot affect reconstruction;
+     * defaulting to required means a forgotten marker over-refuses (an
+     * inconvenience) rather than silently resuming a gutted session.
+     */
+    ignorable?: true
   } & (K extends SurfaceEventType ? {
     /**
      * Seq numbers of earlier events that this event cites as sources

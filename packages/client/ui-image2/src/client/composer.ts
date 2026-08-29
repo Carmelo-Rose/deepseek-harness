@@ -1,0 +1,136 @@
+/**
+ * Image2 composer-mode nested plugin: mode pill, dock, structured attachments,
+ * job Node, history, and reverse-prompt handoff. Injects `remote.image2` so
+ * the generate_image toolview on the parent plugin still loads without it.
+ */
+
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import { Image2Chip } from './Image2Chip.tsx'
+import { Image2Dock } from './Image2Dock.tsx'
+import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2UsePrompt } from './Image2UsePrompt.tsx'
+import { StructuredAttachments } from './StructuredAttachments.tsx'
+import { image2JobDefinition } from './image2-job-definition.ts'
+import { createImage2Store } from './stores.ts'
+
+const NS = 'image2'
+
+/** Services required by the composer-mode nested plugin. */
+export const inject = [
+  'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
+]
+
+/**
+ * Register the mode pill, dock, structured dual slots, job Node, and prompt handoff.
+ * @param ctx - client root with the Image2 Remote mounted.
+ */
+export function apply(ctx: ClientContext): void {
+  const image2Store = createImage2Store()
+  ctx.uiConversation.events.register(image2JobDefinition)
+
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: 'image2',
+    locale: NS,
+    store: image2Store,
+    inject: (sessionId: SessionId) => ({
+      setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
+        ctx.conversation.attachmentPresentation.set(sessionId, presentation)
+      },
+      registerSubmitInterceptor: (
+        interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
+      ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
+      serializeDraftImages: (imageIds: Parameters<typeof ctx.conversation.serializeDraftImages>[0]) =>
+        ctx.conversation.serializeDraftImages(imageIds),
+      releaseDraftImage: (id: Parameters<typeof ctx.conversation.releaseDraftImage>[0]) => {
+        ctx.conversation.releaseDraftImage(id)
+      },
+      generate: async (request: {
+        prompt: string
+        aspectRatio: '1:1' | '3:4' | '9:16' | '4:3' | '16:9'
+        variants: 1 | 2 | 4 | 6
+        images?: readonly { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; name?: string }[]
+      }) => {
+        // Flip list blank before the vendor wait so New Session during a run
+        // does not reuse this session. Hub also engages on interceptor success.
+        // binding may be absent while the session kit is only partially composed.
+        const sessions = ctx.sessions as Omit<typeof ctx.sessions, 'binding'> & { binding?: typeof ctx.sessions.binding }
+        sessions.binding?.(sessionId)?.session.engage()
+        const result = await ctx.remote.image2.generate({ sessionId, ...request })
+        if (!result.ok) throw new Error(result.error.code)
+        return result.value
+      },
+    }),
+  }, Image2Chip))
+
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock',
+    id: 'image2',
+    order: 30,
+    locale: NS,
+    store: image2Store,
+    inject: (sessionId: SessionId) => ({
+      listHistory: async () => {
+        const result = await ctx.remote.image2.list({})
+        if (!result.ok) throw new Error('image2.list failed')
+        return result.value.value.items
+      },
+      setFavorite: async (jobId: Parameters<typeof ctx.remote.image2.setFavorite>[0]['jobId'], favorite: boolean) => {
+        const result = await ctx.remote.image2.setFavorite({ jobId, favorite })
+        if (!result.ok) throw new Error(result.error.code)
+      },
+      deleteJob: async (jobId: Parameters<typeof ctx.remote.image2.delete>[0]['jobId']) => {
+        const result = await ctx.remote.image2.delete({ jobId })
+        if (!result.ok) throw new Error('image2.delete failed')
+      },
+      attachImages: async (refs: readonly ImageAttachmentRef[]) => {
+        const files: File[] = []
+        for (const ref of refs) {
+          const url = await ctx.uiConversation.imageUrl(sessionId, ref)
+          const blob = await (await fetch(url)).blob()
+          files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
+        }
+        if (files.length === 0) return
+        const drafts = ctx.conversation.createDraftImages(files)
+        const actx = ctx.sessions.scope(sessionId)
+        if (actx === undefined) return
+        ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
+      },
+    }),
+  }, Image2Dock))
+
+  ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
+    name: 'conversation.input.attachments',
+    locale: NS,
+    select: (owner: { presentation: { kind: string } }) =>
+      owner.presentation.kind === 'structured' ? true : null,
+  }, StructuredAttachments))
+
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'image2-job',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      loadImage: (attachment: ImageAttachmentRef) => ctx.uiConversation.imageUrl(sessionId, attachment),
+      cancel: (jobId: Parameters<typeof ctx.remote.image2.cancel>[0]['jobId']) =>
+        ctx.remote.image2.cancel({ sessionId, jobId }).then((result) => {
+          if (!result.ok) throw new Error(result.error.code)
+        }),
+    }),
+  }, Image2JobNode))
+
+  ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
+    name: 'tool.call.imagePrompt.actions',
+    id: 'image2',
+    locale: NS,
+    store: image2Store,
+  }, Image2UsePrompt))
+}

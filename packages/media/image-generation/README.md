@@ -1,0 +1,51 @@
+# @deepseek-ai/dsh-image-generation
+
+English | [中文](README.zh.md)
+
+The image-generation kernel (`ctx.imageGeneration`): one shared vendor face over the MONO_IMAGE HTTP service for every image-generation consumer — the [`generate_image`](../tool-generate-image/README.md) chat tool and the Image2 mode. It validates one request, expands it into parallel variant slots, drives the vendor (`POST` generate, extract a direct URL or poll the result endpoint), retries per slot, supports soft cancellation, and commits each result image through the attachment store. It is intentionally NOT split into a Service Definition / Provider / Consumer trio: there is exactly one vendor, and a second provider would promote the split (see [media/README.md](../README.md)).
+
+## Service
+
+| Method | Behavior |
+|---|---|
+| `generate(request, options?)` | Returns a run handle: `result` resolves with the terminal snapshot after every slot ended; `cancel()` soft-cancels. `options.signal` hard-aborts in-flight vendor requests and rejects `result`; `options.onUpdate` receives a fresh snapshot after every slot change. |
+
+The request carries `prompt` (1..8000), `aspectRatio` (`1:1` / `3:4` / `9:16` / `4:3` / `16:9`), `variants` (`1` / `2` / `4` / `6`), optional `referenceImages` (at most 6; each an http(s)/data URL or an admitted attachment, never deduplicated here), and an optional `model`. Consumers own defaulting: the tool defaults `aspectRatio` to `1:1`, the Image2 UI to `9:16`.
+
+Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result endpoint every `pollIntervalMs` under a fixed 120s per-attempt budget from the upstream contract. Soft cancel only blocks the next attempt or unstarted slot — an in-flight vendor request runs to completion because it is likely already billable. A whole run also ends at `timeoutMs`. Result bytes are downloaded (`redirect: 'error'`) and committed via `ctx.attachments.saveImage` with its own retry loop, so a transient download failure never re-bills the vendor; an image above the attachment admission limits fails its slot with the admission error.
+
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `baseUrl` | omitted | MONO_IMAGE vendor base URL. No default: a composition without it loads successfully and the first `generate` call fails loud. Deployments derive it from `MONO_IMAGE_BASE_URL`. |
+| `generatePath` | `/v1/api/generate` | Vendor generate path under `baseUrl`. |
+| `resultPath` | `/v1/api/result` | Vendor result-polling path under `baseUrl`. |
+| `apiKey` | omitted | Literal vendor API key. A non-empty value wins over `apiKeyEnv`. There is no built-in key. |
+| `apiKeyEnv` | `MONO_IMAGE_API_KEY` | Environment variable holding the vendor API key. |
+| `model` | `gpt-image-2` | Vendor model used when a request omits `model`. |
+| `timeoutMs` | `180000` | Whole-run budget (ms) across every slot and attempt. |
+| `pollIntervalMs` | `3000` | Interval between vendor result polls (ms). |
+| `maxAttempts` | `3` | Vendor attempts per slot. |
+
+```yaml
+- id: image-generation
+  name: '@deepseek-ai/dsh-image-generation'
+  config:
+    baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+    apiKeyEnv: MONO_IMAGE_API_KEY
+```
+
+## Model Experience
+
+Indirectly, through dsh-tool-generate-image: the kernel registers no prompt or schema; the tool owns every model-visible surface.
+
+#### KV Cache effect
+
+The kernel contributes no model context; only the registered tool schema and its retained results affect tokens and cache reuse.
+
+## Known Limitations and Deferred Work
+
+- **No result-image resize**: an image whose intrinsic single side exceeds the attachment admission limit (2000px) fails its slot with the admission error; the kernel never resizes behind the admission policy.
+- **Declared media type on persist**: the committed media type comes from the vendor response `content-type` (unknown types fall back to `image/png`); the attachment store verifies it against the decoded bytes, so a lying vendor header fails that slot.
+- **No result-side deduplication**: identical vendor output across slots commits once per slot under the content-addressed store (same `attachmentId`), by design.

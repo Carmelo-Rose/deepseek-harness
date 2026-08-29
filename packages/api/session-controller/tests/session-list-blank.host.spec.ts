@@ -71,4 +71,13 @@ describe('summary blank = conversation not started', () => {
     session.append('turn/start', { turn: 0 })
     expect(await listBlank(remote, session.id)).toBe(false)
   })
+
+  it('an Image2 job start clears blank without a model-loop turn', async () => {
+    const { ctx, remote, attach } = await harness()
+    const session = ctx.sessions.create()
+    attach(session)
+    appendStandalone(session)
+    session.append('image2/job-start', { jobId: 'job-1' } as never)
+    expect(await listBlank(remote, session.id)).toBe(false)
+  })
 })

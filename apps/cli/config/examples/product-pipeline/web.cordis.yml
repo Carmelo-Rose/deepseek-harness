@@ -1,0 +1,34 @@
+# Explicit opt-in product-pipeline Web overlay. The release web-app bundle remains
+# independent of experimental packages; this file adds them only through --patch.
+#
+# Web disables host `tool-jobs` so presets opt in. `product_set` starts background
+# work through `ctx.jobs` and needs a controller for the owning agent — re-enable
+# the host row here so every session on this overlay can start product-set jobs.
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+  disabled: false
+
+- insert:
+    # Reverse-prompt tool: not in the default web-app bundle; mount here so
+    # product-pipeline LAN deployments expose image_to_prompt alongside generate_image.
+    - id: tool-image-to-prompt
+      name: '@deepseek-ai/dsh-tool-image-to-prompt'
+      config:
+        apiKeyEnv: ARK_API_KEY
+    - id: product-pipeline
+      name: '@deepseek-ai/dsh-experimental-product-pipeline'
+      config:
+        sourceRoot: !!js process.env.PRODUCT_SOURCE_ROOT
+        detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
+        comfyUrl: !!js process.env.COMFYUI_URL
+        gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
+        gatewayTokenEnv: TOOLBOX_TOKEN
+        paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
+        testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
+        angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
+        angleVisionApiKeyEnv: ARK_API_KEY
+    - id: tool-product-pipeline
+      name: '@deepseek-ai/dsh-experimental-tool-product-pipeline'
+    - id: ui-product-pipeline
+      name: '@deepseek-ai/dsh-experimental-ui-product-pipeline'

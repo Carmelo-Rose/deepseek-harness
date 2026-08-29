@@ -54,6 +54,23 @@
       config:
         maxNoteBytes: 8192
 
+    # Image generation over the MONO_IMAGE vendor: the shared kernel service
+    # plus the model-facing generate_image tool. The tool rides the host tools
+    # registry, so every web session's agent sees it; without
+    # MONO_IMAGE_BASE_URL / MONO_IMAGE_API_KEY the composition still loads and
+    # the first call fails loud.
+    - id: image-generation
+      name: '@deepseek-ai/dsh-image-generation'
+      config:
+        baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+        apiKeyEnv: MONO_IMAGE_API_KEY
+
+    - id: image2-mode
+      name: '@deepseek-ai/dsh-image2-mode'
+
+    - id: tool-generate-image
+      name: '@deepseek-ai/dsh-tool-generate-image'
+
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download
       name: '@deepseek-ai/dsh-session-log-export'
@@ -218,6 +235,11 @@
     # Tool call tree, generic fallback, and keyed business Tool views.
     - id: ui-tool
       name: '@deepseek-ai/dsh-client-ui-tool'
+
+    # Image2 surface: the generate_image gallery toolview plus the dedicated
+    # composer mode over the image2 Remote.
+    - id: ui-image2
+      name: '@deepseek-ai/dsh-client-ui-image2'
 
     - id: ui-cordis
       name: '@deepseek-ai/dsh-client-ui-cordis'

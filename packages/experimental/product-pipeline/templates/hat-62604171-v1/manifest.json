@@ -1,0 +1,21 @@
+{
+  "version": "hat-62604171-v1",
+  "files": {
+    "fixed-02.jpg": {
+      "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
+      "kind": "fixed-page"
+    },
+    "fixed-09.jpg": {
+      "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+      "kind": "fixed-page"
+    },
+    "template.json": {
+      "sha256": "84cfa3ade7dc4c345bba973540918fb55e74ea20ef64d763dd0e7ace86510643",
+      "kind": "template"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "brand-mark"
+    }
+  }
+}

@@ -1,0 +1,341 @@
+/**
+ * Paid model slots through `ctx.imageGeneration` plus unpaid 02/09/10/11 pages.
+ * @module @deepseek-ai/dsh-experimental-product-pipeline/images
+ */
+
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import sharp from 'sharp'
+import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type {
+  AspectRatio,
+  ImageGenerationRequest,
+  ImageGenerationRun,
+  ImageGenerationRunOptions,
+} from '@deepseek-ai/dsh-image-generation'
+import { ASPECT_RATIOS, MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import { allocateModelSlots, measureColorPresence } from './classify.ts'
+import type { SourceClassification } from './classify.ts'
+import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './layouts.ts'
+import type { PreparedArticleSource, SourceImage } from './prepare.ts'
+import { runWithConcurrency } from './prepare.ts'
+import type { ProductTemplate } from './template.ts'
+import { buildModelPrompt } from './template.ts'
+
+/** Product angles sent as references (identity refs are never added). */
+const PRODUCT_REFERENCE_COUNT = 3
+const COLOR_PRESENCE_DELTA_E = 20
+const COLOR_PRESENCE_MIN_RATIO = 0.02
+
+/** Slot id, width, height, and how the file is produced. */
+export const DETAIL_SLOTS = [
+  ['01', 790, 1243, 'model'], ['02', 790, 681, 'fixed'], ['03', 790, 1021, 'model'],
+  ['04', 790, 1008, 'model'], ['05', 790, 1005, 'model'], ['06', 790, 1004, 'model'],
+  ['07', 790, 1005, 'model'], ['08', 790, 1025, 'model'], ['09', 790, 688, 'fixed'],
+  ['10', 790, 610, 'tiled'], ['11', 790, 1026, 'detail'],
+] as const
+
+/** One detail-page slot. */
+export type DetailSlot = typeof DETAIL_SLOTS[number]
+
+/** The seven paid model slots. */
+export const MODEL_SLOTS: readonly DetailSlot[] = DETAIL_SLOTS.filter(slot => slot[3] === 'model')
+
+/** Paid model-slot ids accepted by `onlySlots`. */
+export const MODEL_SLOT_IDS: ReadonlySet<string> = new Set(MODEL_SLOTS.map(slot => slot[0]))
+
+/**
+ * Narrow a retry to requested paid model slots, in template order.
+ * @param onlySlots - optional paid slot ids; omitted or empty means every model slot.
+ * @returns the selected model slots.
+ */
+export function selectModelSlots(onlySlots: readonly string[] | undefined): DetailSlot[] {
+  if (onlySlots === undefined || onlySlots.length === 0) return [...MODEL_SLOTS]
+  const wanted = new Set(onlySlots)
+  return MODEL_SLOTS.filter(slot => wanted.has(slot[0]))
+}
+
+/** Image-generation kernel as used by paid slots. */
+export interface ImageSlotVendor {
+  generate(request: ImageGenerationRequest, options?: ImageGenerationRunOptions): ImageGenerationRun
+}
+
+/** Attachment store used to read committed generation bytes. */
+export interface ImageByteStore {
+  readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>
+}
+
+/** One successful paid or composited slot. */
+export interface ImageSlotRecord {
+  readonly slot: string
+  readonly attempts: number
+  readonly qa: string
+  readonly sha256: string
+  readonly warning?: string
+  readonly colorRank?: number
+  readonly colorPresence?: number
+}
+
+/** One paid-slot failure that did not drop the rest of the images branch. */
+export interface FailedModelSlot {
+  readonly slot: string
+  readonly reason: string
+}
+
+/** Staging result of the images branch (no publish). */
+export interface ImagesBranchResult {
+  readonly records: ImageSlotRecord[]
+  readonly failedSlots: FailedModelSlot[]
+  readonly warnings: string[]
+}
+
+/**
+ * Map slot pixel size onto the closed `imageGeneration` aspect-ratio set.
+ * @param width - target width.
+ * @param height - target height.
+ * @returns nearest allowed tag; the JPEG is still cover-fit to exact pixels.
+ */
+export function nearestAspectRatio(width: number, height: number): AspectRatio {
+  const target = width / height
+  const parsed: Array<readonly [AspectRatio, number]> = ASPECT_RATIOS.map((tag) => {
+    const [w, h] = tag.split(':').map(Number)
+    return [tag, (w ?? 1) / (h ?? 1)] as const
+  })
+  const first = parsed[0]
+  if (first === undefined) return '3:4'
+  return parsed.reduce((best, cur) =>
+    Math.abs(cur[1] - target) < Math.abs(best[1] - target) ? cur : best)[0]
+}
+
+/**
+ * Colourway rank per model slot id, always over the full seven-slot list.
+ * @param colorCount - classified colourway count.
+ * @returns slot id → rank.
+ */
+export function modelSlotColorRanks(colorCount: number): Map<string, number> {
+  const allocation = allocateModelSlots(colorCount, MODEL_SLOTS.length)
+  return new Map(MODEL_SLOTS.map((slot, index) => [slot[0], allocation[index] ?? 0] as const))
+}
+
+/**
+ * Hero is the last of at most four crops; the grid is those four.
+ * @param crops - ordered detail paths.
+ * @returns hero path and grid paths.
+ */
+export function detailPageSources(crops: readonly string[]): { hero: string; grid: string[] } {
+  const grid = crops.slice(0, 4)
+  const hero = grid[grid.length - 1]
+  if (hero === undefined) throw new Error('product-pipeline: detail page has no crops')
+  return { hero, grid }
+}
+
+/**
+ * Run paid slots then unpaid layouts into `stagingRoot/images`.
+ * @param input - classification, prepared frames, template, and vendors.
+ * @returns slot records; paid failures are listed rather than throwing the branch.
+ */
+export async function runImagesBranch(input: {
+  readonly classification: SourceClassification
+  readonly prepared: readonly PreparedArticleSource[]
+  readonly namedDetails: readonly SourceImage[]
+  readonly template: ProductTemplate
+  readonly templateRoot: string
+  readonly baseName: string
+  readonly stagingRoot: string
+  readonly imageGeneration: ImageSlotVendor
+  readonly attachments: ImageByteStore
+  readonly signal: AbortSignal
+  readonly paidSlotConcurrency: number
+  /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
+  readonly onlySlots?: readonly string[]
+}): Promise<ImagesBranchResult> {
+  const { classification, signal } = input
+  const slotColorRank = modelSlotColorRanks(classification.colors.length)
+  const modelSlots = selectModelSlots(input.onlySlots)
+  const warnings: string[] = []
+  const masterToOriginal = new Map(input.prepared.map(item => [item.master, item.source.path]))
+  const byMaster = new Map(input.prepared.map(item => [item.master, item]))
+  const tiledForegrounds = classification.colors.map((color) => {
+    const item = byMaster.get(color.representative.path)
+    if (item === undefined) {
+      throw new Error(`product-pipeline: missing tiled-layout intermediates: ${color.representative.path}`)
+    }
+    return item.skuForeground
+  })
+  const detailStage = path.join(input.stagingRoot, 'images')
+  await mkdir(detailStage, { recursive: true })
+  const records: ImageSlotRecord[] = []
+  const failedSlots: FailedModelSlot[] = []
+  await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
+    if (signal.aborted) throw new Error('product-pipeline: aborted')
+    try {
+      const rank = slotColorRank.get(slot[0]) ?? 0
+      const color = classification.colors[rank]
+      if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
+      const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
+      const record = await generateModelSlot({
+        template: input.template,
+        templateRoot: input.templateRoot,
+        color,
+        output,
+        slot,
+        signal,
+        imageGeneration: input.imageGeneration,
+        attachments: input.attachments,
+        masterToOriginal,
+      })
+      if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
+      records.push({ ...record, slot: slot[0], colorRank: color.rank })
+    } catch (error: unknown) {
+      if (input.signal.reason !== undefined) throw error
+      failedSlots.push({
+        slot: slot[0],
+        reason: error instanceof Error ? error.message : String(error),
+      })
+    }
+  })
+  const composited = input.onlySlots !== undefined && input.onlySlots.length > 0
+    ? []
+    : DETAIL_SLOTS.filter(item => item[3] !== 'model')
+  for (const slot of composited) {
+    if (signal.aborted) throw new Error('product-pipeline: aborted')
+    const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
+    await renderCompositedSlot(
+      input.template,
+      input.templateRoot,
+      classification,
+      input.namedDetails,
+      slot,
+      output,
+      tiledForegrounds,
+    )
+    records.push({
+      slot: slot[0],
+      attempts: 0,
+      qa: 'not-required',
+      sha256: createHash('sha256').update(await readFile(output)).digest('hex'),
+    })
+  }
+  for (const record of records) {
+    const slot = DETAIL_SLOTS.find(item => item[0] === record.slot)
+    if (slot === undefined) continue
+    const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}.jpg`)).metadata()
+    if (meta.width !== slot[1] || meta.height !== slot[2]) {
+      throw new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
+    }
+  }
+  return { records, failedSlots, warnings }
+}
+
+async function generateModelSlot(input: {
+  readonly template: ProductTemplate
+  readonly templateRoot: string
+  readonly color: SourceClassification['colors'][number]
+  readonly output: string
+  readonly slot: DetailSlot
+  readonly signal: AbortSignal
+  readonly imageGeneration: ImageSlotVendor
+  readonly attachments: ImageByteStore
+  readonly masterToOriginal: ReadonlyMap<string, string>
+}): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
+  const prompt = buildModelPrompt(
+    input.template,
+    input.slot[0],
+    input.color.rank,
+    input.slot[1],
+    input.slot[2],
+  )
+  const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
+    .map(member => input.masterToOriginal.get(member.path) ?? member.path)
+  if (productPaths.length < 1) throw new Error('product-pipeline: model slot is missing product references')
+  const references = await Promise.all(productPaths.slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
+    const bytes = await readFile(file)
+    const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
+    return `data:image/jpeg;base64,${jpeg.toString('base64')}`
+  }))
+  const run = input.imageGeneration.generate({
+    prompt,
+    aspectRatio: nearestAspectRatio(input.slot[1], input.slot[2]),
+    variants: 1,
+    referenceImages: references,
+    model: 'gpt-image-2',
+  }, { signal: input.signal })
+  const snapshot = await run.result
+  const slotState = snapshot.slots[0]
+  const image = slotState?.image
+  if (slotState?.status !== 'succeeded' || image === undefined) {
+    throw new Error(`product-pipeline: model slot ${input.slot[0]} failed: ${slotState?.error ?? 'no image'}`)
+  }
+  const stored = await input.attachments.readImage(image, input.signal)
+  await sharp(Buffer.from(stored.data))
+    .resize(input.slot[1], input.slot[2], { fit: 'cover', position: 'centre' })
+    .jpeg({ quality: 95 })
+    .toFile(input.output)
+  let warning: string | undefined
+  if (input.template.brandMark?.slots.includes(input.slot[0])) {
+    try {
+      await applyBrandMark(input.output, input.template.brandMark, input.templateRoot)
+    } catch (error: unknown) {
+      warning = `brand mark overlay failed: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+  const presence = await measureColorPresence(input.output, input.color.lab, COLOR_PRESENCE_DELTA_E)
+  if (presence < COLOR_PRESENCE_MIN_RATIO) {
+    warning = `almost no product colour in frame (${(presence * 100).toFixed(1)}%); colourway may have been swapped — review`
+  }
+  const bytes = await readFile(input.output)
+  return {
+    attempts: slotState.attempt,
+    qa: warning === undefined ? 'passed' : 'warning',
+    ...(warning === undefined ? {} : { warning }),
+    colorPresence: Math.round(presence * 1000) / 1000,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  }
+}
+
+async function renderCompositedSlot(
+  template: ProductTemplate,
+  templateRoot: string,
+  classification: SourceClassification,
+  detailShots: readonly SourceImage[],
+  slot: DetailSlot,
+  output: string,
+  tiledForegrounds: readonly Buffer[],
+): Promise<void> {
+  const [id, width, height, kind] = slot
+  if (kind === 'fixed') {
+    const asset = template.fixedSlots[id]
+    if (asset === undefined) throw new Error(`product-pipeline: template is missing fixed page ${id}`)
+    await cp(path.join(templateRoot, asset), output)
+    return
+  }
+  if (kind === 'tiled') {
+    await renderTiledDisplay(
+      classification.colors.map(color => color.representative),
+      output,
+      width,
+      height,
+      template.pages['10'].title,
+      tiledForegrounds,
+    )
+    return
+  }
+  const firstColor = classification.colors[0]
+  if (firstColor === undefined) throw new Error('product-pipeline: no colourway for detail page')
+  const fallback = classification.details.length > 0 ? classification.details : firstColor.members
+  const crops = detailShots.length > 0
+    ? detailShots.map(shot => shot.path)
+    : fallback.map(item => item.path)
+  const { hero, grid } = detailPageSources(crops)
+  await renderDetailPresentation(
+    hero,
+    grid,
+    output,
+    width,
+    height,
+    template.pages['11'].title,
+    template.pages['11'].caption,
+  )
+}

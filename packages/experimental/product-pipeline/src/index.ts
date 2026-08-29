@@ -1,0 +1,691 @@
+/**
+ * Product-set kernel (`ctx.productPipeline`): validates one folder run against
+ * configured roots, then cutouts, WhiteField main/SKU, paid detail slots
+ * through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`.
+ * Main images always run WhiteField V1 then calibrated-shadow v2 with
+ * `hat-ps-shadow-v2.5`; there is no V1 product switch.
+ * Plugin load succeeds without vendor URLs. ComfyUI, `product_cutout`, and
+ * `imageGeneration` fail loud on first vendor use when URLs or tokens are
+ * missing. Same-article `run` calls are serial; cutouts share a process-wide
+ * scheduler; WhiteField takes exclusive GPU.
+ * @module @deepseek-ai/dsh-experimental-product-pipeline
+ */
+
+import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { Context, Service } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type Schema from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-attachment'
+import type {} from '@deepseek-ai/dsh-image-generation'
+import type { Session } from '@deepseek-ai/dsh-session'
+import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
+import { callerAbortError, mergeTimeout } from './abort.ts'
+import { listProductCandidates } from './candidates.ts'
+import { resolveComfyClient } from './comfyui.ts'
+import {
+  DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
+} from './cutout.ts'
+import { MODEL_SLOT_IDS } from './images.ts'
+import { runProductSet } from './pipeline.ts'
+import type { ProductPipelineResult } from './pipeline.ts'
+import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
+import {
+  DEFAULT_ANGLE_VISION_API_KEY_ENV,
+  DEFAULT_ANGLE_VISION_BASE_URL,
+  DEFAULT_ANGLE_VISION_MODEL,
+  type AngleVisionConfig,
+} from './vision-angle.ts'
+import type {
+  ProductPipelineCancelRequest,
+  ProductPipelineCancelResult,
+  ProductPipelineCancelValue,
+  ProductPipelineFailure,
+  ProductPipelineInvalidRequest,
+  ProductPipelineJobEndEventData,
+  ProductPipelineJobId,
+  ProductPipelineJobStartEventData,
+  ProductPipelineListCandidatesRequest,
+  ProductPipelineListCandidatesResult,
+  ProductPipelineListCandidatesValue,
+  ProductPipelineRejected,
+  ProductPipelineStartRequest,
+  ProductPipelineStartResult,
+  ProductPipelineStartValue,
+  ProductPipelineSuccess,
+} from './types.ts'
+
+/** Built-in hat template id used when callers omit `workflowId`. */
+export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v1'
+
+export type * from './types.ts'
+
+/** Default ComfyUI per-job budget in milliseconds. */
+const DEFAULT_COMFY_TIMEOUT_MS = 600_000
+/** Default whole-run budget in milliseconds (covers multi-frame Comfy + cutout + paid slots). */
+const DEFAULT_TIMEOUT_MS = 3_600_000
+const DEFAULT_ANGLE_VISION_MIN_CONFIDENCE = 0.7
+const DEFAULT_ANGLE_VISION_TIMEOUT_MS = 30_000
+/** Default concurrent product folders, and the Workbench-safe ceiling. */
+const DEFAULT_ACTIVE_FOLDERS = 4
+/** Default cutouts per folder, and the Workbench-safe ceiling. */
+const DEFAULT_PER_FOLDER_CUTOUTS = 6
+/** Default global cutouts, and the Workbench-safe ceiling. */
+const DEFAULT_GLOBAL_CUTOUTS = 12
+/** Default paid-slot concurrency, and the Workbench-safe ceiling. */
+const DEFAULT_PAID_SLOT_CONCURRENCY = 8
+/** Environment variable holding the Toolbox gateway token. */
+const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
+/** Built-in template for the currently supported hat product category. */
+const DEFAULT_HAT_WORKFLOW_ID = DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
+/** Packaged ComfyUI JSON (not `process.cwd()`). */
+const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
+/** Packaged template bundles keyed by workflowId. */
+const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.url))
+/** Packaged `hat-ps-shadow-v2.5` bundle (manifest + regression PNGs). */
+const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
+
+/** Plugin config for the product-pipeline kernel. */
+export interface Config {
+  /**
+   * Absolute root of product source folders. No default: a composition without
+   * it loads successfully and the first `run` call fails loud.
+   */
+  sourceRoot?: string
+  /**
+   * Absolute root of published 主图/SKU/images trees. No default: plugin load
+   * succeeds and the first `run` fails loud.
+   */
+  detailRoot?: string
+  /**
+   * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
+   * calls fail loud.
+   */
+  comfyUrl?: string
+  /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
+  comfyTimeoutMs?: number
+  /**
+   * Directory of ComfyUI workflow JSON files. Defaults to the packaged
+   * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
+   */
+  workflowsDir?: string
+  /**
+   * Toolbox gateway base URL for `product_cutout`. No default: plugin load
+   * succeeds and later cutout calls fail loud.
+   */
+  gatewayUrl?: string
+  /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
+  gatewayTokenEnv?: string
+  /**
+   * Workbench tenant workspace id sent as `x-workbench-workspace-id` on every
+   * gateway request. Defaults to `deepseek-harness`.
+   */
+  gatewayWorkspaceId?: string
+  /**
+   * Workbench tenant user id sent as `x-workbench-user-id` on every gateway
+   * request. Defaults to `product-pipeline`.
+   */
+  gatewayUserId?: string
+  /**
+   * Directory of product template bundles keyed by `workflowId`. Defaults to
+   * the packaged `templates/` directory. Runtime reads this path, never
+   * `process.cwd()`.
+   */
+  templatesDir?: string
+  /**
+   * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
+   * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
+   * never `process.cwd()`. Missing or hash-mismatched files fail at first main
+   * compose and every frame falls back to WhiteField V1.
+   */
+  shadowsDir?: string
+  /** Concurrent product folders. Defaults to 4; ceiling 4. */
+  activeFolders?: number
+  /** Cutouts in flight for one folder. Defaults to 6; ceiling 6. */
+  perFolderCutouts?: number
+  /** Cutouts in flight across folders. Defaults to 12; ceiling 12. */
+  globalCutouts?: number
+  /** Paid model slots in flight. Defaults to 8; ceiling 8. */
+  paidSlotConcurrency?: number
+  /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
+  paidSlotsEnabled?: boolean
+  /** Test-only path that writes a local completion marker without calling product vendors. Defaults to false. */
+  testMode?: boolean
+  /** Whole-run budget in milliseconds. Defaults to 3600000. */
+  timeoutMs?: number
+  /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
+  angleVisionEnabled?: boolean
+  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
+  angleVisionBaseUrl?: string
+  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
+  angleVisionModel?: string
+  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
+  angleVisionApiKeyEnv?: string
+  /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
+  angleVisionMinConfidence?: number
+  /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
+  angleVisionTimeoutMs?: number
+}
+
+/** Schemastery validator/default for {@link Config}. */
+export const Config: Schema<Config> = z.object({
+  sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
+  detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
+  comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
+  comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
+  workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
+  gatewayUrl: z.string().description('Toolbox gateway base URL for product_cutout. No default: unset loads fine and later cutout calls fail loud.'),
+  gatewayTokenEnv: z.string().default(DEFAULT_GATEWAY_TOKEN_ENV).description('Environment variable holding the Toolbox gateway token.'),
+  gatewayWorkspaceId: z.string().default(DEFAULT_GATEWAY_WORKSPACE_ID).description('Workbench tenant workspace id sent as x-workbench-workspace-id on every gateway request.'),
+  gatewayUserId: z.string().default(DEFAULT_GATEWAY_USER_ID).description('Workbench tenant user id sent as x-workbench-user-id on every gateway request.'),
+  templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
+  shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
+  activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
+  perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
+  globalCutouts: z.number().step(1).min(1).max(DEFAULT_GLOBAL_CUTOUTS).default(DEFAULT_GLOBAL_CUTOUTS).description('Cutouts in flight across folders. Ceiling 12.'),
+  paidSlotConcurrency: z.number().step(1).min(1).max(DEFAULT_PAID_SLOT_CONCURRENCY).default(DEFAULT_PAID_SLOT_CONCURRENCY).description('Paid model slots in flight. Ceiling 8.'),
+  paidSlotsEnabled: z.boolean().default(true).description('Paid detail slots enabled. Set false to skip the images branch without a MONO_IMAGE vendor.'),
+  testMode: z.boolean().default(false).description('Test-only path that writes a local completion marker without calling product vendors.'),
+  timeoutMs: z.number().step(1).min(1).default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds. Defaults to 3600000 so a multi-frame Comfy + cutout + paid-slot run can finish.'),
+  angleVisionEnabled: z.boolean().default(true).description('When true, classify main angles through Ark vision when filename/manual tokens are absent.'),
+  angleVisionBaseUrl: z.string().default(DEFAULT_ANGLE_VISION_BASE_URL).description('Ark OpenAI-compatible base URL; /chat/completions is appended.'),
+  angleVisionModel: z.string().default(DEFAULT_ANGLE_VISION_MODEL).description('Ark vision model id for per-frame angle classification.'),
+  angleVisionApiKeyEnv: z.string().default(DEFAULT_ANGLE_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key.'),
+  angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
+  angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
+})
+
+/** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
+export interface ResolvedConfig {
+  readonly sourceRoot: string | undefined
+  readonly detailRoot: string | undefined
+  readonly comfyUrl: string | undefined
+  readonly comfyTimeoutMs: number
+  readonly workflowsDir: string
+  readonly gatewayUrl: string | undefined
+  readonly gatewayTokenEnv: string
+  readonly gatewayWorkspaceId: string
+  readonly gatewayUserId: string
+  readonly templatesDir: string
+  readonly shadowsDir: string
+  readonly activeFolders: number
+  readonly perFolderCutouts: number
+  readonly globalCutouts: number
+  readonly paidSlotConcurrency: number
+  readonly paidSlotsEnabled: boolean
+  readonly testMode: boolean
+  readonly timeoutMs: number
+  readonly angleVision: AngleVisionConfig
+}
+
+/** One product-folder run. Consumers own listing and defaulting `workflowId`. */
+export interface ProductPipelineRequest {
+  /** Path relative to `sourceRoot`; must stay inside that root. */
+  readonly relativePath: string
+  /** Template bundle id under `templatesDir`. */
+  readonly workflowId: string
+  /** Hard cancellation for later I/O; already-aborted signals reject immediately. */
+  readonly signal?: AbortSignal
+  /** Optional main-image source stems to rerun; omitted means every main source. */
+  readonly onlyMain?: readonly string[]
+  /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
+  readonly retryMain?: boolean
+  /** Optional paid detail slot ids to rerun; skips main and SKU when set without retryMain/onlyMain. */
+  readonly onlySlots?: readonly string[]
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    productPipeline: ProductPipeline
+  }
+}
+
+/** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
+function resolveConfig(config: Config): ResolvedConfig {
+  return {
+    sourceRoot: config.sourceRoot,
+    detailRoot: config.detailRoot,
+    comfyUrl: config.comfyUrl,
+    comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
+    workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
+    gatewayUrl: config.gatewayUrl,
+    gatewayTokenEnv: config.gatewayTokenEnv ?? DEFAULT_GATEWAY_TOKEN_ENV,
+    gatewayWorkspaceId: config.gatewayWorkspaceId ?? DEFAULT_GATEWAY_WORKSPACE_ID,
+    gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
+    templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
+    shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
+    activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
+    perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
+    globalCutouts: config.globalCutouts ?? DEFAULT_GLOBAL_CUTOUTS,
+    paidSlotConcurrency: config.paidSlotConcurrency ?? DEFAULT_PAID_SLOT_CONCURRENCY,
+    paidSlotsEnabled: config.paidSlotsEnabled ?? true,
+    testMode: config.testMode ?? false,
+    timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    angleVision: {
+      enabled: config.angleVisionEnabled ?? true,
+      baseUrl: config.angleVisionBaseUrl ?? DEFAULT_ANGLE_VISION_BASE_URL,
+      model: config.angleVisionModel ?? DEFAULT_ANGLE_VISION_MODEL,
+      apiKeyEnv: config.angleVisionApiKeyEnv ?? DEFAULT_ANGLE_VISION_API_KEY_ENV,
+      minConfidence: config.angleVisionMinConfidence ?? DEFAULT_ANGLE_VISION_MIN_CONFIDENCE,
+      timeoutMs: config.angleVisionTimeoutMs ?? DEFAULT_ANGLE_VISION_TIMEOUT_MS,
+    },
+  }
+}
+
+/** True when `workflowId` cannot be joined under `templatesDir` as a single segment. */
+function isUnsafeWorkflowId(workflowId: string): boolean {
+  return workflowId.includes('/') || workflowId.includes('\\') || workflowId === '.' || workflowId === '..'
+    || workflowId.includes('..')
+}
+
+/**
+ * Resolve `relativePath` under `root` and reject escapes.
+ * @param root - absolute root.
+ * @param relativePath - caller-supplied path; must be relative.
+ * @param label - error prefix (`sourceRoot` or `detailRoot`).
+ * @returns the resolved absolute folder path.
+ */
+function resolveContained(root: string, relativePath: string, label: string): string {
+  if (path.isAbsolute(relativePath)) {
+    throw new Error(`product-pipeline: relativePath must be relative to ${label}`)
+  }
+  const resolvedRoot = path.resolve(root)
+  const resolved = path.resolve(resolvedRoot, relativePath)
+  const relative = path.relative(resolvedRoot, resolved)
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(`product-pipeline: relativePath escapes ${label}`)
+  }
+  return resolved
+}
+
+/**
+ * Reject an illegal request and return the resolved source folder.
+ * @param request - caller-supplied run arguments.
+ * @param sourceRoot - configured source root; required before path checks.
+ * @returns absolute folder path inside `sourceRoot`.
+ */
+function validateRequest(request: ProductPipelineRequest, sourceRoot: string | undefined): string {
+  if (sourceRoot === undefined || sourceRoot.length === 0) {
+    throw new Error('product-pipeline: sourceRoot is not configured')
+  }
+  if (typeof request.relativePath !== 'string' || request.relativePath.trim().length === 0) {
+    throw new Error('product-pipeline: relativePath must be a non-empty string')
+  }
+  if (typeof request.workflowId !== 'string' || request.workflowId.trim().length === 0
+    || isUnsafeWorkflowId(request.workflowId.trim())) {
+    throw new Error('product-pipeline: workflowId must be a single non-empty path segment')
+  }
+  if (request.onlyMain !== undefined) {
+    if (!Array.isArray(request.onlyMain)) {
+      throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+    }
+    for (const stem of request.onlyMain) {
+      if (typeof stem !== 'string' || stem.trim().length === 0) {
+        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+      }
+      const name: string = stem
+      if (path.basename(name) !== name || name === '.' || name === '..') {
+        throw new Error('product-pipeline: onlyMain stems must be file names, not paths')
+      }
+    }
+  }
+  if (request.retryMain !== undefined && typeof request.retryMain !== 'boolean') {
+    throw new Error('product-pipeline: retryMain must be a boolean when provided')
+  }
+  if (request.onlySlots !== undefined) {
+    if (!Array.isArray(request.onlySlots) || request.onlySlots.length === 0) {
+      throw new Error('product-pipeline: onlySlots must be a non-empty array of paid slot ids when provided')
+    }
+    const invalid = request.onlySlots.filter(slot => typeof slot !== 'string' || !MODEL_SLOT_IDS.has(slot))
+    if (invalid.length > 0) {
+      throw new Error(`product-pipeline: onlySlots contains illegal slot ids: ${invalid.join(', ')}`)
+    }
+  }
+  return resolveContained(sourceRoot, request.relativePath, 'sourceRoot')
+}
+
+/** Coerce an unknown throw into an Error for Promise rejection. */
+function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error))
+}
+
+/** One live product-set job and the Session allowed to cancel it. */
+interface LiveJob {
+  readonly sessionId: string
+  readonly controller: AbortController
+}
+
+/** Request fields shared by Remote and slash-command callers. */
+type ProductPipelineJobRequest = Omit<ProductPipelineStartRequest, 'sessionId'>
+
+/** Build a frozen success branch. */
+function success<T>(value: T): ProductPipelineSuccess<T> {
+  return Object.freeze({ ok: true, value })
+}
+
+/** Build a frozen business-failure branch. */
+function rejected<E extends ProductPipelineFailure>(error: E): ProductPipelineRejected<E> {
+  return Object.freeze({ ok: false, error: Object.freeze(error) })
+}
+
+/** Parse the product folder and optional template argument without accepting extra fields. */
+function parseProductSetInput(rawInput: string): ProductPipelineJobRequest | undefined {
+  const fields = rawInput.trim().split(/\s+/).filter(field => field !== '')
+  const [relativePath, workflowId] = fields
+  if (fields.length < 1 || fields.length > 2 || relativePath === undefined) return undefined
+  return { relativePath, workflowId: workflowId ?? DEFAULT_HAT_WORKFLOW_ID }
+}
+
+/**
+ * Product-set kernel. One instance serves Host callers and owns the in-process
+ * cutout scheduler plus folder gate. Each `run` still owns its staging directory.
+ */
+export class ProductPipeline extends Service {
+  /** Paid slots read generation results through the attachment store. */
+  static inject = ['imageGeneration', 'attachments', 'sessions']
+
+  /** Visible binding consumed by Typert Gateway source-mode discovery. */
+  readonly typertRemote = bindTypertRemote(this, 'productPipeline')
+
+  /** Loader validation for {@link Config}. */
+  static Config: Schema<Config> = Config
+
+  private readonly resolved: ResolvedConfig
+  private readonly cutouts: ProductCutoutScheduler
+  private readonly folders: ProductFolderGate
+  private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
+  private readonly jobTails = new Set<Promise<void>>()
+
+  /**
+   * @param ctx - Host context carrying `imageGeneration` and `attachments`.
+   * @param config - plugin configuration; defaults apply for omitted fields.
+   */
+  constructor(ctx: Context, config: Config = {}) {
+    super(ctx, 'productPipeline')
+    this.resolved = resolveConfig(config)
+    this.cutouts = new ProductCutoutScheduler({
+      globalCutouts: this.resolved.globalCutouts,
+      perFolderCutouts: this.resolved.perFolderCutouts,
+    })
+    this.folders = new ProductFolderGate(this.resolved.activeFolders)
+    this.registerCommand()
+    this.ctx.effect(() => async () => {
+      for (const { controller } of this.liveJobs.values()) controller.abort()
+      await Promise.all(this.jobTails)
+    }, 'productPipeline.liveJobs')
+  }
+
+  /**
+   * Start one background product-set run and return after the job is admitted.
+   * @param request - live Session and product folder/template inputs.
+   * @returns a job id or a tagged request/session failure.
+   */
+  @Remote('start')
+  start(request: ProductPipelineStartRequest): ProductPipelineStartResult {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    return this.startJob(session, request)
+  }
+
+  /**
+   * Abort one live product-set run owned by the requested Session.
+   * @param request - Session and background job identities.
+   * @returns whether a live run accepted the abort request.
+   */
+  @Remote('cancel')
+  cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) {
+      return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    }
+    const live = this.liveJobs.get(request.jobId)
+    if (live === undefined || live.sessionId !== request.sessionId) {
+      return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: false }))
+    }
+    live.controller.abort()
+    return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: true }))
+  }
+
+  /**
+   * List product folders under `sourceRoot` that contain an immediate `原图/`
+   * directory. Absolute paths stay on the Host; callers receive relative paths.
+   * @param _request - empty request object for the Typert Remote signature.
+   * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+   */
+  @Remote('listCandidates')
+  async listCandidates(
+    _request: ProductPipelineListCandidatesRequest,
+  ): Promise<ProductPipelineListCandidatesResult> {
+    const sourceRoot = this.resolved.sourceRoot
+    if (sourceRoot === undefined || sourceRoot.length === 0) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: 'product-pipeline: sourceRoot is not configured',
+      })
+    }
+    try {
+      const candidates = await listProductCandidates(sourceRoot, this.resolved.detailRoot)
+      return success<ProductPipelineListCandidatesValue>(Object.freeze({
+        candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
+      }))
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: asError(error).message,
+      })
+    }
+  }
+
+  /**
+   * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
+   * slots and layouts, then atomically publish into `detailRoot`.
+   * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+   * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
+   */
+  async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
+    if (request.signal?.aborted) throw callerAbortError(request.signal)
+    const sourceFolder = validateRequest(request, this.resolved.sourceRoot)
+    if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
+      throw new Error('product-pipeline: detailRoot is not configured')
+    }
+    const detailFolder = resolveContained(this.resolved.detailRoot, request.relativePath, 'detailRoot')
+    const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
+    if (this.resolved.testMode) {
+      return await this.folders.run(
+        request.relativePath,
+        async () => await runTestProductSet(request, detailFolder, signal),
+        signal,
+      )
+    }
+    await assertOriginalsDir(sourceFolder)
+    const comfy = resolveComfyClient({
+      comfyUrl: this.resolved.comfyUrl,
+      timeoutMs: this.resolved.comfyTimeoutMs,
+    })
+    const cutout = resolveCutoutClient({
+      gatewayUrl: this.resolved.gatewayUrl,
+      token: readGatewayToken(this.resolved.gatewayTokenEnv),
+      workspaceId: this.resolved.gatewayWorkspaceId,
+      userId: this.resolved.gatewayUserId,
+    })
+    return await this.folders.run(request.relativePath, async () => {
+      const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
+      try {
+        const result = await runProductSet({
+          sourceFolder,
+          relativePath: request.relativePath,
+          workflowId: request.workflowId,
+          onlyMain: request.onlyMain,
+          retryMain: request.retryMain === true,
+          onlySlots: request.onlySlots,
+          stagingRoot,
+          comfy,
+          workflowsDir: this.resolved.workflowsDir,
+          templatesDir: this.resolved.templatesDir,
+          shadowsDir: this.resolved.shadowsDir,
+          cutout,
+          signal,
+          perFolderCutouts: this.resolved.perFolderCutouts,
+          paidSlotConcurrency: this.resolved.paidSlotConcurrency,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled,
+          angleVision: this.resolved.angleVision,
+          scheduler: this.cutouts,
+          imageGeneration: this.ctx.imageGeneration,
+          attachments: this.ctx.attachments,
+          detailFolder,
+        })
+        await rm(stagingRoot, { recursive: true, force: true })
+        return result
+      } catch (error: unknown) {
+        await rm(stagingRoot, { recursive: true, force: true })
+        throw asError(error)
+      }
+    }, signal)
+  }
+
+  /** Register the optional slash command only when a command service is composed. */
+  private registerCommand(): void {
+    const commands = this.ctx.get('commands') as Readonly<{
+      register(definition: {
+        name: string
+        description: string
+        input: { hint: string }
+        handler: (invocation: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
+      }): () => void
+    }> | undefined
+    if (commands === undefined) return
+    this.ctx.effect(() => commands.register({
+      name: 'product-set',
+      description: '启动商品套图后台任务',
+      input: { hint: '<relativePath> [workflowId]' },
+      handler: ({ agent, rawInput }: { agent: { session: Session }; rawInput: string }) => {
+        const request = parseProductSetInput(rawInput)
+        if (request === undefined) return { kind: 'error' as const, text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' }
+        const result = this.startJob(agent.session, request)
+        if (result.ok) return { kind: 'success' as const, text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' }
+        return {
+          kind: 'error' as const,
+          text: result.error.code === 'invalid-request' ? result.error.message : '会话不存在',
+        }
+      },
+    }), 'productPipeline.command')
+  }
+
+  /** Validate, append the start event, and schedule the run without blocking the caller. */
+  private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
+    try {
+      validateRequest(request, this.resolved.sourceRoot)
+      if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
+        throw new Error('product-pipeline: detailRoot is not configured')
+      }
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({ code: 'invalid-request', message: asError(error).message })
+    }
+
+    const jobId = randomUUID() as ProductPipelineJobId
+    const controller = new AbortController()
+    const live: LiveJob = { sessionId: session.id, controller }
+    this.liveJobs.set(jobId, live)
+    session.append('productPipeline/job-start', Object.freeze({
+      jobId,
+      relativePath: request.relativePath,
+      workflowId: request.workflowId,
+    } satisfies ProductPipelineJobStartEventData), { ignorable: true })
+
+    const task = this.runJob(session, jobId, request, controller).finally(() => {
+      this.liveJobs.delete(jobId)
+      this.jobTails.delete(task)
+    })
+    this.jobTails.add(task)
+    void task
+    return success<ProductPipelineStartValue>(Object.freeze({ jobId }))
+  }
+
+  /** Execute a background run and record exactly one terminal event. */
+  private async runJob(
+    session: Session,
+    jobId: ProductPipelineJobId,
+    request: ProductPipelineJobRequest,
+    controller: AbortController,
+  ): Promise<void> {
+    try {
+      const result = await this.run({ ...request, signal: controller.signal })
+      session.append('productPipeline/job-end', Object.freeze({
+        jobId,
+        relativePath: request.relativePath,
+        workflowId: request.workflowId,
+        status: 'succeeded',
+        ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
+        failedSlotCount: result.failedSlots.length,
+      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+    } catch (error: unknown) {
+      const failure = asError(error)
+      session.append('productPipeline/job-end', Object.freeze({
+        jobId,
+        relativePath: request.relativePath,
+        workflowId: request.workflowId,
+        status: controller.signal.aborted ? 'cancelled' : 'failed',
+        failedSlotCount: 0,
+        error: failure.message,
+      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+    }
+  }
+}
+
+/**
+ * Write a deterministic local completion marker for the browser test path.
+ * @param request - validated product-set request echoed into the test result.
+ * @param detailFolder - contained output folder for the test marker.
+ * @param signal - caller cancellation and the configured timeout.
+ * @returns a successful pipeline result without vendor-generated artifacts.
+ */
+async function runTestProductSet(
+  request: ProductPipelineRequest,
+  detailFolder: string,
+  signal: AbortSignal,
+): Promise<ProductPipelineResult> {
+  if (signal.aborted) throw callerAbortError(signal)
+  await mkdir(detailFolder, { recursive: true })
+  await writeFile(path.join(detailFolder, 'TEST_RESULT.txt'), [
+    '商品套图测试闭环已完成。',
+    `商品路径: ${request.relativePath}`,
+    `模板: ${request.workflowId}`,
+    '真实抠图、ComfyUI 与付费图片生成均未调用。',
+    '',
+  ].join('\n'))
+  return {
+    relativePath: request.relativePath,
+    workflowId: request.workflowId,
+    stagingRoot: detailFolder,
+    publishedRoot: detailFolder,
+    warnings: ['product-pipeline test mode: returned a local completion marker without vendor calls'],
+    mains: [],
+    failedMain: [],
+    skus: [],
+    slots: [],
+    failedSlots: [],
+    failedBranches: [],
+  }
+}
+
+/**
+ * Require `sourceFolder/原图` to exist as a directory.
+ * @param sourceFolder - resolved product folder.
+ */
+async function assertOriginalsDir(sourceFolder: string): Promise<void> {
+  const originals = path.join(sourceFolder, '原图')
+  try {
+    const info = await stat(originals)
+    if (!info.isDirectory()) throw new Error('product-pipeline: 原图 is not a directory')
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      throw new Error('product-pipeline: 原图 directory is missing')
+    }
+    throw asError(error)
+  }
+}
+
+export type { ProductPipelineResult }
+export default ProductPipeline

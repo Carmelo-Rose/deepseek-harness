@@ -1,0 +1,302 @@
+/**
+ * Image2 composer-mode Host service: Typert Remote over the shared
+ * image-generation kernel, ignorable `image2/job-*` session events, and
+ * workspace-level history in storage-domain.
+ * @module @deepseek-ai/dsh-image2-mode
+ */
+
+import { randomUUID } from 'node:crypto'
+import { Context, Service } from '@deepseek-ai/cordis'
+import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
+import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
+import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import type {} from '@deepseek-ai/dsh-session'
+import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
+import { image2HistoryDomainSpec } from './spec.ts'
+import type {
+  Image2CancelRequest,
+  Image2CancelResult,
+  Image2CancelValue,
+  Image2DeleteRequest,
+  Image2DeleteResult,
+  Image2DeleteValue,
+  Image2Failure,
+  Image2GenerateImage,
+  Image2GenerateRequest,
+  Image2GenerateResult,
+  Image2GenerateValue,
+  Image2HistoryItem,
+  Image2JobEventData,
+  Image2JobId,
+  Image2JobSnapshot,
+  Image2ListRequest,
+  Image2ListResult,
+  Image2ListValue,
+  Image2Rejected,
+  Image2SessionNotFound,
+  Image2SetFavoriteRequest,
+  Image2SetFavoriteResult,
+  Image2Success,
+} from './types.ts'
+
+export type * from './types.ts'
+export { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './types.ts'
+export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    image2: Image2ModeService
+  }
+}
+
+/** Empty frozen list reused as an input to caller-owned copying. */
+const EMPTY_REFS: readonly ImageAttachmentRef[] = Object.freeze([])
+
+/** Copy a kernel snapshot into the client-safe event/history checkpoint. */
+function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
+  return Object.freeze({
+    slots: Object.freeze(source.slots.map(slot => Object.freeze({
+      index: slot.index,
+      status: slot.status,
+      attempt: slot.attempt,
+      ...slot.image === undefined ? {} : { image: slot.image },
+      ...slot.error === undefined ? {} : { error: slot.error },
+    }))),
+    succeeded: source.succeeded,
+    failed: source.failed,
+    stopped: source.stopped,
+    model: source.model,
+  })
+}
+
+/** Build a frozen success branch. */
+function success<T>(value: T): Image2Success<T> {
+  return Object.freeze({ ok: true, value })
+}
+
+/** Build a frozen business-failure branch. */
+function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
+  return Object.freeze({ ok: false, error: Object.freeze(error) })
+}
+
+/** True when the value is an already-admitted attachment reference. */
+function isAttachmentRef(image: Image2GenerateImage): image is ImageAttachmentRef {
+  return 'attachmentId' in image
+}
+
+/** Live cancel handle for one in-flight generate. */
+interface LiveJob {
+  cancel(): void
+}
+
+/**
+ * Image2 Host Remote. Generate appends ignorable session events and waits for
+ * the kernel `result`; progress is the session event stream, not HTTP polling.
+ */
+export class Image2ModeService extends TypertRemoteService {
+  static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
+
+  private table?: KvTable<Image2JobId, Image2HistoryItem>
+  private readonly liveJobs = new Map<string, LiveJob>()
+  private mutationAdmissionOpen = true
+  private readonly operationTails = new Map<string, Promise<void>>()
+
+  /**
+   * @param ctx - Host context carrying the kernel, sessions, attachments, and storage-domain.
+   */
+  constructor(ctx: Context) {
+    super(ctx, 'image2')
+  }
+
+  /** Open and own the workspace-level Image2 history domain. */
+  protected async [Service.init](): Promise<void> {
+    const domain = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
+    this.ctx.effect(() => async () => {
+      this.mutationAdmissionOpen = false
+      await Promise.all(this.operationTails.values())
+      await domain.close()
+    }, 'image2-mode.domainClose')
+    this.table = domain.table('jobs')
+  }
+
+  /**
+   * Start one generation: admit references, append start, drive the kernel,
+   * append progress/end, persist history, and return the terminal snapshot.
+   * @param request - live Session, prompt, aspect ratio, variants, and images.
+   * @returns the terminal snapshot or `session-not-found`.
+   */
+  @Remote('generate')
+  async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const references = await this.admitImages(request.images)
+    const jobId = randomUUID() as Image2JobId
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+      jobId,
+      prompt: request.prompt,
+      aspectRatio: request.aspectRatio,
+      variants: request.variants,
+      snapshot,
+    })
+    const started: { value: boolean } = { value: false }
+    const run = this.ctx.imageGeneration.generate({
+      prompt: request.prompt,
+      aspectRatio: request.aspectRatio,
+      variants: request.variants,
+      ...references.length === 0 ? {} : { referenceImages: references },
+    }, {
+      onUpdate: (kernelSnapshot) => {
+        const checkpoint = snapshotOf(kernelSnapshot)
+        if (!started.value) {
+          started.value = true
+          session.append('image2/job-start', payload(checkpoint), { ignorable: true })
+          return
+        }
+        session.append('image2/job-progress', payload(checkpoint), { ignorable: true })
+      },
+    })
+    this.liveJobs.set(jobId, run)
+    try {
+      const terminal = snapshotOf(await run.result)
+      if (!started.value) {
+        session.append('image2/job-start', payload(terminal), { ignorable: true })
+      }
+      session.append('image2/job-end', payload(terminal), { ignorable: true })
+      await this.requireTable().put(jobId, Object.freeze({
+        jobId,
+        createdAt: Date.now(),
+        prompt: request.prompt,
+        aspectRatio: request.aspectRatio,
+        variants: request.variants,
+        snapshot: terminal,
+        references,
+        favorite: false,
+      }))
+      return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
+    } finally {
+      this.liveJobs.delete(jobId)
+    }
+  }
+
+  /**
+   * Soft-cancel one live job. In-flight vendor requests are not aborted.
+   * @param request - Session and job identity.
+   * @returns whether a live run accepted the stop, or `session-not-found`.
+   */
+  @Remote('cancel')
+  cancel(request: Image2CancelRequest): Promise<Image2CancelResult> {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) {
+      return Promise.resolve(this.sessionNotFound(request.sessionId))
+    }
+    const live = this.liveJobs.get(request.jobId)
+    if (live === undefined) {
+      return Promise.resolve(success<Image2CancelValue>(Object.freeze({ cancelled: false })))
+    }
+    live.cancel()
+    return Promise.resolve(success<Image2CancelValue>(Object.freeze({ cancelled: true })))
+  }
+
+  /**
+   * List workspace-level history, newest first.
+   * @param _request - empty; history is not scoped to a Session.
+   * @returns immutable item snapshots.
+   */
+  @Remote('list')
+  list(_request: Image2ListRequest): Promise<Image2ListResult> {
+    const items = [...this.requireTable().entries()]
+      .map(([, row]) => row)
+      .sort((left, right) => right.createdAt - left.createdAt || left.jobId.localeCompare(right.jobId))
+    return Promise.resolve(success<Image2ListValue>(Object.freeze({
+      items: Object.freeze(items.map(item => Object.freeze({ ...item }))),
+    })))
+  }
+
+  /**
+   * Set or clear the favorite flag on one history row.
+   * @param request - job identity and desired flag.
+   * @returns the updated row or `job-not-found`.
+   */
+  @Remote('setFavorite')
+  setFavorite(request: Image2SetFavoriteRequest): Promise<Image2SetFavoriteResult> {
+    return this.enqueue(request.jobId, async () => {
+      const table = this.requireTable()
+      const existing = table.get(request.jobId)
+      if (existing === undefined) {
+        return rejected({ code: 'job-not-found', jobId: request.jobId })
+      }
+      if (existing.favorite === request.favorite) return success(Object.freeze({ ...existing }))
+      const next = Object.freeze({ ...existing, favorite: request.favorite })
+      await table.put(request.jobId, next)
+      return success(next)
+    })
+  }
+
+  /**
+   * Delete one history row. Absence is successful.
+   * @param request - job identity.
+   * @returns the stable absent postcondition.
+   */
+  @Remote('delete')
+  delete(request: Image2DeleteRequest): Promise<Image2DeleteResult> {
+    return this.enqueue(request.jobId, async () => {
+      await this.requireTable().delete(request.jobId)
+      return success<Image2DeleteValue>(Object.freeze({ absent: true }))
+    })
+  }
+
+  /** Admit uploads and pass through already-admitted attachment references. */
+  private async admitImages(
+    images: readonly Image2GenerateImage[] | undefined,
+  ): Promise<readonly ImageAttachmentRef[]> {
+    if (images === undefined || images.length === 0) return EMPTY_REFS
+    if (images.length > MAX_REFERENCE_IMAGES) {
+      throw new Error(`image2: at most ${String(MAX_REFERENCE_IMAGES)} reference images, got ${String(images.length)}`)
+    }
+    const refs: ImageAttachmentRef[] = []
+    const uploads: EncodedImageAttachment[] = []
+    const uploadAt: number[] = []
+    for (const [index, image] of images.entries()) {
+      if (isAttachmentRef(image)) refs[index] = image
+      else {
+        uploadAt.push(index)
+        uploads.push(image)
+      }
+    }
+    if (uploads.length > 0) {
+      const admitted = await admitEncodedImages(this.ctx.attachments, uploads)
+      uploadAt.forEach((slot, order) => {
+        const ref = admitted[order]
+        if (ref !== undefined) refs[slot] = ref
+      })
+    }
+    return Object.freeze(refs)
+  }
+
+  private sessionNotFound(sessionId: Image2GenerateRequest['sessionId']): Image2Rejected<Image2SessionNotFound> {
+    return rejected({ code: 'session-not-found', sessionId })
+  }
+
+  private enqueue<T>(jobId: Image2JobId, operation: () => Promise<T>): Promise<T> {
+    if (!this.mutationAdmissionOpen) {
+      return Promise.reject(new Error('image2: service is disposing'))
+    }
+    const previous = this.operationTails.get(jobId) ?? Promise.resolve()
+    const result = previous.then(operation)
+    const tail = result.then(() => undefined, () => undefined)
+    this.operationTails.set(jobId, tail)
+    return result.finally(() => {
+      if (this.operationTails.get(jobId) === tail) this.operationTails.delete(jobId)
+    })
+  }
+
+  private requireTable(): KvTable<Image2JobId, Image2HistoryItem> {
+    if (this.table === undefined) {
+      throw new Error('image2: durable domain is not initialized')
+    }
+    return this.table
+  }
+}
+
+export default Image2ModeService

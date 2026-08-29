@@ -198,6 +198,30 @@ describe('Session attachment authorization', () => {
     await ctx.fiber.dispose()
   })
 
+  it('authorizes generate_image gallery images from tool/result meta.images', async () => {
+    const gallery = imageRef('gallery')
+    const readImage = vi.fn((ref: ImageAttachmentRef) => Promise.resolve({ ref, data: Uint8Array.of(1) }))
+    const { ctx, controller, sessionId } = await persistedController([
+      event('tool/result', 0, { meta: { images: [gallery] } }),
+    ], readImage)
+    await expect(controller.attachment({ sessionId, attachmentId: gallery.attachmentId }))
+      .resolves.toEqual({ attachment: gallery, data: 'AQ==' })
+    expect(readImage).toHaveBeenCalledTimes(1)
+    await ctx.fiber.dispose()
+  })
+
+  it('authorizes Image2 result slot images from image2/job-* events', async () => {
+    const slot = imageRef('image2-slot')
+    const readImage = vi.fn((ref: ImageAttachmentRef) => Promise.resolve({ ref, data: Uint8Array.of(1) }))
+    const { ctx, controller, sessionId } = await persistedController([
+      event('image2/job-end', 0, { snapshot: { slots: [{ image: slot }] } }),
+    ], readImage)
+    await expect(controller.attachment({ sessionId, attachmentId: slot.attachmentId }))
+      .resolves.toEqual({ attachment: slot, data: 'AQ==' })
+    expect(readImage).toHaveBeenCalledTimes(1)
+    await ctx.fiber.dispose()
+  })
+
   it('maps missing persistence identities and attachment backend failures', async () => {
     const noPersistence = new Context()
     await noPersistence.plugin(SessionStore)

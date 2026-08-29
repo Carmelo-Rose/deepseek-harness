@@ -1,0 +1,51 @@
+# @deepseek-ai/dsh-image-generation
+
+[English](README.md) | 中文
+
+图片生成内核（`ctx.imageGeneration`）：面向 MONO_IMAGE HTTP 服务的唯一共享厂商入口，服务所有生图消费方——[`generate_image`](../tool-generate-image/README.zh.md) 聊天工具与 Image2 模式。内核校验一次请求、展开为并行的变体槽位、驱动厂商（`POST` generate，抽取直链 URL 或轮询 result 端点）、按槽重试、支持软取消，并把每张结果图经附件存储落盘。刻意不拆 Service Definition / Provider / Consumer 三件套：目前只有一家厂商，出现第二家时再拆分（见 [media/README.md](../README.zh.md)）。
+
+## 服务
+
+| 方法 | 行为 |
+|---|---|
+| `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
+
+请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重）与可选 `model`。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
+
+每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
+
+## 配置
+
+| 键 | 默认值 | 含义 |
+|---|---|---|
+| `baseUrl` | 省略 | MONO_IMAGE 厂商基础 URL。无默认值：缺少它的组合加载成功、首次 `generate` 调用时才响亮失败。部署从 `MONO_IMAGE_BASE_URL` 派生。 |
+| `generatePath` | `/v1/api/generate` | `baseUrl` 下的厂商 generate 路径。 |
+| `resultPath` | `/v1/api/result` | `baseUrl` 下的厂商 result 轮询路径。 |
+| `apiKey` | 省略 | 字面量厂商 API 密钥。非空时优先于 `apiKeyEnv`。没有内置密钥。 |
+| `apiKeyEnv` | `MONO_IMAGE_API_KEY` | 持有厂商 API 密钥的环境变量。 |
+| `model` | `gpt-image-2` | 请求省略 `model` 时使用的厂商模型。 |
+| `timeoutMs` | `180000` | 覆盖全部槽位与尝试的整轮预算（毫秒）。 |
+| `pollIntervalMs` | `3000` | 厂商 result 轮询间隔（毫秒）。 |
+| `maxAttempts` | `3` | 每个槽位的厂商尝试次数。 |
+
+```yaml
+- id: image-generation
+  name: '@deepseek-ai/dsh-image-generation'
+  config:
+    baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+    apiKeyEnv: MONO_IMAGE_API_KEY
+```
+
+## 模型体验
+
+间接，经 dsh-tool-generate-image：内核不注册任何 prompt 或 schema；工具拥有全部模型可见表面。
+
+#### KV Cache 影响
+
+内核不贡献模型上下文；只有已注册的工具 schema 与其保留的结果影响 token 与缓存复用。
+
+## 已知限制与后续工作
+
+- **结果图不缩放**：单边超出附件准入限制（2000px）的图片按准入错误判定该槽失败；内核绝不在准入政策背后偷偷 resize。
+- **落盘媒体类型取自声明**：落盘媒体类型来自厂商响应的 `content-type`（未知类型回退 `image/png`）；附件存储会用解码字节校验，厂商头撒谎则该槽失败。
+- **结果不去重**：多槽产出完全相同的厂商输出时，按内容寻址存储每个槽各自落盘（`attachmentId` 相同），这是有意行为。

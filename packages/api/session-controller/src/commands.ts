@@ -546,6 +546,41 @@ function imageBlockIn(
   return undefined
 }
 
+function toolResultMetaImageIn(
+  event: SessionEvent,
+  match: (ref: ImageAttachmentRef) => boolean,
+): ImageAttachmentRef | undefined {
+  if (event.type !== 'tool/result') return undefined
+  const meta = (event.data as { readonly meta?: unknown }).meta
+  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
+  const images = (meta as { readonly images?: unknown }).images
+  if (!Array.isArray(images)) return undefined
+  for (const item of images) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+    const ref = item as ImageAttachmentRef
+    if (typeof ref.attachmentId !== 'string' || ref.attachmentId === '') continue
+    if (match(ref)) return ref
+  }
+  return undefined
+}
+
+function image2ResultImageIn(
+  event: SessionEvent,
+  match: (ref: ImageAttachmentRef) => boolean,
+): ImageAttachmentRef | undefined {
+  if (!event.type.startsWith('image2/job-')) return undefined
+  const data = event.data as { readonly snapshot?: { readonly slots?: unknown } }
+  if (!Array.isArray(data.snapshot?.slots)) return undefined
+  for (const slot of data.snapshot.slots) {
+    if (typeof slot !== 'object' || slot === null || Array.isArray(slot)) continue
+    const image = (slot as { readonly image?: unknown }).image
+    if (typeof image !== 'object' || image === null || Array.isArray(image)) continue
+    const ref = image as ImageAttachmentRef
+    if (match(ref)) return ref
+  }
+  return undefined
+}
+
 function imageInEvent(
   event: SessionEvent,
   match: (ref: ImageAttachmentRef) => boolean,
@@ -564,9 +599,13 @@ function imageInEvent(
     const found = imageBlockIn(inserted.content, match)
     if (found !== undefined) return found
   }
-  return event.type === 'assistant/chunk' && data.chunk?.type === 'block-end'
-    ? imageBlockIn([data.chunk.block], match)
-    : undefined
+  if (event.type === 'assistant/chunk' && data.chunk?.type === 'block-end') {
+    const chunk = imageBlockIn([data.chunk.block], match)
+    if (chunk !== undefined) return chunk
+  }
+  const metaImage = toolResultMetaImageIn(event, match)
+  if (metaImage !== undefined) return metaImage
+  return image2ResultImageIn(event, match)
 }
 
 function referencedImage(

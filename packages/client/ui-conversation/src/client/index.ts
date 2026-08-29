@@ -52,7 +52,8 @@ export type {
   ConversationInjected, ConversationSessionHeaderInjected, ConversationSessionHeaderSlotProps,
   ConversationSessionInjected, ConversationSessionSlotProps, ConversationSlotProps,
   ConversationStore, ConvViewOwnerProps, ConvViewProps, EmptyWorkspaceOwnerProps,
-  HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, InputControlOwnerProps, InputZone,
+  HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, InputControlOwnerProps, InputPlusOwnerProps,
+  InputZone,
   MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderMessageImages, UseConversation,
   UseConversationViews,
 } from './contract/slots.ts'
@@ -63,6 +64,12 @@ export type {
   SubmitOutcome, TokenSpan,
 } from './contract/input.ts'
 export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.ts'
+export type {
+  ComposerAttachmentKind, ComposerAttachmentPresentation, AttachmentPresentationRegistry,
+} from './input/attachment-presentation.ts'
+export type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, SubmitInterceptorRegistry,
+} from './input/submit-interceptors.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

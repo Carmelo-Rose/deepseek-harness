@@ -41,8 +41,15 @@ const imageLimitsSchema = z.object({
   mediaTypes: z.array(z.string()),
 }) as unknown as z.ZodType<ImageAttachmentLimits>
 
+/** Whether one durable event starts an Image2 generation. */
+function isImage2JobStart(event: { readonly type: string }): boolean {
+  return event.type === 'image2/job-start'
+}
+
 /**
  * Advance the Session-list metadata projection by one committed event.
+ * A model-loop turn or a user-initiated Image2 job starts a conversation;
+ * standalone plugin events never do.
  * @param state - metadata before the event.
  * @param event - next committed Session event.
  * @returns the original or advanced metadata value.
@@ -51,8 +58,9 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const blank = state.blank && event.type !== 'turn/start'
-  const lastPromptAt = event.type === 'user/message' && event.data.source.kind === 'user'
+  const image2Start = isImage2JobStart(event)
+  const blank = state.blank && event.type !== 'turn/start' && !image2Start
+  const lastPromptAt = image2Start || (event.type === 'user/message' && event.data.source.kind === 'user')
     ? event.time
     : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt

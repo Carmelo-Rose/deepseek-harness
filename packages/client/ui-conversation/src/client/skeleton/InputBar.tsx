@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconPlusOutline16, IconWarningOutline16, Toast, Tooltip,
+  IconPaperclipOutline16, IconPlusOutline16, IconSearchOutline16, IconWarningOutline16, Menu, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -25,14 +25,15 @@ import type {} from '@deepseek-ai/dsh-plan-mode/client'
 // Type-only: the `goal` projection key merge (hint disambiguation).
 import type {} from '@deepseek-ai/dsh-goal/client'
 // The `imageLimits` projection key merge (intake pre-check) arrives with the
-// wire types: apiproxy's sessions contract declares it, and client-runtime's
-// api-remotes import already places it in every client program.
+// wire types: session-controller's sessions contract declares it.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { ComposerContentEditable } from '../input/editor/ComposerContentEditable.tsx'
 import { DecoratorPortals } from '../input/editor/DecoratorPortals.tsx'
 import { registerComposerKeymap } from '../input/editor/keymap.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
+import { classifyFiles, COMPOSER_FILE_ACCEPT, formatTextFiles, readTextFiles } from '../intake-files.ts'
+import { DEFAULT_ATTACHMENT_PRESENTATION } from '../input/attachment-presentation.ts'
 import { ContextMeter } from './ContextMeter.tsx'
 import { PermissionSelect } from './PermissionSelect.tsx'
 import css from './InputBar.module.css'
@@ -42,7 +43,7 @@ export type InputBarProps = ComposerBarProps
 export function InputBar({
   useSession, useInput, inputActions, keyboard, addImages, removeImage, draftImages,
   resolveSubmitMode, toggleCommandMenu, stop, command, t,
-  renderSlot, useNotices, useLexicon, useMenuLauncher,
+  renderSlot, renderSlotChain, useNotices, useLexicon, useMenuLauncher, useAttachmentPresentation,
   useProjection, sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory, overlay, leftItems, rightItems, footer,
@@ -51,6 +52,7 @@ export function InputBar({
   const notice = useNotices(s => s)
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
+  const presentation = useAttachmentPresentation(s => s)
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
   const subagent = useSession(s => s.subagent) ?? null
@@ -74,6 +76,7 @@ export function InputBar({
   // prompt failures): the seq keys the Toast so an identical repeated message
   // restarts the hold-then-fade cycle instead of reusing the faded one.
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
+  const [plusOpen, setPlusOpen] = useState(false)
   const toastSeq = useRef(0)
   const showToast = useCallback((text: string) => {
     toastSeq.current += 1
@@ -225,8 +228,9 @@ export function InputBar({
         if (files.some(file => !(imageLimits.mediaTypes as readonly string[]).includes(file.type))) {
           return addImages(files)
         }
-        if (attachments.length + files.length > imageLimits.maxImagesPerMessage) {
-          return t('image.tooMany', { count: imageLimits.maxImagesPerMessage })
+        const maxImages = presentation.maxImages ?? imageLimits.maxImagesPerMessage
+        if (attachments.length + files.length > maxImages) {
+          return t('image.tooMany', { count: maxImages })
         }
         if (files.some(file => file.size > imageLimits.maxImageBytes)) {
           return t('image.fileTooLarge', { size: imageSizeText(imageLimits.maxImageBytes) })
@@ -240,7 +244,22 @@ export function InputBar({
       return addImages(files)
     })()
     if (rejected !== null) showToast(rejected)
-  }, [addImages, attachments, imageLimits, showToast, t])
+  }, [addImages, attachments, imageLimits, presentation.maxImages, showToast, t])
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const intakeFiles = useCallback((files: readonly File[]): void => {
+    if (files.length === 0) return
+    const classified = classifyFiles(files)
+    if (classified.unsupported.length > 0) showToast(t('file.unsupportedType'))
+    if (classified.images.length > 0) intakeImages(classified.images)
+    if (classified.texts.length === 0) return
+    void readTextFiles(classified.texts).then(({ accepted, rejected }) => {
+      if (rejected.length > 0) showToast(t('file.unsupportedType'))
+      if (accepted.length === 0 || keyboard === undefined) return
+      keyboard.paste(formatTextFiles(accepted))
+    })
+  }, [intakeImages, keyboard, showToast, t])
 
   const canAcceptDrop = !locked && !machineBusy && addImages !== undefined
 
@@ -391,13 +410,15 @@ export function InputBar({
       >
         {overlay !== undefined && <div className={css.overlayAnchor}>{overlay}</div>}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
-        {renderSlot('conversation.input.attachments', {
+        {renderSlotChain('conversation.input.attachments', {
           attachments,
+          presentation: presentation ?? DEFAULT_ATTACHMENT_PRESENTATION,
           canAcceptDrop,
+          onAddFiles: intakeFiles,
           onAddImages: intakeImages,
           onRemoveImage: (id) => { removeImage?.(id) },
           dropLimits: imageLimits === undefined ? undefined : {
-            count: imageLimits.maxImagesPerMessage,
+            count: presentation.maxImages ?? imageLimits.maxImagesPerMessage,
             size: imageSizeText(imageLimits.maxImageBytes),
           },
         })}
@@ -434,20 +455,65 @@ export function InputBar({
         </div>
         <div className={css.row}>
           <div className={css.tools}>
-            <Tooltip label={t('input.commands')} side="top" delayMs={500}>
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.commands')}
-                aria-haspopup="listbox"
-                aria-expanded={commandMenuOpen}
-                disabled={locked || toggleCommandMenu === undefined}
-                onMouseDown={keepFocus}
-                onClick={onToggleCommandMenu}
-              >
-                <IconPlusOutline16 size={14} />
-              </button>
-            </Tooltip>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={COMPOSER_FILE_ACCEPT}
+              multiple
+              hidden
+              onChange={(event) => {
+                const chosen = event.currentTarget.files
+                if (chosen === null || chosen.length === 0) return
+                intakeFiles([...chosen])
+                event.currentTarget.value = ''
+              }}
+            />
+            <Menu
+              open={plusOpen}
+              onClose={() => { setPlusOpen(false) }}
+              onSelect={(id) => {
+                setPlusOpen(false)
+                if (id === 'upload') fileInputRef.current?.click()
+                else if (id === 'commands') onToggleCommandMenu()
+              }}
+              side="top"
+              align="start"
+              items={[
+                {
+                  id: 'upload',
+                  label: t('input.uploadAttachment'),
+                  icon: <IconPaperclipOutline16 size={14} />,
+                  disabled: locked || machineBusy || addImages === undefined,
+                },
+                { type: 'separator', id: 'plus-sep' },
+                {
+                  id: 'commands',
+                  label: t('input.commands'),
+                  icon: <IconSearchOutline16 size={14} />,
+                  disabled: locked || toggleCommandMenu === undefined,
+                },
+              ]}
+              anchor={(
+                <Tooltip label={t('input.plus')} side="top" delayMs={500}>
+                  <button
+                    type="button"
+                    className={css.add}
+                    aria-label={t('input.plus')}
+                    aria-haspopup="menu"
+                    aria-expanded={plusOpen || commandMenuOpen}
+                    disabled={locked && toggleCommandMenu === undefined}
+                    onMouseDown={keepFocus}
+                    onClick={() => { setPlusOpen(open => !open) }}
+                  >
+                    <IconPlusOutline16 size={14} />
+                  </button>
+                </Tooltip>
+              )}
+            />
+            {sessionId === undefined ? null : renderSlot('conversation.input.plus', {
+              close: () => { setPlusOpen(false) },
+              locked,
+            })}
             <div className={css.modes}>
               {accessSelect}
               {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}

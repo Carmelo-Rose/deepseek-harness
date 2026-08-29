@@ -25,6 +25,12 @@ import type {
   DraftAttachmentId, SessionInputResolver, SubmitImageAttachment, SubmitOutcome,
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
+import type {
+  AttachmentPresentationRegistry,
+} from './input/attachment-presentation.ts'
+import type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, SubmitInterceptorRegistry,
+} from './input/submit-interceptors.ts'
 
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
@@ -39,6 +45,28 @@ export interface IConversation {
    * cannot import makes a session's input inert with its own reason.
    */
   readonly blocks: ComposerBlocks
+  /**
+   * The per-session attachment-presentation registry: Image2 writes here
+   * and the composer rail reads the same store.
+   */
+  readonly attachmentPresentation: AttachmentPresentationRegistry
+  /**
+   * Install a session-scoped Send interceptor. First non-null outcome swallows
+   * the default prompt sink.
+   * @param sessionId - session whose Send to intercept.
+   * @param interceptor - handler; return `null` to fall through.
+   * @returns disposer that removes this interceptor.
+   */
+  registerSubmitInterceptor(
+    sessionId: SessionId,
+    interceptor: ComposerSubmitInterceptor,
+  ): () => void
+  /**
+   * Run registered interceptors for one Send attempt.
+   * @param request - the Send about to reach the default sink.
+   * @returns the interceptor outcome, or `null` when none handled it.
+   */
+  dispatchSubmitInterceptors(request: ComposerSubmitRequest): Promise<SubmitOutcome | null>
   /**
    * Send a prompt into the caller scope's session (queued turn).
    * @param text - prompt text, sent verbatim as one text block.
@@ -149,25 +177,57 @@ export class ConversationController extends Service implements IConversation {
   readonly input: SessionInputResolver
   /** The per-session composer-block registry. */
   readonly blocks: ComposerBlocks
+  /** The per-session attachment-presentation registry. */
+  readonly attachmentPresentation: AttachmentPresentationRegistry
+  private readonly submitInterceptors: SubmitInterceptorRegistry
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
 
   /**
    * @param ctx - owning root context (the plugin apply context; the service
    * registers itself and follows that fiber's lifetime).
-   * @param config - carries the SessionInputResolver and composer-block registry
-   * constructed by the plugin apply (the same instances the slot inject
-   * factories close over).
+   * @param config - carries the SessionInputResolver, composer-block registry,
+   * attachment presentation, and submit interceptors constructed by the plugin
+   * apply (the same instances the slot inject factories close over).
    */
-  constructor(ctx: Context, config: { input: SessionInputResolver; blocks: ComposerBlocks }) {
+  constructor(ctx: Context, config: {
+    input: SessionInputResolver
+    blocks: ComposerBlocks
+    attachmentPresentation: AttachmentPresentationRegistry
+    submitInterceptors: SubmitInterceptorRegistry
+  }) {
     super(ctx, 'conversation')
     this.input = config.input
     this.blocks = config.blocks
+    this.attachmentPresentation = config.attachmentPresentation
+    this.submitInterceptors = config.submitInterceptors
     ctx.effect(() => () => {
       for (const attachment of this.draftAttachments.values()) {
         revokePreview(attachment.previewUrl)
       }
       this.draftAttachments.clear()
     }, 'conversation draft attachments')
+  }
+
+  /**
+   * Install a session-scoped Send interceptor.
+   * @param sessionId - session whose Send to intercept.
+   * @param interceptor - handler; return `null` to fall through.
+   * @returns disposer that removes this interceptor.
+   */
+  registerSubmitInterceptor(
+    sessionId: SessionId,
+    interceptor: ComposerSubmitInterceptor,
+  ): () => void {
+    return this.submitInterceptors.register(sessionId, interceptor)
+  }
+
+  /**
+   * Run registered interceptors for one Send attempt.
+   * @param request - the Send about to reach the default sink.
+   * @returns the interceptor outcome, or `null` when none handled it.
+   */
+  dispatchSubmitInterceptors(request: ComposerSubmitRequest): Promise<SubmitOutcome | null> {
+    return this.submitInterceptors.dispatch(request)
   }
 
   /**

@@ -20,6 +20,8 @@ const at = (seq: number, e: Record<string, unknown>): SessionEvent =>
 export const ev = {
   turnStart: (seq: number, turn: number): SessionEvent =>
     at(seq, { type: 'turn/start', data: { turn } }),
+  image2JobStart: (seq: number, jobId = 'job-1'): SessionEvent =>
+    at(seq, { type: 'image2/job-start', data: { jobId } }),
   user: (seq: number, body: string): SessionEvent =>
     at(seq, { type: 'user/message', surfaceOp: 'append', data: createUserMessage({
       content: text(body), source: { kind: 'user' },

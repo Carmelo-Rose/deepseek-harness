@@ -21,6 +21,7 @@ import type { createConversationStore } from '../stores.ts'
 import type { ComposerSubmitGesture, InputSubmitMode } from './composer-submission.ts'
 import type { ConversationSnapshot } from './snapshot.ts'
 import type { ViewTab } from './views.ts'
+import type { ComposerAttachmentPresentation } from '../input/attachment-presentation.ts'
 
 /** Browser-owned image that has not crossed the durable Host boundary. */
 export interface ComposerAttachment {
@@ -38,9 +39,13 @@ export interface ComposerAttachment {
 export interface ComposerAttachmentsOwnerProps {
   /** Browser-owned draft images in input order. */
   attachments: readonly ComposerAttachment[]
-  /** Whether a document-level file drop may add images now. */
+  /** Rail versus Image2 structured dual slots. */
+  presentation: ComposerAttachmentPresentation
+  /** Whether a document-level file drop may add files now. */
   canAcceptDrop: boolean
-  /** Add one dropped batch through the composer's validation path. */
+  /** Add one dropped or picked batch through the composer's mixed-file path. */
+  onAddFiles: (files: readonly File[]) => void
+  /** Add one dropped batch of images through the composer's validation path. */
   onAddImages: (files: readonly File[]) => void
   /** Remove one draft image through the Conversation service. */
   onRemoveImage: (id: DraftAttachmentId) => void
@@ -137,9 +142,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
     /** Optional draft-image rail and drop target. */
     'conversation.input.attachments': {
-      kind: 'single'
+      kind: 'chain'
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
+    }
+    /** Extra plus-menu rows (Image2 and similar modes). */
+    'conversation.input.plus': {
+      kind: 'list'
+      scope: 'session'
+      owner: InputPlusOwnerProps
     }
     /** Plan control inside the composer tool row. */
     'conversation.input.plan': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
@@ -279,7 +290,16 @@ export interface ComposerBarInjected {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
+    attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
   }
+}
+
+/** Owner share of extra plus-menu entries. */
+export interface InputPlusOwnerProps {
+  /** Close the plus menu after a plugin action. */
+  close: () => void
+  /** Whether the composer currently refuses interaction. */
+  locked: boolean
 }
 
 /** Owner share of the named plan and model controls. */
@@ -292,7 +312,10 @@ export interface InputControlOwnerProps {
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    'conversation.input.attachments' | 'conversation.input.plan' | 'conversation.input.model'
+    | 'conversation.input.attachments'
+    | 'conversation.input.plus'
+    | 'conversation.input.plan'
+    | 'conversation.input.model'
   >
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>

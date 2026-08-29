@@ -15,6 +15,8 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
     locale: 'conversation',
+    select: (owner: { presentation: { kind: string } }) =>
+      owner.presentation.kind === 'structured' ? null : true,
   }, ComposerAttachments))
   ctx.slots.inject('conversation.message.images', () => ctx.slots.register({
     name: 'conversation.message.images',

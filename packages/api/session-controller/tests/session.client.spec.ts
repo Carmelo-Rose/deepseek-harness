@@ -53,6 +53,19 @@ describe('Session open', () => {
     expect(session.getSnapshot()).toMatchObject({ blank: false, running: true })
   })
 
+  it('engage lowers blank without a prompt and refuses a later stale re-blank', () => {
+    const onEngaged = vi.fn()
+    const { session } = makeSession(new FakeApiClient(), { onEngaged })
+    expect(session.getSnapshot().blank).toBe(true)
+    session.engage()
+    expect(session.getSnapshot().blank).toBe(false)
+    expect(onEngaged).toHaveBeenCalledTimes(1)
+    session.engage()
+    expect(onEngaged).toHaveBeenCalledTimes(1)
+    session.handleBlank(true)
+    expect(session.getSnapshot().blank).toBe(false)
+  })
+
   it('installs the tail page: cold → loading → open with window and nodes in place', async () => {
     const { api, session } = makeSession()
     const page = plainTurn(10, 3, '问', '答')
@@ -142,6 +155,13 @@ describe('live event path', () => {
     const snapshot = session.getSnapshot()
     expect(eventSeqs(session)).toEqual([0, 1])
     expect(snapshot.blank).toBe(true)
+  })
+
+  it('lowers blank when a live image2/job-start arrives', async () => {
+    const { api, session } = await opened([])
+    expect(session.getSnapshot().blank).toBe(true)
+    await follow(api, ev.image2JobStart(0))
+    expect(session.getSnapshot().blank).toBe(false)
   })
 
   it('repairs a seq gap by repulling the tail page instead of appending a hole', async () => {

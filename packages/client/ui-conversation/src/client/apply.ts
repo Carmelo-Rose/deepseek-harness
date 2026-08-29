@@ -23,11 +23,17 @@ import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './contract/composer-blocks.ts'
 import { InputHub } from './input/hub.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
+import {
+  ComposerAttachmentPresentationRegistry, DEFAULT_ATTACHMENT_PRESENTATION,
+  type ComposerAttachmentPresentation,
+} from './input/attachment-presentation.ts'
+import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import { queueDockEntry } from './queue/QueueDock.tsx'
 import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
 import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.tsx'
 import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
+import { CopySessionId } from './skeleton/CopySessionId.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
 import { todoDockEntry } from './skeleton/TodoPanel.tsx'
 import { en, NS, zh, type ConversationKey } from './locales.ts'
@@ -62,6 +68,10 @@ const ABSENT_LEXICON = {
 }
 const ABSENT_MENU_LAUNCHER = {
   getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
+const ABSENT_PRESENTATION = {
+  getSnapshot: (): ComposerAttachmentPresentation => DEFAULT_ATTACHMENT_PRESENTATION,
   subscribe: () => () => {},
 }
 
@@ -151,6 +161,8 @@ export function apply(ctx: Context): void {
 
   const inputHub = new InputHub(ctx, t)
   const composerBlocks = new ComposerBlockRegistry()
+  const attachmentPresentation = new ComposerAttachmentPresentationRegistry()
+  const submitInterceptors = new ComposerSubmitInterceptorRegistry()
 
   // Conversation assembly and input share the Session binding lifecycle. The
   // source roster is installed before any consuming Slot entry.
@@ -243,7 +255,8 @@ export function apply(ctx: Context): void {
     name: 'conversation.composer.bar',
     locale: NS,
     children: {
-      'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
+      'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
+      'conversation.input.plus': { kind: 'list', scope: 'session' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
     },
@@ -263,6 +276,7 @@ export function apply(ctx: Context): void {
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
+            attachmentPresentation: ABSENT_PRESENTATION,
           },
         }
       }
@@ -318,6 +332,7 @@ export function apply(ctx: Context): void {
           notices: shell.notices,
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
+          attachmentPresentation: attachmentPresentation.storeFor(sessionId),
         },
       }
     },
@@ -330,7 +345,18 @@ export function apply(ctx: Context): void {
     yield registerComposerBar()
   })
 
-  ctx.plugin(ConversationController, { input: inputHub, blocks: composerBlocks })
+  slots.inject('conversation.session.header.utilities', () => slots.register({
+    name: 'conversation.session.header.utilities',
+    id: 'copy-session-id',
+    locale: NS,
+  }, CopySessionId))
+
+  ctx.plugin(ConversationController, {
+    input: inputHub,
+    blocks: composerBlocks,
+    attachmentPresentation,
+    submitInterceptors,
+  })
   ctx.plugin(todoDockEntry)
   ctx.plugin(queueDockEntry)
 }

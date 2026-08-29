@@ -1,0 +1,397 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
+import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
+import Image2ModeService from '../src/index.ts'
+import { image2HistoryItemSchema } from '../src/spec.ts'
+
+const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
+const BASE_URL = 'https://mono-image.example'
+
+let ctx: Context
+let root: string | undefined
+const contexts: Context[] = []
+
+class MemoryStore extends AttachmentStore {
+  readonly imageLimits = {
+    maxImageBytes: 1024 * 1024,
+    maxImagesPerMessage: 8,
+    maxMessageImageBytes: 1024 * 1024,
+    maxImagePixels: 4096,
+    maxImageDimension: 2000,
+    mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const,
+  }
+
+  async validateImage(_input: SaveImageAttachment): Promise<void> {}
+
+  async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    return {
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`),
+      mediaType: input.mediaType,
+      bytes: input.data.byteLength,
+      width: 64,
+      height: 64,
+    }
+  }
+
+  async readImage(requested: ImageAttachmentRef, _signal?: AbortSignal): Promise<StoredImageAttachment> {
+    return { data: new Uint8Array([1, 2, 3]), ref: requested }
+  }
+}
+
+const jsonResponse = (value: unknown): Response =>
+  new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } })
+
+const pngResponse = (): Response =>
+  new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png' } })
+
+async function mount(): Promise<Context> {
+  root = await mkdtemp(join(tmpdir(), 'dsh-image2-mode-'))
+  const next = new Context()
+  contexts.push(next)
+  await next.plugin(SessionStore)
+  await next.plugin(Storage)
+  await next.plugin(StorageJson, { root: join(root, 'storage') })
+  await next.plugin(StorageDomain, { backend: 'json' })
+  await next.plugin(MemoryStore)
+  await next.plugin(ImageGenerationService, {
+    baseUrl: BASE_URL,
+    apiKeyEnv: API_KEY_ENV,
+    pollIntervalMs: 1,
+  })
+  await next.plugin(Image2ModeService)
+  process.env[API_KEY_ENV] = 'sk-test'
+  return next
+}
+
+beforeEach(async () => {
+  ctx = await mount()
+})
+
+afterEach(async () => {
+  await Promise.all(contexts.splice(0).map(item => item.fiber.dispose()))
+  if (root !== undefined) await rm(root, { recursive: true, force: true })
+  root = undefined
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(process.env, API_KEY_ENV)
+})
+
+describe('Image2ModeService', () => {
+  it('publishes the Gateway namespace and Remote method names', () => {
+    expect(ctx.image2.typertRemote).toMatchObject({ serviceKey: 'image2', namespace: 'image2' })
+    expect(remoteMethods(ctx.image2)).toEqual([
+      { method: 'generate', invocation: { kind: 'direct' } },
+      { method: 'cancel', invocation: { kind: 'direct' } },
+      { method: 'list', invocation: { kind: 'direct' } },
+      { method: 'setFavorite', invocation: { kind: 'direct' } },
+      { method: 'delete', invocation: { kind: 'direct' } },
+    ])
+  })
+
+  it('returns session-not-found for generate and cancel without a live Session', async () => {
+    const sessionId = SessionId('missing')
+    await expect(ctx.image2.generate({
+      sessionId,
+      prompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })).resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+    await expect(ctx.image2.cancel({ sessionId, jobId: '00000000-0000-4000-8000-000000000000' as never }))
+      .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+  })
+
+  it('writes ignorable start/progress/end events and persists history', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-live'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const types = session.events.map(event => event.type)
+    expect(types).toContain('image2/job-start')
+    expect(types).toContain('image2/job-progress')
+    expect(types).toContain('image2/job-end')
+    for (const event of session.events) {
+      if (event.type.startsWith('image2/job-')) expect(event.ignorable).toBe(true)
+    }
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items).toHaveLength(1)
+    expect(listed.value.items[0]?.jobId).toBe(result.value.jobId)
+    expect(listed.value.items[0]?.prompt).toBe('一只猫')
+  })
+
+  it('soft-cancels an unstarted extra slot while the first vendor call is in flight', async () => {
+    let releaseGenerate: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => { releaseGenerate = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input).endsWith('/generate')) {
+        await gate
+        return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+      }
+      return pngResponse()
+    }))
+    const session = ctx.sessions.create(SessionId('image2-cancel'))
+    const pending = ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '两张',
+      aspectRatio: '1:1',
+      variants: 2,
+    })
+    await vi.waitFor(() => {
+      expect(session.events.some(event => event.type === 'image2/job-start')).toBe(true)
+    })
+    const start = session.events.find(event => event.type === 'image2/job-start')
+    expect(start?.type).toBe('image2/job-start')
+    if (start?.type !== 'image2/job-start') return
+    const cancelled = await ctx.image2.cancel({ sessionId: session.id, jobId: start.data.jobId })
+    expect(cancelled).toEqual({ ok: true, value: { cancelled: true } })
+    releaseGenerate?.()
+    const result = await pending
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.stopped).toBe(true)
+    expect(result.value.snapshot.succeeded + result.value.snapshot.failed).toBe(2)
+  })
+
+  it('favorites and deletes history rows', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-history'))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '收藏',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    const fav = await ctx.image2.setFavorite({ jobId: generated.value.jobId, favorite: true })
+    expect(fav.ok).toBe(true)
+    if (!fav.ok) return
+    expect(fav.value.favorite).toBe(true)
+    const missing = await ctx.image2.setFavorite({
+      jobId: '00000000-0000-4000-8000-000000000000' as never,
+      favorite: true,
+    })
+    expect(missing).toMatchObject({ ok: false, error: { code: 'job-not-found' } })
+    const deleted = await ctx.image2.delete({ jobId: generated.value.jobId })
+    expect(deleted).toEqual({ ok: true, value: { absent: true } })
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items).toEqual([])
+  })
+
+  it('returns cancelled false when no live job matches', async () => {
+    const session = ctx.sessions.create(SessionId('image2-idle-cancel'))
+    await expect(ctx.image2.cancel({
+      sessionId: session.id,
+      jobId: '00000000-0000-4000-8000-000000000000' as never,
+    })).resolves.toEqual({ ok: true, value: { cancelled: false } })
+  })
+
+  it('fails loud when the vendor key is missing', async () => {
+    Reflect.deleteProperty(process.env, API_KEY_ENV)
+    const session = ctx.sessions.create(SessionId('image2-nokey'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '密钥',
+      aspectRatio: '9:16',
+      variants: 1,
+    })).rejects.toThrow(API_KEY_ENV)
+    expect(session.events.some(event => event.type.startsWith('image2/job-'))).toBe(false)
+  })
+
+  it('admits mixed reference uploads and attachment refs, and rejects more than six', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-refs'))
+    const admitted: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'cd'.repeat(32)}`),
+      mediaType: 'image/png',
+      bytes: 3,
+      width: 64,
+      height: 64,
+      name: 'ref.png',
+    }
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '参考',
+      aspectRatio: '9:16',
+      variants: 1,
+      images: [
+        admitted,
+        { mediaType: 'image/png', data: 'AQID', name: 'upload.png' },
+      ],
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.references).toHaveLength(2)
+    const refsOnly = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '仅引用',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: [admitted],
+    })
+    expect(refsOnly.ok).toBe(true)
+    vi.spyOn(ctx.attachments, 'saveImages').mockResolvedValueOnce([])
+    const hole = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '空洞准入',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: [{ mediaType: 'image/png', data: 'AQID' }],
+    })
+    expect(hole.ok).toBe(true)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '过多',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: Array.from({ length: 7 }, () => admitted),
+    })).rejects.toThrow(/at most 6/u)
+  })
+
+  it('records start from the terminal snapshot when the kernel never calls onUpdate', async () => {
+    const terminal: ImageGenerationSnapshot = {
+      slots: [{ index: 0, status: 'succeeded', attempt: 1 }],
+      succeeded: 1,
+      failed: 0,
+      stopped: false,
+      model: 'gpt-image-2',
+    }
+    vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValue({
+      result: Promise.resolve(terminal),
+      cancel() {},
+    })
+    const session = ctx.sessions.create(SessionId('image2-silent-kernel'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '静默',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    expect(session.events.map(event => event.type)).toEqual(['image2/job-start', 'image2/job-end'])
+  })
+
+  it('copies slot errors into the checkpoint and keeps a same-value favorite as a no-op', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? new Response('unauthorized', { status: 401 })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-fail-slot'))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '失败',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.snapshot.slots[0]?.error).toContain('401')
+    const first = await ctx.image2.setFavorite({ jobId: generated.value.jobId, favorite: true })
+    const again = await ctx.image2.setFavorite({ jobId: generated.value.jobId, favorite: true })
+    expect(first).toEqual(again)
+  })
+
+  it('orders same-timestamp history by job id and serializes overlapping mutations', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    const session = ctx.sessions.create(SessionId('image2-sort'))
+    const first = await ctx.image2.generate({
+      sessionId: session.id, prompt: '甲', aspectRatio: '1:1', variants: 1,
+    })
+    const second = await ctx.image2.generate({
+      sessionId: session.id, prompt: '乙', aspectRatio: '1:1', variants: 1,
+    })
+    expect(first.ok && second.ok).toBe(true)
+    if (!first.ok || !second.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items.map(item => item.jobId)).toEqual(
+      [first.value.jobId, second.value.jobId].sort((left, right) => left.localeCompare(right)),
+    )
+    const [earlier, later] = await Promise.all([
+      ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: true }),
+      ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: false }),
+    ])
+    expect(earlier.ok && later.ok).toBe(true)
+    const after = await ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: true })
+    expect(after.ok && after.value.favorite).toBe(true)
+    const table = (ctx.image2 as unknown as { table: { put: (id: unknown, row: unknown) => Promise<void> } }).table
+    vi.spyOn(table, 'put').mockRejectedValueOnce(new Error('disk'))
+    await expect(ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: false })).rejects.toThrow('disk')
+  })
+
+  it('rejects history mutations after dispose and list before init', async () => {
+    const orphan = new Image2ModeService(new Context())
+    expect(() => { void orphan.list({}) }).toThrow(/durable domain is not initialized/u)
+    const isolated = await mount()
+    contexts.pop()
+    const session = isolated.sessions.create(SessionId('image2-dispose'))
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const generated = await isolated.image2.generate({
+      sessionId: session.id, prompt: 'dispose', aspectRatio: '1:1', variants: 1,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    const service = isolated.image2
+    await isolated.fiber.dispose()
+    await expect(service.setFavorite({ jobId: generated.value.jobId, favorite: true }))
+      .rejects.toThrow(/disposing/u)
+    if (root !== undefined) await rm(root, { recursive: true, force: true })
+    root = undefined
+  })
+
+  it('parses a history row including an optional attachment name', () => {
+    const parsed = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000001',
+      createdAt: 1,
+      prompt: 'schema',
+      aspectRatio: '9:16',
+      variants: 2,
+      snapshot: {
+        slots: [{
+          index: 0, status: 'succeeded', attempt: 1,
+          image: {
+            attachmentId: 'sha256:ab', mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'out.png',
+          },
+        }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      references: [],
+      favorite: false,
+    })
+    expect(parsed.snapshot.slots[0]?.image?.name).toBe('out.png')
+  })
+})
