@@ -307,7 +307,7 @@ describe('Web session model selection', () => {
     }
     const readImage = vi.fn(() => Promise.resolve({ ref, data: Uint8Array.of(1, 2) }))
     ctx.provide('attachments', { readImage } as never)
-    const api = createApiProxy(ctx, {
+    const remote = createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
       cwd: '/tmp',
     })
@@ -325,10 +325,10 @@ describe('Web session model selection', () => {
       },
     } as never, { ignorable: true })
 
-    const allowed = await api.sessions.attachment(request({
+    const allowed = await remote.attachment(request({
       sessionId, attachmentId: 'att-image2' as never,
     }))
-    expect(allowed.result).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
+    expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
     expect(readImage).toHaveBeenCalledOnce()
     await ctx.fiber.dispose()
   })
@@ -340,7 +340,7 @@ describe('Web session model selection', () => {
     }
     const readImage = vi.fn(() => Promise.resolve({ ref, data: Uint8Array.of(1, 2) }))
     ctx.provide('attachments', { readImage } as never)
-    const api = createApiProxy(ctx, {
+    const remote = createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
       cwd: '/tmp',
     })
@@ -361,10 +361,10 @@ describe('Web session model selection', () => {
       meta: { aspectRatio: '3:4', variants: 1, images: [ref], failedSlots: [] },
     } as never, { surfaceOp: 'append' })
 
-    const allowed = await api.sessions.attachment(request({
+    const allowed = await remote.attachment(request({
       sessionId, attachmentId: 'att-generated' as never,
     }))
-    expect(allowed.result).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
+    expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
     expect(readImage).toHaveBeenCalledOnce()
     await ctx.fiber.dispose()
   })

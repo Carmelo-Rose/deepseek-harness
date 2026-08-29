@@ -67,8 +67,6 @@ const imagePromptResult = (seq: number): ToolResultNode => ({
   callTime: seq * 1_000 - 500,
   content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],
   isError: false,
-  callView: null,
-  resultView: null,
   subCalls: [],
 })
 
@@ -161,7 +159,7 @@ describe('image_to_prompt assembly', () => {
 
     expect(row).not.toBeNull()
     expect(view.queryByRole('button', { name: '复制' })).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     fireEvent.click(view.getByRole('button', { name: /^(复制|copy)$/ }))
 
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。') })

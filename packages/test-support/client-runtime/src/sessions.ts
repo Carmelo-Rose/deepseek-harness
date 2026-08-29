@@ -145,6 +145,12 @@ export class FixtureSession implements SessionFace {
   }
 
   /**
+   * No-op session start marker (the list blank bit is fixture-controlled).
+   * Supply `engage` on the fixture's session face to observe it.
+   */
+  engage(): void {}
+
+  /**
    * Fail-loud stub; supply `loadOlder` on the fixture's session face to exercise it.
    * @returns never — always throws.
    */

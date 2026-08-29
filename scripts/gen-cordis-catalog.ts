@@ -81,6 +81,9 @@ export const SERVICE_PAGE: Record<string, string> = {
   inspector: 'extensions.md',
   webServer: 'web-server.md',
   invariants: 'invariants.md',
+  imageGeneration: 'media.md',
+  image2: 'media.md',
+  productPipeline: 'media.md',
   llm: 'llm-streaming.md',
   lsp: 'lsp.md',
   messageFeedback: 'feedback.md',
@@ -173,9 +176,6 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   slots: 'client-side interface-typed browser service — packages/client/ui-renderer/README.md owns the API',
   theme: 'client-side interface-typed browser service — packages/client/ui-theme/README.md owns the API',
   workspaces: 'client-side interface-typed browser service — packages/api/workspace-controller/README.md owns the API',
-  imageGeneration: 'media host service — packages/media/image-generation/README.md owns the API',
-  image2: 'media host service — packages/media/image2-mode/README.md owns the API',
-  productPipeline: 'experimental host service — packages/experimental/product-pipeline/README.md owns the API',
 }
 
 /**

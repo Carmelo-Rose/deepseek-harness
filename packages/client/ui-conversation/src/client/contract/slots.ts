@@ -150,7 +150,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
     }
-/** Extra rows after the resident attachment and command actions in the Composer “+” menu. */
+    /** Extra rows after the resident attachment and command actions in the Composer “+” menu. */
     'conversation.input.plus': {
       kind: 'list'
       scope: 'session'

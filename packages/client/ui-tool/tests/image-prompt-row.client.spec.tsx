@@ -25,8 +25,6 @@ function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
     callTime: 2_000,
     content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],
     isError: false,
-    callView: null,
-    resultView: null,
     subCalls: [],
     ...over,
   }
@@ -50,7 +48,7 @@ describe('ImagePromptRow', () => {
     const view = renderRow(result())
 
     expect(view.queryByRole('button', { name: '复制' })).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     const copy = view.getByRole('button', { name: '复制' })
     fireEvent.click(copy)
 
@@ -61,7 +59,7 @@ describe('ImagePromptRow', () => {
   it('opens the extra output-actions hole with the reverse-engineered prompt', () => {
     const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
     const view = render(<ImagePromptRow {...props(result())} renderSlot={renderSlot} />)
-    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     expect(renderSlot).toHaveBeenCalledWith('tool.call.imagePrompt.actions', {
       prompt: '暖色客厅，木质家具，柔和自然光。',
     })
@@ -85,12 +83,12 @@ describe('ImagePromptRow', () => {
         block={running}
       />,
     )
-    fireEvent.click(runningView.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(runningView.getByRole('button', { name: /工具调用/ }))
     expect(runningView.queryByRole('button', { name: '复制' })).toBeNull()
     runningView.unmount()
 
     const failedView = renderRow(result({ isError: true }))
-    fireEvent.click(failedView.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(failedView.getByRole('button', { name: /工具调用/ }))
     expect(failedView.queryByRole('button', { name: '复制' })).toBeNull()
   })
 
@@ -99,7 +97,7 @@ describe('ImagePromptRow', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const view = renderRow(result())
 
-    fireEvent.click(view.getByRole('button', { name: /Tool call/ }))
+    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     fireEvent.click(view.getByRole('button', { name: '复制' }))
     await vi.waitFor(() => { expect(writeText).toHaveBeenCalledTimes(1) })
     expect(view.getByRole('button', { name: '复制' })).toBeTruthy()

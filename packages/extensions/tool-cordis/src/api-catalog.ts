@@ -998,6 +998,56 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'image2',
+    summary: 'Image2 Host Remote.',
+    description: 'Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.',
+    methods: [
+      {
+        signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
+        description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
+        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, and images.' }],
+        returns: 'the terminal snapshot or `session-not-found`.',
+      },
+      {
+        signature: '@Remote(\'cancel\') cancel(request: Image2CancelRequest): Promise<Image2CancelResult>',
+        description: 'Soft-cancel one live job. In-flight vendor requests are not aborted.',
+        parameters: [{ name: 'request', description: 'Session and job identity.' }],
+        returns: 'whether a live run accepted the stop, or `session-not-found`.',
+      },
+      {
+        signature: '@Remote(\'list\') list(_request: Image2ListRequest): Promise<Image2ListResult>',
+        description: 'List workspace-level history, newest first.',
+        parameters: [{ name: '_request', description: 'empty; history is not scoped to a Session.' }],
+        returns: 'immutable item snapshots.',
+      },
+      {
+        signature: '@Remote(\'setFavorite\') setFavorite(request: Image2SetFavoriteRequest): Promise<Image2SetFavoriteResult>',
+        description: 'Set or clear the favorite flag on one history row.',
+        parameters: [{ name: 'request', description: 'job identity and desired flag.' }],
+        returns: 'the updated row or `job-not-found`.',
+      },
+      {
+        signature: '@Remote(\'delete\') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>',
+        description: 'Delete one history row. Absence is successful.',
+        parameters: [{ name: 'request', description: 'job identity.' }],
+        returns: 'the stable absent postcondition.',
+      },
+    ],
+  },
+  {
+    key: 'imageGeneration',
+    summary: 'The image-generation kernel.',
+    description: 'The image-generation kernel. One instance serves both model-facing and UI-facing consumers; every run is independent and keeps its state in the returned handle, so the service itself owns no mutable cross-run data.',
+    methods: [
+      {
+        signature: 'generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
+        description: 'Start one generation run.',
+        parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
+        returns: 'a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.',
+      },
+    ],
+  },
+  {
     key: 'inspector',
     summary: 'Shared Host/Client service façade over the realm\'s source publisher.',
     description: 'Shared Host/Client service façade over the realm\'s source publisher.',
@@ -1278,6 +1328,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Select whether plan mode should be active. Between turns the method appends the change immediately because no in-turn pre-step will run until another prompt starts a turn. The open-turn fold is the idle signal: agent status stays `running` through post-turn checkpointing, when no further in-turn pre-step runs. During an open turn the selection remains pending until the next accepted in-turn pre-step. Repeated selection of the current or already-pending state is a no-op.',
         parameters: [{ name: 'agent', description: 'The agent to switch.' }, { name: 'active', description: 'Whether plan mode should be active.' }],
         returns: 'what happened: `committed` (logged now), `queued` (awaiting the next accepted in-turn pre-step), `cancelled` (an opposite pending selection was cleared; the logged state already matches), or `noop` (already in that state).',
+      },
+    ],
+  },
+  {
+    key: 'productPipeline',
+    summary: 'Product-set kernel.',
+    description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
+    methods: [
+      {
+        signature: '@Remote(\'start\') start(request: ProductPipelineStartRequest): ProductPipelineStartResult',
+        description: 'Start one background product-set run and return after the job is admitted.',
+        parameters: [{ name: 'request', description: 'live Session and product folder/template inputs.' }],
+        returns: 'a job id or a tagged request/session failure.',
+      },
+      {
+        signature: '@Remote(\'cancel\') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult',
+        description: 'Abort one live product-set run owned by the requested Session.',
+        parameters: [{ name: 'request', description: 'Session and background job identities.' }],
+        returns: 'whether a live run accepted the abort request.',
+      },
+      {
+        signature: '@Remote(\'listCandidates\') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
+        description: 'List product folders under `sourceRoot` that contain an immediate `原图/` directory. Absolute paths stay on the Host; callers receive relative paths.',
+        parameters: [{ name: '_request', description: 'empty request object for the Typert Remote signature.' }],
+        returns: 'sorted candidates, or `invalid-request` when `sourceRoot` is unset.',
+      },
+      {
+        signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
+        description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
+        parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
+        returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
       },
     ],
   },
@@ -3439,6 +3520,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
+    name: 'AngleSource',
+    declaration: 'export type AngleSource = \'manual\' | \'filename\' | \'vision\' | \'unknown\';',
+  },
+  {
     name: 'ApiKeyRecord',
     declaration: 'export interface ApiKeyRecord {\n    readonly kind: \'api-key\';\n    readonly key?: string;\n    readonly env?: Readonly<Record<string, string>>;\n}',
   },
@@ -3493,6 +3578,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AskUserQuestionRequestEvent',
     declaration: 'export interface AskUserQuestionRequestEvent {\n    questions: AskUserQuestionItem[];\n    agent?: Agent;\n    signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'AspectRatio',
+    declaration: 'export type AspectRatio = (typeof ASPECT_RATIOS)[number];',
   },
   {
     name: 'AssembleContext',
@@ -3967,6 +4056,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    system?: string;\n    tools?: ToolSchema[];\n}',
   },
   {
+    name: 'FailedMainFrame',
+    declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'FailedModelSlot',
+    declaration: 'export interface FailedModelSlot {\n    readonly slot: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'FileDiff',
     declaration: 'export interface FileDiff {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
   },
@@ -4083,6 +4180,110 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GrantRecord {\n    readonly kind: \'grant\';\n    readonly payload: unknown;\n}',
   },
   {
+    name: 'Image2AspectRatio',
+    declaration: 'export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number];',
+  },
+  {
+    name: 'Image2CancelRequest',
+    declaration: 'export interface Image2CancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2CancelResult',
+    declaration: 'export type Image2CancelResult = Image2Success<Image2CancelValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2CancelValue',
+    declaration: 'export interface Image2CancelValue {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'Image2DeleteRequest',
+    declaration: 'export interface Image2DeleteRequest {\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2DeleteResult',
+    declaration: 'export type Image2DeleteResult = Image2Success<Image2DeleteValue>;',
+  },
+  {
+    name: 'Image2DeleteValue',
+    declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
+  },
+  {
+    name: 'Image2Failure',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound;',
+  },
+  {
+    name: 'Image2GenerateImage',
+    declaration: 'export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef;',
+  },
+  {
+    name: 'Image2GenerateRequest',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+  },
+  {
+    name: 'Image2GenerateResult',
+    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2GenerateValue',
+    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
+  },
+  {
+    name: 'Image2HistoryItem',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly favorite: boolean;\n}',
+  },
+  {
+    name: 'Image2JobId',
+    declaration: 'export type Image2JobId = Branded<\'Image2JobId\'>;',
+  },
+  {
+    name: 'Image2JobNotFound',
+    declaration: 'export interface Image2JobNotFound {\n    readonly code: \'job-not-found\';\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2JobSlot',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n}',
+  },
+  {
+    name: 'Image2JobSnapshot',
+    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n}',
+  },
+  {
+    name: 'Image2ListRequest',
+    declaration: 'export type Image2ListRequest = Record<string, never>;',
+  },
+  {
+    name: 'Image2ListResult',
+    declaration: 'export type Image2ListResult = Image2Success<Image2ListValue>;',
+  },
+  {
+    name: 'Image2ListValue',
+    declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
+  },
+  {
+    name: 'Image2Rejected',
+    declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
+  },
+  {
+    name: 'Image2SessionNotFound',
+    declaration: 'export interface Image2SessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'Image2SetFavoriteRequest',
+    declaration: 'export interface Image2SetFavoriteRequest {\n    readonly jobId: Image2JobId;\n    readonly favorite: boolean;\n}',
+  },
+  {
+    name: 'Image2SetFavoriteResult',
+    declaration: 'export type Image2SetFavoriteResult = Image2Success<Image2HistoryItem> | Image2Rejected<Image2JobNotFound>;',
+  },
+  {
+    name: 'Image2Success',
+    declaration: 'export interface Image2Success<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
+  },
+  {
+    name: 'Image2VariantCount',
+    declaration: 'export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number];',
+  },
+  {
     name: 'ImageAttachmentLimits',
     declaration: 'export interface ImageAttachmentLimits {\n    maxImageBytes: number;\n    maxImagesPerMessage: number;\n    maxMessageImageBytes: number;\n    maxImagePixels: number;\n    maxImageDimension: number;\n    mediaTypes: readonly ImageMediaType[];\n}',
   },
@@ -4095,12 +4296,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImageBlock {\n    type: \'image\';\n    attachment: ImageAttachmentRef;\n}',
   },
   {
+    name: 'ImageGenerationRequest',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n}',
+  },
+  {
+    name: 'ImageGenerationRun',
+    declaration: 'export interface ImageGenerationRun {\n    readonly result: Promise<ImageGenerationSnapshot>;\n    cancel(): void;\n}',
+  },
+  {
+    name: 'ImageGenerationRunOptions',
+    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n}',
+  },
+  {
+    name: 'ImageGenerationSlot',
+    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n}',
+  },
+  {
+    name: 'ImageGenerationSnapshot',
+    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n}',
+  },
+  {
     name: 'ImageMediaType',
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
   },
   {
     name: 'ImageRequestPolicy',
     declaration: 'export interface ImageRequestPolicy {\n    maxPixels: number;\n    maxBytes: number;\n}',
+  },
+  {
+    name: 'ImageSlotRecord',
+    declaration: 'export interface ImageSlotRecord {\n    readonly slot: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly warning?: string;\n    readonly colorRank?: number;\n    readonly colorPresence?: number;\n}',
   },
   {
     name: 'ImageVariantId',
@@ -4339,6 +4564,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LspRange {\n    readonly start: LspPosition;\n    readonly end: LspPosition;\n}',
   },
   {
+    name: 'MainImageActualVersion',
+    declaration: 'export type MainImageActualVersion = typeof WHITEFIELD_MAIN_IMAGE_VERSION | typeof CALIBRATED_SHADOW_MAIN_IMAGE_VERSION;',
+  },
+  {
+    name: 'MainRecord',
+    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n}',
+  },
+  {
     name: 'ManualCompactAgentContext',
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
@@ -4483,6 +4716,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PermissionSelect {\n    options: PresetOption[];\n    currentValue: string;\n}',
   },
   {
+    name: 'PipelineBranchFailure',
+    declaration: 'export interface PipelineBranchFailure {\n    readonly branch: PipelineBranchId;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'PipelineBranchId',
+    declaration: 'export type PipelineBranchId = \'main\' | \'sku\' | \'images\';',
+  },
+  {
     name: 'PostToolDecision',
     declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
@@ -4529,6 +4770,78 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PreToolDecision',
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n} | {\n    kind: \'ask\';\n    reason?: string;\n};',
+  },
+  {
+    name: 'ProductPipelineCancelRequest',
+    declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
+  },
+  {
+    name: 'ProductPipelineCancelResult',
+    declaration: 'export type ProductPipelineCancelResult = ProductPipelineSuccess<ProductPipelineCancelValue> | ProductPipelineRejected<ProductPipelineSessionNotFound>;',
+  },
+  {
+    name: 'ProductPipelineCancelValue',
+    declaration: 'export interface ProductPipelineCancelValue {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'ProductPipelineCandidate',
+    declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n}',
+  },
+  {
+    name: 'ProductPipelineFailure',
+    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
+  },
+  {
+    name: 'ProductPipelineInvalidRequest',
+    declaration: 'export interface ProductPipelineInvalidRequest {\n    readonly code: \'invalid-request\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ProductPipelineJobId',
+    declaration: 'export type ProductPipelineJobId = Branded<\'ProductPipelineJobId\'>;',
+  },
+  {
+    name: 'ProductPipelineListCandidatesRequest',
+    declaration: 'export interface ProductPipelineListCandidatesRequest {\n}',
+  },
+  {
+    name: 'ProductPipelineListCandidatesResult',
+    declaration: 'export type ProductPipelineListCandidatesResult = ProductPipelineSuccess<ProductPipelineListCandidatesValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineListCandidatesValue',
+    declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly candidates: readonly ProductPipelineCandidate[];\n}',
+  },
+  {
+    name: 'ProductPipelineRejected',
+    declaration: 'export interface ProductPipelineRejected<E extends ProductPipelineFailure> {\n    readonly ok: false;\n    readonly error: E;\n}',
+  },
+  {
+    name: 'ProductPipelineRequest',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+  },
+  {
+    name: 'ProductPipelineResult',
+    declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
+  },
+  {
+    name: 'ProductPipelineSessionNotFound',
+    declaration: 'export interface ProductPipelineSessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'ProductPipelineStartRequest',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+  },
+  {
+    name: 'ProductPipelineStartResult',
+    declaration: 'export type ProductPipelineStartResult = ProductPipelineSuccess<ProductPipelineStartValue> | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineStartValue',
+    declaration: 'export interface ProductPipelineStartValue {\n    readonly jobId: ProductPipelineJobId;\n}',
+  },
+  {
+    name: 'ProductPipelineSuccess',
+    declaration: 'export interface ProductPipelineSuccess<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
   },
   {
     name: 'ProjectionChangeListener',
@@ -4601,6 +4914,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'ReferenceImage',
+    declaration: 'export type ReferenceImage = string | ImageAttachmentRef;',
   },
   {
     name: 'RemoteEventHostInfo',
@@ -4800,7 +5117,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionEvent',
-    declaration: 'export type SessionEvent<T extends SessionEventType = SessionEventType> = {\n    [K in SessionEventType]: {\n        type: K;\n        seq: number;\n        time: number;\n        data: SessionEventMap[K];\n    } & (K extends SurfaceEventType ? {\n        sourceEventSeqs?: number[];\n        surfaceOp?: SurfaceOp;\n    } : object);\n}[T];',
+    declaration: 'export type SessionEvent<T extends SessionEventType = SessionEventType> = {\n    [K in SessionEventType]: {\n        type: K;\n        seq: number;\n        time: number;\n        data: SessionEventMap[K];\n        ignorable?: true;\n    } & (K extends SurfaceEventType ? {\n        sourceEventSeqs?: number[];\n        surfaceOp?: SurfaceOp;\n    } : object);\n}[T];',
   },
   {
     name: 'SessionEventEntry',
@@ -5309,6 +5626,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SkuRecord',
+    declaration: 'export interface SkuRecord {\n    readonly rank: number;\n    readonly fileName: string;\n}',
   },
   {
     name: 'SpawnTeammateRequest',
@@ -5889,6 +6210,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends Message {\n    readonly role: \'user\';\n}',
+  },
+  {
+    name: 'VariantCount',
+    declaration: 'export type VariantCount = (typeof VARIANT_COUNTS)[number];',
   },
   {
     name: 'VerifiedWebhookDelivery',

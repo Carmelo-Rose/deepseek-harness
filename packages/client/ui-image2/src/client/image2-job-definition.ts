@@ -15,7 +15,7 @@ export interface Image2JobChatData {
   readonly status: 'running' | 'completed'
 }
 
-declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
+declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   interface ChatNodeDataMap {
     /** Image2 composer-mode generation job. */
     'image2-job': Image2JobChatData

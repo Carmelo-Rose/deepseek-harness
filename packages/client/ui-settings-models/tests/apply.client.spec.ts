@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
+import { TestRemote, scriptedSettingsRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject, refreshIfLoaded } from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import { ModelsSection } from '../src/client/ModelsSection.tsx'
@@ -14,24 +14,35 @@ import { DeepSeekOnboardingDialog } from '../src/client/DeepSeekOnboardingDialog
 // so browser-language detection never runs and a fresh LocaleRuntime opens on
 // FALLBACK_LOCALE (en); bench stages zh explicitly on the locale instead.
 
-async function bench(isLoopback = true, settings?: object, services: object = {}) {
+async function bench(
+  isLoopback = true,
+  remoteNamespaces: Readonly<Record<string, object>> = {},
+) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('zh')
   ctx.provide('locale', locale)
   // The plugins inject `remote`; forwarded events reach them through the
-  // same `$dispatch` handoff the connection sink makes.
-  new TestRemote(ctx)
-  // Without a settings face the mirror's reads fail and stay contained; the
-  // Models join itself never fetches until a section actually loads. The real
-  // ui-settings apply also provides the settingsSchema service.
-  ctx.provide('connection', {
-    api: settings === undefined ? services : { ...services, settings },
-    isLoopback,
-  } as never)
+  // same `emit` handoff the connection sink makes. The Models apply reads the
+  // credentials/llm/settings namespaces off the Remote, so the double scripts
+  // minimal faces for each (a bench overrides them per-test).
+  const remote = new TestRemote(ctx, {
+    credentials: {
+      describe: () => Promise.resolve({ ok: true as const, value: {} }),
+      set: () => Promise.resolve({ ok: true as const, value: undefined }),
+    },
+    llm: {
+      listProviders: () => Promise.resolve({ ok: true as const, value: [] }),
+      listConfigurableProviders: () => Promise.resolve({ ok: true as const, value: [] }),
+      discoverModels: () => Promise.resolve({ ok: true as const, value: [] }),
+    },
+    settings: scriptedSettingsRemote([]).settings,
+    ...remoteNamespaces,
+  })
+  ctx.provide('connection', { isLoopback } as never)
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
-  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale }
+  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale, remote }
 }
 
 function declare(slots: SlotRegistry): () => void {
@@ -49,7 +60,7 @@ function declare(slots: SlotRegistry): () => void {
 
 describe('ui-settings-models apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'settingsScope', 'settingsSchema'])
+    expect(inject).toEqual(['slots', 'locale', 'remote', 'remote.credentials', 'remote.llm', 'remote.settings', 'settingsScope', 'settingsSchema'])
   })
 
   it('registers the models nav entry for declarations before or after apply', async () => {
@@ -154,9 +165,9 @@ describe('pushed invalidations', () => {
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     // The fake wire face has no methods: a fetch attempt would throw.
-    b.ctx.remote.$dispatch('settings/document-updated', ['llm-pi-ai', 1])
-    b.ctx.remote.$dispatch('credentials/reference-updated', ['OPENAI_API_KEY'])
-    b.ctx.remote.$dispatch('llm/adapters-updated', [])
+    b.remote.emit('settings/document-updated', ['llm-pi-ai', 1])
+    b.remote.emit('credentials/reference-updated', ['OPENAI_API_KEY'])
+    b.remote.emit('llm/adapters-updated', [])
     b.ctx.emit('connection/reset')
   })
 
@@ -188,7 +199,7 @@ describe('pushed invalidations', () => {
     )()
     injected.controller.store.update((state) => { state.status = 'ready' })
     const load = vi.spyOn(injected.controller, 'load').mockResolvedValue()
-    b.ctx.remote.$dispatch('credentials/reference-updated', ['DEEPSEEK_API_KEY'])
+    b.remote.emit('credentials/reference-updated', ['DEEPSEEK_API_KEY'])
     expect(load).toHaveBeenCalledTimes(1)
   })
 
@@ -196,29 +207,23 @@ describe('pushed invalidations', () => {
 
   it('joins the refreshed mirror view on a settings invalidation', async () => {
     let revision = 1
-    const describe = vi.fn(() => Promise.resolve({
-      rpcId: `apply-models-${revision}` as never,
-      result: {
-        ok: true as const,
-        value: {
-          writable: true,
-          hasDocument: false,
-          namespaces: [{
-            ns: 'llm-test',
-            schema: {},
-            value: {},
-            applies: 'live' as const,
-            secrets: [],
-            revision,
-          }],
-        },
+    const namespace = (): ScriptedSettingsNamespace => ({
+      ns: 'llm-test',
+      schema: {},
+      value: {},
+      applies: 'live',
+      secrets: [],
+      revision,
+    })
+    const scripted = scriptedSettingsRemote<ScriptedSettingsNamespace>([namespace()])
+    const b = await bench(true, {
+      settings: scripted.settings,
+      llm: {
+        listProviders: () => Promise.resolve({ ok: true as const, value: [] }),
+        listConfigurableProviders: () => Promise.resolve({ ok: true as const, value: [] }),
+        discoverModels: () => Promise.resolve({ ok: true as const, value: [] }),
       },
-    }))
-    const providers = vi.fn(() => Promise.resolve({
-      rpcId: 'apply-models-providers' as never,
-      result: { ok: true as const, value: { providers: [] } },
-    }))
-    const b = await bench(true, { describe }, { llm: { providers } })
+    })
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const entry = b.slots.entries('settings.section')
@@ -231,11 +236,21 @@ describe('pushed invalidations', () => {
     expect(injected.hooks.snapshot.getSnapshot().namespaces.get('llm-test')?.revision).toBe(1)
 
     revision = 2
-    b.ctx.remote.$dispatch('settings/document-updated', ['llm-test', revision])
+    scripted.publish([namespace()])
+    b.remote.emit('settings/document-updated', ['llm-test', revision])
 
     await vi.waitFor(() => {
       expect(injected.hooks.snapshot.getSnapshot().namespaces.get('llm-test')?.revision).toBe(2)
     })
-    expect(describe).toHaveBeenCalledTimes(2)
   })
 })
+
+/** Settings namespace view shape served by the scripted settings Remote. */
+interface ScriptedSettingsNamespace {
+  readonly ns: string
+  readonly schema: unknown
+  readonly value: unknown
+  readonly applies: string
+  readonly secrets: readonly unknown[]
+  readonly revision: number
+}

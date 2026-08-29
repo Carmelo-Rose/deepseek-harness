@@ -77,7 +77,7 @@ export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: Imag
       variant={model.variant}
       toolName={toolName}
       icon={<IconSparkle16 size={14} />}
-      title={model.title}
+      title={t(model.titleKey)}
       summary={model.summary}
       body={model.body}
       output={model.output}

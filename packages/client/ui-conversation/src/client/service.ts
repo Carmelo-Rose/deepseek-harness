@@ -110,28 +110,6 @@ export interface IConversation {
   resolveImage(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string>
 }
 
-/**
- * Mint a browser-only UUID v4 for a draft descriptor. Browsers expose
- * `crypto.randomUUID` only in secure contexts (https / localhost); on a
- * plain-HTTP LAN origin it is absent even though `getRandomValues` works,
- * so fall back to a manual v4 from secure random bytes.
- */
-function mintDraftId(): string {
-  const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
-  if (typeof cryptoApi.getRandomValues !== 'function') {
-    return `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  }
-  const bytes = cryptoApi.getRandomValues(new Uint8Array(16))
-  const hex = Array.from(bytes, (byte, index) => {
-    // RFC 4122: set the version (4) and variant (1) bits.
-    if (index === 6) return ((byte & 0x0f) | 0x40).toString(16).padStart(2, '0')
-    if (index === 8) return ((byte & 0x3f) | 0x80).toString(16).padStart(2, '0')
-    return byte.toString(16).padStart(2, '0')
-  }).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
 /** Create one browser-only draft descriptor; only its id enters input state. */
 function browserDraftAttachment(file: File): ComposerAttachment {
   return {
@@ -430,6 +408,23 @@ export class ConversationController extends Service implements IConversation {
   /** Pull one older history page for the scoped Session. */
   async loadOlder(): Promise<void> {
     await this.scopedSession('loadOlder').loadOlder()
+  }
+
+  /**
+   * Resolve and cache one session-authorized image URL for inline display
+   * outside the message-images slot (tool-owned galleries), delegated to the
+   * ui-conversation HistoricalImageCache that owns the durable read and URL
+   * lifetime.
+   * @param sessionId - owning session authorization scope.
+   * @param attachment - durable image reference.
+   * @returns browser URL valid until its rendered session is released.
+   */
+  resolveImage(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string> {
+    const uiConversation = this.ctx.get('uiConversation')
+    if (uiConversation === undefined) {
+      return Promise.reject(new Error('conversation.resolveImage: uiConversation service unavailable'))
+    }
+    return uiConversation.imageUrl(sessionId, attachment)
   }
 
   /** Resolve the caller scope's session face or throw on root contexts. */

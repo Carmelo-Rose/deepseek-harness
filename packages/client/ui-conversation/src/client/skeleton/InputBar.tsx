@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { ChangeEvent, CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16, IconWarningOutline16, Menu, Toast, Tooltip,
@@ -34,7 +34,6 @@ import { DecoratorPortals } from '../input/editor/DecoratorPortals.tsx'
 import { registerComposerKeymap } from '../input/editor/keymap.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { COMPOSER_FILE_ACCEPT, classifyFiles, formatTextFiles, readTextFiles } from '../intake-files.ts'
-import { ReferenceIcon } from '../reference/ReferenceIcon.tsx'
 import { ContextMeter } from './ContextMeter.tsx'
 import { PermissionSelect } from './PermissionSelect.tsx'
 import css from './InputBar.module.css'
@@ -106,7 +105,6 @@ export function InputBar({
   useEffect(() => {
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])
-const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -252,13 +250,8 @@ const inputRef = useRef<HTMLTextAreaElement | null>(null)
   }, [addImages, attachments, imageLimits, maxImageCount, showToast, t])
 
   const insertText = useCallback((text: string): void => {
-    const el = inputRef.current
-    if (keyboard === undefined || el === null || machineBusy || locked) return
-    const selection = selectionOf(el)
-    keyboard.pasteBegin(text, selection)
-    const caret = selection.start + text.length
-    restoreCaret(el, caret)
-    keyboard.track(keyboard.snapshot.draft, caret)
+    if (keyboard === undefined || machineBusy || locked) return
+    keyboard.paste(text)
   }, [keyboard, locked, machineBusy])
 
   const intakeFiles = useCallback(async (files: readonly File[]): Promise<void> => {
@@ -294,9 +287,8 @@ const inputRef = useRef<HTMLTextAreaElement | null>(null)
   }
   const onCommandMenu = (): void => {
     closePlusMenu()
-    const el = inputRef.current
-    if (el === null || toggleCommandMenu === undefined) return
-    toggleCommandMenu(selectionOf(el))
+    if (toggleCommandMenu === undefined) return
+    toggleCommandMenu(keyboard === undefined ? { start: 0, end: 0 } : keyboard.caretSpan())
   }
   const onPlusMenuSelect = (id: string): void => {
     if (id === 'attachment') onAttach()
@@ -498,7 +490,7 @@ const inputRef = useRef<HTMLTextAreaElement | null>(null)
               side="top"
               items={[
                 { id: 'attachment', label: t('input.uploadAttachment'), icon: <IconPaperclipOutline16 /> },
-                { id: 'command', label: t('command.title'), icon: <IconTerminalPromptOutline16 />, disabled: toggleCommandMenu === undefined },
+                { id: 'command', label: t('input.commands'), icon: <IconTerminalPromptOutline16 />, disabled: toggleCommandMenu === undefined },
               ]}
               onSelect={onPlusMenuSelect}
               onClose={closePlusMenu}
