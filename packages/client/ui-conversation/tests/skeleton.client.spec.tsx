@@ -23,6 +23,7 @@ import { en, zh } from '../src/client/locales.ts'
 import { ConversationRoot } from '../src/client/skeleton/ConversationRoot.tsx'
 import { ConversationSession, ConversationSessionHeader } from '../src/client/skeleton/ConversationSession.tsx'
 import { conversationPhase } from '../src/client/contract/snapshot.ts'
+import { DEFAULT_ATTACHMENT_PRESENTATION } from '../src/client/input/attachment-presentation.ts'
 import { HeroShell } from '../src/client/skeleton/EmptyHero.tsx'
 import type { HeroShellProps } from '../src/client/skeleton/EmptyHero.tsx'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
@@ -255,6 +256,9 @@ function mount(
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useAttachmentPresentation={bindSnapshotSelector(
+            createSnapshotStore(DEFAULT_ATTACHMENT_PRESENTATION),
+          )}
           stop={stop}
           command={() => Promise.resolve(true)}
           t={t}
