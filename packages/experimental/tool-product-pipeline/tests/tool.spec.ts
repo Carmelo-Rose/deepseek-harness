@@ -141,4 +141,34 @@ describe('renderProductSetJobOutput', () => {
       failedBranches: [{ branch: 'images', reason: 'paid' }],
     })).toContain('failedSlots: 01=vendor')
   })
+
+  it('lists per-main actualVersion and fallbackReason', () => {
+    const text = renderProductSetJobOutput({
+      relativePath: '测试222',
+      workflowId: 'hat-62604171-v1',
+      stagingRoot: '/tmp/stage',
+      publishedRoot: '/tmp/detail/测试222',
+      warnings: [],
+      mains: [{
+        stem: '329A4391_slot3',
+        fileName: '329A4391_slot3.png',
+        attempts: 1,
+        qa: 'ok',
+        sha256: 'abc',
+        actualVersion: 'calibrated-shadow-v2',
+        presetId: 'hat-angle-slot-3',
+        angleSlot: 3,
+        angleSource: 'filename',
+        detectedAngleLabel: '正面',
+      }],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [],
+      failedBranches: [],
+    })
+    expect(text).toContain('main 329A4391_slot3.png')
+    expect(text).toContain('actualVersion=calibrated-shadow-v2')
+    expect(text).toContain('presetId=hat-angle-slot-3')
+  })
 })

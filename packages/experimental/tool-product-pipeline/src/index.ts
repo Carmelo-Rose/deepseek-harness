@@ -80,6 +80,17 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
   if (result.warnings.length > 0) {
     lines.push(`warnings: ${result.warnings.join(' | ')}`)
   }
+  for (const main of result.mains) {
+    lines.push([
+      `main ${main.fileName}`,
+      `actualVersion=${main.actualVersion}`,
+      main.presetId === undefined ? undefined : `presetId=${main.presetId}`,
+      main.angleSlot === undefined ? undefined : `angleSlot=${String(main.angleSlot)}`,
+      main.angleSource === undefined ? undefined : `angleSource=${main.angleSource}`,
+      main.detectedAngleLabel === undefined ? undefined : `detectedAngleLabel=${main.detectedAngleLabel}`,
+      main.fallbackReason === undefined ? undefined : `fallbackReason=${main.fallbackReason}`,
+    ].filter(part => part !== undefined).join(' '))
+  }
   return lines.join('\n')
 }
 

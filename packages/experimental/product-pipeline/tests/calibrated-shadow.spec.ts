@@ -9,6 +9,7 @@ import {
   applyLevelsChannel,
   calibratedShadowManifestSha256,
   composeCalibratedShadowMain,
+  levelsReferenceFromAdaptiveMedian,
   loadCalibratedShadowBundle,
   parseCalibratedShadowManifest,
   PINNED_SHADOW_MANIFEST_SHA256,
@@ -35,6 +36,8 @@ describe('800-reference pixel math', () => {
     expect(scaleAndClipReferenceRect(roi, 800)).toEqual({ x: 0, y: 277, width: 800, height: 523 })
     expect(applyLevelsChannel(100, 233)).toBe(109)
     expect(applyLevelsChannel(255, 233)).toBe(255)
+    expect(levelsReferenceFromAdaptiveMedian([255, 255, 255], 240)).toEqual([240, 240, 240])
+    expect(levelsReferenceFromAdaptiveMedian([233, 235, 238], 240)).toEqual([233, 235, 238])
   })
 })
 
@@ -64,7 +67,7 @@ function syntheticAdaptiveBundle(): LoadedCalibratedShadowBundle & AdaptiveCalib
     },
     gates: {
       whitePointMin: 220,
-      whitePointMax: 245,
+      whitePointMax: 255,
       whitePointMaxChannelSpread: 8,
       productBoxTolerance: 0.05,
       roiBoundaryMaxChannelJump: 5,
@@ -210,7 +213,7 @@ describe('schema v3 compose gates', () => {
   })
 
   it('rejects adaptive compose when no admissible white field exists', async () => {
-    const { rgb, mask } = adaptiveRawFixture(800, 255)
+    const { rgb, mask } = adaptiveRawFixture(800, 200)
     const images = await encodeAdaptiveFixture(rgb, mask, 800)
     await expect(composeCalibratedShadowMain(images.v1, images.matte, syntheticAdaptiveBundle(), syntheticAdaptiveBundle().presets[0]!))
       .rejects.toThrow(/自适应白场|admissible|white/u)

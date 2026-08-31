@@ -17,7 +17,7 @@ export const CALIBRATED_SHADOW_MAIN_IMAGE_VERSION = 'calibrated-shadow-v2' as co
 /** The only shadow preset this kernel loads. */
 export const SHADOW_PRESET_VERSION = 'hat-ps-shadow-v2.5' as const
 /** Registry pin for packaged `shadows/hat-ps-shadow-v2.5/manifest.json`. */
-export const PINNED_SHADOW_MANIFEST_SHA256 = 'b784163c9bd1b60085ca233621e7600f69ce6eb1dbcdd6e49eb8a12b59c8238a'
+export const PINNED_SHADOW_MANIFEST_SHA256 = '401e0d67d14a7e168394ce0602af9f78594ab5fcd84e755ad4ae8213248ed22b'
 
 /** BiRefNet matting model id pinned by the v2.5 package. */
 export const BIREFNET_MODEL_ID = 'ZhengPeng7/BiRefNet_HR-matting'
@@ -42,7 +42,7 @@ export const ADAPTIVE_WHITE_SAMPLE_POLICY: AdaptiveWhiteSamplePolicy = Object.fr
   minimumMaskDistance: 32,
   minimumEdgeDistance: 16,
   rgbMin: 220,
-  rgbMax: 245,
+  rgbMax: 255,
   maxChannelSpread: 8,
   targetMean: 240,
   selectionOrder: Object.freeze([
@@ -84,7 +84,7 @@ export type AdaptiveWhiteSamplePolicy = {
   minimumMaskDistance: 32
   minimumEdgeDistance: 16
   rgbMin: 220
-  rgbMax: 245
+  rgbMax: 255
   maxChannelSpread: 8
   targetMean: 240
   selectionOrder: readonly [
@@ -293,7 +293,7 @@ export function parseCalibratedShadowManifest(bytes: Buffer): CalibratedShadowMa
     throw new Error('product-pipeline: shadow preset BiRefNet version or weights hash mismatch')
   }
   const gates = manifest.gates
-  if (!gates || gates.whitePointMin !== 220 || gates.whitePointMax !== 245
+  if (!gates || gates.whitePointMin !== 220 || gates.whitePointMax !== 255
     || gates.whitePointMaxChannelSpread !== 8 || gates.productBoxTolerance !== 0.05
     || gates.roiBoundaryMaxChannelJump !== 5 || gates.detachedResidueMinArea !== 64
     || gates.residueThreshold !== 2 || gates.legalShadowMaskNeighborhood !== 16) {
@@ -569,6 +569,25 @@ export function scaleAndClipReferenceRect(rect: ReferenceRect, side: number): Re
  */
 export function applyLevelsChannel(value: number, whitePoint: number): number {
   return Math.min(255, Math.round((value * 255) / whitePoint))
+}
+
+/**
+ * Cap an adaptive white-field median to {@link AdaptiveWhiteSamplePolicy.targetMean} for Levels.
+ * WhiteField V1 may deliver RGB 246–255; sampling those pixels is valid, but using 255 as the
+ * Levels divisor is a no-op and leaves the frame looking like bare WhiteField V1.
+ * @param medianRgb - per-channel median of the selected patch.
+ * @param targetMean - immutable policy target (240).
+ * @returns the white reference passed to {@link applyLevelsChannel}.
+ */
+export function levelsReferenceFromAdaptiveMedian(
+  medianRgb: [number, number, number],
+  targetMean: number,
+): [number, number, number] {
+  return [
+    Math.min(medianRgb[0], targetMean),
+    Math.min(medianRgb[1], targetMean),
+    Math.min(medianRgb[2], targetMean),
+  ]
 }
 
 function scaleOddReferenceSize(value: number, side: number): number {
@@ -987,6 +1006,7 @@ export async function composeCalibratedShadowMain(
   let sampledRgb: [number, number, number]
   let sampledPatchPassRate: number
   let sampledMaskDistance: number
+  let levelsRgb: [number, number, number]
   const adaptiveSampling = 'whiteSamplePolicy' in activePreset
   if (adaptiveSampling) {
     const adaptive = selectAdaptiveWhiteSample(
@@ -1003,6 +1023,7 @@ export async function composeCalibratedShadowMain(
     sampledRgb = adaptive.medianRgb
     sampledPatchPassRate = adaptive.patchPassRate
     sampledMaskDistance = adaptive.maskDistance
+    levelsRgb = levelsReferenceFromAdaptiveMedian(adaptive.medianRgb, activePreset.whiteSamplePolicy.targetMean)
   } else {
     const sampleX = scaleReferenceCoordinate(activePreset.whitePoint.x, side)
     const sampleY = scaleReferenceCoordinate(activePreset.whitePoint.y, side)
@@ -1019,6 +1040,7 @@ export async function composeCalibratedShadowMain(
     }
     const maskSample = uint8(mask, (sampleY * side + sampleX) * maskInfo.channels)
     if (maskSample !== 0) throw new Error(`白场采样点落入商品蒙版：alpha ${maskSample}`)
+    levelsRgb = sampledRgb
   }
   const productBox = boxFromMask(mask, side, side, maskInfo.channels)
   const presetGoldStandards = goldStandardsForPreset(bundle, activePreset)
@@ -1030,9 +1052,9 @@ export async function composeCalibratedShadowMain(
     for (let x = 0; x < roi.width; x += 1) {
       const inputOffset = ((roi.y + y) * side + roi.x + x) * rgbInfo.channels
       const outputOffset = (y * roi.width + x) * 3
-      plate[outputOffset] = applyLevelsChannel(uint8(rgb, inputOffset), sampledRgb[0])
-      plate[outputOffset + 1] = applyLevelsChannel(uint8(rgb, inputOffset + 1), sampledRgb[1])
-      plate[outputOffset + 2] = applyLevelsChannel(uint8(rgb, inputOffset + 2), sampledRgb[2])
+      plate[outputOffset] = applyLevelsChannel(uint8(rgb, inputOffset), levelsRgb[0])
+      plate[outputOffset + 1] = applyLevelsChannel(uint8(rgb, inputOffset + 1), levelsRgb[1])
+      plate[outputOffset + 2] = applyLevelsChannel(uint8(rgb, inputOffset + 2), levelsRgb[2])
     }
   }
   const alpha = Buffer.alloc(side * side)

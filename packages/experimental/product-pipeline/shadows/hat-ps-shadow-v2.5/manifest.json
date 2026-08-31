@@ -20,7 +20,7 @@
   },
   "gates": {
     "whitePointMin": 220,
-    "whitePointMax": 245,
+    "whitePointMax": 255,
     "whitePointMaxChannelSpread": 8,
     "productBoxTolerance": 0.05,
     "roiBoundaryMaxChannelJump": 5,
@@ -149,6 +149,23 @@
       }
     },
     {
+      "id": "329a4391-slot3",
+      "psdPath": "gold-psd/329a8210.psd",
+      "sourcePsdPath": "329A4391/whitefield-v1/birefnet-product-box",
+      "psdSha256": "9d50e0f94558bb76bdc19777c7c1f4c8396db77d545b3b3550f117ae0b658cfb",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.07875,
+        "width": 0.89875,
+        "height": 0.84125
+      }
+    },
+    {
       "id": "slot4-black-329a8211",
       "psdPath": "gold-psd/slot4-black-329a8211.psd",
       "sourcePsdPath": "D:\\workspace\\claude\\code\\workbench\\tmp\\product-main-shadow-candidates\\slot-4-development\\329A8211\\full-canvas-run\\photoshop-candidate\\calibration.psd",
@@ -198,6 +215,40 @@
         "width": 0.5225,
         "height": 0.89875
       }
+    },
+    {
+      "id": "329a4493-slot4",
+      "psdPath": "gold-psd/slot4-purple-329a8233.psd",
+      "sourcePsdPath": "329A4493/whitefield-v1/birefnet-product-box",
+      "psdSha256": "62cc55fb727de4d4a0886a8db2f7ce7f534fc94fcb9fdb4e8225258568fca329",
+      "layerNames": {
+        "product": "product",
+        "shadow": "product-shadow",
+        "background": "white-background"
+      },
+      "productBox": {
+        "left": 0.18,
+        "top": 0.05,
+        "width": 0.64,
+        "height": 0.89875
+      }
+    },
+    {
+      "id": "329a9997-slot3",
+      "psdPath": "gold-psd/329a8210.psd",
+      "sourcePsdPath": "329A9997/whitefield-v1/birefnet-product-box",
+      "psdSha256": "9d50e0f94558bb76bdc19777c7c1f4c8396db77d545b3b3550f117ae0b658cfb",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.05125,
+        "top": 0.0675,
+        "width": 0.82375,
+        "height": 0.86625
+      }
     }
   ],
   "presets": [
@@ -224,7 +275,7 @@
         "minimumMaskDistance": 32,
         "minimumEdgeDistance": 16,
         "rgbMin": 220,
-        "rgbMax": 245,
+        "rgbMax": 255,
         "maxChannelSpread": 8,
         "targetMean": 240,
         "selectionOrder": [
@@ -261,7 +312,7 @@
         "minimumMaskDistance": 32,
         "minimumEdgeDistance": 16,
         "rgbMin": 220,
-        "rgbMax": 245,
+        "rgbMax": 255,
         "maxChannelSpread": 8,
         "targetMean": 240,
         "selectionOrder": [
@@ -281,7 +332,9 @@
       "approved": true,
       "goldStandardIds": [
         "329a8210",
-        "329a8219"
+        "329a8219",
+        "329a4391-slot3",
+        "329a9997-slot3"
       ],
       "roi": {
         "x": 0,
@@ -297,7 +350,7 @@
         "minimumMaskDistance": 32,
         "minimumEdgeDistance": 16,
         "rgbMin": 220,
-        "rgbMax": 245,
+        "rgbMax": 255,
         "maxChannelSpread": 8,
         "targetMean": 240,
         "selectionOrder": [
@@ -318,7 +371,8 @@
       "goldStandardIds": [
         "slot4-black-329a8211",
         "slot4-blue-329a8220",
-        "slot4-purple-329a8233"
+        "slot4-purple-329a8233",
+        "329a4493-slot4"
       ],
       "roi": {
         "x": 0,
@@ -334,7 +388,7 @@
         "minimumMaskDistance": 32,
         "minimumEdgeDistance": 16,
         "rgbMin": 220,
-        "rgbMax": 245,
+        "rgbMax": 255,
         "maxChannelSpread": 8,
         "targetMean": 240,
         "selectionOrder": [
@@ -708,6 +762,114 @@
       "kind": "mask",
       "file": "regression/slot4-purple-329a8233-birefnet-mask.png",
       "sha256": "952f9fdeea1a2d45ff925371cc3f1d4e498b3d6cf962f983ae7cc9dd4b340136"
+    },
+    {
+      "id": "329a4391-slot3-input",
+      "kind": "input",
+      "file": "regression/329a4391-slot3-input.png",
+      "sha256": "9990b23daa27dcea99f43d98550297000a7711b27a0c18c4dcef7643cc7f7828"
+    },
+    {
+      "id": "329a4391-slot3-product",
+      "kind": "product",
+      "file": "regression/329a4391-slot3-product.png",
+      "sha256": "d558a85d9f6a1c82516888d210976f9b2c0404ea441467ae68ad34156bcceb6a"
+    },
+    {
+      "id": "329a4391-slot3-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a4391-slot3-ps-mask.png",
+      "sha256": "af73dea7b0885c4e4dcfec498cffdd3d13882d8100a817ea8d9adde82267d5c1"
+    },
+    {
+      "id": "329a4391-slot3-shadow",
+      "kind": "shadow",
+      "file": "regression/329a4391-slot3-shadow.png",
+      "sha256": "1d2ed5154c71ae9bb5e57c477428dd9857eb19f098999a72caf86b0f03c410eb"
+    },
+    {
+      "id": "329a4391-slot3-preview",
+      "kind": "preview",
+      "file": "regression/329a4391-slot3-preview.png",
+      "sha256": "fd3a286d953ed352da60389f997d6f7d71dc20e938d879778189accb241309b8"
+    },
+    {
+      "id": "329a4391-slot3-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a4391-slot3-birefnet-mask.png",
+      "sha256": "4cb1632ede3bd48b4bef7dc1ac56ec5db9292f9a574a592380a3ab8ad849797c"
+    },
+    {
+      "id": "329a4493-slot4-input",
+      "kind": "input",
+      "file": "regression/329a4493-slot4-input.png",
+      "sha256": "79641131edb24a26d9061ec02e8ca1cf2eaa1b812dc91cdbef796f8dd151d842"
+    },
+    {
+      "id": "329a4493-slot4-product",
+      "kind": "product",
+      "file": "regression/329a4493-slot4-product.png",
+      "sha256": "e2acd6e34b75b3459ca39e0e529e488b87bd5dafcec904166f4b9bc096361474"
+    },
+    {
+      "id": "329a4493-slot4-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a4493-slot4-ps-mask.png",
+      "sha256": "cf59f7ac8a1fe3867cf238b58c2f3f6aaa2c0862f625e3802687c6c5a0ecef8a"
+    },
+    {
+      "id": "329a4493-slot4-shadow",
+      "kind": "shadow",
+      "file": "regression/329a4493-slot4-shadow.png",
+      "sha256": "9338e896d1d636e8fb643dddedf2d5dc06d4d98a5cacec1b6d24d3a5fd7859d5"
+    },
+    {
+      "id": "329a4493-slot4-preview",
+      "kind": "preview",
+      "file": "regression/329a4493-slot4-preview.png",
+      "sha256": "b68316be9f4de57b0a8ae194e24a6ece5c5f99c86f6e657717dc14976f4775bb"
+    },
+    {
+      "id": "329a4493-slot4-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a4493-slot4-birefnet-mask.png",
+      "sha256": "89b7b579ffaa2b89988cf36577adaee505ecd3d80968358ad5adfd12fe573700"
+    },
+    {
+      "id": "329a9997-slot3-input",
+      "kind": "input",
+      "file": "regression/329a9997-slot3-input.png",
+      "sha256": "b137515ba0cc00a34cba2c904cfe29810caf53f8e92a6288b2f3b8777da411a2"
+    },
+    {
+      "id": "329a9997-slot3-product",
+      "kind": "product",
+      "file": "regression/329a9997-slot3-product.png",
+      "sha256": "d558a85d9f6a1c82516888d210976f9b2c0404ea441467ae68ad34156bcceb6a"
+    },
+    {
+      "id": "329a9997-slot3-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a9997-slot3-ps-mask.png",
+      "sha256": "af73dea7b0885c4e4dcfec498cffdd3d13882d8100a817ea8d9adde82267d5c1"
+    },
+    {
+      "id": "329a9997-slot3-shadow",
+      "kind": "shadow",
+      "file": "regression/329a9997-slot3-shadow.png",
+      "sha256": "1d2ed5154c71ae9bb5e57c477428dd9857eb19f098999a72caf86b0f03c410eb"
+    },
+    {
+      "id": "329a9997-slot3-preview",
+      "kind": "preview",
+      "file": "regression/329a9997-slot3-preview.png",
+      "sha256": "fd3a286d953ed352da60389f997d6f7d71dc20e938d879778189accb241309b8"
+    },
+    {
+      "id": "329a9997-slot3-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a9997-slot3-birefnet-mask.png",
+      "sha256": "14f3b419215abffcc722a34738a1ed7c94998e95b41366a4c87eb1a77f7048b2"
     }
   ],
   "visualStyleReference": {
