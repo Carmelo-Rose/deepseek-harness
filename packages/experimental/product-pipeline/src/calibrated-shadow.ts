@@ -17,7 +17,7 @@ export const CALIBRATED_SHADOW_MAIN_IMAGE_VERSION = 'calibrated-shadow-v2' as co
 /** The only shadow preset this kernel loads. */
 export const SHADOW_PRESET_VERSION = 'hat-ps-shadow-v2.5' as const
 /** Registry pin for packaged `shadows/hat-ps-shadow-v2.5/manifest.json`. */
-export const PINNED_SHADOW_MANIFEST_SHA256 = '23d1a187348a11bc077a50f597c531e275d3427d536effadb60f2258dfd9b876'
+export const PINNED_SHADOW_MANIFEST_SHA256 = 'b784163c9bd1b60085ca233621e7600f69ce6eb1dbcdd6e49eb8a12b59c8238a'
 
 /** BiRefNet matting model id pinned by the v2.5 package. */
 export const BIREFNET_MODEL_ID = 'ZhengPeng7/BiRefNet_HR-matting'

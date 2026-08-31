@@ -212,16 +212,30 @@
         "width": 800,
         "height": 569
       },
-      "whitePoint": {
-        "x": 11,
-        "y": 658
-      },
       "goldStandardIds": [
         "329a8209",
         "329a8218"
       ],
       "releaseState": "approved",
-      "publicationAllowed": true
+      "publicationAllowed": true,
+      "whiteSamplePolicy": {
+        "referencePatchSize": 31,
+        "minimumPatchPassRate": 0.95,
+        "minimumMaskDistance": 32,
+        "minimumEdgeDistance": 16,
+        "rgbMin": 220,
+        "rgbMax": 245,
+        "maxChannelSpread": 8,
+        "targetMean": 240,
+        "selectionOrder": [
+          "patch-pass-rate-desc",
+          "mask-distance-desc",
+          "mean-distance-to-240-asc",
+          "y-asc",
+          "x-asc"
+        ],
+        "median": "per-channel-median-of-valid-patch-pixels"
+      }
     },
     {
       "id": "hat-angle-slot-1",
@@ -277,9 +291,23 @@
       },
       "releaseState": "approved",
       "publicationAllowed": true,
-      "whitePoint": {
-        "x": 15,
-        "y": 578
+      "whiteSamplePolicy": {
+        "referencePatchSize": 31,
+        "minimumPatchPassRate": 0.95,
+        "minimumMaskDistance": 32,
+        "minimumEdgeDistance": 16,
+        "rgbMin": 220,
+        "rgbMax": 245,
+        "maxChannelSpread": 8,
+        "targetMean": 240,
+        "selectionOrder": [
+          "patch-pass-rate-desc",
+          "mask-distance-desc",
+          "mean-distance-to-240-asc",
+          "y-asc",
+          "x-asc"
+        ],
+        "median": "per-channel-median-of-valid-patch-pixels"
       }
     },
     {
