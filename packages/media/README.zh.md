@@ -16,3 +16,5 @@ kind: "package-group"
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
 
 当同一能力出现第二个提供方时，按[能力 seam](../../docs/architecture.zh.md#capability-seams) 拆分为 Service Definition / Service Provider / Consumer。
+
+- [媒体生成子系统](../../docs/subsystems/media.zh.md) — 共享的 `ctx.imageGeneration` 内核入口与 Image2 Host Remote 契约。

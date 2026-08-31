@@ -65,11 +65,13 @@ export interface IConversation {
   /**
    * Create runtime-only draft images and their object URLs.
    * @param files - browser files to register after MIME validation.
+   * @returns composer attachments for the created drafts, in file order.
    */
   createDraftImages(files: readonly File[]): readonly ComposerAttachment[]
   /**
    * Serialize ordered draft images to wire payloads without sending them.
    * @param imageIds - ordered draft-local attachment ids.
+   * @returns submission payloads for the named drafts, in the given order.
    */
   serializeDraftImages(imageIds: readonly DraftAttachmentId[]): Promise<readonly SubmitImageAttachment[]>
   /**

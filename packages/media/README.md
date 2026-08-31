@@ -16,3 +16,5 @@ Single-purpose model-facing tools that call an external media API, plus the shar
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |
 
 A future second provider for the same capability promotes it to a Service Definition / Service Provider / Consumer split, following [capability seams](../../docs/architecture.md#capability-seams).
+
+- [Media generation subsystem](../../docs/subsystems/media.md) — the shared `ctx.imageGeneration` kernel face and the Image2 Host Remote contract.

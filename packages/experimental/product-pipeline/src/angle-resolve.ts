@@ -35,6 +35,8 @@ export const APPROVED_SHADOW_ANGLE_SLOTS = [1, 2, 3, 4] as const
 /**
  * Slots 5/6 have no approved preset, gold standards, or regression assets yet.
  * Callers keep WhiteField V1 without recording `fallbackReason` until those ship.
+ * @param angleSlot - frame angle slot to test.
+ * @returns whether the slot still waits for its approved preset.
  */
 export function isPendingShadowAngleSlot(angleSlot: number): boolean {
   return angleSlot === 5 || angleSlot === 6
