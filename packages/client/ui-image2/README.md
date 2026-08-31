@@ -1,10 +1,42 @@
+---
+description: "Browser-half Image2 surface: the generate_image toolview, the composer-mode generate pill with template/aspect/count menus, structured dual slots, and the job history sheet."
+kind: "package-reference"
+---
 # @deepseek-ai/dsh-client-ui-image2
 
 English | [中文](README.zh.md)
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode pill, template card rail, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`.
+## Summary
 
-## Slots
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode pill, template card rail, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the client plugin in the Web composition. The `generate_image` toolview registers unconditionally; the composer-mode pill and dock require the Host to mount `image2` and the shared locale infrastructure.
+
+### When to choose it
+
+Choose Image2 when a conversation must produce and review generated images with template/aspect/count controls and a persisted job history. The mode pill replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
 
 | Slot | Kind | Role |
 |---|---|---|
@@ -15,8 +47,22 @@ The Image2 surface, browser half: the keyed `generate_image` toolview (summary r
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
-The toolview gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Mode state persists per session as `dsh.image2.mode`. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
+The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Mode state persists per session as `dsh.image2.mode`. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
 
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [`generate_image` tool](../../media/tool-generate-image/README.md) — the model-facing schema and Host result contract
+- [Image2 mode host Remote](../../media/image2-mode/README.md) — the `image2` Host Remote and job lifecycle
+- [Locale-owned client UI copy](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md) — how this surface's copy reaches the `t` seat
+
+-----
+
+<a id="model-experience"></a>
 ## Model Experience
 
 None, as this is a browser-side presentation layer over durable tool results and ignorable Image2 job events; dsh-tool-generate-image and dsh-image2-mode own the Host faces.
@@ -31,3 +77,13 @@ None.
 - **No streaming progress on the tool call**: the chat tool is one settled result; live slot states belong to the Image2 job Node.
 - **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
 - **No product-set / subject-library / seed / negative / `templateId` on the tool schema**: templates compile only in this client.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+Mode toggling, template application, draft serialization, and reverse-prompt handoff live in `src/client` stores and composer glue; the keyed toolview and gallery are pure presentation over persisted result metadata. Locale keys resolve from the `image2` namespace; keep the `zh` dictionary as the key-set source of truth and the `en` dictionary a complete mirror.
+
+</details>

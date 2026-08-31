@@ -1,16 +1,34 @@
+---
+description: "面向模型的 `product_set` Consumer，封装 `ctx.productPipeline`：以后台 `ctx.jobs` 任务启动一次货号流水线并返回 job id，完成收集交给一次性 `job_output` 调用。"
+kind: "package-reference"
+---
 # @deepseek-ai/dsh-experimental-tool-product-pipeline
 
 [English](README.md) | 中文
 
 面向模型的 `product_set` Consumer，封装 `ctx.productPipeline`。它把一次货号流水线作为后台 `ctx.jobs` 任务启动（`kind: product-set`），立即返回 job id；模型应等待会话内完成通知后，再调用一次 `job_output` 收集结果。只能通过 experimental overlay 组合，例如 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。正式 bundle 不得依赖本包。
 
-## Tool
+## 概述
+
+面向模型的 `product_set` Consumer，封装 `ctx.productPipeline`：以 `kind: product-set` 把一次货号流水线作为后台 `ctx.jobs` 任务启动，立即返回 job id。完成收集交由收到会话内完成通知后的一次 `job_output` 调用。`product_set` 无配置项。只能通过 experimental overlay 组合，正式 bundle 不得依赖本包。
+
+## 目录
+
+- [工具](#tool)
+- [配置](#config)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="tool"></a>
+## 工具
 
 | Tool | Args | Behavior |
 |---|---|---|
 | `product_set` | `relativePath`（必填）；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出摘要 `publishedRoot`、主图/SKU/槽计数、失败与 warnings。 |
 
-## Config
+<a id="config"></a>
+## 配置
 
 `product_set` 无配置项。Vendor URL 与商品根目录由 `ctx.productPipeline` 持有。
 
@@ -44,8 +62,19 @@ schema 不变时前缀可复用。插件 dispose 移除 schema 后，从首个�
 
 只追加；结果接在可复用请求前缀之后，不使已有 KV-cache 条目失效。
 
-## Known Limitations and Deferred Work
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
 
 - **仅 overlay** — experimental 隔离禁止正式 bundle 依赖本包。
 - **需要 jobs 控制器** — 后台准入要求同一组合加载 `@deepseek-ai/dsh-jobs` 与 `@deepseek-ai/dsh-tool-jobs`。
 - **无阶段进度** — 工具只报告启动确认与终态 job 输出；人可看 `ui-jobs` 的运行时长。内核阶段耗时只写在 Host 日志（`product-pipeline.timing`），不进入模型上下文。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+`product_set` Consumer 刻意保持精简：校验相对路径，经 `ctx.jobs` 委派给 `ctx.productPipeline`，完成收集交给 `job_output`。请与 `dsh-tool-jobs` 的后台任务契约及上述仅 overlay 的组合策略保持同步。
+
+</details>

@@ -1,15 +1,38 @@
+---
+description: "The model-facing `image_to_prompt` tool: reverse-engineers an image into a Chinese text-to-image prompt through a configurable OpenAI-compatible vision endpoint, for users and maintainers choosing or configuring prompt generation."
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-tool-image-to-prompt
 
 English | [中文](README.zh.md)
 
 The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-web-search-exa`](../../web/web-search-exa/README.md). The reverse-prompt instruction is fixed and always Chinese.
 
+## Summary
+
+`dsh-tool-image-to-prompt` gives the model the `image_to_prompt` tool: one call turns an image (a URL, a data URL, or the latest user-attached session image) into one Chinese text-to-image prompt that describes its subject, style, composition, lighting, tone, and lens or texture. It is a standalone single-purpose tool plugin with no capability seam — the vendor call lives directly inside this package's `execute()`, following the shape of `dsh-web-search-exa`. Config points it at any OpenAI-compatible vision endpoint; an optional `focus` appends a "特别侧重" line to the fixed, always-Chinese reverse-prompt instruction. Choose it when the model must describe an existing image for re-generation; it returns plain text that the session model can output directly.
+
+## Table of Contents
+
+- [Tool](#tool)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="tool"></a>
 ## Tool
 
 | Tool | Args | Behavior |
 |---|---|---|
 | `image_to_prompt` | `imageUrl` (optional http(s) or data URL), `focus` (optional string — e.g. 光影、材质、构图) | Sends the image to the configured vision model and returns one Chinese text-to-image prompt string. When `imageUrl` is omitted, the latest user-attached session image is read through `ctx.attachments` and sent as a data URL. The `focus` aspect, when given, appends a "特别侧重" line to the instruction. |
 
+-----
+
+<a id="config"></a>
 ## Config
 
 | Key | Default | Meaning |
@@ -29,6 +52,9 @@ The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a C
     model: doubao-seed-1-6-vision-250815
 ```
 
+-----
+
+<a id="model-experience"></a>
 ## Model Experience
 
 ### Tool schema
@@ -61,6 +87,18 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - **Session attachment or fetchable URL**: omitting `imageUrl` uses the latest user-attached image in derived session history. An explicit `imageUrl` must be http(s) or a data URL; local filesystem paths are rejected. The vendor `data:` URL is request-local and is not written to the session event.
 - **Single Chinese prompt**: the instruction always yields one Chinese text-to-image prompt; it never emits an English variant or extra explanation.
 - **Test-only built-in key**: omitting `apiKey` with an empty `$apiKeyEnv` uses a literal key compiled into the package. Replace it before any production deployment.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-web-search-exa`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
+
+</details>

@@ -1,9 +1,25 @@
+---
+description: "商品套图生成的主机内核：校验一次文件夹运行，然后抠图、WhiteField 主图与 SKU、经 ctx.imageGeneration 的付费详情槽、拼版，并把结果原子发布到已配置的 detail root。"
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-experimental-product-pipeline
 
 [English](README.md) | 中文
 
+## 概述
+
 商品套图 Host 内核（`ctx.productPipeline`）。它校验一次文件夹运行，然后抠图、WhiteField 主图与 SKU、经 `ctx.imageGeneration` 的付费详情槽、拼版，并原子发布到 `detailRoot`。[商品套图内核 Agent Note](../../../.agents/notes/proposed/feature/2026-08-22-product-pipeline-kernel.zh.md)负责迁移边界。本包是 experimental：正式 bundle 不得依赖它。
 
+## 目录
+
+- [服务](#service)
+- [配置](#config)
+- [模型体验](#model-experience)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="service"></a>
 ## 服务
 
 | 方法 | 行为 |
@@ -15,6 +31,7 @@
 
 没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/hat-62604171-v1/`；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
 
+<a id="config"></a>
 ## 配置
 
 | 键 | 默认值 | 含义 |
@@ -55,8 +72,9 @@
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
-该服务 inject `imageGeneration`、`attachments` 和 `sessions`。缺少前两者的组合不会激活它。headless overlay 在 [examples/headless-agent/product-pipeline.cordis.yml](../../../examples/headless-agent/product-pipeline.cordis.yml)；可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。
+该服务 inject `imageGeneration`、`attachments` 和 `sessions`。缺少前两者的组合不会激活它。可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。
 
+<a id="model-experience"></a>
 ## 模型体验
 
 本 Host 内核无模型面。experimental [`tool-product-pipeline`](../tool-product-pipeline) Consumer 注册面向模型的 `product_set` schema。
@@ -65,7 +83,8 @@
 
 内核不贡献模型上下文；付费槽是独立的 `imageGeneration` 请求，其 token 属于该厂商内核。
 
-## 已知限制与后续工作
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与延期工作
 
 - **不挂正式 bundle** — experimental 隔离禁止 `dsh-base` 和 `web-app` 依赖本包。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 experimental UI、tool 包。
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；`/product-set` 仍是非模型的 Remote/slash 路径。
@@ -73,3 +92,13 @@
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+迁移边界内核 Agent Note（见概述中的链接）负责计划中的主机服务方向；改动此处描述的发布或请求语义时，请重新核对阶段计时日志行。
+
+</details>

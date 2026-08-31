@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { InjectFace, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ProductPipelineCandidate } from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import type { createProductPipelineStore } from './store.ts'
 import { productSetUserMessage } from './prompt.ts'
@@ -24,10 +24,11 @@ export type ProductPipelineDockProps =
   PropsRuntime<'conversation.input.dock'>
   & PropsStore<ReturnType<typeof createProductPipelineStore>>
   & InjectFace<ProductPipelineDockInjected>
+  & PropsLocale<'productPipeline'>
 
 /** List network-drive product folders and place one prompt into the composer draft. */
 export function ProductPipelineDock({
-  useStore, actions, listCandidates, getCachedCandidates, inputActions,
+  useStore, actions, listCandidates, getCachedCandidates, inputActions, t,
 }: ProductPipelineDockProps) {
   const active = useStore(state => state.active)
   const [candidates, setCandidates] = useState<readonly ProductPipelineCandidate[] | null>(null)
@@ -106,18 +107,18 @@ export function ProductPipelineDock({
   }
 
   return (
-    <section className={css.panel} aria-label="商品套图货号选择">
+    <section className={css.panel} aria-label={t('dock.panel.aria')}>
       <header className={css.header}>
-        <h2 className={css.title}>选择待生成货号</h2>
-        <span className={css.badge}>商品套图</span>
+        <h2 className={css.title}>{t('dock.title')}</h2>
+        <span className={css.badge}>{t('dock.badge')}</span>
       </header>
 
       <input
         className={css.search}
         type="search"
         value={query}
-        placeholder="输入货号筛选…"
-        aria-label="筛选货号"
+        placeholder={t('dock.search.placeholder')}
+        aria-label={t('dock.search.aria')}
         autoComplete="off"
         onChange={(event) => { setQuery(event.target.value) }}
         onKeyDown={(event) => {
@@ -129,27 +130,27 @@ export function ProductPipelineDock({
       />
 
       {error !== null ? <p className={css.error} role="alert">{error}</p> : null}
-      {loading ? <p className={css.description}>正在加载货号列表…</p> : null}
+      {loading ? <p className={css.description}>{t('dock.loading')}</p> : null}
       {!loading && candidates !== null && candidates.length === 0 && error === null
-        ? <p className={css.description}>未找到包含「原图」的货号文件夹。</p>
+        ? <p className={css.description}>{t('dock.empty')}</p>
         : null}
       {!loading && filtered !== null && candidates !== null && candidates.length > 0 && filtered.length === 0
-        ? <p className={css.description}>没有匹配「{query.trim()}」的货号。</p>
+        ? <p className={css.description}>{t('dock.noMatch', { query: query.trim() })}</p>
         : null}
 
       {filtered !== null && filtered.length > 0 ? (
-        <ul className={css.list} aria-label="待生成货号列表">
+        <ul className={css.list} aria-label={t('dock.list.aria')}>
           {filtered.map(candidate => (
             <li key={candidate.relativePath}>
               <button
                 type="button"
                 className={css.row}
-                aria-label={`选择货号 ${candidate.relativePath}`}
+                aria-label={t('dock.select.aria', { path: candidate.relativePath })}
                 onClick={() => { select(candidate.relativePath) }}
               >
                 <span className={css.path}>{candidate.relativePath}</span>
                 <span className={css.status}>
-                  {candidate.hasPublishedOutput ? '已有输出' : '待生成'}
+                  {candidate.hasPublishedOutput ? t('dock.status.output') : t('dock.status.pending')}
                 </span>
               </button>
             </li>
@@ -159,10 +160,10 @@ export function ProductPipelineDock({
 
       <footer className={css.footer}>
         <button type="button" className={css.secondary} onClick={refresh} disabled={loading}>
-          刷新列表
+          {t('dock.refresh')}
         </button>
         <button type="button" className={css.close} onClick={() => { actions.setActive(false) }}>
-          关闭
+          {t('dock.close')}
         </button>
       </footer>
     </section>

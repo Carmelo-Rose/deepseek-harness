@@ -1,15 +1,38 @@
+---
+description: "面向模型的 `image_to_prompt` 工具：经可配置的 OpenAI 兼容视觉端点，把图片反推为中文文生图提示词，供选择或配置提示词生成的用户与维护者阅读。"
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-tool-image-to-prompt
 
 [English](README.md) | 中文
 
 面向模型的 `image_to_prompt` 工具：通过调用可配置的 OpenAI 兼容视觉端点，把图片 URL 反推为描述其主体、风格、构图、光影、色调与镜头/质感的中文文生图提示词。它是一个独立的单一职责工具插件（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态与 [`dsh-web-search-exa`](../../web/web-search-exa/README.zh.md) 一致。反推指令固定且始终为中文。
 
+## 概述
+
+`dsh-tool-image-to-prompt` 把 `image_to_prompt` 工具交给模型：一次调用把一张图片（URL、data URL 或会话中最近一张用户附件）反推为一段描述其主体、风格、构图、光影、色调与镜头或质感的中文文生图提示词。它是一个独立的单一职责工具插件，不设能力 seam——厂商调用直接写在本包的 `execute()` 内，形态与 `dsh-web-search-exa` 一致。配置可指向任意 OpenAI 兼容视觉端点；可选的 `focus` 会在固定、始终为中文的反推指令末尾追加一行「特别侧重」。当模型需要描述一张既有图片以便重新生成时使用它；它返回纯文本，会话模型可以直接输出。
+
+## 目录
+
+- [工具](#tool)
+- [配置](#config)
+- [模型体验](#model-experience)
+- [已知限制与待办事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="tool"></a>
 ## 工具
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `image_to_prompt` | `imageUrl`（可选 http(s) 或 data URL），`focus`（可选字符串，如 光影、材质、构图） | 把图片发送给配置的视觉模型，返回一段中文文生图提示词字符串。省略 `imageUrl` 时，通过 `ctx.attachments` 读取会话中最近一张用户附件，并作为 data URL 发送。提供 `focus` 时会在指令末尾追加一行「特别侧重」。 |
 
+-----
+
+<a id="config"></a>
 ## 配置
 
 | 键 | 默认值 | 含义 |
@@ -29,6 +52,9 @@
     model: doubao-seed-1-6-vision-250815
 ```
 
+-----
+
+<a id="model-experience"></a>
 ## 模型体验
 
 ### 工具 schema
@@ -59,8 +85,19 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 
 仅追加；结果紧跟在可复用的请求前缀之后，不会使已有的 KV 缓存条目失效。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办事项
 
 - **会话附件或可抓取 URL**：省略 `imageUrl` 时使用派生会话历史中最近一张用户附件。显式 `imageUrl` 必须是 http(s) 或 data URL；本地文件系统路径会被拒绝。发给厂商的 `data:` URL 仅用于本次请求，不会写入会话事件。
 - **单条中文提示词**：指令始终产出一条中文文生图提示词；不输出英文版本，也不附带额外解释。
 - **仅供测试的内置 key**：省略 `apiKey` 且 `$apiKeyEnv` 为空时，使用编译进包内的字面量 key。任何生产部署前必须换掉。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+本包是一个独立的单一职责工具（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态仿照 `dsh-web-search-exa`。保持反推指令及其可选 `focus` 后缀为中文，并与随附的默认模型保持同步。
+
+</details>

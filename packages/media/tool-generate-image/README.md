@@ -1,15 +1,38 @@
+---
+description: "The model-facing `generate_image` tool: generates images through the shared image-generation kernel over the MONO_IMAGE vendor, for users and maintainers choosing or configuring model-driven image generation."
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-tool-generate-image
 
 English | [中文](README.zh.md)
 
 The model-facing `generate_image` tool: generates images through the shared [`ctx.imageGeneration`](../image-generation/README.md) kernel over the MONO_IMAGE vendor. The tool resolves model arguments plus recent session attachments into one kernel request, waits in the foreground until every variant slot ends (the model needs the outcome to narrate it), and returns a compact canonical value — images by attachment reference, never image content. Vendor endpoint configuration lives on the `image-generation` service, not here.
 
+## Summary
+
+`dsh-tool-generate-image` gives the model the `generate_image` tool: one call turns the model's prompt, aspect ratio, variant count, and optional reference images into a single request against the shared `image-generation` kernel over the MONO_IMAGE vendor. The tool resolves its arguments plus recent session attachments, waits in the foreground until every variant slot ends, and returns a compact canonical value that refers to committed images by attachment rather than embedding content. It reports each slot's committed image (attachment id, media type, width, height) or its failure; when the model omits reference images, it reads the latest up-to-6 user-attached session images through `ctx.attachments` and sends them as data URLs. Vendor endpoint configuration (base URL and API key) lives on the `image-generation` service, so this package itself carries none.
+
+## Table of Contents
+
+- [Tool](#tool)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="tool"></a>
 ## Tool
 
 | Tool | Args | Behavior |
 |---|---|---|
 | `generate_image` | `prompt` (required), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Sends one kernel request and returns per-slot outcomes: committed images (`attachmentId`, `mediaType`, `width`, `height`) plus failed slots with their last error. When `referenceImageUrls` is omitted, the latest user-attached session images (at most 6, newest kept) are read through `ctx.attachments` and sent as data URLs. |
 
+-----
+
+<a id="config"></a>
 ## Config
 
 | Key | Default | Meaning |
@@ -27,6 +50,9 @@ The model-facing `generate_image` tool: generates images through the shared [`ct
   name: '@deepseek-ai/dsh-tool-generate-image'
 ```
 
+-----
+
+<a id="model-experience"></a>
 ## Model Experience
 
 ### Tool schema
@@ -59,6 +85,18 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - **No template layer here**: Workbench Image2 templates compile to prompt text plus reference images in the Image2 UI; `templateId` never enters the model-facing schema.
 - **Foreground wait**: `execute()` blocks until every slot ends; long vendor polls make the call duration the slot budget, not a streaming surface.
 - **Auto-references are newest-first**: omitted `referenceImageUrls` takes the latest up-to-6 user-attached images in chronological order, matching the Workbench tool contract.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+A thin tool over the shared `image-generation` kernel; base URL and API key config live on that service, not here. Revisit the foreground slot wait and the newest-first attachment resolution if the kernel ever gains a streaming or background surface.
+
+</details>

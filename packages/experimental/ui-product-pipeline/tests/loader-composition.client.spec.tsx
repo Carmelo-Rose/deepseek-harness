@@ -22,6 +22,16 @@ vi.mock('@deepseek-ai/dsh-experimental-product-pipeline/remote', () => ({ defaul
 
 import { ProductPipelineDock, type ProductPipelineCandidateListing, type ProductPipelineDockProps } from '../src/client/ProductPipelineDock.tsx'
 import * as ProductPipelineClient from '../src/client/index.ts'
+import { zh } from '../src/client/locales.ts'
+
+/** Locale mock resolving the zh dictionary, with parameter interpolation. */
+function t(key: keyof typeof zh, params: Record<string, unknown> = {}): string {
+  let text = zh[key]
+  for (const [name, value] of Object.entries(params)) {
+    text = text.replace(`{${name}}`, String(value))
+  }
+  return text
+}
 
 const SLOTS = 'test-product-pipeline-client-slots'
 const SERVICES = 'test-product-pipeline-client-services'
@@ -81,6 +91,7 @@ async function loadComposition(): Promise<Bench> {
         start: starts,
       })
       ctx.provide('sessions', {})
+      ctx.provide('locale', { register: vi.fn() })
       ctx.slots.register({
         name: 'root',
         children: {
@@ -152,6 +163,7 @@ describe('real Loader composition', () => {
       sessionId: 'session-1',
       useStore: <T,>(selector: (value: typeof state) => T): T => selector(state),
       actions: { setActive: vi.fn((active: boolean) => { state.active = active }) },
+      t,
       ...listing,
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
     } as unknown as ProductPipelineDockProps} />)

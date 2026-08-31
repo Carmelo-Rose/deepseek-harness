@@ -7,8 +7,18 @@ vi.mock('@deepseek-ai/dsh-experimental-product-pipeline/remote', () => ({ defaul
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
 import { ProductPipelineDock, type ProductPipelineDockProps } from '../src/client/ProductPipelineDock.tsx'
 import { apply, inject } from '../src/client/index.ts'
+import { zh } from '../src/client/locales.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
+
+/** Locale mock resolving the zh dictionary, with parameter interpolation. */
+const t = (key: keyof typeof zh, params: Record<string, unknown> = {}): string => {
+  let text = zh[key]
+  for (const [name, value] of Object.entries(params)) {
+    text = text.replace(`{${name}}`, String(value))
+  }
+  return text
+}
 
 type State = {
   active: boolean
@@ -20,6 +30,7 @@ function propsFor(state: State) {
     actions: {
       setActive: vi.fn((active: boolean) => { state.active = active }),
     },
+    t,
   }
 }
 
@@ -209,7 +220,7 @@ describe('product-pipeline store', () => {
 
 describe('product-pipeline client entry', () => {
   it('declares the expected inject list', () => {
-    expect(inject).toEqual(['slots', 'remote', 'sessions'])
+    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale'])
   })
 
   it('registers the chip and picker without a job node', () => {
@@ -217,6 +228,8 @@ describe('product-pipeline client entry', () => {
     const ctx = {
       remote: { $mount: vi.fn() },
       get: vi.fn(),
+      effect: vi.fn(),
+      locale: { register: vi.fn() },
       slots: {
         inject: (_name: string, factory: () => unknown) => {
           factory()
@@ -256,6 +269,8 @@ describe('product-pipeline client entry', () => {
     const ctx = {
       remote: { $mount: vi.fn() },
       get: vi.fn(() => ({ listCandidates: remoteList })),
+      effect: vi.fn(),
+      locale: { register: vi.fn() },
       slots: {
         inject: (_name: string, factory: () => unknown) => {
           factory()

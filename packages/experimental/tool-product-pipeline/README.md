@@ -1,15 +1,33 @@
+---
+description: "Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product-folder pipeline as a background `ctx.jobs` task, returns a job id, and leaves completion collection to a single `job_output` call."
+kind: "package-reference"
+---
 # @deepseek-ai/dsh-experimental-tool-product-pipeline
 
 English | [中文](README.zh.md)
 
 Model-facing `product_set` Consumer of `ctx.productPipeline`. It starts one product-folder pipeline as a background `ctx.jobs` task (`kind: product-set`), returns a job id immediately, and leaves completion collection to a single `job_output` after the in-session job completion notice. Compose it only through experimental overlays such as [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml). Official bundles must not depend on this package.
 
+## Summary
+
+Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product-folder pipeline as a background `ctx.jobs` task and returns a job id immediately. Completion collection is left to a single `job_output` call after the in-session job completion notice. `product_set` takes no configuration. Compose it only through experimental overlays; official bundles must not depend on this package.
+
+## Table of Contents
+
+- [Tool](#tool)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="tool"></a>
 ## Tool
 
 | Tool | Args | Behavior |
 |---|---|---|
 | `product_set` | `relativePath` (required); `workflowId?`; `onlyMain?`; `retryMain?`; `onlySlots?` | Validates a non-empty relative path, defaults `workflowId` to `hat-62604171-v1`, starts `ctx.productPipeline.run` through `ctx.jobs`, and returns `{ kind: 'background', jobId }`. The model must wait for the job completion notice, then call `job_output` once — not poll or `wait:true`. Completion output summarizes `publishedRoot`, mains/SKU/slots counts, failures, and warnings. |
 
+<a id="config"></a>
 ## Config
 
 `product_set` takes no configuration. Vendor URLs and product roots live on `ctx.productPipeline`.
@@ -49,3 +67,13 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 - **Overlay only** — experimental isolation forbids official bundles from depending on this package.
 - **Requires jobs controller** — background admission needs `@deepseek-ai/dsh-jobs` and `@deepseek-ai/dsh-tool-jobs` in the same composition.
 - **No stage progress** — the tool reports only start ack and terminal job output; humans can watch `ui-jobs` elapsed status. Kernel stage timing stays in Host logs (`product-pipeline.timing`), not in model context.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The `product_set` Consumer is intentionally thin: it validates the relative path, defers to `ctx.productPipeline` through `ctx.jobs`, and leaves completion collection to `job_output`. Keep it synchronized with the background-job contract in `dsh-tool-jobs` and the overlay-only composition policy above.
+
+</details>

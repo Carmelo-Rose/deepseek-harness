@@ -34,6 +34,9 @@ const COLLAPSE_SETTLE_MS = 150
  */
 const SCROLLBAR_LINGER_MS = 2000
 
+/** Slot-fallback brand name; invariant product brand, not per-locale copy. */
+const BRAND_NAME = 'Baoluo'
+
 /**
  * Render the sidebar column shell.
  * @param props - composed slot props (runtime share + injected callbacks, contract/slots.ts).
@@ -143,7 +146,7 @@ export function SidebarRoot({
               </span>
               <span className={css.brandName}>
                 {renderSlot('sidebar.brand.name', {}, {
-                  fallback: <span className={css.fallbackBrandName}>Baoluo</span>,
+                  fallback: <span className={css.fallbackBrandName}>{BRAND_NAME}</span>,
                 })}
               </span>
             </span>

@@ -1,9 +1,25 @@
+---
+description: "Host kernel that runs one product-set generation: it validates a folder, then cutouts, WhiteField main and SKU images, paid detail slots, layouts, and atomic publish into the configured detail root."
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-experimental-product-pipeline
 
 English | [中文](README.zh.md)
 
+## Summary
+
 Host kernel for product-set generation (`ctx.productPipeline`). It validates one folder run, then cutouts, WhiteField main and SKU images, paid detail slots through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`. The [product-pipeline kernel Agent Note](../../../.agents/notes/proposed/feature/2026-08-22-product-pipeline-kernel.md) owns the migration boundary. This package is experimental: official bundles must not depend on it.
 
+## Table of Contents
+
+- [Service](#service)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="service"></a>
 ## Service
 
 | Method | Behavior |
@@ -15,6 +31,7 @@ Host kernel for product-set generation (`ctx.productPipeline`). It validates one
 
 There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. Every gateway request sends `x-toolbox-token` plus the Workbench tenant headers `x-workbench-workspace-id` / `x-workbench-user-id` (`gatewayWorkspaceId` / `gatewayUserId`; the gateway rejects requests without them). Packaged workflow JSON lives in `workflows/`; the hat template bundle lives in `templates/hat-62604171-v1/`; the calibrated main preset lives in `shadows/hat-ps-shadow-v2.5/` (`manifest.json` plus `regression/` PNGs). Config `workflowsDir`, `templatesDir`, and `shadowsDir` default to those packaged directories and never read `process.cwd()`. There is no `mainImageVersion` request field and no V1 product switch. Paid slots map each slot's pixel size onto the closed `imageGeneration` aspect-ratio set, then cover-fit the JPEG to the slot pixels.
 
+<a id="config"></a>
 ## Config
 
 | Key | Default | Meaning |
@@ -37,6 +54,12 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
 | `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
 | `testMode` | `false` | Writes `TEST_RESULT.txt` under `detailRoot/<relativePath>/` and returns success without reading originals or calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
+| `angleVisionEnabled` | `true` | Whether to call the Ark vision classifier when a filename carries no angle label. |
+| `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI-compatible endpoint (`/chat/completions` appended automatically). |
+| `angleVisionModel` | `doubao-seed-2.0-lite` | Main-image angle vision model. |
+| `angleVisionApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key. |
+| `angleVisionMinConfidence` | `0.7` | Keep WhiteField V1 below this vision confidence. |
+| `angleVisionTimeoutMs` | `30000` | Per-frame vision call timeout (ms). |
 
 ```yaml
 - id: product-pipeline
@@ -49,8 +72,9 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
-The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The headless overlay lives at [examples/headless-agent/product-pipeline.cordis.yml](../../../examples/headless-agent/product-pipeline.cordis.yml); the opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml).
+The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml).
 
+<a id="model-experience"></a>
 ## Model Experience
 
 None, as this Host kernel contributes no model-facing prompt, tool, message, or provider request; the experimental [`tool-product-pipeline`](../tool-product-pipeline) Consumer registers the model-facing `product_set` schema.
@@ -61,9 +85,21 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - **No official-bundle mount** — experimental isolation forbids `dsh-base` and `web-app` from depending on this package. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the experimental UI and tool packages.
 - **Background tool is a separate Consumer** — long-running product-set work enters the agent loop only when `tool-product-pipeline` and `jobs` / `tool-jobs` are composed; `/product-set` remains a non-model Remote/slash path.
 - **No subject library** — paid slots omit `modelPairId` and identity reference images; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.
 - **In-process folder/cutout scheduling** — same-article serial plus concurrency ceilings remain inside this kernel; `ctx.jobs` only wraps whole-run admission for the tool Consumer.
 - **Stage timing is structured logs** — each `run` writes one JSON line per stage to `console.info` (`kind: product-pipeline.timing`) covering prepare, cutout, Comfy upload/submit/poll (with `queueMs`/`runMs`)/download, WhiteField main/SKU, exclusive-lock wait/hold, and publish. Timing does not enter session events or `job_output`; tests may replace the sink.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The migration-boundary kernel Agent Note (linked in Summary) owns the planned host-service direction; re-verify the stage timing log lines described here when you change publish or request semantics.
+
+</details>

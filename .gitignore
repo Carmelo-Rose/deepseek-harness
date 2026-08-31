@@ -42,3 +42,12 @@ worktrees/
 
 # Local-only run fixtures (product-pipeline Mac smoke, etc.)
 .local/
+
+# Local llama-swap / gateway operation scripts and logs
+.llama-setup/
+
+# Ephemeral runtime diagnostics
+._diag_index.html
+._web_lan_restart.log
+_change_scope_main.json
+.trae/

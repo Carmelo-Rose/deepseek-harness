@@ -1,31 +1,28 @@
-# Per-frame V2.5 shadow angle resolution
+# Agent Note: Product-pipeline per-frame V2.5 shadow angle resolution
 
-**Status:** implemented  
-**Date:** 2026-08-28  
-**Area:** experimental/product-pipeline
+Status: implemented
+
+English | [中文](2026-08-28-product-pipeline-per-frame-v25-shadow.zh.md)
+
+## Problem
+
+V2.5 calibrated shadow previously required a colorway to ship exactly six main images, mapping them to slots by `index + 1`. Operations materials routinely arrive with non-standard counts (1, 4, 7, …), so usable image sets could not enter V2.5. `humanAngleLabel` describes the preset, not the captured shooting angle; projecting to the wrong slot degrades the result more than keeping WhiteField V1.
 
 ## Decision
 
-主图 V2.5 标定阴影从「同色款恰好六张、按排序 index+1 映射 slot」改为逐帧角度解析：人工覆盖 > 文件名 token > 视觉识别（stub）。色款张数不再是 V2.5 准入条件。
+Calibrated shadow angle resolution is per-frame: manual override > filename token > vision recognition (stub). A colorway's image count is no longer a V2.5 admission condition.
 
-## Rationale
+- **Slot 5/6**: the manifest has no slot 5/6 presets, golden targets, or regression assets yet. Assignments resolving to slot 5/6 stay on V1 **without** writing `fallbackReason` (`silentV1`); presets and fallback copy land once the assets are ready. See `isPendingShadowAngleSlot()` and `buildCalibratedShadowAssignments()`.
+- **Filename parser**: `parseAngleFromFilename()` is a provisional rule carrying `TODO(product-pipeline): 文件名/人工角度标注规范待业务确认`. It supports the four manifest Chinese angle labels and the `_slotN` / `_angle-N` / `_aN` tokens.
+- **Vision**: `resolveProductAngleAsync()` calls Ark `chat/completions` when `angleVisionEnabled` is true and `ARK_API_KEY` (or `angleVisionApiKeyEnv`) is set, defaulting to `doubao-seed-2.0-lite`. Low-confidence or unmapped angles keep WhiteField V1.
+- **MainRecord** gains `angleSource`, `detectedAngleLabel`, and `angleConfidence` for UI and manual review.
 
-- 运营素材常为 1、4、7 张等非标准张数；全组六张门槛导致可用图也无法进入 V2.5。
-- `humanAngleLabel` 是预设说明，不能代替真实拍摄角度。
-- 错误 slot 的投影比保留 WhiteField V1 更差；未映射角度统一 V1 + `fallbackReason`。
+## Alternatives considered
 
-## Slot 5/6
+**Keep the six-equal-image colorway gate with `index + 1` mapping.** Rejected: operations materials at 1/4/7 images stay blocked, and `humanAngleLabel` is a preset description, not a real shooting angle.
 
-manifest 尚无 slot 5/6 预设、金标准与回归资产。解析到 slot 5/6 时保留 V1，**不写 `fallbackReason`**（`silentV1`）；资产就绪后再补预设与回退文案。见 `isPendingShadowAngleSlot()` 与 `buildCalibratedShadowAssignments()` 内注释。
+**Treat `humanAngleLabel` as authoritative for assignment.** Rejected: preset labels describe the intended slot, not the captured angle; a wrong-slot projection is worse than the existing V1 assignment.
 
-## Filename parser
+## Consequences
 
-`parseAngleFromFilename()` 为暂定规则，文件内带 `TODO(product-pipeline): 文件名/人工角度标注规范待业务确认`。支持 manifest 四类中文标签与 `_slotN` / `_angle-N` / `_aN` token。
-
-## Vision
-
-`resolveProductAngleAsync()` calls Ark `chat/completions` when `angleVisionEnabled` is true and `ARK_API_KEY` (or `angleVisionApiKeyEnv`) is set. Default model: `doubao-seed-2.0-lite`. Low confidence or unmapped angles keep WhiteField V1.
-
-## MainRecord
-
-新增 `angleSource`、`detectedAngleLabel`、`angleConfidence`，便于 UI 与人工复核。
+Non-standard colorway counts no longer block V2.5 participation. Unmapped angles degrade to V1 with `fallbackReason` (except the silent V1 slots), vision classification is opt-in via environment configuration, and the angle provenance fields make the assignment reviewable in the UI.

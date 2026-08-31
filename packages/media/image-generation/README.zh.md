@@ -1,9 +1,27 @@
+---
+description: "图片生成服务内核（`ctx.imageGeneration`）：面向 MONO_IMAGE HTTP 厂商的共享入口，供 generate-image 聊天工具与 Image2 模式使用。可从 `cordis.yml` 配置厂商 base URL、路径、API 密钥、模型与时序预算。"
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-image-generation
 
 [English](README.md) | 中文
 
 图片生成内核（`ctx.imageGeneration`）：面向 MONO_IMAGE HTTP 服务的唯一共享厂商入口，服务所有生图消费方——[`generate_image`](../tool-generate-image/README.zh.md) 聊天工具与 Image2 模式。内核校验一次请求、展开为并行的变体槽位、驱动厂商（`POST` generate，抽取直链 URL 或轮询 result 端点）、按槽重试、支持软取消，并把每张结果图经附件存储落盘。刻意不拆 Service Definition / Provider / Consumer 三件套：目前只有一家厂商，出现第二家时再拆分（见 [media/README.md](../README.zh.md)）。
 
+## 概述
+
+使用 `ctx.imageGeneration` 作为生图聊天工具与 Image2 模式共用的唯一图像生成入口，由 MONO_IMAGE HTTP 厂商支撑。一次 `generate` 调用展开为并行的变体槽位，每个槽位按尝试预算重试并支持软取消。生成的图片解析为直链 URL 或轮询结果，并经附件存储落盘。可从 `cordis.yml` 配置厂商 base URL、generate/result 路径、API 密钥、默认模型与时序预算。内核不注册任何 prompt 或 schema，因此所有模型可见表面由消费工具拥有。
+
+## 目录
+
+- [服务](#service)
+- [配置](#config)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="service"></a>
 ## 服务
 
 | 方法 | 行为 |
@@ -14,6 +32,7 @@
 
 每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 
+<a id="config"></a>
 ## 配置
 
 | 键 | 默认值 | 含义 |
@@ -36,6 +55,7 @@
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
 
+<a id="model-experience"></a>
 ## 模型体验
 
 间接，经 dsh-tool-generate-image：内核不注册任何 prompt 或 schema；工具拥有全部模型可见表面。
@@ -44,8 +64,19 @@
 
 内核不贡献模型上下文；只有已注册的工具 schema 与其保留的结果影响 token 与缓存复用。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
 - **结果图不缩放**：单边超出附件准入限制（2000px）的图片按准入错误判定该槽失败；内核绝不在准入政策背后偷偷 resize。
 - **落盘媒体类型取自声明**：落盘媒体类型来自厂商响应的 `content-type`（未知类型回退 `image/png`）；附件存储会用解码字节校验，厂商头撒谎则该槽失败。
 - **结果不去重**：多槽产出完全相同的厂商输出时，按内容寻址存储每个槽各自落盘（`attachmentId` 相同），这是有意行为。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+厂商契约（generate/result 路径与 120s 单次预算）须与 MONO_IMAGE 服务及 `cordis.yml` 配置默认值保持同步。indirect 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
+
+</details>

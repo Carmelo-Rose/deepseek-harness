@@ -1,3 +1,7 @@
+---
+description: "Model-facing media tools over external media APIs: image_to_prompt, generate_image, the Image2 composer-mode Remote, and the shared image-generation vendor kernel."
+kind: "package-group"
+---
 # media/ — model-facing media tools
 
 English | [中文](README.zh.md)

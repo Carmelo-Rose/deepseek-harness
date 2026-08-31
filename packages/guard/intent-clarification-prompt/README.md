@@ -1,9 +1,25 @@
+---
+description: "Global system-prompt policy for user-visible language and for clarifying ambiguous intent before planning or calling side-effect tools; soft guidance only, no tool veto, no guard listener, no session event."
+kind: "package-reference"
+---
 # @deepseek-ai/dsh-intent-clarification-prompt
 
 English | [中文](README.zh.md)
 
 Global system-prompt policy for user-visible language and for clarifying ambiguous intent before planning or calling side-effect tools. Soft guidance only: no tool veto, no guard listener, no session event. Deployments mount it through the shared `dsh-base` bundle so standard presets inherit the same policy.
 
+## Summary
+
+Global system-prompt policy mounted through the shared `dsh-base` bundle so standard presets inherit the same guidance. Two sections: `policy:user-language` (order 25) matches user-visible replies to the user's language, and `policy:intent-clarification` (order 30) requires clarifying before side effects when intent is insufficient. Soft guidance only: no tool veto, no guard listener, no session event. Both sit between `deployment:persona` and `plan:policy`/`tool:*` guidance.
+
+## Table of Contents
+
+- [Wiring](#wiring)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="wiring"></a>
 ## Wiring
 
 ```yaml
@@ -80,3 +96,13 @@ Prefix-stable: the section text is constant, so it participates in the reusable 
 - **Advisory only** — the model may still act without clarifying or may ignore the language policy; hard interception belongs in separate guards if this guidance proves insufficient.
 - **Not wired to UI locale** — `locale.preference` in settings affects the Web UI only; this plugin does not read it.
 - **Requires `ask_user_question` for structured clarification** — the intent section names that tool; presets without `@deepseek-ai/dsh-tool-ask-user` should not mount this plugin until a plain-text fallback is enough for that deployment.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+Two policy sections, both soft guidance: neither registers a guard listener nor emits a session event. The section bodies and their order sit between `deployment:persona` and `plan:policy`/`tool:*` guidance; any change here updates what every assembled request tells the model.
+
+</details>

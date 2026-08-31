@@ -181,7 +181,7 @@ describe('GenerateImageRow', () => {
       inspect,
     }} />)
     expect(screen.getByText('{"prompt":""}')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }))
+    fireEvent.click(screen.getByRole('button', { name: '检查' }))
     expect(inspect).toHaveBeenCalledOnce()
     cleanup()
     render(<GenerateImageRow {...rowProps(runningCall('line one\nline two'))} />)

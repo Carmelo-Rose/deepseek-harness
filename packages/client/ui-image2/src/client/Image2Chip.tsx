@@ -74,10 +74,10 @@ export function Image2Chip({
       const selected = image2Template(state.templateId)
       const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
       if (prompt.trim() === '') {
-        return { kind: 'error', text: 'Image2: prompt is required' }
+        return { kind: 'error', text: t('submit.error.promptRequired') }
       }
       if (selected?.structuredMode !== undefined && request.imageIds.length !== 2) {
-        return { kind: 'error', text: 'Image2: structured templates need exactly two reference images' }
+        return { kind: 'error', text: t('submit.error.structuredImages') }
       }
       try {
         const encoded = await serializeDraftImages(request.imageIds)
@@ -96,7 +96,7 @@ export function Image2Chip({
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
       }
     })
-  }, [generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages])
+  }, [generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages, t])
 
   if (!active) {
     return (

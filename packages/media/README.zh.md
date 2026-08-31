@@ -1,3 +1,7 @@
+---
+description: "面向模型的媒体工具：基于外部媒体 API 的 image_to_prompt、generate_image、Image2 组图模式 Remote，以及共享的图片生成厂商内核。"
+kind: "package-group"
+---
 # media/ — 面向模型的媒体工具
 
 [English](README.md) | 中文

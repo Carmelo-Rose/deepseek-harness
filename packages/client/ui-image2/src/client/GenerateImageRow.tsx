@@ -75,7 +75,7 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
         <span className={reading === 'error' ? css.error : css.summary}>{promptSummary(argsRaw)}</span>
         {status !== '' && <span className={css.status}>{status}</span>}
         {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label="Inspect" onClick={inspect}>
+          <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
             <IconInspectOutline12 />
           </button>
         )}

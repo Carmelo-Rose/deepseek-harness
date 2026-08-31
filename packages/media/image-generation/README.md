@@ -1,9 +1,27 @@
+---
+description: "Image-generation service kernel (`ctx.imageGeneration`) over the MONO_IMAGE HTTP vendor, shared by the generate-image chat tool and the Image2 mode. Configure the vendor base URL, paths, API key, model, and timing budgets from `cordis.yml`."
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-image-generation
 
 English | [中文](README.zh.md)
 
 The image-generation kernel (`ctx.imageGeneration`): one shared vendor face over the MONO_IMAGE HTTP service for every image-generation consumer — the [`generate_image`](../tool-generate-image/README.md) chat tool and the Image2 mode. It validates one request, expands it into parallel variant slots, drives the vendor (`POST` generate, extract a direct URL or poll the result endpoint), retries per slot, supports soft cancellation, and commits each result image through the attachment store. It is intentionally NOT split into a Service Definition / Provider / Consumer trio: there is exactly one vendor, and a second provider would promote the split (see [media/README.md](../README.md)).
 
+## Summary
+
+Use `ctx.imageGeneration` as the single shared image-generation entry for the generate-image chat tool and the Image2 mode, backed by the MONO_IMAGE HTTP vendor. A `generate` call expands into parallel variant slots, each retried under its attempt budget with soft cancellation. Generated images resolve to a direct URL or a polled result and are committed through the attachment store. Configure the vendor base URL, generate and result paths, API key, default model, and timing budgets from `cordis.yml`. The kernel registers no prompt or schema, so the consuming tool owns every model-visible surface.
+
+## Table of Contents
+
+- [Service](#service)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="service"></a>
 ## Service
 
 | Method | Behavior |
@@ -14,6 +32,7 @@ The request carries `prompt` (1..8000), `aspectRatio` (`1:1` / `3:4` / `9:16` / 
 
 Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result endpoint every `pollIntervalMs` under a fixed 120s per-attempt budget from the upstream contract. Soft cancel only blocks the next attempt or unstarted slot — an in-flight vendor request runs to completion because it is likely already billable. A whole run also ends at `timeoutMs`. Result bytes are downloaded (`redirect: 'error'`) and committed via `ctx.attachments.saveImage` with its own retry loop, so a transient download failure never re-bills the vendor; an image above the attachment admission limits fails its slot with the admission error.
 
+<a id="config"></a>
 ## Config
 
 | Key | Default | Meaning |
@@ -36,6 +55,7 @@ Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result end
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
 
+<a id="model-experience"></a>
 ## Model Experience
 
 Indirectly, through dsh-tool-generate-image: the kernel registers no prompt or schema; the tool owns every model-visible surface.
@@ -46,6 +66,18 @@ The kernel contributes no model context; only the registered tool schema and its
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - **No result-image resize**: an image whose intrinsic single side exceeds the attachment admission limit (2000px) fails its slot with the admission error; the kernel never resizes behind the admission policy.
 - **Declared media type on persist**: the committed media type comes from the vendor response `content-type` (unknown types fall back to `image/png`); the attachment store verifies it against the decoded bytes, so a lying vendor header fails that slot.
 - **No result-side deduplication**: identical vendor output across slots commits once per slot under the content-addressed store (same `attachmentId`), by design.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The vendor contract (generate/result paths and the 120s per-attempt budget) must stay aligned with the MONO_IMAGE service and the `cordis.yml` config defaults. Keep the indirect Model Experience short form at exactly three non-empty lines for the package-readme gate.
+
+</details>

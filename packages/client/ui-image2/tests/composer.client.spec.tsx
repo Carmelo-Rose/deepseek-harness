@@ -294,12 +294,12 @@ describe('Image2Chip intercept branches', () => {
     })} />)
     await waitFor(() => { expect(interceptor).toBeDefined() })
     await expect(interceptor?.({ text: '   ', imageIds: [] })).resolves.toEqual({
-      kind: 'error', text: 'Image2: prompt is required',
+      kind: 'error', text: 'Image2：提示词不能为空',
     })
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
     await expect(interceptor?.({ text: '结构化', imageIds: ['only-one'] })).resolves.toEqual({
-      kind: 'error', text: 'Image2: structured templates need exactly two reference images',
+      kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     store.actions.setTemplateId(null)

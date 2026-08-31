@@ -4,10 +4,10 @@ import type { ImageMediaType } from '@deepseek-ai/dsh-attachment'
 const IMAGE_TYPES: readonly ImageMediaType[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const IMAGE_FILE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'] as const
 /** Filename extensions accepted as plain-text input. */
-export const TEXT_FILE_EXTENSIONS = ['.txt', '.md', '.markdown', '.json', '.csv', '.yml', '.yaml', '.xml', '.log'] as const
+export const PLAIN_FILE_EXTENSIONS = ['.txt', '.md', '.markdown', '.json', '.csv', '.yml', '.yaml', '.xml', '.log'] as const
 const TEXT_TYPES = new Set(['text/plain', 'application/json', 'text/markdown', 'text/csv', 'text/xml', 'application/yaml'])
 /** Native file-input accept value for Composer-supported images and text files. */
-export const COMPOSER_FILE_ACCEPT = [...IMAGE_TYPES, ...TEXT_FILE_EXTENSIONS, ...TEXT_TYPES].join(',')
+export const COMPOSER_FILE_ACCEPT = [...IMAGE_TYPES, ...PLAIN_FILE_EXTENSIONS, ...TEXT_TYPES].join(',')
 
 type TextContents = { readonly file: File; readonly text: string }
 type ClassifiedFiles = { images: File[]; texts: File[]; unsupported: File[] }
@@ -24,7 +24,7 @@ export function classifyFiles(files: readonly File[]): ClassifiedFiles {
     const type = file.type.toLowerCase()
     const name = file.name.toLowerCase()
     if (IMAGE_TYPES.includes(type as ImageMediaType) || IMAGE_FILE_EXTENSIONS.some(ext => name.endsWith(ext))) images.push(file)
-    else if (TEXT_TYPES.has(type) || TEXT_FILE_EXTENSIONS.some(ext => name.endsWith(ext))) texts.push(file)
+    else if (TEXT_TYPES.has(type) || PLAIN_FILE_EXTENSIONS.some(ext => name.endsWith(ext))) texts.push(file)
     else unsupported.push(file)
   }
   return { images, texts, unsupported }

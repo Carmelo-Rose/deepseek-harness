@@ -1,5 +1,8 @@
 import type { IconProps } from './icons/props.ts'
 
+/** Invariant product brand wordmark; not per-locale copy. */
+const BAOLUO_WORDMARK = 'Baoluo'
+
 /** Display options for the Baoluo wordmark. */
 export interface BrandWordmarkProps extends IconProps {
   /** Whether to include the leading Baoluo logo; defaults to true. */
@@ -54,7 +57,7 @@ export function BrandWordmark({ size = 28, className, includeMark = true }: Bran
           textOverflow: 'ellipsis',
         }}
       >
-        Baoluo
+        {BAOLUO_WORDMARK}
       </span>
     </span>
   )

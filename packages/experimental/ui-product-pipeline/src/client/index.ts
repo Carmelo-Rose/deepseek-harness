@@ -5,6 +5,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
@@ -16,10 +17,16 @@ import {
   ProductPipelineDock,
   type ProductPipelineCandidateListing,
 } from './ProductPipelineDock.tsx'
+import { en, zh } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 
+export type { ProductPipelineKey } from './locales.ts'
+
+/** Dictionary namespace owned by this plugin. */
+const NS = 'productPipeline'
+
 /** Services required by the browser product-pipeline entry. */
-export const inject = ['slots', 'remote', 'sessions']
+export const inject = ['slots', 'remote', 'sessions', 'locale']
 
 /**
  * Mount the experimental Remote and register the chip plus folder picker.
@@ -27,6 +34,7 @@ export const inject = ['slots', 'remote', 'sessions']
  */
 export function apply(ctx: Context): void {
   const store = createProductPipelineStore()
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-product-pipeline: dictionaries')
   void ctx.remote.$mount(productPipelineRemote)
 
   let cached: readonly ProductPipelineCandidate[] | null = null
@@ -73,6 +81,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: 'product-pipeline',
+    locale: NS,
     store,
   }, ProductPipelineChip))
 
@@ -80,6 +89,7 @@ export function apply(ctx: Context): void {
     name: 'conversation.input.dock',
     id: 'product-pipeline',
     order: 40,
+    locale: NS,
     store,
     inject: (_sessionId: SessionId) => listing,
   }, ProductPipelineDock))

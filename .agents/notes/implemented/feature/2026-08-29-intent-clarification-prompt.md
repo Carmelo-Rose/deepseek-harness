@@ -1,47 +1,23 @@
----
-date: 2026-08-29
-decision: |
-  Add a global system-prompt guidance plugin that tells the model to clarify ambiguous user intent before planning or calling side-effect tools.
-scope: guard/intent-clarification-prompt
----
+# Agent Note: Intent-clarification system-prompt plugin
 
-# Intent Clarification Prompt Plugin
+Status: implemented
+
+English | [中文](2026-08-29-intent-clarification-prompt.zh.md)
 
 ## Problem
 
-Models sometimes act on ambiguous user intent without asking for clarification, leading to unintended side effects or incorrect assumptions about what the user wants.
+Models sometimes act on ambiguous user intent without asking for clarification, leading to unintended side effects or unwarranted assumptions about what the user wants. A hard guard cannot judge dialogue sufficiency, and the loop had no standing signal that ambiguous requests should be resolved before side-effect tools run.
 
-## Solution
+## Decision
 
-Add a new plugin `@deepseek-ai/dsh-intent-clarification-prompt` that registers a system-prompt section with guidance on when and how to clarify intent before acting.
+`@deepseek-ai/dsh-intent-clarification-prompt` registers a `policy:intent-clarification` system-prompt section at order 30 — after the deployment persona (0), before plan guidance (50) and tool sections (100+) — so the guidance reaches the model before planning or execution. The section lists when intent is insufficient and how to handle it. The plugin is advisory only: no tool veto, no guard listener, no session event, and disposal rides `ctx.effect()` with a generator so unloading the fiber removes the section. It mounts through the shared `dsh-base` bundle so standard presets inherit the policy.
 
-The plugin:
-- Registers a `policy:intent-clarification` section at order 30 (after persona, before plan and tool guidance)
-- Provides model-facing text that lists when intent is insufficient and how to handle it
-- Is advisory only: no tool veto, no guard listener, no session event
-- Mounts through the shared `dsh-base` bundle so standard presets inherit the policy
+## Alternatives considered
 
-## Key Design Decisions
+**Enforce clarification through a guard listener or tool veto.** Rejected: hard interception needs dialogue state to judge ambiguity and risks blocking legitimate direct requests; an advisory system-prompt section keeps the loop non-blocking.
 
-1. **System-prompt only**: The guidance is implemented as a system-prompt section rather than a guard listener or tool veto, keeping it lightweight and non-blocking.
+**Register the guidance as a guard-owned, event-emitted notice.** Rejected: the guidance must precede planning, and a session event would add model-visible log noise without improving the request.
 
-2. **Order 30**: Placed after deployment persona (0) but before plan guidance (50) and tool sections (100+), ensuring the model sees this guidance before planning or executing.
+## Consequences
 
-3. **Advisory model**: The guidance tells the model to ask for clarification but doesn't enforce it programmatically. Hard interception belongs in a separate guard if needed.
-
-4. **Scoped effect disposal**: Uses `ctx.effect()` with a generator pattern to ensure the section is properly disposed when the plugin fiber is unloaded.
-
-## Testing
-
-Unit tests verify:
-- Section registration between persona and tool guidance
-- Correct ordering relative to plan and tool sections
-- Proper disposal when the plugin fiber is unloaded
-
-## Integration
-
-The plugin is integrated into:
-- `packages/bundle/base/cordis.patch.yml` (bundle configuration)
-- `examples/package.json` (example bundle)
-- `python/sdk-runtime/package.json` (Python SDK runtime)
-- `tsconfig.host.json` (TypeScript project references)
+Every base-mounted preset carries the clarification guidance before plan and tool sections. The plugin adds no guard listener, no session event, and no durable state; hard interception remains a separate guard decision if the advisory model proves insufficient. Unit tests pin the section's order relative to persona/plan/tool sections and its disposal on fiber unload.

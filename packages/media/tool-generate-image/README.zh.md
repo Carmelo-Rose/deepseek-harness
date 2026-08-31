@@ -1,15 +1,38 @@
+---
+description: "面向模型的 `generate_image` 工具：经共享 image-generation 内核调用 MONO_IMAGE 厂商生图，供选择或配置模型驱动生图的用户与维护者阅读。"
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-tool-generate-image
 
 [English](README.md) | 中文
 
 面向模型的 `generate_image` 工具：经共享的 [`ctx.imageGeneration`](../image-generation/README.zh.md) 内核调用 MONO_IMAGE 厂商生图。工具把模型参数加上最近的会话附件解析为一次内核请求，前台等到全部变体槽位结束（模型需要结果才能叙述），并返回紧凑的规范值——图片按附件引用，绝不内嵌图片内容。厂商端点配置在 `image-generation` 服务上，不在此包。
 
+## 概述
+
+`dsh-tool-generate-image` 把 `generate_image` 工具交给模型：一次调用把模型的提示词、宽高比、变体数量与可选参考图合成一次对共享 `image-generation` 内核（MONO_IMAGE 厂商）的请求。工具解析参数与最近的会话附件，前台等到所有变体槽位结束，并返回紧凑的规范值——按附件引用已落盘图片，绝不内嵌内容。它报告每个槽位的已落盘图片（附件 id、媒体类型、宽高）或其失败；模型省略参考图时，通过 `ctx.attachments` 读取最近最多 6 张用户会话附图并作为 data URL 发送。厂商端点配置（base URL 与 API key）位于 `image-generation` 服务，本包自身不携带任何端点配置。
+
+## 目录
+
+- [工具](#tool)
+- [配置](#config)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="tool"></a>
 ## 工具
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `generate_image` | `prompt`（必填）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 发起一次内核请求并返回各槽位结果：已落盘图片（`attachmentId`、`mediaType`、`width`、`height`）加上失败槽位及其最后错误。省略 `referenceImageUrls` 时，读取最近最多 6 张用户会话附图（保留最新）经 `ctx.attachments` 转为 data URL 发送。 |
 
+-----
+
+<a id="config"></a>
 ## 配置
 
 | 键 | 默认值 | 含义 |
@@ -27,6 +50,9 @@
   name: '@deepseek-ai/dsh-tool-generate-image'
 ```
 
+-----
+
+<a id="model-experience"></a>
 ## 模型体验
 
 ### 工具 schema
@@ -57,8 +83,19 @@ schema 不变则前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 只追加；结果跟在可复用请求前缀之后，不使既有 KV-cache 条目失效。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
 - **此处没有模板层**：Workbench Image2 模板在 Image2 UI 里编译为提示词文本加参考图；`templateId` 绝不进入模型可见 schema。
 - **前台等待**：`execute()` 阻塞到全部槽位结束；厂商长轮询让调用时长等于槽位预算，而不是流式表面。
 - **自动参考图取最新**：省略 `referenceImageUrls` 时按时间正序取最近最多 6 张用户附图，对齐 Workbench 工具契约。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+本包是共享 `image-generation` 内核之上的薄工具层；base URL 与 API key 配置位于该服务，不在此包。若内核将来提供流式或后台面，再审视前台槽位等待与取最新的附件解析。
+
+</details>

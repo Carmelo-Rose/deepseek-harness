@@ -1,3 +1,8 @@
+---
+description: "Image2 组图模式 Host Remote（`ctx.image2`）：经共享 image-generation 内核生成与取消图片任务、写入可忽略的 job 会话事件，并保存工作区级历史。Web 组图器只通过 API remotes 客户端调用本包。"
+kind: "package-reference"
+---
+
 # @deepseek-ai/dsh-image2-mode
 
 [English](README.md) | 中文
@@ -6,6 +11,19 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 公开的请求、结果、失败与事件类型从包根和 `@deepseek-ai/dsh-image2-mode/types` 导出。
 
+## 概述
+
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。
+
+## 目录
+
+- [Remote](#remote)
+- [会话事件](#session-events)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="remote"></a>
 ## Remote
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
@@ -25,10 +43,12 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。
 
+<a id="session-events"></a>
 ## 会话事件
 
 每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、比例、张数）。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
+<a id="model-experience"></a>
 ## 模型体验
 
 无。Remote 只写可忽略的会话事件和 Host 拥有的历史 sidecar；不注册工具、prompt 或面向模型的上下文。
@@ -37,7 +57,18 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 独立。Image2 任务不触碰模型请求前缀。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
 - **硬中止可能没有 end 事件** — 在 start 之后用内核 `AbortSignal` reject，可能留下 start/progress 而无 `image2/job-end`；Image2 UI 使用软取消。
 - **历史不是 Session 投影** — 删除 Session 不会级联清理 `image2_history` 行。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+历史行位于 `image2_history` 域的 `jobs` 表，且有意的不是 Session 投影。None 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
+
+</details>
