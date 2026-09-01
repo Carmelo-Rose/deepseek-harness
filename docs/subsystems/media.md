@@ -4,7 +4,7 @@ English | [中文](media.zh.md)
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, and history is a workspace-level storage-domain table. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context.
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context.
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -89,6 +89,16 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * @returns the terminal snapshot or `session-not-found`.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
+
+/**
+ * Re-run one slot of a job in place: same prompt, ratio, and references,
+ * merged back into that job's own snapshot, session events, and history row,
+ * so a hole in the grid fills instead of a second card appearing. Serialized
+ * per job id, so two retries of one job never interleave checkpoints.
+ * @param request - live Session, job identity, and slot position.
+ * @returns the merged terminal snapshot, or the addressed miss.
+ */
+@Remote('retrySlot') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>
 
 /**
  * Soft-cancel one live job. In-flight vendor requests are not aborted.

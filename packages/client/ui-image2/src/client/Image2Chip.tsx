@@ -55,12 +55,13 @@ export function Image2Chip({
   const templateId = useStore(s => s.templateId)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
-  const historyOpen = useStore(s => s.historyOpen)
   const [open, setOpen] = useState<OpenMenu>(null)
-  const stateRef = useRef<Image2ModeState & { active: boolean }>({
-    active, templateId, aspectRatio, variants, historyOpen,
+  // Only the facts the Send interceptor reads; the ref exists so the
+  // interceptor registration does not re-run on every parameter change.
+  const stateRef = useRef<Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'> & { active: boolean }>({
+    active, templateId, aspectRatio, variants,
   })
-  stateRef.current = { active, templateId, aspectRatio, variants, historyOpen }
+  stateRef.current = { active, templateId, aspectRatio, variants }
   const template = image2Template(templateId)
 
   useEffect(() => {
@@ -95,12 +96,14 @@ export function Image2Chip({
           return { kind: 'error', text: result.error.code }
         }
         for (const id of request.imageIds) releaseDraftImage(id)
+        // The template track is an empty state: one accepted run retires it.
+        actions.markGenerated()
         return { kind: 'success' }
       } catch (error: unknown) {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
       }
     })
-  }, [generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages, t])
+  }, [actions, generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages, t])
 
   if (!active) {
     return (

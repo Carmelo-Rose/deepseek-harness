@@ -4,7 +4,7 @@
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，历史是工作区级 storage-domain 表。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -89,6 +89,16 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * @returns the terminal snapshot or `session-not-found`.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
+
+/**
+ * Re-run one slot of a job in place: same prompt, ratio, and references,
+ * merged back into that job's own snapshot, session events, and history row,
+ * so a hole in the grid fills instead of a second card appearing. Serialized
+ * per job id, so two retries of one job never interleave checkpoints.
+ * @param request - live Session, job identity, and slot position.
+ * @returns the merged terminal snapshot, or the addressed miss.
+ */
+@Remote('retrySlot') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>
 
 /**
  * Soft-cancel one live job. In-flight vendor requests are not aborted.

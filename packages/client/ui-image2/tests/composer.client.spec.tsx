@@ -15,6 +15,7 @@ import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
 import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
 import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2UsePrompt.tsx'
+import { tileSize } from '../src/client/ImageGallery.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
 import { zh } from '../src/client/locales.ts'
@@ -31,6 +32,11 @@ type RegisterCall = [{
 type StructuredAttachmentsProps = Parameters<typeof StructuredAttachments>[0]
 
 afterEach(cleanup)
+
+// jsdom implements no layout, so Element.scrollIntoView is absent; the job
+// node's reveal effect calls it on every run it opens.
+const scrollIntoView = vi.fn()
+Element.prototype.scrollIntoView = scrollIntoView
 
 const t = makeTranslate(zh)
 
@@ -196,6 +202,8 @@ describe('Image2Chip', () => {
     expect(generate).toHaveBeenCalledWith({
       prompt: '一只猫', aspectRatio: '4:3', variants: 6,
     })
+    // One accepted run retires the template track for the rest of the session.
+    expect(store.getState().generated).toBe(true)
   })
 
   it('closes each segment menu on Escape and on a second click of its own segment', () => {
@@ -290,6 +298,27 @@ describe('Image2Dock', () => {
     expect(store.getState()).toMatchObject({
       aspectRatio: '1:1', variants: 2, templateId: null, historyOpen: false,
     })
+  })
+})
+
+describe('Image2Dock template track lifecycle', () => {
+  it('retires the track after the first generation and still opens history', async () => {
+    const store = makeStore('dock-generated')
+    store.actions.markGenerated()
+    store.actions.setHistoryOpen(true)
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      useStore: store.useStore,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    expect(screen.queryByRole('listitem', { name: '电商详情页' })).toBeNull()
+    await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
 })
 
@@ -702,6 +731,145 @@ describe('Image2JobNode readings', () => {
   })
 })
 
+describe('Image2 slot tiles', () => {
+  const renderSlots = (data: Record<string, unknown>) => render(<Image2JobNode {...{
+    node: {
+      key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
+      anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+      data,
+    },
+    loadImage: vi.fn(async () => 'blob:job'),
+    cancel: vi.fn(async () => undefined),
+    t,
+  } as unknown as Image2JobNodeProps} />)
+
+  it('holds one tile per slot while the run works, with the header counting progress', () => {
+    renderSlots({
+      jobId: 'job-1', prompt: '组图', aspectRatio: '9:16', variants: 2,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'generating', attempt: 1 },
+          { index: 1, status: 'retrying', attempt: 2 },
+        ],
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'running',
+    })
+    expect(screen.getByText('生成中')).toBeTruthy()
+    expect(screen.getByText('重试中')).toBeTruthy()
+    expect(screen.getByText('生成中 · 已完成 0/2')).toBeTruthy()
+  })
+
+  it('names a failed slot in place, falling back to the all-failed reading', () => {
+    renderSlots({
+      jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 1 }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    expect(screen.getByText('第 1 张')).toBeTruthy()
+    // A slot that failed with no vendor reason leaves the header reading 'ok';
+    // the tile is what tells the user that slot came back empty.
+    expect(screen.getByText('全部失败')).toBeTruthy()
+  })
+})
+
+describe('Image2JobNode actions', () => {
+  const renderJob = (data: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    render(<Image2JobNode {...{
+      node: {
+        key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
+        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+        data,
+      },
+      loadImage: vi.fn(async () => 'blob:job'),
+      cancel: vi.fn(async () => undefined),
+      retrySlot: vi.fn(async () => undefined),
+      useAsReference: vi.fn(async () => undefined),
+      t,
+      ...over,
+    } as unknown as Image2JobNodeProps} />)
+
+  it('reveals a starting run and only offers the slot re-run once the job settled', () => {
+    const retrySlot = vi.fn(async () => undefined)
+    scrollIntoView.mockClear()
+    const running = renderJob({
+      jobId: 'job-1', prompt: '跑', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'running',
+    }, { retrySlot })
+    // Watchable from the first frame: a run the reader just started scrolls in.
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    // Still running: the job's own retries may yet turn this slot around.
+    expect(screen.queryByRole('button', { name: '重试第 1 张' })).toBeNull()
+    running.unmount()
+
+    scrollIntoView.mockClear()
+    renderJob({
+      jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    }, { retrySlot })
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    const retry = screen.getByRole('button', { name: '重试第 1 张' })
+    fireEvent.click(retry)
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
+    // One request per hole: the tile waits for the job events to answer.
+    expect(retry.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('hands one committed result back to the composer as a reference', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    renderJob({
+      jobId: 'job-1', prompt: '参考', aspectRatio: '9:16', variants: 1,
+      snapshot, status: 'completed',
+    }, { useAsReference })
+    const button = await screen.findByRole('button', { name: '作为参考图继续生成：生成图片' })
+    fireEvent.click(button)
+    expect(useAsReference).toHaveBeenCalledWith(snapshot.slots[0]?.image)
+  })
+
+  it('scrolls a long-form result instead of cropping it to a tile', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '详情页', aspectRatio: '9:16', variants: 1,
+      snapshot: {
+        slots: [{
+          index: 0, status: 'succeeded', attempt: 1,
+          image: {
+            attachmentId: 'sha256:long' as ImageAttachmentRef['attachmentId'],
+            mediaType: 'image/png', bytes: 9, width: 64, height: 320,
+          },
+        }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    const image = await screen.findByAltText('生成图片')
+    // The picture is a scroll frame here, so opening the original is its own
+    // control rather than a click on the image.
+    expect(image.closest('button')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+})
+
+describe('tileSize', () => {
+  it('fits the run ratio into the tile box and squares an unknown tag', () => {
+    expect(tileSize('9:16')).toEqual({ width: 135, height: 240 })
+    expect(tileSize('16:9')).toEqual({ width: 200, height: 113 })
+    expect(tileSize('1:1')).toEqual({ width: 200, height: 200 })
+    expect(tileSize('portrait')).toEqual({ width: 200, height: 200 })
+  })
+})
+
 describe('image2JobDefinition match and update', () => {
   const data = {
     jobId: 'job-1' as Image2JobId,
@@ -800,6 +968,7 @@ describe('composer inject closures', () => {
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
     const cancel = vi.fn()
+    const retrySlot = vi.fn()
     applyComposer({
       slots,
       uiConversation: { events: { register: vi.fn() } },
@@ -813,7 +982,7 @@ describe('composer inject closures', () => {
         createDraftImages,
         input: { for: () => ({ addImages }) },
       },
-      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
+      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
       sessions: { scope: vi.fn(() => ({})) },
       locale: { bind: () => t },
     } as never)
@@ -829,6 +998,8 @@ describe('composer inject closures', () => {
       attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
       loadImage: (attachment: ImageAttachmentRef) => Promise<string>
       cancel: (jobId: string) => Promise<void>
+      retrySlot: (jobId: string, index: number) => Promise<void>
+      useAsReference: (image: ImageAttachmentRef) => Promise<void>
     }
     const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')
     left.setPresentation({ kind: 'rail', maxImages: 6 })
@@ -888,7 +1059,7 @@ describe('composer inject closures', () => {
         createDraftImages,
         input: { for: () => ({ addImages }) },
       },
-      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
+      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
       sessions: { scope },
       locale: { bind: () => t },
     } as never)
@@ -911,6 +1082,13 @@ describe('composer inject closures', () => {
     await expect(face.cancel('job-1')).rejects.toThrow('session-not-found')
     cancel.mockResolvedValueOnce({ ok: true, value: { cancelled: true } })
     await face.cancel('job-1')
+    retrySlot.mockResolvedValueOnce({ ok: false, error: { code: 'slot-not-found' } })
+    await expect(face.retrySlot('job-1', 1)).rejects.toThrow('slot-not-found')
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    await face.retrySlot('job-1', 1)
+    expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
+    await face.useAsReference(ref)
+    expect(addImages).toHaveBeenLastCalledWith(['d1'])
   })
 })
 

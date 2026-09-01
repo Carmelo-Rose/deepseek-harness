@@ -5,8 +5,16 @@
   padding: 8px 0 0;
 }
 
+/* Track retired: the dock stays mounted for the history dialog, which portals
+   to the document body, so hiding the seat here leaves the dialog reachable
+   while the composer stack stops reserving a row above the input bar. */
+.dock[data-collapsed] {
+  display: none;
+}
+
 /* Horizontal card track: the thumbnails are what make templates pickable at a
-   glance, so the track keeps them rather than folding into the chip's menu. */
+   glance, so the first pick of a session happens here rather than in the
+   chip's text-only menu, which takes over once the track retires. */
 .track {
   display: flex;
   gap: 8px;

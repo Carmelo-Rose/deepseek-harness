@@ -29,6 +29,8 @@ export type Image2DockProps =
 /**
  * Template card track and history dialog. Present only while Image2 holds the
  * composer tool focus; aspect and variant pickers live on the chip instead.
+ * The track itself is an empty state: once this session ran one generation it
+ * retires, and the chip's template menu remains the way to switch templates.
  */
 export function Image2Dock({
   sessionId, useStore, actions, inputActions: baseInputActions, useToolFocus,
@@ -39,6 +41,7 @@ export function Image2Dock({
   const active = useToolFocus(focused => focused === IMAGE2_TOOL_ID)
   const templateId = useStore(s => s.templateId)
   const historyOpen = useStore(s => s.historyOpen)
+  const generated = useStore(s => s.generated)
   const [items, setItems] = useState<readonly Image2HistoryItem[]>([])
   const [historyError, setHistoryError] = useState<string | null>(null)
 
@@ -89,28 +92,32 @@ export function Image2Dock({
   }
 
   return (
-    <div className={css.dock} data-session={sessionId}>
-      <div className={css.track} role="list">
-        {IMAGE2_TEMPLATES.map(template => (
-          <button
-            key={template.id}
-            type="button"
-            role="listitem"
-            className={css.card}
-            data-active={templateId === template.id || undefined}
-            aria-pressed={templateId === template.id}
-            aria-label={t(template.titleKey)}
-            title={t(template.descriptionKey)}
-            onClick={() => { applyTemplate(template.id) }}
-          >
-            <img src={template.thumbnail} alt="" className={css.thumb} />
-            <span className={css.copy}>
-              <strong className={css.title}>{t(template.titleKey)}</strong>
-              <span className={css.desc}>{t(template.descriptionKey)}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+    // History is opened from the chip's menu, so the dock stays mounted for the
+    // dialog after the track folds away; collapsed it contributes no box.
+    <div className={css.dock} data-session={sessionId} data-collapsed={generated || undefined}>
+      {!generated && (
+        <div className={css.track} role="list">
+          {IMAGE2_TEMPLATES.map(template => (
+            <button
+              key={template.id}
+              type="button"
+              role="listitem"
+              className={css.card}
+              data-active={templateId === template.id || undefined}
+              aria-pressed={templateId === template.id}
+              aria-label={t(template.titleKey)}
+              title={t(template.descriptionKey)}
+              onClick={() => { applyTemplate(template.id) }}
+            >
+              <img src={template.thumbnail} alt="" className={css.thumb} />
+              <span className={css.copy}>
+                <strong className={css.title}>{t(template.titleKey)}</strong>
+                <span className={css.desc}>{t(template.descriptionKey)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <Modal
         open={historyOpen}
         onClose={closeHistory}

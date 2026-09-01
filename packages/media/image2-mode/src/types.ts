@@ -109,6 +109,16 @@ export interface Image2GenerateValue {
   readonly snapshot: Image2JobSnapshot
 }
 
+/** Re-run one slot of an already-settled Image2 job, in place. */
+export interface Image2RetrySlotRequest {
+  /** Live Session that receives the follow-up `image2/job-*` events. */
+  readonly sessionId: SessionId
+  /** Job whose history row and Conversation Node the retry updates. */
+  readonly jobId: Image2JobId
+  /** Zero-based slot position to re-run. */
+  readonly index: number
+}
+
 /** Soft-cancel one in-flight Image2 job. */
 export interface Image2CancelRequest {
   /** Session that owns the live job. */
@@ -173,8 +183,15 @@ export interface Image2JobNotFound {
   readonly jobId: Image2JobId
 }
 
+/** The job exists but carries no slot at the requested position. */
+export interface Image2SlotNotFound {
+  readonly code: 'slot-not-found'
+  readonly jobId: Image2JobId
+  readonly index: number
+}
+
 /** Failures shared by the public Image2 operations. */
-export type Image2Failure = Image2SessionNotFound | Image2JobNotFound
+export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound
 
 /** Successful public operation result. */
 export interface Image2Success<T> {
@@ -192,6 +209,14 @@ export interface Image2Rejected<E extends Image2Failure> {
 export type Image2GenerateResult =
   | Image2Success<Image2GenerateValue>
   | Image2Rejected<Image2SessionNotFound>
+
+/**
+ * Result returned by the Image2 `retrySlot` operation: the whole job snapshot
+ * after the re-run was merged back into it.
+ */
+export type Image2RetrySlotResult =
+  | Image2Success<Image2GenerateValue>
+  | Image2Rejected<Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound>
 
 /** Result returned by the Image2 `cancel` operation. */
 export type Image2CancelResult =
