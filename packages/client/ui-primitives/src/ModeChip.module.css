@@ -1,0 +1,172 @@
+/* Composer mode chip: the one chip language every composer tool plugin uses.
+ * Idle is a single outline segment; focused is the business-state fill (the
+ * same "this mode is on" reading PlanModeControl gives with warn-state). */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.idle {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.idle:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Focused: business tertiary fill with the primary label, so an engaged mode
+   reads at a glance against the neutral composer row. */
+.focused {
+  padding: 0 2px;
+  border: 1px solid transparent;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.segment:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.segment:hover:not(:disabled),
+.segment:focus-visible:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.segment:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
+}
+
+/* Target and parameter groups are different kinds of choice: the hairline
+   marks where "what this mode acts on" ends and "how it runs" begins. */
+.segment:not(.param) + .param {
+  margin-left: 5px;
+}
+
+.segment:not(.param) + .param::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 1px;
+  height: 14px;
+  background: currentColor;
+  opacity: 0.24;
+  transform: translateY(-50%);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: currentColor;
+  opacity: 0.7;
+  transition: transform 120ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+/* Back and exit are fixed-width controls: the chip must stay leavable and
+   switchable at every width, so neither ever collapses. */
+.back,
+.exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.back:hover,
+.back:focus-visible,
+.exit:hover,
+.exit:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.back:focus-visible,
+.exit:focus-visible {
+  outline: none;
+}
+
+.back {
+  margin-right: 2px;
+}
+
+.exit {
+  margin-left: 2px;
+}
+
+/* Narrow composer row: parameter segments shed their text first, then the
+   target and identity text. Only segments that carry a glyph collapse — a
+   text-only segment losing its label would leave an unreadable stub. The
+   460px cut matches the composer row's own PermissionSelect collapse; the
+   container is InputBar .row (anonymous query: CSS modules hash container
+   names per module, so a name declared here could never match that sheet). */
+@container (max-width: 460px) {
+  .segment.param:has(.icon) .text {
+    display: none;
+  }
+
+  .segment.param .chevron {
+    display: none;
+  }
+}
+
+@container (max-width: 380px) {
+  .segment.identity:has(.icon) .text,
+  .segment.target:has(.icon) .text {
+    display: none;
+  }
+}
