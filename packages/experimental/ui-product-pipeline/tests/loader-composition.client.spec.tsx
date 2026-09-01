@@ -2,14 +2,15 @@
 /**
  * REAL-composition coverage: a test-only client cordis.yml loads the production
  * browser entry through the vendored Loader. The live SlotRegistry observes its
- * chip and dock registrations, while the rendered dock proves selection writes
- * the composer draft without starting a product-pipeline run.
+ * chip registration, while the rendered chip proves selection writes the
+ * composer draft without starting a product-pipeline run.
  */
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { useSyncExternalStore } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
@@ -20,8 +21,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@deepseek-ai/dsh-experimental-product-pipeline/remote', () => ({ default: {} }))
 
-import { ProductPipelineDock, type ProductPipelineCandidateListing, type ProductPipelineDockProps } from '../src/client/ProductPipelineDock.tsx'
+import {
+  ProductPipelineChip, type ProductPipelineCandidateListing, type ProductPipelineChipProps,
+} from '../src/client/ProductPipelineChip.tsx'
 import * as ProductPipelineClient from '../src/client/index.ts'
+import { createProductPipelineStore } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 
 /** Locale mock resolving the zh dictionary, with parameter interpolation. */
@@ -91,11 +95,11 @@ async function loadComposition(): Promise<Bench> {
         start: starts,
       })
       ctx.provide('sessions', {})
-      ctx.provide('locale', { register: vi.fn() })
+      ctx.provide('locale', { register: vi.fn(), bind: () => t })
+      ctx.provide('conversation', { toolFocus: { set: vi.fn() } })
       ctx.slots.register({
         name: 'root',
         children: {
-          'conversation.input.dock': { kind: 'list', scope: 'session' },
           'conversation.input.left': { kind: 'list', scope: 'session' },
         },
       } as never, (() => null) as never)
@@ -128,7 +132,7 @@ async function loadComposition(): Promise<Bench> {
 }
 
 /** Find one contribution registered by the production browser entry. */
-function entry(ctx: Context, slot: 'conversation.input.dock' | 'conversation.input.left'): StoredEntry {
+function entry(ctx: Context, slot: 'conversation.input.left'): StoredEntry {
   const matched = ctx.slots.entries(slot).find(candidate => candidate.options.id === 'product-pipeline')
   if (matched === undefined) throw new Error(`expected product-pipeline entry in ${slot}`)
   return matched
@@ -146,44 +150,47 @@ afterEach(async () => {
 describe('real Loader composition', () => {
   it('loads the UI contribution and writes a selected folder only to the composer draft', async () => {
     const { ctx, remote, starts } = await loadComposition()
-    const dockEntry = entry(ctx, 'conversation.input.dock')
     const chipEntry = entry(ctx, 'conversation.input.left')
 
     expect(remote.mounts).toHaveBeenCalledOnce()
-    expect(chipEntry.component).toBeDefined()
-    expect(dockEntry.component).toBe(ProductPipelineDock)
-    const injectListing = dockEntry.inject as unknown as ((sessionId: string) => ProductPipelineCandidateListing) | undefined
-    const listing = injectListing?.('session-1')
-    if (listing === undefined) throw new Error('expected the dock listing injection')
-    const state = { active: true }
+    expect(chipEntry.component).toBe(ProductPipelineChip)
+    expect(chipEntry.options.label).toBeDefined()
+    const injectFace = chipEntry.inject as unknown as
+      ((sessionId: string) => ProductPipelineCandidateListing & { setFocus: (id: string | null) => void }) | undefined
+    const injected = injectFace?.('session-1')
+    if (injected === undefined) throw new Error('expected the chip listing injection')
+    const store = createProductPipelineStore().create('session-1')
     const setDraft = vi.fn()
     const submit = vi.fn()
-    const Dock = dockEntry.component as typeof ProductPipelineDock
-    render(<Dock {...{
+    const Chip = chipEntry.component as typeof ProductPipelineChip
+    render(<Chip {...{
       sessionId: 'session-1',
-      useStore: <T,>(selector: (value: typeof state) => T): T => selector(state),
-      actions: { setActive: vi.fn((active: boolean) => { state.active = active }) },
+      useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
+        useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
+      actions: store.actions,
+      tools: [{ id: 'product-pipeline', label: '商品套图' }],
+      focusedId: 'product-pipeline',
       t,
-      ...listing,
+      ...injected,
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
-    } as unknown as ProductPipelineDockProps} />)
+    } as unknown as ProductPipelineChipProps} />)
 
-    await waitFor(() => { expect(screen.getByRole('button', { name: '选择货号 sku-1' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '选择货号 sku-1' }))
+    fireEvent.click(screen.getByRole('button', { name: '选择待生成货号' }))
+    await waitFor(() => { expect(screen.getByRole('menuitem', { name: /sku-1/ })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('menuitem', { name: /sku-1/ }))
 
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1')
     expect(submit).not.toHaveBeenCalled()
     expect(starts).not.toHaveBeenCalled()
   })
 
-  it('removes the chip and dock entries when the UI Loader fiber unloads', async () => {
+  it('removes the chip entry when the UI Loader fiber unloads', async () => {
     const { ctx } = await loadComposition()
     const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
     if (uiEntry?.fiber === undefined) throw new Error('expected the UI Loader fiber')
 
     await uiEntry.fiber.dispose()
 
-    expect(ctx.slots.entries('conversation.input.dock')).toHaveLength(0)
     expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
   })
 })

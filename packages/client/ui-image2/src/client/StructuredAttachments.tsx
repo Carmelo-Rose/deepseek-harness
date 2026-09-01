@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { IconCloseOutline16, IconPlusOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './StructuredAttachments.module.css'
 
@@ -44,9 +45,11 @@ export function StructuredAttachments({
             type="button"
             className={css.empty}
             disabled={disabled}
+            aria-label={label}
             onClick={() => { input.current?.click() }}
           >
-            {t('slot.add')}
+            <IconPlusOutline16 />
+            <span className={css.hint}>{t('slot.empty.hint')}</span>
           </button>
         ) : (
           <div className={css.filled}>
@@ -55,9 +58,10 @@ export function StructuredAttachments({
               type="button"
               className={css.remove}
               disabled={!canAcceptDrop}
+              aria-label={t('slot.remove')}
               onClick={() => { setSlot(index, null) }}
             >
-              {t('slot.remove')}
+              <IconCloseOutline16 size={12} />
             </button>
           </div>
         )}

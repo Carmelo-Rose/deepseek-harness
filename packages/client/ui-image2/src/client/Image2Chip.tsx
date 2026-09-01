@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCloseOutline16, IconSparkle16, Menu, type MenuEntry,
+  IconCopyOutline16, IconFullscreenOutline16, IconSparkle16, Menu, ModeChip,
+  type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -8,7 +9,7 @@ import type { Image2GenerateResult } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './constants.ts'
+import { IMAGE2_ASPECT_RATIOS, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
@@ -19,6 +20,8 @@ export interface Image2ChipInjected {
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   serializeDraftImages: (imageIds: readonly DraftAttachmentId[]) => Promise<readonly EncodedImageAttachment[]>
   releaseDraftImage: (id: DraftAttachmentId) => void
+  /** Take or release the composer tool focus for this entry. */
+  setFocus: (id: string | null) => void
   generate: (request: {
     prompt: string
     aspectRatio: Image2ModeState['aspectRatio']
@@ -37,23 +40,24 @@ export type Image2ChipProps =
 type OpenMenu = 'template' | 'ratio' | 'variants' | null
 
 /**
- * Toggle Image2 composer mode. While on, a pill exposes template, aspect, and
- * variant menus. Hidden only when this nested plugin is not composed (Host
- * `image2` Remote missing).
+ * The Image2 composer tool chip. Idle it is one segment naming the mode;
+ * focused it exposes the template target and the aspect/count parameters,
+ * alongside the shared tool-switch and exit controls.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, setPresentation, registerSubmitInterceptor,
-  serializeDraftImages, releaseDraftImage, generate, t,
+  useStore, actions, inputActions: baseInputActions, tools, focusedId,
+  setPresentation, registerSubmitInterceptor,
+  serializeDraftImages, releaseDraftImage, setFocus, generate, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
-  const active = useStore(s => s.active)
+  const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const historyOpen = useStore(s => s.historyOpen)
   const [open, setOpen] = useState<OpenMenu>(null)
-  const stateRef = useRef<Image2ModeState>({
+  const stateRef = useRef<Image2ModeState & { active: boolean }>({
     active, templateId, aspectRatio, variants, historyOpen,
   })
   stateRef.current = { active, templateId, aspectRatio, variants, historyOpen }
@@ -100,16 +104,16 @@ export function Image2Chip({
 
   if (!active) {
     return (
-      <button
-        type="button"
-        className={css.idle}
-        aria-pressed={false}
-        aria-label={t('chip.off.aria')}
-        onClick={() => { actions.setActive(true) }}
-      >
-        <IconSparkle16 size={14} />
-        {t('chip.label')}
-      </button>
+      <ModeChip>
+        <ModeChip.Segment
+          kind="identity"
+          label={t('chip.off.aria')}
+          icon={<IconSparkle16 size={14} />}
+          onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
+        >
+          {t('chip.label')}
+        </ModeChip.Segment>
+      </ModeChip>
     )
   }
 
@@ -125,7 +129,13 @@ export function Image2Chip({
   }))
 
   return (
-    <span className={css.pill} data-active>
+    <ModeChip focused>
+      <ModeChip.Back
+        label={t('chip.switch.aria')}
+        items={tools.map(tool => ({ id: tool.id, label: tool.label }))}
+        selectedId={IMAGE2_TOOL_ID}
+        onSelect={setFocus}
+      />
       <Menu
         open={open === 'template'}
         portal
@@ -149,25 +159,24 @@ export function Image2Chip({
           })
           setOpen(null)
         }}
-        onClose={() => { setOpen(current => current === 'template' ? null : current) }}
+        onClose={() => { setOpen(null) }}
         anchor={(
-          <button
-            type="button"
-            className={css.segment}
-            aria-expanded={open === 'template'}
-            aria-haspopup="menu"
+          <ModeChip.Segment
+            kind="target"
+            label={t('control.template')}
+            icon={<IconSparkle16 size={14} />}
+            expanded={open === 'template'}
             onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
           >
-            <IconSparkle16 size={14} />
-            <span>{template === undefined ? t('chip.label') : t(template.titleKey)}</span>
-          </button>
+            {template === undefined ? t('chip.label') : t(template.titleKey)}
+          </ModeChip.Segment>
         )}
       />
-      <span className={css.rule} aria-hidden />
       <QuickMenu
         open={open === 'ratio'}
         label={t('control.ratio')}
         value={aspectRatio}
+        icon={<IconFullscreenOutline16 />}
         selectedId={aspectRatio}
         items={IMAGE2_ASPECT_RATIOS.map(ratio => ({ id: ratio, label: ratio }))}
         onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
@@ -176,11 +185,11 @@ export function Image2Chip({
           setOpen(null)
         }}
       />
-      <span className={css.rule} aria-hidden />
       <QuickMenu
         open={open === 'variants'}
         label={t('control.variants')}
         value={t('control.variants.value', { count: variants })}
+        icon={<IconCopyOutline16 />}
         selectedId={String(variants)}
         items={IMAGE2_VARIANT_COUNTS.map(count => ({
           id: String(count),
@@ -192,27 +201,24 @@ export function Image2Chip({
           setOpen(null)
         }}
       />
-      <button
-        type="button"
-        className={css.exit}
-        aria-label={t('chip.on.aria')}
+      <ModeChip.Exit
+        label={t('chip.on.aria')}
         onClick={() => {
           setOpen(null)
-          actions.setActive(false)
+          setFocus(null)
         }}
-      >
-        <IconCloseOutline16 size={12} />
-      </button>
-    </span>
+      />
+    </ModeChip>
   )
 }
 
 function QuickMenu({
-  open, label, value, selectedId, items, onOpenChange, onSelect,
+  open, label, value, icon, selectedId, items, onOpenChange, onSelect,
 }: {
   open: boolean
   label: string
   value: string
+  icon: ReactNode
   selectedId: string
   items: readonly MenuEntry[]
   onOpenChange: (open: boolean) => void
@@ -229,16 +235,15 @@ function QuickMenu({
       onSelect={onSelect}
       onClose={() => { onOpenChange(false) }}
       anchor={(
-        <button
-          type="button"
-          className={css.segment}
-          aria-label={label}
-          aria-expanded={open}
-          aria-haspopup="menu"
+        <ModeChip.Segment
+          kind="param"
+          label={label}
+          icon={icon}
+          expanded={open}
           onClick={() => { onOpenChange(!open) }}
         >
           {value}
-        </button>
+        </ModeChip.Segment>
       )}
     />
   )

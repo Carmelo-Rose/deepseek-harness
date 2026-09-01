@@ -12,8 +12,10 @@ interface ModalBaseProps {
   description?: string
   children?: ReactNode
   footer?: ReactNode
-  className?: string
-  contentClassName?: string
+  // `| undefined` for exactOptionalPropertyTypes: callers forward a CSS
+  // Module lookup, whose type already admits undefined.
+  className?: string | undefined
+  contentClassName?: string | undefined
 }
 
 type ModalProps = ModalBaseProps & (

@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { UiConversation } from './conversation/assembly.ts'
 import type { ViewTab } from './contract/views.ts'
 import type {
-  ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected,
+  ComposerBarInjected, ComposerTool, ConversationInjected, ConversationSessionHeaderInjected,
   ConversationSessionInjected,
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
@@ -26,6 +26,7 @@ import {
 } from './input/attachment-presentation.ts'
 import type { ComposerAttachmentPresentation } from './input/attachment-presentation.ts'
 import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
+import { ComposerToolFocusRegistry } from './composer/tool-focus.ts'
 import { InputHub } from './input/hub.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
 import { queueDockEntry } from './queue/QueueDock.tsx'
@@ -71,6 +72,10 @@ const ABSENT_MENU_LAUNCHER = {
 }
 const ABSENT_PRESENTATION = {
   getSnapshot: (): ComposerAttachmentPresentation => DEFAULT_ATTACHMENT_PRESENTATION,
+  subscribe: () => () => {},
+}
+const ABSENT_TOOL_FOCUS = {
+  getSnapshot: (): string | null => null,
   subscribe: () => () => {},
 }
 
@@ -158,10 +163,47 @@ export function apply(ctx: Context): void {
     }
   }, 'ui-conversation: View roster')
 
+  // The composer tool roster: the same ledger projection as the View tabs,
+  // over the tool row. InputBar names tools it does not render (the overflow
+  // menu and the focused chip's tool menu), so the labels must be readable
+  // without mounting their entries.
+  const composerToolRoster = (): ComposerTool[] => {
+    const tools: ComposerTool[] = []
+    for (const entry of slots.entries('conversation.input.left')) {
+      /* v8 ignore next -- list registration validates id at load. */
+      if (entry.options.id === undefined) continue
+      tools.push({
+        id: entry.options.id,
+        label: resolveSlotLabel(entry.options.label) ?? entry.options.id,
+      })
+    }
+    return tools
+  }
+  const composerTools = createSnapshotStore<readonly ComposerTool[]>(composerToolRoster())
+  const refreshComposerTools = (): void => {
+    const current = composerTools.getSnapshot()
+    const next = composerToolRoster()
+    if (current.length === next.length
+      && current.every((tool, index) => {
+        const candidate = next.at(index)
+        return candidate !== undefined && tool.id === candidate.id && tool.label === candidate.label
+      })) return
+    composerTools.set(next)
+  }
+  ctx.effect(() => {
+    const disposeTools = slots.subscribe('conversation.input.left', refreshComposerTools)
+    const disposeLocale = ctx.locale.subscribe(refreshComposerTools)
+    return () => {
+      disposeLocale()
+      disposeTools()
+    }
+  }, 'ui-conversation: composer tool roster')
+
   const inputHub = new InputHub(ctx, t)
   const composerBlocks = new ComposerBlockRegistry()
   const attachmentPresentation = new ComposerAttachmentPresentationRegistry()
   const submitInterceptors = new ComposerSubmitInterceptorRegistry()
+  const toolFocus = new ComposerToolFocusRegistry()
 
   // Conversation assembly and input share the Session binding lifecycle. The
   // source roster is installed before any consuming Slot entry.
@@ -191,7 +233,6 @@ export function apply(ctx: Context): void {
       'conversation.input.overlay': { kind: 'list', scope: 'session' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.composer.dock': { kind: 'list', scope: 'session' },
-      'conversation.input.left': { kind: 'list', scope: 'session' },
       'conversation.input.right': { kind: 'list', scope: 'session' },
       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
@@ -255,6 +296,7 @@ export function apply(ctx: Context): void {
     locale: NS,
     children: {
       'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
+      'conversation.input.left': { kind: 'list', scope: 'session' },
       'conversation.input.plus': { kind: 'list', scope: 'session' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
@@ -271,11 +313,14 @@ export function apply(ctx: Context): void {
           toggleCommandMenu: undefined,
           stop: undefined,
           command: undefined,
+          setToolFocus: () => {},
           hooks: {
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
             attachmentPresentation: ABSENT_PRESENTATION,
+            composerTools,
+            toolFocus: ABSENT_TOOL_FOCUS,
           },
         }
       }
@@ -327,11 +372,14 @@ export function apply(ctx: Context): void {
           const result = await session.command(line)
           return result.ok && result.value.matched
         },
+        setToolFocus: (id) => { toolFocus.set(sessionId, id) },
         hooks: {
           notices: shell.notices,
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           attachmentPresentation: attachmentPresentation.storeFor(sessionId),
+          composerTools,
+          toolFocus: toolFocus.storeFor(sessionId),
         },
       }
     },
@@ -353,6 +401,7 @@ export function apply(ctx: Context): void {
     blocks: composerBlocks,
     attachmentPresentation,
     submitInterceptors,
+    toolFocus,
   })
 
   // The plan strip rides the input dock above the queue rows (same posture).

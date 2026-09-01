@@ -13,11 +13,12 @@
  * trigger instead of a parallel tree.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16, IconWarningOutline16, Menu, Toast, Tooltip,
+  IconEllipsisOutline16, IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16,
+  IconWarningOutline16, Menu, ModeChip, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -40,19 +41,37 @@ import css from './InputBar.module.css'
 
 export type InputBarProps = ComposerBarProps
 
+/**
+ * Composer tools shown as chips before the row folds the rest into one
+ * overflow menu. Three chips plus the access and plan seats are what the
+ * card's own width carries before the send button wraps to a second line;
+ * past that the row must fold rather than shrink (the narrow-width collapse
+ * in ModeChip.module.css handles the remaining squeeze).
+ */
+const COMPOSER_TOOL_CHIP_LIMIT = 3
+
 export function InputBar({
   useSession, useInput, inputActions, keyboard, addImages, removeImage, draftImages,
-  resolveSubmitMode, toggleCommandMenu, stop, command, t,
+  resolveSubmitMode, toggleCommandMenu, stop, command, setToolFocus, t,
   renderSlot, renderSlotChain, useNotices, useLexicon, useMenuLauncher, useAttachmentPresentation,
+  useComposerTools, useToolFocus,
   useProjection, sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory, overlay, leftItems, rightItems, footer,
+  placeholder, accessory, overlay, rightItems, footer,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
   const promptError = useSession(s => s.promptError) ?? null
+  const session = useSession(s => s)
+  const composerTools = useComposerTools(s => s)
+  // A focus left behind by an unloaded plugin would render an empty row with
+  // no way back, so an unknown id reads as "no tool focused".
+  const requestedFocus = useToolFocus(s => s)
+  const focusedTool = requestedFocus !== null && composerTools.some(tool => tool.id === requestedFocus)
+    ? requestedFocus
+    : null
   const running = useSession(s => s.running) ?? false
   const subagent = useSession(s => s.subagent) ?? null
   const removed = useSession(s => s.removed) ?? false
@@ -75,6 +94,7 @@ export function InputBar({
   // prompt failures): the seq keys the Toast so an identical repeated message
   // restarts the hold-then-fade cycle instead of reusing the faded one.
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
+  const [toolMenuOpen, setToolMenuOpen] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
   const toastSeq = useRef(0)
   const showToast = useCallback((text: string) => {
@@ -370,6 +390,55 @@ export function InputBar({
     if (!empty && !disabled && !machineBusy) inputActions.submit()
   }
 
+  // The composer tool row. Unfocused it plants the first chips inline and
+  // folds the rest into one menu; focused it renders that entry alone, so the
+  // mode's own segments own the row width.
+  // No registered tool means no row at all: an empty flex box would still
+  // spend the .tools gap next to the plan seat.
+  const toolOwner = session === undefined || input === undefined || composerTools.length === 0
+    ? undefined
+    : { session, input, tools: composerTools, focusedId: focusedTool }
+  const overflowTools = composerTools.slice(COMPOSER_TOOL_CHIP_LIMIT)
+  const toolChips: ReactNode = toolOwner === undefined
+    ? null
+    : focusedTool !== null
+      ? renderSlot('conversation.input.left', toolOwner, { only: focusedTool })
+      : (
+        <>
+          {composerTools.slice(0, COMPOSER_TOOL_CHIP_LIMIT).map(tool => (
+            <Fragment key={tool.id}>
+              {renderSlot('conversation.input.left', toolOwner, { only: tool.id })}
+            </Fragment>
+          ))}
+          {overflowTools.length > 0 && (
+            <Menu
+              open={toolMenuOpen}
+              portal
+              side="top"
+              items={overflowTools.map(tool => ({ id: tool.id, label: tool.label }))}
+              onSelect={(id) => {
+                setToolMenuOpen(false)
+                setToolFocus(id)
+              }}
+              onClose={() => { setToolMenuOpen(false) }}
+              anchor={(
+                <ModeChip>
+                  <ModeChip.Segment
+                    kind="identity"
+                    label={t('input.moreTools', { count: overflowTools.length })}
+                    icon={<IconEllipsisOutline16 />}
+                    expanded={toolMenuOpen}
+                    onClick={() => { setToolMenuOpen(open => !open) }}
+                  >
+                    {t('input.moreTools', { count: overflowTools.length })}
+                  </ModeChip.Segment>
+                </ModeChip>
+              )}
+            />
+          )}
+        </>
+      )
+
   // The Access seat: the projection-fed permission chip (renders nothing
   // while the permissions key is absent — permission-less host or Draft —
   // or while the command face is absent with the session).
@@ -517,7 +586,7 @@ export function InputBar({
               {accessSelect}
               {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
             </div>
-            {leftItems}
+            {toolChips !== null && <div className={css.toolChips}>{toolChips}</div>}
           </div>
           <div className={css.trailing}>
             {rightItems}

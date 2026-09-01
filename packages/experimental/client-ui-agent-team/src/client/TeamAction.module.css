@@ -34,7 +34,7 @@
 .count {
   min-width: 16px;
   border-radius: 8px;
-  background: var(--dsw-alias-fill-l2);
+  background: var(--dsw-alias-interactive-bg-hover);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

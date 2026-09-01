@@ -1,26 +1,30 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 
-/** Persisted product-pipeline picker open state. */
+/**
+ * Persisted product-pipeline selection. Whether the mode is engaged lives in
+ * the composer tool focus registry, not here; this store only remembers which
+ * product code the chip currently names.
+ */
 export interface ProductPipelineState {
-  active: boolean
+  selectedPath: string | null
 }
 
 type ProductPipelineActions = {
-  setActive: (draft: ProductPipelineState, active: boolean) => void
+  select: (draft: ProductPipelineState, selectedPath: string | null) => void
 }
 
 /**
- * Per-session state shared by the chip and folder picker dock.
- * @returns the store handle passed to product-pipeline slot registrations.
+ * Per-session state behind the product-pipeline chip.
+ * @returns the store handle passed to the product-pipeline slot registration.
  */
 export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineState, ProductPipelineActions> {
   return defineStore({
     init: (): ProductPipelineState => ({
-      active: false,
+      selectedPath: null,
     }),
     persist: 'dsh.product-pipeline.mode',
     actions: {
-      setActive: (draft, active: boolean) => { draft.active = active },
+      select: (draft, selectedPath: string | null) => { draft.selectedPath = selectedPath },
     },
   })
 }

@@ -80,7 +80,7 @@
 
 .invalid,
 .conflict {
-  color: var(--dsw-alias-label-error);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .catalogError {
@@ -89,7 +89,7 @@
   justify-content: space-between;
   gap: 12px;
   font-size: 12px;
-  color: var(--dsw-alias-label-error);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .catalogError button {
@@ -148,7 +148,7 @@
 }
 
 .model:hover {
-  background: var(--dsw-alias-bg-layer-4);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .modelName,

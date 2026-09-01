@@ -120,7 +120,7 @@
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   color: var(--dsw-alias-label-secondary);
   text-decoration: underline;
-  text-decoration-color: var(--dsw-alias-label-quaternary);
+  text-decoration-color: var(--dsw-alias-label-caption);
   text-underline-offset: 3px;
   cursor: pointer;
 }

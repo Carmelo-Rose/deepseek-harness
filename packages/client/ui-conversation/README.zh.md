@@ -42,6 +42,8 @@ View 选择规则固定：有效且已注册的持久化选择优先，其次是
 
 默认发送采用乐观提交：Enter 在同一事务里清空草稿、occurrence 表和撤销历史，composer 保持 `plain`，发送作为 detached attempt 运行，发送期间可以继续输入和提交。`sendSession` 在序列化之前注册 Session 提交回显（`session.beginSubmission`），让出一帧使回显在点击当帧渲染，图片经浏览器原生 `FileReader` data-URL 路径编码。多个并发发送失败时，在用户编辑还原内容之前按提交顺序合并还原；命令提交保持冻结的 `submitting` 阶段。Detached attempt 持有图片 id，直到 admission 完成或 Session scope 销毁。回显以 observed 退休时，durable 图片缓存立即公开预览 URL，同时读取 admitted 附件，随后用规范化 URL 替换预览，并在两个 URL 各自停止使用后撤销。直接 subagent continuation 不创建本地回显，因为其 transport 不保留浏览器 request id。
 
+输入框工具行（`conversation.input.left`）由 bar 拥有，而不是由各注册方各管一段。每个 entry 必须声明 `label`，bar 把该 ledger 投影成一份花名册，作为 owner currency 交给每个 entry。未聚焦时，工具行平铺前三个 entry，其余收进一个溢出菜单。同一时刻至多一个 entry 持有输入框工具焦点：entry 通过 `ctx.conversation.toolFocus` 申请或释放焦点，持有期间工具行只渲染该 entry，让这个模式自己的控件独占行宽。焦点是「模式是否开启」的唯一真相来源——注册方不得再维护一份平行标志（[chip 语法](../../../.agents/notes/implemented/architecture/2026-08-31-composer-tool-chip-language.zh.md)）。
+
 普通 composer 运行时，如果草稿为空或输入不可用，主指针操作保持为 Stop。可提交的文字或附件会把同一位置切换为 Queue Send；清空或成功提交草稿后恢复 Stop。繁忙态 Enter 设置继续选择 Queue 或 Steer 键盘操作。可继续 subagent 保留独立的 Send 与 Stop 操作（[决策](../../../.agents/notes/implemented/bug-fix/2026-08-20-running-draft-primary-send.zh.md)）。
 
 <a id="temporary-composer-entries"></a>

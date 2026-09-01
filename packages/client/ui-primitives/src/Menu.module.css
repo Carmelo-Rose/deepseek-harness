@@ -77,6 +77,17 @@
   overflow-y: auto;
 }
 
+/* Pinned content above the scroll region; the .footer's mirror image, for a
+ * filter field or heading that must survive scrolling the rows below. */
+.header {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
 /* Pinned rows below the scroll region; l2 hairline (l1 is near-invisible on
  * the menu surface) mirrors the .separator spacing. */
 .footer {

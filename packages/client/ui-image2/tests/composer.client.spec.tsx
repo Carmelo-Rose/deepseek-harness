@@ -3,10 +3,12 @@
  * Image2 composer-mode: chip toggle and Send interceptor, template dock,
  * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
  */
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
@@ -22,6 +24,7 @@ import { applyImage2Template, image2Template } from '../src/client/templates.ts'
 type RegisterCall = [{
   name: string
   key?: string
+  label?: () => string
   inject?: (sessionId: string) => unknown
   select?: (owner: { presentation: { kind: string } }) => true | null
 }, unknown]
@@ -38,6 +41,13 @@ function makeStore(scopeKey: string) {
     actions: inst.actions,
     getState: () => inst.getSnapshot(),
   }
+}
+
+const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
+
+/** Focus source for the dock, which reads the registry instead of the store. */
+function makeFocus(focused: boolean) {
+  return bindSnapshotSelector(createSnapshotStore<string | null>(focused ? 'image2' : null))
 }
 
 const snapshot: Image2JobSnapshot = {
@@ -64,6 +74,42 @@ describe('composer nested plugin', () => {
       uiConversation,
       conversation: {
         attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftImages: vi.fn(),
+        releaseDraftImage: vi.fn(),
+        resolveImage: vi.fn(),
+        createDraftImages: vi.fn(),
+        input: { for: vi.fn() },
+      },
+      locale: { bind: () => t },
+      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      sessions: { scope: vi.fn() },
+    } as never)
+    expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
+    const calls = register.mock.calls as unknown as RegisterCall[]
+    const names = calls.map(([options]) => options.name)
+    expect(names).toEqual([
+      'conversation.input.left',
+      'conversation.input.dock',
+      'conversation.input.attachments',
+      'conversation.chat.node',
+      'tool.call.imagePrompt.actions',
+    ])
+    // The tool row projects this label for menus that never mount the entry.
+    expect(calls[0]?.[0].label?.()).toBe('生成图片')
+  })
+
+  it('routes chip and prompt-handoff focus requests to the conversation registry', () => {
+    const register = vi.fn(() => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const setToolFocus = vi.fn()
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: setToolFocus, storeFor: () => createSnapshotStore<string | null>(null) },
         registerSubmitInterceptor: vi.fn(),
         serializeDraftImages: vi.fn(),
         releaseDraftImage: vi.fn(),
@@ -73,16 +119,17 @@ describe('composer nested plugin', () => {
       },
       remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
       sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
     } as never)
-    expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
-    const names = (register.mock.calls as unknown as RegisterCall[]).map(([options]) => options.name)
-    expect(names).toEqual([
-      'conversation.input.left',
-      'conversation.input.dock',
-      'conversation.input.attachments',
-      'conversation.chat.node',
-      'tool.call.imagePrompt.actions',
-    ])
+    const calls = register.mock.calls as unknown as RegisterCall[]
+    const chip = calls[0]?.[0].inject?.('s1') as { setFocus: (id: string | null) => void }
+    chip.setFocus('image2')
+    expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2')
+    chip.setFocus(null)
+    expect(setToolFocus).toHaveBeenCalledWith('s1', null)
+    const handoff = calls[4]?.[0].inject?.('s1') as { setFocus: () => void }
+    handoff.setFocus()
+    expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2')
   })
 })
 
@@ -101,23 +148,30 @@ describe('Image2Chip', () => {
     const serializeDraftImages = vi.fn(async () => [])
     const releaseDraftImage = vi.fn()
     const setDraft = vi.fn()
-    render(<Image2Chip {...{
-      useStore: store.useStore,
-      actions: store.actions,
-      inputActions: { setDraft },
-      setPresentation,
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
-        interceptor = fn
-        return () => { interceptor = undefined }
-      },
-      serializeDraftImages,
-      releaseDraftImage,
-      generate,
-      t,
-    } as unknown as Image2ChipProps} />)
+    function Harness() {
+      const [focusedId, setFocusedId] = useState<string | null>(null)
+      return <Image2Chip {...{
+        useStore: store.useStore,
+        actions: store.actions,
+        inputActions: { setDraft },
+        tools: TOOLS,
+        focusedId,
+        setFocus: setFocusedId,
+        setPresentation,
+        registerSubmitInterceptor: (fn: typeof interceptor) => {
+          interceptor = fn
+          return () => { interceptor = undefined }
+        },
+        serializeDraftImages,
+        releaseDraftImage,
+        generate,
+        t,
+      } as unknown as Image2ChipProps} />
+    }
+    render(<Harness />)
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
     fireEvent.click(chip)
-    await waitFor(() => { expect(store.getState().active).toBe(true) })
+    await waitFor(() => { expect(screen.getByLabelText('画面比例')).toBeTruthy() })
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
     expect(interceptor).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
@@ -128,20 +182,49 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
     expect(store.getState().variants).toBe(6)
-    fireEvent.click(screen.getByRole('button', { name: '生成图片' }))
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
-    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
     expect(store.getState().historyOpen).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
-    expect(store.getState().active).toBe(false)
+    expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
     await expect(interceptor?.({ text: '一只猫', imageIds: [] })).resolves.toEqual({ kind: 'success' })
     expect(generate).toHaveBeenCalledWith({
       prompt: '一只猫', aspectRatio: '4:3', variants: 6,
     })
+  })
+
+  it('closes each segment menu on Escape and on a second click of its own segment', () => {
+    const store = makeStore('chip-menus')
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: () => () => undefined,
+      serializeDraftImages: vi.fn(),
+      releaseDraftImage: vi.fn(),
+      generate: vi.fn(),
+      t,
+    })} />)
+
+    const template = screen.getByRole('button', { name: '生成模板' })
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(template)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+
+    const variants = screen.getByRole('button', { name: '生成张数' })
+    fireEvent.click(variants)
+    expect(variants.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(variants.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('declines Send while inactive', async () => {
@@ -150,6 +233,9 @@ describe('Image2Chip', () => {
     render(<Image2Chip {...{
       useStore: store.useStore,
       actions: store.actions,
+      tools: TOOLS,
+      focusedId: null,
+      setFocus: vi.fn(),
       setPresentation: vi.fn(),
       registerSubmitInterceptor: (fn: typeof interceptor) => {
         interceptor = fn
@@ -167,7 +253,6 @@ describe('Image2Chip', () => {
 describe('Image2Dock', () => {
   it('prefills a template prompt and restores history without sending', async () => {
     const store = makeStore('dock-history')
-    store.actions.setActive(true)
     store.actions.setHistoryOpen(true)
     const setDraft = vi.fn()
     const attachImages = vi.fn(async () => undefined)
@@ -188,6 +273,7 @@ describe('Image2Dock', () => {
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(true),
       inputActions: { setDraft },
       listHistory: async () => [item],
       setFavorite: vi.fn(),
@@ -202,7 +288,7 @@ describe('Image2Dock', () => {
     expect(setDraft).toHaveBeenCalledWith('历史提示')
     expect(attachImages).toHaveBeenCalledWith(item.references)
     expect(store.getState()).toMatchObject({
-      active: true, aspectRatio: '1:1', variants: 2, templateId: null, historyOpen: false,
+      aspectRatio: '1:1', variants: 2, templateId: null, historyOpen: false,
     })
   })
 })
@@ -218,9 +304,8 @@ describe('StructuredAttachments', () => {
       onRemoveImage: vi.fn(),
       t,
     } as unknown as StructuredAttachmentsProps} />)
-    const buttons = screen.getAllByRole('button', { name: '添加图片' })
-    expect(buttons[1]?.hasAttribute('disabled')).toBe(true)
-    expect(buttons[0]?.hasAttribute('disabled')).toBe(false)
+    expect(screen.getByRole('button', { name: '参考图' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: '产品图' }).hasAttribute('disabled')).toBe(false)
   })
 })
 
@@ -255,27 +340,28 @@ describe('Image2UsePrompt', () => {
   it('writes the prompt into the composer and activates Image2 without attaching', () => {
     const store = makeStore('handoff')
     const setDraft = vi.fn()
+    const setFocus = vi.fn()
     render(<Image2UsePrompt {...{
       prompt: '反推提示',
       inputActions: { setDraft },
       useStore: store.useStore,
       actions: store.actions,
+      setFocus,
       t,
     } as unknown as Image2UsePromptProps} />)
     fireEvent.click(screen.getByRole('button', { name: '用它生图' }))
     expect(setDraft).toHaveBeenCalledWith('反推提示')
-    expect(store.getState().active).toBe(true)
+    expect(setFocus).toHaveBeenCalledTimes(1)
   })
 })
 
 function chipProps(over: Record<string, unknown>) {
-  return over as unknown as Image2ChipProps
+  return { tools: TOOLS, focusedId: 'image2', setFocus: vi.fn(), ...over } as unknown as Image2ChipProps
 }
 
 describe('Image2Chip intercept branches', () => {
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
     const store = makeStore('chip-errors')
-    store.actions.setActive(true)
     let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
     const generate = vi.fn()
     const setPresentation = vi.fn()
@@ -344,7 +430,6 @@ describe('Image2Chip intercept branches', () => {
 
   it('uses the template prompt when Send text is empty and switches to structured presentation', async () => {
     const store = makeStore('chip-template')
-    store.actions.setActive(true)
     store.actions.setTemplateId('tpl-ecommerce')
     let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
     const generate = vi.fn(async () => ({ ok: true as const, value: { jobId: 'job-1' as Image2JobId, snapshot } }))
@@ -379,6 +464,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(false),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -386,11 +472,11 @@ describe('Image2Dock controls and history actions', () => {
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('list')).toBeNull()
-    store.actions.setActive(true)
     rerender(<Image2Dock {...{
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(true),
       listHistory: async () => { throw new Error('history down') },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -422,6 +508,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(true),
       inputActions: { setDraft: vi.fn() },
       listHistory: async () => [item],
       setFavorite,
@@ -452,12 +539,12 @@ describe('Image2Dock controls and history actions', () => {
 
   it('shows the empty history copy and stringifies non-Error list failures', async () => {
     const store = makeStore('dock-empty')
-    store.actions.setActive(true)
     store.actions.setHistoryOpen(true)
     render(<Image2Dock {...{
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(true),
       listHistory: async () => { throw 'offline' },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -471,6 +558,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       useStore: store.useStore,
       actions: store.actions,
+      useToolFocus: makeFocus(true),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -495,7 +583,7 @@ describe('StructuredAttachments filling', () => {
       onRemoveImage,
       t,
     } as unknown as StructuredAttachmentsProps} />)
-    fireEvent.click(screen.getAllByRole('button', { name: '添加图片' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: '产品图' }))
     const inputs = container.querySelectorAll('input[type="file"]')
     fireEvent.change(inputs[0]!, { target: { files: [file0] } })
     expect(onAddImages).toHaveBeenCalledWith([file0])
@@ -707,7 +795,7 @@ describe('composer inject closures', () => {
     const resolveImage = vi.fn(async () => 'blob:ref')
     const addImages = vi.fn()
     const createDraftImages = vi.fn(() => [{ id: 'd1' }])
-    const generate = vi.fn(async () => ({ ok: true, value: {} }))
+    const generate = vi.fn(async (): Promise<{ ok: boolean; value?: object; error?: { code: string } }> => ({ ok: true, value: {} }))
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
@@ -717,6 +805,7 @@ describe('composer inject closures', () => {
       uiConversation: { events: { register: vi.fn() } },
       conversation: {
         attachmentPresentation: { set },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         registerSubmitInterceptor,
         serializeDraftImages,
         releaseDraftImage,
@@ -726,6 +815,7 @@ describe('composer inject closures', () => {
       },
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
       sessions: { scope: vi.fn(() => ({})) },
+      locale: { bind: () => t },
     } as never)
     type Inject = (sessionId: string) => {
       setPresentation: (presentation: unknown) => void
@@ -749,6 +839,9 @@ describe('composer inject closures', () => {
     left.releaseDraftImage('d1')
     await left.generate({ prompt: 'p', aspectRatio: '9:16', variants: 1 })
     expect(generate).toHaveBeenCalledWith({ sessionId: 's1', prompt: 'p', aspectRatio: '9:16', variants: 1 })
+    generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
+    await expect(left.generate({ prompt: 'p', aspectRatio: '9:16', variants: 1 }))
+      .rejects.toThrow('session-not-found')
 
     const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
     list.mockResolvedValueOnce({ ok: false })
@@ -787,6 +880,7 @@ describe('composer inject closures', () => {
       uiConversation: { events: { register: vi.fn() } },
       conversation: {
         attachmentPresentation: { set },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         registerSubmitInterceptor,
         serializeDraftImages,
         releaseDraftImage,
@@ -796,6 +890,7 @@ describe('composer inject closures', () => {
       },
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel } },
       sessions: { scope },
+      locale: { bind: () => t },
     } as never)
     const orphanDock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s2')
     await orphanDock.attachImages([ref])

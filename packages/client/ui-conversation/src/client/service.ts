@@ -27,6 +27,7 @@ import type {
 } from './input/submit-interceptors.ts'
 import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
+import { ComposerToolFocusRegistry, type ComposerToolFocus } from './composer/tool-focus.ts'
 import type {
   DraftAttachmentId, SessionInputResolver, SubmitImageAttachment, SubmitOutcome,
 } from './contract/input.ts'
@@ -50,6 +51,11 @@ export interface IConversation {
    * writes; InputBar reads through the composer-bar inject hooks.
    */
   readonly attachmentPresentation: AttachmentPresentationRegistry
+  /**
+   * Per-session composer tool focus: how a composer tool plugin takes the
+   * tool row for its own chip, and how it gives the row back.
+   */
+  readonly toolFocus: ComposerToolFocus
   /**
    * Register a session-scoped Send interceptor. Returning a settled outcome
    * skips the agent prompt path; returning `null` leaves the attempt to the
@@ -199,6 +205,8 @@ export class ConversationController extends Service implements IConversation {
   readonly blocks: ComposerBlocks
   /** Per-session attachment-hole presentation. */
   readonly attachmentPresentation: AttachmentPresentationRegistry
+  /** Per-session composer tool focus. */
+  readonly toolFocus: ComposerToolFocus
   private readonly submitInterceptors: SubmitInterceptorRegistry
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
 
@@ -214,6 +222,7 @@ export class ConversationController extends Service implements IConversation {
     blocks: ComposerBlocks
     attachmentPresentation?: AttachmentPresentationRegistry
     submitInterceptors?: SubmitInterceptorRegistry
+    toolFocus?: ComposerToolFocus
   }) {
     super(ctx, 'conversation')
     this.input = config.input
@@ -222,6 +231,7 @@ export class ConversationController extends Service implements IConversation {
       ?? new ComposerAttachmentPresentationRegistry()
     this.submitInterceptors = config.submitInterceptors
       ?? new ComposerSubmitInterceptorRegistry()
+    this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
     ctx.effect(() => () => {
       for (const attachment of this.draftAttachments.values()) {
         revokePreview(attachment.previewUrl)

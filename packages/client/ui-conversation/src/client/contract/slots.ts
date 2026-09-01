@@ -138,8 +138,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
     /** Ambient entries below the composer card. */
     'conversation.composer.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
-    /** Compact controls at the left of the composer tool row. */
-    'conversation.input.left': { kind: 'list'; scope: 'session'; owner: InputZone }
+    /**
+     * The composer tool row: one chip per registered composer tool plugin.
+     *
+     * Every entry MUST declare a `label` — the owner projects it into the
+     * overflow menu and into the focused chip's tool menu, both of which name
+     * tools that are not currently rendered.
+     *
+     * At most one entry holds the composer tool focus at a time. The owner
+     * holds the focus and publishes it as `focusedId`; an entry requests or
+     * releases it through its own inject face (`ctx.conversation.toolFocus`).
+     * While an entry holds focus the row renders that entry alone, so its
+     * chip owns the row's width; the other entries are not mounted.
+     */
+    'conversation.input.left': { kind: 'list'; scope: 'session'; owner: ComposerToolOwnerProps }
     /** Compact controls before the composer submit action. */
     'conversation.input.right': { kind: 'list'; scope: 'session'; owner: InputZone }
     /** Resident composer body, including the no-Session inert state. */
@@ -222,6 +234,22 @@ export interface InputZone {
   readonly input: InputState
 }
 
+/** One registered composer tool, projected from the tool row's slot ledger. */
+export interface ComposerTool {
+  /** The entry's `conversation.input.left` id, and the focus token for it. */
+  readonly id: string
+  /** The entry's resolved list label, in the active locale. */
+  readonly label: string
+}
+
+/** Owner share of one composer tool row entry. */
+export interface ComposerToolOwnerProps extends InputZone {
+  /** Every registered composer tool in row order, including this one. */
+  readonly tools: readonly ComposerTool[]
+  /** The entry id holding the composer tool focus, or null while none does. */
+  readonly focusedId: string | null
+}
+
 /** Conversation View entries obtain their data from registered standard hooks. */
 export interface ConvViewOwnerProps {
   /** Focus request addressed to the selected View. */
@@ -276,8 +304,6 @@ export interface ComposerBarOwnerProps {
   accessory?: ReactNode
   /** Floating overlay content rendered inside the composer card. */
   overlay?: ReactNode
-  /** Left-side input controls. */
-  leftItems?: ReactNode
   /** Right-side input controls. */
   rightItems?: ReactNode
   /** Ambient content below the card. */
@@ -298,12 +324,18 @@ export interface ComposerBarInjected {
   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
   stop: (() => void) | undefined
   command: ((line: string) => Promise<boolean>) | undefined
+  /** Take or release this session's composer tool focus from the tool row. */
+  setToolFocus: (id: string | null) => void
   hooks: {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
     /** Attachment-hole presentation for the attachment chain selectors. */
     attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
+    /** Registered composer tool roster, projected from the tool row ledger. */
+    composerTools: ObservableSnapshot<readonly ComposerTool[]>
+    /** The tool holding this session's composer focus, or null. */
+    toolFocus: ObservableSnapshot<string | null>
   }
 }
 
@@ -325,7 +357,8 @@ export interface InputPlusOwnerProps {
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    'conversation.input.attachments' | 'conversation.input.plus' | 'conversation.input.plan' | 'conversation.input.model'
+    'conversation.input.attachments' | 'conversation.input.plus' | 'conversation.input.plan'
+    | 'conversation.input.model' | 'conversation.input.left'
   >
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>
@@ -356,7 +389,7 @@ export type ConversationSlotProps =
     | 'conversation.composer' | 'conversation.composer.bar'
     | 'conversation.input.overlay'
     | 'conversation.input.dock' | 'conversation.composer.dock'
-    | 'conversation.input.left' | 'conversation.input.right'
+    | 'conversation.input.right'
     | 'conversation.hero.brand.mark'
     | 'conversation.hero.workspace'
     | 'conversation.hero.agentPreset'

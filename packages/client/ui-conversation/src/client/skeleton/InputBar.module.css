@@ -233,6 +233,17 @@
   gap: 12px;
 }
 
+/* Composer tool chips. The inline count is capped in InputBar.tsx
+   (COMPOSER_TOOL_CHIP_LIMIT) so the row folds into an overflow menu instead
+   of wrapping the send button to a second line; a focused tool renders here
+   alone and may grow to the remaining width. */
+.toolChips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .trailing {
   flex: none;
   /* Wrap keeps the left mode chips and the right controls apart when the card

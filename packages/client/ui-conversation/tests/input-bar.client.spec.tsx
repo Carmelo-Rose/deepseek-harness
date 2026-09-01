@@ -81,7 +81,10 @@ interface BenchOptions {
   command?: (line: string) => Promise<boolean>
   accessory?: React.ReactNode
   overlay?: React.ReactNode
-  leftItems?: React.ReactNode
+  /** Registered composer tool roster served to the tool row. */
+  tools?: readonly { id: string; label: string }[]
+  /** Composer tool holding the focus, or null. */
+  focusedTool?: string | null
   rightItems?: React.ReactNode
   attachments?: readonly ComposerAttachment[]
   addImages?: (files: readonly File[]) => string | null
@@ -138,13 +141,17 @@ function bench(over?: BenchOptions) {
   if (over?.draft !== undefined && over.draft !== '') shell.setDraft(over.draft)
   if (over?.attachments !== undefined) shell.addImages(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
+  const setToolFocus = vi.fn<(id: string | null) => void>()
   const removeImage = vi.fn((id: DraftAttachmentId) => { shell.removeImage(id) })
   const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
-  const slotCalls: { key: string; owner: unknown }[] = []
-  const renderSlot = ((key: string, owner: object) => {
-    slotCalls.push({ key, owner })
+  const slotCalls: { key: string; owner: unknown; only?: string }[] = []
+  const renderSlot = ((key: string, owner: object, opts?: { only?: string }) => {
+    slotCalls.push({ key, owner, ...(opts?.only === undefined ? {} : { only: opts.only }) })
     if (key === 'conversation.input.plan') return over?.planEntry ?? null
     if (key === 'conversation.input.model') return over?.modelEntry ?? null
+    if (key === 'conversation.input.left' && opts?.only !== undefined) {
+      return <i data-testid={`tool-${opts.only}`} />
+    }
     return null
   }) as never
   const renderSlotChain = ((key: string, owner: object) => {
@@ -187,6 +194,9 @@ function bench(over?: BenchOptions) {
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(menuLauncher),
     useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const })),
+    useComposerTools: bindSnapshotSelector(createSnapshotStore(over?.tools ?? [])),
+    useToolFocus: bindSnapshotSelector(createSnapshotStore(over?.focusedTool ?? null)),
+    setToolFocus,
     stop,
     command: over?.command ?? (() => Promise.resolve(true)),
     // Mirrors the real lookup chain (conversation namespace, then common).
@@ -201,7 +211,6 @@ function bench(over?: BenchOptions) {
     ...(over?.placeholder !== undefined ? { placeholder: over.placeholder } : {}),
     ...(over?.accessory !== undefined ? { accessory: over.accessory } : {}),
     ...(over?.overlay !== undefined ? { overlay: over.overlay } : {}),
-    ...(over?.leftItems !== undefined ? { leftItems: over.leftItems } : {}),
     ...(over?.rightItems !== undefined ? { rightItems: over.rightItems } : {}),
   }
   const view = render(<InputBar {...props} />)
@@ -215,7 +224,7 @@ function bench(over?: BenchOptions) {
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeImage, slotCalls,
-    menuLauncher,
+    menuLauncher, setToolFocus,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
     get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
@@ -1269,15 +1278,56 @@ describe('strips and variants', () => {
     expect(view.container.querySelector('[class*="hero"]')).not.toBeNull()
   })
 
-  it('renders overlay anchor and left/right slot items', () => {
+  it('renders overlay anchor and right slot items', () => {
     const { view } = bench({
       overlay: <i data-testid="ov" />,
-      leftItems: <i data-testid="li" />,
       rightItems: <i data-testid="ri" />,
     })
     expect(view.getByTestId('ov')).toBeTruthy()
-    expect(view.getByTestId('li')).toBeTruthy()
     expect(view.getByTestId('ri')).toBeTruthy()
+  })
+})
+
+describe('composer tool row', () => {
+  const roster = (count: number) => Array.from({ length: count }, (_, i) => ({
+    id: `tool-${i}`,
+    label: `Tool ${i}`,
+  }))
+
+  it('plants every tool inline while the roster fits, with no overflow menu', () => {
+    const { view } = bench({ tools: roster(3) })
+
+    expect(view.getByTestId('tool-tool-0')).toBeTruthy()
+    expect(view.getByTestId('tool-tool-2')).toBeTruthy()
+    expect(view.queryByLabelText(/^更多/)).toBeNull()
+  })
+
+  it('folds the tools past the inline cap into one overflow menu that takes focus', () => {
+    const { view, setToolFocus } = bench({ tools: roster(5) })
+
+    expect(view.queryByTestId('tool-tool-3')).toBeNull()
+    const more = view.getByLabelText('更多 2')
+    fireEvent.click(more)
+    fireEvent.click(view.getByRole('menuitem', { name: 'Tool 4' }))
+
+    expect(setToolFocus).toHaveBeenCalledWith('tool-4')
+  })
+
+  it('renders the focused tool alone and hands it the roster and focus', () => {
+    const { view, slotCalls } = bench({ tools: roster(5), focusedTool: 'tool-3' })
+
+    expect(view.getByTestId('tool-tool-3')).toBeTruthy()
+    expect(view.queryByTestId('tool-tool-0')).toBeNull()
+    const call = slotCalls.findLast(entry => entry.key === 'conversation.input.left')
+    expect(call?.only).toBe('tool-3')
+    expect(call?.owner).toMatchObject({ focusedId: 'tool-3', tools: roster(5) })
+  })
+
+  it('ignores a focus no registered tool claims, so the row never strands the user', () => {
+    const { view } = bench({ tools: roster(2), focusedTool: 'retired-tool' })
+
+    expect(view.getByTestId('tool-tool-0')).toBeTruthy()
+    expect(view.getByTestId('tool-tool-1')).toBeTruthy()
   })
 })
 

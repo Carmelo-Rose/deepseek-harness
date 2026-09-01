@@ -256,6 +256,9 @@ function mount(
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useAttachmentPresentation={bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const }))}
+          useComposerTools={bindSnapshotSelector(createSnapshotStore([]))}
+          useToolFocus={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          setToolFocus={() => {}}
           stop={stop}
           command={() => Promise.resolve(true)}
           t={t}

@@ -19,6 +19,7 @@ import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
+import { IMAGE2_TOOL_ID } from './constants.ts'
 import { createImage2Store } from './stores.ts'
 
 const NS = 'image2'
@@ -34,14 +35,19 @@ export const inject = [
  */
 export function apply(ctx: Context): void {
   const image2Store = createImage2Store()
+  const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
 
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
-    id: 'image2',
+    id: IMAGE2_TOOL_ID,
     locale: NS,
+    // The tool row names this entry in menus that do not mount it (overflow,
+    // and the focused chip's tool switch), so the label is required.
+    label: () => t('chip.label'),
     store: image2Store,
     inject: (sessionId: SessionId) => ({
+      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
         ctx.conversation.attachmentPresentation.set(sessionId, presentation)
       },
@@ -73,11 +79,12 @@ export function apply(ctx: Context): void {
 
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',
-    id: 'image2',
+    id: IMAGE2_TOOL_ID,
     order: 30,
     locale: NS,
     store: image2Store,
     inject: (sessionId: SessionId) => ({
+      hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
       listHistory: async () => {
         const result = await ctx.remote.image2.list({})
         if (!result.ok) throw new Error('image2.list failed')
@@ -129,8 +136,11 @@ export function apply(ctx: Context): void {
 
   ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
     name: 'tool.call.imagePrompt.actions',
-    id: 'image2',
+    id: IMAGE2_TOOL_ID,
     locale: NS,
     store: image2Store,
+    inject: (sessionId: SessionId) => ({
+      setFocus: () => { ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID) },
+    }),
   }, Image2UsePrompt))
 }

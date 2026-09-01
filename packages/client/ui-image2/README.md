@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer-mode generate pill with template/aspect/count menus, structured dual slots, and the job history sheet."
+description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/aspect/count segments, structured dual slots, and the job history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer-mode pill, template card rail, structured dual slots, Send interceptor, job Conversation Node, history sheet, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids.
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ Mount the client plugin in the Web composition. The `generate_image` toolview re
 
 ### When to choose it
 
-Choose Image2 when a conversation must produce and review generated images with template/aspect/count controls and a persisted job history. The mode pill replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.
+Choose Image2 when a conversation must produce and review generated images with template/aspect/count controls and a persisted job history. The focused chip replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.
 
 -----
 
@@ -41,13 +41,13 @@ Choose Image2 when a conversation must produce and review generated images with 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | Generate-image mode pill: template / aspect / count menus and exit. Hidden when this nested plugin is not composed (Host `image2` missing). |
-| `conversation.input.dock` | list | Template card rail (UI default aspect `9:16`) and history sheet. |
+| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the aspect and count parameter segments, and the shared tool-switch and exit controls. Absent when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.dock` | list | Template card track (UI default aspect `9:16`) and the history dialog, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
-The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Mode state persists per session as `dsh.image2.mode`. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
+The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode` store persists only the settings the mode runs with (template, aspect, count). Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
 
 </details>
 
@@ -84,6 +84,6 @@ None.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Mode toggling, template application, draft serialization, and reverse-prompt handoff live in `src/client` stores and composer glue; the keyed toolview and gallery are pure presentation over persisted result metadata. Locale keys resolve from the `image2` namespace; keep the `zh` dictionary as the key-set source of truth and the `en` dictionary a complete mirror.
+Template application, draft serialization, and reverse-prompt handoff live in `src/client` stores and composer glue, while engaging the mode is a composer tool focus request (`setFocus`); the keyed toolview and gallery are pure presentation over persisted result metadata. Locale keys resolve from the `image2` namespace; keep the `zh` dictionary as the key-set source of truth and the `en` dictionary a complete mirror.
 
 </details>

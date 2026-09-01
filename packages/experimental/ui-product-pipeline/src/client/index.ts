@@ -12,11 +12,11 @@ import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import type { ProductPipelineCandidate } from '@deepseek-ai/dsh-experimental-product-pipeline/types'
 import productPipelineRemote from '@deepseek-ai/dsh-experimental-product-pipeline/remote'
-import { ProductPipelineChip } from './ProductPipelineChip.tsx'
 import {
-  ProductPipelineDock,
+  ProductPipelineChip,
   type ProductPipelineCandidateListing,
-} from './ProductPipelineDock.tsx'
+} from './ProductPipelineChip.tsx'
+import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { en, zh } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 
@@ -26,15 +26,16 @@ export type { ProductPipelineKey } from './locales.ts'
 const NS = 'productPipeline'
 
 /** Services required by the browser product-pipeline entry. */
-export const inject = ['slots', 'remote', 'sessions', 'locale']
+export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation']
 
 /**
- * Mount the experimental Remote and register the chip plus folder picker.
+ * Mount the experimental Remote and register the product-set composer chip.
  * @param ctx - browser client context.
  */
 export function apply(ctx: Context): void {
   const store = createProductPipelineStore()
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-product-pipeline: dictionaries')
+  const t = ctx.locale.bind(NS)
   void ctx.remote.$mount(productPipelineRemote)
 
   let cached: readonly ProductPipelineCandidate[] | null = null
@@ -73,24 +74,23 @@ export function apply(ctx: Context): void {
     getCachedCandidates: () => cached,
   }
 
-  // Warm the cache so the first chip open is usually instant after boot.
+  // Warm the cache so the first picker open is usually instant after boot.
   void listCandidates().catch(() => {
-    // First-open fetch will surface the error in the dock.
+    // First-open fetch will surface the error in the picker menu.
   })
 
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
-    id: 'product-pipeline',
-    locale: NS,
-    store,
-  }, ProductPipelineChip))
-
-  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-    name: 'conversation.input.dock',
-    id: 'product-pipeline',
+    id: PRODUCT_PIPELINE_TOOL_ID,
     order: 40,
     locale: NS,
+    // The tool row names this entry in menus that do not mount it (overflow,
+    // and the focused chip's tool switch), so the label is required.
+    label: () => t('chip.label'),
     store,
-    inject: (_sessionId: SessionId) => listing,
-  }, ProductPipelineDock))
+    inject: (sessionId: SessionId) => ({
+      ...listing,
+      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+    }),
+  }, ProductPipelineChip))
 }

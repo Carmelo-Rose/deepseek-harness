@@ -1,5 +1,5 @@
 ---
-description: "Experimental browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution, lists network-drive product folders, and fills the composer with a product-set prompt for the agent to send."
+description: "Experimental browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a composer tool chip whose product-code picker fills the composer with a product-set prompt for the agent to send."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Experimental browser conversation entry for `@deepseek-ai/dsh-experimental-product-pipeline`. It mounts the kernel's generated `./remote` contribution, keeps the **商品套图** chip, and opens a dock that lists network-drive product folders from Remote `listCandidates`. Choosing a folder fills the composer with `请制作商品套图：{relativePath}` without sending; the operator sends when ready.
+Experimental browser conversation entry for `@deepseek-ai/dsh-experimental-product-pipeline`. It mounts the kernel's generated `./remote` contribution and registers one **商品套图** entry in the composer tool row (`conversation.input.left`). Taking the composer tool focus turns the chip into its focused form, whose target segment opens a searchable picker over the network-drive product folders from Remote `listCandidates`. Choosing a folder fills the composer with `请制作商品套图：{relativePath}` without sending, and leaves the code on the chip so it can be changed without leaving the mode; the operator sends when ready.
 
 Compose it only through [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml):
 
@@ -17,7 +17,7 @@ Compose it only through [examples/web-cordis/product-pipeline.cordis.yml](../../
 pnpm dsh web --patch examples/web-cordis/product-pipeline.cordis.yml
 ```
 
-Click **商品套图**, filter or pick a folder that contains `原图/`, and the prompt lands in the input box. The browser caches the listing for fast reopen; use **刷新列表** after the network drive changes. Progress and results come from the model-visible `product_set` tool and `job_output`, not from a dedicated Job Conversation Node. `/product-set` remains available on the Host for headless recovery.
+Click **商品套图**, then open its picker segment, filter or pick a folder that contains `原图/`, and the prompt lands in the input box. The browser caches the listing for fast reopen; use the picker's refresh control after the network drive changes. Progress and results come from the model-visible `product_set` tool and `job_output`, not from a dedicated Job Conversation Node. `/product-set` remains available on the Host for headless recovery.
 
 ## Table of Contents
 
@@ -41,7 +41,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 - **Overlay only** — this package is experimental and is absent from `dsh-web-app` and `dsh-api-remotes`.
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under `sourceRoot` and skips hidden directory names; very deep trees may omit folders.
 - **Listing cache** — the browser keeps the list only for the page lifetime; refresh after network-drive changes.
-- **No advanced filter UI** — retries with `onlyMain` / `onlySlots` happen through follow-up conversation with the agent tool, not a structured dock.
+- **No advanced filter UI** — retries with `onlyMain` / `onlySlots` happen through follow-up conversation with the agent tool, not a structured picker.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -49,6 +49,6 @@ No direct effect. After the operator sends, the user message enters the next mod
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Keep the chip label, prompt template, and the **刷新列表** behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes.
+The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers only the selected product code. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes.
 
 </details>
