@@ -1,0 +1,50 @@
+# DSH LAN multi-tenant gateway, deployment configuration.
+#
+# The gateway listens on the LAN, authenticates against users.yaml, and routes
+# each logged-in user to their OWN `dsh web` backend process, each with its own
+# DSH_HOME. Sessions, workspaces, settings and attachments are isolated because
+# the processes are.
+#
+# This is convenience isolation, NOT a security boundary: every backend runs as
+# the same Windows account, so an agent can still READ another tenant's files.
+# See gateway/src/bin.ts for the full caveat list.
+
+listen:
+  # 0.0.0.0 so the LAN can reach it. Backends always bind 127.0.0.1.
+  host: 0.0.0.0
+  port: 8080
+
+tenants:
+  # One directory per user: <root>\<user> becomes that user's DSH_HOME, and
+  # <root>\<user>\workspaces is the sandbox root handed to tenant.cordis.patch.yml.
+  root: D:\dsh-tenants
+
+backends:
+  # Backend ports are picked deterministically from this base, so a given user
+  # normally lands on the same port across gateway restarts.
+  basePort: 4100
+  # How many consecutive ports above basePort may be probed.
+  portSpan: 512
+  # How long to wait for a backend's `dsh web: <url>` readiness line.
+  startupTimeoutSeconds: 180
+  # Reap a backend with no WebSocket and no HTTP traffic for this long. 0 disables reaping.
+  # NOTE: reaping interrupts unattended long-running agent work. Sessions are
+  # persisted (jsonl) and resume, but an in-flight loop is cut.
+  idleTimeoutMinutes: 30
+  # Cap on simultaneously running backends. Over the cap the gateway reaps the
+  # least-recently-used idle backend; if every backend is busy the request gets a 503.
+  maxActive: 8
+
+harness:
+  # Empty = the repository this gateway lives in.
+  repoRoot: ''
+  # Empty = the Node binary running the gateway.
+  nodeExecutable: ''
+  # Applied in order; a later --patch overrides an earlier one per row id.
+  patches:
+    - examples/web-cordis/product-pipeline.cordis.yml
+    - gateway/tenant.cordis.patch.yml
+
+session:
+  # Gateway login cookie lifetime.
+  maxAgeHours: 168

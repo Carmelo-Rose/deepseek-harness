@@ -1,0 +1,35 @@
+# Tenant hardening overlay, shared by every gateway-launched `dsh web` backend.
+#
+# One file serves all tenants: the per-tenant value arrives through
+# DSH_TENANT_ROOT, which gateway/src/supervisor.ts sets in each child's spawn
+# environment. Reading process.env from a `!!js` scalar is the established
+# idiom (see packages/bundle/base/cordis.patch.yml).
+#
+# Apply AFTER examples/web-cordis/product-pipeline.cordis.yml so these rows win.
+
+# Point the workspace-write fallback root at the tenant's own tree instead of
+# process.cwd(), which for a gateway-launched backend is the repository itself.
+# Caveat: an ordinary agent call resolves its root from the SESSION cwd, so this
+# only governs agentless calls and sessions without a cwd. Keeping every tenant
+# workspace under <tenant root>\workspaces is what makes the fence real, and
+# that placement is a default and a convention in v1, not an enforced rule.
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+  config:
+    mode: workspace-write
+    workspaceRoot: !!js process.env.DSH_TENANT_ROOT ?? process.cwd()
+
+# `presets` is a schemastery dict with a default, so configuring it REPLACES the
+# whole table rather than merging. Omitting danger-full-access therefore removes
+# it from the UI's permission selector for every tenant session.
+- id: permission
+  name: '@deepseek-ai/dsh-permission-presets'
+  config:
+    defaultPreset: workspace-write
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask

@@ -1,0 +1,217 @@
+/**
+ * Route assembly: the login pages the gateway owns, and the proxy for
+ * everything else.
+ *
+ *   GET  /__gw/login    the login form
+ *   POST /__gw/login    check users.yaml, mint `dsh-gw`, redirect to /
+ *   POST /__gw/logout   clear `dsh-gw` (the harness itself has no logout)
+ *   *                   require `dsh-gw`, then proxy to that user's backend
+ */
+
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
+import type { GatewayConfig } from './config.ts'
+import { renderLoginPage, renderStatusPage } from './login-page.ts'
+import { proxyHttp, proxyUpgrade } from './proxy.ts'
+import {
+  clearedSessionCookie, GATEWAY_COOKIE, mintSession, readCookie, serializeSessionCookie, verifySession,
+} from './session-cookie.ts'
+import { BackendsBusyError, Supervisor } from './supervisor.ts'
+import { loadUsers, verifyPassword } from './users.ts'
+
+/** Cap on the login form body; anything larger is not a login. */
+const MAX_BODY_BYTES = 8192
+
+const LOGIN_PATH = '/__gw/login'
+const LOGOUT_PATH = '/__gw/logout'
+
+function sendHtml(res: ServerResponse, status: number, html: string, extra: Record<string, string> = {}): void {
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+    ...extra,
+  })
+  res.end(html)
+}
+
+function redirect(res: ServerResponse, location: string, extra: Record<string, string> = {}): void {
+  res.writeHead(302, { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...extra })
+  res.end()
+}
+
+/** Read a bounded request body; resolves undefined when the cap is exceeded. */
+function readBody(req: IncomingMessage): Promise<string | undefined> {
+  return new Promise((settle) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > MAX_BODY_BYTES) {
+        req.destroy()
+        settle(undefined)
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.once('end', () => { settle(Buffer.concat(chunks).toString('utf8')) })
+    req.once('error', () => { settle(undefined) })
+  })
+}
+
+/** One live gateway: the public listener plus the backend pool behind it. */
+export class Gateway {
+  private readonly server: Server
+  private readonly supervisor: Supervisor
+
+  constructor(private readonly config: GatewayConfig, private readonly secret: Buffer) {
+    this.supervisor = new Supervisor(config)
+    this.server = createServer((req, res) => {
+      this.handle(req, res).catch((error: unknown) => {
+        this.fail(res, error)
+      })
+    })
+    this.server.on('upgrade', (req, socket, head) => {
+      this.handleUpgrade(req, socket, head).catch(() => { socket.destroy() })
+    })
+    // Streaming responses hold connections open far longer than the default.
+    this.server.headersTimeout = 60_000
+    this.server.requestTimeout = 0
+    this.server.timeout = 0
+  }
+
+  /** Start listening. */
+  listen(): Promise<void> {
+    return new Promise((settle, fail) => {
+      this.server.once('error', fail)
+      this.server.listen(this.config.listenPort, this.config.listenHost, () => {
+        this.server.off('error', fail)
+        settle()
+      })
+    })
+  }
+
+  /** Close the listener and stop every backend. */
+  close(): void {
+    this.supervisor.shutdown()
+    this.server.close()
+  }
+
+  /** The subject of a valid gateway session cookie, when present. */
+  private sessionUser(req: IncomingMessage): string | undefined {
+    const value = readCookie(req.headers.cookie, GATEWAY_COOKIE)
+    if (value === undefined) return undefined
+    return verifySession(this.secret, value, this.config.sessionMaxAgeMs)
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const path = new URL(req.url ?? '/', 'http://gateway.invalid').pathname
+    if (path === LOGIN_PATH) {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (this.sessionUser(req) !== undefined) {
+          redirect(res, '/')
+          return
+        }
+        sendHtml(res, 200, renderLoginPage())
+        return
+      }
+      if (req.method === 'POST') {
+        await this.login(req, res)
+        return
+      }
+      res.writeHead(405, { allow: 'GET, POST' })
+      res.end()
+      return
+    }
+    if (path === LOGOUT_PATH) {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { allow: 'POST' })
+        res.end()
+        return
+      }
+      redirect(res, LOGIN_PATH, { 'set-cookie': clearedSessionCookie() })
+      return
+    }
+    const user = this.sessionUser(req)
+    if (user === undefined) {
+      this.refuse(req, res, path)
+      return
+    }
+    await this.forward(req, res, user)
+  }
+
+  private async login(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readBody(req)
+    if (body === undefined) {
+      sendHtml(res, 400, renderLoginPage('请求无效，请重试。'))
+      return
+    }
+    const form = new URLSearchParams(body)
+    const name = (form.get('user') ?? '').trim()
+    const password = form.get('password') ?? ''
+    // Reloaded per attempt, so `adduser` takes effect without a restart.
+    const users = loadUsers(this.config.usersFile)
+    const record = users.get(name)
+    const ok = record !== undefined && await verifyPassword(password, record.password)
+    if (!ok) {
+      console.log(`gateway: failed login for ${JSON.stringify(name)} from ${req.socket.remoteAddress ?? 'unknown'}`)
+      sendHtml(res, 401, renderLoginPage('用户名或密码不正确。'))
+      return
+    }
+    console.log(`gateway: ${name} signed in from ${req.socket.remoteAddress ?? 'unknown'}`)
+    const session = mintSession(this.secret, name, this.config.sessionMaxAgeMs)
+    redirect(res, '/', { 'set-cookie': serializeSessionCookie(session) })
+  }
+
+  /** Turn away an unauthenticated request without letting it reach a backend. */
+  private refuse(req: IncomingMessage, res: ServerResponse, path: string): void {
+    const navigational = (req.method === 'GET' || req.method === 'HEAD') && !path.startsWith('/api')
+    if (navigational) {
+      redirect(res, LOGIN_PATH)
+      return
+    }
+    res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+    res.end('gateway: sign in at /__gw/login\n')
+  }
+
+  private async forward(req: IncomingMessage, res: ServerResponse, user: string): Promise<void> {
+    let backend
+    try {
+      backend = await this.supervisor.ensureReady(user)
+    } catch (error) {
+      this.fail(res, error)
+      return
+    }
+    proxyHttp(req, res, backend, this.supervisor)
+  }
+
+  private fail(res: ServerResponse, error: unknown): void {
+    const busy = error instanceof BackendsBusyError
+    const message = error instanceof Error ? error.message : String(error)
+    if (!busy) console.error(`gateway: ${message}`)
+    if (res.headersSent) {
+      res.end()
+      return
+    }
+    sendHtml(res, busy ? 503 : 502, busy
+      ? renderStatusPage('服务器繁忙', '当前同时在线的会话已达上限，请稍后重试，或让暂时不用的同事关掉页面。')
+      : renderStatusPage('后端启动失败', message), busy ? { 'retry-after': '30' } : {})
+  }
+
+  private async handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+    const user = this.sessionUser(req)
+    if (user === undefined) {
+      socket.end('HTTP/1.1 401 Unauthorized\r\nconnection: close\r\n\r\n')
+      return
+    }
+    let backend
+    try {
+      backend = await this.supervisor.ensureReady(user)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      socket.end(`HTTP/1.1 503 Service Unavailable\r\nconnection: close\r\n\r\n${message}\n`)
+      return
+    }
+    proxyUpgrade(req, socket, head, backend, this.supervisor)
+  }
+}

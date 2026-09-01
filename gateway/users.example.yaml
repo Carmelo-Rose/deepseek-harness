@@ -1,0 +1,7 @@
+# Copy to gateway/users.yaml (gitignored) or just run:
+#   node --import tsx/esm gateway/src/bin.ts adduser <name> [password]
+# Passwords are stored as scrypt$N$r$p$<saltBase64>$<hashBase64>; the plaintext
+# is never written anywhere.
+users:
+  - name: alice
+    password: scrypt$16384$8$1$c2FsdHNhbHRzYWx0c2FsdA$REPLACE_ME

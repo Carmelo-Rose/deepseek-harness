@@ -51,3 +51,10 @@ worktrees/
 ._web_lan_restart.log
 _change_scope_main.json
 .trae/
+
+# LAN multi-tenant gateway: local user table, cookie-signing secret, run logs.
+gateway/users.yaml
+gateway/.secret
+gateway/tenants/
+._gateway.stdout.log
+._gateway.stderr.log

@@ -1,0 +1,346 @@
+/**
+ * The tenant backend pool: one `dsh web` child process per logged-in user,
+ * each with its own DSH_HOME. That process boundary IS the isolation — the
+ * harness itself is unmodified, and sessions, workspaces, settings and
+ * attachments are separate because the homes are.
+ *
+ * Each backend binds 127.0.0.1 on a private port; only the gateway is exposed.
+ * The backend's own browser-session cookie is minted here during a handshake
+ * and kept server-side, so a browser never sees it.
+ */
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
+import { request as httpRequest } from 'node:http'
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+import type { GatewayConfig } from './config.ts'
+import { BACKEND_COOKIE_PREFIX } from './session-cookie.ts'
+
+/** Readiness line printed by packages/bundle/web-app/src/index.ts. */
+const READY_LINE = /^dsh web: (\S+)/m
+
+/** How often idle backends are considered for reaping. */
+const REAP_INTERVAL_MS = 60_000
+
+/** One tenant's backend process and the state the proxy needs. */
+export interface TenantBackend {
+  /** Login name owning this backend. */
+  readonly user: string
+  /** Absolute DSH_HOME of this tenant. */
+  readonly home: string
+  /** Loopback port the backend listens on. */
+  port: number
+  /** Backend browser-session cookies, held gateway-side and never sent downstream. */
+  readonly cookies: Map<string, string>
+  /** Open proxied WebSockets; a backend with any is never reaped. */
+  activeSockets: number
+  /** Epoch milliseconds of the last proxied request or socket close. */
+  lastActivity: number
+  /** Whether the handshake completed and the backend may be proxied to. */
+  ready: boolean
+  /** The running child, absent while stopped. */
+  child?: ChildProcess
+  /** Append-only log of the child's stdout and stderr. */
+  log?: WriteStream
+  /** In-flight start, shared by concurrent requests for the same tenant. */
+  starting?: Promise<TenantBackend>
+}
+
+/** Raised when the concurrency cap is reached and every backend is busy. */
+export class BackendsBusyError extends Error {
+  constructor(limit: number) {
+    super(`gateway: all ${String(limit)} backend slots are busy`)
+    this.name = 'BackendsBusyError'
+  }
+}
+
+/** Terminate one Windows process tree; mirrors subprocess-local's taskkill contract. */
+function killTree(pid: number): void {
+  // Deliberately unchecked: an already-gone tree, an exit race, or a missing
+  // taskkill binary must not break idempotent teardown.
+  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+}
+
+/** Whether a loopback port can be bound right now. */
+function portFree(port: number): Promise<boolean> {
+  return new Promise((settle) => {
+    const probe = createServer()
+    probe.once('error', () => { settle(false) })
+    probe.once('listening', () => { probe.close(() => { settle(true) }) })
+    probe.listen(port, '127.0.0.1')
+  })
+}
+
+/** Stable per-user starting offset, so a user normally keeps their port across restarts. */
+function preferredOffset(user: string, span: number): number {
+  return createHash('sha256').update(user).digest().readUInt32BE(0) % span
+}
+
+/** Perform the launch-token exchange and collect the backend's session cookies. */
+function handshake(port: number, path: string): Promise<string[]> {
+  return new Promise((settle, fail) => {
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      path,
+      method: 'GET',
+      // The backend trust fence accepts a loopback Host with no configured
+      // trustedHosts at all; see client/connection/src/api-request-trust.ts.
+      headers: { host: `127.0.0.1:${String(port)}`, accept: 'text/html' },
+    }, (res) => {
+      res.resume()
+      res.once('end', () => {
+        const cookies = res.headers['set-cookie'] ?? []
+        if (cookies.length === 0) {
+          fail(new Error(`gateway: backend handshake returned ${String(res.statusCode)} without a session cookie`))
+          return
+        }
+        settle(cookies)
+      })
+    })
+    req.once('error', fail)
+    req.end()
+  })
+}
+
+/** Owns every tenant backend process for the lifetime of the gateway. */
+export class Supervisor {
+  private readonly backends = new Map<string, TenantBackend>()
+  private readonly ports = new Map<string, number>()
+  private readonly reaper: NodeJS.Timeout
+  private stopped = false
+
+  constructor(private readonly config: GatewayConfig) {
+    mkdirSync(config.tenantRoot, { recursive: true })
+    this.reaper = setInterval(() => { this.reapIdle() }, REAP_INTERVAL_MS)
+    this.reaper.unref()
+  }
+
+  /** Currently running backends, for diagnostics and capacity decisions. */
+  get running(): readonly TenantBackend[] {
+    return [...this.backends.values()].filter(backend => backend.child !== undefined)
+  }
+
+  /**
+   * Return this tenant's backend, starting it when needed. Concurrent callers
+   * for the same tenant share one start.
+   * @param user - login name.
+   * @returns the ready backend.
+   */
+  async ensureReady(user: string): Promise<TenantBackend> {
+    const existing = this.backends.get(user)
+    if (existing?.ready === true && existing.child !== undefined) {
+      existing.lastActivity = Date.now()
+      return existing
+    }
+    if (existing?.starting !== undefined) return existing.starting
+    const record = existing ?? this.createRecord(user)
+    this.backends.set(user, record)
+    const start = this.start(record).finally(() => { record.starting = undefined })
+    record.starting = start
+    return start
+  }
+
+  /** Stop every backend and the reaper. Idempotent. */
+  shutdown(): void {
+    if (this.stopped) return
+    this.stopped = true
+    clearInterval(this.reaper)
+    for (const backend of this.backends.values()) this.stop(backend, 'gateway shutdown')
+  }
+
+  /** Note traffic on a backend so the reaper leaves it alone. */
+  touch(backend: TenantBackend): void {
+    backend.lastActivity = Date.now()
+  }
+
+  /**
+   * Record backend Set-Cookie values, replacing any earlier value per name.
+   * Only the harness session cookie is kept; nothing else is worth replaying.
+   * @param backend - the tenant whose cookie jar to update.
+   * @param values - raw Set-Cookie header values from the backend.
+   */
+  storeCookies(backend: TenantBackend, values: readonly string[]): void {
+    for (const value of values) {
+      const pair = value.split(';', 1)[0] ?? ''
+      const at = pair.indexOf('=')
+      if (at === -1) continue
+      const name = pair.slice(0, at).trim()
+      if (!name.startsWith(BACKEND_COOKIE_PREFIX)) continue
+      backend.cookies.set(name, pair.slice(at + 1).trim())
+    }
+  }
+
+  private createRecord(user: string): TenantBackend {
+    return {
+      user,
+      home: join(this.config.tenantRoot, user),
+      port: 0,
+      cookies: new Map(),
+      activeSockets: 0,
+      lastActivity: Date.now(),
+      ready: false,
+    }
+  }
+
+  private async start(record: TenantBackend): Promise<TenantBackend> {
+    this.makeRoom(record.user)
+    const workspaceRoot = join(record.home, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    record.port = await this.allocatePort(record.user)
+    const { config } = this
+    const args = [
+      '--import', 'tsx/esm',
+      join(config.repoRoot, 'apps', 'cli', 'src', 'bin.ts'), 'web',
+      ...config.patches.flatMap(patch => ['--patch', patch]),
+      '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
+    ]
+    const env = { ...process.env, DSH_HOME: record.home, DSH_TENANT_ROOT: workspaceRoot }
+    // The tenant patch pins the sandbox mode, but the approval row still reads
+    // this variable; the operator's shell must not be able to hand every tenant
+    // a never-ask agent.
+    delete env.DSH_PERMISSION_MODE
+    const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
+    log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
+    const child = spawn(config.nodeExecutable, args, {
+      cwd: config.repoRoot,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    record.child = child
+    record.log = log
+    record.ready = false
+    record.cookies.clear()
+    child.stderr?.on('data', (chunk: Buffer) => { log.write(chunk) })
+    child.once('exit', (code, signal) => {
+      log.write(`=== exit code=${String(code)} signal=${String(signal)} ===\n`)
+      // A stop() that already replaced the record must not be undone here.
+      if (record.child !== child) return
+      console.log(`gateway: backend for ${record.user} exited (code ${String(code)}); it restarts on the next request`)
+      record.child = undefined
+      record.ready = false
+      record.cookies.clear()
+      record.log = undefined
+      log.end()
+    })
+    try {
+      const url = await this.awaitReadyUrl(record, child, log)
+      this.storeCookies(record, await handshake(record.port, url.pathname + url.search))
+      record.ready = true
+      record.lastActivity = Date.now()
+      console.log(`gateway: backend for ${record.user} ready on 127.0.0.1:${String(record.port)}`)
+      return record
+    } catch (error) {
+      this.stop(record, 'startup failed')
+      throw error
+    }
+  }
+
+  /** Resolve the readiness URL from the child's stdout, or reject on exit or timeout. */
+  private awaitReadyUrl(record: TenantBackend, child: ChildProcess, log: WriteStream): Promise<URL> {
+    return new Promise<URL>((settle, fail) => {
+      let buffered = ''
+      let done = false
+      const finish = (action: () => void): void => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        child.stdout?.off('data', onData)
+        child.off('exit', onExit)
+        action()
+      }
+      const onData = (chunk: Buffer): void => {
+        log.write(chunk)
+        buffered += chunk.toString('utf8')
+        const match = READY_LINE.exec(buffered)
+        const raw = match?.[1]
+        if (raw === undefined) {
+          // Retain only what a readiness line split across chunks could need.
+          if (buffered.length > 8192) buffered = buffered.slice(-4096)
+          return
+        }
+        finish(() => {
+          try {
+            settle(new URL(raw))
+          } catch {
+            fail(new Error(`gateway: backend for ${record.user} printed an unparsable URL ${JSON.stringify(raw)}`))
+          }
+        })
+      }
+      const onExit = (code: number | null): void => {
+        finish(() => {
+          fail(new Error(`gateway: backend for ${record.user} exited with code ${String(code)} before becoming ready; see ${join(record.home, 'gateway-backend.log')}`))
+        })
+      }
+      const timer = setTimeout(() => {
+        finish(() => {
+          fail(new Error(`gateway: backend for ${record.user} was not ready within ${String(this.config.startupTimeoutMs / 1000)}s; see ${join(record.home, 'gateway-backend.log')}`))
+        })
+      }, this.config.startupTimeoutMs)
+      timer.unref()
+      child.stdout?.on('data', onData)
+      child.once('exit', onExit)
+    })
+  }
+
+  /** Pick this tenant's loopback port: their stable preference when free, else the next free one. */
+  private async allocatePort(user: string): Promise<number> {
+    const assigned = this.ports.get(user)
+    if (assigned !== undefined && await portFree(assigned)) return assigned
+    const { basePort, portSpan } = this.config
+    const taken = new Set([...this.ports.entries()]
+      .filter(([name]) => name !== user && this.backends.get(name)?.child !== undefined)
+      .map(([, port]) => port))
+    const start = preferredOffset(user, portSpan)
+    for (let step = 0; step < portSpan; step += 1) {
+      const candidate = basePort + (start + step) % portSpan
+      if (taken.has(candidate)) continue
+      if (!await portFree(candidate)) continue
+      this.ports.set(user, candidate)
+      return candidate
+    }
+    throw new Error(`gateway: no free backend port in ${String(basePort)}..${String(basePort + portSpan - 1)}`)
+  }
+
+  /** Free a slot for a new backend, evicting the least recently used idle one. */
+  private makeRoom(user: string): void {
+    const others = this.running.filter(backend => backend.user !== user)
+    if (others.length < this.config.maxActiveBackends) return
+    const idle = others
+      .filter(backend => backend.activeSockets === 0)
+      .sort((left, right) => left.lastActivity - right.lastActivity)[0]
+    if (idle === undefined) throw new BackendsBusyError(this.config.maxActiveBackends)
+    this.stop(idle, 'evicted to free a slot for another session')
+  }
+
+  private reapIdle(): void {
+    const { idleTimeoutMs } = this.config
+    if (idleTimeoutMs === 0) return
+    const deadline = Date.now() - idleTimeoutMs
+    for (const backend of this.running) {
+      if (backend.activeSockets > 0 || backend.lastActivity > deadline) continue
+      this.stop(backend, `idle for ${String(idleTimeoutMs / 60_000)} minutes`)
+    }
+  }
+
+  private stop(backend: TenantBackend, reason: string): void {
+    const child = backend.child
+    backend.child = undefined
+    backend.ready = false
+    backend.cookies.clear()
+    backend.activeSockets = 0
+    if (child === undefined) return
+    console.log(`gateway: stopping backend for ${backend.user} (${reason})`)
+    backend.log?.write(`=== stopped by gateway: ${reason} ===\n`)
+    backend.log?.end()
+    backend.log = undefined
+    if (child.pid === undefined) return
+    // Windows has no process group, and the harness spawns its own children,
+    // so the whole tree has to go.
+    if (process.platform === 'win32') killTree(child.pid)
+    else child.kill('SIGTERM')
+  }
+}
