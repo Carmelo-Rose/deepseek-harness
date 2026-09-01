@@ -46,6 +46,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-experimental-tool-product-pipeline` | `product_set` | `ctx.tools`, `ctx.productPipeline`, `ctx.jobs (background admission)` | `tool/call`, `tool/result` | - | Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
+| `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2412,3 +2413,31 @@ Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/t
 Source: [`packages/media/tool-generate-image/src/index.ts`](../packages/media/tool-generate-image/src/index.ts)
 
 generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.
+
+<a id="deepseek-aidsh-experimental-tool-dewu-bridge"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-dewu-bridge`
+
+### `dewu_image_search`
+
+把一张商品图推到 USB 连接的安卓手机，驱动得物 App 做以图搜图，返回 Top5 和翻页后商品的标题/价格/销量及结果截图。用户已在本会话贴图时直接调用且不要填写 imagePath；只有用户明确给出这台机器上的图片路径时才传 imagePath。不要向用户索取路径，不要编造路径，不要改用 bash 找文件。同一时间只能跑一次搜款；被风控/验证码拦下时会返回原因，需要人到手机上处理后重试。返回后把商品列表整理成清单输出给用户。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "imagePath": {
+      "type": "string",
+      "description": "Optional absolute path of the query image on the bridge machine. Omit when the user already attached an image in this session."
+    },
+    "postCount": {
+      "type": "integer",
+      "description": "Optional override of the configured post-Top collection count; 0 disables paging collection."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+
+Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package.

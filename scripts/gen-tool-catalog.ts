@@ -72,6 +72,7 @@ import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-experimental-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-experimental-tool-product-pipeline'
+import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { githubSlug } from './verify-md-links.ts'
 
@@ -683,6 +684,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-experimental-tool-dewu-bridge',
+    dir: 'tool-dewu-bridge',
+    source: 'packages/experimental/tool-dewu-bridge/src/index.ts',
+    requires: ['ctx.tools', 'ctx.subprocess'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      // The subprocess service satisfies the inject; schema harvest never
+      // executes the tool, so the machine-local bridgeRoot stays unused.
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolDewuBridge)
+    },
+    note:
+      'Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package.',
   },
 ]
 

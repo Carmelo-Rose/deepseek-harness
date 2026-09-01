@@ -32,3 +32,8 @@
       name: '@deepseek-ai/dsh-experimental-tool-product-pipeline'
     - id: ui-product-pipeline
       name: '@deepseek-ai/dsh-experimental-ui-product-pipeline'
+    - id: tool-dewu-bridge
+      name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+      config:
+        # bridge.py 与手机同机部署；搬目录只改这一个环境变量。
+        bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'

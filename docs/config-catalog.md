@@ -806,6 +806,41 @@ export interface Config {
 
 Source: [`packages/experimental/tool-agent-team/src/index.ts:18`](../packages/experimental/tool-agent-team/src/index.ts)
 
+<a id="deepseek-aidsh-experimental-tool-dewu-bridge"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-dewu-bridge`
+
+Requires: `tools` · `subprocess`
+
+```ts config-catalog
+/** Plugin config for the `dewu_image_search` tool. */
+export interface Config {
+  /** Root of the dewu-bridge checkout containing bridge.py; also the child cwd. */
+  bridgeRoot?: string
+  /** Python executable used to run bridge.py; a bare PATH name or an absolute path. */
+  python?: string
+  /** Directory where session-attachment query images are materialized. Defaults to `<bridgeRoot>/out/inbox`. */
+  inboxDir?: string
+  /** `--post-count` forwarded to bridge.py; the per-call argument overrides it. */
+  postCount?: number
+  /** `--timeout` (seconds) forwarded to bridge.py for waiting on search results. */
+  waitTimeoutSec?: number
+  /** Whole-call budget in milliseconds, attached as the tool's `timeoutMs`. */
+  timeoutMs?: number
+  /** Total time to keep retrying while another caller holds the phone lock. */
+  lockWaitMs?: number
+  /** Delay between phone-lock retries. */
+  lockRetryMs?: number
+  /**
+   * Whether run images reach the model: `auto` gates on the calling route declaring image input, `always`
+   * forces them, `never` skips attaching entirely.
+   */
+  attachImages?: string
+}
+```
+
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:46`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+
 <a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
 
 ## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
