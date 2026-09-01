@@ -35,6 +35,8 @@ import type {
   Image2ListResult,
   Image2ListValue,
   Image2Rejected,
+  Image2RetrySlotRequest,
+  Image2RetrySlotResult,
   Image2SessionNotFound,
   Image2SetFavoriteRequest,
   Image2SetFavoriteResult,
@@ -68,6 +70,33 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
     failed: source.failed,
     stopped: source.stopped,
     model: source.model,
+  })
+}
+
+/**
+ * Splice one single-slot re-run back into the job's whole-run checkpoint, so a
+ * retried slot keeps the job's identity and its Conversation Node updates in
+ * place instead of opening a second card.
+ * @param base - the job's last checkpoint.
+ * @param index - slot position the re-run owns.
+ * @param run - the single-slot re-run checkpoint; its slot carries index 0.
+ * @returns the merged checkpoint with recounted terminal totals.
+ */
+function mergeSlot(base: Image2JobSnapshot, index: number, run: Image2JobSnapshot): Image2JobSnapshot {
+  const replacement = run.slots[0]
+  /* v8 ignore next -- a variants:1 run always checkpoints exactly one slot */
+  if (replacement === undefined) return base
+  const slots = base.slots.map(existing => existing.index === index
+    ? Object.freeze({ ...replacement, index })
+    : existing)
+  return Object.freeze({
+    slots: Object.freeze(slots),
+    succeeded: slots.filter(entry => entry.status === 'succeeded').length,
+    failed: slots.filter(entry => entry.status === 'failed').length,
+    // The re-run owns the live facts of this checkpoint: a stop requested
+    // against the retry is what the reader is watching now.
+    stopped: run.stopped,
+    model: run.model,
   })
 }
 
@@ -178,6 +207,57 @@ export class Image2ModeService extends TypertRemoteService {
     } finally {
       this.liveJobs.delete(jobId)
     }
+  }
+
+  /**
+   * Re-run one slot of a job in place: same prompt, ratio, and references,
+   * merged back into that job's own snapshot, session events, and history row,
+   * so a hole in the grid fills instead of a second card appearing. Serialized
+   * per job id, so two retries of one job never interleave checkpoints.
+   * @param request - live Session, job identity, and slot position.
+   * @returns the merged terminal snapshot, or the addressed miss.
+   */
+  @Remote('retrySlot')
+  async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    return this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
+      const table = this.requireTable()
+      const row = table.get(request.jobId)
+      if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+      if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
+        return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
+      }
+      const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+        jobId: request.jobId,
+        prompt: row.prompt,
+        aspectRatio: row.aspectRatio,
+        variants: row.variants,
+        snapshot,
+      })
+      const run = this.ctx.imageGeneration.generate({
+        prompt: row.prompt,
+        aspectRatio: row.aspectRatio,
+        variants: 1,
+        ...row.references.length === 0 ? {} : { referenceImages: row.references },
+      }, {
+        onUpdate: (kernelSnapshot) => {
+          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot))
+          // Progress only: the job already opened with its own start event, and
+          // a second start would fork the Conversation Node.
+          session.append('image2/job-progress', payload(checkpoint), { ignorable: true })
+        },
+      })
+      this.liveJobs.set(request.jobId, run)
+      try {
+        const merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result))
+        session.append('image2/job-end', payload(merged), { ignorable: true })
+        await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
+        return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))
+      } finally {
+        this.liveJobs.delete(request.jobId)
+      }
+    })
   }
 
   /**

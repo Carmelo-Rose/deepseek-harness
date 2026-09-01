@@ -38,6 +38,29 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
 
+  /**
+   * Put committed images back into the composer as reference drafts. Shared by
+   * the history dialog and the per-result action on a job card.
+   * @param sessionId - session whose composer receives the drafts.
+   * @param refs - durable images to re-attach.
+   */
+  const attachImages = async (
+    sessionId: SessionId,
+    refs: readonly ImageAttachmentRef[],
+  ): Promise<void> => {
+    const files: File[] = []
+    for (const ref of refs) {
+      const url = await ctx.conversation.resolveImage(sessionId, ref)
+      const blob = await (await fetch(url)).blob()
+      files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
+    }
+    if (files.length === 0) return
+    const drafts = ctx.conversation.createDraftImages(files)
+    const actx = ctx.sessions.scope(sessionId)
+    if (actx === undefined) return
+    ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
+  }
+
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: IMAGE2_TOOL_ID,
@@ -98,19 +121,7 @@ export function apply(ctx: Context): void {
         const result = await ctx.remote.image2.delete({ jobId })
         if (!result.ok) throw new Error('image2.delete failed')
       },
-      attachImages: async (refs: readonly ImageAttachmentRef[]) => {
-        const files: File[] = []
-        for (const ref of refs) {
-          const url = await ctx.conversation.resolveImage(sessionId, ref)
-          const blob = await (await fetch(url)).blob()
-          files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
-        }
-        if (files.length === 0) return
-        const drafts = ctx.conversation.createDraftImages(files)
-        const actx = ctx.sessions.scope(sessionId)
-        if (actx === undefined) return
-        ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
-      },
+      attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
     }),
   }, Image2Dock))
 
@@ -131,6 +142,16 @@ export function apply(ctx: Context): void {
         ctx.remote.image2.cancel({ sessionId, jobId }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)
         }),
+      retrySlot: (jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'], index: number) =>
+        ctx.remote.image2.retrySlot({ sessionId, jobId, index }).then((result) => {
+          if (!result.ok) throw new Error(result.error.code)
+        }),
+      useAsReference: async (image: ImageAttachmentRef) => {
+        await attachImages(sessionId, [image])
+        // Continue-from-this-image only reads as one gesture if the composer
+        // comes back in Image2 mode with the reference already staged.
+        ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID)
+      },
     }),
   }, Image2JobNode))
 

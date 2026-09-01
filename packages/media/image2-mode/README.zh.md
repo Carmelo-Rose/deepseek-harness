@@ -29,12 +29,13 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `retrySlot` | `{ sessionId, jobId, index }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }`（新到旧） | — |
 | `setFavorite` | `{ jobId, favorite }` | 历史行 | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
 
-`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
 ```yaml
 - id: image2-mode

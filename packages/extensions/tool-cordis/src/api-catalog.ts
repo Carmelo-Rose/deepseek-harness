@@ -1009,6 +1009,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the terminal snapshot or `session-not-found`.',
       },
       {
+        signature: '@Remote(\'retrySlot\') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>',
+        description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints.',
+        parameters: [{ name: 'request', description: 'live Session, job identity, and slot position.' }],
+        returns: 'the merged terminal snapshot, or the addressed miss.',
+      },
+      {
         signature: '@Remote(\'cancel\') cancel(request: Image2CancelRequest): Promise<Image2CancelResult>',
         description: 'Soft-cancel one live job. In-flight vendor requests are not aborted.',
         parameters: [{ name: 'request', description: 'Session and job identity.' }],

@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react'
 import { IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import type {} from './image2-job-definition.ts'
-import { ImageGallery } from './ImageGallery.tsx'
+import { Image2SlotGallery } from './ImageGallery.tsx'
 import { galleryFromSnapshot } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -11,6 +13,10 @@ import jobCss from './Image2JobNode.module.css'
 /** Injected verbs for one Image2 job node. */
 export interface Image2JobInjected extends GenerateImageFace {
   cancel: (jobId: Image2JobId) => Promise<void>
+  /** Re-run one settled slot of this job, in place. */
+  retrySlot: (jobId: Image2JobId, index: number) => Promise<void>
+  /** Attach one result to the composer as a reference and re-enter the mode. */
+  useAsReference: (image: ImageAttachmentRef) => Promise<void>
 }
 
 /** Full Image2 job node props. */
@@ -20,10 +26,14 @@ export type Image2JobNodeProps =
   & PropsLocale<'image2'>
 
 /**
- * Conversation Node for one Image2 job: running status, soft-stop, gallery.
+ * Conversation Node for one Image2 job: running status, soft-stop, and the
+ * live slot gallery — every requested slot holds its place from the first
+ * frame, so the run is watched here instead of appearing only at the end.
  */
-export function Image2JobNode({ node, loadImage, cancel, t }: Image2JobNodeProps) {
+export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReference, t }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status } = node.data
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const revealed = useRef(false)
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
   const reading = status === 'running' ? 'running'
     : snapshot.stopped ? 'stopped'
@@ -31,7 +41,8 @@ export function Image2JobNode({ node, loadImage, cancel, t }: Image2JobNodeProps
         : gallery.images.length === 0 ? 'failed'
           : gallery.failedSlots.length > 0 ? 'partial'
             : 'ok'
-  const summary = status === 'running' ? t('row.running')
+  const summary = status === 'running'
+    ? t('row.progress', { done: snapshot.succeeded, total: variants })
     : reading === 'failed' ? t('row.failed')
       : reading === 'partial' ? t('row.partial')
         : t('row.summary', {
@@ -39,8 +50,17 @@ export function Image2JobNode({ node, loadImage, cancel, t }: Image2JobNodeProps
           variants,
           ratio: aspectRatio,
         })
+  // A run the reader just started must be watchable. The Chat scrollport reads
+  // an unrecorded scroll as reader input, so landing at the floor hands follow
+  // ownership back — which is exactly what someone who just pressed Send wants.
+  useEffect(() => {
+    if (revealed.current || status !== 'running') return
+    revealed.current = true
+    cardRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [status])
+
   return (
-    <div className={css.card} data-image2-job={jobId} data-state={reading}>
+    <div ref={cardRef} className={css.card} data-image2-job={jobId} data-state={reading}>
       <div className={css.row}>
         <span className={css.icon}>
           {reading === 'failed'
@@ -63,7 +83,20 @@ export function Image2JobNode({ node, loadImage, cancel, t }: Image2JobNodeProps
           </button>
         )}
       </div>
-      {gallery !== null && <ImageGallery gallery={gallery} loadImage={loadImage} t={t} />}
+      {snapshot.slots.length > 0 && (
+        <Image2SlotGallery
+          slots={snapshot.slots}
+          aspectRatio={aspectRatio}
+          loadImage={loadImage}
+          // A re-run only makes sense once this job settled: a live run may
+          // still turn the slot around on its own retries.
+          onRetry={status === 'completed'
+            ? (index: number) => { void retrySlot(jobId, index) }
+            : undefined}
+          onUseAsReference={(image) => { void useAsReference(image) }}
+          t={t}
+        />
+      )}
     </div>
   )
 }

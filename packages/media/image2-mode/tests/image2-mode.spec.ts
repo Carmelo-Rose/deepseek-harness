@@ -92,6 +92,7 @@ describe('Image2ModeService', () => {
     expect(ctx.image2.typertRemote).toMatchObject({ serviceKey: 'image2', namespace: 'image2' })
     expect(remoteMethods(ctx.image2)).toEqual([
       { method: 'generate', invocation: { kind: 'direct' } },
+      { method: 'retrySlot', invocation: { kind: 'direct' } },
       { method: 'cancel', invocation: { kind: 'direct' } },
       { method: 'list', invocation: { kind: 'direct' } },
       { method: 'setFavorite', invocation: { kind: 'direct' } },
@@ -171,6 +172,81 @@ describe('Image2ModeService', () => {
     if (!result.ok) return
     expect(result.value.snapshot.stopped).toBe(true)
     expect(result.value.snapshot.succeeded + result.value.snapshot.failed).toBe(2)
+  })
+
+  it('retries one settled slot in place, keeping the job identity and history row', async () => {
+    let generateCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      generateCalls += 1
+      // Three attempts per slot: the first two slots exhaust theirs, the retry
+      // run then draws the first success.
+      return generateCalls <= 6
+        ? new Response('unauthorized', { status: 401 })
+        : jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-retry'))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '重试',
+      aspectRatio: '9:16',
+      variants: 2,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.snapshot.failed).toBe(2)
+    const retried = await ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId: generated.value.jobId,
+      index: 1,
+    })
+    expect(retried.ok).toBe(true)
+    if (!retried.ok) return
+    expect(retried.value.jobId).toBe(generated.value.jobId)
+    expect(retried.value.snapshot.slots.map(slot => slot.status)).toEqual(['failed', 'succeeded'])
+    expect(retried.value.snapshot.slots[1]?.index).toBe(1)
+    expect(retried.value.snapshot.slots[1]?.image).toBeDefined()
+    expect(retried.value.snapshot).toMatchObject({ succeeded: 1, failed: 1 })
+    // One card, not two: the retry folds into the job that already opened.
+    const types = session.events.map(event => event.type)
+    expect(types.filter(type => type === 'image2/job-start')).toHaveLength(1)
+    expect(types.at(-1)).toBe('image2/job-end')
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.snapshot.slots[1]?.status).toBe('succeeded')
+  })
+
+  it('rejects a retry addressed at an unknown session, job, or slot', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const absent = SessionId('missing')
+    const strayJob = '00000000-0000-4000-8000-000000000000' as never
+    await expect(ctx.image2.retrySlot({ sessionId: absent, jobId: strayJob, index: 0 }))
+      .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId: absent } })
+    const session = ctx.sessions.create(SessionId('image2-retry-miss'))
+    await expect(ctx.image2.retrySlot({ sessionId: session.id, jobId: strayJob, index: 0 }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'job-not-found' } })
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '越界',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: [{ mediaType: 'image/png', data: 'AQID' }],
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    await expect(ctx.image2.retrySlot({
+      sessionId: session.id, jobId: generated.value.jobId, index: 5,
+    })).resolves.toEqual({
+      ok: false,
+      error: { code: 'slot-not-found', jobId: generated.value.jobId, index: 5 },
+    })
+    // A re-roll of a settled slot carries the job's admitted references along.
+    const rerolled = await ctx.image2.retrySlot({
+      sessionId: session.id, jobId: generated.value.jobId, index: 0,
+    })
+    expect(rerolled.ok && rerolled.value.snapshot.slots[0]?.status).toBe('succeeded')
   })
 
   it('favorites and deletes history rows', async () => {

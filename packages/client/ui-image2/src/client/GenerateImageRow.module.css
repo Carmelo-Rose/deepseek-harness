@@ -118,11 +118,14 @@
   position: relative;
 }
 
+/* Tile size: the settled tool row keeps the 96px square, while a live job
+   sets --image2-tile-* from its own aspect ratio so pending and committed
+   tiles share one shape and nothing reflows when an image lands. */
 .tileButton {
   display: grid;
   place-items: center;
-  width: 96px;
-  height: 96px;
+  width: var(--image2-tile-width, 96px);
+  height: var(--image2-tile-height, 96px);
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l2);
@@ -147,11 +150,41 @@
   font-size: 12px;
 }
 
-.tileDownload {
+/* Long-form results (marketing detail pages) are read, not glanced at: the
+   tile becomes a scroll frame at the box's full width instead of a crop. */
+.tile[data-long] {
+  --image2-tile-width: 200px;
+  --image2-tile-height: 320px;
+}
+
+.tileScroll {
+  width: var(--image2-tile-width, 96px);
+  height: var(--image2-tile-height, 96px);
+  overflow: hidden auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  text-align: center;
+}
+
+.tileLongImage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tileActions {
   position: absolute;
   right: 4px;
   bottom: 4px;
   z-index: 1;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.tileAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -163,18 +196,16 @@
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 100ms ease;
 }
 
-.tile:hover .tileDownload,
-.tileDownload:focus-visible {
+.tile:hover .tileActions,
+.tileActions:focus-within {
   opacity: 1;
 }
 
 .tileError {
-  width: 96px;
-  height: 96px;
+  width: var(--image2-tile-width, 96px);
+  height: var(--image2-tile-height, 96px);
   padding: 0 8px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
@@ -182,6 +213,134 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   cursor: pointer;
+}
+
+/* Slot still working. The ring is the whole progress story a vendor gives us
+   (no per-slot percentage exists), so it carries the wait alone, over a sweep
+   that keeps the card from reading as frozen. */
+.tilePending {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: var(--image2-tile-width, 96px);
+  height: var(--image2-tile-height, 96px);
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tilePending::after {
+  content: '';
+  position: absolute;
+  inset: 0 -50%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    var(--dsw-alias-state-business-tertiary) 50%,
+    transparent 65%
+  );
+  animation: image2-tile-sweep 1800ms ease-in-out infinite;
+}
+
+.tileSpinner {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-state-business-primary);
+  border-radius: 50%;
+  animation: image2-tile-spin 900ms linear infinite;
+}
+
+.tilePendingLabel {
+  position: relative;
+  z-index: 1;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@keyframes image2-tile-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes image2-tile-sweep {
+  0% { transform: translateX(-18%); opacity: 0.45; }
+  50% { opacity: 1; }
+  100% { transform: translateX(18%); opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tileSpinner,
+  .tilePending::after {
+    animation: none;
+  }
+}
+
+/* Slot that ended without an image: it keeps its place in the grid and names
+   the reason there, instead of silently shortening the row. */
+.tileFailed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  width: var(--image2-tile-width, 96px);
+  height: var(--image2-tile-height, 96px);
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  text-align: center;
+}
+
+.tileFailedSlot {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Re-run of one slot: the action belongs on the hole it fills, so the tile
+   carries it rather than a row-level control the reader has to aim at. */
+.tileRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.tileRetry:hover:enabled {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.tileRetry:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.tileFailedError {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .failures {

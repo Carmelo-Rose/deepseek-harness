@@ -29,12 +29,13 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `retrySlot` | `{ sessionId, jobId, index }` | `{ jobId, snapshot }` (merged) | `session-not-found`, `job-not-found`, `slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }` (newest first) | — |
 | `setFavorite` | `{ jobId, favorite }` | history row | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
 
-`generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
+`generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
 
 ```yaml
 - id: image2-mode

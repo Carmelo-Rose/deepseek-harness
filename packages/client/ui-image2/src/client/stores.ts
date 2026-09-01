@@ -12,6 +12,12 @@ export interface Image2ModeState {
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
   historyOpen: boolean
+  /**
+   * True once this session accepted one generation. The template track is an
+   * empty-state affordance: after the first run it folds away and the chip's
+   * template menu stays the way to switch templates.
+   */
+  generated: boolean
 }
 
 type Image2Actions = {
@@ -19,6 +25,7 @@ type Image2Actions = {
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
+  markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
     next: Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'>,
@@ -36,6 +43,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       aspectRatio: '9:16',
       variants: 1,
       historyOpen: false,
+      generated: false,
     }),
     persist: 'dsh.image2.mode',
     actions: {
@@ -43,6 +51,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
+      markGenerated: (d) => { d.generated = true },
       restore: (d, next: Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
         d.aspectRatio = next.aspectRatio
