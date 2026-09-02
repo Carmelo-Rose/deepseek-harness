@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-31-product-pipeline-wide-composition-gold-standards.md
-2026-08-31-product-pipeline-wide-composition-gold-standards.md: 210c47855fbce9aa728dcb7921a6e31e5e6317dd
+2026-08-31-product-pipeline-wide-composition-gold-standards.md: d2b2d621f2941342e76b5b9496987d8b532c49b8
 2026-08-31-product-pipeline-wide-composition-gold-standards.zh.md: 86328b9700799c65b68a6b7ad4ddba85927d8e5d

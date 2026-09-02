@@ -3,11 +3,23 @@
  * @module @deepseek-ai/dsh-experimental-product-pipeline/angle-resolve
  */
 
+import type { AnglePrototypeConfig } from './angle-reference.ts'
+import {
+  classifyProductAnglePrototype,
+  extractAnglePrototypeFeatures,
+  scorePrototypeMatch,
+  type AnglePrototypeBank,
+  type PrototypeScoreMap,
+} from './angle-prototype.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
-import { classifyProductAngleVision, resolveAngleVisionApiKey } from './vision-angle.ts'
+import {
+  classifyProductAngleSlot12Vision,
+  classifyProductAngleVision,
+  resolveAngleVisionApiKey,
+} from './vision-angle.ts'
 
 /** How the angle slot was chosen for one main frame. */
-export type AngleSource = 'manual' | 'filename' | 'vision' | 'unknown'
+export type AngleSource = 'manual' | 'filename' | 'prototype' | 'vision' | 'unknown'
 
 /** Inputs for one white-master main frame. */
 export interface AngleResolveInput {
@@ -89,6 +101,18 @@ function isValidAngleSlot(value: number | undefined): value is number {
   return value !== undefined && Number.isInteger(value) && value >= 1 && value <= 6
 }
 
+function isSlot12Dispute(scored: PrototypeScoreMap): boolean {
+  return (scored.topSlot === 1 && scored.secondSlot === 2)
+    || (scored.topSlot === 2 && scored.secondSlot === 1)
+}
+
+function slot12ScoresClose(scored: PrototypeScoreMap, epsilon = 0.05): boolean {
+  const slot1 = scored.scores[1]
+  const slot2 = scored.scores[2]
+  if (slot1 === undefined || slot2 === undefined) return false
+  return Math.abs(slot1 - slot2) <= epsilon
+}
+
 /**
  * Resolve one frame's angle from manual override or filename tokens only.
  * @param input - master path, names, and optional manual slot.
@@ -116,14 +140,18 @@ export function resolveProductAngle(input: AngleResolveInput): ResolvedProductAn
 }
 
 /**
- * Resolve one frame's angle: manual, filename, then optional Ark vision.
+ * Resolve one frame's angle: manual, filename, local prototype, then optional Ark vision.
  * @param input - frame identity.
- * @param options - optional vision config, source bytes, and cancellation.
+ * @param options - optional prototype bank, vision config, source bytes, and cancellation.
  * @returns resolved angle or a diagnostic fallback reason.
  */
 export async function resolveProductAngleAsync(
   input: AngleResolveInput,
   options: {
+    readonly prototype?: {
+      readonly config: AnglePrototypeConfig
+      readonly bank: AnglePrototypeBank
+    }
     readonly vision?: AngleVisionConfig
     readonly imageBytes?: Buffer
     readonly mimeType?: string
@@ -133,23 +161,80 @@ export async function resolveProductAngleAsync(
   const sync = resolveProductAngle(input)
   if (sync.angleSlot !== undefined) return sync
 
+  let prototypeAttempt: ResolvedProductAngle | undefined
+  let prototypeScores: PrototypeScoreMap | undefined
+  if (options.prototype?.config.enabled === true
+    && options.imageBytes !== undefined) {
+    prototypeScores = scorePrototypeMatch(
+      await extractAnglePrototypeFeatures(options.imageBytes),
+      options.prototype.bank,
+    )
+    prototypeAttempt = await classifyProductAnglePrototype(
+      options.prototype.config,
+      options.prototype.bank,
+      options.imageBytes,
+    )
+    if (prototypeAttempt.angleSlot !== undefined) return prototypeAttempt
+  }
+
   const vision = options.vision
   const apiKey = vision !== undefined ? resolveAngleVisionApiKey(vision) : undefined
-  if (vision?.enabled !== true || apiKey === undefined
-    || options.imageBytes === undefined || options.mimeType === undefined) {
+  const signal = options.signal
+  const imageBytes = options.imageBytes
+  const mimeType = options.mimeType
+
+  if (vision?.enabled === true && apiKey !== undefined
+    && imageBytes !== undefined && mimeType !== undefined) {
+    if (prototypeScores !== undefined && isSlot12Dispute(prototypeScores)) {
+      const slot12 = await classifyProductAngleSlot12Vision(
+        vision,
+        apiKey,
+        imageBytes,
+        mimeType,
+        signal ?? AbortSignal.timeout(vision.timeoutMs),
+      )
+      if (slot12.angleSlot !== undefined) return slot12
+    }
+
+    const visionResult = await classifyProductAngleVision(
+      vision,
+      apiKey,
+      imageBytes,
+      mimeType,
+      signal ?? AbortSignal.timeout(vision.timeoutMs),
+    )
+    if (visionResult.angleSlot !== undefined) {
+      if (visionResult.angleSlot === 1 && prototypeScores !== undefined
+        && isSlot12Dispute(prototypeScores) && slot12ScoresClose(prototypeScores)) {
+        const slot12 = await classifyProductAngleSlot12Vision(
+          vision,
+          apiKey,
+          imageBytes,
+          mimeType,
+          signal ?? AbortSignal.timeout(vision.timeoutMs),
+        )
+        if (slot12.angleSlot !== undefined) return slot12
+      }
+      return visionResult
+    }
     return {
       source: 'unknown',
-      fallbackReason: vision?.enabled === true && apiKey === undefined
-        ? `product-pipeline: angle vision is enabled but ${vision.apiKeyEnv} is not set`
-        : 'product-pipeline: product angle is unknown (no filename annotation and vision not configured)',
+      fallbackReason: visionResult.fallbackReason
+        ?? prototypeAttempt?.fallbackReason
+        ?? 'product-pipeline: product angle could not be resolved',
     }
   }
 
-  return await classifyProductAngleVision(
-    vision,
-    apiKey,
-    options.imageBytes,
-    options.mimeType,
-    options.signal ?? AbortSignal.timeout(vision.timeoutMs),
-  )
+  if (vision?.enabled === true && apiKey === undefined) {
+    return {
+      source: 'unknown',
+      fallbackReason: `product-pipeline: angle vision is enabled but ${vision.apiKeyEnv} is not set`,
+    }
+  }
+
+  return {
+    source: 'unknown',
+    fallbackReason: prototypeAttempt?.fallbackReason
+      ?? 'product-pipeline: product angle is unknown (no filename annotation and angle classifiers not configured)',
+  }
 }

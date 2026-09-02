@@ -249,6 +249,125 @@
         "width": 0.82375,
         "height": 0.86625
       }
+    },
+    {
+      "id": "329a9759-slot3",
+      "psdPath": "gold-psd/329a8210.psd",
+      "sourcePsdPath": "329A9759/whitefield-v1/birefnet-product-box",
+      "psdSha256": "9d50e0f94558bb76bdc19777c7c1f4c8396db77d545b3b3550f117ae0b658cfb",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.10125,
+        "top": 0.05125,
+        "width": 0.7975,
+        "height": 0.94875
+      }
+    },
+    {
+      "id": "329a0010-slot1",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "329A0010_slot1/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.23375,
+        "width": 0.71375,
+        "height": 0.53375
+      }
+    },
+    {
+      "id": "329a0003-slot1",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "329A0003_slot1/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.2325,
+        "width": 0.845,
+        "height": 0.535
+      }
+    },
+    {
+      "id": "329a0022-slot1",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "329A0022_slot1/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.19625,
+        "width": 0.82375,
+        "height": 0.61125
+      }
+    },
+    {
+      "id": "329a0011-slot2",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "329A0011_slot2/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.18375,
+        "width": 0.7175,
+        "height": 0.635
+      }
+    },
+    {
+      "id": "329a0004-slot2",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "329A0004_slot2/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.05,
+        "top": 0.185,
+        "width": 0.8875,
+        "height": 0.63125
+      }
+    },
+    {
+      "id": "329a0005-slot3",
+      "psdPath": "gold-psd/329a8210.psd",
+      "sourcePsdPath": "329A0005_slot3/whitefield-v1/birefnet-product-box",
+      "psdSha256": "9d50e0f94558bb76bdc19777c7c1f4c8396db77d545b3b3550f117ae0b658cfb",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.18375,
+        "top": 0.095,
+        "width": 0.765,
+        "height": 0.81
+      }
     }
   ],
   "presets": [
@@ -265,7 +384,9 @@
       },
       "goldStandardIds": [
         "329a8209",
-        "329a8218"
+        "329a8218",
+        "329a0011-slot2",
+        "329a0004-slot2"
       ],
       "releaseState": "approved",
       "publicationAllowed": true,
@@ -296,7 +417,10 @@
       "goldStandardIds": [
         "329a8208",
         "329a8217",
-        "329a8239"
+        "329a8239",
+        "329a0010-slot1",
+        "329a0003-slot1",
+        "329a0022-slot1"
       ],
       "roi": {
         "x": 0,
@@ -334,7 +458,9 @@
         "329a8210",
         "329a8219",
         "329a4391-slot3",
-        "329a9997-slot3"
+        "329a9997-slot3",
+        "329a9759-slot3",
+        "329a0005-slot3"
       ],
       "roi": {
         "x": 0,
@@ -870,6 +996,258 @@
       "kind": "mask",
       "file": "regression/329a9997-slot3-birefnet-mask.png",
       "sha256": "14f3b419215abffcc722a34738a1ed7c94998e95b41366a4c87eb1a77f7048b2"
+    },
+    {
+      "id": "329a9759-slot3-input",
+      "kind": "input",
+      "file": "regression/329a9759-slot3-input.png",
+      "sha256": "f0a232e3536ebccf90fa024cd01e55b276f6435645dfe65da617297be46b2d77"
+    },
+    {
+      "id": "329a9759-slot3-product",
+      "kind": "product",
+      "file": "regression/329a9759-slot3-product.png",
+      "sha256": "d558a85d9f6a1c82516888d210976f9b2c0404ea441467ae68ad34156bcceb6a"
+    },
+    {
+      "id": "329a9759-slot3-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a9759-slot3-ps-mask.png",
+      "sha256": "af73dea7b0885c4e4dcfec498cffdd3d13882d8100a817ea8d9adde82267d5c1"
+    },
+    {
+      "id": "329a9759-slot3-shadow",
+      "kind": "shadow",
+      "file": "regression/329a9759-slot3-shadow.png",
+      "sha256": "1d2ed5154c71ae9bb5e57c477428dd9857eb19f098999a72caf86b0f03c410eb"
+    },
+    {
+      "id": "329a9759-slot3-preview",
+      "kind": "preview",
+      "file": "regression/329a9759-slot3-preview.png",
+      "sha256": "fd3a286d953ed352da60389f997d6f7d71dc20e938d879778189accb241309b8"
+    },
+    {
+      "id": "329a9759-slot3-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a9759-slot3-birefnet-mask.png",
+      "sha256": "ca3f77769afc365b0eee6e666228d8ba0472b2e1acba160d1fed781f95270bad"
+    },
+    {
+      "id": "329a0010-slot1-input",
+      "kind": "input",
+      "file": "regression/329a0010-slot1-input.png",
+      "sha256": "d8cb5c38567941ddf64a57d840851c547c5279bb5c0af1820e3e97033b1c7790"
+    },
+    {
+      "id": "329a0010-slot1-product",
+      "kind": "product",
+      "file": "regression/329a0010-slot1-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "329a0010-slot1-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0010-slot1-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "329a0010-slot1-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0010-slot1-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "329a0010-slot1-preview",
+      "kind": "preview",
+      "file": "regression/329a0010-slot1-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "329a0010-slot1-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0010-slot1-birefnet-mask.png",
+      "sha256": "2293b2b18c7931e3c41bb18d8b2f8173a65be352a6c588a52e1a59b9cb3aa485"
+    },
+    {
+      "id": "329a0003-slot1-input",
+      "kind": "input",
+      "file": "regression/329a0003-slot1-input.png",
+      "sha256": "719fd237a6712f68b5ed0a9fbd2440618d3a3946982aeb4ef5c10a560c63ddce"
+    },
+    {
+      "id": "329a0003-slot1-product",
+      "kind": "product",
+      "file": "regression/329a0003-slot1-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "329a0003-slot1-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0003-slot1-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "329a0003-slot1-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0003-slot1-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "329a0003-slot1-preview",
+      "kind": "preview",
+      "file": "regression/329a0003-slot1-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "329a0003-slot1-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0003-slot1-birefnet-mask.png",
+      "sha256": "49bf3b9d30330d94259618a330599681531f915e5e79a47e759cc287a1ab3ce8"
+    },
+    {
+      "id": "329a0022-slot1-input",
+      "kind": "input",
+      "file": "regression/329a0022-slot1-input.png",
+      "sha256": "d31d92a2066baafce6c93a843311935cf11e9e23f9a4fae60cdc808606a49a0e"
+    },
+    {
+      "id": "329a0022-slot1-product",
+      "kind": "product",
+      "file": "regression/329a0022-slot1-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "329a0022-slot1-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0022-slot1-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "329a0022-slot1-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0022-slot1-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "329a0022-slot1-preview",
+      "kind": "preview",
+      "file": "regression/329a0022-slot1-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "329a0022-slot1-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0022-slot1-birefnet-mask.png",
+      "sha256": "705b7266d5341b06629620d8dac714fc3d15e4716cfb41a6c9b96d9a847768ce"
+    },
+    {
+      "id": "329a0011-slot2-input",
+      "kind": "input",
+      "file": "regression/329a0011-slot2-input.png",
+      "sha256": "5a9859be4b2bd69f0228b9fced79606c47a52e9ad9af1eaf763a42ffcec66bd0"
+    },
+    {
+      "id": "329a0011-slot2-product",
+      "kind": "product",
+      "file": "regression/329a0011-slot2-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "329a0011-slot2-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0011-slot2-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "329a0011-slot2-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0011-slot2-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "329a0011-slot2-preview",
+      "kind": "preview",
+      "file": "regression/329a0011-slot2-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
+    },
+    {
+      "id": "329a0011-slot2-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0011-slot2-birefnet-mask.png",
+      "sha256": "5d009758ac5ec28774b3eba3adf6ba9f6fccbf2e3c34c8e1ff630d5e3a1811c5"
+    },
+    {
+      "id": "329a0004-slot2-input",
+      "kind": "input",
+      "file": "regression/329a0004-slot2-input.png",
+      "sha256": "879763ad79970b2ca6cf8abb82b43725f1d172c994647bcea36ddb72c834d39e"
+    },
+    {
+      "id": "329a0004-slot2-product",
+      "kind": "product",
+      "file": "regression/329a0004-slot2-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "329a0004-slot2-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0004-slot2-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "329a0004-slot2-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0004-slot2-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "329a0004-slot2-preview",
+      "kind": "preview",
+      "file": "regression/329a0004-slot2-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
+    },
+    {
+      "id": "329a0004-slot2-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0004-slot2-birefnet-mask.png",
+      "sha256": "28993c372f9dafa3668e22266be11e5a245ee6e32058136d3d4cbef2b058da36"
+    },
+    {
+      "id": "329a0005-slot3-input",
+      "kind": "input",
+      "file": "regression/329a0005-slot3-input.png",
+      "sha256": "f65821b632214b0ecf64dcbf7b275f0874d8fe21f47809fe0e1237d132f75620"
+    },
+    {
+      "id": "329a0005-slot3-product",
+      "kind": "product",
+      "file": "regression/329a0005-slot3-product.png",
+      "sha256": "d558a85d9f6a1c82516888d210976f9b2c0404ea441467ae68ad34156bcceb6a"
+    },
+    {
+      "id": "329a0005-slot3-ps-mask",
+      "kind": "mask",
+      "file": "regression/329a0005-slot3-ps-mask.png",
+      "sha256": "af73dea7b0885c4e4dcfec498cffdd3d13882d8100a817ea8d9adde82267d5c1"
+    },
+    {
+      "id": "329a0005-slot3-shadow",
+      "kind": "shadow",
+      "file": "regression/329a0005-slot3-shadow.png",
+      "sha256": "1d2ed5154c71ae9bb5e57c477428dd9857eb19f098999a72caf86b0f03c410eb"
+    },
+    {
+      "id": "329a0005-slot3-preview",
+      "kind": "preview",
+      "file": "regression/329a0005-slot3-preview.png",
+      "sha256": "fd3a286d953ed352da60389f997d6f7d71dc20e938d879778189accb241309b8"
+    },
+    {
+      "id": "329a0005-slot3-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/329a0005-slot3-birefnet-mask.png",
+      "sha256": "b4f836d6e9134f3f2e15403956527a137622899679559aac1d44009f86fe7051"
     }
   ],
   "visualStyleReference": {

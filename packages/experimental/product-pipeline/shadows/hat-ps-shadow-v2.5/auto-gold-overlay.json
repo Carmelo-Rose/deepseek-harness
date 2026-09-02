@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "329a5493-slot4",
+      "presetId": "hat-angle-slot-4",
+      "templateGoldId": "slot4-black-329a8211",
+      "sourceStem": "329A5493",
+      "productBox": {
+        "left": 0.21125,
+        "top": 0.05,
+        "width": 0.5775,
+        "height": 0.9
+      },
+      "enrolledAt": "2026-09-02T06:15:57.927Z"
+    },
+    {
+      "id": "329a5465-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A5465",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.1325,
+        "width": 0.89875,
+        "height": 0.735
+      },
+      "enrolledAt": "2026-09-02T06:16:08.089Z"
+    },
+    {
+      "id": "329a9692-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A9692",
+      "productBox": {
+        "left": 0.05125,
+        "top": 0.10625,
+        "width": 0.89875,
+        "height": 0.79375
+      },
+      "enrolledAt": "2026-09-02T07:16:50.019Z"
+    },
+    {
+      "id": "329a9797-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A9797",
+      "productBox": {
+        "left": 0.06875,
+        "top": 0.05,
+        "width": 0.8625,
+        "height": 0.9
+      },
+      "enrolledAt": "2026-09-02T09:29:00.795Z"
+    }
+  ]
+}

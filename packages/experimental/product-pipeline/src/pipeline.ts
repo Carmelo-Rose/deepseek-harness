@@ -20,6 +20,8 @@ import { runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
 import { loadProductTemplate, validateTemplateBundle } from './template.ts'
 import { timeStage } from './timing.ts'
+import type { AnglePrototypeBank } from './angle-prototype.ts'
+import type { AnglePrototypeConfig } from './angle-reference.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
 
 /** One independently settled deliverable branch. */
@@ -66,6 +68,8 @@ export interface ProductSetRun {
   /** Paid detail slots enabled; false skips the images branch even when a vendor is mounted. */
   readonly paidSlotsEnabled: boolean
   readonly angleVision: AngleVisionConfig
+  readonly anglePrototype: AnglePrototypeConfig
+  readonly prototypeBank?: AnglePrototypeBank
   readonly scheduler?: CutoutScheduler
   readonly imageGeneration?: ImageSlotVendor
   readonly attachments?: ImageByteStore
@@ -158,6 +162,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             run.perFolderCutouts,
             scheduler,
             run.angleVision,
+            run.anglePrototype,
+            run.prototypeBank,
           )
           mains = [...main.records]
           failedMain = [...main.failedMain]

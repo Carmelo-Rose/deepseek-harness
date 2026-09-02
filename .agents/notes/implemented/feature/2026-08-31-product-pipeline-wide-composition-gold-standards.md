@@ -10,7 +10,7 @@ After adaptive white-point sampling unblocked the `测试222` batch, `329A4391_s
 
 ## Decision
 
-Each frame gains one production-measured gold standard (`329a4391-slot3`, `329a4493-slot4`) in `shadows/hat-ps-shadow-v2.5/manifest.json`, with product boxes taken from the WhiteField V1 + BiRefNet mask measurements: slot 3 at `width≈0.899`/`left≈0.05` and slot 4 at `width≈0.64`/`left≈0.18`. The ±5% global tolerance is unchanged, and `PINNED_SHADOW_MANIFEST_SHA256` is re-pinned over the added `regression/` assets.
+Each frame gains one production-measured gold standard (`329a4391-slot3`, `329a4493-slot4`, and later `329a9759-slot3` for folder `123`) in `shadows/hat-ps-shadow-v2.5/manifest.json`, with product boxes taken from the WhiteField V1 + BiRefNet mask measurements: slot 3 at `width≈0.899`/`left≈0.05` and slot 4 at `width≈0.64`/`left≈0.18`. The ±5% global tolerance is unchanged, and `PINNED_SHADOW_MANIFEST_SHA256` is re-pinned over the added `regression/` assets.
 
 ## Surfaces
 
@@ -24,4 +24,4 @@ Each frame gains one production-measured gold standard (`329a4391-slot3`, `329a4
 
 ## Consequences
 
-Both compositions now have in-tolerance references, so they render through the V2 path instead of silently regressing to V1, and the per-frame `MainRecord` summary names the gold standard that each frame matches. The cost is two more regression assets and manifests to keep pinned, and the gold-standard set now encodes composition variants per angle, so future prompt or model changes that shift framing need new measurements rather than edits to these entries.
+Both compositions now have in-tolerance references, so they render through the V2 path instead of silently regressing to V1, and the per-frame `MainRecord` summary names the gold standard that each frame matches. `329a9759-slot3` extends the same pattern for a tall chain-accessory slot-3 frame (`height≈0.949`) in folder `123`. The cost is more regression assets and manifests to keep pinned, and the gold-standard set now encodes composition variants per angle, so future prompt or model changes that shift framing need new measurements rather than edits to these entries.

@@ -209,9 +209,13 @@ for (const stem of files) {
   } catch (error: unknown) {
     compose = { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
+  const actualVersion = compose.status === 'ok' ? 'calibrated-shadow-v2' : 'whitefield-v1'
+  const fallbackReason = compose.status === 'ok' ? undefined : compose.reason
   console.log(JSON.stringify({
     stem,
     presetId: preset.id,
+    actualVersion,
+    ...(fallbackReason === undefined ? {} : { fallbackReason }),
     productBox,
     adaptiveGateStats,
     adaptiveSample,
