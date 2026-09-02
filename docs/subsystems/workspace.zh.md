@@ -121,9 +121,15 @@ interface Workspace {
 
 会话的 cwd 在创建时由创建者赋予，而不是由本注册表赋予——API 网关从所选工作区的 `path` 解析新会话的 cwd（回退到显式或默认 cwd），先创建会话使 cwd 落入其不可变的 [`SessionHeader`](persistence.zh.md#sessionheader--metadata-beside-the-log)，再调用 `attachSession`，后者会把已存储的 header cwd 与工作区路径重新校验一遍。首次成功启动时，注册表仅凭已持久化的 header（`id`、`cwd`、`createdAt`——绝不读事件正文）引导历史：把规范 cwd 有效的会话按目录分组为工作区，最新的排在最前；「已初始化」标记最后写入，因此被中断的引导可以安全续跑。引导只发生这一次：没有 cwd 的历史遗留会话保持 Ungrouped，此后创建的会话只能通过 `attachSession` 加入工作区。
 
+## 受管部署
+
+`ctx.managedWorkspaces` 在不改变普通注册表 API 的前提下增加由部署方拥有的新建、采用、scratch 分配与退役能力。本地 Provider 接收位于同一文件系统且互不重叠的三个绝对根目录。已注册 Workspace 必须解析为 `workspacesRoot` 下的真实一级子目录；启动会拒绝这一集合之外的每条存储记录。浏览器采用流程使用由 Provider 为未注册一级子目录签发的不透明 `ManagedWorkspaceCandidateId`，绝不接收调用方提交的绝对路径。
+
+存在该服务时，Workspace Remote 拒绝 `create({ path })`，Session Remote 拒绝显式 `cwd`，没有 cwd 的 Session 会在 `scratchRoot` 下获得稳定目录。受管删除写入 journal manifest，把目录重命名到 `retiredRoot` 下，再调用 `WorkspaceRegistry.retire(id)`；该方法先归档 Workspace 账本内的 Session，再移除注册记录。重启后的恢复逻辑会完成 pending manifest。没有该服务的组合仍使用仅删除元数据的普通 `delete(id)`。根目录布局、失败恢复与安全限制见 [LAN 受管工作区运维指南](../lan-managed-workspaces.zh.md)。
+
 ## 消费方
 
-[`dsh-workspace-controller`](../../packages/api/workspace-controller) 经 `ctx.workspaceRegistry` 向 GUI 客户端提供工作区 CRUD，[`dsh-session-controller`](../../packages/api/session-controller) 执行上文「先建会话再 attach」的流程。[dsh-agent-instructions](../../packages/context/agent-instructions) 尽管名字如此，却**不是**消费方：它在 agent 自己的 cwd 下发现 AGENTS.md 风格的指令文件，从不触碰 `ctx.workspaceRegistry`——两者共用的这个词指的是用户的工作目录，而非本注册表的实体。
+[`dsh-workspace-controller`](../../packages/api/workspace-controller) 向 GUI 客户端提供普通与受管 Workspace 操作，[`dsh-session-controller`](../../packages/api/session-controller) 执行上文「先建会话再 attach」或受管 scratch 流程。[dsh-agent-instructions](../../packages/context/agent-instructions) 尽管名字如此，却**不是**消费方：它在 agent 自己的 cwd 下发现 AGENTS.md 风格的指令文件，从不触碰 `ctx.workspaceRegistry`——两者共用的这个词指的是用户的工作目录，而非本注册表的实体。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -183,6 +189,50 @@ Host service backing the generated `ctx.remote.directoryPicker` namespace. The s
 
 Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
 
+<a id="ctxmanagedworkspaces--managedworkspaces-abstract-seam"></a>
+
+### `ctx.managedWorkspaces` — `ManagedWorkspaces` (abstract seam)
+
+One deployment's managed-workspace provider.
+
+```ts cordis-catalog
+/**
+ * List unregistered real directories directly below the workspace root.
+ * @returns the current adoptable candidate directories.
+ */
+abstract listCandidates(): ReturnType<ManagedWorkspaceOperations['listCandidates']>
+
+/**
+ * Create and register one empty workspace from a display name.
+ * @param name - requested managed workspace display name.
+ * @returns the created and registered Workspace.
+ */
+abstract create(name: string): ReturnType<ManagedWorkspaceOperations['create']>
+
+/**
+ * Register one candidate returned by {@link listCandidates}.
+ * @param candidateId - identity of the candidate to adopt.
+ * @returns the adopted Workspace.
+ */
+abstract adopt(candidateId: Parameters<ManagedWorkspaceOperations['adopt']>[0]): ReturnType<ManagedWorkspaceOperations['adopt']>
+
+/**
+ * Allocate the stable scratch directory for one Session.
+ * @param sessionId - Session identity needing scratch storage.
+ * @returns the allocated scratch directory path.
+ */
+abstract scratch(sessionId: Parameters<ManagedWorkspaceOperations['scratch']>[0]): ReturnType<ManagedWorkspaceOperations['scratch']>
+
+/**
+ * Move, archive, and unregister one workspace through the retirement journal.
+ * @param workspaceId - Workspace identity to retire.
+ * @returns the retirement receipt.
+ */
+abstract retire(workspaceId: Parameters<ManagedWorkspaceOperations['retire']>[0]): ReturnType<ManagedWorkspaceOperations['retire']>
+```
+
+Source: [`packages/workspace/managed-workspaces/src/index.ts`](../../packages/workspace/managed-workspaces/src/index.ts)
+
 <a id="ctxworkspacecontroller--workspacecontroller"></a>
 
 ### `ctx.workspaceController` — `WorkspaceController`
@@ -198,6 +248,26 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
 
 /**
+ * List unregistered directories offered by the managed provider.
+ * @returns the current first-level managed candidates.
+ */
+@Remote('listManagedCandidates') listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue>
+
+/**
+ * Create and register one empty managed workspace from a display name.
+ * @param request - requested managed workspace display name.
+ * @returns the new Workspace and that this call created it.
+ */
+@Remote('createManaged') createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue>
+
+/**
+ * Register one directory currently offered by the managed provider.
+ * @param request - identity of the candidate to adopt.
+ * @returns the adopted Workspace and that this call created it.
+ */
+@Remote('adoptManaged') adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue>
+
+/**
  * Rename one Workspace to a unique non-blank title.
  * @param request - Workspace identity and proposed title.
  * @returns the updated Workspace projection.
@@ -205,7 +275,7 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('rename') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>
 
 /**
- * Remove one Workspace registration while retaining files and Sessions.
+ * Remove one Workspace through the active deployment's deletion policy.
  * @param request - Workspace identity to remove.
  * @returns deletion confirmation.
  */
@@ -286,6 +356,25 @@ list(): Workspace[]
  * @returns `true` when a record was deleted, `false` when it was unknown.
  */
 delete(id: WorkspaceId): Promise<boolean>
+
+/**
+ * Remove one workspace registration and archive every Session it accounts.
+ * The archive-set update and registry removal share the registry mutation
+ * marker, so startup recovery cannot publish the workspace after its
+ * Sessions have been retired from grouping surfaces.
+ * @param id - Workspace registration to retire.
+ * @returns `true` when a record was retired, `false` when it was unknown.
+ */
+retire(id: WorkspaceId): Promise<boolean>
+
+/**
+ * Read the complete durable Session account for retirement journaling.
+ * Unlike the entity projection, this includes candidates whose current
+ * headers cannot prove live membership.
+ * @param id - Workspace identity.
+ * @returns a detached Session id list, or `undefined` when unknown.
+ */
+accountedSessionIds(id: WorkspaceId): readonly SessionId[] | undefined
 
 /**
  * Move one workspace within the durable display order, DOM-insertBefore-like.

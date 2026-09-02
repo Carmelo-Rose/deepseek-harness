@@ -8,16 +8,14 @@
  * - WorkspacePicker fills the conversation empty-state hole (menu + error
  *   dialog shared with the browser).
  *
- * Each registration also declares one **directory-flow hole** (`single`
- * kind): the slot a composed picker package's client half fills with its
- * picking interaction — a renderless native-chooser driver or an in-app
- * browsing dialog. ui-workspace owns the trigger (the "Add workspace…"
- * entry, present only while the hole is occupied) and the adoption
- * semantics (`createWorkspace({ path })`, the retryable error dialog,
- * Choose again); the occupant owns everything between `open` and the picked path,
- * including creating a new directory to hand back. That occupant-owned
- * creation is why adding a workspace has a single route: an unoccupied hole
- * leaves the surface with no add affordance at all.
+ * Each registration also declares one **workspace-add flow hole** (`single`
+ * kind): the slot a composed flow package's client half fills. Native and
+ * browse flows return a Host path, while managed flows return an already
+ * registered Workspace or request a scratch Session. ui-workspace owns the
+ * trigger (the "Add workspace…" entry, present only while the hole is
+ * occupied), adopts path outcomes, and selects registered outcomes after the
+ * Workspace projection refreshes. An unoccupied hole leaves the surface with
+ * no add affordance.
  * Two holes exist because the two menu surfaces are independent slot entries
  * and a hole has exactly one declaring entry — they carry the same owner
  * contract and the same occupant.
@@ -34,17 +32,23 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
 /**
- * Owner share of the directory-flow holes: the complete conversation between
- * the trigger surface and the picking interaction. The occupant reads `open`
- * to run/render its interaction and reports exactly one outcome per open.
+ * Owner share of the workspace-add holes: the complete conversation between
+ * the trigger surface and the composed interaction. The occupant reads
+ * `open` to run/render its interaction and reports one outcome per open.
  */
-export interface DirectoryFlowOwnerProps {
+export type WorkspaceAddFlowOutcome =
+  | { readonly kind: 'workspace'; readonly selection: { readonly kind: 'path'; readonly path: string } }
+  | { readonly kind: 'workspace'; readonly selection: { readonly kind: 'registered'; readonly workspaceId: WorkspaceId } }
+  | { readonly kind: 'scratch' }
+
+/** Owner conversation for one composed workspace-add interaction. */
+export interface WorkspaceAddFlowOwnerProps {
   /** True while a picking interaction is requested; flipping back to false withdraws the request. */
   open: boolean
   /** True while the owner adopts a picked path (`createWorkspace` in flight); occupants disable their commit affordances. */
   busy: boolean
-  /** The operator picked a directory (absolute host path); the owner adopts it. */
-  onPicked: (path: string) => void
+  /** The interaction selected or created a Workspace, or requested a scratch Session. */
+  onOutcome: (outcome: WorkspaceAddFlowOutcome) => void
   /** The operator dismissed the interaction; the owner just closes the flow. */
   onCancel: () => void
   /** The interaction itself failed (chooser missing, listing denied); the owner shows its error surface. */
@@ -53,34 +57,34 @@ export interface DirectoryFlowOwnerProps {
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
-    /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
-    'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
-    /** Directory-flow hole under the sidebar browsing region (declared by the WorkspaceBrowser entry). */
-    'sidebar.workspaces.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
+    /** Workspace-add flow under the conversation empty-state picker. */
+    'conversation.hero.workspace.addFlow': { kind: 'single'; scope: 'root'; owner: WorkspaceAddFlowOwnerProps }
+    /** Workspace-add flow under the sidebar browsing region. */
+    'sidebar.workspaces.addFlow': { kind: 'single'; scope: 'root'; owner: WorkspaceAddFlowOwnerProps }
   }
 }
 
-/** The two directory-flow holes; a flow package's client half registers its one component into both. */
-export type DirectoryFlowSlotName =
-  | 'conversation.hero.workspace.directoryFlow'
-  | 'sidebar.workspaces.directoryFlow'
+/** The two workspace-add holes; a flow package registers its component into both. */
+export type WorkspaceAddFlowSlotName =
+  | 'conversation.hero.workspace.addFlow'
+  | 'sidebar.workspaces.addFlow'
 
 /**
- * Directory-picking share both trigger surfaces consume. Occupancy rides the
+ * Workspace-add share both trigger surfaces consume. Occupancy rides the
  * inject face's reserved `hooks` compartment: the renderer binds the source
- * into the `useDirectoryFlow` selector hook, so an empty hole hides the
+ * into the `workspaceAddFlow` selector hook, so an empty hole hides the
  * "Add workspace…" entry reactively and the surface withdraws an open
  * flow whose occupant unloaded mid-interaction (nobody is left to cancel).
  */
-export type DirectoryPickingInjected = {
+export type WorkspaceAddingInjected = {
   hooks: {
-    /** True while this surface's directory-flow hole is occupied. */
-    directoryFlow: HostObservable<boolean>
+    /** True while this surface's workspace-add hole is occupied. */
+    workspaceAddFlow: HostObservable<boolean>
   }
 }
 
 /** Component-side view of the picking share: the bound occupancy selector hook. */
-export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']>
+export type WorkspaceAddingHooks = PropsHooks<WorkspaceAddingInjected['hooks']>
 
 /**
  * Browser-private injected share (arrives via the register inject factory).
@@ -88,7 +92,7 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
  * browsing region drives.
  */
 export type WorkspaceBrowserInjected = {
-  hooks: DirectoryPickingInjected['hooks'] & {
+  hooks: WorkspaceAddingInjected['hooks'] & {
     /** Current generation's Host description, bound by the slot renderer. */
     connectionGeneration: ConnectionGenerationState
   }
@@ -98,6 +102,8 @@ export type WorkspaceBrowserInjected = {
    * Workspace, then the recent Workspace, or clear into the New Session view.
    */
   startSession: (workspaceId?: WorkspaceId) => void
+  /** Create and open a Session explicitly outside every Workspace. */
+  startScratchSession: () => void
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
   /**
@@ -116,8 +122,10 @@ export type WorkspaceBrowserInjected = {
   forkSession: (sessionId: SessionId) => void
   /** Rename a Host Workspace (rejects on name conflict; resolves on durability). */
   renameWorkspace: (workspaceId: WorkspaceId, title: string) => Promise<void>
-  /** Delete only a Host Workspace registration; directory and Session logs remain. */
+  /** Remove a Workspace through the Host deployment's deletion policy. */
   deleteWorkspace: (workspaceId: WorkspaceId) => Promise<void>
+  /** Deployment-owned deletion explanation when retained files leave the user-visible tree. */
+  managedDeleteDescription?: ((title: string) => string | undefined) | undefined
   /**
    * Reorder a Workspace in the durable registry display order.
    * Omitted anchor appends to the end.
@@ -142,7 +150,7 @@ export type WorkspaceBrowserInjected = {
 /** Full browser props: shell owner share + viewing store + injected actions + the locale seat. */
 export type WorkspaceBrowserProps =
   PropsRuntime<'sidebar.workspaces'>
-  & PropsRenderSlots<'sidebar.workspaces.directoryFlow'>
+  & PropsRenderSlots<'sidebar.workspaces.addFlow'>
   & PropsStore<ReturnType<typeof createWorkspaceViewStore>>
   & Omit<WorkspaceBrowserInjected, 'hooks'>
   & PropsHooks<WorkspaceBrowserInjected['hooks']>
@@ -153,7 +161,7 @@ export type WorkspaceBrowserProps =
  * callback; this callback creates only the real Host Workspace. A type alias
  * supplies the implicit index signature required by the registry.
  */
-export type WorkspacePickerInjected = DirectoryPickingInjected & {
+export type WorkspacePickerInjected = WorkspaceAddingInjected & {
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
 }
@@ -165,7 +173,7 @@ export type WorkspacePickerInjected = DirectoryPickingInjected & {
  */
 export type WorkspacePickerProps =
   PropsRuntime<'conversation.hero.workspace'>
-  & PropsRenderSlots<'conversation.hero.workspace.directoryFlow'>
+  & PropsRenderSlots<'conversation.hero.workspace.addFlow'>
   & Omit<WorkspacePickerInjected, 'hooks'>
-  & DirectoryPickingHooks
+  & WorkspaceAddingHooks
   & PropsLocale<'workspace'>

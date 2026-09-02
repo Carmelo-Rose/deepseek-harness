@@ -66,6 +66,63 @@ describe('Session creation failures', () => {
     await ctx.fiber.dispose()
   })
 
+  it('allocates a stable managed scratch cwd and rejects an explicit cwd', async () => {
+    const ctx = await baseContext()
+    ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)
+    const scratch = vi.fn(async (sessionId: SessionId) => `/managed/scratch/${String(sessionId)}`)
+    ctx.provide('managedWorkspaces', { scratch } as never)
+    const ensureSession = vi.fn((sessionId: SessionId, cwd: string) => {
+      const session = ctx.sessions.create(sessionId, { meta: { cwd } })
+      return Promise.resolve({ id: sessionId, session } as Agent)
+    })
+    const controller = new SessionCommandController(ctx, controllerAgents({ ensureSession }), '/default')
+
+    const created = await controller.create({ sessionId: SessionId('managed-scratch') })
+
+    expect(scratch).toHaveBeenCalledWith(created.sessionId)
+    expect(ensureSession).toHaveBeenCalledWith(
+      created.sessionId,
+      '/managed/scratch/managed-scratch',
+      true,
+      undefined,
+    )
+    await expectFailure(controller.create({ cwd: '/forged' }), 'explicit-cwd-disabled')
+    await expectFailure(controller.create({
+      workspaceId: 'workspace-1' as WorkspaceId,
+      cwd: '/forged',
+    }), 'explicit-cwd-disabled')
+    await ctx.fiber.dispose()
+  })
+
+  it('uses the registered managed Workspace path without allocating scratch', async () => {
+    const ctx = await baseContext()
+    const workspace = {
+      id: 'workspace-1' as WorkspaceId,
+      path: '/managed/workspaces/project',
+      attachSession: vi.fn(async () => {}),
+    } as unknown as Workspace
+    ctx.provide('workspaceRegistry', { get: () => workspace, list: () => [workspace] } as never)
+    const scratch = vi.fn()
+    ctx.provide('managedWorkspaces', { scratch } as never)
+    const ensureSession = vi.fn((sessionId: SessionId, cwd: string) => {
+      const session = ctx.sessions.create(sessionId, { meta: { cwd } })
+      return Promise.resolve({ id: sessionId, session } as Agent)
+    })
+    const controller = new SessionCommandController(ctx, controllerAgents({ ensureSession }), '/default')
+
+    const created = await controller.create({ workspaceId: workspace.id })
+
+    expect(ensureSession).toHaveBeenCalledWith(
+      created.sessionId,
+      workspace.path,
+      false,
+      undefined,
+    )
+    expect(workspace.attachSession).toHaveBeenCalledWith(created.sessionId)
+    expect(scratch).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
   it('maps missing Workspaces and attachment failures', async () => {
     const missing = await baseContext()
     missing.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)

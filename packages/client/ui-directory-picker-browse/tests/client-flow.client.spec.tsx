@@ -6,7 +6,7 @@ import type { DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
-import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { apply, inject } from '../src/client/index.ts'
 import { BrowseDirectoryFlow } from '../src/client/flow.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -17,7 +17,7 @@ usePinnedBrowserLanguages('zh-CN')
 
 afterEach(cleanup)
 
-const HOLES = ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow'] as const
+const HOLES = ['conversation.hero.workspace.addFlow', 'sidebar.workspaces.addFlow'] as const
 
 const HOME = '/home/u'
 const homeListing: DirectoryListing = {
@@ -43,10 +43,10 @@ async function bench() {
   return { ctx, slots, listDirectory, createDirectory, declare }
 }
 
-function owner(overrides: Partial<DirectoryFlowOwnerProps> = {}): DirectoryFlowOwnerProps {
+function owner(overrides: Partial<WorkspaceAddFlowOwnerProps> = {}): WorkspaceAddFlowOwnerProps {
   return {
     open: true, busy: false,
-    onPicked: vi.fn(), onCancel: vi.fn(), onError: vi.fn(),
+    onOutcome: vi.fn(), onCancel: vi.fn(), onError: vi.fn(),
     ...overrides,
   }
 }
@@ -56,7 +56,7 @@ describe('directory-picker-browse client half', () => {
     expect(inject).toEqual(['slots', 'uiWorkspace', 'locale'])
   })
 
-  it('fills both directory-flow holes for declarations before or after apply, and leaves with its fiber', async () => {
+  it('fills both workspace-add holes for declarations before or after apply, and leaves with its fiber', async () => {
     const before = await bench()
     before.declare()
     const fiber = before.ctx.plugin({ inject: [...inject], apply })
@@ -204,7 +204,7 @@ describe('directory-picker-browse client half', () => {
     const openButton = screen.getByRole<HTMLButtonElement>('button', { name: 'browser.open' })
     await waitFor(() => { expect(openButton.disabled).toBe(false) })
     fireEvent.click(openButton)
-    expect(props.onPicked).toHaveBeenCalledWith(HOME)
+    expect(props.onOutcome).toHaveBeenCalledWith({ kind: 'workspace', selection: { kind: 'path', path: HOME } })
     fireEvent.click(screen.getByRole('button', { name: 'browser.cancel' }))
     expect(props.onCancel).toHaveBeenCalled()
     expect(props.onError).not.toHaveBeenCalled()

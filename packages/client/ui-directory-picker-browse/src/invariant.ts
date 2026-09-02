@@ -15,7 +15,7 @@ export const name = 'client-ui-directory-picker-browse-invariant'
 export const inject = ['invariants']
 
 /**
- * No runtime invariant: the plugin registers one workspace directory-flow
+ * No runtime invariant: the plugin registers one workspace-add flow
  * owner whose disposal the HMR-safety spec proves, and every listing it shows
  * is re-read from the Host on demand rather than held here.
  */

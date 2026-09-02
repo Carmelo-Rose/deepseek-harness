@@ -50,6 +50,8 @@ The menu, Modal, and buttons retain their existing structure and design tokens. 
 
 ## Verification
 
+The [LAN managed-workspace decision](2026-09-01-lan-managed-workspaces.md) specializes deletion for the gateway composition: a provider-owned directory is journaled and moved to administrator retention, and its accounted Sessions are archived before the registration is removed. The metadata-only `delete(id)` behavior in this Note remains the rule for ordinary local compositions.
+
 Workspace package tests pin successful metadata-only deletion, same-path re-registration, unknown-id idempotence, table-failure rollback, explicit-marker restart recovery, unexplained-corruption rejection, and cache/table invariant behavior. Apiproxy and carrier tests pin the schema, handler, `workspace-not-found`, retained Session/folder, fresh-id re-registration, and committed `host/workspace-removed` frame. Client tests pin unary direct echo, duplicate removal, late changed frames, and deletion racing an in-flight baseline. Component tests pin confirmation, projection-settled closing, success-frame-before-unary ordering, failure, Cancel, Escape, and Close. The browser scenario observes every transient alert, slot error, console error, and page error while reusing a deleted title for a different directory.
 
 The assembled keyless Web scenario registers an existing temporary project directory, accounts a persisted Session, makes that Session current, confirms deletion in Chromium, and verifies the Workspace group disappears while Ungrouped retains the current Session. It checks the user file and JSONL log before and after deletion and repeats the UI, directory, and log assertions after reload.

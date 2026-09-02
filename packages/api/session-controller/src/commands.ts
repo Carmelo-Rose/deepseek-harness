@@ -15,6 +15,7 @@ import type { SessionEvent, SessionHeader, UserMessage } from '@deepseek-ai/dsh-
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
 import { TypertRemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-managed-workspaces'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   ApiSessionAgentController,
@@ -67,9 +68,17 @@ export class SessionCommandController {
   /**
    * Create or idempotently adopt one ordinary Session.
    * @param request - requested identity, location, and Agent preset.
-   * @returns the Session identity and resolved preset when configured.
-   */
+  * @returns the Session identity and resolved preset when configured.
+  */
   async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
+    const managed = this.ctx.get('managedWorkspaces')
+    if (managed !== undefined && request.cwd !== undefined) {
+      reject(
+        'explicit-cwd-disabled',
+        'session.create does not accept an explicit cwd in managed workspace mode',
+        {},
+      )
+    }
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       reject('bad-request', 'session.create accepts workspaceId or cwd, not both', {})
     }
@@ -83,7 +92,9 @@ export class SessionCommandController {
         })
       }
     }
-    const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
+    const cwd = workspace?.path
+      ?? request.cwd
+      ?? (managed === undefined ? this.defaultCwd : await managed.scratch(sessionId))
     let adopted: Agent
     try {
       adopted = await this.agents.ensureSession(

@@ -132,6 +132,9 @@ class FakeWorkspaces implements IWorkspaces {
   }
 
   declare readonly create: IWorkspaces['create']
+  declare readonly listManagedCandidates: IWorkspaces['listManagedCandidates']
+  declare readonly createManaged: IWorkspaces['createManaged']
+  declare readonly adoptManaged: IWorkspaces['adoptManaged']
   declare readonly rename: IWorkspaces['rename']
   declare readonly delete: IWorkspaces['delete']
   declare readonly insertBefore: IWorkspaces['insertBefore']
@@ -450,5 +453,22 @@ describe('UiWorkspaceService', () => {
     await expect(b.uiWorkspace.createDirectory('/home/u', 'new')).rejects.toMatchObject({
       rpcError: { code: 'directory-exists' },
     })
+  })
+
+  it('discovers a directory-picker Remote that activates after the base service', async () => {
+    const ctx = new Context()
+    const directoryPicker = new FakeDirectoryPicker()
+    directoryPicker.onPick = () => Promise.resolve({ ok: true, value: '/late' })
+    const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
+    const sessions = new FakeSessions(sessionState([], undefined, 'pending'))
+    const uiWorkspace = new UiWorkspaceService(
+      ctx,
+      undefined,
+      workspaces,
+      sessions as unknown as ISessions,
+    )
+    ctx.provide('remote.directoryPicker', directoryPicker.remote as never)
+
+    await expect(uiWorkspace.pickDirectory()).resolves.toBe('/late')
   })
 })

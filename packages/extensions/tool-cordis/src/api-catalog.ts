@@ -1256,6 +1256,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'managedWorkspaces',
+    summary: 'One deployment\'s managed-workspace provider.',
+    description: 'One deployment\'s managed-workspace provider.',
+    methods: [
+      {
+        signature: 'abstract listCandidates(): ReturnType<ManagedWorkspaceOperations[\'listCandidates\']>',
+        description: 'List unregistered real directories directly below the workspace root.',
+        parameters: [],
+        returns: 'the current adoptable candidate directories.',
+      },
+      {
+        signature: 'abstract create(name: string): ReturnType<ManagedWorkspaceOperations[\'create\']>',
+        description: 'Create and register one empty workspace from a display name.',
+        parameters: [{ name: 'name', description: 'requested managed workspace display name.' }],
+        returns: 'the created and registered Workspace.',
+      },
+      {
+        signature: 'abstract adopt(candidateId: Parameters<ManagedWorkspaceOperations[\'adopt\']>[0]): ReturnType<ManagedWorkspaceOperations[\'adopt\']>',
+        description: 'Register one candidate returned by listCandidates.',
+        parameters: [{ name: 'candidateId', description: 'identity of the candidate to adopt.' }],
+        returns: 'the adopted Workspace.',
+      },
+      {
+        signature: 'abstract scratch(sessionId: Parameters<ManagedWorkspaceOperations[\'scratch\']>[0]): ReturnType<ManagedWorkspaceOperations[\'scratch\']>',
+        description: 'Allocate the stable scratch directory for one Session.',
+        parameters: [{ name: 'sessionId', description: 'Session identity needing scratch storage.' }],
+        returns: 'the allocated scratch directory path.',
+      },
+      {
+        signature: 'abstract retire(workspaceId: Parameters<ManagedWorkspaceOperations[\'retire\']>[0]): ReturnType<ManagedWorkspaceOperations[\'retire\']>',
+        description: 'Move, archive, and unregister one workspace through the retirement journal.',
+        parameters: [{ name: 'workspaceId', description: 'Workspace identity to retire.' }],
+        returns: 'the retirement receipt.',
+      },
+    ],
+  },
+  {
     key: 'messageFeedback',
     summary: 'Storage-domain sidecar service.',
     description: 'Storage-domain sidecar service. It inspects persisted Session history and never creates or resumes an Agent or Session.',
@@ -2855,6 +2892,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the Workspace and whether this call created it.',
       },
       {
+        signature: '@Remote(\'listManagedCandidates\') listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue>',
+        description: 'List unregistered directories offered by the managed provider.',
+        parameters: [],
+        returns: 'the current first-level managed candidates.',
+      },
+      {
+        signature: '@Remote(\'createManaged\') createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue>',
+        description: 'Create and register one empty managed workspace from a display name.',
+        parameters: [{ name: 'request', description: 'requested managed workspace display name.' }],
+        returns: 'the new Workspace and that this call created it.',
+      },
+      {
+        signature: '@Remote(\'adoptManaged\') adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue>',
+        description: 'Register one directory currently offered by the managed provider.',
+        parameters: [{ name: 'request', description: 'identity of the candidate to adopt.' }],
+        returns: 'the adopted Workspace and that this call created it.',
+      },
+      {
         signature: '@Remote(\'rename\') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>',
         description: 'Rename one Workspace to a unique non-blank title.',
         parameters: [{ name: 'request', description: 'Workspace identity and proposed title.' }],
@@ -2862,7 +2917,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'delete\') delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteValue>',
-        description: 'Remove one Workspace registration while retaining files and Sessions.',
+        description: 'Remove one Workspace through the active deployment\'s deletion policy.',
         parameters: [{ name: 'request', description: 'Workspace identity to remove.' }],
         returns: 'deletion confirmation.',
       },
@@ -2920,6 +2975,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one workspace registration while retaining its directory and every session log. The durable order is updated before the table deletion; a failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
         parameters: [{ name: 'id', description: 'Workspace registration to remove.' }],
         returns: '`true` when a record was deleted, `false` when it was unknown.',
+      },
+      {
+        signature: 'retire(id: WorkspaceId): Promise<boolean>',
+        description: 'Remove one workspace registration and archive every Session it accounts. The archive-set update and registry removal share the registry mutation marker, so startup recovery cannot publish the workspace after its Sessions have been retired from grouping surfaces.',
+        parameters: [{ name: 'id', description: 'Workspace registration to retire.' }],
+        returns: '`true` when a record was retired, `false` when it was unknown.',
+      },
+      {
+        signature: 'accountedSessionIds(id: WorkspaceId): readonly SessionId[] | undefined',
+        description: 'Read the complete durable Session account for retirement journaling. Unlike the entity projection, this includes candidates whose current headers cannot prove live membership.',
+        parameters: [{ name: 'id', description: 'Workspace identity.' }],
+        returns: 'a detached Session id list, or `undefined` when unknown.',
       },
       {
         signature: 'insertBefore(id: WorkspaceId, beforeId?: WorkspaceId): Promise<readonly WorkspaceId[]>',
@@ -4215,7 +4282,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound;',
   },
   {
     name: 'Image2GenerateImage',
@@ -4270,6 +4337,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
   },
   {
+    name: 'Image2RetrySlotRequest',
+    declaration: 'export interface Image2RetrySlotRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
+  },
+  {
+    name: 'Image2RetrySlotResult',
+    declaration: 'export type Image2RetrySlotResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound>;',
+  },
+  {
     name: 'Image2SessionNotFound',
     declaration: 'export interface Image2SessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
   },
@@ -4280,6 +4355,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2SetFavoriteResult',
     declaration: 'export type Image2SetFavoriteResult = Image2Success<Image2HistoryItem> | Image2Rejected<Image2JobNotFound>;',
+  },
+  {
+    name: 'Image2SlotNotFound',
+    declaration: 'export interface Image2SlotNotFound {\n    readonly code: \'slot-not-found\';\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
   },
   {
     name: 'Image2Success',
@@ -4576,6 +4655,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MainRecord',
     declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceAdoptRequest',
+    declaration: 'export interface ManagedWorkspaceAdoptRequest {\n    readonly candidateId: ManagedWorkspaceCandidateId;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceAdoptValue',
+    declaration: 'export type ManagedWorkspaceAdoptValue = WorkspaceCreateValue;',
+  },
+  {
+    name: 'ManagedWorkspaceCandidate',
+    declaration: 'export interface ManagedWorkspaceCandidate {\n    readonly candidateId: ManagedWorkspaceCandidateId;\n    readonly name: string;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceCandidateId',
+    declaration: 'export type ManagedWorkspaceCandidateId = Branded<\'ManagedWorkspaceCandidateId\'>;',
+  },
+  {
+    name: 'ManagedWorkspaceCandidatesValue',
+    declaration: 'export interface ManagedWorkspaceCandidatesValue {\n    readonly candidates: readonly ManagedWorkspaceCandidate[];\n}',
+  },
+  {
+    name: 'ManagedWorkspaceCreateRequest',
+    declaration: 'export interface ManagedWorkspaceCreateRequest {\n    readonly name: string;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceCreateValue',
+    declaration: 'export type ManagedWorkspaceCreateValue = WorkspaceCreateValue;',
+  },
+  {
+    name: 'ManagedWorkspaceOperations',
+    declaration: 'export interface ManagedWorkspaceOperations {\n    listCandidates(): Promise<readonly ManagedWorkspaceCandidate[]>;\n    create(name: string): Promise<Workspace>;\n    adopt(candidateId: ManagedWorkspaceCandidateId): Promise<Workspace>;\n    scratch(sessionId: SessionId): Promise<string>;\n    retire(workspaceId: WorkspaceId): Promise<ManagedWorkspaceRetireResult>;\n}',
+  },
+  {
+    name: 'ManagedWorkspaceRetireResult',
+    declaration: 'export interface ManagedWorkspaceRetireResult {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'ManualCompactAgentContext',
@@ -5119,7 +5234,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionErrorDetailsMap',
-    declaration: 'export interface SessionErrorDetailsMap {\n    \'bad-request\': Record<never, never>;\n    cancelled: Record<never, never>;\n    \'session-not-found\': {\n        readonly sessionId: SessionId;\n    };\n    \'model-unavailable\': {\n        readonly provider: string;\n        readonly model: string;\n    };\n    \'session-conflict\': {\n        readonly sessionId: SessionId;\n        readonly requestedCwd: string;\n        readonly existingCwd?: string;\n    };\n    \'invalid-time-zone\': {\n        readonly value: string;\n    };\n    \'workspace-attach-failed\': {\n        readonly sessionId: SessionId;\n        readonly workspaceId: string;\n    };\n    \'workspace-not-found\': {\n        readonly workspaceId: string;\n    };\n    \'agent-preset-conflict\': {\n        readonly sessionId: SessionId;\n        readonly requestedPreset: string;\n        readonly existingPreset?: string;\n    };\n    \'agent-preset-not-found\': {\n        readonly agentPreset: string;\n        readonly available: readonly string[];\n    };\n    \'agent-preset-invalid\': {\n        readonly agentPreset: string;\n        readonly reason: string;\n    };\n    \'agent-busy\': {\n        readonly reason: string;\n    };\n    \'attachment-error\': {\n        readonly reason: string;\n    };\n    \'queue-item-not-found\': {\n        readonly itemId: MessageId;\n    };\n    \'steer-unavailable\': {\n        readonly itemId: MessageId;\n    };\n    \'title-invalid\': {\n        readonly sessionId: SessionId;\n    };\n    \'fork-unavailable\': {\n        readonly sessionId: SessionId;\n    /* …truncated — full shape in source */',
+    declaration: 'export interface SessionErrorDetailsMap {\n    \'bad-request\': Record<never, never>;\n    \'explicit-cwd-disabled\': Record<never, never>;\n    cancelled: Record<never, never>;\n    \'session-not-found\': {\n        readonly sessionId: SessionId;\n    };\n    \'model-unavailable\': {\n        readonly provider: string;\n        readonly model: string;\n    };\n    \'session-conflict\': {\n        readonly sessionId: SessionId;\n        readonly requestedCwd: string;\n        readonly existingCwd?: string;\n    };\n    \'invalid-time-zone\': {\n        readonly value: string;\n    };\n    \'workspace-attach-failed\': {\n        readonly sessionId: SessionId;\n        readonly workspaceId: string;\n    };\n    \'workspace-not-found\': {\n        readonly workspaceId: string;\n    };\n    \'agent-preset-conflict\': {\n        readonly sessionId: SessionId;\n        readonly requestedPreset: string;\n        readonly existingPreset?: string;\n    };\n    \'agent-preset-not-found\': {\n        readonly agentPreset: string;\n        readonly available: readonly string[];\n    };\n    \'agent-preset-invalid\': {\n        readonly agentPreset: string;\n        readonly reason: string;\n    };\n    \'agent-busy\': {\n        readonly reason: string;\n    };\n    \'attachment-error\': {\n        readonly reason: string;\n    };\n    \'queue-item-not-found\': {\n        readonly itemId: MessageId;\n    };\n    \'steer-unavailable\': {\n        readonly itemId: MessageId;\n    };\n    \'title-invalid\': {\n        readonly sessionId: SessionId;\n    };\n    \'fork-unavail /* …truncated — full shape in source */',
   },
   {
     name: 'SessionEvent',

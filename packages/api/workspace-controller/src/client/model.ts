@@ -1,6 +1,7 @@
 /** Client-side Workspace state model shared by Remote transport and UI projection. */
 
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
+import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/remote'
 import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -15,6 +16,8 @@ import type {
   WorkspaceValue,
   WorkspaceId,
   WorkspaceView,
+  ManagedWorkspaceCreateValue,
+  ManagedWorkspaceAdoptValue,
 } from '../types.ts'
 
 /** Complete generated `ctx.remote.workspace` namespace. */
@@ -88,6 +91,36 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     } catch (error) {
       result = failureResult(error)
     }
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * List candidates from the managed Host provider.
+   * @returns generated Remote result containing the current candidates.
+   */
+  async listManagedCandidates(): Promise<RemoteResult<{ candidates: readonly ManagedWorkspaceCandidate[] }>> {
+    return await this.remote.listManagedCandidates()
+  }
+
+  /**
+   * Create a managed workspace and merge the unary projection.
+   * @param name - requested display name.
+   * @returns generated Remote result containing the created Workspace.
+   */
+  async createManaged(name: string): Promise<RemoteResult<ManagedWorkspaceCreateValue>> {
+    const result = await this.remote.createManaged({ name })
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * Adopt a managed candidate and merge the unary projection.
+   * @param candidateId - provider-issued candidate identity.
+   * @returns generated Remote result containing the adopted Workspace.
+   */
+  async adoptManaged(candidateId: ManagedWorkspaceCandidateId): Promise<RemoteResult<ManagedWorkspaceAdoptValue>> {
+    const result = await this.remote.adoptManaged({ candidateId })
     if (result.ok) this.upsert(result.value.workspace)
     return result
   }

@@ -259,6 +259,9 @@ export class FakeApiClient {
         ),
       },
       workspace: {
+        listManagedCandidates: () => { throw new Error('unused managed Workspace Remote') },
+        createManaged: () => { throw new Error('unused managed Workspace Remote') },
+        adoptManaged: () => { throw new Error('unused managed Workspace Remote') },
         create: payload => this.record('workspace.create', payload, this.onWorkspaceCreate(payload)),
         rename: payload => this.record('workspace.rename', payload, this.onWorkspaceRename(payload)),
         delete: payload => this.record('workspace.delete', payload, this.onWorkspaceDelete(payload)),

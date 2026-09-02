@@ -1,0 +1,7 @@
+- dialog "Add workspace":
+  - heading "Add workspace" [level=2]
+  - button "Close":
+    - img
+  - button "Create blank workspace"
+  - button "Add existing directory"
+  - button "Continue without a workspace"

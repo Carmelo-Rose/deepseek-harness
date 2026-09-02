@@ -1,6 +1,6 @@
 /**
  * Browser half of the browse directory-picker backend: fills ui-workspace's
- * two directory-flow holes with the in-app Select Workspace Directory dialog
+ * two workspace-add holes with the in-app Select Workspace Directory dialog
  * (figma `Harness` 813-23126 family), driving the node half's
  * `directoryPicker/list`/`directoryPicker/createDirectory` primitives.
  * Mounting this package therefore composes both sides of the browse
@@ -9,7 +9,7 @@
  * package owns its own strings.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-// Type-only: pulls the SlotMap merge declaring the directory-flow holes.
+// Type-only: pulls the SlotMap merge declaring the workspace-add holes.
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -24,7 +24,7 @@ export const inject = ['slots', 'uiWorkspace', 'locale']
 
 /**
  * Client plugin body: register the dialog's dictionaries and the browse flow
- * into both directory-flow holes through `slots.inject()` because the
+ * into both workspace-add holes through `slots.inject()` because the
  * ui-workspace entries may activate later or replace their declarations.
  * @param ctx - client root context.
  */
@@ -83,13 +83,13 @@ export function apply(ctx: ClientContext): void {
   // Both declaration lifetimes must be live before the pair installs; the
   // generator makes the two registrations one transactional effect. The
   // outer/inner nesting order is arbitrary; neither hole has precedence.
-  ctx.slots.inject('conversation.hero.workspace.directoryFlow', () =>
-    ctx.slots.inject('sidebar.workspaces.directoryFlow', function* () {
+  ctx.slots.inject('conversation.hero.workspace.addFlow', () =>
+    ctx.slots.inject('sidebar.workspaces.addFlow', function* () {
       yield ctx.slots.register({
-        name: 'conversation.hero.workspace.directoryFlow', inject: injected,
+        name: 'conversation.hero.workspace.addFlow', inject: injected,
       }, BrowseDirectoryFlow)
       yield ctx.slots.register({
-        name: 'sidebar.workspaces.directoryFlow', inject: injected,
+        name: 'sidebar.workspaces.addFlow', inject: injected,
       }, BrowseDirectoryFlow)
     }))
 }

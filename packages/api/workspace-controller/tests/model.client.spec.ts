@@ -65,6 +65,9 @@ function deferred<T>(): Deferred<T> {
 }
 
 class FakeWorkspaceRemote implements WorkspaceRemote {
+  declare readonly listManagedCandidates: WorkspaceRemote['listManagedCandidates']
+  declare readonly createManaged: WorkspaceRemote['createManaged']
+  declare readonly adoptManaged: WorkspaceRemote['adoptManaged']
   readonly calls: Array<{ readonly method: string; readonly request: unknown }> = []
   onCreate: (request: WorkspaceCreateRequest) => Promise<RemoteResult<WorkspaceCreateValue>> = request =>
     Promise.resolve(remoteOk({ workspace: workspace(request.path.split('/').pop() ?? 'workspace'), created: true }))

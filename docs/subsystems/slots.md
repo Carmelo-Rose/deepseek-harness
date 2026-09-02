@@ -114,7 +114,7 @@ root
 │  ├─ sidebar.brand.name
 │  ├─ sidebar.footer.action
 │  ├─ sidebar.workspaces
-│  │  └─ sidebar.workspaces.directoryFlow
+│  │  └─ sidebar.workspaces.addFlow
 │  └─ sidebar.settings
 │     ├─ settings.trigger
 │     ├─ settings.header
@@ -155,7 +155,7 @@ root
 │  ├─ conversation.input.right
 │  ├─ conversation.hero.brand.mark
 │  ├─ conversation.hero.workspace
-│  │  └─ conversation.hero.workspace.directoryFlow
+│  │  └─ conversation.hero.workspace.addFlow
 │  └─ conversation.hero.agentPreset
 ├─ details
 │  └─ conversation.details.tool

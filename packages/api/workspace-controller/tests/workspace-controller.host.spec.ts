@@ -7,6 +7,7 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
+import type { ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import WorkspaceController from '../src/index.ts'
@@ -104,6 +105,47 @@ describe('WorkspaceController commands', () => {
       .rejects.toMatchObject({ failure: { code: 'workspace-name-conflict' } })
     await expect(controller.delete({ workspaceId: 'missing' as WorkspaceId }))
       .rejects.toMatchObject({ failure: { code: 'workspace-not-found' } })
+  })
+
+  it('routes managed creation, adoption, listing, and deletion through the provider', async () => {
+    const { controller, ctx, root } = await harness()
+    const created = await ctx.workspaceRegistry.create(stageDir(root, 'managed-created'), 'Created')
+    const adopted = await ctx.workspaceRegistry.create(stageDir(root, 'managed-adopted'), 'Adopted')
+    const candidateId = 'candidate-one' as ManagedWorkspaceCandidateId
+    const managed = {
+      listCandidates: vi.fn(async () => [{ candidateId, name: 'managed-adopted' }]),
+      create: vi.fn(async () => created),
+      adopt: vi.fn(async () => adopted),
+      retire: vi.fn(async () => ({ workspaceId: created.id, sessionIds: [] })),
+    }
+    ctx.provide('managedWorkspaces', managed as never)
+
+    await expect(controller.create({ path: root })).rejects.toMatchObject({
+      failure: { code: 'managed-workspace-required' },
+    })
+    await expect(controller.listManagedCandidates()).resolves.toEqual({
+      candidates: [{ candidateId, name: 'managed-adopted' }],
+    })
+    await expect(controller.createManaged({ name: 'Created' })).resolves.toMatchObject({
+      workspace: { workspaceId: created.id }, created: true,
+    })
+    await expect(controller.adoptManaged({ candidateId })).resolves.toMatchObject({
+      workspace: { workspaceId: adopted.id }, created: true,
+    })
+    await expect(controller.delete({ workspaceId: created.id })).resolves.toEqual({ deleted: true })
+    expect(managed.create).toHaveBeenCalledWith('Created')
+    expect(managed.adopt).toHaveBeenCalledWith(candidateId)
+    expect(managed.retire).toHaveBeenCalledWith(created.id)
+  })
+
+  it('reports managed methods as unavailable when no provider is mounted', async () => {
+    const { controller } = await harness()
+    await expect(controller.listManagedCandidates()).rejects.toMatchObject({
+      failure: { code: 'managed-workspace-unavailable' },
+    })
+    await expect(controller.createManaged({ name: 'No provider' })).rejects.toMatchObject({
+      failure: { code: 'managed-workspace-unavailable' },
+    })
   })
 
   it('preserves Remote failures and propagates unexpected registry failures', async () => {

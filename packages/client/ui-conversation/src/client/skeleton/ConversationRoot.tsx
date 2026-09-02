@@ -131,7 +131,7 @@ function WidthHandle(props: {
 export function ConversationRoot({
   sessionId, useSession, useSessions, useSessionPendingInteraction,
   useWorkspaces, useConversation, useInput, useComposerBlock,
-  renderSlot, renderSlotChain, selectWorkspace, t,
+  renderSlot, renderSlotChain, selectWorkspace, selectScratch, t,
 }: ConversationRootProps) {
   const session = useSession(s => s)
   const pendingInteraction = useSessionPendingInteraction(snapshot =>
@@ -308,6 +308,13 @@ export function ConversationRoot({
           setPendingWorkspaceId(workspaceId)
           void selectWorkspace(workspaceId).catch(() => {
             setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
+          })
+        },
+        onScratch: () => {
+          setPickerOpen(false)
+          setPendingWorkspaceId(undefined)
+          void selectScratch().catch((reason: unknown) => {
+            console.warn('scratch session failed:', reason)
           })
         },
         onClose: () => { setPickerOpen(false) },

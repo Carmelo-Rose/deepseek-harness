@@ -1,8 +1,8 @@
 /**
  * The tenant backend pool: one `dsh web` child process per logged-in user,
- * each with its own DSH_HOME. That process boundary IS the isolation — the
- * harness itself is unmodified, and sessions, workspaces, settings and
- * attachments are separate because the homes are.
+ * each with its own DSH_HOME. Separate homes and processes partition normal
+ * product state, but every backend still runs as the same Windows account and
+ * this pool is not an OS security boundary.
  *
  * Each backend binds 127.0.0.1 on a private port; only the gateway is exposed.
  * The backend's own browser-session cookie is minted here during a handshake
@@ -23,6 +23,29 @@ const READY_LINE = /^dsh web: (\S+)/m
 
 /** How often idle backends are considered for reaping. */
 const REAP_INTERVAL_MS = 60_000
+
+/** Absolute directories owned by one tenant's managed Workspace provider. */
+export interface TenantManagedRoots {
+  /** First-level registered Workspace directories. */
+  readonly workspacesRoot: string
+  /** Per-Session persistent scratch directories. */
+  readonly scratchRoot: string
+  /** Administrator-retained Workspace directories and journals. */
+  readonly retiredRoot: string
+}
+
+/**
+ * Resolve the three managed roots below one tenant home.
+ * @param home - absolute tenant DSH_HOME.
+ * @returns the roots passed to the tenant backend.
+ */
+export function resolveTenantManagedRoots(home: string): TenantManagedRoots {
+  return {
+    workspacesRoot: join(home, 'workspaces'),
+    scratchRoot: join(home, 'scratch'),
+    retiredRoot: join(home, 'retired-workspaces'),
+  }
+}
 
 /** One tenant's backend process and the state the proxy needs. */
 export interface TenantBackend {
@@ -187,8 +210,8 @@ export class Supervisor {
 
   private async start(record: TenantBackend): Promise<TenantBackend> {
     this.makeRoom(record.user)
-    const workspaceRoot = join(record.home, 'workspaces')
-    mkdirSync(workspaceRoot, { recursive: true })
+    const { workspacesRoot, scratchRoot, retiredRoot } = resolveTenantManagedRoots(record.home)
+    for (const root of [workspacesRoot, scratchRoot, retiredRoot]) mkdirSync(root, { recursive: true })
     record.port = await this.allocatePort(record.user)
     const { config } = this
     const args = [
@@ -197,7 +220,14 @@ export class Supervisor {
       ...config.patches.flatMap(patch => ['--patch', patch]),
       '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
     ]
-    const env = { ...process.env, DSH_HOME: record.home, DSH_TENANT_ROOT: workspaceRoot }
+    const env = {
+      ...process.env,
+      DSH_HOME: record.home,
+      DSH_TENANT_ROOT: workspacesRoot,
+      DSH_TENANT_WORKSPACES_ROOT: workspacesRoot,
+      DSH_TENANT_SCRATCH_ROOT: scratchRoot,
+      DSH_TENANT_RETIRED_ROOT: retiredRoot,
+    }
     // The tenant patch pins the sandbox mode, but the approval row still reads
     // this variable; the operator's shell must not be able to hand every tenant
     // a never-ask agent.

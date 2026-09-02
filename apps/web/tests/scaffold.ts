@@ -212,6 +212,8 @@ export interface WebScaffold {
   ctx: Context
   /** Temp project directory sessions run in (shell/fs tool cwd). */
   workspaceCwd: string
+  /** Managed roots when the scenario selects the LAN-style Workspace composition. */
+  managedWorkspaceRoots?: ManagedWorkspaceRoots
   /** Temp persistence root (seeded sessions land here through the real API). */
   persistenceRoot: string
   /** Isolated harness home the settings/credentials rows write ($DSH_HOME double). */
@@ -226,6 +228,16 @@ export interface WebScaffold {
    * is validated call-free at boot).
    */
   close(): Promise<void>
+}
+
+/** Test-owned roots supplied to one managed Workspace provider. */
+export interface ManagedWorkspaceRoots {
+  /** First-level Workspace directories. */
+  readonly workspacesRoot: string
+  /** Per-Session scratch directories. */
+  readonly scratchRoot: string
+  /** Retirement journal and administrator-retained directories. */
+  readonly retiredRoot: string
 }
 
 /** Options for {@link launchWebScaffold}. */
@@ -243,6 +255,8 @@ export interface LaunchOptions {
    * supply private profile layers named by {@link extraOverlayPath}.
    */
   extraInstallAnchors?: string[]
+  /** Replace the deterministic browse picker with the LAN-style managed Workspace pair. */
+  managedWorkspaces?: boolean
   /**
    * Replay fixture (session.jsonl) served by the inserted dsh-llm-replay row
    * in replay/refresh modes; ignored in record mode (the real adapter
@@ -389,6 +403,13 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     }
   }
   const workspaceCwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-web-e2e-ws-')))
+  const managedWorkspaceRoots: ManagedWorkspaceRoots | undefined = options.managedWorkspaces === true
+    ? {
+        workspacesRoot: join(workspaceCwd, 'managed', 'workspaces'),
+        scratchRoot: join(workspaceCwd, 'managed', 'scratch'),
+        retiredRoot: join(workspaceCwd, 'managed', 'retired-workspaces'),
+      }
+    : undefined
   // Isolated harness home: the settings/credentials rows resolve $DSH_HOME
   // paths at load, and an in-process boot must NEVER touch the developer's
   // real ~/.dsh document or credential file.
@@ -525,16 +546,27 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'settings', config: { dshHome: harnessHome } },
     { id: 'credentials', config: { dshHome: harnessHome } },
     // The shipped directory-picker row is the -auto chooser, which resolves
-    // the interaction from the RUNNING host (display, SSH launch, bind). The
-    // lane's goldens are interaction-specific (workspace-management drives
-    // the in-app browse dialog), so pin -browse deterministically on every
-    // host: patch `name` is an assertion, not an override, hence the
+    // the interaction from the running host. Ordinary scenarios pin -browse
+    // deterministically; the managed scenario instead mounts the LAN Host and
+    // Client pair. Patch `name` is an assertion, not an override, hence the
     // disable+insert pair.
     { id: 'directory-picker', disabled: true },
-    { insert: [
-      { id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' },
-      { id: 'ui-directory-picker-browse', name: '@deepseek-ai/dsh-client-ui-directory-picker-browse' },
-    ] },
+    managedWorkspaceRoots === undefined
+      ? { insert: [
+          { id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' },
+          { id: 'ui-directory-picker-browse', name: '@deepseek-ai/dsh-client-ui-directory-picker-browse' },
+        ] }
+      : { insert: [
+          {
+            id: 'managed-workspaces',
+            name: '@deepseek-ai/dsh-managed-workspaces-local',
+            config: managedWorkspaceRoots,
+          },
+          {
+            id: 'ui-workspace-managed',
+            name: '@deepseek-ai/dsh-client-ui-workspace-managed',
+          },
+        ] },
     ...options.agentPresets === undefined
       ? []
       // Never the derived harness-home root: a developer's own presets must not
@@ -733,6 +765,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     authenticatedUrl,
     ctx,
     workspaceCwd,
+    ...(managedWorkspaceRoots === undefined ? {} : { managedWorkspaceRoots }),
     persistenceRoot,
     hostFetch(path: string, init: RequestInit = {}): Promise<Response> {
       const headers = new Headers(init.headers)

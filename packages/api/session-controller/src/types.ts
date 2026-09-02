@@ -177,6 +177,7 @@ export const SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS = 240
 /** Error details returned by Session Remote methods. */
 export interface SessionErrorDetailsMap {
   'bad-request': Record<never, never>
+  'explicit-cwd-disabled': Record<never, never>
   cancelled: Record<never, never>
   'session-not-found': { readonly sessionId: SessionId }
   'model-unavailable': { readonly provider: string; readonly model: string }

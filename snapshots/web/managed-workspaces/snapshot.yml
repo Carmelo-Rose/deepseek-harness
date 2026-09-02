@@ -1,0 +1,9 @@
+version: 1
+scenario: managed-workspaces
+profile: web
+composition: web-managed-workspaces
+recording: authored
+header:
+  class: web-default
+session:
+  source: ../seeded-history/session.jsonl

@@ -7,11 +7,13 @@
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
 import type { z as zCore } from 'zod'
 
 type ZodIssue = zCore.core.$ZodIssue
 
 export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+export type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
 /** One durable Workspace projected for browser consumers. */
@@ -34,7 +36,17 @@ export interface WorkspaceErrorDetailsMap {
   'bad-request': Record<never, never>
   'workspace-invalid-path': { readonly path: string }
   'workspace-not-found': { readonly workspaceId: WorkspaceId }
-  'workspace-name-conflict': { readonly name: string }
+  'workspace-name-conflict': { readonly name: string; readonly slug?: string }
+  'managed-workspace-unavailable': Record<never, never>
+  'managed-workspace-required': Record<never, never>
+  'workspace-name-invalid': { readonly name: string }
+  'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
+  'workspace-path-outside-root': {
+    readonly path?: string
+    readonly records?: readonly { readonly workspaceId: WorkspaceId; readonly path: string }[]
+  }
+  'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
+  'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
   'workspace-move-invalid': {
     readonly workspaceId: WorkspaceId
     readonly sessionId: SessionId
@@ -81,6 +93,27 @@ export interface WorkspaceCreateValue {
   readonly created: boolean
 }
 
+/** Display name requested for a new managed workspace. */
+export interface ManagedWorkspaceCreateRequest {
+  readonly name: string
+}
+
+/** Newly created and registered managed Workspace. */
+export type ManagedWorkspaceCreateValue = WorkspaceCreateValue
+
+/** Candidate identity requested for managed adoption. */
+export interface ManagedWorkspaceAdoptRequest {
+  readonly candidateId: ManagedWorkspaceCandidateId
+}
+
+/** Newly registered managed candidate. */
+export type ManagedWorkspaceAdoptValue = WorkspaceCreateValue
+
+/** Current unregistered first-level managed directories. */
+export interface ManagedWorkspaceCandidatesValue {
+  readonly candidates: readonly ManagedWorkspaceCandidate[]
+}
+
 /** Workspace title mutation. */
 export interface WorkspaceRenameRequest {
   readonly workspaceId: WorkspaceId
@@ -92,7 +125,7 @@ export interface WorkspaceValue {
   readonly workspace: WorkspaceView
 }
 
-/** Workspace registration deletion. */
+/** Workspace removal under the Host deployment's deletion policy. */
 export interface WorkspaceDeleteRequest {
   readonly workspaceId: WorkspaceId
 }

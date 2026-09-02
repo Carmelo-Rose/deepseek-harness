@@ -307,6 +307,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections.',
   },
   {
+    key: 'managedWorkspaces',
+    pkg: 'managed-workspaces',
+    title: 'Managed Workspace lifecycle',
+    mode: 'seam',
+    implementations: ['managed-workspaces-local'],
+    consumers: ['api-workspace-controller', 'api-session-controller'],
+    note: 'Deployment-owned creation, candidate adoption, per-Session scratch allocation, and journaled retirement without accepting caller-supplied paths.',
+  },
+  {
     key: 'sessionQuery',
     pkg: 'session-query',
     title: 'Session reads, traces, filters, and search',

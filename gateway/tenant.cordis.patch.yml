@@ -1,18 +1,36 @@
 # Tenant hardening overlay, shared by every gateway-launched `dsh web` backend.
 #
-# One file serves all tenants: the per-tenant value arrives through
-# DSH_TENANT_ROOT, which gateway/src/supervisor.ts sets in each child's spawn
-# environment. Reading process.env from a `!!js` scalar is the established
-# idiom (see packages/bundle/base/cordis.patch.yml).
+# One file serves all tenants: gateway/src/supervisor.ts supplies the three
+# DSH_TENANT_*_ROOT values in each child's spawn environment. Reading
+# process.env from a `!!js` scalar is the established idiom (see
+# packages/bundle/base/cordis.patch.yml).
 #
 # Apply AFTER examples/web-cordis/product-pipeline.cordis.yml so these rows win.
 
-# Point the workspace-write fallback root at the tenant's own tree instead of
-# process.cwd(), which for a gateway-launched backend is the repository itself.
+# The gateway owns Workspace creation and adoption. A loopback tenant backend
+# must not let directory-picker-auto infer that an OS chooser can represent the
+# browser user's filesystem intent.
+- id: directory-picker
+  disabled: true
+
+- insert:
+    - id: managed-workspaces
+      name: '@deepseek-ai/dsh-managed-workspaces-local'
+      config:
+        workspacesRoot: !!js process.env.DSH_TENANT_WORKSPACES_ROOT
+        scratchRoot: !!js process.env.DSH_TENANT_SCRATCH_ROOT
+        retiredRoot: !!js process.env.DSH_TENANT_RETIRED_ROOT
+
+    - id: ui-workspace-managed
+      name: '@deepseek-ai/dsh-client-ui-workspace-managed'
+
+# Point the workspace-write fallback root at the tenant's active Workspace
+# tree instead of process.cwd(), which for a gateway-launched backend is the
+# repository itself.
 # Caveat: an ordinary agent call resolves its root from the SESSION cwd, so this
 # only governs agentless calls and sessions without a cwd. Keeping every tenant
-# workspace under <tenant root>\workspaces is what makes the fence real, and
-# that placement is a default and a convention in v1, not an enforced rule.
+# Workspace under its managed root is what makes the normal product path
+# tenant-specific; the managed provider separately owns scratch directories.
 - id: sandbox-policy
   name: '@deepseek-ai/dsh-sandbox-policy'
   config:

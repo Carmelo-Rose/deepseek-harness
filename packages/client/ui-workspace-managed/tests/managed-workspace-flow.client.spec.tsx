@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type {
+  IWorkspaces, ManagedWorkspaceCandidateId, WorkspaceId, WorkspaceView,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
+import { ManagedWorkspaceFlow } from '../src/client/ManagedWorkspaceFlow.tsx'
+import { en } from '../src/client/locales.ts'
+
+afterEach(cleanup)
+
+const t = makeTranslate(en, commonEn)
+const workspaceId = 'managed-one' as WorkspaceId
+const workspace: WorkspaceView = {
+  workspaceId,
+  path: 'D:\\tenants\\alice\\workspaces\\managed-one',
+  title: 'Managed One',
+  sessionIds: [],
+  createdAt: '2026-09-01T00:00:00.000Z',
+  updatedAt: '2026-09-01T00:00:00.000Z',
+}
+
+function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
+  const onOutcome = vi.fn()
+  const onCancel = vi.fn()
+  const workspaces = {
+    createManaged: vi.fn(async () => workspace),
+    listManagedCandidates: vi.fn(async () => []),
+    adoptManaged: vi.fn(async () => workspace),
+    ...overrides,
+  } as unknown as IWorkspaces
+  render(<ManagedWorkspaceFlow
+    open
+    busy={busy}
+    onOutcome={onOutcome}
+    onCancel={onCancel}
+    onError={vi.fn()}
+    workspaces={workspaces}
+    t={t as never}
+  />)
+  return { workspaces, onOutcome, onCancel }
+}
+
+describe('ManagedWorkspaceFlow', () => {
+  it('creates a named Workspace and returns its registered identity', async () => {
+    const b = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Create blank workspace' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), { target: { value: 'Managed One' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => {
+      expect(b.onOutcome).toHaveBeenCalledWith({
+        kind: 'workspace', selection: { kind: 'registered', workspaceId },
+      })
+    })
+    expect(b.workspaces.createManaged).toHaveBeenCalledWith({ name: 'Managed One' })
+  })
+
+  it('lists provider candidates and adopts only the branded selection', async () => {
+    const candidateId = 'candidate-one' as ManagedWorkspaceCandidateId
+    const b = mount({
+      listManagedCandidates: vi.fn(async () => [{ candidateId, name: 'existing-project' }]),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add existing directory' }))
+    await screen.findByText('existing-project')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => { expect(b.workspaces.adoptManaged).toHaveBeenCalledWith({ candidateId }) })
+  })
+
+  it('returns the explicit scratch outcome without a Host path', () => {
+    const b = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without a workspace' }))
+    expect(b.onOutcome).toHaveBeenCalledWith({ kind: 'scratch' })
+    expect(b.workspaces.createManaged).not.toHaveBeenCalled()
+    expect(b.workspaces.adoptManaged).not.toHaveBeenCalled()
+  })
+
+  it('disables every choice while the owner is committing an outcome', () => {
+    mount({}, true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create blank workspace' }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add existing directory' }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue without a workspace' }).disabled).toBe(true)
+  })
+
+  it('keeps the create page open and displays a managed Host failure', async () => {
+    mount({ createManaged: vi.fn(async () => { throw new Error('workspace-name-conflict') }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Create blank workspace' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), { target: { value: 'Taken' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('workspace-name-conflict') })
+    expect(screen.getByRole('textbox', { name: 'Workspace name' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm' }).disabled).toBe(false)
+  })
+})

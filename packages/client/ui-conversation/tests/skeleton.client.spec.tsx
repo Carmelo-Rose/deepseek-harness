@@ -302,6 +302,7 @@ function mount(
     renderSlot,
     renderSlotChain,
     selectWorkspace: retargetWorkspace,
+    selectScratch: vi.fn(async () => {}),
     t,
   }
   const view = render(<ConversationRoot {...props} />)

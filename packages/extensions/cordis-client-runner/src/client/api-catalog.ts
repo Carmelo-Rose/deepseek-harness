@@ -332,7 +332,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'pickDirectory(): Promise<string | null>',
-        description: 'Open the Host-native directory picker.',
+        description: 'Open the Host-native directory picker; rejects when the composition has no picker Remote.',
         parameters: [],
         returns: 'the selected directory, or null when cancelled.',
       },
@@ -340,13 +340,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>',
         description: 'List one Host directory level.',
         parameters: [{ name: 'path', description: 'directory path; absent selects the Host home.' }, { name: 'signal', description: 'cancellation for a superseded scan.' }],
-        returns: 'directory entries and breadcrumb ancestry.',
+        returns: 'directory entries and breadcrumb ancestry; rejects when the composition has no picker Remote.',
       },
       {
         signature: 'createDirectory(path: string, name: string): Promise<string>',
         description: 'Create a child directory.',
         parameters: [{ name: 'path', description: 'existing parent directory.' }, { name: 'name', description: 'child directory name.' }],
-        returns: 'created absolute path.',
+        returns: 'created absolute path; rejects when the composition has no picker Remote.',
       },
     ],
   },
@@ -369,7 +369,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'delete(workspaceId: WorkspaceId): Promise<void>',
-        description: 'Delete a Workspace registration without deleting Sessions or files.',
+        description: 'Remove a Workspace through the Host deployment\'s deletion policy.',
         parameters: [{ name: 'workspaceId', description: 'target Workspace.' }],
       },
       {

@@ -121,9 +121,15 @@ Ownership truth is the record's ordered `sessionIds`, never derived from session
 
 Sessions get their cwd at create time from whoever creates them, not from this registry — the API gateway resolves a new session's cwd from the chosen workspace's `path` (falling back to an explicit or default cwd), creates the session so the cwd lands in its immutable [`SessionHeader`](persistence.md#sessionheader--metadata-beside-the-log), then calls `attachSession`, which re-validates that stored header cwd against the workspace path. On the first successful start, the registry bootstraps history from persisted headers alone (`id`, `cwd`, `createdAt` — never event bodies), grouping sessions with a valid canonical cwd into per-directory workspaces, newest first; the initialized marker is written last so an interrupted bootstrap resumes safely. The bootstrap is one-time: cwd-less legacy sessions stay Ungrouped, and sessions created afterwards join a workspace only through `attachSession`.
 
+## Managed deployments
+
+`ctx.managedWorkspaces` adds deployment-owned creation, adoption, scratch allocation, and retirement without changing the ordinary registry API. Its local provider accepts three non-overlapping absolute roots on one filesystem. A registered Workspace must resolve to a real direct child of `workspacesRoot`; startup rejects every stored record outside that set. Browser adoption uses an opaque `ManagedWorkspaceCandidateId` issued for an unregistered direct child, never an absolute path supplied by the caller.
+
+When this service is present, Workspace Remote rejects `create({ path })`, Session Remote rejects explicit `cwd`, and a cwd-less Session gets a stable directory under `scratchRoot`. Managed deletion writes a journal manifest, renames the directory under `retiredRoot`, and calls `WorkspaceRegistry.retire(id)`, which archives the Workspace's accounted Sessions before removing the registration. Recovery completes pending manifests after restart. The ordinary `delete(id)` method remains metadata-only for compositions without this service. See the [LAN managed-workspace operations guide](../lan-managed-workspaces.md) for root layout, failure recovery, and security limits.
+
 ## Consumers
 
-[`dsh-workspace-controller`](../../packages/api/workspace-controller) serves workspace CRUD to GUI clients over `ctx.workspaceRegistry`, and [`dsh-session-controller`](../../packages/api/session-controller) performs the create-session-then-attach flow above. [dsh-agent-instructions](../../packages/context/agent-instructions) is **not** a consumer despite the name: it discovers AGENTS.md-style instruction files under an agent's own cwd and never touches `ctx.workspaceRegistry` — the shared word refers to the user's working directory, not to this registry's entities.
+[`dsh-workspace-controller`](../../packages/api/workspace-controller) serves ordinary and managed Workspace operations to GUI clients, and [`dsh-session-controller`](../../packages/api/session-controller) performs the create-session-then-attach or managed-scratch flow above. [dsh-agent-instructions](../../packages/context/agent-instructions) is **not** a consumer despite the name: it discovers AGENTS.md-style instruction files under an agent's own cwd and never touches `ctx.workspaceRegistry` — the shared word refers to the user's working directory, not to this registry's entities.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -183,6 +189,50 @@ Host service backing the generated `ctx.remote.directoryPicker` namespace. The s
 
 Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
 
+<a id="ctxmanagedworkspaces--managedworkspaces-abstract-seam"></a>
+
+### `ctx.managedWorkspaces` — `ManagedWorkspaces` (abstract seam)
+
+One deployment's managed-workspace provider.
+
+```ts cordis-catalog
+/**
+ * List unregistered real directories directly below the workspace root.
+ * @returns the current adoptable candidate directories.
+ */
+abstract listCandidates(): ReturnType<ManagedWorkspaceOperations['listCandidates']>
+
+/**
+ * Create and register one empty workspace from a display name.
+ * @param name - requested managed workspace display name.
+ * @returns the created and registered Workspace.
+ */
+abstract create(name: string): ReturnType<ManagedWorkspaceOperations['create']>
+
+/**
+ * Register one candidate returned by {@link listCandidates}.
+ * @param candidateId - identity of the candidate to adopt.
+ * @returns the adopted Workspace.
+ */
+abstract adopt(candidateId: Parameters<ManagedWorkspaceOperations['adopt']>[0]): ReturnType<ManagedWorkspaceOperations['adopt']>
+
+/**
+ * Allocate the stable scratch directory for one Session.
+ * @param sessionId - Session identity needing scratch storage.
+ * @returns the allocated scratch directory path.
+ */
+abstract scratch(sessionId: Parameters<ManagedWorkspaceOperations['scratch']>[0]): ReturnType<ManagedWorkspaceOperations['scratch']>
+
+/**
+ * Move, archive, and unregister one workspace through the retirement journal.
+ * @param workspaceId - Workspace identity to retire.
+ * @returns the retirement receipt.
+ */
+abstract retire(workspaceId: Parameters<ManagedWorkspaceOperations['retire']>[0]): ReturnType<ManagedWorkspaceOperations['retire']>
+```
+
+Source: [`packages/workspace/managed-workspaces/src/index.ts`](../../packages/workspace/managed-workspaces/src/index.ts)
+
 <a id="ctxworkspacecontroller--workspacecontroller"></a>
 
 ### `ctx.workspaceController` — `WorkspaceController`
@@ -198,6 +248,26 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
 
 /**
+ * List unregistered directories offered by the managed provider.
+ * @returns the current first-level managed candidates.
+ */
+@Remote('listManagedCandidates') listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue>
+
+/**
+ * Create and register one empty managed workspace from a display name.
+ * @param request - requested managed workspace display name.
+ * @returns the new Workspace and that this call created it.
+ */
+@Remote('createManaged') createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue>
+
+/**
+ * Register one directory currently offered by the managed provider.
+ * @param request - identity of the candidate to adopt.
+ * @returns the adopted Workspace and that this call created it.
+ */
+@Remote('adoptManaged') adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue>
+
+/**
  * Rename one Workspace to a unique non-blank title.
  * @param request - Workspace identity and proposed title.
  * @returns the updated Workspace projection.
@@ -205,7 +275,7 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('rename') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>
 
 /**
- * Remove one Workspace registration while retaining files and Sessions.
+ * Remove one Workspace through the active deployment's deletion policy.
  * @param request - Workspace identity to remove.
  * @returns deletion confirmation.
  */
@@ -286,6 +356,25 @@ list(): Workspace[]
  * @returns `true` when a record was deleted, `false` when it was unknown.
  */
 delete(id: WorkspaceId): Promise<boolean>
+
+/**
+ * Remove one workspace registration and archive every Session it accounts.
+ * The archive-set update and registry removal share the registry mutation
+ * marker, so startup recovery cannot publish the workspace after its
+ * Sessions have been retired from grouping surfaces.
+ * @param id - Workspace registration to retire.
+ * @returns `true` when a record was retired, `false` when it was unknown.
+ */
+retire(id: WorkspaceId): Promise<boolean>
+
+/**
+ * Read the complete durable Session account for retirement journaling.
+ * Unlike the entity projection, this includes candidates whose current
+ * headers cannot prove live membership.
+ * @param id - Workspace identity.
+ * @returns a detached Session id list, or `undefined` when unknown.
+ */
+accountedSessionIds(id: WorkspaceId): readonly SessionId[] | undefined
 
 /**
  * Move one workspace within the durable display order, DOM-insertBefore-like.

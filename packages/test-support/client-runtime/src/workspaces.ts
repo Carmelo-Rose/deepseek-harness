@@ -1,7 +1,8 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId,
+  WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -76,6 +77,40 @@ export class TestWorkspaces implements IWorkspaces {
       workspaceId: `ws-${input.path}` as WorkspaceId,
       title: input.path,
       path: input.path,
+      sessionIds: [],
+    } as unknown as WorkspaceView
+  }
+
+  /** List managed adoption candidates (recorded; default empty). */
+  async listManagedCandidates(): Promise<readonly ManagedWorkspaceCandidate[]> {
+    this.calls.push({ method: 'listManagedCandidates', args: [] })
+    const stub = this.stubs.get('listManagedCandidates')
+    if (stub !== undefined) return await (stub() as Promise<readonly ManagedWorkspaceCandidate[]>)
+    return []
+  }
+
+  /** Create a managed Workspace by display name (recorded). */
+  async createManaged(input: { name: string }): Promise<WorkspaceView> {
+    this.calls.push({ method: 'createManaged', args: [input] })
+    const stub = this.stubs.get('createManaged')
+    if (stub !== undefined) return await (stub(input) as Promise<WorkspaceView>)
+    return {
+      workspaceId: `ws-${input.name}` as WorkspaceId,
+      title: input.name,
+      path: `/managed/${input.name}`,
+      sessionIds: [],
+    } as unknown as WorkspaceView
+  }
+
+  /** Adopt a provider-issued managed candidate (recorded). */
+  async adoptManaged(input: { candidateId: ManagedWorkspaceCandidateId }): Promise<WorkspaceView> {
+    this.calls.push({ method: 'adoptManaged', args: [input] })
+    const stub = this.stubs.get('adoptManaged')
+    if (stub !== undefined) return await (stub(input) as Promise<WorkspaceView>)
+    return {
+      workspaceId: `ws-${String(input.candidateId)}` as WorkspaceId,
+      title: String(input.candidateId),
+      path: `/managed/${String(input.candidateId)}`,
       sessionIds: [],
     } as unknown as WorkspaceView
   }

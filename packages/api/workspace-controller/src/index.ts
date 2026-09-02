@@ -18,6 +18,11 @@ import type {
   WorkspaceOrderValue,
   WorkspaceRenameRequest,
   WorkspaceValue,
+  ManagedWorkspaceCreateRequest,
+  ManagedWorkspaceCreateValue,
+  ManagedWorkspaceAdoptRequest,
+  ManagedWorkspaceAdoptValue,
+  ManagedWorkspaceCandidatesValue,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -60,6 +65,35 @@ export class WorkspaceController extends TypertRemoteService {
   }
 
   /**
+   * List unregistered directories offered by the managed provider.
+   * @returns the current first-level managed candidates.
+   */
+  @Remote('listManagedCandidates')
+  listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue> {
+    return this.commands.listManagedCandidates()
+  }
+
+  /**
+   * Create and register one empty managed workspace from a display name.
+   * @param request - requested managed workspace display name.
+   * @returns the new Workspace and that this call created it.
+   */
+  @Remote('createManaged')
+  createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue> {
+    return this.commands.createManaged(request)
+  }
+
+  /**
+   * Register one directory currently offered by the managed provider.
+   * @param request - identity of the candidate to adopt.
+   * @returns the adopted Workspace and that this call created it.
+   */
+  @Remote('adoptManaged')
+  adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue> {
+    return this.commands.adoptManaged(request)
+  }
+
+  /**
    * Rename one Workspace to a unique non-blank title.
    * @param request - Workspace identity and proposed title.
    * @returns the updated Workspace projection.
@@ -70,7 +104,7 @@ export class WorkspaceController extends TypertRemoteService {
   }
 
   /**
-   * Remove one Workspace registration while retaining files and Sessions.
+   * Remove one Workspace through the active deployment's deletion policy.
    * @param request - Workspace identity to remove.
    * @returns deletion confirmation.
    */

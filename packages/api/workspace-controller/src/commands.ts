@@ -2,6 +2,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
+import { ManagedWorkspaceError } from '@deepseek-ai/dsh-managed-workspaces'
 import {
   WorkspaceId,
   WorkspaceMoveInvalidError,
@@ -22,6 +23,11 @@ import type {
   WorkspaceOrderValue,
   WorkspaceRenameRequest,
   WorkspaceValue,
+  ManagedWorkspaceCreateRequest,
+  ManagedWorkspaceCreateValue,
+  ManagedWorkspaceAdoptRequest,
+  ManagedWorkspaceAdoptValue,
+  ManagedWorkspaceCandidatesValue,
 } from './types.ts'
 
 /** Implements Workspace mutations against the authoritative registry. */
@@ -38,6 +44,13 @@ export class WorkspaceCommands {
    */
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
     return this.enqueue(async () => {
+      if (this.ctx.get('managedWorkspaces') !== undefined) {
+        throw failure(
+          'managed-workspace-required',
+          'This deployment accepts only managed workspace creation and adoption',
+          {},
+        )
+      }
       try {
         const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
         if (existing !== undefined) {
@@ -52,6 +65,50 @@ export class WorkspaceCommands {
           `cannot create a Workspace at "${request.path}": ${errorMessage(error)}`,
           { path: request.path },
         )
+      }
+    })
+  }
+
+  /**
+   * List candidates from the composed managed provider.
+   * @returns the current candidate list.
+   */
+  async listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue> {
+    try {
+      return { candidates: [...await this.requireManaged().listCandidates()] }
+    } catch (error) {
+      throw mapManagedError(error)
+    }
+  }
+
+  /**
+   * Create one managed workspace and project it onto the Remote result.
+   * @param request - requested display name.
+   * @returns the created Workspace projection.
+   */
+  createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue> {
+    return this.enqueue(async () => {
+      try {
+        const workspace = await this.requireManaged().create(request.name)
+        return { workspace: workspaceView(workspace), created: true }
+      } catch (error) {
+        throw mapManagedError(error)
+      }
+    })
+  }
+
+  /**
+   * Adopt one provider-issued candidate and project it onto the Remote result.
+   * @param request - provider-issued candidate identity.
+   * @returns the adopted Workspace projection.
+   */
+  adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue> {
+    return this.enqueue(async () => {
+      try {
+        const workspace = await this.requireManaged().adopt(request.candidateId)
+        return { workspace: workspaceView(workspace), created: true }
+      } catch (error) {
+        throw mapManagedError(error)
       }
     })
   }
@@ -88,17 +145,34 @@ export class WorkspaceCommands {
   }
 
   /**
-   * Delete one Workspace registration without deleting its directory or Sessions.
+   * Remove one Workspace through the active deployment's deletion policy.
    * @param request - Workspace identity to remove.
    * @returns deletion confirmation.
    */
   delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteValue> {
     return this.enqueue(async () => {
+      const managed = this.ctx.get('managedWorkspaces')
+      if (managed !== undefined) {
+        try {
+          await managed.retire(WorkspaceId(request.workspaceId))
+          return { deleted: true }
+        } catch (error) {
+          throw mapManagedError(error, 'workspace-retire-failed', { workspaceId: request.workspaceId })
+        }
+      }
       if (!await this.ctx.workspaceRegistry.delete(WorkspaceId(request.workspaceId))) {
         throw workspaceNotFound(request.workspaceId)
       }
       return { deleted: true }
     })
+  }
+
+  private requireManaged() {
+    const managed = this.ctx.get('managedWorkspaces')
+    if (managed === undefined) {
+      throw failure('managed-workspace-unavailable', 'This deployment has no managed workspace provider', {})
+    }
+    return managed
   }
 
   /**
@@ -193,4 +267,16 @@ function failure(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function mapManagedError(
+  error: unknown,
+  fallbackCode = 'managed-workspace-unavailable',
+  details: object = {},
+): TypertRemoteFailure {
+  if (error instanceof TypertRemoteFailure) return error
+  if (error instanceof ManagedWorkspaceError) {
+    return failure(error.code, error.message, error.details)
+  }
+  return failure(fallbackCode, errorMessage(error), details)
 }

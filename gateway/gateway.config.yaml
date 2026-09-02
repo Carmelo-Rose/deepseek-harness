@@ -16,7 +16,9 @@ listen:
 
 tenants:
   # One directory per user: <root>\<user> becomes that user's DSH_HOME, and
-  # <root>\<user>\workspaces is the sandbox root handed to tenant.cordis.patch.yml.
+  # its workspaces, scratch, and retired-workspaces children are handed to the
+  # managed provider; workspaces is also the agentless sandbox fallback. This
+  # partitions product state but does not enforce ACL isolation.
   root: D:\dsh-tenants
 
 backends:

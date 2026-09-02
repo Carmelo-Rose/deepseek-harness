@@ -21,17 +21,24 @@ export interface UiWorkspace {
    */
   connectWorkspace(workspaceId: WorkspaceId): Promise<SessionId>
   /**
+   * Create a Session with no Workspace so managed deployments allocate scratch.
+   * @returns a Session allocated outside every Workspace.
+   */
+  connectScratch(): Promise<SessionId>
+  /**
    * Start a New Session flow and navigate to its Session.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
    */
   startSession(workspaceId?: WorkspaceId): void
+  /** Create and open a Session explicitly outside every Workspace. */
+  startScratchSession(): void
   /**
    * Archive a Session and clear it when it is the current selection.
    * @param sessionId - Session to archive.
    */
   archiveSession(sessionId: SessionId): Promise<void>
   /**
-   * Open the Host-native directory picker.
+   * Open the Host-native directory picker; rejects when the composition has no picker Remote.
    * @returns the selected directory, or null when cancelled.
    */
   pickDirectory(): Promise<string | null>
@@ -39,14 +46,14 @@ export interface UiWorkspace {
    * List one Host directory level.
    * @param path - directory path; absent selects the Host home.
    * @param signal - cancellation for a superseded scan.
-   * @returns directory entries and breadcrumb ancestry.
+   * @returns directory entries and breadcrumb ancestry; rejects when the composition has no picker Remote.
    */
   listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>
   /**
    * Create a child directory.
    * @param path - existing parent directory.
    * @param name - child directory name.
-   * @returns created absolute path.
+   * @returns created absolute path; rejects when the composition has no picker Remote.
    */
   createDirectory(path: string, name: string): Promise<string>
 }
@@ -74,13 +81,13 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   /**
    * @param ctx - Client root Context.
-   * @param directoryPicker - the directory-picking Remote namespace.
+   * @param directoryPicker - optional directory-picking Remote namespace.
    * @param workspaces - pure Workspace Controller.
    * @param sessions - pure Session Controller.
    */
   constructor(
     ctx: Context,
-    private readonly directoryPicker: ClientRemote['directoryPicker'],
+    private readonly directoryPicker: ClientRemote['directoryPicker'] | undefined,
     private readonly workspaces: IWorkspaces,
     private readonly sessions: ISessions,
   ) {
@@ -112,6 +119,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return attempt
   }
 
+  async connectScratch(): Promise<SessionId> {
+    return await this.sessions.create({})
+  }
+
   startSession(workspaceId?: WorkspaceId): void {
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
@@ -133,26 +144,41 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     )
   }
 
+  startScratchSession(): void {
+    void this.connectScratch().then(
+      sessionId => { this.sessions.open(sessionId) },
+      (reason: unknown) => { console.warn('scratch session failed:', reason) },
+    )
+  }
+
   async archiveSession(sessionId: SessionId): Promise<void> {
     await this.workspaces.archiveSession(sessionId)
   }
 
   async pickDirectory(): Promise<string | null> {
-    const result = await this.directoryPicker.pick()
+    const result = await this.requireDirectoryPicker().pick()
     if (!result.ok) throw new Error(`directory picker failed: ${result.error.message}`)
     return result.value
   }
 
   async listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing> {
-    const result = await this.directoryPicker.list(path, signal)
+    const result = await this.requireDirectoryPicker().list(path, signal)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
   }
 
   async createDirectory(path: string, name: string): Promise<string> {
-    const result = await this.directoryPicker.createDirectory(path, name)
+    const result = await this.requireDirectoryPicker().createDirectory(path, name)
     if (!result.ok) throw new DirectoryBrowseError(result.error)
     return result.value
+  }
+
+  private requireDirectoryPicker(): ClientRemote['directoryPicker'] {
+    const directoryPicker = this.directoryPicker ?? this.ctx.get('remote.directoryPicker')
+    if (directoryPicker === undefined) {
+      throw new Error('directory picker is unavailable in this composition')
+    }
+    return directoryPicker
   }
 
   private watchNavigation(): () => void {

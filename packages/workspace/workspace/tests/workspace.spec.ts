@@ -499,6 +499,27 @@ describe('WorkspaceRegistry create and lookup', () => {
     expect(reregistered.sessionIds).toEqual([])
   })
 
+  it('retires the complete durable Session account into the archive set', async () => {
+    const dir = await makeDir('retire-account')
+    const pool = new MemoryMediaPool()
+    const first = await harness({ pool, sessions: [header('filtered-session', dir)] })
+    const workspace = await first.registry.create(dir)
+    await workspace.attachSession(SessionId('filtered-session'))
+    await first.fiber.dispose()
+
+    const restarted = await harness({ pool, sessions: [] })
+    expect(restarted.registry.get(workspace.id)?.sessionIds).toEqual([])
+    expect(restarted.registry.accountedSessionIds(workspace.id)).toEqual(['filtered-session'])
+    await expect(restarted.registry.retire(workspace.id)).resolves.toBe(true)
+    expect(restarted.registry.get(workspace.id)).toBeUndefined()
+    expect(restarted.registry.archivedSessionIds).toEqual(['filtered-session'])
+    expect(storedState(pool)).toEqual({
+      initialized: true,
+      workspaceIds: [],
+      archivedSessionIds: ['filtered-session'],
+    })
+  })
+
   it('rolls registry order and cache back when record deletion fails', async () => {
     const dir = await makeDir('delete-rollback')
     const pool = new MemoryMediaPool()

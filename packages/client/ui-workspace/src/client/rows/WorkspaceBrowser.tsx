@@ -5,7 +5,7 @@
  * dialogs. Wide state renders the full browser; rail state renders the two
  * region icons (search / add workspace) as 36px controls on the shell's shared
  * rail entry path, each requesting expansion through the owner share. Adding
- * is the header button's one action, so it raises the directory flow with no
+ * is the header button's one action, so it raises the workspace-add flow with no
  * menu in between; the flow and its error dialog live in WorkspacePicker
  * (same package — direct composition, no slot between them).
  */
@@ -808,18 +808,20 @@ export function WorkspaceBrowser({
   useStore,
   actions,
   startSession,
+  startScratchSession,
   open,
   renameSession,
   forkSession,
   renameWorkspace,
   deleteWorkspace,
+  managedDeleteDescription,
   insertWorkspaceBefore,
   archiveSession,
   insertSessionBefore,
   createWorkspace,
   searchSessions,
   searchResultLimit,
-  useDirectoryFlow,
+  useWorkspaceAddFlow,
   useConnectionGeneration,
   renderSlot,
   t,
@@ -828,9 +830,9 @@ export function WorkspaceBrowser({
   const workspaces = useWorkspaces(state => state.items)
   const workspacePhase = useWorkspaces(state => state.phase)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
-  // Live occupancy of this surface's directory-flow hole (the same source the
-  // flow reads): a composition without a picking affordance can add nothing.
-  const directoryFlowAvailable = useDirectoryFlow(occupied => occupied)
+  // Live occupancy of this surface's workspace-add hole (the same source the
+  // flow reads): a composition without an add affordance can add nothing.
+  const workspaceAddFlowAvailable = useWorkspaceAddFlow(occupied => occupied)
   const groupBy = useStore(s => s.groupBy)
   const orderBy = useStore(s => s.orderBy)
   const groupExpansion = useStore(s => s.groupExpansion)
@@ -1143,9 +1145,9 @@ export function WorkspaceBrowser({
             />
           )}
           {/* Adding is the button's one action, so a composition with no
-              picking affordance has nothing to offer here: the region hides the
+              add affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
+          {workspaceAddFlowAvailable && (
             <Tooltip label={t('workspace.add')} side="bottom" delayMs={500}>
               <button
                 ref={wsPlusRef}
@@ -1168,13 +1170,17 @@ export function WorkspaceBrowser({
           anchorRef={wsPlusRef}
           useWorkspaces={useWorkspaces}
           createWorkspace={createWorkspace}
-          useDirectoryFlow={useDirectoryFlow}
-          renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
+          useWorkspaceAddFlow={useWorkspaceAddFlow}
+          renderWorkspaceAddFlow={owner => renderSlot('sidebar.workspaces.addFlow', owner)}
           addOnly
           side="right"
           onPick={(workspaceId) => {
             setWsPickerOpen(false)
             startSession(workspaceId)
+          }}
+          onScratch={() => {
+            setWsPickerOpen(false)
+            startScratchSession()
           }}
           onClose={() => { setWsPickerOpen(false) }}
         />
@@ -1338,7 +1344,10 @@ export function WorkspaceBrowser({
         title={t('delete.workspace')}
         {...deleteTarget === null
           ? {}
-          : { description: t('delete.desc', { name: deleteTarget.title }) }}
+          : {
+              description: managedDeleteDescription?.(deleteTarget.title)
+                ?? t('delete.desc', { name: deleteTarget.title }),
+            }}
         footer={(
           <>
             <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>

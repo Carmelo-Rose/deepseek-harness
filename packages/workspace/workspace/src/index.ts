@@ -201,6 +201,40 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Remove one workspace registration and archive every Session it accounts.
+   * The archive-set update and registry removal share the registry mutation
+   * marker, so startup recovery cannot publish the workspace after its
+   * Sessions have been retired from grouping surfaces.
+   * @param id - Workspace registration to retire.
+   * @returns `true` when a record was retired, `false` when it was unknown.
+   */
+  retire(id: WorkspaceId): Promise<boolean> {
+    return this.enqueueOperation(() => {
+      const workspace = this.entities.get(id)
+      if (workspace === undefined) return Promise.resolve(false)
+      const record = this.requireTable().get(id) as WorkspaceRecord
+      const archivedSessionIds = [...new Set([
+        ...this.requireState().archivedSessionIds,
+        ...record.sessionIds,
+      ])]
+      return this.deleteKnown(id, archivedSessionIds)
+    })
+  }
+
+  /**
+   * Read the complete durable Session account for retirement journaling.
+   * Unlike the entity projection, this includes candidates whose current
+   * headers cannot prove live membership.
+   * @param id - Workspace identity.
+   * @returns a detached Session id list, or `undefined` when unknown.
+   */
+  accountedSessionIds(id: WorkspaceId): readonly SessionId[] | undefined {
+    if (!this.entities.has(id)) return undefined
+    const record = this.requireTable().get(id) as WorkspaceRecord
+    return [...record.sessionIds]
+  }
+
+  /**
    * Move one workspace within the durable display order, DOM-insertBefore-like.
    * With an anchor it lands before that workspace; without one it appends.
    * @param id - Workspace to move.
@@ -355,14 +389,17 @@ export class WorkspaceRegistry extends Service {
     return entity
   }
 
-  private async deleteKnown(id: WorkspaceId): Promise<boolean> {
+  private async deleteKnown(
+    id: WorkspaceId,
+    archivedSessionIds = this.requireState().archivedSessionIds,
+  ): Promise<boolean> {
     const entity = this.entities.get(id)
     if (entity === undefined) return false
     const state = this.requireState()
     const nextState = {
       initialized: true,
       workspaceIds: state.workspaceIds.filter(workspaceId => workspaceId !== id),
-      archivedSessionIds: state.archivedSessionIds,
+      archivedSessionIds,
     }
     await this.setState({
       ...nextState,

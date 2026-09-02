@@ -111,6 +111,9 @@ function accepts(overrides: Partial<WorkspaceFollowSink> = {}): WorkspaceFollowS
 }
 
 class ScriptedWorkspaceRemote implements WorkspaceRemote {
+  declare readonly listManagedCandidates: WorkspaceRemote['listManagedCandidates']
+  declare readonly createManaged: WorkspaceRemote['createManaged']
+  declare readonly adoptManaged: WorkspaceRemote['adoptManaged']
   readonly signals: AbortSignal[] = []
   calls = 0
 
@@ -157,6 +160,12 @@ class ScriptedWorkspaceRemote implements WorkspaceRemote {
 }
 
 class CommandWorkspaceRemote implements WorkspaceRemote {
+  readonly listManagedCandidates = vi.fn<WorkspaceRemote['listManagedCandidates']>(() => Promise.resolve(remoteOk({ candidates: [] })))
+
+  readonly createManaged = vi.fn<WorkspaceRemote['createManaged']>(() => { throw new Error('unused') })
+
+  readonly adoptManaged = vi.fn<WorkspaceRemote['adoptManaged']>(() => { throw new Error('unused') })
+
   readonly create = vi.fn<WorkspaceRemote['create']>(request => Promise.resolve(remoteOk({
     workspace: workspace('created', { path: request.path }),
     created: true,

@@ -5,6 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { WorkspaceView } from '../types.ts'
+import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -40,6 +41,23 @@ export interface IWorkspaces {
    */
   create(input: { path: string }): Promise<WorkspaceView>
   /**
+   * List unregistered first-level directories in the managed tenant area.
+   * @returns every provider-visible managed candidate.
+   */
+  listManagedCandidates(): Promise<readonly ManagedWorkspaceCandidate[]>
+  /**
+   * Create and register an empty managed workspace.
+   * @param input - create payload with the new Workspace title.
+   * @returns the created Workspace.
+   */
+  createManaged(input: { name: string }): Promise<WorkspaceView>
+  /**
+   * Register a provider-issued managed candidate.
+   * @param input - create payload naming the candidate to adopt.
+   * @returns the created Workspace.
+   */
+  adoptManaged(input: { candidateId: ManagedWorkspaceCandidateId }): Promise<WorkspaceView>
+  /**
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
    * @param title - new display title.
@@ -47,7 +65,7 @@ export interface IWorkspaces {
    */
   rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView>
   /**
-   * Delete a Workspace registration without deleting Sessions or files.
+   * Remove a Workspace through the Host deployment's deletion policy.
    * @param workspaceId - target Workspace.
    */
   delete(workspaceId: WorkspaceId): Promise<void>
@@ -91,6 +109,24 @@ export class WorkspaceController extends Service implements IWorkspaces {
 
   async create(input: { path: string }): Promise<WorkspaceView> {
     const result = await this.model.create(input)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  async listManagedCandidates(): Promise<readonly ManagedWorkspaceCandidate[]> {
+    const result = await this.model.listManagedCandidates()
+    if (!result.ok) throw commandError('candidate list', result.error)
+    return result.value.candidates
+  }
+
+  async createManaged(input: { name: string }): Promise<WorkspaceView> {
+    const result = await this.model.createManaged(input.name)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  async adoptManaged(input: { candidateId: ManagedWorkspaceCandidateId }): Promise<WorkspaceView> {
+    const result = await this.model.adoptManaged(input.candidateId)
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value.workspace
   }

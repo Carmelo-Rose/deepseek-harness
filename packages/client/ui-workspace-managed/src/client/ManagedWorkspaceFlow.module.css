@@ -1,0 +1,5 @@
+.choices { display: grid; gap: 8px; }
+.input { width: 100%; box-sizing: border-box; }
+.error { color: var(--dsh-color-danger-text); margin-top: 8px; }
+.candidates { display: grid; gap: 6px; max-height: 240px; overflow: auto; }
+.candidate { display: flex; gap: 8px; align-items: center; }
