@@ -85,6 +85,10 @@ export function Image2Chip({
         return { kind: 'error', text: t('submit.error.structuredImages') }
       }
       try {
+        // The template track is an empty state: a committed submit retires it
+        // right away, without waiting for the vendor run to settle. Templates
+        // stay reachable from the chip's template menu.
+        actions.markGenerated()
         const encoded = await serializeDraftImages(request.imageIds)
         const result = await generate({
           prompt,
@@ -96,8 +100,6 @@ export function Image2Chip({
           return { kind: 'error', text: result.error.code }
         }
         for (const id of request.imageIds) releaseDraftImage(id)
-        // The template track is an empty state: one accepted run retires it.
-        actions.markGenerated()
         return { kind: 'success' }
       } catch (error: unknown) {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
