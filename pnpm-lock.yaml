@@ -370,6 +370,9 @@ importers:
       '@deepseek-ai/dsh-experimental-tool-agent-team':
         specifier: workspace:^
         version: link:../../packages/experimental/tool-agent-team
+      '@deepseek-ai/dsh-experimental-tool-dewu-bridge':
+        specifier: workspace:^
+        version: link:../../packages/experimental/tool-dewu-bridge
       '@deepseek-ai/dsh-fs-observation-policy':
         specifier: workspace:^
         version: link:../../packages/fs/fs-observation-policy
