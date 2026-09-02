@@ -2,16 +2,16 @@
  * Route assembly: the login pages the gateway owns, and the proxy for
  * everything else.
  *
- *   GET  /__gw/login    the login form
+ *   GET  /__gw/login    the login form, or the account page when already signed in
  *   POST /__gw/login    check users.yaml, mint `dsh-gw`, redirect to /
- *   POST /__gw/logout   clear `dsh-gw` (the harness itself has no logout)
+ *   POST /__gw/logout   clear `dsh-gw` and return to the login form
  *   *                   require `dsh-gw`, then proxy to that user's backend
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { GatewayConfig } from './config.ts'
-import { renderLoginPage, renderStatusPage } from './login-page.ts'
+import { renderAccountPage, renderLoginPage, renderStatusPage } from './login-page.ts'
 import { proxyHttp, proxyUpgrade } from './proxy.ts'
 import {
   clearedSessionCookie, GATEWAY_COOKIE, mintSession, readCookie, serializeSessionCookie, verifySession,
@@ -108,8 +108,9 @@ export class Gateway {
     const path = new URL(req.url ?? '/', 'http://gateway.invalid').pathname
     if (path === LOGIN_PATH) {
       if (req.method === 'GET' || req.method === 'HEAD') {
-        if (this.sessionUser(req) !== undefined) {
-          redirect(res, '/')
+        const current = this.sessionUser(req)
+        if (current !== undefined) {
+          sendHtml(res, 200, renderAccountPage(current))
           return
         }
         sendHtml(res, 200, renderLoginPage())

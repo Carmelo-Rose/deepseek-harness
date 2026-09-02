@@ -12,7 +12,7 @@
 listen:
   # 0.0.0.0 so the LAN can reach it. Backends always bind 127.0.0.1.
   host: 0.0.0.0
-  port: 8080
+  port: 9090
 
 tenants:
   # One directory per user: <root>\<user> becomes that user's DSH_HOME, and

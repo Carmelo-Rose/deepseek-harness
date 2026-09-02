@@ -31,6 +31,7 @@ const STYLE = `
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff;
     font: inherit; font-weight: 600; cursor: pointer; }
+  button.danger { background: var(--danger); }
   .error { margin: 0 0 14px; padding: 9px 11px; border-radius: 8px; font-size: 13px; color: var(--danger);
     border: 1px solid currentColor; }
   .foot { margin: 18px 0 0; font-size: 12px; color: var(--muted); }
@@ -53,8 +54,6 @@ function page(title: string, body: string): string {
  */
 export function renderLoginPage(error?: string): string {
   return page('DSH 登录', `
-  <h1>DeepSeek Harness</h1>
-  <p class="sub">局域网多租户网关 · 每人一套独立工作区</p>
   ${error === undefined ? '' : `<p class="error">${escapeHtml(error)}</p>`}
   <form method="post" action="/__gw/login">
     <label for="user">用户名</label>
@@ -62,8 +61,21 @@ export function renderLoginPage(error?: string): string {
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit">登录</button>
+  </form>`)
+}
+
+/**
+ * Render the "already signed in" page: who you are, and the way out.
+ * @param user - the current session subject.
+ * @returns a complete HTML document.
+ */
+export function renderAccountPage(user: string): string {
+  return page('DSH 账户', `
+  <p>当前登录：<strong>${escapeHtml(user)}</strong></p>
+  <form method="post" action="/__gw/logout">
+    <button type="submit" class="danger">退出登录</button>
   </form>
-  <p class="foot">账号由管理员分配。忘记密码请找管理员重置。</p>`)
+  <p class="foot"><a href="/">← 返回工作区</a></p>`)
 }
 
 /**
