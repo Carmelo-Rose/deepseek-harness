@@ -34,6 +34,13 @@ import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import {
+  DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN,
+  DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY,
+  resolveAnglePrototypeConfig,
+  type AnglePrototypeConfig,
+} from './angle-reference.ts'
+import { buildAnglePrototypeBank, type AnglePrototypeBank } from './angle-prototype.ts'
+import {
   DEFAULT_ANGLE_VISION_API_KEY_ENV,
   DEFAULT_ANGLE_VISION_BASE_URL,
   DEFAULT_ANGLE_VISION_MODEL,
@@ -168,6 +175,14 @@ export interface Config {
   angleVisionMinConfidence?: number
   /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
   angleVisionTimeoutMs?: number
+  /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
+  anglePrototypeEnabled?: boolean
+  /** Absolute path to `slot1`–`slot4` reference folders (e.g. `…/测试222`). */
+  angleReferenceRoot?: string
+  /** Minimum top1−top2 prototype cosine margin before Ark vision. Defaults to 0.02. */
+  anglePrototypeMinMargin?: number
+  /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
+  anglePrototypeMinSimilarity?: number
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -196,6 +211,10 @@ export const Config: Schema<Config> = z.object({
   angleVisionApiKeyEnv: z.string().default(DEFAULT_ANGLE_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key.'),
   angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
   angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
+  anglePrototypeEnabled: z.boolean().default(true).description('When true, match unannotated frames against angleReferenceRoot before Ark vision.'),
+  angleReferenceRoot: z.string().description('Absolute path to slot1–slot4 reference folders. No default: prototype matching stays disabled until set.'),
+  anglePrototypeMinMargin: z.number().min(0).default(DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN).description('Minimum top1−top2 prototype cosine margin before Ark vision.'),
+  anglePrototypeMinSimilarity: z.number().min(0).max(1).default(DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY).description('Minimum top1 prototype cosine similarity to accept without Ark.'),
 })
 
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
@@ -219,6 +238,7 @@ export interface ResolvedConfig {
   readonly testMode: boolean
   readonly timeoutMs: number
   readonly angleVision: AngleVisionConfig
+  readonly anglePrototype: AnglePrototypeConfig
 }
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
@@ -272,6 +292,12 @@ function resolveConfig(config: Config): ResolvedConfig {
       minConfidence: config.angleVisionMinConfidence ?? DEFAULT_ANGLE_VISION_MIN_CONFIDENCE,
       timeoutMs: config.angleVisionTimeoutMs ?? DEFAULT_ANGLE_VISION_TIMEOUT_MS,
     },
+    anglePrototype: resolveAnglePrototypeConfig({
+      anglePrototypeEnabled: config.anglePrototypeEnabled,
+      angleReferenceRoot: config.angleReferenceRoot,
+      anglePrototypeMinMargin: config.anglePrototypeMinMargin,
+      anglePrototypeMinSimilarity: config.anglePrototypeMinSimilarity,
+    }),
   }
 }
 
@@ -398,6 +424,7 @@ export class ProductPipeline extends Service {
   private readonly folders: ProductFolderGate
   private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
   private readonly jobTails = new Set<Promise<void>>()
+  private prototypeBank?: Promise<AnglePrototypeBank>
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -513,6 +540,7 @@ export class ProductPipeline extends Service {
     return await this.folders.run(request.relativePath, async () => {
       const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
+        const prototypeBank = await this.loadPrototypeBank()
         const result = await runProductSet({
           sourceFolder,
           relativePath: request.relativePath,
@@ -531,6 +559,8 @@ export class ProductPipeline extends Service {
           paidSlotConcurrency: this.resolved.paidSlotConcurrency,
           paidSlotsEnabled: this.resolved.paidSlotsEnabled,
           angleVision: this.resolved.angleVision,
+          anglePrototype: this.resolved.anglePrototype,
+          ...(prototypeBank !== undefined ? { prototypeBank } : {}),
           scheduler: this.cutouts,
           imageGeneration: this.ctx.imageGeneration,
           attachments: this.ctx.attachments,
@@ -546,6 +576,14 @@ export class ProductPipeline extends Service {
   }
 
   /** Register the optional slash command only when a command service is composed. */
+  private async loadPrototypeBank(): Promise<AnglePrototypeBank | undefined> {
+    if (!this.resolved.anglePrototype.enabled) return undefined
+    const referenceRoot = this.resolved.anglePrototype.referenceRoot
+    if (referenceRoot === undefined || referenceRoot.length === 0) return undefined
+    this.prototypeBank ??= buildAnglePrototypeBank(referenceRoot)
+    return await this.prototypeBank
+  }
+
   private registerCommand(): void {
     const commands = this.ctx.get('commands') as Readonly<{
       register(definition: {

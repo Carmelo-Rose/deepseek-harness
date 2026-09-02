@@ -9,13 +9,15 @@ import path from 'node:path'
 import sharp from 'sharp'
 import {
   CALIBRATED_SHADOW_MAIN_IMAGE_VERSION,
-  composeCalibratedShadowMain,
-  loadCalibratedShadowBundle,
   shadowAssignmentFromResolved,
   WHITEFIELD_MAIN_IMAGE_VERSION,
   type LoadedCalibratedShadowBundle,
   type MainImageActualVersion,
 } from './calibrated-shadow.ts'
+import {
+  composeCalibratedShadowMainWithAutoGold,
+  loadCalibratedShadowBundleWithAutoGold,
+} from './auto-gold.ts'
 import type { AngleSource } from './angle-resolve.ts'
 import { resolveProductAngleAsync } from './angle-resolve.ts'
 import { isFullArticleShot } from './classify.ts'
@@ -29,7 +31,10 @@ import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
+import type { AnglePrototypeBank } from './angle-prototype.ts'
+import type { AnglePrototypeConfig } from './angle-reference.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
+import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from './angle-reference.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from './vision-angle.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
@@ -215,7 +220,9 @@ export interface MainBranchResult {
  * @param signal - cancellation.
  * @param concurrency - in-flight WhiteField submissions.
  * @param scheduler - cutout ceiling plus exclusive GPU for WhiteField.
- * @param angleVision - optional Ark vision classifier for unannotated frames.
+ * @param angleVision - optional Ark vision classifier for low-margin prototype matches.
+ * @param anglePrototype - optional local prototype matcher config.
+ * @param prototypeBank - pre-built reference centroids when prototype matching is enabled.
  * @returns successful records and per-frame WhiteField failures.
  */
 export async function runMainBranch(
@@ -232,6 +239,8 @@ export async function runMainBranch(
   concurrency: number,
   scheduler: CutoutScheduler = passthroughScheduler,
   angleVision: AngleVisionConfig = DISABLED_ANGLE_VISION_CONFIG,
+  anglePrototype: AnglePrototypeConfig = DISABLED_ANGLE_PROTOTYPE_CONFIG,
+  prototypeBank?: AnglePrototypeBank,
 ): Promise<MainBranchResult> {
   const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
   if (eligibleShots.length === 0) {
@@ -246,7 +255,7 @@ export async function runMainBranch(
   let bundle: LoadedCalibratedShadowBundle | undefined
   let bundleFailure: string | undefined
   try {
-    bundle = await loadCalibratedShadowBundle(shadowsDir)
+    bundle = await loadCalibratedShadowBundleWithAutoGold(shadowsDir)
   } catch (error: unknown) {
     bundleFailure = error instanceof Error ? error.message : String(error)
   }
@@ -265,6 +274,9 @@ export async function runMainBranch(
           stem: item.source.stem,
           originalName: item.source.name,
         }, {
+          ...(anglePrototype.enabled && prototypeBank !== undefined
+            ? { prototype: { config: anglePrototype, bank: prototypeBank } }
+            : {}),
           ...(angleVision.enabled ? { vision: angleVision } : {}),
           imageBytes: sourceBytes,
           mimeType: sourceMimeType(item.source.path),
@@ -302,8 +314,16 @@ export async function runMainBranch(
                 ),
                 signal,
               )
-              const rendered = await composeCalibratedShadowMain(frame.image, mask, bundle, preset)
-              image = rendered.image
+              const composed = await composeCalibratedShadowMainWithAutoGold(
+                shadowsDir,
+                bundle,
+                frame.image,
+                mask,
+                preset,
+                item.source.stem,
+              )
+              bundle = composed.bundle
+              image = composed.result.image
               actualVersion = CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
             } catch (error: unknown) {
               if (signal.aborted) throw error

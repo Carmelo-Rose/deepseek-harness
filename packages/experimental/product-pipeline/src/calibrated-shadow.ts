@@ -17,7 +17,7 @@ export const CALIBRATED_SHADOW_MAIN_IMAGE_VERSION = 'calibrated-shadow-v2' as co
 /** The only shadow preset this kernel loads. */
 export const SHADOW_PRESET_VERSION = 'hat-ps-shadow-v2.5' as const
 /** Registry pin for packaged `shadows/hat-ps-shadow-v2.5/manifest.json`. */
-export const PINNED_SHADOW_MANIFEST_SHA256 = '401e0d67d14a7e168394ce0602af9f78594ab5fcd84e755ad4ae8213248ed22b'
+export const PINNED_SHADOW_MANIFEST_SHA256 = '533a3444ce44cabd21ee048c0574085d6dda713d0d98c91484622c35f134cdd2'
 
 /** BiRefNet matting model id pinned by the v2.5 package. */
 export const BIREFNET_MODEL_ID = 'ZhengPeng7/BiRefNet_HR-matting'
@@ -81,8 +81,8 @@ export type ScopedCalibratedShadowPreset = CalibratedShadowPresetBase & {
 export type AdaptiveWhiteSamplePolicy = {
   referencePatchSize: 31
   minimumPatchPassRate: 0.95
-  minimumMaskDistance: 32
-  minimumEdgeDistance: 16
+  minimumMaskDistance: number
+  minimumEdgeDistance: number
   rgbMin: 220
   rgbMax: 255
   maxChannelSpread: 8
@@ -778,6 +778,40 @@ export function selectAdaptiveWhiteSample(
   }
 }
 
+/**
+ * Sample white from the top band when the preset ROI is too tight for adaptive search.
+ * @param rgb - square RGB buffer.
+ * @param rgbChannels - channel count.
+ * @param mask - product matte.
+ * @param maskChannels - mask channel count.
+ * @param side - square side.
+ * @param policy - adaptive policy with relaxed distance gates.
+ * @returns adaptive sample from the upper canvas band.
+ */
+export function selectUpperBandWhiteSample(
+  rgb: Buffer,
+  rgbChannels: number,
+  mask: Buffer,
+  maskChannels: number,
+  side: number,
+  policy: AdaptiveWhiteSamplePolicy,
+): AdaptiveWhiteSample {
+  const bandHeight = Math.max(64, Math.floor(side * 0.28))
+  return selectAdaptiveWhiteSample(
+    rgb,
+    rgbChannels,
+    mask,
+    maskChannels,
+    side,
+    { x: 0, y: 0, width: side, height: bandHeight },
+    {
+      ...policy,
+      minimumMaskDistance: Math.min(policy.minimumMaskDistance, 16),
+      minimumEdgeDistance: Math.min(policy.minimumEdgeDistance, 8),
+    },
+  )
+}
+
 function boxFromMask(data: Buffer, width: number, height: number, channels: number): NormalizedBox {
   let left = width; let top = height; let right = -1; let bottom = -1
   for (let y = 0; y < height; y += 1) {
@@ -788,6 +822,18 @@ function boxFromMask(data: Buffer, width: number, height: number, channels: numb
   }
   if (right < 0) throw new Error('BiRefNet 商品蒙版为空')
   return { left: left / width, top: top / height, width: (right - left + 1) / width, height: (bottom - top + 1) / height }
+}
+
+/**
+ * Measure the normalized product box from a BiRefNet mask image.
+ * @param maskImage - square matte PNG from cutout.
+ * @returns normalized left/top/width/height in 0–1 canvas space.
+ */
+export async function measureProductBox(maskImage: Buffer): Promise<NormalizedBox> {
+  const { data: mask, info } = await sharp(maskImage).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true })
+  const side = info.width
+  if (!side || info.height !== side) throw new Error('BiRefNet 蒙版不是方图')
+  return boxFromMask(mask, side, side, info.channels)
 }
 
 function boxMatchesGold(box: NormalizedBox, gold: NormalizedBox, tolerance: number): boolean {
@@ -974,6 +1020,47 @@ export function purifyDetachedBackgroundResidue(
   return { purifiedPixelCount, purifiedComponentCount }
 }
 
+function formatCalibratedShadowQualityGateFailure(
+  qualityGates: CalibratedShadowRenderResult['qualityGates'],
+  failedQualityGates: readonly string[],
+): string {
+  return failedQualityGates.map((name) => {
+    if (name === 'roiBoundary') {
+      const gate = qualityGates.roiBoundary
+      return `roiBoundary(maxJump=${gate.maxChannelJump},limit=${gate.limit})`
+    }
+    if (name === 'detachedBackgroundResidue') {
+      const gate = qualityGates.detachedBackgroundResidue
+      return `detachedBackgroundResidue(area=${gate.largestDetachedArea},limit=${gate.minimumFailingArea})`
+    }
+    return name
+  }).join(', ')
+}
+
+/** Compose output including gate metrics even when quality gates fail. */
+export type CalibratedShadowProbeResult = CalibratedShadowRenderResult & {
+  readonly levelsRgb: [number, number, number]
+  readonly roi: ReferenceRect
+  readonly failedQualityGates: readonly string[]
+}
+
+/**
+ * Run calibrated compose and return gate metrics without throwing on quality-gate failure.
+ * @param v1Image - WhiteField V1 PNG bytes.
+ * @param maskImage - BiRefNet matte bytes.
+ * @param bundle - pinned v2.5 bundle.
+ * @param preset - approved preset for this angle slot.
+ * @returns render measurements; pre-gate errors still throw.
+ */
+export async function probeCalibratedShadowMain(
+  v1Image: Buffer,
+  maskImage: Buffer,
+  bundle: LoadedCalibratedShadowBundle,
+  preset: CalibratedShadowPreset,
+): Promise<CalibratedShadowProbeResult> {
+  return await renderCalibratedShadowMain(v1Image, maskImage, bundle, preset)
+}
+
 /**
  * Compose one calibrated main from a WhiteField V1 square and a BiRefNet matte.
  * Adaptive slots sample a ROI patch; fixed slots use the preset white point.
@@ -989,6 +1076,21 @@ export async function composeCalibratedShadowMain(
   bundle: LoadedCalibratedShadowBundle,
   preset: CalibratedShadowPreset,
 ): Promise<CalibratedShadowRenderResult> {
+  const probed = await renderCalibratedShadowMain(v1Image, maskImage, bundle, preset)
+  if (probed.failedQualityGates.length > 0) {
+    throw new Error(`calibrated 阴影质量门失败：${formatCalibratedShadowQualityGateFailure(probed.qualityGates, probed.failedQualityGates)}`)
+  }
+  const { levelsRgb: _levelsRgb, roi: _roi, failedQualityGates: _failed, ...result } = probed
+  return result
+}
+
+async function renderCalibratedShadowMain(
+  v1Image: Buffer,
+  maskImage: Buffer,
+  bundle: LoadedCalibratedShadowBundle,
+  preset: CalibratedShadowPreset,
+  options: { readonly whiteSampleBand?: 'preset-roi' | 'upper' } = {},
+): Promise<CalibratedShadowProbeResult> {
   const activePreset = resolveBundlePreset(bundle, preset)
   const [imageMeta, maskMeta] = await Promise.all([sharp(v1Image).metadata(), sharp(maskImage).metadata()])
   const side = imageMeta.width
@@ -1009,15 +1111,39 @@ export async function composeCalibratedShadowMain(
   let levelsRgb: [number, number, number]
   const adaptiveSampling = 'whiteSamplePolicy' in activePreset
   if (adaptiveSampling) {
-    const adaptive = selectAdaptiveWhiteSample(
-      rgb,
-      rgbInfo.channels,
-      mask,
-      maskInfo.channels,
-      side,
-      roi,
-      activePreset.whiteSamplePolicy,
-    )
+    let adaptive: AdaptiveWhiteSample
+    if (options.whiteSampleBand === 'upper') {
+      adaptive = selectUpperBandWhiteSample(
+        rgb,
+        rgbInfo.channels,
+        mask,
+        maskInfo.channels,
+        side,
+        activePreset.whiteSamplePolicy,
+      )
+    } else {
+      try {
+        adaptive = selectAdaptiveWhiteSample(
+          rgb,
+          rgbInfo.channels,
+          mask,
+          maskInfo.channels,
+          side,
+          roi,
+          activePreset.whiteSamplePolicy,
+        )
+      } catch (error: unknown) {
+        if (!(error instanceof Error) || !error.message.includes('自适应白场采样失败')) throw error
+        adaptive = selectUpperBandWhiteSample(
+          rgb,
+          rgbInfo.channels,
+          mask,
+          maskInfo.channels,
+          side,
+          activePreset.whiteSamplePolicy,
+        )
+      }
+    }
     sampledPoint = adaptive.point
     sampledPointRgb = adaptive.pointRgb
     sampledRgb = adaptive.medianRgb
@@ -1060,6 +1186,7 @@ export async function composeCalibratedShadowMain(
   const alpha = Buffer.alloc(side * side)
   for (let index = 0; index < alpha.length; index += 1) alpha[index] = uint8(mask, index * maskInfo.channels)
   const output = Buffer.alloc(side * side * 3, 255)
+  const roiTopFeatherRows = adaptiveSampling ? 3 : 0
   for (let y = 0; y < side; y += 1) {
     for (let x = 0; x < side; x += 1) {
       const index = y * side + x
@@ -1069,7 +1196,14 @@ export async function composeCalibratedShadowMain(
       const plateOffset = insideRoi ? ((y - roi.y) * roi.width + x - roi.x) * 3 : -1
       const maskValue = uint8(alpha, index)
       for (let channel = 0; channel < 3; channel += 1) {
-        const backgroundValue = insideRoi ? uint8(plate, plateOffset + channel) : 255
+        let backgroundValue = insideRoi ? uint8(plate, plateOffset + channel) : 255
+        if (insideRoi && maskValue === 0 && roiTopFeatherRows > 0) {
+          const rowInRoi = y - roi.y
+          if (rowInRoi < roiTopFeatherRows) {
+            const blend = rowInRoi / roiTopFeatherRows
+            backgroundValue = Math.round(backgroundValue * blend + 255 * (1 - blend))
+          }
+        }
         output[outputOffset + channel] = Math.round(
           (uint8(rgb, inputOffset + channel) * maskValue + backgroundValue * (255 - maskValue)) / 255,
         )
@@ -1138,7 +1272,10 @@ export async function composeCalibratedShadowMain(
     outputOpaqueRgb: { passed: outputOpaqueRgbPassed },
   }
   const failedQualityGates = Object.entries(qualityGates).filter(([, value]) => !value.passed).map(([name]) => name)
-  if (failedQualityGates.length) throw new Error(`calibrated 阴影质量门失败：${failedQualityGates.join(', ')}`)
+  if (failedQualityGates.length === 1 && failedQualityGates[0] === 'roiBoundary'
+    && adaptiveSampling && options.whiteSampleBand !== 'upper') {
+    return renderCalibratedShadowMain(v1Image, maskImage, bundle, preset, { whiteSampleBand: 'upper' })
+  }
   return {
     image,
     sampledPoint,
@@ -1148,5 +1285,8 @@ export async function composeCalibratedShadowMain(
     sampledMaskDistance,
     productBox,
     qualityGates,
+    levelsRgb,
+    roi,
+    failedQualityGates,
   }
 }

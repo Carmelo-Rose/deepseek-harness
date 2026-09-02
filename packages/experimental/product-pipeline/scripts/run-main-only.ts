@@ -1,13 +1,16 @@
 /**
  * Run main branch only for one product folder and print MainRecord JSON.
  * Usage from repo root:
- *   node --import tsx packages/experimental/product-pipeline/scripts/run-main-only.ts 测试222
+ *   node --import tsx/esm packages/experimental/product-pipeline/scripts/run-main-only.ts 123
+ *   node --import tsx/esm packages/experimental/product-pipeline/scripts/run-main-only.ts 123 hat-62604171-v1 329A0033 329A0047
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
 import ProductPipeline from '../src/index.ts'
+import { readAnglePrototypePluginConfigFromEnv } from '../src/angle-reference.ts'
+import { readAngleVisionPluginConfigFromEnv } from '../src/vision-angle.ts'
 
 class AttachmentStub extends Service {
   constructor(ctx: Context) {
@@ -61,6 +64,8 @@ class SessionRegistryStub extends Service {
   }
 }
 
+const onlyMain = process.argv.slice(4).filter(stem => stem.length > 0)
+
 const ctx = new Context()
 await ctx.plugin(AttachmentStub)
 await ctx.plugin(ImageGenerationStub)
@@ -72,7 +77,8 @@ const fiber = await ctx.plugin(ProductPipeline, {
   gatewayUrl,
   gatewayTokenEnv: 'TOOLBOX_TOKEN',
   paidSlotsEnabled: false,
-  angleVisionEnabled: process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false',
+  ...readAngleVisionPluginConfigFromEnv(),
+  ...readAnglePrototypePluginConfigFromEnv(),
   timeoutMs: 3_600_000,
 })
 
@@ -83,6 +89,7 @@ try {
     relativePath,
     workflowId: process.argv[3] ?? 'hat-62604171-v1',
     retryMain: true,
+    ...(onlyMain.length > 0 ? { onlyMain } : {}),
   })
   console.log(JSON.stringify({
     kind: 'product-pipeline.main-only-result',

@@ -15,6 +15,7 @@
       name: '@deepseek-ai/dsh-tool-image-to-prompt'
       config:
         apiKeyEnv: ARK_API_KEY
+        baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
     - id: product-pipeline
       name: '@deepseek-ai/dsh-experimental-product-pipeline'
       config:
@@ -26,8 +27,14 @@
         paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
         testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
         angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
-        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
+        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-evolving'
         angleVisionApiKeyEnv: ARK_API_KEY
+        angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
+        angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
+        anglePrototypeEnabled: !!js process.env.PRODUCT_ANGLE_PROTOTYPE_ENABLED !== 'false'
+        anglePrototypeMinMargin: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_MARGIN || 0.02)
+        anglePrototypeMinSimilarity: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_SIMILARITY || 0.75)
     - id: tool-product-pipeline
       name: '@deepseek-ai/dsh-experimental-tool-product-pipeline'
     - id: ui-product-pipeline

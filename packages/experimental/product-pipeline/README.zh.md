@@ -60,6 +60,10 @@ kind: "package-reference"
 | `angleVisionApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API Key 的环境变量名。 |
 | `angleVisionMinConfidence` | `0.7` | 视觉置信度低于此值时保留 WhiteField V1。 |
 | `angleVisionTimeoutMs` | `30000` | 单帧视觉调用超时（毫秒）。 |
+| `angleReferenceRoot` | 省略 | `slot1`–`slot4` 角度参考库根目录（如 `…/测试222`）；设置后启用本地 prototype 匹配。 |
+| `anglePrototypeEnabled` | `true` | 是否在 Ark 之前用参考库做 prototype 匹配。 |
+| `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调 Ark。 |
+| `anglePrototypeMinSimilarity` | `0.75` | top1 原型余弦相似度低于此值时改调 Ark。 |
 
 ```yaml
 - id: product-pipeline

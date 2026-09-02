@@ -60,6 +60,10 @@ There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayU
 | `angleVisionApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key. |
 | `angleVisionMinConfidence` | `0.7` | Keep WhiteField V1 below this vision confidence. |
 | `angleVisionTimeoutMs` | `30000` | Per-frame vision call timeout (ms). |
+| `angleReferenceRoot` | omitted | Root of `slot1`–`slot4` reference folders (e.g. `…/测试222`); enables local prototype matching when set. |
+| `anglePrototypeEnabled` | `true` | Whether to prototype-match before Ark vision. |
+| `anglePrototypeMinMargin` | `0.02` | Minimum top1−top2 cosine margin before falling through to Ark. |
+| `anglePrototypeMinSimilarity` | `0.75` | Minimum top1 cosine similarity before falling through to Ark. |
 
 ```yaml
 - id: product-pipeline
