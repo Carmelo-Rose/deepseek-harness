@@ -1345,9 +1345,9 @@ export function WorkspaceBrowser({
         {...deleteTarget === null
           ? {}
           : {
-              description: managedDeleteDescription?.(deleteTarget.title)
+            description: managedDeleteDescription?.(deleteTarget.title)
                 ?? t('delete.desc', { name: deleteTarget.title }),
-            }}
+          }}
         footer={(
           <>
             <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>

@@ -1,4 +1,7 @@
-/** Package-owned invariant companion for the local managed-workspace provider. @module @deepseek-ai/dsh-managed-workspaces-local/invariant */
+/**
+ * Package-owned invariant companion for the local managed-workspace provider.
+ * @module @deepseek-ai/dsh-managed-workspaces-local/invariant
+ */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { InvariantInstaller } from '@deepseek-ai/dsh-invariants'

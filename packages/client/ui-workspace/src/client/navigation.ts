@@ -146,7 +146,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   startScratchSession(): void {
     void this.connectScratch().then(
-      sessionId => { this.sessions.open(sessionId) },
+      (sessionId) => { this.sessions.open(sessionId) },
       (reason: unknown) => { console.warn('scratch session failed:', reason) },
     )
   }

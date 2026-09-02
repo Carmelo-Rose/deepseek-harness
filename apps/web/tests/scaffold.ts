@@ -405,10 +405,10 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   const workspaceCwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-web-e2e-ws-')))
   const managedWorkspaceRoots: ManagedWorkspaceRoots | undefined = options.managedWorkspaces === true
     ? {
-        workspacesRoot: join(workspaceCwd, 'managed', 'workspaces'),
-        scratchRoot: join(workspaceCwd, 'managed', 'scratch'),
-        retiredRoot: join(workspaceCwd, 'managed', 'retired-workspaces'),
-      }
+      workspacesRoot: join(workspaceCwd, 'managed', 'workspaces'),
+      scratchRoot: join(workspaceCwd, 'managed', 'scratch'),
+      retiredRoot: join(workspaceCwd, 'managed', 'retired-workspaces'),
+    }
     : undefined
   // Isolated harness home: the settings/credentials rows resolve $DSH_HOME
   // paths at load, and an in-process boot must NEVER touch the developer's
@@ -553,20 +553,20 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'directory-picker', disabled: true },
     managedWorkspaceRoots === undefined
       ? { insert: [
-          { id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' },
-          { id: 'ui-directory-picker-browse', name: '@deepseek-ai/dsh-client-ui-directory-picker-browse' },
-        ] }
+        { id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' },
+        { id: 'ui-directory-picker-browse', name: '@deepseek-ai/dsh-client-ui-directory-picker-browse' },
+      ] }
       : { insert: [
-          {
-            id: 'managed-workspaces',
-            name: '@deepseek-ai/dsh-managed-workspaces-local',
-            config: managedWorkspaceRoots,
-          },
-          {
-            id: 'ui-workspace-managed',
-            name: '@deepseek-ai/dsh-client-ui-workspace-managed',
-          },
-        ] },
+        {
+          id: 'managed-workspaces',
+          name: '@deepseek-ai/dsh-managed-workspaces-local',
+          config: managedWorkspaceRoots,
+        },
+        {
+          id: 'ui-workspace-managed',
+          name: '@deepseek-ai/dsh-client-ui-workspace-managed',
+        },
+      ] },
     ...options.agentPresets === undefined
       ? []
       // Never the derived harness-home root: a developer's own presets must not

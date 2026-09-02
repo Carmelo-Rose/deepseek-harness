@@ -42,7 +42,7 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
     if (name.trim() === '' || busy) return
     setLoading(true)
     setError(null)
-    void props.workspaces.createManaged({ name }).then(workspace => {
+    void props.workspaces.createManaged({ name }).then((workspace) => {
       setLoading(false)
       props.onOutcome({ kind: 'workspace', selection: { kind: 'registered', workspaceId: workspace.workspaceId } })
     }, fail)
@@ -51,7 +51,7 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
     setPage('adopt')
     setLoading(true)
     setError(null)
-    void props.workspaces.listManagedCandidates().then(value => {
+    void props.workspaces.listManagedCandidates().then((value) => {
       setCandidates(value)
       setSelected(value[0]?.candidateId ?? null)
       setLoading(false)
@@ -61,7 +61,7 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
     if (selected === null || busy) return
     setLoading(true)
     setError(null)
-    void props.workspaces.adoptManaged({ candidateId: selected }).then(workspace => {
+    void props.workspaces.adoptManaged({ candidateId: selected }).then((workspace) => {
       setLoading(false)
       props.onOutcome({ kind: 'workspace', selection: { kind: 'registered', workspaceId: workspace.workspaceId } })
     }, fail)
@@ -85,7 +85,7 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
         <Button variant="outline" disabled={busy} onClick={openCandidates}>{props.t('adopt')}</Button>
         <Button variant="outline" disabled={busy} onClick={() => { props.onOutcome({ kind: 'scratch' }) }}>{props.t('scratch')}</Button>
       </div>}
-      {page === 'create' && <input className={css.input} aria-label={props.t('name')} value={name} disabled={busy} autoFocus onChange={event => { setName(event.target.value); setError(null) }} />}
+      {page === 'create' && <input className={css.input} aria-label={props.t('name')} value={name} disabled={busy} autoFocus onChange={(event) => { setName(event.target.value); setError(null) }} />}
       {page === 'adopt' && (loading
         ? <div role="status">{props.t('loading')}</div>
         : candidates.length === 0
