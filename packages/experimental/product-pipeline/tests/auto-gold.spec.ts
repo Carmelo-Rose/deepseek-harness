@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -65,7 +65,7 @@ function fixtureBundle(): LoadedCalibratedShadowBundle {
         rgbMax: 255,
         maxChannelSpread: 8,
         targetMean: 240,
-        selectionOrder: ['patch-pass-rate-desc'],
+        selectionOrder: ['patch-pass-rate-desc', 'mask-distance-desc', 'mean-distance-to-240-asc', 'y-asc', 'x-asc'],
         median: 'per-channel-median-of-valid-patch-pixels',
       },
     }],

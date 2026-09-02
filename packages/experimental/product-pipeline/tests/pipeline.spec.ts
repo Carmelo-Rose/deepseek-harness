@@ -11,6 +11,7 @@ import type { ImageSlotVendor } from '../src/images.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { WHITEFIELD_MAIN_IMAGE_VERSION } from '../src/calibrated-shadow.ts'
 import { runProductSet } from '../src/pipeline.ts'
+import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from '../src/angle-reference.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
 
@@ -151,6 +152,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       paidSlotConcurrency: 2,
       paidSlotsEnabled: true,
       angleVision: DISABLED_ANGLE_VISION_CONFIG,
+      anglePrototype: DISABLED_ANGLE_PROTOTYPE_CONFIG,
     })
 
     expect(result.mains).toHaveLength(1)
@@ -282,6 +284,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       paidSlotConcurrency: 2,
       paidSlotsEnabled: false,
       angleVision: DISABLED_ANGLE_VISION_CONFIG,
+      anglePrototype: DISABLED_ANGLE_PROTOTYPE_CONFIG,
       imageGeneration,
       attachments,
     })
@@ -378,6 +381,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
       paidSlotConcurrency: 2,
       paidSlotsEnabled: true,
       angleVision: DISABLED_ANGLE_VISION_CONFIG,
+      anglePrototype: DISABLED_ANGLE_PROTOTYPE_CONFIG,
       imageGeneration,
       attachments,
     })
