@@ -1,0 +1,78 @@
+---
+description: "Browser composer chip for image_to_prompt: it prepares a reverse-prompt request for an attached image in the dsh-web-app conversation input."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-ui-image-to-prompt
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The image-to-prompt chip gives Web users a quick path from an attached image to the `image_to_prompt` tool. Selecting **Reverse prompt** writes a ready-to-send request into the composer and keeps this tool selected; the user attaches an image and sends as usual. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-image-to-prompt` in a Web client that provides the conversation tool row.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the Host tool and this browser package in the same Web composition; `dsh-web-app` does this by default.
+
+### When to choose it
+
+Choose this package when a Web composition exposes `image_to_prompt` and should offer an explicit composer shortcut. The chip only prepares the user message, so a composition without the Host tool must omit it rather than present an action that cannot complete.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+The client entry registers locale dictionaries and one `conversation.input.left` list item. The idle segment writes its localized reverse-prompt request through `inputActions.setDraft()` and sets the shared composer tool focus. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [`image_to_prompt` tool](../tool-image-to-prompt/README.md) — the model-facing schema and vision request
+- [Web client slots](../../../docs/subsystems/slots.md) — the `conversation.input.left` extension point
+- [Web client architecture](../../../docs/subsystems/web-client.md) — browser plugin composition and data ownership
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+Indirectly, through the ordinary composer draft that the user may send; `dsh-tool-image-to-prompt` owns the tool schema and result.
+
+#### KV Cache effect
+
+None until the user sends the draft, at which point the ordinary user message appends to the request history.
+
+## Known Limitations and Deferred Work
+
+- **Attachment remains a user action**: the chip cannot attach or select an image; users must add one before sending so the tool can use the latest session attachment.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+`ctx.conversation.toolFocus` owns whether this chip is selected. Keep the draft and every other user-visible string in `src/client/locales.ts`; users can edit the localized draft before submission.
+
+</details>

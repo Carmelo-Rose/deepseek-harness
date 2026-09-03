@@ -25,20 +25,14 @@ export const DEFAULT_VISION_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3
 /** Vision model name used when cordis.yml omits `model`. */
 export const DEFAULT_VISION_MODEL = 'doubao-seed-1-6-vision-250815'
 
-/**
- * Test-only Ark key used when `apiKey` is omitted and `$apiKeyEnv` is empty.
- * Replace this literal before any production deployment.
- */
-const TEST_ONLY_VISION_API_KEY = 'ef25c736-a608-4e98-8b89-62b83e509623'
-
 /** Plugin config for the `image_to_prompt` tool. */
 export interface Config {
   /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the Ark Beijing v3 endpoint. */
   baseUrl?: string
   /**
-   * Literal vision API key. A non-empty value wins over `apiKeyEnv`. Omit to
-   * use `$apiKeyEnv`, then the test-only built-in key. An explicit empty
-   * string disables the built-in key and fails if the env var is empty.
+   * Literal vision API key. A non-empty value wins over `apiKeyEnv`; omit it
+   * to read the environment variable. An explicit empty string requires a
+   * non-empty environment variable.
    */
   apiKey?: string
   /** Environment variable holding the vision API key. Defaults to `VISION_API_KEY`. */
@@ -164,9 +158,8 @@ async function resolveVisionImageUrl(
 }
 
 /**
- * Resolve the Bearer token: non-empty `apiKey`, else `$apiKeyEnv`, else the
- * test-only built-in key when `apiKey` was omitted. An explicit empty `apiKey`
- * disables the built-in key.
+ * Resolve the Bearer token: non-empty `apiKey`, then a non-empty `$apiKeyEnv`.
+ * Missing credentials fail before any vendor request.
  * @param config - resolved plugin configuration.
  * @returns a non-empty API key.
  */
@@ -174,7 +167,6 @@ function resolveVisionApiKey(config: ResolvedConfig): string {
   if (config.apiKey !== undefined && config.apiKey.length > 0) return config.apiKey
   const fromEnv = process.env[config.apiKeyEnv]
   if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
-  if (config.apiKey === undefined) return TEST_ONLY_VISION_API_KEY
   throw new Error(`image_to_prompt: missing vision API key (set ${config.apiKeyEnv})`)
 }
 

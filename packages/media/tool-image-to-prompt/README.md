@@ -38,7 +38,7 @@ The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a C
 | Key | Default | Meaning |
 |---|---|---|
 | `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. |
-| `apiKey` | omitted | Literal vision API key. A non-empty value wins over `apiKeyEnv`. Omit to use `$apiKeyEnv`, then a **test-only built-in key in source that must be replaced before production**. An explicit empty string disables that built-in key and fails if the env var is empty. |
+| `apiKey` | omitted | Literal vision API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
 | `apiKeyEnv` | `VISION_API_KEY` | Environment variable holding the vision API key. |
 | `model` | `doubao-seed-1-6-vision-250815` | Vision model name sent with the reverse-prompt inference request. |
 | `maxTokens` | `1024` | Completion cap (tokens) for the generated prompt. |
@@ -75,7 +75,7 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the reverse-engineered prompt as plain text (the `render` projection). The agent loop then continues, so the session chat model can output that prompt as its final reply. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key (explicit empty `apiKey` and empty env), a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the reverse-engineered prompt as plain text (the `render` projection). The agent loop then continues, so the session chat model can output that prompt as its final reply. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 
@@ -91,7 +91,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 - **Session attachment or fetchable URL**: omitting `imageUrl` uses the latest user-attached image in derived session history. An explicit `imageUrl` must be http(s) or a data URL; local filesystem paths are rejected. The vendor `data:` URL is request-local and is not written to the session event.
 - **Single Chinese prompt**: the instruction always yields one Chinese text-to-image prompt; it never emits an English variant or extra explanation.
-- **Test-only built-in key**: omitting `apiKey` with an empty `$apiKeyEnv` uses a literal key compiled into the package. Replace it before any production deployment.
+- **Configured credential required**: `apiKey` or the configured `$apiKeyEnv` must be non-empty. The tool fails before contacting the vision endpoint when neither is available.
 
 <a id="dev-note"></a>
 ### Dev Note

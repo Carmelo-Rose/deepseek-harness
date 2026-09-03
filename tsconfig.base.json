@@ -410,6 +410,8 @@
       "@deepseek-ai/dsh-tool-goal": ["./packages/goal/tool-goal/src"],
       "@deepseek-ai/dsh-tool-image-to-prompt": ["./packages/media/tool-image-to-prompt/src"],
       "@deepseek-ai/dsh-tool-image-to-prompt/invariant": ["./packages/media/tool-image-to-prompt/src/invariant.ts"],
+      "@deepseek-ai/dsh-ui-image-to-prompt": ["./packages/media/ui-image-to-prompt/src"],
+      "@deepseek-ai/dsh-ui-image-to-prompt/invariant": ["./packages/media/ui-image-to-prompt/src/invariant.ts"],
       "@deepseek-ai/dsh-tool-jobs": ["./packages/jobs/tool-jobs/src"],
       "@deepseek-ai/dsh-tool-lsp": ["./packages/lsp/tool-lsp/src"],
       "@deepseek-ai/dsh-tool-pwsh-persistent": ["./packages/shell/tool-pwsh-persistent/src"],

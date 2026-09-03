@@ -11,6 +11,7 @@ kind: "package-group"
 | 包 | 职责 | ctx 键 |
 |---|---|---|
 | [`tool-image-to-prompt/`](tool-image-to-prompt/README.zh.md) | `image_to_prompt`：通过视觉 API 把图片 URL 反推为文生图提示词 | （注册到 `ctx.tools`） |
+| [`ui-image-to-prompt/`](ui-image-to-prompt/README.zh.md) | `image_to_prompt` 的 Web 输入框 chip：准备反推请求并选中工具 | （浏览器 slot 贡献） |
 | [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 厂商的图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/cancel、可忽略的 `image2/job` 事件、工作区级历史 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |

@@ -74,6 +74,14 @@
     - id: tool-generate-image
       name: '@deepseek-ai/dsh-tool-generate-image'
 
+    # Reverse prompting uses the latest attached image when the model omits
+    # imageUrl. The deployment owns ARK_API_KEY; calls fail before the vendor
+    # request when it is absent.
+    - id: tool-image-to-prompt
+      name: '@deepseek-ai/dsh-tool-image-to-prompt'
+      config:
+        apiKeyEnv: ARK_API_KEY
+
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download
       name: '@deepseek-ai/dsh-session-log-export'
@@ -248,6 +256,9 @@
     # the dedicated composer mode over the image2 Remote).
     - id: ui-image2
       name: '@deepseek-ai/dsh-client-ui-image2'
+
+    - id: ui-image-to-prompt
+      name: '@deepseek-ai/dsh-ui-image-to-prompt'
 
     - id: ui-cordis
       name: '@deepseek-ai/dsh-client-ui-cordis'

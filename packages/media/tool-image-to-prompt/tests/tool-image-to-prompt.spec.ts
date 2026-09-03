@@ -85,16 +85,14 @@ describe('image_to_prompt execute()', () => {
     expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain(API_KEY_ENV)
   })
 
-  it('uses the built-in test key when apiKey is omitted and the env var is unset', async () => {
+  it('fails loud when apiKey is omitted and the env var is unset', async () => {
     Reflect.deleteProperty(process.env, API_KEY_ENV)
-    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({
-      choices: [{ message: { content: '默认密钥提示词' } }],
-    }))
+    const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     const out = await call('image_to_prompt', { imageUrl: 'https://example.test/default-key.png' })
-    expect(out.isError).toBe(false)
-    const auth = (fetchMock.mock.calls[0]?.[1]?.headers as { authorization?: string } | undefined)?.authorization
-    expect(auth).toMatch(/^Bearer \S+$/)
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain(API_KEY_ENV)
   })
 
   it('prefers a non-empty config apiKey over the env var', async () => {

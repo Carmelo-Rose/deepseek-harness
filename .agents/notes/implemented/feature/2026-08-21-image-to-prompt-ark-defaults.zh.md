@@ -27,6 +27,8 @@ Status: implemented
 
 该插件仍不挂入 `dsh-base`。需要它的 profile 仍在 `cordis.yml` 中加一行。
 
+内置 key 回落与 Web 组合决策已由 [Web 转正说明](2026-09-03-image-to-prompt-web-promotion.zh.md) 取代。Ark 端点与模型默认值仍由本说明持有。
+
 ## 备选方案
 
 - **保留 DashScope 默认，只在本地 patch 里改 Ark** — 否决：所要求的默认反推路径就是这个 Ark 视觉模型，而不是机器本地 overlay。

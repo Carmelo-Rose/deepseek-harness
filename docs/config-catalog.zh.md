@@ -763,10 +763,18 @@ export interface Config {
   angleVisionMinConfidence?: number
   /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
   angleVisionTimeoutMs?: number
+  /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
+  anglePrototypeEnabled?: boolean
+  /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
+  angleReferenceRoot?: string
+  /** Minimum top1−top2 prototype cosine margin before Ark vision. Defaults to 0.02. */
+  anglePrototypeMinMargin?: number
+  /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
+  anglePrototypeMinSimilarity?: number
 }
 ```
 
-Source: [`packages/experimental/product-pipeline/src/index.ts:92`](../packages/experimental/product-pipeline/src/index.ts)
+Source: [`packages/experimental/product-pipeline/src/index.ts:99`](../packages/experimental/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-agent-team"></a>
 
@@ -2997,9 +3005,9 @@ export interface Config {
   /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the Ark Beijing v3 endpoint. */
   baseUrl?: string
   /**
-   * Literal vision API key. A non-empty value wins over `apiKeyEnv`. Omit to
-   * use `$apiKeyEnv`, then the test-only built-in key. An explicit empty
-   * string disables the built-in key and fails if the env var is empty.
+   * Literal vision API key. A non-empty value wins over `apiKeyEnv`; omit it
+   * to read the environment variable. An explicit empty string requires a
+   * non-empty environment variable.
    */
   apiKey?: string
   /** Environment variable holding the vision API key. Defaults to `VISION_API_KEY`. */
@@ -3013,7 +3021,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-image-to-prompt/src/index.ts:35`](../packages/media/tool-image-to-prompt/src/index.ts)
+Source: [`packages/media/tool-image-to-prompt/src/index.ts:29`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -3703,6 +3711,7 @@ export interface Config {
 - `@deepseek-ai/dsh-tool-call-timeout-policy` — 需要 `tools`（[`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts)）
 - `@deepseek-ai/dsh-tool-cordis` — 需要 `tools` · `systemPrompt` · `dynamicCordisRunner` · `cordisInspect`（[`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts)）
 - `@deepseek-ai/dsh-tool-subagent-control` — 需要 `tools` · `subagents`（[`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts)）
+- `@deepseek-ai/dsh-ui-image-to-prompt`（[`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts)）
 - `@deepseek-ai/dsh-user-questions`（[`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts)）
 - `@deepseek-ai/dsh-webhook` — 需要 `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry`（[`packages/webhook/webhook/src/index.ts`](../packages/webhook/webhook/src/index.ts)）
 - `@deepseek-ai/dsh-workspace` — 需要 `storageDomain` · `sessionPersistence`（[`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts)）

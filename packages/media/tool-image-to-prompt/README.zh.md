@@ -38,7 +38,7 @@ kind: "package-reference"
 | 键 | 默认值 | 含义 |
 |---|---|---|
 | `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI 兼容的视觉端点基础 URL；会自动追加 `/chat/completions`。 |
-| `apiKey` | 省略 | 字面量视觉 API key。非空值优先于 `apiKeyEnv`。省略时先读 `$apiKeyEnv`，再回落到源码中的**仅供测试内置 key（上线前必须换掉）**。显式空字符串会禁用该内置 key，并在环境变量为空时失败。 |
+| `apiKey` | 省略 | 字面量视觉 API key。非空值优先于 `apiKeyEnv`；否则读取 `$apiKeyEnv`，其为空时会在请求厂商前失败。 |
 | `apiKeyEnv` | `VISION_API_KEY` | 存放视觉 API key 的环境变量名。 |
 | `model` | `doubao-seed-1-6-vision-250815` | 反推提示词请求所使用的视觉模型名。 |
 | `maxTokens` | `1024` | 生成提示词的完成 token 上限。 |
@@ -75,7 +75,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 
 #### 模型看到的内容
 
-调用成功时返回反推得到的提示词纯文本（`render` 投影）。agent loop 随后继续，会话对话框模型可以把这段提示词作为最终答复输出。持久化的 `tool/result.meta` 与 generic 结果卡片只携带这段提示词，不会写入用于拉取会话附件的厂商 `data:` URL。API key 缺失（显式空 `apiKey` 且环境变量为空）、厂商返回非 2xx 状态、响应体不可处理或非法 JSON、或完成内容为空时返回 `Error: <message>`，注册表将该调用标记为 `isError`，会话模型可以继续。abort 原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，使重定向的厂商端点直接失败，而不是静默跟随。
+调用成功时返回反推得到的提示词纯文本（`render` 投影）。agent loop 随后继续，会话对话框模型可以把这段提示词作为最终答复输出。持久化的 `tool/result.meta` 与 generic 结果卡片只携带这段提示词，不会写入用于拉取会话附件的厂商 `data:` URL。API key 缺失、厂商返回非 2xx 状态、响应体不可处理或非法 JSON、或完成内容为空时返回 `Error: <message>`，注册表将该调用标记为 `isError`，会话模型可以继续。abort 原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，使重定向的厂商端点直接失败，而不是静默跟随。
 
 #### Token 影响
 
@@ -90,7 +90,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 
 - **会话附件或可抓取 URL**：省略 `imageUrl` 时使用派生会话历史中最近一张用户附件。显式 `imageUrl` 必须是 http(s) 或 data URL；本地文件系统路径会被拒绝。发给厂商的 `data:` URL 仅用于本次请求，不会写入会话事件。
 - **单条中文提示词**：指令始终产出一条中文文生图提示词；不输出英文版本，也不附带额外解释。
-- **仅供测试的内置 key**：省略 `apiKey` 且 `$apiKeyEnv` 为空时，使用编译进包内的字面量 key。任何生产部署前必须换掉。
+- **必须配置凭据**：`apiKey` 或配置的 `$apiKeyEnv` 必须非空；两者都不可用时，工具会在联系视觉端点前失败。
 
 <a id="dev-note"></a>
 ### 开发备注

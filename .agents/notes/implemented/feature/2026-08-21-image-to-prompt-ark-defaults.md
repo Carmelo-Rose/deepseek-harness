@@ -27,6 +27,8 @@ When `imageUrl` is omitted, `execute()` reads the latest user-message image from
 
 The plugin stays out of `dsh-base`. A profile that wants the tool still adds one `cordis.yml` line.
 
+The built-in key fallback and the Web-composition decision are superseded by the [Web promotion note](2026-09-03-image-to-prompt-web-promotion.md). The Ark endpoint and model defaults remain owned here.
+
 ## Alternatives considered
 
 - **Keep DashScope defaults and only set Ark in a local patch** — rejected: the requested default reverse-prompt path is this Ark vision model, not a machine-local overlay.
