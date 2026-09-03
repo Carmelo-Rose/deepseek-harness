@@ -57,7 +57,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-Initialization creates and canonicalizes the roots, verifies non-overlap and same-filesystem retirement, resumes pending manifests, and audits registry paths. Candidate ids hash canonical direct-child paths. Retirement uses an atomic JSON manifest and same-filesystem rename before the registry mutation; recovery recognizes either side of that rename.
+Initialization creates and canonicalizes the roots, verifies non-overlap and same-filesystem retirement, resumes pending manifests, and audits registry paths. Candidate ids hash canonical direct-child paths. A nonempty display name that produces no slug gets a deterministic ASCII digest segment while its Workspace title remains the display name. Retirement uses an atomic JSON manifest and same-filesystem rename before the registry mutation; recovery recognizes either side of that rename.
 
 </details>
 

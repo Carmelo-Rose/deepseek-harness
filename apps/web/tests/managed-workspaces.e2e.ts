@@ -121,14 +121,23 @@ describe('web e2e: LAN managed Workspaces', () => {
     const dialog = await openAddFlow()
     await dialog.getByRole('button', { name: 'Continue without a workspace' }).click()
     await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
-    await expect.poll(
-      () => scaffold.ctx.agents.list().filter(agent => !before.has(agent.id)).length,
-      { timeout: 10_000 },
-    ).toBe(1)
-    const created = scaffold.ctx.agents.list().find(agent => !before.has(agent.id))
+    // A preceding Workspace selection may still be completing when this test
+    // starts. Identify the scratch creation by its Host-owned location instead
+    // of assuming it is the first asynchronously published Agent.
+    const scratchAgent = () => scaffold.ctx.agents.list().find(agent =>
+      !before.has(agent.id) && dirname(agent.session.header.cwd ?? '') === roots().scratchRoot,
+    )
+    await expect.poll(scratchAgent, { timeout: 10_000 }).toBeDefined()
+    const created = scratchAgent()
     expect(created?.session.header.cwd).toBeDefined()
     expect(dirname(created?.session.header.cwd ?? '')).toBe(roots().scratchRoot)
     expect((await lstat(created?.session.header.cwd ?? '')).isDirectory()).toBe(true)
+    const composer = page.locator('[data-composer-input]')
+    await expect.poll(
+      async () => await composer.getAttribute('contenteditable'),
+      { timeout: 10_000 },
+    ).toBe('true')
+    expect(await composer.getAttribute('aria-disabled')).not.toBe('true')
   })
 
   it('retires a Workspace into administrator retention and archives its Sessions', async () => {

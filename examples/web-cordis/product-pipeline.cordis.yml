@@ -52,5 +52,8 @@
         aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
         cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
         judgeApiKeyEnv: ARK_API_KEY
+        judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'doubao-seed-evolving'
+        judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
         dewu:
           bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'

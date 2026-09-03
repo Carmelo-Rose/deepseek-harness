@@ -57,7 +57,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-初始化会创建并规范化根目录、验证目录互不重叠且退役位于同一文件系统、续作 pending manifest，并审计注册表路径。候选 id 对规范一级子路径进行哈希。退役先使用原子 JSON manifest 和同文件系统重命名，再变更注册表；恢复逻辑能识别重命名任一侧的状态。
+初始化会创建并规范化根目录、验证目录互不重叠且退役位于同一文件系统、续作 pending manifest，并审计注册表路径。候选 id 对规范一级子路径进行哈希。非空显示名称无法生成 slug 时，使用确定性的 ASCII 摘要片段，同时其 Workspace 标题保留该显示名称。退役先使用原子 JSON manifest 和同文件系统重命名，再变更注册表；恢复逻辑能识别重命名任一侧的状态。
 
 </details>
 

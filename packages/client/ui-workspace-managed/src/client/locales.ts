@@ -1,5 +1,7 @@
 /** Simplified Chinese managed-workspace dictionary. */
 export const zh = {
+  namePlaceholder: '例如：产品测试',
+  emptyHint: '这里只显示此账号工作区中尚未加入的一级文件夹；“新建空白工作区”创建的文件夹会自动加入，不会在这里重复出现。',
   title: '添加工作区',
   create: '新建空白工作区',
   adopt: '添加已有目录',
@@ -18,6 +20,8 @@ export const zh = {
 export type ManagedWorkspaceKey = keyof typeof zh
 /** English managed-workspace dictionary. */
 export const en = {
+  namePlaceholder: 'For example: Product testing',
+  emptyHint: 'This list only shows existing first-level folders that have not been added yet. Blank workspaces created here are added automatically and do not appear again.',
   title: 'Add workspace',
   create: 'Create blank workspace',
   adopt: 'Add existing directory',

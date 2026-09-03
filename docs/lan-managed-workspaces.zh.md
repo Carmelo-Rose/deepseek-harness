@@ -21,7 +21,7 @@
 
 ## 浏览器行为
 
-租户 overlay 禁用 `directory-picker-auto`，并挂载 `managed-workspaces-local` 与 `ui-workspace-managed`。**新建空白工作区**会把显示名称转换为 slug 并创建一个一级子目录。**添加已有目录**只列出未注册的真实一级目录，并把不透明候选 id 发回 Host。**不使用工作区**会创建 cwd 指向自身持久 scratch 目录的 Session。UI 不展示盘符、可编辑路径、服务机面包屑或操作系统文件夹对话框。
+租户 overlay 禁用 `directory-picker-auto`，并挂载 `managed-workspaces-local` 与 `ui-workspace-managed`。**新建空白工作区**会把显示名称转换为 slug 并创建一个一级子目录；非空名称无法生成 slug 时，其目录使用确定性的 ASCII 摘要片段，同时 Workspace 保留该显示名称作为标题。**添加已有目录**只列出未注册的真实一级目录；通过此 UI 新建的 Workspace 会立即注册，因此不会再次作为候选出现。它把不透明候选 id 发回 Host。**不使用工作区**会创建 cwd 指向自身持久 scratch 目录的 Session。UI 不展示盘符、可编辑路径、服务机面包屑或操作系统文件夹对话框。
 
 ## 删除与恢复
 

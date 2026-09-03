@@ -21,7 +21,7 @@ The managed provider requires the three roots to be non-overlapping and the acti
 
 ## Browser behavior
 
-The tenant overlay disables `directory-picker-auto` and mounts `managed-workspaces-local` with `ui-workspace-managed`. **Create blank workspace** slugifies a display name and creates one direct child. **Add existing directory** lists only unregistered real first-level directories and sends an opaque candidate id back to the Host. **Continue without a workspace** creates a Session whose cwd is its own persistent scratch directory. The UI does not expose drive letters, editable paths, server breadcrumbs, or an OS folder dialog.
+The tenant overlay disables `directory-picker-auto` and mounts `managed-workspaces-local` with `ui-workspace-managed`. **Create blank workspace** slugifies a display name and creates one direct child; when a nonempty name produces no slug, its directory uses a deterministic ASCII digest segment while the Workspace keeps the display name as its title. **Add existing directory** lists only unregistered real first-level directories; Workspaces created through this UI are registered immediately and do not reappear as candidates. It sends an opaque candidate id back to the Host. **Continue without a workspace** creates a Session whose cwd is its own persistent scratch directory. The UI does not expose drive letters, editable paths, server breadcrumbs, or an OS folder dialog.
 
 ## Deletion and recovery
 

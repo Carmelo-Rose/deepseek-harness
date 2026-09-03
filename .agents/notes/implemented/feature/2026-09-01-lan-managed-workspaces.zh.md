@@ -14,9 +14,9 @@ LAN 网关为每个租户运行一个绑定回环地址的 Web 后端。目录�
 
 LAN 租户使用 `ctx.managedWorkspaces`，由 `@deepseek-ai/dsh-managed-workspaces-local` 提供。网关为每个 Provider 传入位于同一文件系统且互不重叠的三个绝对根目录：`workspaces`、`scratch` 和 `retired-workspaces`。Provider 在提供请求前创建并规范化这些根目录；既有 Workspace 记录若不是租户工作区根目录下的真实一级子目录，启动会失败。
 
-浏览器可以根据显示名称创建目录、采用 Provider 签发的候选 id，或创建不属于 Workspace 的 Session。受管模式绝不提交绝对路径。新建名称通过 `@sindresorhus/slugify` 处理；空 slug、Windows 保留名或既有目录都会明确失败，不自动追加后缀。采用候选仅包含未注册的真实一级目录，候选 id 只有在 Provider 的最新列表仍包含它时才有效。
+浏览器可以根据显示名称创建目录、采用 Provider 签发的候选 id，或创建不属于 Workspace 的 Session。受管模式绝不提交绝对路径。新建名称通过 `@sindresorhus/slugify` 处理；空显示名称、Windows 保留名或既有目录都会明确失败，不自动追加后缀。非空显示名称无法生成 slug 时，使用确定性的 ASCII 摘要片段，同时其 Workspace 标题保持该显示名称不变。采用候选仅包含未注册的真实一级目录，候选 id 只有在 Provider 的最新列表仍包含它时才有效。
 
-`session.create` 使用所选 Workspace 路径或稳定的 Session 专属 scratch 目录。受管模式拒绝显式 `cwd`。普通 `workspace.create({ path })` 仍供本机组合使用，并在受管模式下拒绝。LAN overlay 禁用 `directory-picker-auto`，挂载受管 Host 与 Client 包，因此服务机不会为浏览器流程打开文件夹对话框。基础 Workspace UI 把 directory-picker Remote 视为可选能力；native 与 browse 流程在其存在时使用它，managed 流程则不依赖它而填充同一组添加流程 slot。
+`session.create` 使用所选 Workspace 路径或稳定的 Session 专属 scratch 目录。受管模式拒绝显式 `cwd`。既有的不属于 Workspace 的 Session 保持可编辑；只有尚未存在 Session 的初始状态才打开 Workspace picker。普通 `workspace.create({ path })` 仍供本机组合使用，并在受管模式下拒绝。LAN overlay 禁用 `directory-picker-auto`，挂载受管 Host 与 Client 包，因此服务机不会为浏览器流程打开文件夹对话框。基础 Workspace UI 把 directory-picker Remote 视为可选能力；native 与 browse 流程在其存在时使用它，managed 流程则不依赖它而填充同一组添加流程 slot。
 
 删除受管 Workspace 时，只要任一成员 Session 的 Agent 正在运行就会拒绝。随后操作写入 pending manifest，把目录重命名到 `retired-workspaces/<workspaceId>/workspace`，并调用 `WorkspaceRegistry.retire()` 归档账本内的 Session、移除记录。completed manifest 结束操作。启动会幂等续作 pending manifest；注册表提交前的普通失败会尝试把目录移回。保留的 manifest 是管理员恢复记录。受管模式不提供用户恢复或自动清理。
 

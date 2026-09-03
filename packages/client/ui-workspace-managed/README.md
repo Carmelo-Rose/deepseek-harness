@@ -47,7 +47,7 @@ This package declares no configuration fields.
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client entry registers one localized component in the conversation and sidebar Workspace add-flow slots. Registered Workspace outcomes bypass path adoption; scratch outcomes call unscoped Session creation. A small presentation service lets the base Workspace browser use retention-specific deletion text only while this package is mounted.
+The Client entry registers one localized component in the conversation and sidebar Workspace add-flow slots. Registered Workspace outcomes bypass path adoption; scratch outcomes call unscoped Session creation. The form uses the shared Input control, and its empty adoption state explains that created Workspaces are already registered rather than candidates. A small presentation service lets the base Workspace browser use retention-specific deletion text only while this package is mounted.
 
 </details>
 

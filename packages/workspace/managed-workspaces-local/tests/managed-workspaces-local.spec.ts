@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -105,6 +105,14 @@ describe('ManagedWorkspacesLocal', () => {
     await expect(b.ctx.managedWorkspaces.create('Project Notes')).rejects.toMatchObject({ code: 'workspace-name-conflict' })
     await mkdir(join(b.config.workspacesRoot, 'Case-Only'))
     await expect(b.ctx.managedWorkspaces.create('case only')).rejects.toMatchObject({ code: 'workspace-name-conflict' })
+    await b.fiber.dispose()
+  })
+
+  it('creates a deterministic ASCII directory for a Chinese display name', async () => {
+    const b = await harness()
+    const workspace = await b.ctx.managedWorkspaces.create('测试')
+    expect(workspace.title).toBe('测试')
+    expect(basename(workspace.path)).toMatch(/^workspace-[0-9a-f]{32}$/u)
     await b.fiber.dispose()
   })
 

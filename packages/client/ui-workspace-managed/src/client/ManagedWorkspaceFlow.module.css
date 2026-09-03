@@ -1,5 +1,18 @@
 .choices { display: grid; gap: 8px; }
 .input { width: 100%; box-sizing: border-box; }
-.error { color: var(--dsh-color-danger-text); margin-top: 8px; }
+.empty {
+  display: grid;
+  gap: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+.empty p { margin: 0; }
+.error {
+  margin-top: 8px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
 .candidates { display: grid; gap: 6px; max-height: 240px; overflow: auto; }
 .candidate { display: flex; gap: 8px; align-items: center; }

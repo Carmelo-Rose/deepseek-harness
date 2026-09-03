@@ -91,6 +91,84 @@
         "height": 0.76
       },
       "enrolledAt": "2026-09-03T03:46:47.789Z"
+    },
+    {
+      "id": "329a5895-slot3",
+      "presetId": "hat-angle-slot-3",
+      "templateGoldId": "329a8210",
+      "sourceStem": "329A5895",
+      "productBox": {
+        "left": 0.195,
+        "top": 0.05,
+        "width": 0.61,
+        "height": 0.9
+      },
+      "enrolledAt": "2026-09-02T10:18:33.148Z"
+    },
+    {
+      "id": "329a0011-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A0011",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.18375,
+        "width": 0.7175,
+        "height": 0.635
+      },
+      "enrolledAt": "2026-09-02T10:19:04.143Z"
+    },
+    {
+      "id": "329a0953-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A0953",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.24875,
+        "width": 0.89875,
+        "height": 0.50375
+      },
+      "enrolledAt": "2026-09-02T11:10:49.201Z"
+    },
+    {
+      "id": "329a0961-slot1",
+      "presetId": "hat-angle-slot-1",
+      "templateGoldId": "329a8208",
+      "sourceStem": "329A0961",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.16,
+        "width": 0.9,
+        "height": 0.68125
+      },
+      "enrolledAt": "2026-09-02T11:15:07.413Z"
+    },
+    {
+      "id": "329a4329-slot3",
+      "presetId": "hat-angle-slot-3",
+      "templateGoldId": "329a8210",
+      "sourceStem": "329A4329",
+      "productBox": {
+        "left": 0.06,
+        "top": 0.05125,
+        "width": 0.88,
+        "height": 0.9
+      },
+      "enrolledAt": "2026-09-02T11:15:18.601Z"
+    },
+    {
+      "id": "329a4341-slot2",
+      "presetId": "hat-angle-slot-2",
+      "templateGoldId": "329a8209",
+      "sourceStem": "329A4341",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.075,
+        "width": 0.9,
+        "height": 0.85
+      },
+      "enrolledAt": "2026-09-02T11:15:27.959Z"
     }
   ]
 }

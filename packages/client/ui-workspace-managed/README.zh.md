@@ -47,7 +47,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-Client 入口在会话与侧边栏 Workspace add-flow slot 中注册同一个本地化组件。已注册 Workspace outcome 会绕过路径采用；scratch outcome 会调用无作用域 Session 新建。一个小型展示服务让基础 Workspace 浏览器只在本包挂载时使用保留区专属删除文案。
+Client 入口在会话与侧边栏 Workspace add-flow slot 中注册同一个本地化组件。已注册 Workspace outcome 会绕过路径采用；scratch outcome 会调用无作用域 Session 新建。表单使用共享 Input 控件，接管目录为空时会说明：此处新建的 Workspace 已经注册、不会作为候选。一个小型展示服务让基础 Workspace 浏览器只在本包挂载时使用保留区专属删除文案。
 
 </details>
 

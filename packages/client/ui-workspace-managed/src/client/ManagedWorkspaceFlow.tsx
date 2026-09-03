@@ -1,7 +1,7 @@
 /** Managed workspace creation, adoption, and scratch-session dialog. */
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { IWorkspaces, ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -85,11 +85,21 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
         <Button variant="outline" disabled={busy} onClick={openCandidates}>{props.t('adopt')}</Button>
         <Button variant="outline" disabled={busy} onClick={() => { props.onOutcome({ kind: 'scratch' }) }}>{props.t('scratch')}</Button>
       </div>}
-      {page === 'create' && <input className={css.input} aria-label={props.t('name')} value={name} disabled={busy} autoFocus onChange={(event) => { setName(event.target.value); setError(null) }} />}
+      {page === 'create' && (
+        <Input
+          className={css.input}
+          aria-label={props.t('name')}
+          placeholder={props.t('namePlaceholder')}
+          value={name}
+          disabled={busy}
+          autoFocus
+          onChange={(event) => { setName(event.target.value); setError(null) }}
+        />
+      )}
       {page === 'adopt' && (loading
         ? <div role="status">{props.t('loading')}</div>
         : candidates.length === 0
-          ? <div>{props.t('empty')}</div>
+          ? <div className={css.empty}><p>{props.t('empty')}</p><p>{props.t('emptyHint')}</p></div>
           : <div className={css.candidates} aria-label={props.t('candidates')}>{candidates.map(candidate => <label className={css.candidate} key={candidate.candidateId}><input type="radio" name="managed-candidate" checked={selected === candidate.candidateId} onChange={() => { setSelected(candidate.candidateId) }} />{candidate.name}</label>)}</div>)}
       {error !== null && <div className={css.error} role="alert">{error}</div>}
     </Modal>

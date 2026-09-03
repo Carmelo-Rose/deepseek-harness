@@ -47,6 +47,7 @@ describe('ManagedWorkspaceFlow', () => {
   it('creates a named Workspace and returns its registered identity', async () => {
     const b = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Create blank workspace' }))
+    expect(screen.getByRole('textbox', { name: 'Workspace name' }).getAttribute('placeholder')).toBe('For example: Product testing')
     fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), { target: { value: 'Managed One' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => {
@@ -66,6 +67,14 @@ describe('ManagedWorkspaceFlow', () => {
     await screen.findByText('existing-project')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => { expect(b.workspaces.adoptManaged).toHaveBeenCalledWith({ candidateId }) })
+  })
+
+  it('explains why created Workspaces are not adoption candidates', async () => {
+    const b = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Add existing directory' }))
+    await screen.findByText('No directories are available to add.')
+    expect(screen.getByText('This list only shows existing first-level folders that have not been added yet. Blank workspaces created here are added automatically and do not appear again.')).toBeTruthy()
+    expect(b.workspaces.listManagedCandidates).toHaveBeenCalledTimes(1)
   })
 
   it('returns the explicit scratch outcome without a Host path', () => {

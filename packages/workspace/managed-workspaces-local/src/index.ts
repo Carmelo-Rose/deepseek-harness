@@ -92,8 +92,8 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
 
   async create(name: string): Promise<Workspace> {
     const displayName = name.trim()
-    const slug = slugify(displayName)
-    if (displayName === '' || slug === '' || WINDOWS_RESERVED.test(slug)) {
+    const slug = displayName === '' ? '' : workspaceDirectorySegment(displayName)
+    if (displayName === '' || WINDOWS_RESERVED.test(slug)) {
       throw new ManagedWorkspaceError(
         'workspace-name-invalid', { name }, `Workspace name ${JSON.stringify(name)} cannot produce a safe directory name`,
       )
@@ -366,6 +366,15 @@ function fold(value: string): string {
 
 function foldName(value: string): string {
   return value.toLocaleLowerCase('en-US')
+}
+
+function workspaceDirectorySegment(displayName: string): string {
+  const slug = slugify(displayName)
+  if (slug !== '') return slug
+
+  // Non-Latin display names can lack a slugifier transliteration. A stable ASCII
+  // digest still yields a legal path segment while Workspace keeps the original title.
+  return `workspace-${createHash('sha256').update(displayName, 'utf8').digest('hex').slice(0, 32)}`
 }
 
 function candidateId(path: string): ManagedWorkspaceCandidateId {
