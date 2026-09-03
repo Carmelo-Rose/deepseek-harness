@@ -5,7 +5,7 @@
  * dialogs. Wide state renders the full browser; rail state renders the two
  * region icons (search / add workspace) as 36px controls on the shell's shared
  * rail entry path, each requesting expansion through the owner share. Adding
- * is the header button's one action, so it raises the workspace-add flow with no
+ * is the header button's one action, so it raises the directory flow with no
  * menu in between; the flow and its error dialog live in WorkspacePicker
  * (same package — direct composition, no slot between them).
  */
@@ -232,7 +232,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
-  'useSessions' | 'useSessionPendingInteraction' | 'startSession' | 'startScratchSession' | 'open' | 'forkSession'
+  'useSessions' | 'useSessionPendingInteraction' | 'startSession' | 'open' | 'forkSession'
   | 'insertWorkspaceBefore' | 'insertSessionBefore' | 't'
 > & {
   /** Host account home for POSIX hover-path abbreviation. */
@@ -266,8 +266,7 @@ type SessionTreeProps = Pick<
 
 /** The scrolling session tree; unmounting drops the sessions subscription and expand-all state. */
 function SessionTree({
-  useSessions, useSessionPendingInteraction, startSession, startScratchSession, open, forkSession,
-  workspaces, archivedSessionIds,
+  useSessions, useSessionPendingInteraction, startSession, open, forkSession, workspaces, archivedSessionIds,
   onRenameRequest, onDeleteRequest, onSessionRename, onSessionArchive,
   insertWorkspaceBefore, insertSessionBefore, orderBy,
   groupExpansion, setGroupExpanded,
@@ -507,11 +506,10 @@ function SessionTree({
                   setGroupExpanded(group.key, !group.expanded)
                 }}
                 onCreate={() => {
-                  setGroupExpanded(group.key, true)
-                  if (group.workspaceId === undefined) {
-                    // Ungrouped has no Workspace to inherit; its plus explicitly creates scratch.
-                    startScratchSession()
-                  } else startSession(group.workspaceId)
+                  if (group.workspaceId !== undefined) {
+                    setGroupExpanded(group.key, true)
+                    startSession(group.workspaceId)
+                  }
                 }}
                 drag={workspaceDragProps}
                 actions={group.workspaceId === undefined
@@ -810,31 +808,29 @@ export function WorkspaceBrowser({
   useStore,
   actions,
   startSession,
-  startScratchSession,
   open,
   renameSession,
   forkSession,
   renameWorkspace,
   deleteWorkspace,
-  managedDeleteDescription,
   insertWorkspaceBefore,
   archiveSession,
   insertSessionBefore,
   createWorkspace,
   searchSessions,
   searchResultLimit,
-  useWorkspaceAddFlow,
-  useConnectionGeneration,
+  useDirectoryFlow,
+  useHostInfo,
   renderSlot,
   t,
 }: WorkspaceBrowserProps) {
-  const home = useConnectionGeneration(generation => generation?.host.home)
+  const home = useHostInfo(info => info.home)
   const workspaces = useWorkspaces(state => state.items)
   const workspacePhase = useWorkspaces(state => state.phase)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
-  // Live occupancy of this surface's workspace-add hole (the same source the
-  // flow reads): a composition without an add affordance can add nothing.
-  const workspaceAddFlowAvailable = useWorkspaceAddFlow(occupied => occupied)
+  // Live occupancy of this surface's directory-flow hole (the same source the
+  // flow reads): a composition without a picking affordance can add nothing.
+  const directoryFlowAvailable = useDirectoryFlow(occupied => occupied)
   const groupBy = useStore(s => s.groupBy)
   const orderBy = useStore(s => s.orderBy)
   const groupExpansion = useStore(s => s.groupExpansion)
@@ -1147,9 +1143,9 @@ export function WorkspaceBrowser({
             />
           )}
           {/* Adding is the button's one action, so a composition with no
-              add affordance has nothing to offer here: the region hides the
+              picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
-          {workspaceAddFlowAvailable && (
+          {directoryFlowAvailable && (
             <Tooltip label={t('workspace.add')} side="bottom" delayMs={500}>
               <button
                 ref={wsPlusRef}
@@ -1172,17 +1168,13 @@ export function WorkspaceBrowser({
           anchorRef={wsPlusRef}
           useWorkspaces={useWorkspaces}
           createWorkspace={createWorkspace}
-          useWorkspaceAddFlow={useWorkspaceAddFlow}
-          renderWorkspaceAddFlow={owner => renderSlot('sidebar.workspaces.addFlow', owner)}
+          useDirectoryFlow={useDirectoryFlow}
+          renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
           addOnly
           side="right"
           onPick={(workspaceId) => {
             setWsPickerOpen(false)
             startSession(workspaceId)
-          }}
-          onScratch={() => {
-            setWsPickerOpen(false)
-            startScratchSession()
           }}
           onClose={() => { setWsPickerOpen(false) }}
         />
@@ -1254,7 +1246,6 @@ export function WorkspaceBrowser({
                 setSessionOrder={actions.setSessionOrder}
                 archivedSessionIds={archivedSessionIds}
                 startSession={startSession}
-                startScratchSession={startScratchSession}
                 open={open}
                 insertWorkspaceBefore={insertWorkspaceBefore}
                 insertSessionBefore={insertSessionBefore}
@@ -1347,10 +1338,7 @@ export function WorkspaceBrowser({
         title={t('delete.workspace')}
         {...deleteTarget === null
           ? {}
-          : {
-            description: managedDeleteDescription?.(deleteTarget.title)
-                ?? t('delete.desc', { name: deleteTarget.title }),
-          }}
+          : { description: t('delete.desc', { name: deleteTarget.title }) }}
         footer={(
           <>
             <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>

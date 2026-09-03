@@ -11,10 +11,9 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { ComposerBlock } from './composer-blocks.ts'
-import type { ComposerAttachmentPresentation } from '../input/attachment-presentation.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { ComposerBlock } from './composer-blocks.ts'
 import type {
   ComposerKeyboard, DraftAttachmentId, EditSelection, InputActions, InputNotice, InputState,
 } from './input.ts'
@@ -39,17 +38,9 @@ export interface ComposerAttachment {
 export interface ComposerAttachmentsOwnerProps {
   /** Browser-owned draft images in input order. */
   attachments: readonly ComposerAttachment[]
-  /**
-   * Attachment presenter routing. Chain selectors must be functions of this
-   * owner share only; Image2 writes the value through the conversation
-   * presentation registry, and InputBar copies it here.
-   */
-  presentation: ComposerAttachmentPresentation
-  /** Whether a document-level file drop may add files now. */
+  /** Whether a document-level file drop may add images now. */
   canAcceptDrop: boolean
-  /** Classify one dropped batch through the composer's unified intake path. */
-  onAddFiles: (files: readonly File[]) => void
-  /** Add one image batch through the composer's image validation path. */
+  /** Add one dropped batch through the composer's validation path. */
   onAddImages: (files: readonly File[]) => void
   /** Remove one draft image through the Conversation service. */
   onRemoveImage: (id: DraftAttachmentId) => void
@@ -137,46 +128,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     /** Floating entries rendered inside the resident composer card. */
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
     /** Ambient entries below the composer card. */
-    'conversation.composer.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
-    /**
-     * The composer tool row: one chip per registered composer tool plugin.
-     *
-     * Every entry MUST declare a `label` — the owner projects it into the
-     * overflow menu and into the focused chip's tool menu, both of which name
-     * tools that are not currently rendered.
-     *
-     * At most one entry holds the composer tool focus at a time. The owner
-     * holds the focus and publishes it as `focusedId`; an entry requests or
-     * releases it through its own inject face (`ctx.conversation.toolFocus`).
-     * While an entry holds focus the row renders that entry alone, so its
-     * chip owns the row's width; the other entries are not mounted.
-     */
-    'conversation.input.left': { kind: 'list'; scope: 'session'; owner: ComposerToolOwnerProps }
+    'conversation.composer.dock': { kind: 'list'; scope: 'session' }
+    /** Compact controls at the left of the composer tool row. */
+    'conversation.input.left': { kind: 'list'; scope: 'session' }
     /** Compact controls before the composer submit action. */
-    'conversation.input.right': { kind: 'list'; scope: 'session'; owner: InputZone }
+    'conversation.input.right': { kind: 'list'; scope: 'session' }
     /** Resident composer body, including the no-Session inert state. */
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
     /** Optional draft-image rail and drop target. */
     'conversation.input.attachments': {
-      kind: 'chain'
+      kind: 'single'
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
     }
-    /** Extra rows after the resident attachment and command actions in the Composer “+” menu. */
-    'conversation.input.plus': {
-      kind: 'list'
-      scope: 'session'
-      owner: InputPlusOwnerProps
-    }
-    /**
-     * The named plan-status seat in the composer tool row, immediately right
-     * of the access-mode control — one occupant, so taking it means rendering
-     * the plan affordance yourself. The owner passes only `locked` (see
-     * {@link InputControlOwnerProps}): honour it by refusing interaction, and
-     * take everything else from the framework session kit or your own inject.
-     * Unoccupied, the seat renders nothing at all — the bar paints no
-     * placeholder, so an absent plan plugin costs no layout.
-     */
+    /** Plan control inside the composer tool row. */
     'conversation.input.plan': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
     /** Model selector inside the composer tool row. */
     'conversation.input.model': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
@@ -234,22 +199,6 @@ export interface InputZone {
   readonly input: InputState
 }
 
-/** One registered composer tool, projected from the tool row's slot ledger. */
-export interface ComposerTool {
-  /** The entry's `conversation.input.left` id, and the focus token for it. */
-  readonly id: string
-  /** The entry's resolved list label, in the active locale. */
-  readonly label: string
-}
-
-/** Owner share of one composer tool row entry. */
-export interface ComposerToolOwnerProps extends InputZone {
-  /** Every registered composer tool in row order, including this one. */
-  readonly tools: readonly ComposerTool[]
-  /** The entry id holding the composer tool focus, or null while none does. */
-  readonly focusedId: string | null
-}
-
 /** Conversation View entries obtain their data from registered standard hooks. */
 export interface ConvViewOwnerProps {
   /** Focus request addressed to the selected View. */
@@ -267,8 +216,6 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 export interface ConversationInjected {
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId) => Promise<void>
-  /** Create and open a Session explicitly outside every Workspace. */
-  selectScratch: () => Promise<void>
   /** Session-addressed composer block source, or the stable absent source. */
   hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }
@@ -279,6 +226,8 @@ export interface ConversationSessionInjected {
   readonly hooks: { readonly conversationViews: ObservableSnapshot<readonly ViewTab[]> }
   /** Bind input draft persistence to the Session-owned store instance. */
   bindDraftMirror: (write: (text: string) => void) => () => void
+  /** Select and activate one View while addressing an opaque focus request to it. */
+  openView: (view: string, focus: string) => void
 }
 
 /** Business callbacks injected into the strict Session header. */
@@ -287,6 +236,8 @@ export interface ConversationSessionHeaderInjected {
   readonly hooks: { readonly conversationViews: ObservableSnapshot<readonly ViewTab[]> }
   /** Select a Session through the Session Controller. */
   open: (sessionId: SessionId) => void
+  /** Select and activate one registered Conversation View. */
+  selectView: (view: string) => void
 }
 
 /** Owner share of the resident composer bar. */
@@ -304,12 +255,6 @@ export interface ComposerBarOwnerProps {
   placeholder?: string
   /** Optional content rendered above the composer surface. */
   accessory?: ReactNode
-  /** Floating overlay content rendered inside the composer card. */
-  overlay?: ReactNode
-  /** Right-side input controls. */
-  rightItems?: ReactNode
-  /** Ambient content below the card. */
-  footer?: ReactNode
 }
 
 /** Package-private operations injected into the resident composer bar. */
@@ -326,18 +271,10 @@ export interface ComposerBarInjected {
   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
   stop: (() => void) | undefined
   command: ((line: string) => Promise<boolean>) | undefined
-  /** Take or release this session's composer tool focus from the tool row. */
-  setToolFocus: (id: string | null) => void
   hooks: {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
-    /** Attachment-hole presentation for the attachment chain selectors. */
-    attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
-    /** Registered composer tool roster, projected from the tool row ledger. */
-    composerTools: ObservableSnapshot<readonly ComposerTool[]>
-    /** The tool holding this session's composer focus, or null. */
-    toolFocus: ObservableSnapshot<string | null>
   }
 }
 
@@ -347,20 +284,14 @@ export interface InputControlOwnerProps {
   locked: boolean
 }
 
-/** Owner share for rows added to the Composer “+” menu. */
-export interface InputPlusOwnerProps {
-  /** Dismiss the parent menu before a row begins its action. */
-  close: () => void
-  /** Whether the Composer refuses input actions. */
-  locked: boolean
-}
-
-/** Full composer-bar props: standard kit & owner share & control-seat render share & injected share (hooks bound) & locale seat. */
+/** Full props of the resident composer bar. */
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    'conversation.input.attachments' | 'conversation.input.plus' | 'conversation.input.plan'
-    | 'conversation.input.model' | 'conversation.input.left'
+    | 'conversation.input.attachments' | 'conversation.input.overlay'
+    | 'conversation.input.left' | 'conversation.input.plan'
+    | 'conversation.input.right' | 'conversation.input.model'
+    | 'conversation.composer.dock'
   >
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>
@@ -389,9 +320,7 @@ export type ConversationSlotProps =
   & PropsRenderSlots<
     | 'conversation.session' | 'conversation.session.header'
     | 'conversation.composer' | 'conversation.composer.bar'
-    | 'conversation.input.overlay'
-    | 'conversation.input.dock' | 'conversation.composer.dock'
-    | 'conversation.input.right'
+    | 'conversation.input.dock'
     | 'conversation.hero.brand.mark'
     | 'conversation.hero.workspace'
     | 'conversation.hero.agentPreset'
@@ -432,7 +361,5 @@ export interface EmptyWorkspaceOwnerProps {
   /** Currently selected Workspace, when available. */
   selectedId?: WorkspaceId | undefined
   onPick: (workspaceId: WorkspaceId) => void
-  /** Create a Session explicitly outside every Workspace. */
-  onScratch: () => void
   onClose: () => void
 }

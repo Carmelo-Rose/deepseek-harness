@@ -2,8 +2,8 @@
  * Machine state arrives through the standard provide channel
  * (useInput + inputActions); the keyboard/DOM command face and stop arrive
  * through this entry's own inject, whose hooks compartment binds
- * useNotices/useLexicon; layout-phase inputs (variant, placeholder,
- * region-slot content) ride the owner props. Session facts
+ * useNotices/useLexicon; layout-phase inputs (variant and placeholder) ride
+ * the owner props. Session facts
  * (running/removed/promptError) are self-selected via useSession.
  *
  * The text surface is the shell-owned Lexical editor bound here through
@@ -13,12 +13,11 @@
  * trigger instead of a parallel tree.
  */
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconEllipsisOutline16, IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16,
-  IconWarningOutline16, Menu, ModeChip, Toast, Tooltip,
+  IconPlusOutline16, IconWarningOutline16, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -34,44 +33,25 @@ import { ComposerContentEditable } from '../input/editor/ComposerContentEditable
 import { DecoratorPortals } from '../input/editor/DecoratorPortals.tsx'
 import { registerComposerKeymap } from '../input/editor/keymap.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
-import { COMPOSER_FILE_ACCEPT, classifyFiles, formatTextFiles, readTextFiles } from '../intake-files.ts'
 import { ContextMeter } from './ContextMeter.tsx'
 import { PermissionSelect } from './PermissionSelect.tsx'
 import css from './InputBar.module.css'
 
 export type InputBarProps = ComposerBarProps
 
-/**
- * Composer tools shown as chips before the row folds the rest into one
- * overflow menu. Three chips plus the access and plan seats are what the
- * card's own width carries before the send button wraps to a second line;
- * past that the row must fold rather than shrink (the narrow-width collapse
- * in ModeChip.module.css handles the remaining squeeze).
- */
-const COMPOSER_TOOL_CHIP_LIMIT = 3
-
-export function InputBar({
+export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addImages, removeImage, draftImages,
-  resolveSubmitMode, toggleCommandMenu, stop, command, setToolFocus, t,
-  renderSlot, renderSlotChain, useNotices, useLexicon, useMenuLauncher, useAttachmentPresentation,
-  useComposerTools, useToolFocus,
+  resolveSubmitMode, toggleCommandMenu, stop, command, t,
+  renderSlot, useNotices, useLexicon, useMenuLauncher,
   useProjection, sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory, overlay, rightItems, footer,
+  placeholder, accessory,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
   const promptError = useSession(s => s.promptError) ?? null
-  const session = useSession(s => s)
-  const composerTools = useComposerTools(s => s)
-  // A focus left behind by an unloaded plugin would render an empty row with
-  // no way back, so an unknown id reads as "no tool focused".
-  const requestedFocus = useToolFocus(s => s)
-  const focusedTool = requestedFocus !== null && composerTools.some(tool => tool.id === requestedFocus)
-    ? requestedFocus
-    : null
   const running = useSession(s => s.running) ?? false
   const subagent = useSession(s => s.subagent) ?? null
   const removed = useSession(s => s.removed) ?? false
@@ -93,8 +73,6 @@ export function InputBar({
   // Transient error banner (machine notices, image-intake rejections, and
   // prompt failures): the seq keys the Toast so an identical repeated message
   // restarts the hold-then-fade cycle instead of reusing the faded one.
-  const [plusMenuOpen, setPlusMenuOpen] = useState(false)
-  const [toolMenuOpen, setToolMenuOpen] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
   const toastSeq = useRef(0)
   const showToast = useCallback((text: string) => {
@@ -105,27 +83,24 @@ export function InputBar({
   // The deployment's image-intake limits (absent while no attachment service
   // is composed — the pre-check below then defers entirely to the host).
   const imageLimits = useProjection('imageLimits')
-  const presentation = useAttachmentPresentation(s => s)
-  const maxImageCount = presentation.kind === 'structured'
-    ? 2
-    : (presentation.maxImages ?? imageLimits?.maxImagesPerMessage)
   // Prompt failures are ordinary failures (no create/attach transaction exists
   // anymore): the toast announces promptError, the draft stays in the machine,
   // and the user resubmits. A remount over a session whose machine still holds
   // an unresolved promptError deliberately re-announces it once — the failure
   // is still pending, and a transient banner is its only surface. Attachment
-  // rejections show product copy keyed by the wire reason; other codes are
-  // developer-facing and keep the raw message plus code.
+  // rejections show product copy keyed by the wire reason — whichever domain
+  // refused them; other codes are developer-facing and keep the raw message
+  // plus code.
   useEffect(() => {
     if (promptError === null) return
-    showToast(promptError.error.code === 'attachment-error'
-      ? attachmentErrorText(t, promptError.error.details.reason, imageLimits)
-      : `${promptError.error.message} (${promptError.error.code})`)
+    const { error } = promptError
+    showToast(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
+      ? attachmentErrorText(t, error.details.reason, imageLimits)
+      : `${error.message} (${error.code})`)
   }, [promptError, showToast, t, imageLimits])
   useEffect(() => {
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -252,8 +227,8 @@ export function InputBar({
         if (files.some(file => !(imageLimits.mediaTypes as readonly string[]).includes(file.type))) {
           return addImages(files)
         }
-        if (maxImageCount !== undefined && attachments.length + files.length > maxImageCount) {
-          return t('image.tooMany', { count: maxImageCount })
+        if (attachments.length + files.length > imageLimits.maxImagesPerMessage) {
+          return t('image.tooMany', { count: imageLimits.maxImagesPerMessage })
         }
         if (files.some(file => file.size > imageLimits.maxImageBytes)) {
           return t('image.fileTooLarge', { size: imageSizeText(imageLimits.maxImageBytes) })
@@ -267,53 +242,9 @@ export function InputBar({
       return addImages(files)
     })()
     if (rejected !== null) showToast(rejected)
-  }, [addImages, attachments, imageLimits, maxImageCount, showToast, t])
+  }, [addImages, attachments, imageLimits, showToast, t])
 
-  const insertText = useCallback((text: string): void => {
-    if (keyboard === undefined || machineBusy || locked) return
-    keyboard.paste(text)
-  }, [keyboard, locked, machineBusy])
-
-  const intakeFiles = useCallback(async (files: readonly File[]): Promise<void> => {
-    const { images, texts, unsupported } = classifyFiles(files)
-    if (images.length > 0) intakeImages(images)
-    if (texts.length === 0) {
-      if (unsupported.length > 0) showToast(t('file.unsupportedType'))
-      return
-    }
-    const textLimit = imageLimits
-    const acceptedText = textLimit === undefined ? texts : texts.filter(file => file.size <= textLimit.maxImageBytes)
-    const oversizedText = textLimit === undefined || acceptedText.length === texts.length
-      ? []
-      : texts.filter(file => file.size > textLimit.maxImageBytes)
-    const { accepted, rejected } = await readTextFiles(acceptedText)
-    if (accepted.length > 0) insertText(formatTextFiles(accepted))
-    if (oversizedText.length > 0 && textLimit !== undefined) showToast(t('file.tooLarge', { size: imageSizeText(textLimit.maxImageBytes) }))
-    else if (unsupported.length > 0 || rejected.length > 0) showToast(t('file.unsupportedType'))
-  }, [imageLimits, intakeImages, insertText, showToast, t])
-
-  const canAcceptDrop = !locked && !machineBusy
-
-  const onFileChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    const files = [...e.currentTarget.files ?? []]
-    if (files.length > 0) void intakeFiles(files)
-    e.currentTarget.value = ''
-  }
-
-  const closePlusMenu = (): void => { setPlusMenuOpen(false) }
-  const onAttach = (): void => {
-    closePlusMenu()
-    fileInputRef.current?.click()
-  }
-  const onCommandMenu = (): void => {
-    closePlusMenu()
-    if (toggleCommandMenu === undefined) return
-    toggleCommandMenu(keyboard === undefined ? { start: 0, end: 0 } : keyboard.caretSpan())
-  }
-  const onPlusMenuSelect = (id: string): void => {
-    if (id === 'attachment') onAttach()
-    else if (id === 'command') onCommandMenu()
-  }
+  const canAcceptDrop = !locked && !machineBusy && addImages !== undefined
 
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
@@ -364,6 +295,10 @@ export function InputBar({
     editor?.getRootElement()?.focus({ preventScroll: true })
   }
 
+  const onToggleCommandMenu = (): void => {
+    if (keyboard !== undefined) toggleCommandMenu?.(keyboard.caretSpan())
+  }
+
   // The no-session Workspace trigger: the resident editable div acts as the
   // picker trigger for keyboard users (no editor is bound in this state).
   const onWorkspaceKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -389,55 +324,6 @@ export function InputBar({
     /* v8 ignore next -- defensive: the primary button is disabled while empty||disabled, so a click cannot reach the false arm. */
     if (!empty && !disabled && !machineBusy) inputActions.submit()
   }
-
-  // The composer tool row. Unfocused it plants the first chips inline and
-  // folds the rest into one menu; focused it renders that entry alone, so the
-  // mode's own segments own the row width.
-  // No registered tool means no row at all: an empty flex box would still
-  // spend the .tools gap next to the plan seat.
-  const toolOwner = session === undefined || input === undefined || composerTools.length === 0
-    ? undefined
-    : { session, input, tools: composerTools, focusedId: focusedTool }
-  const overflowTools = composerTools.slice(COMPOSER_TOOL_CHIP_LIMIT)
-  const toolChips: ReactNode = toolOwner === undefined
-    ? null
-    : focusedTool !== null
-      ? renderSlot('conversation.input.left', toolOwner, { only: focusedTool })
-      : (
-        <>
-          {composerTools.slice(0, COMPOSER_TOOL_CHIP_LIMIT).map(tool => (
-            <Fragment key={tool.id}>
-              {renderSlot('conversation.input.left', toolOwner, { only: tool.id })}
-            </Fragment>
-          ))}
-          {overflowTools.length > 0 && (
-            <Menu
-              open={toolMenuOpen}
-              portal
-              side="top"
-              items={overflowTools.map(tool => ({ id: tool.id, label: tool.label }))}
-              onSelect={(id) => {
-                setToolMenuOpen(false)
-                setToolFocus(id)
-              }}
-              onClose={() => { setToolMenuOpen(false) }}
-              anchor={(
-                <ModeChip>
-                  <ModeChip.Segment
-                    kind="identity"
-                    label={t('input.moreTools', { count: overflowTools.length })}
-                    icon={<IconEllipsisOutline16 />}
-                    expanded={toolMenuOpen}
-                    onClick={() => { setToolMenuOpen(open => !open) }}
-                  >
-                    {t('input.moreTools', { count: overflowTools.length })}
-                  </ModeChip.Segment>
-                </ModeChip>
-              )}
-            />
-          )}
-        </>
-      )
 
   // The Access seat: the projection-fed permission chip (renders nothing
   // while the permissions key is absent — permission-less host or Draft —
@@ -505,17 +391,17 @@ export function InputBar({
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
       >
-        {overlay !== undefined && <div className={css.overlayAnchor}>{overlay}</div>}
+        {sessionId !== undefined && (
+          <div className={css.overlayAnchor}>{renderSlot('conversation.input.overlay', {})}</div>
+        )}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
-        {renderSlotChain('conversation.input.attachments', {
+        {renderSlot('conversation.input.attachments', {
           attachments,
-          presentation,
           canAcceptDrop,
-          onAddFiles: (files) => { void intakeFiles(files) },
           onAddImages: intakeImages,
           onRemoveImage: (id) => { removeImage?.(id) },
           dropLimits: imageLimits === undefined ? undefined : {
-            count: maxImageCount ?? imageLimits.maxImagesPerMessage,
+            count: imageLimits.maxImagesPerMessage,
             size: imageSizeText(imageLimits.maxImageBytes),
           },
         })}
@@ -550,46 +436,34 @@ export function InputBar({
             <DecoratorPortals editor={workspaceTrigger ? null : editor} />
           </div>
         </div>
-        <input ref={fileInputRef} type="file" multiple hidden accept={COMPOSER_FILE_ACCEPT} onChange={onFileChange} />
         <div className={css.row}>
           <div className={css.tools}>
-            <Menu
-              open={plusMenuOpen}
-              portal
-              side="top"
-              items={[
-                { id: 'attachment', label: t('input.uploadAttachment'), icon: <IconPaperclipOutline16 /> },
-                { id: 'command', label: t('input.commands'), icon: <IconTerminalPromptOutline16 />, disabled: toggleCommandMenu === undefined },
-              ]}
-              onSelect={onPlusMenuSelect}
-              onClose={closePlusMenu}
-              anchor={(
-                <Tooltip label={t('input.plus')} side="top" delayMs={500}>
-                  <button
-                    type="button"
-                    className={css.add}
-                    aria-label={t('input.plus')}
-                    aria-haspopup="menu"
-                    aria-expanded={plusMenuOpen}
-                    disabled={locked || machineBusy}
-                    onMouseDown={keepFocus}
-                    onClick={() => { setPlusMenuOpen(open => !open) }}
-                  >
-                    <IconPlusOutline16 size={14} />
-                  </button>
-                </Tooltip>
-              )}
-            >
-              {renderSlot('conversation.input.plus', { close: closePlusMenu, locked })}
-            </Menu>
+            <Tooltip label={t('input.commands')} side="top" delayMs={500}>
+              <button
+                type="button"
+                className={css.add}
+                aria-label={t('input.commands')}
+                aria-haspopup="listbox"
+                aria-expanded={commandMenuOpen}
+                disabled={locked || toggleCommandMenu === undefined}
+                onMouseDown={keepFocus}
+                onClick={onToggleCommandMenu}
+              >
+                <IconPlusOutline16 size={14} />
+              </button>
+            </Tooltip>
             <div className={css.modes}>
               {accessSelect}
               {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
             </div>
-            {toolChips !== null && <div className={css.toolChips}>{toolChips}</div>}
+            {input === undefined || sessionId === undefined
+              ? null
+              : renderSlot('conversation.input.left', {})}
           </div>
           <div className={css.trailing}>
-            {rightItems}
+            {input === undefined || sessionId === undefined
+              ? null
+              : renderSlot('conversation.input.right', {})}
             {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
             <ContextMeter useProjection={useProjection} t={t} />
             {interruptible && (
@@ -631,7 +505,9 @@ export function InputBar({
           </div>
         </div>
       </div>
-      {footer}
+      {variant === 'composer' && input !== undefined && sessionId !== undefined
+        ? renderSlot('conversation.composer.dock', {})
+        : null}
     </div>
   )
-}
+})

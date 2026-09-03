@@ -9,7 +9,7 @@ import {
   WorkspaceOrderInvalidError,
   WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
-import { TypertRemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { workspaceView } from './feed.ts'
 import type {
   WorkspaceArchiveSessionRequest,
@@ -45,7 +45,7 @@ export class WorkspaceCommands {
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
     return this.enqueue(async () => {
       if (this.ctx.get('managedWorkspaces') !== undefined) {
-        throw failure(
+        throw new RemoteError(
           'managed-workspace-required',
           'This deployment accepts only managed workspace creation and adoption',
           {},
@@ -59,11 +59,12 @@ export class WorkspaceCommands {
         const workspace = await this.ctx.workspaceRegistry.create(request.path)
         return { workspace: workspaceView(workspace), created: true }
       } catch (error) {
-        if (error instanceof TypertRemoteFailure) throw error
-        throw failure(
-          'workspace-invalid-path',
+        if (remoteErrorOf(error) !== undefined) throw error
+        throw new RemoteError(
+          'workspace/invalid-path',
           `cannot create a Workspace at "${request.path}": ${errorMessage(error)}`,
           { path: request.path },
+          { cause: error },
         )
       }
     })
@@ -121,19 +122,15 @@ export class WorkspaceCommands {
   rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue> {
     const title = request.title.trim()
     if (title === '') {
-      return Promise.reject(failure(
-        'bad-request',
-        'Workspace rename requires a non-blank title',
-        {},
-      ))
+      return Promise.reject(new RemoteError('gateway/bad-request', 'Workspace rename requires a non-blank title', {}))
     }
     return this.enqueue(async () => {
       const workspace = this.requireWorkspace(request.workspaceId)
       if (title !== workspace.title) {
         if (this.ctx.workspaceRegistry.list().some(candidate =>
           candidate.id !== workspace.id && candidate.title === title)) {
-          throw failure(
-            'workspace-name-conflict',
+          throw new RemoteError(
+            'workspace/name-conflict',
             `Workspace name '${title}' is already in use`,
             { name: title },
           )
@@ -170,7 +167,7 @@ export class WorkspaceCommands {
   private requireManaged() {
     const managed = this.ctx.get('managedWorkspaces')
     if (managed === undefined) {
-      throw failure('managed-workspace-unavailable', 'This deployment has no managed workspace provider', {})
+      throw new RemoteError('managed-workspace-unavailable', 'This deployment has no managed workspace provider', {})
     }
     return managed
   }
@@ -206,8 +203,8 @@ export class WorkspaceCommands {
       await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId)
     } catch (error) {
       if (!(error instanceof WorkspaceMoveInvalidError)) throw error
-      throw failure(
-        'workspace-move-invalid',
+      throw new RemoteError(
+        'workspace/move-invalid',
         error.message,
         {
           workspaceId: request.workspaceId,
@@ -216,6 +213,7 @@ export class WorkspaceCommands {
             ? {}
             : { beforeSessionId: request.beforeSessionId },
         },
+        { cause: error },
       )
     }
     return { workspace: workspaceView(workspace) }
@@ -231,7 +229,7 @@ export class WorkspaceCommands {
       await this.ctx.workspaceRegistry.archiveSession(request.sessionId)
     } catch (error) {
       if (!(error instanceof WorkspaceUnknownSessionError)) throw error
-      throw failure('session-not-found', error.message, { sessionId: request.sessionId })
+      throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
     }
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
   }
@@ -249,20 +247,12 @@ export class WorkspaceCommands {
   }
 }
 
-function workspaceNotFound(workspaceId: WorkspaceId): TypertRemoteFailure {
-  return failure(
-    'workspace-not-found',
+function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not-found'> {
+  return new RemoteError(
+    'workspace/not-found',
     `Workspace "${workspaceId}" not found`,
     { workspaceId },
   )
-}
-
-function failure(
-  code: string,
-  message: string,
-  details: object,
-): TypertRemoteFailure {
-  return new TypertRemoteFailure({ code, message, details })
 }
 
 function errorMessage(error: unknown): string {
@@ -271,12 +261,13 @@ function errorMessage(error: unknown): string {
 
 function mapManagedError(
   error: unknown,
-  fallbackCode = 'managed-workspace-unavailable',
+  fallbackCode: 'managed-workspace-unavailable' | 'workspace-retire-failed' = 'managed-workspace-unavailable',
   details: object = {},
-): TypertRemoteFailure {
-  if (error instanceof TypertRemoteFailure) return error
+): RemoteError {
+  const remote = remoteErrorOf(error)
+  if (remote !== undefined) return remote
   if (error instanceof ManagedWorkspaceError) {
-    return failure(error.code, error.message, error.details)
+    return new RemoteError(error.code, error.message, error.details as never, { cause: error })
   }
-  return failure(fallbackCode, errorMessage(error), details)
+  return new RemoteError(fallbackCode, errorMessage(error), details as never, { cause: error })
 }

@@ -4,13 +4,13 @@
  * and WorkspacePicker fills the conversation hero's picker hole
  * (`conversation.hero.workspace` — both hero forms). Both read real Host
  * Workspaces through the global useWorkspaces hook, and each declares its
- * own `single` workspace-add child hole for the composed flow package's
+ * own `single` directory-flow child hole for the composed picker package's
  * client half (see the contract module doc). Export discipline:
  * packages/client/AGENTS.md.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { IWorkspaces, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls the Controller service merges.
@@ -29,26 +29,9 @@ import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { WorkspacePicker } from './WorkspacePicker.tsx'
 import { en, zh, type WorkspaceKey } from './locales.ts'
 
-/** Optional deletion presentation contributed by a managed-workspace UI package. */
-export interface ManagedWorkspacePresentation {
-  /**
-   * Describe deletion without implying that retained files remain user-accessible.
-   * @param title - Workspace display title.
-   * @returns localized confirmation text.
-   */
-  deleteDescription(title: string): string
-}
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    managedWorkspacePresentation: ManagedWorkspacePresentation
-  }
-}
-
 export type { UiWorkspace } from './navigation.ts'
 export type {
-  WorkspaceAddFlowOwnerProps, WorkspaceAddFlowOutcome, WorkspaceAddFlowSlotName,
-  WorkspaceAddingHooks, WorkspaceAddingInjected,
+  DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   WorkspaceBrowserInjected, WorkspaceBrowserProps, WorkspacePickerInjected, WorkspacePickerProps,
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
@@ -77,7 +60,7 @@ const NS = 'workspace'
  * declaration through `slots.inject()` instead of assuming order.
  */
 export const inject = [
-  'slots', 'sessions', 'workspaces', 'locale', 'connection', 'remote',
+  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker',
 ]
 
 /**
@@ -87,12 +70,10 @@ export const inject = [
  * @param ctx - client root context.
  */
 export function apply(ctx: Context): void {
-  const connection = ctx.get('connection') as ConnectionHandle
   const sessions = ctx.get('sessions') as ISessions
   const workspaces = ctx.get('workspaces') as IWorkspaces
-  const connectionGeneration = connection.generation
   const uiWorkspace = new UiWorkspaceService(
-    ctx, ctx.get('remote.directoryPicker'), workspaces, sessions)
+    ctx, ctx.remote.directoryPicker, workspaces, sessions)
   ctx.slots.provideRoot({ hooks: { workspaces: workspaces.list } })
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workspace: dictionaries')
 
@@ -103,18 +84,21 @@ export function apply(ctx: Context): void {
   }
 
   // Stable per-surface occupancy sources (the renderer's hook cache keys by
-  // source identity): true while the surface's workspace-add hole is filled.
-  const flowSource = (hole: 'sidebar.workspaces.addFlow' | 'conversation.hero.workspace.addFlow'): HostObservable<boolean> => ({
+  // source identity): true while the surface's directory-flow hole is filled.
+  const flowSource = (hole: 'sidebar.workspaces.directoryFlow' | 'conversation.hero.workspace.directoryFlow'): HostObservable<boolean> => ({
     getSnapshot: () => ctx.slots.entries(hole).length > 0,
     subscribe: listener => ctx.slots.subscribe(hole, listener),
   })
-  const browserFlowSource = flowSource('sidebar.workspaces.addFlow')
-  const pickerFlowSource = flowSource('conversation.hero.workspace.addFlow')
+  const browserFlowSource = flowSource('sidebar.workspaces.directoryFlow')
+  const hostInfo: HostObservable<RemoteHostFacts> = {
+    getSnapshot: () => ctx.remote.$host,
+    subscribe: listener => ctx.on('connection/reset', listener),
+  }
+  const pickerFlowSource = flowSource('conversation.hero.workspace.directoryFlow')
   const browserInjected = (): WorkspaceBrowserInjected => ({
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId) => { uiWorkspace.startSession(workspaceId) },
-    startScratchSession: () => { uiWorkspace.startScratchSession() },
     open: (sessionId) => { sessions.open(sessionId) },
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
@@ -135,7 +119,6 @@ export function apply(ctx: Context): void {
     },
     renameWorkspace: async (workspaceId, title) => { await workspaces.rename(workspaceId, title) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
-    managedDeleteDescription: title => ctx.get('managedWorkspacePresentation')?.deleteDescription(title),
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },
@@ -144,18 +127,18 @@ export function apply(ctx: Context): void {
       await workspaces.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     },
     createWorkspace: input => workspaces.create(input),
-    hooks: { workspaceAddFlow: browserFlowSource, connectionGeneration },
+    hooks: { directoryFlow: browserFlowSource, hostInfo },
   })
   const pickerInjected = (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
-    hooks: { workspaceAddFlow: pickerFlowSource },
+    hooks: { directoryFlow: pickerFlowSource },
   })
-  // Each registration declares its workspace-add child in the same call;
+  // Each registration declares its directory-flow child in the same call;
   // slot injection follows both the owner and declaration HMR lifetimes.
   ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
     {
       name: 'sidebar.workspaces',
-      children: { 'sidebar.workspaces.addFlow': { kind: 'single', scope: 'root' } },
+      children: { 'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' } },
       store: createWorkspaceViewStore(),
       inject: browserInjected,
       locale: NS,
@@ -165,7 +148,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.hero.workspace', () => ctx.slots.register(
     {
       name: 'conversation.hero.workspace',
-      children: { 'conversation.hero.workspace.addFlow': { kind: 'single', scope: 'root' } },
+      children: { 'conversation.hero.workspace.directoryFlow': { kind: 'single', scope: 'root' } },
       inject: pickerInjected,
       locale: NS,
     },

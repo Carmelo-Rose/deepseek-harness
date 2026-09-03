@@ -160,7 +160,7 @@ describe('productPipeline Remote', () => {
       jobId: started.value.jobId,
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
-    }), { ignorable: true })
+    }))
 
     resolveRun(result())
     await vi.waitFor(() => { expect(current.append).toHaveBeenCalledTimes(2) })
@@ -169,7 +169,7 @@ describe('productPipeline Remote', () => {
       status: 'succeeded',
       publishedRoot: '/tmp/detail/sku-1',
       failedSlotCount: 1,
-    }), { ignorable: true })
+    }))
   })
 
   it('aborts a live job only for its owning Session', async () => {
@@ -204,7 +204,7 @@ describe('productPipeline Remote', () => {
     await vi.waitFor(() => { expect(current.append).toHaveBeenCalledTimes(2) })
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       status: 'cancelled',
-    }), { ignorable: true })
+    }))
   })
 
   it('shares slash-command startup, defaults the omitted template, and rejects extra arguments', async () => {
@@ -219,7 +219,7 @@ describe('productPipeline Remote', () => {
       .toEqual({ kind: 'success', text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' })
     expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({
       relativePath: 'sku-1', workflowId: 'hat-62604171-v1',
-    }), { ignorable: true })
+    }))
     expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1 hat-62604171-v1 extra' }))
       .toEqual({ kind: 'error', text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' })
   })
@@ -249,7 +249,7 @@ describe('productPipeline Remote', () => {
     expect(signal?.aborted).toBe(true)
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       status: 'cancelled',
-    }), { ignorable: true })
+    }))
   })
 
   it('lists product candidates under sourceRoot', async () => {

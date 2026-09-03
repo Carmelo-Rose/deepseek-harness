@@ -1,14 +1,15 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
+import { apply as hostApply } from '../src/index.ts'
 
-async function bench(withDirectoryPicker = true) {
+async function bench() {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const create = vi.fn(async (input: { name: string } | { path: string }) => ({
@@ -58,16 +59,10 @@ async function bench(withDirectoryPicker = true) {
     binding,
     fork,
   } as never)
-  ctx.provide('connection', {
-    generation: { getSnapshot: () => undefined, subscribe: () => () => {} },
-  } as never)
   const pickDirectory = vi.fn(() => Promise.resolve({ ok: true as const, value: '/projects/picked' }))
   const directoryPicker = { pick: pickDirectory }
-  const remote = new TestRemote(ctx)
-  if (withDirectoryPicker) {
-    Object.assign(remote, { directoryPicker })
-    ctx.provide('remote.directoryPicker', directoryPicker as never)
-  }
+  Object.assign(new TestRemote(ctx), { directoryPicker })
+  ctx.provide('remote.directoryPicker', directoryPicker as never)
   const locale = new LocaleRuntime(ctx)
   // These specs assert the shipped Chinese copy. There is no jsdom `window`
   // in this lane, so browser-language detection never runs and the locale
@@ -89,18 +84,14 @@ function declare(slots: SlotRegistry, ...names: HoleName[]): () => void {
 }
 
 describe('ui-workspace apply', () => {
-  it('declares the services it drives', () => {
-    expect(inject).toEqual([
-      'slots', 'sessions', 'workspaces', 'locale', 'connection', 'remote',
-    ])
+  it('keeps the host Loader entry inert', () => {
+    expect(hostApply).not.toThrow()
   })
 
-  it('activates without a directory-picker Remote for managed compositions', async () => {
-    const b = await bench(false)
-    declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace')
-    await b.ctx.plugin({ inject: [...inject], apply }).await()
-    expect(b.ctx.get('uiWorkspace')).toBeDefined()
-    expect(b.slots.entries('sidebar.workspaces')[0]!.component).toBe(WorkspaceBrowser)
+  it('declares the services it drives', () => {
+    expect(inject).toEqual([
+      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker',
+    ])
   })
 
   it('registers browser and pickers for declarations arriving before or after apply', async () => {
@@ -162,29 +153,29 @@ describe('ui-workspace apply', () => {
     expect(b.create).toHaveBeenCalledWith({ path: '/tmp/project' })
   })
 
-  it('declares the two workspace-add holes and reports their occupancy per surface', async () => {
+  it('declares the two directory-flow holes and reports their occupancy per surface', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace')
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     // Registration declared the child holes (declaration = render authorization).
-    expect(b.slots.spec('sidebar.workspaces.addFlow')).toMatchObject({ kind: 'single' })
-    expect(b.slots.spec('conversation.hero.workspace.addFlow')).toMatchObject({ kind: 'single' })
+    expect(b.slots.spec('sidebar.workspaces.directoryFlow')).toMatchObject({ kind: 'single' })
+    expect(b.slots.spec('conversation.hero.workspace.directoryFlow')).toMatchObject({ kind: 'single' })
 
     const browser = (b.slots.entries('sidebar.workspaces')[0]!.inject as () => WorkspaceBrowserInjected)()
     const picker = (b.slots.entries('conversation.hero.workspace')[0]!.inject as () => WorkspacePickerInjected)()
-    expect(browser.hooks.workspaceAddFlow.getSnapshot()).toBe(false)
-    expect(browser.hooks.connectionGeneration.getSnapshot()).toBeUndefined()
-    expect(picker.hooks.workspaceAddFlow.getSnapshot()).toBe(false)
+    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.hooks.hostInfo.getSnapshot()).toMatchObject({ home: undefined })
+    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
     // A flow occupant flips exactly its own surface, and the source notifies.
     const notified = vi.fn()
-    const unsubscribe = browser.hooks.workspaceAddFlow.subscribe(notified)
-    const dispose = b.slots.register({ name: 'sidebar.workspaces.addFlow' } as never, () => null)
-    expect(browser.hooks.workspaceAddFlow.getSnapshot()).toBe(true)
-    expect(picker.hooks.workspaceAddFlow.getSnapshot()).toBe(false)
+    const unsubscribe = browser.hooks.directoryFlow.subscribe(notified)
+    const dispose = b.slots.register({ name: 'sidebar.workspaces.directoryFlow' } as never, () => null)
+    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(true)
+    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
     await Promise.resolve()
     expect(notified).toHaveBeenCalled()
     dispose()
-    expect(browser.hooks.workspaceAddFlow.getSnapshot()).toBe(false)
+    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
     unsubscribe()
   })
 
@@ -192,7 +183,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     b.search.mockImplementationOnce(async () => ({
       ok: false,
-      error: { code: 'internal', message: 'index unavailable', details: {} },
+      error: new RemoteError('gateway/internal', 'index unavailable', {}),
     }) as never)
     declare(b.slots, 'sidebar.workspaces')
     await b.ctx.plugin({ inject: [...inject], apply }).await()

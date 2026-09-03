@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-07-20-gui-testing-system.md
-2026-07-20-gui-testing-system.md: 04d2665d9203c205d33c142f0f0d4338c3f08ef8
-2026-07-20-gui-testing-system.zh.md: a17f8b1aa083b287c346ada3be507238b6cd3d47
+2026-07-20-gui-testing-system.md: c93550eab1d44626ab4888701648373abed94d0b
+2026-07-20-gui-testing-system.zh.md: 4ff32ef05c6fe6acaf4150be1b4e07a7a804fff8

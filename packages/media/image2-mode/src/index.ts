@@ -180,19 +180,19 @@ export class Image2ModeService extends TypertRemoteService {
         const checkpoint = snapshotOf(kernelSnapshot)
         if (!started.value) {
           started.value = true
-          session.append('image2/job-start', payload(checkpoint), { ignorable: true })
+          session.append('image2/job-start', payload(checkpoint))
           return
         }
-        session.append('image2/job-progress', payload(checkpoint), { ignorable: true })
+        session.append('image2/job-progress', payload(checkpoint))
       },
     })
     this.liveJobs.set(jobId, run)
     try {
       const terminal = snapshotOf(await run.result)
       if (!started.value) {
-        session.append('image2/job-start', payload(terminal), { ignorable: true })
+        session.append('image2/job-start', payload(terminal))
       }
-      session.append('image2/job-end', payload(terminal), { ignorable: true })
+      session.append('image2/job-end', payload(terminal))
       await this.requireTable().put(jobId, Object.freeze({
         jobId,
         createdAt: Date.now(),
@@ -245,13 +245,13 @@ export class Image2ModeService extends TypertRemoteService {
           const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot))
           // Progress only: the job already opened with its own start event, and
           // a second start would fork the Conversation Node.
-          session.append('image2/job-progress', payload(checkpoint), { ignorable: true })
+          session.append('image2/job-progress', payload(checkpoint))
         },
       })
       this.liveJobs.set(request.jobId, run)
       try {
         const merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result))
-        session.append('image2/job-end', payload(merged), { ignorable: true })
+        session.append('image2/job-end', payload(merged))
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))
       } finally {

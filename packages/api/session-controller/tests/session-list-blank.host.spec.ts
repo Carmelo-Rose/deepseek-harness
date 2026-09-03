@@ -83,7 +83,7 @@ describe('summary blank = conversation not started', () => {
       const session = ctx.sessions.create()
       attach(session)
       vi.setSystemTime(new Date(2_000))
-      session.append('image2/job-start', {} as never, { ignorable: true })
+      session.append('image2/job-start', {} as never)
 
       const response = await remote.list({})
       if (!response.ok) throw new Error('list failed')

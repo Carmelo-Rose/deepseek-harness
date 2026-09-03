@@ -12,21 +12,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { UiConversation } from './conversation/assembly.ts'
 import type { ViewTab } from './contract/views.ts'
 import type {
-  ComposerBarInjected, ComposerTool, ConversationInjected, ConversationSessionHeaderInjected,
+  ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected,
   ConversationSessionInjected,
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
-import { createConversationStore } from './stores.ts'
+import { createConversationStore, readConversationViewPreference } from './stores.ts'
 import { ConversationController, UnsupportedImageMediaTypeError } from './service.ts'
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './contract/composer-blocks.ts'
-import {
-  ComposerAttachmentPresentationRegistry, DEFAULT_ATTACHMENT_PRESENTATION,
-} from './input/attachment-presentation.ts'
-import type { ComposerAttachmentPresentation } from './input/attachment-presentation.ts'
-import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
-import { ComposerToolFocusRegistry } from './composer/tool-focus.ts'
 import { InputHub } from './input/hub.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
 import { queueDockEntry } from './queue/QueueDock.tsx'
@@ -36,6 +30,7 @@ import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
 import { todoDockEntry } from './skeleton/TodoPanel.tsx'
+import { resolveActiveView } from './view-selection.ts'
 import { en, NS, zh, type ConversationKey } from './locales.ts'
 import { CONVERSATION_SETTINGS_NAMESPACE, type ConversationSettings } from '../submission-settings.ts'
 
@@ -70,20 +65,11 @@ const ABSENT_MENU_LAUNCHER = {
   getSnapshot: (): string | null => null,
   subscribe: () => () => {},
 }
-const ABSENT_PRESENTATION = {
-  getSnapshot: (): ComposerAttachmentPresentation => DEFAULT_ATTACHMENT_PRESENTATION,
-  subscribe: () => () => {},
-}
-const ABSENT_TOOL_FOCUS = {
-  getSnapshot: (): string | null => null,
-  subscribe: () => () => {},
-}
 
 interface WorkspaceNavigation {
   connectWorkspace(
     workspaceId: Parameters<ConversationInjected['selectWorkspace']>[0],
   ): Promise<SessionId>
-  connectScratch(): Promise<SessionId>
 }
 
 /** Resolve the session-scoped Conversation action face, failing loud. */
@@ -144,67 +130,50 @@ export function apply(ctx: Context): void {
     }
     return tabs
   }
+  const activateView = (sessionId: SessionId, preferred: string | null): void => {
+    const active = resolveActiveView(viewTabs(), preferred)
+    if (active !== undefined) uiConversation.binding(sessionId).activate(active.id)
+  }
+  const restoreView = (sessionId: SessionId): void => {
+    activateView(sessionId, readConversationViewPreference(sessionId))
+  }
+  const restoreCurrentView = (): void => {
+    const sessionId = sessions.list.getSnapshot().current
+    if (sessionId !== undefined && sessions.binding(sessionId) !== undefined) {
+      restoreView(sessionId)
+    }
+  }
   const conversationViews = createSnapshotStore<readonly ViewTab[]>(viewTabs())
   const refreshViews = (): void => {
     const current = conversationViews.getSnapshot()
     const next = viewTabs()
-    if (current.length === next.length
+    const unchanged = current.length === next.length
       && current.every((tab, index) => {
         const candidate = next.at(index)
         return candidate !== undefined && tab.id === candidate.id && tab.label === candidate.label
-      })) return
-    conversationViews.set(next)
+      })
+    if (!unchanged) conversationViews.set(next)
+    restoreCurrentView()
   }
   ctx.effect(() => {
+    let currentSessionId = sessions.list.getSnapshot().current
     const disposeViews = slots.subscribe('conversation.view', refreshViews)
     const disposeLocale = ctx.locale.subscribe(refreshViews)
+    const disposeCurrent = sessions.list.subscribe(() => {
+      const nextSessionId = sessions.list.getSnapshot().current
+      if (nextSessionId === currentSessionId) return
+      currentSessionId = nextSessionId
+      restoreCurrentView()
+    })
     return () => {
+      disposeCurrent()
       disposeLocale()
       disposeViews()
     }
-  }, 'ui-conversation: View roster')
-
-  // The composer tool roster: the same ledger projection as the View tabs,
-  // over the tool row. InputBar names tools it does not render (the overflow
-  // menu and the focused chip's tool menu), so the labels must be readable
-  // without mounting their entries.
-  const composerToolRoster = (): ComposerTool[] => {
-    const tools: ComposerTool[] = []
-    for (const entry of slots.entries('conversation.input.left')) {
-      /* v8 ignore next -- list registration validates id at load. */
-      if (entry.options.id === undefined) continue
-      tools.push({
-        id: entry.options.id,
-        label: resolveSlotLabel(entry.options.label) ?? entry.options.id,
-      })
-    }
-    return tools
-  }
-  const composerTools = createSnapshotStore<readonly ComposerTool[]>(composerToolRoster())
-  const refreshComposerTools = (): void => {
-    const current = composerTools.getSnapshot()
-    const next = composerToolRoster()
-    if (current.length === next.length
-      && current.every((tool, index) => {
-        const candidate = next.at(index)
-        return candidate !== undefined && tool.id === candidate.id && tool.label === candidate.label
-      })) return
-    composerTools.set(next)
-  }
-  ctx.effect(() => {
-    const disposeTools = slots.subscribe('conversation.input.left', refreshComposerTools)
-    const disposeLocale = ctx.locale.subscribe(refreshComposerTools)
-    return () => {
-      disposeLocale()
-      disposeTools()
-    }
-  }, 'ui-conversation: composer tool roster')
+  }, 'ui-conversation: View selection')
 
   const inputHub = new InputHub(ctx, t)
   const composerBlocks = new ComposerBlockRegistry()
-  const attachmentPresentation = new ComposerAttachmentPresentationRegistry()
-  const submitInterceptors = new ComposerSubmitInterceptorRegistry()
-  const toolFocus = new ComposerToolFocusRegistry()
 
   // Conversation assembly and input share the Session binding lifecycle. The
   // source roster is installed before any consuming Slot entry.
@@ -213,9 +182,11 @@ export function apply(ctx: Context): void {
     props: ['inputActions'],
     resolve: (binding) => {
       const shell = inputHub.shellFor(binding)
+      const conversation = uiConversation.binding(binding)
+      restoreView(binding.sessionId)
       return {
         hooks: {
-          conversation: uiConversation.binding(binding).snapshot,
+          conversation: conversation.snapshot,
           input: shell.state,
         },
         props: { inputActions: shell.actions },
@@ -231,10 +202,7 @@ export function apply(ctx: Context): void {
       'conversation.session.header': { kind: 'single', scope: 'session' },
       'conversation.composer': { kind: 'chain', scope: 'session' },
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
-      'conversation.input.overlay': { kind: 'list', scope: 'session' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
-      'conversation.composer.dock': { kind: 'list', scope: 'session' },
-      'conversation.input.right': { kind: 'list', scope: 'session' },
       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
       'conversation.hero.agentPreset': { kind: 'single', scope: 'root' },
@@ -262,25 +230,6 @@ export function apply(ctx: Context): void {
         }
         sessions.open(nextId)
       },
-      selectScratch: async () => {
-        const nextId = await workspaceNavigation.connectScratch()
-        if (sessionId !== undefined && nextId !== sessionId) {
-          const from = inputHub.shell(sessionId)
-          const draft = from.snapshot.draft
-          const imageIds = from.snapshot.imageIds
-          const next = inputHub.shell(nextId)
-          if (imageIds.length === 0 || next.addImages(imageIds)) {
-            if (draft !== '') {
-              next.setDraft(draft)
-              from.setDraft('')
-            }
-            if (imageIds.length > 0) {
-              for (const id of imageIds) from.removeImage(id)
-            }
-          }
-        }
-        sessions.open(nextId)
-      },
     }),
   }, ConversationRoot)
 
@@ -290,9 +239,13 @@ export function apply(ctx: Context): void {
       'conversation.view': { kind: 'list', scope: 'session' },
     },
     store: conversationStore,
-    inject: (sessionId: SessionId, _actions: BoundActions<typeof conversationStore>): ConversationSessionInjected => ({
+    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionInjected => ({
       hooks: { conversationViews },
       bindDraftMirror: write => inputHub.shell(sessionId).bindMirror(write),
+      openView: (view, focus) => {
+        activateView(sessionId, view)
+        actions.openView(view, focus)
+      },
     }),
   }, ConversationSession)
 
@@ -305,9 +258,13 @@ export function apply(ctx: Context): void {
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
     },
     store: conversationStore,
-    inject: (): ConversationSessionHeaderInjected => ({
+    inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
       hooks: { conversationViews },
       open: (id) => { sessions.open(id) },
+      selectView: (view) => {
+        activateView(sessionId, view)
+        actions.setView(view)
+      },
     }),
   }, ConversationSessionHeader)
 
@@ -315,11 +272,13 @@ export function apply(ctx: Context): void {
     name: 'conversation.composer.bar',
     locale: NS,
     children: {
-      'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
+      'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
+      'conversation.input.overlay': { kind: 'list', scope: 'session' },
       'conversation.input.left': { kind: 'list', scope: 'session' },
-      'conversation.input.plus': { kind: 'list', scope: 'session' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
+      'conversation.input.right': { kind: 'list', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
+      'conversation.composer.dock': { kind: 'list', scope: 'session' },
     },
     inject: (sessionId: SessionId | undefined): ComposerBarInjected => {
       if (sessionId === undefined) {
@@ -333,14 +292,10 @@ export function apply(ctx: Context): void {
           toggleCommandMenu: undefined,
           stop: undefined,
           command: undefined,
-          setToolFocus: () => {},
           hooks: {
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
-            attachmentPresentation: ABSENT_PRESENTATION,
-            composerTools,
-            toolFocus: ABSENT_TOOL_FOCUS,
           },
         }
       }
@@ -392,14 +347,10 @@ export function apply(ctx: Context): void {
           const result = await session.command(line)
           return result.ok && result.value.matched
         },
-        setToolFocus: (id) => { toolFocus.set(sessionId, id) },
         hooks: {
           notices: shell.notices,
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
-          attachmentPresentation: attachmentPresentation.storeFor(sessionId),
-          composerTools,
-          toolFocus: toolFocus.storeFor(sessionId),
         },
       }
     },
@@ -412,19 +363,7 @@ export function apply(ctx: Context): void {
     yield registerComposerBar()
   })
 
-  // Class-plugin mount (packages/AGENTS.md service form): the service
-  // registers itself as `conversation` and lives on its own child fiber.
-  // Presentation registrants depend directly on their slot declarations;
-  // this service remains only where conversation actions are required.
-  ctx.plugin(ConversationController, {
-    input: inputHub,
-    blocks: composerBlocks,
-    attachmentPresentation,
-    submitInterceptors,
-    toolFocus,
-  })
-
-  // The plan strip rides the input dock above the queue rows (same posture).
+  ctx.plugin(ConversationController, { input: inputHub, blocks: composerBlocks })
   ctx.plugin(todoDockEntry)
   ctx.plugin(queueDockEntry)
 }

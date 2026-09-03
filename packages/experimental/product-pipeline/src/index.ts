@@ -630,7 +630,7 @@ export class ProductPipeline extends Service {
       jobId,
       relativePath: request.relativePath,
       workflowId: request.workflowId,
-    } satisfies ProductPipelineJobStartEventData), { ignorable: true })
+    } satisfies ProductPipelineJobStartEventData))
 
     const task = this.runJob(session, jobId, request, controller).finally(() => {
       this.liveJobs.delete(jobId)
@@ -657,7 +657,7 @@ export class ProductPipeline extends Service {
         status: 'succeeded',
         ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
         failedSlotCount: result.failedSlots.length,
-      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+      } satisfies ProductPipelineJobEndEventData))
     } catch (error: unknown) {
       const failure = asError(error)
       session.append('productPipeline/job-end', Object.freeze({
@@ -667,7 +667,7 @@ export class ProductPipeline extends Service {
         status: controller.signal.aborted ? 'cancelled' : 'failed',
         failedSlotCount: 0,
         error: failure.message,
-      } satisfies ProductPipelineJobEndEventData), { ignorable: true })
+      } satisfies ProductPipelineJobEndEventData))
     }
   }
 }

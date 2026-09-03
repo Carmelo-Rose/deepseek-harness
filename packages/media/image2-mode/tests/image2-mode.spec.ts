@@ -112,7 +112,7 @@ describe('Image2ModeService', () => {
       .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
   })
 
-  it('writes ignorable start/progress/end events and persists history', async () => {
+  it('writes start/progress/end events and persists history', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
@@ -126,13 +126,10 @@ describe('Image2ModeService', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    const types = session.events.map(event => event.type)
+    const types = session.snapshotEvents().map(event => event.type)
     expect(types).toContain('image2/job-start')
     expect(types).toContain('image2/job-progress')
     expect(types).toContain('image2/job-end')
-    for (const event of session.events) {
-      if (event.type.startsWith('image2/job-')) expect(event.ignorable).toBe(true)
-    }
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
@@ -159,9 +156,9 @@ describe('Image2ModeService', () => {
       variants: 2,
     })
     await vi.waitFor(() => {
-      expect(session.events.some(event => event.type === 'image2/job-start')).toBe(true)
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(true)
     })
-    const start = session.events.find(event => event.type === 'image2/job-start')
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
     expect(start?.type).toBe('image2/job-start')
     if (start?.type !== 'image2/job-start') return
     const cancelled = await ctx.image2.cancel({ sessionId: session.id, jobId: start.data.jobId })
@@ -208,7 +205,7 @@ describe('Image2ModeService', () => {
     expect(retried.value.snapshot.slots[1]?.image).toBeDefined()
     expect(retried.value.snapshot).toMatchObject({ succeeded: 1, failed: 1 })
     // One card, not two: the retry folds into the job that already opened.
-    const types = session.events.map(event => event.type)
+    const types = session.snapshotEvents().map(event => event.type)
     expect(types.filter(type => type === 'image2/job-start')).toHaveLength(1)
     expect(types.at(-1)).toBe('image2/job-end')
     const listed = await ctx.image2.list({})
@@ -295,7 +292,7 @@ describe('Image2ModeService', () => {
       aspectRatio: '9:16',
       variants: 1,
     })).rejects.toThrow(API_KEY_ENV)
-    expect(session.events.some(event => event.type.startsWith('image2/job-'))).toBe(false)
+    expect(session.snapshotEvents().some(event => event.type.startsWith('image2/job-'))).toBe(false)
   })
 
   it('admits mixed reference uploads and attachment refs, and rejects more than six', async () => {
@@ -372,7 +369,7 @@ describe('Image2ModeService', () => {
       variants: 1,
     })
     expect(result.ok).toBe(true)
-    expect(session.events.map(event => event.type)).toEqual(['image2/job-start', 'image2/job-end'])
+    expect(session.snapshotEvents().map(event => event.type)).toEqual(['image2/job-start', 'image2/job-end'])
   })
 
   it('copies slot errors into the checkpoint and keeps a same-value favorite as a no-op', async () => {

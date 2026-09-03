@@ -7,13 +7,13 @@
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
+import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 import type { z as zCore } from 'zod'
 
 type ZodIssue = zCore.core.$ZodIssue
 
 export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-export type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
+export type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
 /** One durable Workspace projected for browser consumers. */
@@ -29,6 +29,33 @@ export interface WorkspaceView {
   readonly createdAt: string
   /** ISO-8601 last-mutation instant. */
   readonly updatedAt: string
+}
+
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    'workspace/invalid-path': { readonly path: string }
+    'workspace/name-conflict': { readonly name: string }
+    'workspace/move-invalid': {
+      readonly workspaceId: WorkspaceId
+      readonly sessionId: SessionId
+      readonly beforeSessionId?: SessionId
+    }
+    'directory-picker/unavailable': { readonly capability: string }
+    'directory-picker/unreadable': { readonly path: string }
+    'directory-picker/exists': { readonly path: string }
+    'directory-picker/create-failed': { readonly path: string }
+    'managed-workspace-unavailable': Record<never, never>
+    'managed-workspace-required': Record<never, never>
+    'workspace-name-invalid': { readonly name: string }
+    'workspace-name-conflict': { readonly name: string; readonly slug?: string }
+    'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
+    'workspace-path-outside-root': {
+      readonly path?: string
+      readonly records?: readonly { readonly workspaceId: WorkspaceId; readonly path: string }[]
+    }
+    'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
+    'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
+  }
 }
 
 /** Stable Workspace failure details returned by unary methods. */
