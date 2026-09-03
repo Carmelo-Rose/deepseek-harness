@@ -73,6 +73,7 @@ import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-experimental-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-experimental-tool-product-pipeline'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { githubSlug } from './verify-md-links.ts'
 
@@ -699,6 +700,22 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-experimental-tool-dewu-sourcing',
+    dir: 'tool-dewu-sourcing',
+    source: 'packages/experimental/tool-dewu-sourcing/src/index.ts',
+    requires: ['ctx.tools', 'ctx.subprocess'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      // The subprocess service satisfies the inject; schema harvest never
+      // executes either tool, so the machine-local CLI roots stay unused, and
+      // ctx.jobs stays optional because only execute() reads it.
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolDewuSourcing)
+    },
+    note:
+      'Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package.',
   },
 ]
 

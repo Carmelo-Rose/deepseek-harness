@@ -37,7 +37,7 @@ Collapsed search is one header action beside the view and add actions: activatin
 
 ### Managing sessions
 
-The Session row's Rename action opens a dialog prefilled with the row's display title; confirming an unchanged title is deliberately allowed — it pins the current automatic title against regeneration. Archive commits without a confirmation dialog and the row disappears from every grouping surface when the archive-set echo lands. Fork forks at the source's last completed turn, increments the inherited persisted title on the client, and then opens the child. Workspace Delete opens a confirmation supplied by the active composition. Ordinary local deletion removes only the registration and leaves its Sessions under Ungrouped; the managed presentation instead explains that Sessions leave the interface and files move to administrator retention.
+The Session row's Rename action opens a dialog prefilled with the row's display title; confirming an unchanged title is deliberately allowed — it pins the current automatic title against regeneration. Archive commits without a confirmation dialog and the row disappears from every grouping surface when the archive-set echo lands. Fork forks at the source's last completed turn, increments the inherited persisted title on the client, and then opens the child. A real Workspace's `+` starts or reuses that Workspace's blank Session; the Ungrouped group's `+` starts a scratch Session without a Workspace. Workspace Delete opens a confirmation supplied by the active composition. Ordinary local deletion removes only the registration and leaves its Sessions under Ungrouped; the managed presentation instead explains that Sessions leave the interface and files move to administrator retention.
 
 ### Pending interactions
 

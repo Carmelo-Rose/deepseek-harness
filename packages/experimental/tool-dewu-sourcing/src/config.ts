@@ -1,0 +1,114 @@
+/**
+ * Plugin configuration for the 1688 → Dewu sourcing tools, and its resolution
+ * into the fully-defaulted form every orchestration module consumes.
+ * @module @deepseek-ai/dsh-experimental-tool-dewu-sourcing/config
+ */
+
+import z from '@deepseek-ai/schemastery'
+import type Schema from '@deepseek-ai/schemastery'
+import { Config as DewuBridgeConfig, resolveConfig as resolveDewuBridgeConfig } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+import type { Config as DewuBridgeConfigType, ResolvedConfig as ResolvedDewuBridgeConfig } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+
+/** Plugin config for `alibaba_catalog` and `dewu_sourcing_run`. */
+export interface Config {
+  /** Root of the ali-bridge checkout containing catalog.mjs; also the child cwd. */
+  aliBridgeRoot?: string
+  /** Node executable used to run catalog.mjs; a bare PATH name or an absolute path. */
+  node?: string
+  /** Chrome DevTools Protocol endpoint of the human-logged-in browser, forwarded to catalog.mjs. */
+  cdpEndpoint?: string
+  /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
+  dewu?: DewuBridgeConfigType
+  /** Ark vision model that decides whether a Dewu result is the same product. */
+  judgeModel?: string
+  /** Environment variable holding the Ark API key. */
+  judgeApiKeyEnv?: string
+  /** OpenAI-compatible Ark base URL. */
+  judgeBaseUrl?: string
+  /** Per-offer judgement request budget in milliseconds. */
+  judgeTimeoutMs?: number
+  /** Offers screened per run when the call omits `limit`. */
+  defaultLimit?: number
+  /** Base delay between two Dewu searches; the run jitters it by ±40% to avoid a fixed cadence. */
+  searchGapMs?: number
+  /** Whole-call budget for one catalog.mjs run, in milliseconds. */
+  catalogTimeoutMs?: number
+  /** Whole-call budget attached to `alibaba_catalog`, in milliseconds. */
+  timeoutMs?: number
+  /** Directory holding the `dewu-sourcing/<slug>` report trees. Defaults to the Host process working directory. */
+  reportRoot?: string
+}
+
+/** Schemastery validator/default for {@link Config}. */
+export const Config: Schema<Config> = z.object({
+  aliBridgeRoot: z.string().default('D:\\hyk_sort\\workspace\\ali-bridge').description('ali-bridge checkout root; child cwd for catalog.mjs.'),
+  node: z.string().default('node').description('Node executable that runs catalog.mjs (bare PATH name or absolute path).'),
+  cdpEndpoint: z.string().default('http://127.0.0.1:9222').description('CDP endpoint of the human-logged-in Chrome that catalog.mjs attaches to.'),
+  dewu: DewuBridgeConfig.description('dewu-bridge settings reused for every per-offer Dewu image search.'),
+  judgeModel: z.string().default('doubao-seed-2.0-lite').description('Ark vision model deciding same-product identity.'),
+  judgeApiKeyEnv: z.string().default('ARK_API_KEY').description('Environment variable holding the Ark API key.'),
+  judgeBaseUrl: z.string().default('https://ark.cn-beijing.volces.com/api/v3').description('OpenAI-compatible Ark base URL.'),
+  judgeTimeoutMs: z.number().default(30_000).description('Per-offer judgement request budget in milliseconds.'),
+  defaultLimit: z.number().default(3).description('Offers screened per run when the call omits limit.'),
+  searchGapMs: z.number().default(5_000).description('Base delay between two Dewu searches; jittered by ±40%.'),
+  catalogTimeoutMs: z.number().default(180_000).description('Whole-call budget for one catalog.mjs run, in milliseconds.'),
+  timeoutMs: z.number().default(200_000).description('Whole-call budget attached to the alibaba_catalog tool, in milliseconds.'),
+  reportRoot: z.string().description('Directory holding the dewu-sourcing/<slug> report trees. Defaults to the Host process working directory.'),
+})
+
+/** Config after every default is applied and the nested dewu block is resolved. */
+export interface ResolvedSourcingConfig {
+  /** Root of the ali-bridge checkout containing catalog.mjs; also the child cwd. */
+  readonly aliBridgeRoot: string
+  /** Node executable used to run catalog.mjs. */
+  readonly node: string
+  /** CDP endpoint forwarded to catalog.mjs. */
+  readonly cdpEndpoint: string
+  /** dewu-bridge settings with that package's own defaults applied. */
+  readonly dewu: ResolvedDewuBridgeConfig
+  /** Ark vision model deciding same-product identity. */
+  readonly judgeModel: string
+  /** Environment variable holding the Ark API key. */
+  readonly judgeApiKeyEnv: string
+  /** OpenAI-compatible Ark base URL. */
+  readonly judgeBaseUrl: string
+  /** Per-offer judgement request budget in milliseconds. */
+  readonly judgeTimeoutMs: number
+  /** Offers screened per run when the call omits `limit`. */
+  readonly defaultLimit: number
+  /** Base delay between two Dewu searches. */
+  readonly searchGapMs: number
+  /** Whole-call budget for one catalog.mjs run. */
+  readonly catalogTimeoutMs: number
+  /** Whole-call budget attached to `alibaba_catalog`. */
+  readonly timeoutMs: number
+  /** Directory holding the `dewu-sourcing/<slug>` report trees. */
+  readonly reportRoot: string
+}
+
+/**
+ * Resolve the post-default config: fill `reportRoot` from the Host process
+ * working directory and delegate the nested dewu block to the bridge package
+ * that owns those defaults.
+ * @param config - plugin configuration with schemastery defaults applied.
+ * @param cwd - Host process working directory used when `reportRoot` is unset.
+ * @returns the fully resolved configuration.
+ */
+export function resolveSourcingConfig(config: Config, cwd: string): ResolvedSourcingConfig {
+  const reportRoot = config.reportRoot
+  return {
+    aliBridgeRoot: config.aliBridgeRoot ?? 'D:\\hyk_sort\\workspace\\ali-bridge',
+    node: config.node ?? 'node',
+    cdpEndpoint: config.cdpEndpoint ?? 'http://127.0.0.1:9222',
+    dewu: resolveDewuBridgeConfig(config.dewu ?? {}),
+    judgeModel: config.judgeModel ?? 'doubao-seed-2.0-lite',
+    judgeApiKeyEnv: config.judgeApiKeyEnv ?? 'ARK_API_KEY',
+    judgeBaseUrl: config.judgeBaseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3',
+    judgeTimeoutMs: config.judgeTimeoutMs ?? 30_000,
+    defaultLimit: config.defaultLimit ?? 3,
+    searchGapMs: config.searchGapMs ?? 5_000,
+    catalogTimeoutMs: config.catalogTimeoutMs ?? 180_000,
+    timeoutMs: config.timeoutMs ?? 200_000,
+    reportRoot: reportRoot !== undefined && reportRoot.trim().length > 0 ? reportRoot : cwd,
+  }
+}

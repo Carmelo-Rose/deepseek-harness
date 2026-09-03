@@ -81,7 +81,7 @@ export const Config: Schema<Config> = z.object({
 })
 
 /** Config after schemastery applies field defaults; `inboxDir` resolves against `bridgeRoot`. */
-type ResolvedConfig = Required<Omit<Config, 'inboxDir' | 'attachImages'>> & {
+export type ResolvedConfig = Required<Omit<Config, 'inboxDir' | 'attachImages'>> & {
   inboxDir: string
   attachImages: 'auto' | 'always' | 'never'
 }
@@ -178,7 +178,7 @@ const IMAGE_META_SCHEMA = {
  * @param config - plugin configuration with schemastery defaults applied.
  * @returns the fully resolved configuration.
  */
-function resolveConfig(config: Config): ResolvedConfig {
+export function resolveConfig(config: Config): ResolvedConfig {
   const attachImages = config.attachImages ?? 'auto'
   if (attachImages !== 'auto' && attachImages !== 'always' && attachImages !== 'never') {
     throw new Error(`tool-dewu-bridge: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
@@ -280,8 +280,36 @@ interface BridgeRun {
   stderr: string
 }
 
+/**
+ * An external bridge CLI failed with its own exit classification. Both
+ * external CLIs on this convention — dewu-bridge's `bridge.py` and the 1688
+ * `catalog.mjs` consumed by `dsh-experimental-tool-dewu-sourcing` — classify
+ * failures the same way: `2` risk control or a stale/unparseable page, with a
+ * screenshot for the human who must clear it; `3` a held resource or an
+ * unusable connection; anything else unexpected. Callers batching many runs
+ * switch on {@link BridgeCliError.exitCode} to decide whether to stop.
+ */
+export class BridgeCliError extends Error {
+  /** The CLI's exit code that classified this failure. */
+  readonly exitCode: number
+  /** Absolute screenshot path the CLI captured when it stopped at risk control. */
+  readonly blockedScreenshot?: string
+
+  /**
+   * @param message - model-facing failure text.
+   * @param exitCode - the CLI exit code that classified the failure.
+   * @param blockedScreenshot - screenshot path reported for a risk-control stop.
+   */
+  constructor(message: string, exitCode: number, blockedScreenshot?: string) {
+    super(message)
+    this.name = 'BridgeCliError'
+    this.exitCode = exitCode
+    if (blockedScreenshot !== undefined) this.blockedScreenshot = blockedScreenshot
+  }
+}
+
 /** Machine-readable success line printed by `bridge.py search --json`. */
-interface BridgeSuccess {
+export interface BridgeSuccess {
   /** Bridge run id. */
   runId: string
   /** Absolute run directory. */
@@ -291,13 +319,15 @@ interface BridgeSuccess {
 }
 
 /**
- * Extract the last JSON object line from collected bridge output; bridge.py
- * prints exactly one machine-readable line on real stdout, and this tolerates
- * any stray diagnostics around it.
+ * Extract the last JSON object line from collected child output; a `--json`
+ * CLI on this convention prints exactly one machine-readable line on real
+ * stdout, and this tolerates any stray diagnostics around it. Also consumed by
+ * `dsh-experimental-tool-dewu-sourcing` for the 1688 catalog CLI, which
+ * follows the same one-JSON-line convention.
  * @param text - collected stdout or stderr text.
  * @returns the parsed value, or undefined when no JSON line is present.
  */
-function parseBridgeJsonLine(text: string): Record<string, unknown> | undefined {
+export function parseBridgeJsonLine(text: string): Record<string, unknown> | undefined {
   const lines = text.split(/\r?\n/).reverse()
   for (const line of lines) {
     const trimmed = line.trim()
@@ -350,7 +380,7 @@ function abortReason(signal: AbortSignal): Error {
  * Spawn one bridge.py search exactly once and settle its stdio run.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
- * @param exec - execution identity and cancellation.
+ * @param signal - caller cancellation propagated to the child.
  * @param imagePath - query image path passed to the bridge.
  * @param postCount - post-Top collection count.
  * @returns the settled run with collected output.
@@ -358,11 +388,11 @@ function abortReason(signal: AbortSignal): Error {
 async function spawnBridgeSearch(
   ctx: Context,
   config: ResolvedConfig,
-  exec: ToolRunContext,
+  signal: AbortSignal,
   imagePath: string,
   postCount: number,
 ): Promise<BridgeRun> {
-  const python = await ctx.subprocess.resolveExecutable(config.python, undefined, exec.signal)
+  const python = await ctx.subprocess.resolveExecutable(config.python, undefined, signal)
   let handle: SubprocessHandle
   let outcome: SubprocessOutcome
   try {
@@ -386,7 +416,7 @@ async function spawnBridgeSearch(
         stderr: { maxBytes: BRIDGE_OUTPUT_MAX_BYTES },
       },
       graceMs: BRIDGE_GRACE_MS,
-      signal: exec.signal,
+      signal,
     })
     outcome = await handle.done
   } catch (error: unknown) {
@@ -406,22 +436,22 @@ async function spawnBridgeSearch(
  * error.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
- * @param exec - execution identity and cancellation.
+ * @param signal - caller cancellation propagated to the child and to the lock retries.
  * @param imagePath - query image path passed to the bridge.
  * @param postCount - post-Top collection count.
  * @returns the validated success line from bridge stdout.
  */
-async function runBridgeSearch(
+export async function runBridgeSearch(
   ctx: Context,
   config: ResolvedConfig,
-  exec: ToolRunContext,
+  signal: AbortSignal,
   imagePath: string,
   postCount: number,
 ): Promise<BridgeSuccess> {
   const deadline = Date.now() + config.lockWaitMs
   for (;;) {
-    const run = await spawnBridgeSearch(ctx, config, exec, imagePath, postCount)
-    if (exec.signal.aborted) {
+    const run = await spawnBridgeSearch(ctx, config, signal, imagePath, postCount)
+    if (signal.aborted) {
       throw new Error('dewu_image_search: aborted before completion (tool timeout or caller cancellation)')
     }
     if (run.signal !== null || run.exitCode === null) {
@@ -429,25 +459,27 @@ async function runBridgeSearch(
     }
     if (run.exitCode === 3) {
       if (Date.now() >= deadline) {
-        throw new Error(`dewu_image_search: 手机正被另一次搜款占用，等待 ${config.lockWaitMs}ms 后仍未释放；请稍后重试`)
+        throw new BridgeCliError(`dewu_image_search: 手机正被另一次搜款占用，等待 ${config.lockWaitMs}ms 后仍未释放；请稍后重试`, 3)
       }
-      await delay(Math.min(config.lockRetryMs, Math.max(1, deadline - Date.now())), exec.signal)
+      await delay(Math.min(config.lockRetryMs, Math.max(1, deadline - Date.now())), signal)
       continue
     }
     if (run.exitCode === 2) {
       const payload = parseBridgeJsonLine(run.stdout)
       if (payload === undefined) {
-        throw new Error(`dewu_image_search: ${(run.stderr.trim() || run.stdout.trim() || 'bridge.py 失败').slice(0, 400)}`)
+        throw new BridgeCliError(`dewu_image_search: ${(run.stderr.trim() || run.stdout.trim() || 'bridge.py 失败').slice(0, 400)}`, 2)
       }
       const error = typeof payload.error === 'string' ? payload.error : JSON.stringify(payload)
       const blocked = typeof payload.blocked_screenshot === 'string' ? payload.blocked_screenshot : undefined
-      throw new Error(
+      throw new BridgeCliError(
         `dewu_image_search: ${error}`
         + (blocked === undefined ? '' : `（拦截截图：${blocked}。需要人到手机上处理验证码/风控，处理完再重试）`),
+        2,
+        blocked,
       )
     }
     if (run.exitCode !== 0) {
-      throw new Error(`dewu_image_search: bridge.py 退出码 ${run.exitCode}：${run.stderr.trim().slice(0, 2_000)}`)
+      throw new BridgeCliError(`dewu_image_search: bridge.py 退出码 ${run.exitCode}：${run.stderr.trim().slice(0, 2_000)}`, run.exitCode)
     }
     const payload = parseBridgeJsonLine(run.stdout)
     if (payload === undefined || payload.ok !== true) {
@@ -461,9 +493,12 @@ async function runBridgeSearch(
 }
 
 /** Manifest projection: card arrays plus the empty flag. */
-interface ManifestView {
+export interface ManifestView {
+  /** True when Dewu reported no similar products. */
   empty: boolean
+  /** Top5 product cards, each carrying its crop path when the bridge cropped one. */
   top5: DewuProductCard[]
+  /** Post-Top product cards collected after paging. */
   postTop3: DewuProductCard[]
 }
 
@@ -488,7 +523,7 @@ function readManifestCard(entry: unknown): DewuProductCard | undefined {
  * @param manifestPath - absolute manifest path from the bridge success line.
  * @returns the projected card arrays and the empty flag.
  */
-async function readManifest(manifestPath: string): Promise<ManifestView> {
+export async function readManifest(manifestPath: string): Promise<ManifestView> {
   const raw = await readFile(manifestPath, 'utf8')
   const parsed: unknown = JSON.parse(raw)
   if (typeof parsed !== 'object' || parsed === null) {
@@ -725,7 +760,7 @@ export function apply(ctx: Context, config: Config): void {
         throw new Error(`dewu_image_search: postCount must be an integer between 0 and 10, got ${JSON.stringify(args.postCount)}`)
       }
       const imagePath = await resolveQueryImagePath(ctx, resolved, args, exec)
-      const success = await runBridgeSearch(ctx, resolved, exec, imagePath, postCount)
+      const success = await runBridgeSearch(ctx, resolved, exec.signal, imagePath, postCount)
       const manifest = await readManifest(success.manifestPath)
       const attach = resolved.attachImages !== 'never' && ctx.get('attachments') !== undefined
       const images = attach ? await collectRunImages(ctx, success.runDir, manifest.postTop3) : []

@@ -373,6 +373,9 @@ importers:
       '@deepseek-ai/dsh-experimental-tool-dewu-bridge':
         specifier: workspace:^
         version: link:../../packages/experimental/tool-dewu-bridge
+      '@deepseek-ai/dsh-experimental-tool-dewu-sourcing':
+        specifier: workspace:^
+        version: link:../../packages/experimental/tool-dewu-sourcing
       '@deepseek-ai/dsh-fs-observation-policy':
         specifier: workspace:^
         version: link:../../packages/fs/fs-observation-policy
@@ -5125,6 +5128,46 @@ importers:
         specifier: workspace:^
         version: link:../../core/tools
 
+  packages/experimental/tool-dewu-sourcing:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-experimental-tool-dewu-bridge':
+        specifier: workspace:^
+        version: link:../tool-dewu-bridge
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-jobs':
+        specifier: workspace:^
+        version: link:../../jobs/jobs
+      '@deepseek-ai/dsh-jobs-local':
+        specifier: workspace:^
+        version: link:../../jobs/jobs-local
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:^
+        version: link:../../llm/llm
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess
+      '@deepseek-ai/dsh-subprocess-local':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess-local
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: workspace:^
+        version: link:../../core/system-prompt
+      '@deepseek-ai/dsh-tool-jobs':
+        specifier: workspace:^
+        version: link:../../jobs/tool-jobs
+      '@deepseek-ai/dsh-tools':
+        specifier: workspace:^
+        version: link:../../core/tools
+
   packages/experimental/tool-product-pipeline:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -9684,6 +9727,9 @@ importers:
       '@deepseek-ai/dsh-experimental-tool-dewu-bridge':
         specifier: workspace:^
         version: link:../../experimental/tool-dewu-bridge
+      '@deepseek-ai/dsh-experimental-tool-dewu-sourcing':
+        specifier: workspace:^
+        version: link:../../experimental/tool-dewu-sourcing
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:^
         version: link:../../media/image-generation

@@ -1,0 +1,290 @@
+/**
+ * The screening loop: pull one 1688 category's offers, push each main image
+ * through the Dewu bridge, ask the Ark judge whether any Top5 result is the
+ * same product, and append the conclusion to the durable report.
+ *
+ * Offers are screened strictly one at a time. The phone is a single physical
+ * resource and both sides run risk control, so the loop adds a jittered gap
+ * between searches and stops the whole batch the moment either bridge reports
+ * a risk-control block (exit 2) — no retry, no second account, no attempt to
+ * clear a captcha. Everything concluded so far is already on disk, and
+ * re-running the same command resumes from `state.json`.
+ *
+ * Images are copied through `node:fs/promises` rather than `ctx.fs`, because
+ * the sources are the two external bridge trees outside the tenant sandbox
+ * root; the bypass is limited to those trees and the configured report root.
+ * @module @deepseek-ai/dsh-experimental-tool-dewu-sourcing/run
+ */
+
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import { assertNever } from '@deepseek-ai/dsh-llm'
+import { BridgeCliError, readManifest, runBridgeSearch } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+import type { DewuProductCard } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+import type { CatalogItem } from './catalog.ts'
+import { listCatalogOffers } from './catalog.ts'
+import type { ResolvedSourcingConfig } from './config.ts'
+import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
+import type { JudgeCandidate } from './judge.ts'
+import { readSourcingRows, resolveReportDir, tallySourcing, writeSourcingReport } from './report.ts'
+import type { SourcingRow, SourcingTally } from './report.ts'
+
+/** Fraction of `searchGapMs` the inter-search delay is jittered by, either way. */
+const SEARCH_GAP_JITTER = 0.4
+/** Media types accepted for a judge image, keyed by file extension. */
+const MEDIA_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+}
+
+/** What one screening run should cover. */
+export interface SourcingRequest {
+  /** 1688 factory or catalog URL. */
+  readonly url: string
+  /** Category to screen, matched by inclusion inside catalog.mjs. */
+  readonly category: string
+  /** Maximum offers to screen in this run. */
+  readonly limit: number
+}
+
+/** Settled outcome of one screening run. */
+export interface SourcingRunResult {
+  /** Absolute report directory holding `report.csv`, `qualified.txt`, and `state.json`. */
+  readonly reportDir: string
+  /** Absolute `report.csv` path. */
+  readonly reportPath: string
+  /** Offers the catalog listed for this run. */
+  readonly listed: number
+  /** Offers already concluded by an earlier run of the same command. */
+  readonly skipped: number
+  /** Per-status counts across every concluded offer, including earlier runs. */
+  readonly tally: SourcingTally
+  /** Why the batch stopped before screening every listed offer. */
+  readonly stoppedReason?: string
+}
+
+/**
+ * Abort-aware jittered delay between two Dewu searches.
+ * @param baseMs - configured base gap.
+ * @param signal - caller cancellation; resolves early instead of rejecting.
+ */
+function throttle(baseMs: number, signal: AbortSignal): Promise<void> {
+  const jitter = 1 + (Math.random() * 2 - 1) * SEARCH_GAP_JITTER
+  const ms = Math.max(0, Math.round(baseMs * jitter))
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/**
+ * Copy one bridge artifact into the report tree, tolerating a file the
+ * manifest names but the run directory no longer holds.
+ * @param from - absolute source path in a bridge tree.
+ * @param to - absolute destination path in the report tree.
+ * @returns whether the file was copied.
+ */
+async function copyArtifact(from: string, to: string): Promise<boolean> {
+  try {
+    await copyFile(from, to)
+    return true
+  } catch (error: unknown) {
+    // The artifact is optional evidence for the human reviewer; its absence
+    // must not drop the offer's own conclusion.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+/**
+ * Load the Dewu Top5 crops the judge compares against, skipping cards the
+ * bridge did not crop.
+ * @param runDir - absolute bridge run directory.
+ * @param top5 - Top5 cards from the run manifest.
+ * @returns the candidates in rank order.
+ */
+async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCard[]): Promise<JudgeCandidate[]> {
+  const candidates: JudgeCandidate[] = []
+  for (const card of top5) {
+    if (card.imagePath === undefined || card.imagePath.length === 0) continue
+    const mediaType = MEDIA_TYPE_BY_EXTENSION[extname(card.imagePath).toLowerCase()]
+    if (mediaType === undefined) continue
+    let data: Uint8Array
+    try {
+      data = await readFile(join(runDir, card.imagePath))
+    } catch (error: unknown) {
+      // A crop the manifest names but the run dir lost: judge on the rest.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw error
+    }
+    candidates.push({ rank: card.rank, data, mediaType })
+  }
+  return candidates
+}
+
+/**
+ * Screen one offer: search Dewu with its main image, then judge the Top5.
+ * @param ctx - Cordis context carrying the subprocess service.
+ * @param config - resolved plugin configuration.
+ * @param apiKey - Ark bearer token for the judge.
+ * @param reportDir - absolute report directory receiving the copied artifacts.
+ * @param item - the offer being screened, with its main image already on disk.
+ * @param signal - cooperative cancellation.
+ * @returns the offer's durable conclusion.
+ */
+async function screenOffer(
+  ctx: Context,
+  config: ResolvedSourcingConfig,
+  apiKey: string,
+  reportDir: string,
+  item: CatalogItem,
+  signal: AbortSignal,
+): Promise<SourcingRow> {
+  const base = { offerId: item.offerId, title: item.title, productUrl: item.productUrl }
+  const extension = extname(item.imagePath).toLowerCase() === '.png' ? '.png' : '.jpg'
+  const imageFile = join('images', `${item.offerId}${extension}`)
+  const copiedImage = await copyArtifact(item.imagePath, join(reportDir, imageFile))
+
+  // --post-count 0: the paged results are not screened, and skipping that
+  // scroll is one less risk-control exposure per offer.
+  const search = await runBridgeSearch(ctx, config.dewu, signal, item.imagePath, 0)
+  const manifest = await readManifest(search.manifestPath)
+  const screenshotFile = join('dewu', `${item.offerId}-result.png`)
+  const copiedScreenshot = await copyArtifact(join(search.runDir, 'result_page.png'), join(reportDir, screenshotFile))
+  const evidence = {
+    ...copiedImage ? { imageFile } : {},
+    ...copiedScreenshot ? { dewuScreenshot: screenshotFile } : {},
+  }
+
+  if (manifest.empty || manifest.top5.length === 0) {
+    return { ...base, ...evidence, status: 'qualified', note: manifest.empty ? '得物未找到相似商品' : '结果页未解析到商品卡' }
+  }
+
+  const candidates = await loadJudgeCandidates(search.runDir, manifest.top5)
+  if (candidates.length === 0) {
+    return { ...base, ...evidence, status: 'failed', note: '得物 Top5 没有可比对的裁图，无法判定同款' }
+  }
+  const query = await readFile(item.imagePath)
+  const outcome = await judgeSameProduct(
+    { baseUrl: config.judgeBaseUrl, model: config.judgeModel, timeoutMs: config.judgeTimeoutMs },
+    apiKey,
+    { data: query, mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg' },
+    candidates,
+    signal,
+  )
+  switch (outcome.kind) {
+    case 'none':
+      return { ...base, ...evidence, status: 'qualified', note: `Top${String(manifest.top5.length)} 内无同款` }
+    case 'match':
+      return {
+        ...base,
+        ...evidence,
+        status: 'matched',
+        matchRank: outcome.rank,
+        matchTitle: manifest.top5.find(card => card.rank === outcome.rank)?.title ?? '',
+      }
+    case 'failed':
+      return { ...base, ...evidence, status: 'failed', note: outcome.reason }
+    default:
+      return assertNever(outcome, 'judgeSameProduct outcome')
+  }
+}
+
+/**
+ * Screen one 1688 category against Dewu and leave a complete report on disk.
+ *
+ * Offers already concluded by an earlier run of the same URL and category are
+ * skipped. A risk-control block on either bridge stops the batch with the
+ * report intact and the reason on {@link SourcingRunResult.stoppedReason}.
+ * @param ctx - Cordis context carrying the subprocess service.
+ * @param config - resolved plugin configuration.
+ * @param request - the URL, category, and offer cap to screen.
+ * @param signal - cooperative cancellation.
+ * @returns the report location, per-status tally, and any stop reason.
+ * @throws when the Ark key is unset, or when the catalog CLI fails.
+ */
+export async function runSourcing(
+  ctx: Context,
+  config: ResolvedSourcingConfig,
+  request: SourcingRequest,
+  signal: AbortSignal,
+): Promise<SourcingRunResult> {
+  const apiKey = resolveJudgeApiKey(config.judgeApiKeyEnv)
+  if (apiKey === undefined) {
+    throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
+  }
+  const reportDir = resolveReportDir(config.reportRoot, request.url, request.category)
+  const rows = [...await readSourcingRows(reportDir)]
+  const concluded = new Set(rows.map(row => row.offerId))
+  await mkdir(join(reportDir, 'images'), { recursive: true })
+  await mkdir(join(reportDir, 'dewu'), { recursive: true })
+
+  const listing = await listCatalogOffers(ctx, config, signal, request)
+  const pending = listing.items.filter(item => !concluded.has(item.offerId))
+  const state = { sourceUrl: request.url, category: listing.category === '' ? request.category : listing.category }
+  let stoppedReason: string | undefined
+
+  for (const [index, item] of pending.entries()) {
+    if (signal.aborted) {
+      stoppedReason = '筛款被取消'
+      break
+    }
+    try {
+      rows.push(await screenOffer(ctx, config, apiKey, reportDir, item, signal))
+    } catch (error: unknown) {
+      if (error instanceof BridgeCliError && error.exitCode === 2) {
+        stoppedReason = error.message
+        await writeSourcingReport(reportDir, { ...state, rows })
+        break
+      }
+      rows.push({
+        offerId: item.offerId,
+        title: item.title,
+        productUrl: item.productUrl,
+        status: 'failed',
+        note: error instanceof Error ? error.message : String(error),
+      })
+    }
+    await writeSourcingReport(reportDir, { ...state, rows })
+    if (index < pending.length - 1) await throttle(config.searchGapMs, signal)
+  }
+  if (pending.length === 0) await writeSourcingReport(reportDir, { ...state, rows })
+
+  return {
+    reportDir,
+    reportPath: join(reportDir, 'report.csv'),
+    listed: listing.items.length,
+    skipped: listing.items.length - pending.length,
+    tally: tallySourcing(rows),
+    ...stoppedReason === undefined ? {} : { stoppedReason },
+  }
+}
+
+/**
+ * Render one settled run for `job_output` and the in-session completion
+ * notice: one statistics line plus the report path.
+ * @param result - the settled screening run.
+ * @returns UTF-8 text consumed by the jobs controller.
+ */
+export function renderSourcingJobOutput(result: SourcingRunResult): string {
+  const { tally } = result
+  const lines = [
+    `筛款完成：合格 ${String(tally.qualified)} / 命中 ${String(tally.matched)} / 失败 ${String(tally.failed)}`
+    + `（本次列出 ${String(result.listed)} 个，跳过已完成 ${String(result.skipped)} 个，报告累计 ${String(tally.total)} 行）。`
+    + `报告：${result.reportPath}`,
+  ]
+  if (result.stoppedReason !== undefined) {
+    lines.push(`整批已提前停止：${result.stoppedReason}。已完成的结论都已落盘，处理完后重跑同一条命令会跳过它们。`)
+  }
+  return lines.join('\n')
+}

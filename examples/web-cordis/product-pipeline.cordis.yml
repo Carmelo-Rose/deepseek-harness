@@ -44,3 +44,13 @@
       config:
         # bridge.py 与手机同机部署；搬目录只改这一个环境变量。
         bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
+    # 批量筛款：1688 目录 → 逐个得物搜款 → 视觉判同款 → 报告落盘。
+    # catalog.mjs 附着服务机上人工登录的 Chrome，得物侧复用上面同一份 bridge.py。
+    - id: tool-dewu-sourcing
+      name: '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+      config:
+        aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
+        cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
+        judgeApiKeyEnv: ARK_API_KEY
+        dewu:
+          bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'

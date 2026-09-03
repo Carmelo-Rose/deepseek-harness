@@ -843,6 +843,48 @@ export interface Config {
 
 Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:46`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
+<a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-dewu-sourcing`
+
+Requires: `tools` · `subprocess`
+
+```ts config-catalog
+/** Plugin config for `alibaba_catalog` and `dewu_sourcing_run`. */
+export interface Config {
+  /** Root of the ali-bridge checkout containing catalog.mjs; also the child cwd. */
+  aliBridgeRoot?: string
+  /** Node executable used to run catalog.mjs; a bare PATH name or an absolute path. */
+  node?: string
+  /** Chrome DevTools Protocol endpoint of the human-logged-in browser, forwarded to catalog.mjs. */
+  cdpEndpoint?: string
+  /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
+  dewu?: DewuBridgeConfigType
+  /** Ark vision model that decides whether a Dewu result is the same product. */
+  judgeModel?: string
+  /** Environment variable holding the Ark API key. */
+  judgeApiKeyEnv?: string
+  /** OpenAI-compatible Ark base URL. */
+  judgeBaseUrl?: string
+  /** Per-offer judgement request budget in milliseconds. */
+  judgeTimeoutMs?: number
+  /** Offers screened per run when the call omits `limit`. */
+  defaultLimit?: number
+  /** Base delay between two Dewu searches; the run jitters it by ±40% to avoid a fixed cadence. */
+  searchGapMs?: number
+  /** Whole-call budget for one catalog.mjs run, in milliseconds. */
+  catalogTimeoutMs?: number
+  /** Whole-call budget attached to `alibaba_catalog`, in milliseconds. */
+  timeoutMs?: number
+  /** Directory holding the `dewu-sourcing/<slug>` report trees. Defaults to the Host process working directory. */
+  reportRoot?: string
+}
+```
+
+Depends on: [`DewuBridgeConfigType`](#deepseek-aidsh-experimental-tool-dewu-bridge)
+
+Source: [`packages/experimental/tool-dewu-sourcing/src/config.ts:13`](../packages/experimental/tool-dewu-sourcing/src/config.ts)
+
 <a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
 
 ## `@deepseek-ai/dsh-experimental-tool-product-pipeline`

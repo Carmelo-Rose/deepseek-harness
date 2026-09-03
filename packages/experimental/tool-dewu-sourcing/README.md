@@ -1,0 +1,134 @@
+---
+description: "The model-facing `alibaba_catalog` and `dewu_sourcing_run` tools: batch-screen a 1688 supplier catalog against Dewu image search and leave a CSV report of the offers Dewu does not already sell, for users and maintainers choosing or configuring the LAN deployment."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-experimental-tool-dewu-sourcing
+
+English | [中文](README.zh.md)
+
+Two model-facing tools screen a 1688 supplier catalog for products nobody sells on Dewu yet. `alibaba_catalog` reads a factory or catalog page through the external `catalog.mjs` CLI, which attaches over CDP to a Chrome a human already logged into 1688. `dewu_sourcing_run` starts the whole batch as a `ctx.jobs` task: catalog → one `dewu-bridge` image search per offer → one Ark vision judgement per offer → report files on disk. Experimental and private: it exists for the LAN deployment whose machine hosts both bridge checkouts, the USB phone, and the logged-in browser.
+
+## Summary
+
+`dsh-experimental-tool-dewu-sourcing` orchestrates two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask the user which one to screen; with a `category` it returns the collected offers and the main-image paths `catalog.mjs` downloaded. `dewu_sourcing_run` then screens those offers strictly one at a time: each main image goes through `runBridgeSearch` from `dsh-experimental-tool-dewu-bridge` with `--post-count 0`, the Top5 crops plus the supplier image go to Ark in one request, and the verdict is binary — a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed rather than counted as qualified. The report is rewritten after every offer, and a rerun of the same URL and category resumes from `state.json`. Risk control on either side stops the whole batch with the screenshot path; nothing here bypasses a captcha. Choose it only on the machine that hosts both bridges.
+
+## Table of Contents
+
+- [Tools](#tools)
+- [Config](#config)
+- [Report files](#report-files)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="tools"></a>
+## Tools
+
+| Tool | Args | Behavior |
+|---|---|---|
+| `alibaba_catalog` | `url` (required), `category` (optional), `limit` (optional integer) | Spawns `node catalog.mjs categories\|list … --json --cdp <cdpEndpoint>` under `aliBridgeRoot`. Without `category` it returns the category rows and the result text tells the model to hand that list to the user instead of guessing. With `category` it returns the offers read back from the run's `catalog.json`, including the absolute main-image path of each. Returns synchronously. |
+| `dewu_sourcing_run` | `url` (required), `category` (required), `limit` (optional integer) | Starts one background `ctx.jobs` task of kind `dewu-sourcing` and returns its job id immediately. The task runs the catalog, then per offer: Dewu image search, Ark same-product judgement, and an appended report row. Read the result with one `job_output` after the in-session completion notice. |
+
+-----
+
+<a id="config"></a>
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `aliBridgeRoot` | `D:\hyk_sort\workspace\ali-bridge` | ali-bridge checkout root holding `catalog.mjs`; child cwd for the CLI. |
+| `node` | `node` | Node executable that runs `catalog.mjs`, resolved via `ctx.subprocess.resolveExecutable`. |
+| `cdpEndpoint` | `http://127.0.0.1:9222` | CDP endpoint of the human-logged-in Chrome, forwarded as `--cdp`. |
+| `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
+| `judgeModel` | `doubao-seed-2.0-lite` | Ark vision model deciding same-product identity. |
+| `judgeApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key; a run fails loud before its first search when it is unset. |
+| `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible Ark base URL. |
+| `judgeTimeoutMs` | `30000` | Per-offer judgement request budget. |
+| `defaultLimit` | `3` | Offers screened per run when the call omits `limit`. |
+| `searchGapMs` | `5000` | Base delay between two Dewu searches; the run jitters it by ±40%. |
+| `catalogTimeoutMs` | `180000` | Whole-call budget for one `catalog.mjs` run. |
+| `timeoutMs` | `200000` | Whole-call budget attached to `alibaba_catalog` as `ToolDefinition.timeoutMs`. |
+| `reportRoot` | (the Host process working directory) | Directory holding the `dewu-sourcing/<slug>` report trees. |
+
+```yaml
+- id: tool-dewu-sourcing
+  name: '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+  config:
+    aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
+    cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
+    judgeApiKeyEnv: ARK_API_KEY
+    dewu:
+      bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
+```
+
+-----
+
+<a id="report-files"></a>
+## Report files
+
+One run writes `<reportRoot>\dewu-sourcing\<slug>\`, where `<slug>` is derived from the source URL and category so a rerun of the same command lands in the same directory.
+
+| File | Content |
+|---|---|
+| `report.csv` | UTF-8 with a BOM and CRLF rows so Excel opens it on a double-click. Columns: `序号,状态,offerId,标题,1688链接,主图文件,得物命中rank,得物命中标题,得物截图,备注`; status is `合格` / `命中` / `失败`. |
+| `qualified.txt` | One qualifying 1688 link per line, for select-all-and-copy. |
+| `images\<offerId>.jpg` | The 1688 main image copied out of the catalog run. |
+| `dewu\<offerId>-result.png` | The Dewu result screenshot copied out of the bridge run, for human review. |
+| `state.json` | The source of truth: every concluded offer and its verdict. The two files above are rewritten from it after each offer, and a rerun skips whatever it already lists. |
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Tool schema
+
+#### What the model sees
+
+The model sees the generated [`alibaba_catalog` and `dewu_sourcing_run` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-dewu-sourcing). Both descriptions carry the workflow rules the batch depends on: hand the category list to the user rather than guessing one, and acknowledge the job id without polling `job_output`.
+
+#### Token effect
+
+Fixed schema cost per request for both tools while they are registered and unscoped.
+
+#### KV Cache effect
+
+Prefix-stable while the schemas are unchanged. `defaultLimit` and `timeoutMs` appear in the rendered schema text, so changing either invalidates reuse from the first changed schema token.
+
+### Tool result
+
+#### What the model sees
+
+`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
+
+#### Token effect
+
+Only the retained result or error adds tokens; resent until compaction. The report itself never enters the context — the model only ever sees the statistics line and the path.
+
+#### KV Cache effect
+
+Append-only; results follow the reusable request prefix and do not invalidate existing KV-cache entries.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Serial by construction** — one physical phone means one search at a time, so a batch costs roughly `searchGapMs` plus one full bridge search per offer. `catalog.mjs` has no batch subcommand; screening large categories is deferred until the current per-offer cadence proves stable.
+- **Risk control stops the batch** — a `2` exit from either CLI ends the run immediately with the screenshot path. There is no retry, no second account, and no captcha handling; a human clears it and reruns the same command, which skips the offers already concluded.
+- **Binary verdict, failures are not qualified** — the judge has no "unsure" bucket. A transport failure, an unparseable reply, or a missing Top5 crop records the offer as `失败`, so it never reaches `qualified.txt` on a doubt.
+- **Heuristic page parsing** — `catalog.mjs` locates the catalog link, the category list, and the offer cards by text and URL patterns rather than pinned selectors, because 1688 redesigns often. A layout change surfaces as a `2` exit, not as silently wrong rows.
+- **Deliberate sandbox bypass** — the report tree and both bridge trees are read and written through `node:fs/promises` because `ctx.fs` is confined to the tenant sandbox root; the bypass is limited to `reportRoot`, `aliBridgeRoot`, and the configured `dewu.bridgeRoot` run directories.
+- **No UI panel** — progress is visible only through the job and the report files; a live sourcing panel stays deferred.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs (one as `catalog.mjs`, one as a `.py` name executed by node) and stub `fetch` for Ark, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
+
+</details>

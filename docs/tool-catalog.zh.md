@@ -47,6 +47,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
+| `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`, `dewu_sourcing_run` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2441,3 +2442,68 @@ generate_image and image_to_prompt share the media group but not a seam: generat
 Source: [`packages/experimental/tool-dewu-bridge/src/index.ts`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package.
+
+<a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-dewu-sourcing`
+
+### `alibaba_catalog`
+
+读取一个 1688 工厂页或商品目录页（附着服务机上已人工登录的 Chrome）。不传 category 时只返回品类清单：这种情况下把品类原样列给用户，问他要筛哪个品类，不要自己猜、不要直接开始筛款。传了 category 时返回该品类的商品清单和已下载到服务机的主图路径。被 1688 验证码/风控拦下时会返回原因和截图路径，需要人在浏览器里过掉后重试。这个工具只抓目录，不做得物比对；要筛款用 dewu_sourcing_run。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "1688 factory or catalog page URL, for example https://sale.1688.com/factory/card.html?memberId=..."
+    },
+    "category": {
+      "type": "string",
+      "description": "Category to collect offers from, matched by inclusion (`帽子` matches `帽子/头巾`). Omit to list the categories instead."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum offers to collect. Defaults to 3."
+    }
+  },
+  "required": [
+    "url"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/experimental/tool-dewu-sourcing/src/index.ts)
+
+### `dewu_sourcing_run`
+
+批量筛款：抓 1688 某个品类的商品 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 → 把「合格（得物无同款）/命中/失败」写成 report.csv、qualified.txt 和主图与截图落盘。必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。任务结束时会在会话里通知你，那时候调一次 job_output 读统计和报告路径即可。不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。被得物或 1688 风控拦下时整批会立刻停并在 job 输出里说明，需要人处理完再重跑同一条命令（已完成的商品会自动跳过）。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "1688 factory or catalog page URL to screen."
+    },
+    "category": {
+      "type": "string",
+      "description": "Category to screen, matched by inclusion (`帽子` matches `帽子/头巾`). Ask the user when they did not name one."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Maximum offers to screen. Defaults to 3."
+    }
+  },
+  "required": [
+    "url",
+    "category"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/experimental/tool-dewu-sourcing/src/index.ts)
+
+Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package.

@@ -31,6 +31,7 @@ The experimental group contains prototype capabilities that are not part of any 
 | [`inspector`](inspector/README.md) | Cross-realm CDP hub for Host debugging, Client Runtime inspection, network capture, and Cordis trees | `ctx.inspector` |
 | [`tool-agent-team`](tool-agent-team/README.md) | Ten tools that let the model create, message, and coordinate teammates | registers scoped tools on `ctx.tools` |
 | [`tool-dewu-bridge`](tool-dewu-bridge/README.md) | Dewu image search over the USB-tethered phone through the external bridge.py CLI | registers `dewu_image_search` on `ctx.tools` |
+| [`tool-dewu-sourcing`](tool-dewu-sourcing/README.md) | Batch 1688 → Dewu screening: supplier catalog, per-offer image search, Ark same-product judgement, report files | registers `alibaba_catalog` and `dewu_sourcing_run` on `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |
 

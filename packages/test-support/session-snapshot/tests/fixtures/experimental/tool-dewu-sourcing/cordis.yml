@@ -1,0 +1,23 @@
+# Minimal tool-dewu-sourcing composition: real app boot path, real tool
+# registration, real subprocess spawn against a stub catalog.mjs (node running
+# the fixture directly); driven by the package's loader.spec.ts.
+- id: system-prompt
+  name: '@deepseek-ai/dsh-system-prompt'
+
+- id: tools
+  name: '@deepseek-ai/dsh-tools'
+
+- id: subprocess
+  name: '@deepseek-ai/dsh-subprocess-local'
+
+- id: tool-dewu-sourcing
+  name: '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+  config:
+    aliBridgeRoot: !!js process.env.DEWU_SOURCING_TEST_ALI_ROOT
+    node: !!js process.execPath
+    searchGapMs: 0
+    reportRoot: !!js process.env.DEWU_SOURCING_TEST_REPORT_ROOT
+    dewu:
+      bridgeRoot: !!js process.env.DEWU_SOURCING_TEST_BRIDGE_ROOT
+      python: !!js process.execPath
+      lockRetryMs: 50
