@@ -84,6 +84,7 @@ describe('auto-gold overlay', () => {
   it('builds stable ids from stems', () => {
     expect(autoGoldIdForStem('329A5465', 1)).toBe('329a5465-slot1')
     expect(autoGoldIdForStem('329A9822_1', 2)).toBe('329a9822-1-slot2')
+    expect(autoGoldIdForStem('329A9822_1', 6)).toBe('329a9822-1-slot6')
   })
 
   it('merges overlay gold into the bundle preset scope', () => {

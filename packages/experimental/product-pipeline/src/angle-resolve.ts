@@ -14,6 +14,7 @@ import {
 import type { AngleVisionConfig } from './vision-angle.ts'
 import {
   classifyProductAngleSlot12Vision,
+  classifyProductAngleSlot56Vision,
   classifyProductAngleVision,
   resolveAngleVisionApiKey,
 } from './vision-angle.ts'
@@ -40,19 +41,8 @@ export interface ResolvedProductAngle {
 
 /**
  * Slots with approved presets and gold standards in `hat-ps-shadow-v2.5`.
- * Slot 5/6 are reserved for future presets; see {@link isPendingShadowAngleSlot}.
  */
-export const APPROVED_SHADOW_ANGLE_SLOTS = [1, 2, 3, 4] as const
-
-/**
- * Slots 5/6 have no approved preset, gold standards, or regression assets yet.
- * Callers keep WhiteField V1 without recording `fallbackReason` until those ship.
- * @param angleSlot - frame angle slot to test.
- * @returns whether the slot still waits for its approved preset.
- */
-export function isPendingShadowAngleSlot(angleSlot: number): boolean {
-  return angleSlot === 5 || angleSlot === 6
-}
+export const APPROVED_SHADOW_ANGLE_SLOTS = [1, 2, 3, 4, 5, 6] as const
 
 // TODO(product-pipeline): 文件名/人工角度标注规范待业务确认；此处仅为临时解析器。
 const LABEL_TO_SLOT = new Map<string, number>([
@@ -60,6 +50,8 @@ const LABEL_TO_SLOT = new Map<string, number>([
   ['左斜视角', 2],
   ['正面', 3],
   ['俯视', 4],
+  ['右侧主图斜视角', 5],
+  ['右斜视角', 6],
 ])
 
 const FILENAME_SLOT_PATTERN = /(?:^|[_\-.])(?:slot|angle|a)-?([1-6])(?=$|[_\-.])/iu
@@ -111,6 +103,18 @@ function slot12ScoresClose(scored: PrototypeScoreMap, epsilon = 0.05): boolean {
   const slot2 = scored.scores[2]
   if (slot1 === undefined || slot2 === undefined) return false
   return Math.abs(slot1 - slot2) <= epsilon
+}
+
+function isSlot56Dispute(scored: PrototypeScoreMap): boolean {
+  return (scored.topSlot === 5 && scored.secondSlot === 6)
+    || (scored.topSlot === 6 && scored.secondSlot === 5)
+}
+
+function slot56ScoresClose(scored: PrototypeScoreMap, epsilon = 0.05): boolean {
+  const slot5 = scored.scores[5]
+  const slot6 = scored.scores[6]
+  if (slot5 === undefined || slot6 === undefined) return false
+  return Math.abs(slot5 - slot6) <= epsilon
 }
 
 /**
@@ -195,6 +199,16 @@ export async function resolveProductAngleAsync(
       )
       if (slot12.angleSlot !== undefined) return slot12
     }
+    if (prototypeScores !== undefined && isSlot56Dispute(prototypeScores)) {
+      const slot56 = await classifyProductAngleSlot56Vision(
+        vision,
+        apiKey,
+        imageBytes,
+        mimeType,
+        signal ?? AbortSignal.timeout(vision.timeoutMs),
+      )
+      if (slot56.angleSlot !== undefined) return slot56
+    }
 
     const visionResult = await classifyProductAngleVision(
       vision,
@@ -214,6 +228,17 @@ export async function resolveProductAngleAsync(
           signal ?? AbortSignal.timeout(vision.timeoutMs),
         )
         if (slot12.angleSlot !== undefined) return slot12
+      }
+      if ((visionResult.angleSlot === 5 || visionResult.angleSlot === 6) && prototypeScores !== undefined
+        && isSlot56Dispute(prototypeScores) && slot56ScoresClose(prototypeScores)) {
+        const slot56 = await classifyProductAngleSlot56Vision(
+          vision,
+          apiKey,
+          imageBytes,
+          mimeType,
+          signal ?? AbortSignal.timeout(vision.timeoutMs),
+        )
+        if (slot56.angleSlot !== undefined) return slot56
       }
       return visionResult
     }

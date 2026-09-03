@@ -177,7 +177,7 @@ export interface Config {
   angleVisionTimeoutMs?: number
   /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
   anglePrototypeEnabled?: boolean
-  /** Absolute path to `slot1`–`slot4` reference folders (e.g. `…/测试222`). */
+  /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
   angleReferenceRoot?: string
   /** Minimum top1−top2 prototype cosine margin before Ark vision. Defaults to 0.02. */
   anglePrototypeMinMargin?: number
@@ -212,7 +212,7 @@ export const Config: Schema<Config> = z.object({
   angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
   angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
   anglePrototypeEnabled: z.boolean().default(true).description('When true, match unannotated frames against angleReferenceRoot before Ark vision.'),
-  angleReferenceRoot: z.string().description('Absolute path to slot1–slot4 reference folders. No default: prototype matching stays disabled until set.'),
+  angleReferenceRoot: z.string().description('Absolute path to slot1–slot6 reference folders. No default: prototype matching stays disabled until set.'),
   anglePrototypeMinMargin: z.number().min(0).default(DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN).description('Minimum top1−top2 prototype cosine margin before Ark vision.'),
   anglePrototypeMinSimilarity: z.number().min(0).max(1).default(DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY).description('Minimum top1 prototype cosine similarity to accept without Ark.'),
 })

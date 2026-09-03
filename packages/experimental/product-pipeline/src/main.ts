@@ -293,10 +293,8 @@ export async function runMainBranch(
         if (bundleFailure !== undefined) {
           fallbackReason = `product-pipeline: V2 preset validation failed: ${bundleFailure}`
         } else if (assignment.presetId === undefined) {
-          if (!assignment.silentV1) {
-            fallbackReason = assignment.fallbackReason
-              ?? 'product-pipeline: product angle could not be matched to an approved shadow preset'
-          }
+          fallbackReason = assignment.fallbackReason
+            ?? 'product-pipeline: product angle could not be matched to an approved shadow preset'
         } else {
           const preset = bundle?.presets.find(candidate => candidate.id === assignment.presetId)
           if (bundle === undefined || preset === undefined) {

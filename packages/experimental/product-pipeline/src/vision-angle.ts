@@ -1,5 +1,5 @@
 /**
- * Volcengine Ark vision classifier for hat main-image shoot angles (slots 1–4).
+ * Volcengine Ark vision classifier for hat main-image shoot angles (slots 1–6).
  * @module @deepseek-ai/dsh-experimental-product-pipeline/vision-angle
  */
 
@@ -32,19 +32,29 @@ const SLOT_LABELS: Readonly<Record<number, string>> = {
   2: '左斜视角',
   3: '正面',
   4: '俯视',
+  5: '右侧主图斜视角',
+  6: '右斜视角',
 }
 
 const CLASSIFIER_INSTRUCTION = `你是帽子商品棚拍角度分类器。根据图片判断拍摄角度。
 只输出一行 JSON，不要 markdown 或其它文字：
-{"slot":1|2|3|4|null,"label":"主图斜视角|左斜视角|正面|俯视|未知","confidence":0.0-1.0}
-含义：1=主图斜视角，2=左斜视角，3=正面，4=俯视。右斜、背面、细节特写或无法判断时 slot 为 null。
-区分 1 与 2：1 整体偏右下、帽檐朝左下；2 左侧面更宽、帽檐更朝左前。`
+{"slot":1|2|3|4|5|6|null,"label":"主图斜视角|左斜视角|正面|俯视|右侧主图斜视角|右斜视角|未知","confidence":0.0-1.0}
+含义：1=主图斜视角（左侧主图斜拍），2=左斜视角，3=正面，4=俯视，5=右侧主图斜视角，6=右斜视角。背面、细节特写或无法判断时 slot 为 null。
+区分 1 与 2：1 整体偏右下、帽檐朝左下；2 左侧面更宽、帽檐更朝左前。
+区分 5 与 6：5 右侧主图斜视角，整体偏左下、帽檐朝右下；6 右斜视角，右侧帽身侧面更宽、帽檐更朝右前方。`
 
 const SLOT12_CLASSIFIER_INSTRUCTION = `你是帽子棚拍 slot 1 与 slot 2 的二分类器。
 只输出一行 JSON，不要 markdown：
 {"slot":1|2,"label":"主图斜视角|左斜视角","confidence":0.0-1.0}
 slot 1 主图斜视角：帽檐朝左下方，正面刺绣可读，整体略偏画面右下。
 slot 2 左斜视角：左侧帽身侧面更宽，帽檐更朝左前方，正面只露斜带。
+只在这两个角度之间选择。`
+
+const SLOT56_CLASSIFIER_INSTRUCTION = `你是帽子棚拍 slot 5 与 slot 6 的二分类器。
+只输出一行 JSON，不要 markdown：
+{"slot":5|6,"label":"右侧主图斜视角|右斜视角","confidence":0.0-1.0}
+slot 5 右侧主图斜视角：帽檐朝右下方，正面刺绣可读，整体略偏画面左下。
+slot 6 右斜视角：右侧帽身侧面更宽，帽檐更朝右前方，正面只露斜带。
 只在这两个角度之间选择。`
 
 type VisionJson = {
@@ -150,7 +160,7 @@ function contentText(content: unknown): string {
 }
 
 /**
- * Classify one article frame into slot 1–4 via Ark chat/completions vision.
+ * Classify one article frame into slot 1–6 via Ark chat/completions vision.
  * @param config - Ark endpoint and confidence threshold.
  * @param apiKey - Bearer token.
  * @param imageBytes - original `原图` bytes.
@@ -237,12 +247,12 @@ export async function classifyProductAngleVision(
   const label = typeof parsed.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined
   const slot = parsed.slot === null ? undefined : parsed.slot
 
-  if (slot === undefined || !Number.isInteger(slot) || slot < 1 || slot > 4) {
+  if (slot === undefined || !Number.isInteger(slot) || slot < 1 || slot > 6) {
     return {
       source: 'vision',
       ...label === undefined ? {} : { label },
       ...confidence === undefined ? {} : { confidence },
-      fallbackReason: 'product-pipeline: angle vision could not map image to slots 1–4',
+      fallbackReason: 'product-pipeline: angle vision could not map image to slots 1–6',
     }
   }
 
@@ -363,6 +373,115 @@ export async function classifyProductAngleSlot12Vision(
       label: resolvedLabel,
       confidence,
       fallbackReason: `product-pipeline: slot 1/2 vision confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
+    }
+  }
+
+  return {
+    angleSlot: slot,
+    source: 'vision',
+    label: resolvedLabel,
+    confidence: confidence ?? 1,
+  }
+}
+
+/**
+ * Binary Ark classifier for the slot 5 vs slot 6 oblique dispute.
+ * @param config - Ark endpoint and confidence threshold.
+ * @param apiKey - Bearer token.
+ * @param imageBytes - original `原图` bytes.
+ * @param mimeType - image/jpeg or image/png.
+ * @param signal - cooperative cancellation.
+ * @returns slot 5 or 6 when confident; otherwise a diagnostic fallback.
+ */
+export async function classifyProductAngleSlot56Vision(
+  config: AngleVisionConfig,
+  apiKey: string,
+  imageBytes: Buffer,
+  mimeType: string,
+  signal: AbortSignal,
+): Promise<ResolvedProductAngle> {
+  const encoded = await encodeVisionImage(imageBytes, mimeType)
+  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
+  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        max_tokens: 64,
+        messages: [
+          { role: 'system', content: SLOT56_CLASSIFIER_INSTRUCTION },
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: dataUrl } },
+              { type: 'text', text: '这是 slot 5 还是 slot 6？' },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
+    })
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      source: 'vision',
+      fallbackReason: `product-pipeline: slot 5/6 vision request failed: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+
+  if (!response.ok) {
+    let detail = ''
+    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
+    return {
+      source: 'vision',
+      fallbackReason: `product-pipeline: slot 5/6 vision API ${response.status}: ${detail}`,
+    }
+  }
+
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      source: 'vision',
+      fallbackReason: 'product-pipeline: slot 5/6 vision API returned an unprocessable body',
+    }
+  }
+
+  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
+  const text = contentText(choices?.[0]?.message?.content)
+  const parsed = parseVisionJson(text)
+  const slot = parsed?.slot === null ? undefined : parsed?.slot
+  const confidence = typeof parsed?.confidence === 'number' && Number.isFinite(parsed.confidence)
+    ? Math.min(1, Math.max(0, parsed.confidence))
+    : undefined
+  const label = typeof parsed?.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined
+
+  if (slot !== 5 && slot !== 6) {
+    return {
+      source: 'vision',
+      ...label === undefined ? {} : { label },
+      ...confidence === undefined ? {} : { confidence },
+      fallbackReason: 'product-pipeline: slot 5/6 vision did not return slot 5 or 6',
+    }
+  }
+
+  const resolvedLabel: string = label ?? SLOT_LABELS[slot] ?? ''
+
+  if (confidence !== undefined && confidence < config.minConfidence) {
+    return {
+      source: 'vision',
+      label: resolvedLabel,
+      confidence,
+      fallbackReason: `product-pipeline: slot 5/6 vision confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
     }
   }
 

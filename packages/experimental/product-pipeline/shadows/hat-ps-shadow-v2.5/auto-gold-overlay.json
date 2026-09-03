@@ -52,6 +52,45 @@
         "height": 0.9
       },
       "enrolledAt": "2026-09-02T09:29:00.795Z"
+    },
+    {
+      "id": "329a4040-slot5",
+      "presetId": "hat-angle-slot-5",
+      "templateGoldId": "1-slot5",
+      "sourceStem": "329A4040",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.14875,
+        "width": 0.9,
+        "height": 0.70125
+      },
+      "enrolledAt": "2026-09-03T03:43:00.937Z"
+    },
+    {
+      "id": "329a9980-slot5",
+      "presetId": "hat-angle-slot-5",
+      "templateGoldId": "1-slot5",
+      "sourceStem": "329A9980",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.21375,
+        "width": 0.89875,
+        "height": 0.57375
+      },
+      "enrolledAt": "2026-09-03T03:46:27.528Z"
+    },
+    {
+      "id": "329a9968-slot5",
+      "presetId": "hat-angle-slot-5",
+      "templateGoldId": "1-slot5",
+      "sourceStem": "329A9968",
+      "productBox": {
+        "left": 0.05,
+        "top": 0.12,
+        "width": 0.9,
+        "height": 0.76
+      },
+      "enrolledAt": "2026-09-03T03:46:47.789Z"
     }
   ]
 }

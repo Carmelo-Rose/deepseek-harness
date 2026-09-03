@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isPendingShadowAngleSlot,
   parseAngleFromFilename,
   resolveProductAngle,
 } from '../src/angle-resolve.ts'
@@ -12,6 +11,8 @@ describe('parseAngleFromFilename', () => {
     expect(parseAngleFromFilename('cap_slot3', 'cap_slot3.png')).toEqual({ slot: 3, label: '正面' })
     expect(parseAngleFromFilename('cap-angle-4', 'cap-angle-4.png')).toEqual({ slot: 4, label: '俯视' })
     expect(parseAngleFromFilename('cap-a1', 'cap-a1.png')).toEqual({ slot: 1, label: '主图斜视角' })
+    expect(parseAngleFromFilename('cap-右侧主图斜视角', 'cap-右侧主图斜视角.jpg')).toEqual({ slot: 5, label: '右侧主图斜视角' })
+    expect(parseAngleFromFilename('cap_slot6', 'cap_slot6.png')).toEqual({ slot: 6, label: '右斜视角' })
   })
 
   it('returns undefined when no angle token is present', () => {
@@ -76,15 +77,40 @@ describe('per-frame shadow assignment', () => {
     expect(assignments.get('/masters/b_slot2.jpg')?.presetId).toBe(slot2.id)
   })
 
-  it('keeps slot 5/6 on V1 silently without fallbackReason', () => {
-    expect(isPendingShadowAngleSlot(5)).toBe(true)
-    const assignments = buildCalibratedShadowAssignments([frame('cap_slot5')], [slot2])
-    expect(assignments.get('/masters/cap_slot5.jpg')).toEqual({
+  const slot5 = {
+    id: 'hat-angle-slot-5',
+    angleSlot: 5,
+    humanAngleLabel: '右侧主图斜视角',
+    approved: true as const,
+    roi: { x: 0, y: 480, width: 800, height: 320 },
+    whiteSamplePolicy: {
+      referencePatchSize: 31,
+      minimumPatchPassRate: 0.95,
+      minimumMaskDistance: 32,
+      minimumEdgeDistance: 16,
+      rgbMin: 220,
+      rgbMax: 255,
+      maxChannelSpread: 8,
+      targetMean: 240,
+      selectionOrder: ['patch-pass-rate-desc', 'mask-distance-desc', 'mean-distance-to-240-asc', 'y-asc', 'x-asc'],
+      median: 'per-channel-median-of-valid-patch-pixels',
+    },
+    goldStandardIds: ['1-slot5', '2-slot5'],
+  }
+
+  it('assigns slot 5/6 presets from filename tokens', () => {
+    const assignments = buildCalibratedShadowAssignments(
+      [frame('cap_slot5'), frame('cap_slot6')],
+      [slot2, slot5],
+    )
+    expect(assignments.get('/masters/cap_slot5.jpg')).toMatchObject({
       angleSlot: 5,
+      presetId: slot5.id,
       angleSource: 'filename',
-      detectedAngleLabel: 'slot-5',
-      angleConfidence: 1,
-      silentV1: true,
+    })
+    expect(assignments.get('/masters/cap_slot6.jpg')).toMatchObject({
+      angleSlot: 6,
+      fallbackReason: expect.stringContaining('no approved shadow preset') as string,
     })
   })
 })

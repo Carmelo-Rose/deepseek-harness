@@ -24,7 +24,7 @@ kind: "package-reference"
 
 | 方法 | 行为 |
 |---|---|
-| `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按每张图解析的拍摄角度（人工/文件名优先，否则 Ark 视觉 `doubao-seed-2.0-lite`）独立匹配包内 `hat-ps-shadow-v2.5` 的 Slot 1–4 预设；未识别角度、合成失败写入 V1 并记录 `fallbackReason`；Slot 5/6 暂无声影资产，保留 V1 且不写 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
+| `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按每张图解析的拍摄角度（人工/文件名、本地 prototype、Ark 视觉 `doubao-seed-2.0-lite`）独立匹配包内 `hat-ps-shadow-v2.5` 的 Slot 1–6 预设；未识别角度、合成失败写入 V1 并记录 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
@@ -60,7 +60,7 @@ kind: "package-reference"
 | `angleVisionApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API Key 的环境变量名。 |
 | `angleVisionMinConfidence` | `0.7` | 视觉置信度低于此值时保留 WhiteField V1。 |
 | `angleVisionTimeoutMs` | `30000` | 单帧视觉调用超时（毫秒）。 |
-| `angleReferenceRoot` | 省略 | `slot1`–`slot4` 角度参考库根目录（如 `…/测试222`）；设置后启用本地 prototype 匹配。 |
+| `angleReferenceRoot` | 省略 | `slot1`–`slot6` 角度参考库根目录（如 `…/测试222`）；设置后启用本地 prototype 匹配。 |
 | `anglePrototypeEnabled` | `true` | 是否在 Ark 之前用参考库做 prototype 匹配。 |
 | `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调 Ark。 |
 | `anglePrototypeMinSimilarity` | `0.75` | top1 原型余弦相似度低于此值时改调 Ark。 |

@@ -255,6 +255,16 @@ describe('pinned hat-ps-shadow-v2.5 package', () => {
     expect((await sharp(result.image).metadata()).hasAlpha).toBe(false)
   })
 
+  it('renders slot 5 regression input through hat-angle-slot-5', async () => {
+    const bundle = await loadCalibratedShadowBundle(packagedShadowsDir)
+    const input = await readFile(path.join(bundle.root, 'regression/1-slot5-input.png'))
+    const mask = await readFile(path.join(bundle.root, 'regression/1-slot5-birefnet-mask.png'))
+    const preset = bundle.presets.find(item => item.id === 'hat-angle-slot-5')
+    expect(preset).toBeDefined()
+    const result = await composeCalibratedShadowMain(input, mask, bundle, preset!)
+    expect(result.qualityGates.opaqueProductCore.passed).toBe(true)
+  })
+
   it('rejects a tampered regression PNG', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'dsh-shadow-bundle-'))
     temporaryRoots.push(root)

@@ -62,7 +62,7 @@ export function isProductBoxGoldFailure(message: string): boolean {
 /**
  * Stable auto-gold id for one stem and angle slot.
  * @param stem - article stem without extension.
- * @param angleSlot - resolved angle slot 1–4.
+ * @param angleSlot - resolved angle slot 1–6.
  * @returns lowercase id safe for manifest gold ids.
  */
 export function autoGoldIdForStem(stem: string, angleSlot: number): string {

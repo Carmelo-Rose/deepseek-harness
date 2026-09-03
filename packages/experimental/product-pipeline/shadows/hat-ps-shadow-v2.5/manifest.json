@@ -368,6 +368,142 @@
         "width": 0.765,
         "height": 0.81
       }
+    },
+    {
+      "id": "1-slot5",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "1-slot5/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.24875,
+        "top": 0.325,
+        "width": 0.55375,
+        "height": 0.3975
+      }
+    },
+    {
+      "id": "2-slot5",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "2-slot5/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.23875,
+        "top": 0.37125,
+        "width": 0.56,
+        "height": 0.3825
+      }
+    },
+    {
+      "id": "3-slot5",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "3-slot5/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.23,
+        "top": 0.3425,
+        "width": 0.59,
+        "height": 0.40375
+      }
+    },
+    {
+      "id": "4-slot5",
+      "psdPath": "gold-psd/329a8208.psd",
+      "sourcePsdPath": "4-slot5/whitefield-v1/birefnet-product-box",
+      "psdSha256": "bdbc457ab13b94e591d9df676fe30f34cb7af59502cb4b06ab7d3dcff3c67b2c",
+      "layerNames": {
+        "product": "商品",
+        "shadow": "商品阴影",
+        "background": "白色背景"
+      },
+      "productBox": {
+        "left": 0.205,
+        "top": 0.325,
+        "width": 0.69875,
+        "height": 0.4175
+      }
+    },
+    {
+      "id": "1-slot6",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "1-slot6/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.26625,
+        "top": 0.31375,
+        "width": 0.51,
+        "height": 0.43
+      }
+    },
+    {
+      "id": "2-slot6",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "2-slot6/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.27,
+        "top": 0.3175,
+        "width": 0.51625,
+        "height": 0.44
+      }
+    },
+    {
+      "id": "3-slot6",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "3-slot6/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.20125,
+        "top": 0.295,
+        "width": 0.63125,
+        "height": 0.48
+      }
+    },
+    {
+      "id": "4-slot6",
+      "psdPath": "gold-psd/329a8209.psd",
+      "sourcePsdPath": "4-slot6/whitefield-v1/birefnet-product-box",
+      "psdSha256": "a946dab8591b8eda8c6d81f75465aa068acdd88d77c73c0109a9b798fc7a50f1",
+      "layerNames": {
+        "product": "帽子",
+        "shadow": "帽子阴影",
+        "background": "图层 3"
+      },
+      "productBox": {
+        "left": 0.2775,
+        "top": 0.32,
+        "width": 0.51,
+        "height": 0.43
+      }
     }
   ],
   "presets": [
@@ -506,6 +642,82 @@
         "width": 800,
         "height": 800
       },
+      "releaseState": "approved",
+      "publicationAllowed": true,
+      "whiteSamplePolicy": {
+        "referencePatchSize": 31,
+        "minimumPatchPassRate": 0.95,
+        "minimumMaskDistance": 32,
+        "minimumEdgeDistance": 16,
+        "rgbMin": 220,
+        "rgbMax": 255,
+        "maxChannelSpread": 8,
+        "targetMean": 240,
+        "selectionOrder": [
+          "patch-pass-rate-desc",
+          "mask-distance-desc",
+          "mean-distance-to-240-asc",
+          "y-asc",
+          "x-asc"
+        ],
+        "median": "per-channel-median-of-valid-patch-pixels"
+      }
+    },
+    {
+      "id": "hat-angle-slot-5",
+      "angleSlot": 5,
+      "humanAngleLabel": "右侧主图斜视角",
+      "approved": true,
+      "roi": {
+        "x": 0,
+        "y": 480,
+        "width": 800,
+        "height": 320
+      },
+      "goldStandardIds": [
+        "1-slot5",
+        "2-slot5",
+        "3-slot5",
+        "4-slot5"
+      ],
+      "releaseState": "approved",
+      "publicationAllowed": true,
+      "whiteSamplePolicy": {
+        "referencePatchSize": 31,
+        "minimumPatchPassRate": 0.95,
+        "minimumMaskDistance": 32,
+        "minimumEdgeDistance": 16,
+        "rgbMin": 220,
+        "rgbMax": 255,
+        "maxChannelSpread": 8,
+        "targetMean": 240,
+        "selectionOrder": [
+          "patch-pass-rate-desc",
+          "mask-distance-desc",
+          "mean-distance-to-240-asc",
+          "y-asc",
+          "x-asc"
+        ],
+        "median": "per-channel-median-of-valid-patch-pixels"
+      }
+    },
+    {
+      "id": "hat-angle-slot-6",
+      "angleSlot": 6,
+      "humanAngleLabel": "右斜视角",
+      "approved": true,
+      "roi": {
+        "x": 0,
+        "y": 277,
+        "width": 800,
+        "height": 569
+      },
+      "goldStandardIds": [
+        "1-slot6",
+        "2-slot6",
+        "3-slot6",
+        "4-slot6"
+      ],
       "releaseState": "approved",
       "publicationAllowed": true,
       "whiteSamplePolicy": {
@@ -1248,6 +1460,294 @@
       "kind": "mask",
       "file": "regression/329a0005-slot3-birefnet-mask.png",
       "sha256": "b4f836d6e9134f3f2e15403956527a137622899679559aac1d44009f86fe7051"
+    },
+    {
+      "id": "1-slot5-input",
+      "kind": "input",
+      "file": "regression/1-slot5-input.png",
+      "sha256": "b277cf764d2937ab83e1d03b9d5e69c4d15f416a3d0111b4be3d3b148aa497ba"
+    },
+    {
+      "id": "1-slot5-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/1-slot5-birefnet-mask.png",
+      "sha256": "ea56d27198dc7709d483314eb3b27529502a4416407ff6840f2b79ce89fed150"
+    },
+    {
+      "id": "1-slot5-product",
+      "kind": "product",
+      "file": "regression/1-slot5-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "1-slot5-ps-mask",
+      "kind": "mask",
+      "file": "regression/1-slot5-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "1-slot5-shadow",
+      "kind": "shadow",
+      "file": "regression/1-slot5-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "1-slot5-preview",
+      "kind": "preview",
+      "file": "regression/1-slot5-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "2-slot5-input",
+      "kind": "input",
+      "file": "regression/2-slot5-input.png",
+      "sha256": "3979b6b7f4b3553a6a8061a6496cd50b7355c98e608bce13647281efc3f70119"
+    },
+    {
+      "id": "2-slot5-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/2-slot5-birefnet-mask.png",
+      "sha256": "ef515760aa2d5a03c10a660e7316520470b07a23856c2b1ca751ee32459afc34"
+    },
+    {
+      "id": "2-slot5-product",
+      "kind": "product",
+      "file": "regression/2-slot5-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "2-slot5-ps-mask",
+      "kind": "mask",
+      "file": "regression/2-slot5-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "2-slot5-shadow",
+      "kind": "shadow",
+      "file": "regression/2-slot5-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "2-slot5-preview",
+      "kind": "preview",
+      "file": "regression/2-slot5-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "3-slot5-input",
+      "kind": "input",
+      "file": "regression/3-slot5-input.png",
+      "sha256": "43aa13e37dd361199c4967a365c2ea907916dc3270942101edb0ab93f840102d"
+    },
+    {
+      "id": "3-slot5-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/3-slot5-birefnet-mask.png",
+      "sha256": "9ce064bae5ba07a392d2f7035e5672ec844c25be77bdd60497a56e762fa5b13f"
+    },
+    {
+      "id": "3-slot5-product",
+      "kind": "product",
+      "file": "regression/3-slot5-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "3-slot5-ps-mask",
+      "kind": "mask",
+      "file": "regression/3-slot5-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "3-slot5-shadow",
+      "kind": "shadow",
+      "file": "regression/3-slot5-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "3-slot5-preview",
+      "kind": "preview",
+      "file": "regression/3-slot5-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "4-slot5-input",
+      "kind": "input",
+      "file": "regression/4-slot5-input.png",
+      "sha256": "254b7270efaa8ac3d96724d46ab0e683d74cae9f124e999bd388595235248d1f"
+    },
+    {
+      "id": "4-slot5-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/4-slot5-birefnet-mask.png",
+      "sha256": "61c019f354827382878fd7633625dedfff71ddd2b6455a2ccb9ff3c089c9f5f7"
+    },
+    {
+      "id": "4-slot5-product",
+      "kind": "product",
+      "file": "regression/4-slot5-product.png",
+      "sha256": "b60f658f5bfc8111ca8627e6260dc2290f66d345dac45a631017d5d2232f3f0f"
+    },
+    {
+      "id": "4-slot5-ps-mask",
+      "kind": "mask",
+      "file": "regression/4-slot5-ps-mask.png",
+      "sha256": "1dd58fbd8088b7061040c5d2701891f49a4de1c2ca4639d5025afcedaa2a19f2"
+    },
+    {
+      "id": "4-slot5-shadow",
+      "kind": "shadow",
+      "file": "regression/4-slot5-shadow.png",
+      "sha256": "20914c5fc197f30c9d1fc5e34515888b62581cfc2cd330a627de43f2e8e4964a"
+    },
+    {
+      "id": "4-slot5-preview",
+      "kind": "preview",
+      "file": "regression/4-slot5-preview.png",
+      "sha256": "c06cb9aef575362daee36ac5af24d7f427c0a87df9f95a271d59b33be00f84f0"
+    },
+    {
+      "id": "1-slot6-input",
+      "kind": "input",
+      "file": "regression/1-slot6-input.png",
+      "sha256": "1e07ea708b32de6c8c093797f502ec2370443bc389d8cf5d74fd537d8605a398"
+    },
+    {
+      "id": "1-slot6-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/1-slot6-birefnet-mask.png",
+      "sha256": "eb2eab292c51830e1191105967de1e1c160458c2877a9b21f4c687dcf9088474"
+    },
+    {
+      "id": "1-slot6-product",
+      "kind": "product",
+      "file": "regression/1-slot6-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "1-slot6-ps-mask",
+      "kind": "mask",
+      "file": "regression/1-slot6-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "1-slot6-shadow",
+      "kind": "shadow",
+      "file": "regression/1-slot6-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "1-slot6-preview",
+      "kind": "preview",
+      "file": "regression/1-slot6-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
+    },
+    {
+      "id": "2-slot6-input",
+      "kind": "input",
+      "file": "regression/2-slot6-input.png",
+      "sha256": "1927eb7263a1f3103c2573a2f85cc5ea22f4ae251e68e372dee26d0e700a383f"
+    },
+    {
+      "id": "2-slot6-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/2-slot6-birefnet-mask.png",
+      "sha256": "c7f671025ab54c195a9bd2a2ff824bc2a77affc0aa93590ab25c7ef81051e6a6"
+    },
+    {
+      "id": "2-slot6-product",
+      "kind": "product",
+      "file": "regression/2-slot6-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "2-slot6-ps-mask",
+      "kind": "mask",
+      "file": "regression/2-slot6-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "2-slot6-shadow",
+      "kind": "shadow",
+      "file": "regression/2-slot6-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "2-slot6-preview",
+      "kind": "preview",
+      "file": "regression/2-slot6-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
+    },
+    {
+      "id": "3-slot6-input",
+      "kind": "input",
+      "file": "regression/3-slot6-input.png",
+      "sha256": "f797fd22fed0212008a8e32868aa0a90ad0dbe6e19ed2da0261ce4e3978b8015"
+    },
+    {
+      "id": "3-slot6-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/3-slot6-birefnet-mask.png",
+      "sha256": "094e8409b9304b3424e9f18c3f4a5cb7616f1ce06025a4e33b51bf17f6daecd7"
+    },
+    {
+      "id": "3-slot6-product",
+      "kind": "product",
+      "file": "regression/3-slot6-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "3-slot6-ps-mask",
+      "kind": "mask",
+      "file": "regression/3-slot6-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "3-slot6-shadow",
+      "kind": "shadow",
+      "file": "regression/3-slot6-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "3-slot6-preview",
+      "kind": "preview",
+      "file": "regression/3-slot6-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
+    },
+    {
+      "id": "4-slot6-input",
+      "kind": "input",
+      "file": "regression/4-slot6-input.png",
+      "sha256": "012984de110d8451af41a3f823f45b387aade5f1a7f4be6fcf0551cb2cbc69ed"
+    },
+    {
+      "id": "4-slot6-birefnet-mask",
+      "kind": "mask",
+      "file": "regression/4-slot6-birefnet-mask.png",
+      "sha256": "8cad130cc4464dab7bd394bb886cd128f102ef077259d8ac2ceef624be3dbc67"
+    },
+    {
+      "id": "4-slot6-product",
+      "kind": "product",
+      "file": "regression/4-slot6-product.png",
+      "sha256": "994b600be271627901115106df5d73e5a8b7e5662d598ccea5ac952cf47c3e84"
+    },
+    {
+      "id": "4-slot6-ps-mask",
+      "kind": "mask",
+      "file": "regression/4-slot6-ps-mask.png",
+      "sha256": "979f5f786b0af98bdfd45ad94a545fdd710ffbbb15da599c59abb857c8857097"
+    },
+    {
+      "id": "4-slot6-shadow",
+      "kind": "shadow",
+      "file": "regression/4-slot6-shadow.png",
+      "sha256": "3a3c3777dd0b8a72590f857a0ef5177339185da4b2c8f0cac40218e3bcae3777"
+    },
+    {
+      "id": "4-slot6-preview",
+      "kind": "preview",
+      "file": "regression/4-slot6-preview.png",
+      "sha256": "19ca5ff6cfa446da1d9f31a526b1f5ad9535643c7e47bc902e4d985db6a9bbe7"
     }
   ],
   "visualStyleReference": {

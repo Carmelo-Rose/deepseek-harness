@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
-import { isPendingShadowAngleSlot, resolveProductAngle, type AngleSource, type ResolvedProductAngle } from './angle-resolve.ts'
+import { resolveProductAngle, type AngleSource, type ResolvedProductAngle } from './angle-resolve.ts'
 
 /** WhiteField keep-shadow delivery before calibrated compose. */
 export const WHITEFIELD_MAIN_IMAGE_VERSION = 'whitefield-v1' as const
@@ -17,7 +17,7 @@ export const CALIBRATED_SHADOW_MAIN_IMAGE_VERSION = 'calibrated-shadow-v2' as co
 /** The only shadow preset this kernel loads. */
 export const SHADOW_PRESET_VERSION = 'hat-ps-shadow-v2.5' as const
 /** Registry pin for packaged `shadows/hat-ps-shadow-v2.5/manifest.json`. */
-export const PINNED_SHADOW_MANIFEST_SHA256 = '533a3444ce44cabd21ee048c0574085d6dda713d0d98c91484622c35f134cdd2'
+export const PINNED_SHADOW_MANIFEST_SHA256 = '9e2db4708aca18d1a7e40a48d48cea0926c1a950f71c3101d07e51e47f279de2'
 
 /** BiRefNet matting model id pinned by the v2.5 package. */
 export const BIREFNET_MODEL_ID = 'ZhengPeng7/BiRefNet_HR-matting'
@@ -178,11 +178,6 @@ export type ShadowAngleAssignment = {
   angleSource?: AngleSource
   detectedAngleLabel?: string
   angleConfidence?: number
-  /**
-   * Slot 5/6 lack approved presets, gold standards, and regression assets.
-   * Keep WhiteField V1 without `fallbackReason` until those assets ship.
-   */
-  silentV1?: true
 }
 
 /** Calibrated compose output: PNG bytes, sampling, product box, and gate results. */
@@ -469,7 +464,7 @@ export async function loadCalibratedShadowBundle(shadowsDir: string): Promise<Lo
  * Map one resolved angle to a shadow preset assignment.
  * @param resolved - output of {@link resolveProductAngle} or vision classification.
  * @param presets - approved presets from the loaded v2.5 bundle.
- * @returns preset id, silent V1 for pending slots 5/6, or a fallback reason.
+ * @returns preset id or a fallback reason.
  */
 export function shadowAssignmentFromResolved(
   resolved: ResolvedProductAngle,
@@ -486,14 +481,6 @@ export function shadowAssignmentFromResolved(
       ...shared,
       fallbackReason: resolved.fallbackReason
         ?? 'product-pipeline: product angle is unknown',
-    }
-  }
-  if (isPendingShadowAngleSlot(resolved.angleSlot)) {
-    // Slot 5/6: no preset package yet — keep V1 silently; add fallbackReason when assets ship.
-    return {
-      ...shared,
-      angleSlot: resolved.angleSlot,
-      silentV1: true,
     }
   }
   const preset = bySlot.get(resolved.angleSlot)
@@ -516,7 +503,7 @@ export function shadowAssignmentFromResolved(
  * Assign an approved preset per main frame from resolved shoot angles.
  * @param frames - one entry per eligible main; colourway size is not an admission gate.
  * @param presets - approved presets from the loaded v2.5 bundle.
- * @returns master-path → slot/preset, silent V1 for pending slots 5/6, or a fallback reason.
+ * @returns master-path → slot/preset or a fallback reason.
  */
 export function buildCalibratedShadowAssignments(
   frames: readonly ShadowAssignmentFrame[],

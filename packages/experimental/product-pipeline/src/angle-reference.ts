@@ -1,5 +1,5 @@
 /**
- * On-disk angle reference corpus (`slot1`–`slot4` folders) for prototype matching.
+ * On-disk angle reference corpus (`slot1`–`slot6` folders) for prototype matching.
  * @module @deepseek-ai/dsh-experimental-product-pipeline/angle-reference
  */
 
@@ -38,6 +38,8 @@ const SLOT_LABELS: Readonly<Record<number, string>> = {
   2: '左斜视角',
   3: '正面',
   4: '俯视',
+  5: '右侧主图斜视角',
+  6: '右斜视角',
 }
 
 /** One labelled reference image on disk. */
@@ -49,7 +51,7 @@ export interface AngleReferenceImage {
 }
 
 /**
- * List every image under `referenceRoot/slot1` … `slot4`.
+ * List every image under `referenceRoot/slot1` … `slot6`.
  * @param referenceRoot - absolute path to the reference corpus (e.g. `…/测试222`).
  * @returns labelled paths sorted by slot then file name.
  */
