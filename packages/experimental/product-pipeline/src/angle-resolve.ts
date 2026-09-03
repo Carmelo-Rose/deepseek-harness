@@ -56,6 +56,9 @@ const LABEL_TO_SLOT = new Map<string, number>([
 
 const FILENAME_SLOT_PATTERN = /(?:^|[_\-.])(?:slot|angle|a)-?([1-6])(?=$|[_\-.])/iu
 
+// `右侧主图斜视角` contains `主图斜视角`; match longer labels first so slot 5 is reachable.
+const LABELS_LONGEST_FIRST = [...LABEL_TO_SLOT.entries()].sort(([a], [b]) => b.length - a.length)
+
 /**
  * Parse a provisional angle slot from stem or original filename tokens.
  * @param stem - article stem without extension.
@@ -67,7 +70,7 @@ export function parseAngleFromFilename(
   originalName: string,
 ): { readonly slot: number; readonly label: string } | undefined {
   for (const text of [stem, pathBasename(originalName)]) {
-    for (const [label, slot] of LABEL_TO_SLOT) {
+    for (const [label, slot] of LABELS_LONGEST_FIRST) {
       if (text.includes(label)) return { slot, label }
     }
     const match = FILENAME_SLOT_PATTERN.exec(text)

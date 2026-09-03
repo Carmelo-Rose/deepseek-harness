@@ -3,7 +3,7 @@ import {
   parseAngleFromFilename,
   resolveProductAngle,
 } from '../src/angle-resolve.ts'
-import { buildCalibratedShadowAssignments } from '../src/calibrated-shadow.ts'
+import { buildCalibratedShadowAssignments, type AdaptiveCalibratedShadowPreset } from '../src/calibrated-shadow.ts'
 
 describe('parseAngleFromFilename', () => {
   it('matches manifest Chinese labels and numeric slot tokens', () => {
@@ -77,11 +77,11 @@ describe('per-frame shadow assignment', () => {
     expect(assignments.get('/masters/b_slot2.jpg')?.presetId).toBe(slot2.id)
   })
 
-  const slot5 = {
+  const slot5: AdaptiveCalibratedShadowPreset = {
     id: 'hat-angle-slot-5',
     angleSlot: 5,
     humanAngleLabel: '右侧主图斜视角',
-    approved: true as const,
+    approved: true,
     roi: { x: 0, y: 480, width: 800, height: 320 },
     whiteSamplePolicy: {
       referencePatchSize: 31,
