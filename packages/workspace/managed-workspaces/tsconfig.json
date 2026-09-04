@@ -7,7 +7,6 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../util/brand" },
     { "path": "../../core/session" },
-    { "path": "../workspace" },
-    { "path": "../../runtime-diagnostics/invariants" }
+    { "path": "../workspace" }
   ]
 }

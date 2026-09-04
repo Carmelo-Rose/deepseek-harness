@@ -5,7 +5,10 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComponentProps } from 'react'
 import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
+
+type Props = ComponentProps<typeof ComposerAttachments>
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
@@ -53,23 +56,24 @@ function attachment(id: string, name = `${id}.png`): ComposerAttachment {
   }
 }
 
-function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): ComposerAttachmentsProps {
+function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Props {
   return {
     attachments: [],
     canAcceptDrop: true,
-    onAddFiles: () => {},
     onAddImages: () => {},
     onRemoveImage: () => {},
+    usePresentation: ((select: (p: { kind: string }) => unknown) => select({ kind: 'rail' })),
+    renderSlot: () => null,
     t,
     ...overrides,
-  } as unknown as ComposerAttachmentsProps
+  } as unknown as Props
 }
 
 describe('ComposerAttachments', () => {
   it('accepts file drops anywhere on the document and keeps non-file drags native', () => {
-    const onAddFiles = vi.fn()
+    const onAddImages = vi.fn()
     const view = render(<ComposerAttachments {...props({
-      onAddFiles,
+      onAddImages,
       dropLimits: { count: 20, size: '5MB' },
     })} />)
 
@@ -88,7 +92,7 @@ describe('ComposerAttachments', () => {
     expect(fireEvent.dragOver(document.body, { dataTransfer })).toBe(false)
     expect(dataTransfer.dropEffect).toBe('copy')
     expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false)
-    expect(onAddFiles).toHaveBeenCalledWith([image])
+    expect(onAddImages).toHaveBeenCalledWith([image])
     expect(view.queryByRole('status')).toBeNull()
   })
 
@@ -119,8 +123,8 @@ describe('ComposerAttachments', () => {
   })
 
   it('shows a blocked drop without forwarding its files', () => {
-    const onAddFiles = vi.fn()
-    const view = render(<ComposerAttachments {...props({ canAcceptDrop: false, onAddFiles })} />)
+    const onAddImages = vi.fn()
+    const view = render(<ComposerAttachments {...props({ canAcceptDrop: false, onAddImages })} />)
     const image = attachment('blocked').file
     const dataTransfer = { types: ['Files'], files: [image], dropEffect: 'copy' }
     fireEvent.dragEnter(document.body, { dataTransfer })
@@ -128,7 +132,7 @@ describe('ComposerAttachments', () => {
     fireEvent.dragOver(document.body, { dataTransfer })
     expect(dataTransfer.dropEffect).toBe('none')
     fireEvent.drop(document.body, { dataTransfer })
-    expect(onAddFiles).not.toHaveBeenCalled()
+    expect(onAddImages).not.toHaveBeenCalled()
     expect(view.queryByRole('status')).toBeNull()
   })
 

@@ -49,7 +49,6 @@ export type { ConversationKey } from './locales.ts'
 export type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
   ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerChainProps,
-  ComposerTool, ComposerToolOwnerProps,
   ConversationHeaderActionOwnerProps, ConversationHeaderLineageOwnerProps,
   ConversationInjected, ConversationSessionHeaderInjected, ConversationSessionHeaderSlotProps,
   ConversationSessionInjected, ConversationSessionSlotProps, ConversationSlotProps,
@@ -72,6 +71,7 @@ export type {
 } from './contract/input.ts'
 export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.ts'
 export type { ComposerToolFocus } from './composer/tool-focus.ts'
+export type { ComposerTool } from './composer/tool-roster.ts'
 // Export discipline: packages/client/AGENTS.md.
 
 declare module '@deepseek-ai/cordis' {

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-managed-workspaces-local` creates and adopts tenant Workspaces under one filesystem root, gives every ungrouped Session persistent scratch storage, and moves deleted Workspaces into administrator retention. It rejects symlinks, nested or out-of-root Workspaces, forged candidates, explicit name conflicts, and startup records outside the configured root. Choose it for a deployment-owned local filesystem tree; it improves application-level ownership but does not isolate processes sharing one OS account.
+`dsh-managed-workspaces-local` creates and adopts tenant Workspaces under one filesystem root, gives every ungrouped Session persistent scratch storage, and moves deleted Workspaces into administrator retention. It rejects symlinks, nested or out-of-root Workspaces, forged candidates, explicit name conflicts, and startup records outside the configured root. Choose it for a deployment-owned local filesystem tree; it improves application-level ownership but does not isolate processes sharing one OS account. No runtime invariant companion is published; the provider validates filesystem relationships during startup and each public operation.
 
 ## Table of Contents
 

@@ -12,7 +12,7 @@ A same-folder product-set took about 41 minutes in Harness while Workbench finis
 
 Emit one structured `console.info` JSON line per stage (`kind: product-pipeline.timing`) from prepare, cutout, Comfy upload/submit/poll/download, WhiteField main/SKU, exclusive wait/hold, images, publish, and the whole `run`. Comfy poll lines include `queueMs` (until the prompt appears in history) and `runMs` (until completion). Timing stays out of session events and `job_output`. Tests replace the sink via `setPipelineTimingSink`.
 
-`packages/experimental/product-pipeline/scripts/time-product-set.ts` is a one-shot runner that calls `run()` against real Comfy/Toolbox and prints a stage summary.
+`packages/media/product-pipeline/scripts/time-product-set.ts` is a one-shot runner that calls `run()` against real Comfy/Toolbox and prints a stage summary.
 
 ## Alternatives considered
 

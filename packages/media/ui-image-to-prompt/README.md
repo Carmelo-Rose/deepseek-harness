@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The image-to-prompt chip gives Web users a quick path from an attached image to the `image_to_prompt` tool. Selecting **Reverse prompt** writes a ready-to-send request into the composer and keeps this tool selected; the user attaches an image and sends as usual. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-image-to-prompt` in a Web client that provides the conversation tool row.
+The image-to-prompt chip gives Web users a quick path from an attached image to the `image_to_prompt` tool. Selecting **Reverse prompt** writes a ready-to-send request into the composer and keeps this tool selected; the user attaches an image and sends as usual. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-image-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
 
 ## Table of Contents
 

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/guard/intent-clarification-prompt/README.md
-README.md: 21bff2161e8988630be7f195519f1dac8b4f1766
-README.zh.md: a8493d155fdf3b394f3aebebfbd4c66c198e7287
+README.md: c85a9f2a8acad84fb20df28ce4818d7ad1ee5a95
+README.zh.md: afb6c3db4eb33bc88fa4ea7146fffb5870455cbd

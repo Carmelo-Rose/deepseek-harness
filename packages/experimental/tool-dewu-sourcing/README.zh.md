@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-experimental-tool-dewu-sourcing` 把两个外部命令行与一个视觉模型编排成一次筛款。`alibaba_catalog` 不传 `category` 时返回页面的品类清单，让模型把清单交给用户去选而不是自己猜；传了 `category` 时返回抓到的商品与 `catalog.mjs` 已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛：每张主图经 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch` 以 `--post-count 0` 推出，Top5 裁图连同供应商主图一次请求交给 Ark，判定是二元的——给出 rank 表示得物已有同款，`null` 表示该商品合格，任何答不出来的情况记为失败而不计入合格。每筛完一个商品报告就重写一次，重跑同一个 URL 与品类会从 `state.json` 续跑。任一侧被风控拦下时整批立刻停并回报截图路径；这里不做任何绕过验证码的事。只应在同时承载两个桥接仓库的机器上启用。
+`dsh-experimental-tool-dewu-sourcing` 把两个外部命令行与一个视觉模型编排成一次筛款。`alibaba_catalog` 不传 `category` 时返回页面的品类清单，让模型把清单交给用户去选而不是自己猜；传了 `category` 时返回抓到的商品与 `catalog.mjs` 已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛：每张主图经 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch` 以 `--post-count 0` 推出，Top5 裁图连同供应商主图一次请求交给 Ark，判定是二元的——给出 rank 表示得物已有同款，`null` 表示该商品合格，任何答不出来的情况记为失败而不计入合格。每筛完一个商品报告就重写一次，重跑同一个 URL 与品类会从 `state.json` 续跑。任一侧被风控拦下时整批立刻停并回报截图路径；这里不做任何绕过验证码的事。只应在同时承载两个桥接仓库的机器上启用。 不发布运行时不变式伴生入口；两个工具的副作用（两个外部 CLI 子进程、Ark HTTP 判定、单个运行目录下的报告文件）分别由各自的服务或外部文件树所有，超出工具与任务 registry 自身的契约。
 
 ## 目录
 

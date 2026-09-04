@@ -40,7 +40,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
-| `@deepseek-ai/dsh-experimental-tool-product-pipeline` | `product_set` | `ctx.tools`, `ctx.productPipeline`, `ctx.jobs (background admission)` | `tool/call`, `tool/result` | - | Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
+| `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`, `ctx.productPipeline`, `ctx.jobs (background admission)` | `tool/call`, `tool/result` | - | Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
@@ -2229,9 +2229,9 @@ Source: [`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/inde
 
 web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps.
 
-<a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
+<a id="deepseek-aidsh-tool-product-pipeline"></a>
 
-## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
+## `@deepseek-ai/dsh-tool-product-pipeline`
 
 ### `product_set`
 
@@ -2274,9 +2274,9 @@ Start one product-set image pipeline for a relative product folder under the Hos
 }
 ```
 
-Source: [`packages/experimental/tool-product-pipeline/src/index.ts`](../packages/experimental/tool-product-pipeline/src/index.ts)
+Source: [`packages/media/tool-product-pipeline/src/index.ts`](../packages/media/tool-product-pipeline/src/index.ts)
 
-Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.
+Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.
 
 <a id="deepseek-aidsh-tool-image-to-prompt"></a>
 

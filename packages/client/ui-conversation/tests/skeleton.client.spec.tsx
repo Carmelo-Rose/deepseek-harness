@@ -257,10 +257,6 @@ function mount(
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
-          useAttachmentPresentation={bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const }))}
-          useComposerTools={bindSnapshotSelector(createSnapshotStore([]))}
-          useToolFocus={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
-          setToolFocus={() => {}}
           stop={stop}
           command={() => Promise.resolve(true)}
           t={t}
@@ -270,7 +266,6 @@ function mount(
             seatOwners.push({ key, owner: seatOwner })
             return null
           }) as InputBarProps['renderSlot']}
-          renderSlotChain={(() => null) as InputBarProps['renderSlotChain']}
           {...bar}
         />
       )
@@ -304,7 +299,6 @@ function mount(
     renderSlot,
     renderSlotChain,
     selectWorkspace: retargetWorkspace,
-    selectScratch: vi.fn(async () => {}),
     t,
   }
   const view = render(<ConversationRoot {...props} />)
@@ -373,14 +367,16 @@ describe('ConversationRoot resident composer', () => {
     expect(seat('conversation.input.plan')).toEqual({ locked: true })
   })
 
-  it('keeps an ungrouped Session editable instead of requiring Workspace membership', () => {
+  it('keeps an ungrouped Session reachable through the workspace picker instead of requiring membership', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), [], undefined, { summaryBlank: true })
     const box = b.view.getByRole('textbox')
     expect(box.getAttribute('aria-disabled')).not.toBe('true')
-    expect(box.getAttribute('contenteditable')).toBe('true')
-    expect(box.getAttribute('aria-haspopup')).toBeNull()
+    // The resident editable acts as the no-session Workspace picker trigger:
+    // Enter opens the picker, never a submit.
+    expect(box.getAttribute('aria-haspopup')).toBe('menu')
+    expect(box.getAttribute('aria-expanded')).toBe('false')
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(b.sink).toHaveBeenCalledWith('ordinary draft', [], 'queue', expect.any(AbortSignal))
+    expect(b.sink).not.toHaveBeenCalled()
   })
 
   it('keeps composer text in the machine, mirrors to the Conversation store, and submits through the sink', () => {

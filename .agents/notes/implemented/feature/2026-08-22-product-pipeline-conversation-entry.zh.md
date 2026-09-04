@@ -6,11 +6,11 @@ Status: implemented
 
 ## Problem
 
-[商品套图内核](../../proposed/feature/2026-08-22-product-pipeline-kernel.zh.md)可以跑一次 GPU 密集型套图任务，但浏览器对话框无法启动它：要么把 experimental 依赖放进正式 bundle，要么把长任务伪装成模型工具。
+[商品套图内核](2026-08-22-product-pipeline-kernel.zh.md)可以跑一次 GPU 密集型套图任务，但浏览器对话框无法启动它：要么把 experimental 依赖放进正式 bundle，要么把长任务伪装成模型工具。
 
 ## Decision
 
-`@deepseek-ai/dsh-experimental-product-pipeline` 为现有 `ProductPipeline` 服务绑定 `productPipeline` Typert namespace。`start` 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 job id。`cancel` 中止匹配的 live 任务。任务结束时追加一个 ignorable `productPipeline/job-end`，其中包含发布根目录和失败槽计数。fiber dispose 会中止 live controller，并等待后台 tail 结束后才完成。
+`@deepseek-ai/dsh-product-pipeline` 为现有 `ProductPipeline` 服务绑定 `productPipeline` Typert namespace。`start` 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 job id。`cancel` 中止匹配的 live 任务。任务结束时追加一个 ignorable `productPipeline/job-end`，其中包含发布根目录和失败槽计数。fiber dispose 会中止 live controller，并等待后台 tail 结束后才完成。
 
 Host 通过 `ctx.get('commands')` 可选登记 `/product-set <relativePath> [workflowId]`。它接受一个或两个字段；省略第二个字段时使用内置帽子模板，并调用与 Remote 相同的私有启动器。没有 commands 的 headless 组合仍能 load，所有交互入口也共享同一套校验和生命周期。
 

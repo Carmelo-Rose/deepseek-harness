@@ -141,6 +141,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session-maybe'
       owner: ComposerAttachmentsOwnerProps
     }
+    /**
+     * Structured (labeled multi-slot) replacement for the draft-image rail,
+     * filled by a composer-mode plugin. The rail entry declares this child and
+     * renders it in place of the rail while its attachment presentation is
+     * `structured`; unfilled, the rail renders as usual.
+     */
+    'conversation.input.attachments.structured': {
+      kind: 'single'
+      scope: 'session'
+      owner: ComposerAttachmentsOwnerProps
+    }
     /** Plan control inside the composer tool row. */
     'conversation.input.plan': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
     /** Model selector inside the composer tool row. */
@@ -352,7 +363,9 @@ export type ConversationSessionHeaderSlotProps =
 
 /** Full props of the draft-image attachment renderer. */
 export type ComposerAttachmentsProps =
-  PropsRuntime<'conversation.input.attachments'> & PropsLocale<'conversation'>
+  PropsRuntime<'conversation.input.attachments'>
+  & PropsRenderSlots<'conversation.input.attachments.structured'>
+  & PropsLocale<'conversation'>
 
 /** Owner share common to blank-session Workspace pickers. */
 export interface EmptyWorkspaceOwnerProps {

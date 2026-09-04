@@ -13,7 +13,6 @@
     { "path": "../../llm/llm" },
     { "path": "../../jobs/jobs" },
     { "path": "../../subprocess/subprocess" },
-    { "path": "../tool-dewu-bridge" },
-    { "path": "../../runtime-diagnostics/invariants" }
+    { "path": "../tool-dewu-bridge" }
   ]
 }

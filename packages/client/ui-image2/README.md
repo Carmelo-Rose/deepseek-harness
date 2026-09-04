@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids.
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
 
 ## Table of Contents
 

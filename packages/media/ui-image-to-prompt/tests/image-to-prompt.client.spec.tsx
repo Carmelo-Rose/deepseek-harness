@@ -49,7 +49,13 @@ async function loadComposition(): Promise<Context> {
     inject: ['slots'],
     apply(ctx: Context): void {
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
-      ctx.provide('conversation', { toolFocus: { set: vi.fn() } })
+      ctx.provide('conversation', {
+        toolFocus: {
+          set: vi.fn(),
+          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+        },
+        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
+      })
       ctx.slots.register({
         name: 'root',
         children: {
@@ -105,7 +111,9 @@ describe('ImageToPromptChip', () => {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       return <ImageToPromptChip {...{
         inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
-        tools: [{ id: 'image-to-prompt', label: '图片反推' }],
+        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+          select([{ id: 'image-to-prompt', label: '图片反推' }]),
         focusedId,
         setFocus: (id: string | null) => {
           setFocus(id)
@@ -130,7 +138,8 @@ describe('real Loader composition', () => {
     const ctx = await loadComposition()
     const chipEntry = entry(ctx)
     expect(chipEntry.component).toBe(ImageToPromptChip)
-    expect(chipEntry.options.label?.()).toBe('图片反推')
+    const { label } = chipEntry.options
+    expect(typeof label === 'function' ? label() : label).toBe('图片反推')
     const face = (chipEntry.inject as ((sessionId: string) => { setFocus: (id: string | null) => void }))('session-1')
 
     face.setFocus('image-to-prompt')

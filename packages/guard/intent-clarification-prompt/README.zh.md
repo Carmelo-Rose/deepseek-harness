@@ -10,7 +10,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过共享的 `dsh-base` bundle 挂载的全局系统提示词策略，使 standard preset 继承同一指导。两段：`policy:user-language`（顺序 25）让面向用户的回复与用户语言一致；`policy:intent-clarification`（顺序 30）在意图不足时要求先澄清再行动。仅软约束：不否决工具、不注册 guard 监听器、不写入 session 事件。两者均位于 `deployment:persona` 之后、`plan:policy` 与 `tool:*` 引导之前。
+通过共享的 `dsh-base` bundle 挂载的全局系统提示词策略，使 standard preset 继承同一指导。两段：`policy:user-language`（顺序 25）让面向用户的回复与用户语言一致；`policy:intent-clarification`（顺序 30）在意图不足时要求先澄清再行动。仅软约束：不否决工具、不注册 guard 监听器、不写入 session 事件。两者均位于 `deployment:persona` 之后、`plan:policy` 与 `tool:*` 引导之前。 不发布运行时不变式伴生入口；prompt 段只在加载时注册一次，除共享 system-prompt registry 外不暴露任何包自有的事件或快照。
 
 ## 目录
 

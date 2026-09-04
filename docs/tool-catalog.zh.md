@@ -44,7 +44,7 @@
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
-| `@deepseek-ai/dsh-experimental-tool-product-pipeline` | `product_set` | `ctx.tools`、`ctx.productPipeline`、`ctx.jobs (background admission)` | `tool/call`、`tool/result` | - | Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
+| `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`、`ctx.productPipeline`、`ctx.jobs (background admission)` | `tool/call`、`tool/result` | - | Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`、`ctx.imageGeneration` | `tool/call`、`a durable attachment per generated image`、`tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
@@ -2237,9 +2237,9 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
 
 web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。
 
-<a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
+<a id="deepseek-aidsh-tool-product-pipeline"></a>
 
-## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
+## `@deepseek-ai/dsh-tool-product-pipeline`
 
 ### `product_set`
 
@@ -2282,9 +2282,9 @@ Start one product-set image pipeline for a relative product folder under the Hos
 }
 ```
 
-Source: [`packages/experimental/tool-product-pipeline/src/index.ts`](../packages/experimental/tool-product-pipeline/src/index.ts)
+Source: [`packages/media/tool-product-pipeline/src/index.ts`](../packages/media/tool-product-pipeline/src/index.ts)
 
-Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.
+Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.
 
 <a id="deepseek-aidsh-tool-image-to-prompt"></a>
 

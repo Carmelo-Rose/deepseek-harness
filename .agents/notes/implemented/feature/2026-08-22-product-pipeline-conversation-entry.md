@@ -6,11 +6,11 @@ English | [中文](2026-08-22-product-pipeline-conversation-entry.zh.md)
 
 ## Problem
 
-The [product-pipeline kernel](../../proposed/feature/2026-08-22-product-pipeline-kernel.md) runs one GPU-heavy product-set request, but a browser conversation could not start it without adding an experimental dependency to a release bundle or presenting the long operation as a model tool.
+The [product-pipeline kernel](2026-08-22-product-pipeline-kernel.md) runs one GPU-heavy product-set request, but a browser conversation could not start it without adding an experimental dependency to a release bundle or presenting the long operation as a model tool.
 
 ## Decision
 
-`@deepseek-ai/dsh-experimental-product-pipeline` binds its existing `ProductPipeline` service to the `productPipeline` Typert namespace. `start` validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns a job id. `cancel` aborts a matching live job. Terminal execution appends one ignorable `productPipeline/job-end` with the publish root and failed-slot count. Fiber disposal aborts live controllers and waits for the background tails before it completes.
+`@deepseek-ai/dsh-product-pipeline` binds its existing `ProductPipeline` service to the `productPipeline` Typert namespace. `start` validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns a job id. `cancel` aborts a matching live job. Terminal execution appends one ignorable `productPipeline/job-end` with the publish root and failed-slot count. Fiber disposal aborts live controllers and waits for the background tails before it completes.
 
 The Host optionally registers `/product-set <relativePath> [workflowId]` through `ctx.get('commands')`. It accepts one or two fields, using the built-in hat template when the second field is omitted, and calls the same private starter as the Remote. Headless compositions without commands still load and every interactive entry shares the same validation and lifecycle behavior.
 

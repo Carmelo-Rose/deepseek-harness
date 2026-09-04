@@ -9,7 +9,6 @@
     { "path": "../locale" },
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
-    { "path": "../ui-workspace" },
-    { "path": "../../runtime-diagnostics/invariants" }
+    { "path": "../ui-workspace" }
   ]
 }

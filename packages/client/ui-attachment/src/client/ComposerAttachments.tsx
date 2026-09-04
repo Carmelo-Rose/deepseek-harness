@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
-  ComposerAttachment, ComposerAttachmentsProps,
+  ComposerAttachment, ComposerAttachmentPresentation, ComposerAttachmentsProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
@@ -14,10 +16,17 @@ interface ComposerRailItem extends AttachmentRailItem {
   attachment: ComposerAttachment
 }
 
+/** Injected source: the per-session attachment presentation (rail vs structured). */
+interface ComposerAttachmentsInjected {
+  hooks: { presentation: ObservableSnapshot<ComposerAttachmentPresentation> }
+}
+
 /** Draft-image rail, document drop target, and original-image preview slot entry. */
 export function ComposerAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveImage, dropLimits, t,
-}: ComposerAttachmentsProps) {
+  attachments, canAcceptDrop, onAddImages, onRemoveImage, dropLimits, t,
+  usePresentation, renderSlot,
+}: ComposerAttachmentsProps & InjectFace<ComposerAttachmentsInjected>) {
+  const structured = usePresentation(p => p.kind === 'structured')
   const [preview, setPreview] = useState<ComposerAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
@@ -62,7 +71,7 @@ export function ComposerAttachments({
       if (dataTransfer === null) return
       event.preventDefault()
       reset()
-      if (canAcceptDrop) onAddFiles([...dataTransfer.files])
+      if (canAcceptDrop) onAddImages([...dataTransfer.files])
     }
     document.addEventListener('dragenter', onDragEnter)
     document.addEventListener('dragover', onDragOver)
@@ -76,7 +85,7 @@ export function ComposerAttachments({
       document.removeEventListener('drop', onDrop)
       window.removeEventListener('dragend', reset)
     }
-  }, [canAcceptDrop, onAddFiles])
+  }, [canAcceptDrop, onAddImages])
 
   const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({
     id: attachment.id,
@@ -85,6 +94,15 @@ export function ComposerAttachments({
     removeLabel: t('image.remove', { name: attachment.file.name }),
     attachment,
   })), [attachments, t])
+
+  // A composer mode (Image2 structured templates) owns the hole: hand off to
+  // its labeled multi-slot renderer instead of the rail. Unfilled, this
+  // renders nothing and the mode is responsible for its own intake.
+  if (structured) {
+    return renderSlot('conversation.input.attachments.structured', {
+      attachments, canAcceptDrop, onAddImages, onRemoveImage, dropLimits,
+    })
+  }
 
   return (
     <>

@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-experimental-tool-dewu-bridge` 给模型提供 `dewu_image_search` 工具：一次调用把查询图（显式的主机路径，或被落盘到 `inboxDir` 的会话里最近一张用户图）经 `bridge.py search --auto --json` 推出，等待得物结果宫格，并以中文文本返回 Top5 与翻页商品卡，同时把结果截图与商品裁剪图作为持久图片附件返回。手机是所有租户 Host 进程共享的一部物理资源，因此 bridge.py 持有跨进程锁文件；工具在 `lockWaitMs` 内重试退出码 3（忙），并把退出码 2（风控、选择器失效、设备离线）映射为携带原因与拦截截图路径的工具错误。只应在同时承载桥接仓库与 USB 手机的部署机器上启用。
+`dsh-experimental-tool-dewu-bridge` 给模型提供 `dewu_image_search` 工具：一次调用把查询图（显式的主机路径，或被落盘到 `inboxDir` 的会话里最近一张用户图）经 `bridge.py search --auto --json` 推出，等待得物结果宫格，并以中文文本返回 Top5 与翻页商品卡，同时把结果截图与商品裁剪图作为持久图片附件返回。手机是所有租户 Host 进程共享的一部物理资源，因此 bridge.py 持有跨进程锁文件；工具在 `lockWaitMs` 内重试退出码 3（忙），并把退出码 2（风控、选择器失效、设备离线）映射为携带原因与拦截截图路径的工具错误。只应在同时承载桥接仓库与 USB 手机的部署机器上启用。 不发布运行时不变式伴生入口；该包只注册一个无状态工具，其副作用（bridge 子进程与耐久的附件写入）由各自的服务或 registry 契约所有。
 
 ## 目录
 

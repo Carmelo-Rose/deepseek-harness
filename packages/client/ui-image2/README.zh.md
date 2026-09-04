@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
 
 ## 目录
 

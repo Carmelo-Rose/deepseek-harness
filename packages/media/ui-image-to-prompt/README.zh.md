@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-图片反推 chip 为 Web 用户提供从已附图片到 `image_to_prompt` 工具的快捷路径。选择**图片反推**会把可直接发送的请求写入输入框，并保持该工具选中；用户照常添加图片并发送。这个 chip 不会提交消息，也不会自行调用厂商。把它与 `@deepseek-ai/dsh-tool-image-to-prompt` 一同组合到提供对话工具行的 Web 客户端中。
+图片反推 chip 为 Web 用户提供从已附图片到 `image_to_prompt` 工具的快捷路径。选择**图片反推**会把可直接发送的请求写入输入框，并保持该工具选中；用户照常添加图片并发送。这个 chip 不会提交消息，也不会自行调用厂商。把它与 `@deepseek-ai/dsh-tool-image-to-prompt` 一同组合到提供对话工具行的 Web 客户端中。 不发布运行时不变式伴生入口；该包只拥有一次性的浏览器槽位注册，没有 Host 事件或可变数据关系。
 
 ## 目录
 
@@ -63,6 +63,7 @@ kind: "package-reference"
 
 在用户发送草稿前没有影响；发送后普通用户消息会追加到请求历史。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办事项
 
 - **添加图片仍是用户操作**：chip 无法附加或选择图片；用户必须在发送前添加图片，工具才可以使用最近的会话附件。

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-managed-workspaces-local` 在一个文件系统根目录下新建并采用租户 Workspace，为每个未分组 Session 提供持久 scratch 存储，并把删除的 Workspace 移入管理员保留区。它拒绝符号链接、嵌套或越界 Workspace、伪造候选、明确的名称冲突，以及配置根目录之外的启动记录。部署方拥有本地文件系统树时选择它；它能改善应用层资源归属，但不能隔离共享同一 OS 账号的进程。
+`dsh-managed-workspaces-local` 在一个文件系统根目录下新建并采用租户 Workspace，为每个未分组 Session 提供持久 scratch 存储，并把删除的 Workspace 移入管理员保留区。它拒绝符号链接、嵌套或越界 Workspace、伪造候选、明确的名称冲突，以及配置根目录之外的启动记录。部署方拥有本地文件系统树时选择它；它能改善应用层资源归属，但不能隔离共享同一 OS 账号的进程。 不发布运行时不变式伴生入口；provider 在启动时和每次公开操作中校验文件系统关系。
 
 ## 目录
 

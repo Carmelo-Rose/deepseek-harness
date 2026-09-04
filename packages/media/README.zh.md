@@ -1,12 +1,12 @@
 ---
-description: "面向模型的媒体工具：基于外部媒体 API 的 image_to_prompt、generate_image、Image2 组图模式 Remote，以及共享的图片生成厂商内核。"
+description: "面向模型的媒体工具：基于外部媒体 API 的 image_to_prompt、generate_image、Image2 组图模式 Remote、共享的图片生成厂商内核，以及商品套图流水线内核及其工具与 Web chip。"
 kind: "package-group"
 ---
 # media/ — 面向模型的媒体工具
 
 [English](README.md) | 中文
 
-单一职责的面向模型工具，各自调用一个外部媒体 API；生图相关包共享一个厂商内核（Image2 模式也复用它）。每个工具包拥有自己的工具；生图的厂商端点配置只放在内核服务上，不随消费方重复。
+单一职责的面向模型工具，各自调用一个外部媒体 API；生图相关包共享一个厂商内核（Image2 模式也复用它）；此外还有商品套图流水线（一个 Host 内核加它的模型工具与 Web chip）。每个工具包拥有自己的工具；生图的厂商端点配置只放在内核服务上，不随消费方重复。
 
 | 包 | 职责 | ctx 键 |
 |---|---|---|
@@ -15,6 +15,9 @@ kind: "package-group"
 | [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 厂商的图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/cancel、可忽略的 `image2/job` 事件、工作区级历史 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
+| [`product-pipeline/`](product-pipeline/README.zh.md) | 商品套图生成内核：抠图、WhiteField 主图/SKU、付费详情槽、拼版、原子发布。经 overlay 挂载，不在默认 web-app roster 中 | `ctx.productPipeline` |
+| [`tool-product-pipeline/`](tool-product-pipeline/README.zh.md) | `product_set`：以后台 `ctx.jobs` 任务启动一次货号流水线 | （注册到 `ctx.tools`） |
+| [`ui-product-pipeline/`](ui-product-pipeline/README.zh.md) | `product_set` 的 Web 输入框 chip：选商品文件夹并准备请求 | （浏览器 slot 贡献） |
 
 当同一能力出现第二个提供方时，按[能力 seam](../../docs/architecture.zh.md#capability-seams) 拆分为 Service Definition / Service Provider / Consumer。
 

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-managed-workspaces` 让部署方通过 `ctx.managedWorkspaces` 拥有完整的 Workspace 文件系统生命周期。消费方可以列出不透明采用候选、新建命名目录、分配持久 Session scratch 存储并退役 Workspace，而不接受调用方提交的路径。请选择 [`managed-workspaces-local`](../managed-workspaces-local/README.zh.md) 等具体 Provider；本包只定义共享操作与错误，不直接访问文件系统。
+`dsh-managed-workspaces` 让部署方通过 `ctx.managedWorkspaces` 拥有完整的 Workspace 文件系统生命周期。消费方可以列出不透明采用候选、新建命名目录、分配持久 Session scratch 存储并退役 Workspace，而不接受调用方提交的路径。请选择 [`managed-workspaces-local`](../managed-workspaces-local/README.zh.md) 等具体 Provider；本包只定义共享操作与错误，不直接访问文件系统。 不发布运行时不变式伴生入口；各 provider 拥有文件系统与 registry 关系。
 
 ## 目录
 

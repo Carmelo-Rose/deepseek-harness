@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-workspace-managed` 用三项由部署方授权的操作替代目录选择：按名称新建空白 Workspace、采用 Host 提供的一级候选，或不使用 Workspace 而继续进入 Session scratch 存储。它填充 `ui-workspace` 拥有的两个 add-flow slot，并提供说明管理员保留的受管删除文案。应与受管 Host Provider 一起选择；本机单用户 Web 组合继续使用原生或浏览目录选择器包。
+`dsh-client-ui-workspace-managed` 用三项由部署方授权的操作替代目录选择：按名称新建空白 Workspace、采用 Host 提供的一级候选，或不使用 Workspace 而继续进入 Session scratch 存储。它填充 `ui-workspace` 拥有的两个 add-flow slot，并提供说明管理员保留的受管删除文案。应与受管 Host Provider 一起选择；本机单用户 Web 组合继续使用原生或浏览目录选择器包。 不发布运行时不变式伴生入口；槽位归属和 Remote 结果由各自的所属包校验。
 
 ## 目录
 

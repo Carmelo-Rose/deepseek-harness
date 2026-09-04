@@ -4,7 +4,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import css from './StructuredAttachments.module.css'
 
 type StructuredAttachmentsProps =
-  PropsRuntime<'conversation.input.attachments'> & PropsLocale<'image2'>
+  PropsRuntime<'conversation.input.attachments.structured'> & PropsLocale<'image2'>
 
 /**
  * Two labeled slots for structured Image2 templates. Slot 0 is the product;

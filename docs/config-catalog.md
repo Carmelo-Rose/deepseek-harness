@@ -674,106 +674,6 @@ export interface InspectorOptions {
 
 Source: [`packages/experimental/inspector/src/index.ts:66`](../packages/experimental/inspector/src/index.ts)
 
-<a id="deepseek-aidsh-experimental-product-pipeline"></a>
-
-## `@deepseek-ai/dsh-experimental-product-pipeline`
-
-Requires: `imageGeneration` · `attachments` · `sessions`
-
-```ts config-catalog
-/** Plugin config for the product-pipeline kernel. */
-export interface Config {
-  /**
-   * Absolute root of product source folders. No default: a composition without
-   * it loads successfully and the first `run` call fails loud.
-   */
-  sourceRoot?: string
-  /**
-   * Absolute root of published 主图/SKU/images trees. No default: plugin load
-   * succeeds and the first `run` fails loud.
-   */
-  detailRoot?: string
-  /**
-   * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
-   * calls fail loud.
-   */
-  comfyUrl?: string
-  /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
-  comfyTimeoutMs?: number
-  /**
-   * Directory of ComfyUI workflow JSON files. Defaults to the packaged
-   * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
-   */
-  workflowsDir?: string
-  /**
-   * Toolbox gateway base URL for `product_cutout`. No default: plugin load
-   * succeeds and later cutout calls fail loud.
-   */
-  gatewayUrl?: string
-  /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
-  gatewayTokenEnv?: string
-  /**
-   * Workbench tenant workspace id sent as `x-workbench-workspace-id` on every
-   * gateway request. Defaults to `deepseek-harness`.
-   */
-  gatewayWorkspaceId?: string
-  /**
-   * Workbench tenant user id sent as `x-workbench-user-id` on every gateway
-   * request. Defaults to `product-pipeline`.
-   */
-  gatewayUserId?: string
-  /**
-   * Directory of product template bundles keyed by `workflowId`. Defaults to
-   * the packaged `templates/` directory. Runtime reads this path, never
-   * `process.cwd()`.
-   */
-  templatesDir?: string
-  /**
-   * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
-   * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
-   * never `process.cwd()`. Missing or hash-mismatched files fail at first main
-   * compose and every frame falls back to WhiteField V1.
-   */
-  shadowsDir?: string
-  /** Concurrent product folders. Defaults to 4; ceiling 4. */
-  activeFolders?: number
-  /** Cutouts in flight for one folder. Defaults to 6; ceiling 6. */
-  perFolderCutouts?: number
-  /** Cutouts in flight across folders. Defaults to 12; ceiling 12. */
-  globalCutouts?: number
-  /** Paid model slots in flight. Defaults to 8; ceiling 8. */
-  paidSlotConcurrency?: number
-  /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
-  paidSlotsEnabled?: boolean
-  /** Test-only path that writes a local completion marker without calling product vendors. Defaults to false. */
-  testMode?: boolean
-  /** Whole-run budget in milliseconds. Defaults to 3600000. */
-  timeoutMs?: number
-  /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
-  angleVisionEnabled?: boolean
-  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
-  angleVisionBaseUrl?: string
-  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
-  angleVisionModel?: string
-  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
-  angleVisionApiKeyEnv?: string
-  /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
-  angleVisionMinConfidence?: number
-  /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
-  angleVisionTimeoutMs?: number
-  /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
-  anglePrototypeEnabled?: boolean
-  /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
-  angleReferenceRoot?: string
-  /** Minimum top1−top2 prototype cosine margin before Ark vision. Defaults to 0.02. */
-  anglePrototypeMinMargin?: number
-  /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
-  anglePrototypeMinSimilarity?: number
-}
-```
-
-Source: [`packages/experimental/product-pipeline/src/index.ts:99`](../packages/experimental/product-pipeline/src/index.ts)
-
 <a id="deepseek-aidsh-experimental-tool-agent-team"></a>
 
 ## `@deepseek-ai/dsh-experimental-tool-agent-team`
@@ -868,19 +768,6 @@ export interface Config {
 Depends on: [`DewuBridgeConfigType`](#deepseek-aidsh-experimental-tool-dewu-bridge)
 
 Source: [`packages/experimental/tool-dewu-sourcing/src/config.ts:13`](../packages/experimental/tool-dewu-sourcing/src/config.ts)
-
-<a id="deepseek-aidsh-experimental-tool-product-pipeline"></a>
-
-## `@deepseek-ai/dsh-experimental-tool-product-pipeline`
-
-Requires: `tools` · `productPipeline`
-
-```ts config-catalog
-/** Plugin config for the `product_set` tool. */
-export interface Config {}
-```
-
-Source: [`packages/experimental/tool-product-pipeline/src/index.ts:31`](../packages/experimental/tool-product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 
@@ -1846,6 +1733,106 @@ export interface Config {
 ```
 
 Source: [`packages/llm/plugin-package-inventory-deepseek/src/index.ts:31`](../packages/llm/plugin-package-inventory-deepseek/src/index.ts)
+
+<a id="deepseek-aidsh-product-pipeline"></a>
+
+## `@deepseek-ai/dsh-product-pipeline`
+
+Requires: `imageGeneration` · `attachments` · `sessions`
+
+```ts config-catalog
+/** Plugin config for the product-pipeline kernel. */
+export interface Config {
+  /**
+   * Absolute root of product source folders. No default: a composition without
+   * it loads successfully and the first `run` call fails loud.
+   */
+  sourceRoot?: string
+  /**
+   * Absolute root of published 主图/SKU/images trees. No default: plugin load
+   * succeeds and the first `run` fails loud.
+   */
+  detailRoot?: string
+  /**
+   * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
+   * calls fail loud.
+   */
+  comfyUrl?: string
+  /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
+  comfyTimeoutMs?: number
+  /**
+   * Directory of ComfyUI workflow JSON files. Defaults to the packaged
+   * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
+   */
+  workflowsDir?: string
+  /**
+   * Toolbox gateway base URL for `product_cutout`. No default: plugin load
+   * succeeds and later cutout calls fail loud.
+   */
+  gatewayUrl?: string
+  /** Environment variable holding the Toolbox gateway token. Defaults to `TOOLBOX_TOKEN`. */
+  gatewayTokenEnv?: string
+  /**
+   * Workbench tenant workspace id sent as `x-workbench-workspace-id` on every
+   * gateway request. Defaults to `deepseek-harness`.
+   */
+  gatewayWorkspaceId?: string
+  /**
+   * Workbench tenant user id sent as `x-workbench-user-id` on every gateway
+   * request. Defaults to `product-pipeline`.
+   */
+  gatewayUserId?: string
+  /**
+   * Directory of product template bundles keyed by `workflowId`. Defaults to
+   * the packaged `templates/` directory. Runtime reads this path, never
+   * `process.cwd()`.
+   */
+  templatesDir?: string
+  /**
+   * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
+   * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
+   * never `process.cwd()`. Missing or hash-mismatched files fail at first main
+   * compose and every frame falls back to WhiteField V1.
+   */
+  shadowsDir?: string
+  /** Concurrent product folders. Defaults to 4; ceiling 4. */
+  activeFolders?: number
+  /** Cutouts in flight for one folder. Defaults to 6; ceiling 6. */
+  perFolderCutouts?: number
+  /** Cutouts in flight across folders. Defaults to 12; ceiling 12. */
+  globalCutouts?: number
+  /** Paid model slots in flight. Defaults to 8; ceiling 8. */
+  paidSlotConcurrency?: number
+  /** Paid detail slots enabled. Defaults to true; set false to skip the images branch without a MONO_IMAGE vendor. */
+  paidSlotsEnabled?: boolean
+  /** Test-only path that writes a local completion marker without calling product vendors. Defaults to false. */
+  testMode?: boolean
+  /** Whole-run budget in milliseconds. Defaults to 3600000. */
+  timeoutMs?: number
+  /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
+  angleVisionEnabled?: boolean
+  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
+  angleVisionBaseUrl?: string
+  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
+  angleVisionModel?: string
+  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
+  angleVisionApiKeyEnv?: string
+  /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
+  angleVisionMinConfidence?: number
+  /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
+  angleVisionTimeoutMs?: number
+  /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
+  anglePrototypeEnabled?: boolean
+  /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
+  angleReferenceRoot?: string
+  /** Minimum top1−top2 prototype cosine margin before Ark vision. Defaults to 0.02. */
+  anglePrototypeMinMargin?: number
+  /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
+  anglePrototypeMinSimilarity?: number
+}
+```
+
+Source: [`packages/media/product-pipeline/src/index.ts:99`](../packages/media/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-pwsh-local"></a>
 
@@ -3075,6 +3062,19 @@ export interface Config {
 
 Source: [`packages/lsp/tool-lsp/src/index.ts:57`](../packages/lsp/tool-lsp/src/index.ts)
 
+<a id="deepseek-aidsh-tool-product-pipeline"></a>
+
+## `@deepseek-ai/dsh-tool-product-pipeline`
+
+Requires: `tools` · `productPipeline`
+
+```ts config-catalog
+/** Plugin config for the `product_set` tool. */
+export interface Config {}
+```
+
+Source: [`packages/media/tool-product-pipeline/src/index.ts:31`](../packages/media/tool-product-pipeline/src/index.ts)
+
 <a id="deepseek-aidsh-tool-pwsh"></a>
 
 ## `@deepseek-ai/dsh-tool-pwsh`
@@ -3683,7 +3683,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@deepseek-ai/dsh-cordis-client-runner` ([`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts))
 - `@deepseek-ai/dsh-deepseek-llm-api-extensions` ([`packages/llm/deepseek-llm-api-extensions/src/index.ts`](../packages/llm/deepseek-llm-api-extensions/src/index.ts))
 - `@deepseek-ai/dsh-experimental-client-ui-agent-team` ([`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts))
-- `@deepseek-ai/dsh-experimental-ui-product-pipeline` ([`packages/experimental/ui-product-pipeline/src/index.ts`](../packages/experimental/ui-product-pipeline/src/index.ts))
 - `@deepseek-ai/dsh-fs-e2b` — requires `e2b` ([`packages/e2b/fs-e2b/src/index.ts`](../packages/e2b/fs-e2b/src/index.ts))
 - `@deepseek-ai/dsh-fs-observation-policy` ([`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts))
 - `@deepseek-ai/dsh-goal-round-driver` — requires `agents` · `goals` · `sessions` ([`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts))
@@ -3710,6 +3709,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@deepseek-ai/dsh-tool-cordis` — requires `tools` · `systemPrompt` · `dynamicCordisRunner` · `cordisInspect` ([`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts))
 - `@deepseek-ai/dsh-tool-subagent-control` — requires `tools` · `subagents` ([`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts))
 - `@deepseek-ai/dsh-ui-image-to-prompt` ([`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts))
+- `@deepseek-ai/dsh-ui-product-pipeline` ([`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts))
 - `@deepseek-ai/dsh-user-questions` ([`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts))
 - `@deepseek-ai/dsh-webhook` — requires `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` ([`packages/webhook/webhook/src/index.ts`](../packages/webhook/webhook/src/index.ts))
 - `@deepseek-ai/dsh-workspace` — requires `storageDomain` · `sessionPersistence` ([`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts))

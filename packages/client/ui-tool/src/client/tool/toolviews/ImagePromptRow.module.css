@@ -1,7 +1,14 @@
+/* Tool-owned action bar under the row: official ToolRow has no output-actions
+   seat, so the copy button and the Image2 handoff sit below the row instead of
+   floating over its OUT value. The left pad clears the row's leading icon. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 0 28px;
+}
+
 .copyButton {
-  position: absolute;
-  top: -4px;
-  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;

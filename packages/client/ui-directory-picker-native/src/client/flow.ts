@@ -5,8 +5,8 @@
  */
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
-// Type-only: the owner contract of the workspace-add holes.
-import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+// Type-only: the owner contract of the directory-flow holes.
+import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 
 /** Injected face: the wire call the flow drives (bound in apply's closure). */
 export interface NativeFlowInjected {
@@ -22,7 +22,7 @@ export interface NativeFlowInjected {
  * @param props - owner conversation plus the injected pick call.
  * @returns nothing — the native chooser renders on the host display.
  */
-export function NativeDirectoryFlow(props: WorkspaceAddFlowOwnerProps & NativeFlowInjected): ReactElement | null {
+export function NativeDirectoryFlow(props: DirectoryFlowOwnerProps & NativeFlowInjected): ReactElement | null {
   const { open, pick } = props
   const armed = useRef(false)
   // Callbacks ride a ref so the settled pick reports through the owner's
@@ -53,8 +53,7 @@ export function NativeDirectoryFlow(props: WorkspaceAddFlowOwnerProps & NativeFl
     pick().then(
       (path) => {
         if (!alive.current) return
-        if (path === null) outcome.current.onCancel()
-        else outcome.current.onOutcome({ kind: 'workspace', selection: { kind: 'path', path } })
+        if (path === null) outcome.current.onCancel(); else outcome.current.onPicked(path)
       },
       (reason: unknown) => {
         if (!alive.current) return

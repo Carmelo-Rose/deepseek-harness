@@ -187,5 +187,5 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
-Source: [`packages/experimental/product-pipeline/src/index.ts`](../../packages/experimental/product-pipeline/src/index.ts)
+Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
 <!-- END GENERATED cordis-surface -->

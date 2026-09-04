@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-generate-image` 把 `generate_image` 工具交给模型：一次调用把模型的提示词、宽高比、变体数量与可选参考图合成一次对共享 `image-generation` 内核（MONO_IMAGE 厂商）的请求。工具解析参数与最近的会话附件，前台等到所有变体槽位结束，并返回紧凑的规范值——按附件引用已落盘图片，绝不内嵌内容。它报告每个槽位的已落盘图片（附件 id、媒体类型、宽高）或其失败；模型省略参考图时，通过 `ctx.attachments` 读取最近最多 6 张用户会话附图并作为 data URL 发送。厂商端点配置（base URL 与 API key）位于 `image-generation` 服务，本包自身不携带任何端点配置。
+`dsh-tool-generate-image` 把 `generate_image` 工具交给模型：一次调用把模型的提示词、宽高比、变体数量与可选参考图合成一次对共享 `image-generation` 内核（MONO_IMAGE 厂商）的请求。工具解析参数与最近的会话附件，前台等到所有变体槽位结束，并返回紧凑的规范值——按附件引用已落盘图片，绝不内嵌内容。它报告每个槽位的已落盘图片（附件 id、媒体类型、宽高）或其失败；模型省略参考图时，通过 `ctx.attachments` 读取最近最多 6 张用户会话附图并作为 data URL 发送。厂商端点配置（base URL 与 API key）位于 `image-generation` 服务，本包自身不携带任何端点配置。 不发布运行时不变式伴生入口；该包只注册一个无状态工具，其输出是 registry 拥有的工具调用事件，加上存储拥有的附件。
 
 ## 目录
 

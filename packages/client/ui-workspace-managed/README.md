@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-workspace-managed` replaces directory picking with three deployment-authorized actions: create a blank Workspace by name, adopt a first-level candidate supplied by the Host, or continue without a Workspace in Session scratch storage. It fills both add-flow slots owned by `ui-workspace` and supplies managed deletion copy that explains administrator retention. Choose it with a managed Host provider; local single-user Web compositions keep the native or browse directory-picker packages.
+`dsh-client-ui-workspace-managed` replaces directory picking with three deployment-authorized actions: create a blank Workspace by name, adopt a first-level candidate supplied by the Host, or continue without a Workspace in Session scratch storage. It fills both add-flow slots owned by `ui-workspace` and supplies managed deletion copy that explains administrator retention. Choose it with a managed Host provider; local single-user Web compositions keep the native or browse directory-picker packages. No runtime invariant companion is published; slot ownership and Remote results are checked by their owning packages.
 
 ## Table of Contents
 

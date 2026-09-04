@@ -69,8 +69,8 @@ import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
-import ProductPipeline from '@deepseek-ai/dsh-experimental-product-pipeline'
-import * as ToolProductPipeline from '@deepseek-ai/dsh-experimental-tool-product-pipeline'
+import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
+import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
@@ -598,9 +598,9 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps.',
   },
   {
-    pkg: '@deepseek-ai/dsh-experimental-tool-product-pipeline',
+    pkg: '@deepseek-ai/dsh-tool-product-pipeline',
     dir: 'tool-product-pipeline',
-    source: 'packages/experimental/tool-product-pipeline/src/index.ts',
+    source: 'packages/media/tool-product-pipeline/src/index.ts',
     requires: ['ctx.tools', 'ctx.productPipeline', 'ctx.jobs (background admission)'],
     writes: ['tool/call', 'tool/result'],
     async mount(ctx) {
@@ -634,7 +634,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolProductPipeline)
     },
     note:
-      'Experimental product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id; official bundles stay independent of this package. `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.',
+      'Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-image-to-prompt',

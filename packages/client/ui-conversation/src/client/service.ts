@@ -28,6 +28,8 @@ import type {
 import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import { ComposerToolFocusRegistry, type ComposerToolFocus } from './composer/tool-focus.ts'
+import { composerToolRoster, type ComposerTool } from './composer/tool-roster.ts'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   DraftAttachmentId, SessionInputResolver, SubmitImageAttachment, SubmitOutcome,
 } from './contract/input.ts'
@@ -56,6 +58,13 @@ export interface IConversation {
    * tool row for its own chip, and how it gives the row back.
    */
   readonly toolFocus: ComposerToolFocus
+  /**
+   * Live {id,label} roster of the registered `conversation.input.left`
+   * entries, for a composer-tool chip's own mode switcher. The InputBar no
+   * longer hands this down as owner props, and a plugin cannot import its
+   * siblings — so it reads the roster through this service instead.
+   */
+  composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]>
   /**
    * Register a session-scoped Send interceptor. Returning a settled outcome
    * skips the agent prompt path; returning `null` leaves the attempt to the
@@ -209,6 +218,8 @@ export class ConversationController extends Service implements IConversation {
   readonly toolFocus: ComposerToolFocus
   private readonly submitInterceptors: SubmitInterceptorRegistry
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
+  /** Built once on first read; the slot registry is a root singleton. */
+  #toolRoster: ObservableSnapshot<readonly ComposerTool[]> | undefined
 
   /**
    * @param ctx - owning root context (the plugin apply context; the service
@@ -238,6 +249,12 @@ export class ConversationController extends Service implements IConversation {
       }
       this.draftAttachments.clear()
     }, 'conversation draft attachments')
+  }
+
+  /** @inheritdoc */
+  composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
+    this.#toolRoster ??= composerToolRoster(this.ctx.slots)
+    return this.#toolRoster
   }
 
   /**

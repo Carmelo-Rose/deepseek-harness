@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-managed-workspaces` lets a deployment own the complete Workspace filesystem lifecycle behind `ctx.managedWorkspaces`. Consumers can list opaque adoption candidates, create a named directory, allocate persistent Session scratch storage, and retire a Workspace without accepting a caller-supplied path. Choose a concrete provider such as [`managed-workspaces-local`](../managed-workspaces-local/README.md); this package defines the shared operations and errors and does not access a filesystem itself.
+`dsh-managed-workspaces` lets a deployment own the complete Workspace filesystem lifecycle behind `ctx.managedWorkspaces`. Consumers can list opaque adoption candidates, create a named directory, allocate persistent Session scratch storage, and retire a Workspace without accepting a caller-supplied path. Choose a concrete provider such as [`managed-workspaces-local`](../managed-workspaces-local/README.md); this package defines the shared operations and errors and does not access a filesystem itself. No runtime invariant companion is published; providers own filesystem and registry relationships.
 
 ## Table of Contents
 

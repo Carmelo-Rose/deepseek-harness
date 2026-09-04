@@ -23,8 +23,11 @@ const workspace: WorkspaceView = {
 }
 
 function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
-  const onOutcome = vi.fn()
   const onCancel = vi.fn()
+  const uiWorkspace = {
+    startSession: vi.fn(),
+    startScratchSession: vi.fn(),
+  }
   const workspaces = {
     createManaged: vi.fn(async () => workspace),
     listManagedCandidates: vi.fn(async () => []),
@@ -34,27 +37,25 @@ function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
   render(<ManagedWorkspaceFlow
     open
     busy={busy}
-    onOutcome={onOutcome}
+    onPicked={vi.fn()}
     onCancel={onCancel}
     onError={vi.fn()}
     workspaces={workspaces}
+    uiWorkspace={uiWorkspace as never}
     t={t as never}
   />)
-  return { workspaces, onOutcome, onCancel }
+  return { workspaces, uiWorkspace, onCancel }
 }
 
 describe('ManagedWorkspaceFlow', () => {
-  it('creates a named Workspace and returns its registered identity', async () => {
+  it('creates a named Workspace and opens a Session in it', async () => {
     const b = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Create blank workspace' }))
     expect(screen.getByRole('textbox', { name: 'Workspace name' }).getAttribute('placeholder')).toBe('For example: Product testing')
     fireEvent.change(screen.getByRole('textbox', { name: 'Workspace name' }), { target: { value: 'Managed One' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    await waitFor(() => {
-      expect(b.onOutcome).toHaveBeenCalledWith({
-        kind: 'workspace', selection: { kind: 'registered', workspaceId },
-      })
-    })
+    await waitFor(() => { expect(b.uiWorkspace.startSession).toHaveBeenCalledWith(workspaceId) })
+    expect(b.onCancel).toHaveBeenCalled()
     expect(b.workspaces.createManaged).toHaveBeenCalledWith({ name: 'Managed One' })
   })
 
@@ -77,10 +78,11 @@ describe('ManagedWorkspaceFlow', () => {
     expect(b.workspaces.listManagedCandidates).toHaveBeenCalledTimes(1)
   })
 
-  it('returns the explicit scratch outcome without a Host path', () => {
+  it('starts a scratch Session without a Host path', () => {
     const b = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Continue without a workspace' }))
-    expect(b.onOutcome).toHaveBeenCalledWith({ kind: 'scratch' })
+    expect(b.uiWorkspace.startScratchSession).toHaveBeenCalled()
+    expect(b.onCancel).toHaveBeenCalled()
     expect(b.workspaces.createManaged).not.toHaveBeenCalled()
     expect(b.workspaces.adoptManaged).not.toHaveBeenCalled()
   })

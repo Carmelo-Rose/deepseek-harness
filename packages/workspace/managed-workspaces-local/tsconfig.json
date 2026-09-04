@@ -10,7 +10,6 @@
     { "path": "../../core/session" },
     { "path": "../../util/atomic-write" },
     { "path": "../workspace" },
-    { "path": "../managed-workspaces" },
-    { "path": "../../runtime-diagnostics/invariants" }
+    { "path": "../managed-workspaces" }
   ]
 }

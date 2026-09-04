@@ -4,18 +4,25 @@ import type { ReactElement } from 'react'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { IWorkspaces, ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { DirectoryFlowOwnerProps, UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import css from './ManagedWorkspaceFlow.module.css'
 
 interface Injected {
   readonly workspaces: IWorkspaces
+  /** Navigation: managed create/adopt open a Session directly (no path to adopt). */
+  readonly uiWorkspace: UiWorkspace
   readonly t: TranslateNS<'managedWorkspace'>
 }
 
 type Page = 'choices' | 'create' | 'adopt'
 
-/** Render one managed add-flow interaction. */
-export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injected): ReactElement {
+/**
+ * Render one managed add-flow interaction. Official's directory-flow owner is
+ * path-only (`onPicked`); managed create/adopt/scratch produce a Session
+ * instead, so they navigate through `uiWorkspace` and then `onCancel` to
+ * close the flow.
+ */
+export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected): ReactElement {
   const [page, setPage] = useState<Page>('choices')
   const [name, setName] = useState('')
   const [candidates, setCandidates] = useState<readonly ManagedWorkspaceCandidate[]>([])
@@ -44,7 +51,8 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
     setError(null)
     void props.workspaces.createManaged({ name }).then((workspace) => {
       setLoading(false)
-      props.onOutcome({ kind: 'workspace', selection: { kind: 'registered', workspaceId: workspace.workspaceId } })
+      props.uiWorkspace.startSession(workspace.workspaceId)
+      props.onCancel()
     }, fail)
   }
   const openCandidates = (): void => {
@@ -63,7 +71,8 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
     setError(null)
     void props.workspaces.adoptManaged({ candidateId: selected }).then((workspace) => {
       setLoading(false)
-      props.onOutcome({ kind: 'workspace', selection: { kind: 'registered', workspaceId: workspace.workspaceId } })
+      props.uiWorkspace.startSession(workspace.workspaceId)
+      props.onCancel()
     }, fail)
   }
 
@@ -83,7 +92,7 @@ export function ManagedWorkspaceFlow(props: WorkspaceAddFlowOwnerProps & Injecte
       {page === 'choices' && <div className={css.choices}>
         <Button variant="outline" disabled={busy} onClick={() => { setPage('create') }}>{props.t('create')}</Button>
         <Button variant="outline" disabled={busy} onClick={openCandidates}>{props.t('adopt')}</Button>
-        <Button variant="outline" disabled={busy} onClick={() => { props.onOutcome({ kind: 'scratch' }) }}>{props.t('scratch')}</Button>
+        <Button variant="outline" disabled={busy} onClick={() => { props.uiWorkspace.startScratchSession(); props.onCancel() }}>{props.t('scratch')}</Button>
       </div>}
       {page === 'create' && (
         <Input

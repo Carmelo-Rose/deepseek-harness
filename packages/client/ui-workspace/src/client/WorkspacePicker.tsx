@@ -1,9 +1,12 @@
 /**
- * Workspace pick/add flow. WorkspacePickFlow is the reusable core consumed by
- * WorkspaceBrowser and wrapped by WorkspacePicker for the conversation hero.
- * The composed slot occupant owns the specific interaction and returns a path,
- * a registered Workspace, or a scratch request. This core opens that flow,
- * adopts path outcomes, selects registered outcomes, and starts scratch.
+ * Workspace pick/add flow. WorkspacePickFlow is the reusable core (menu +
+ * path error dialog) consumed directly by WorkspaceBrowser (same package) and
+ * wrapped by WorkspacePicker for the conversation empty-state slot
+ * registration. Directory picking itself lives in the composed flow package's
+ * slot occupant (see the contract module doc): this core only opens the flow,
+ * adopts the picked path, and owns the error surface. Adding a workspace has
+ * exactly one route — pick a host directory, new or existing — because the
+ * occupant's own create-folder affordance already covers creating one.
  */
 import type { ReactNode, RefObject } from 'react'
 import { useCallback, useEffect, useState } from 'react'
@@ -14,7 +17,7 @@ import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
-import type { WorkspaceAddFlowOwnerProps, WorkspacePickerProps } from './contract/slots.ts'
+import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from './contract/slots.ts'
 import css from './WorkspacePicker.module.css'
 
 const ADD_WORKSPACE = '::add-workspace'
@@ -31,14 +34,12 @@ export interface WorkspacePickFlowProps {
   useWorkspaces: <S>(selector: (state: WorkspaceSnapshot) => S) => S
   /** Adopt a picked host directory as a real Workspace. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
-  /** Bound occupancy selector hook for this surface's workspace-add hole. */
-  useWorkspaceAddFlow: SnapshotSelectorHook<boolean>
-  /** Render this surface's workspace-add hole with the owner conversation. */
-  renderWorkspaceAddFlow: (owner: WorkspaceAddFlowOwnerProps) => ReactNode
+  /** Bound occupancy selector hook for this surface's directory-flow hole (empty leaves the surface with no add action). */
+  useDirectoryFlow: SnapshotSelectorHook<boolean>
+  /** Render this surface's directory-flow hole with the owner conversation (the entry's narrowed renderSlot). */
+  renderDirectoryFlow: (owner: DirectoryFlowOwnerProps) => ReactNode
   /** A real Workspace was picked or created. */
   onPick: (workspaceId: WorkspaceId) => void
-  /** Create and open a Session in its own managed scratch directory. */
-  onScratch: () => void
   /** Close the popover (outside click / Escape / post-pick). */
   onClose: () => void
   /** Only offer the add action, hide existing workspaces. */
@@ -60,10 +61,9 @@ export function WorkspacePickFlow({
   anchorRef,
   useWorkspaces,
   createWorkspace,
-  useWorkspaceAddFlow,
-  renderWorkspaceAddFlow,
+  useDirectoryFlow,
+  renderDirectoryFlow,
   onPick,
-  onScratch,
   onClose,
   addOnly = false,
   side = 'bottom',
@@ -79,16 +79,17 @@ export function WorkspacePickFlow({
   const [modalError, setModalError] = useState<string | null>(null)
   const [flowOpen, setFlowOpen] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
-  // One add interaction at a time: while the flow is open or a path outcome is
-  // being adopted, every other menu action stays disabled so a late outcome
-  // cannot race a concurrent selection.
+  // One picking interaction at a time: while the flow is open (native chooser
+  // pending, browse dialog up) or its pick is being adopted, every other
+  // menu action stays disabled — a late outcome must not race a concurrent
+  // selection or adoption.
   const flowBusy = flowOpen || pickingFolder
 
-  // The occupied hole gates the add affordance: with no composed flow the
+  // The occupied hole gates the picking affordance: with no composed flow the
   // entry simply is not there (the seam's documented no-flow default). The
   // framework-bound hook keeps occupancy live: flow plugins activate (and
   // HMR-reload) independently of this menu's renders.
-  const flowAvailable = useWorkspaceAddFlow(occupied => occupied)
+  const flowAvailable = useDirectoryFlow(occupied => occupied)
   // An occupant that unloads mid-interaction leaves nobody to cancel: an
   // open flow over an empty hole withdraws so the menu actions come back.
   // flowOpen is a dependency because the flow can also OPEN over an already
@@ -112,7 +113,7 @@ export function WorkspacePickFlow({
     }))
     : addEntries
   // Nothing listed and nothing to add with (a composition that mounts this
-  // package without any workspace-add plugin): an empty popover would claim a
+  // package without any directory-picker): an empty popover would claim a
   // choice that does not exist, so the anchor gesture shows nothing at all.
   const menuIsEmpty = items.length === 0
 
@@ -156,22 +157,12 @@ export function WorkspacePickFlow({
   }, [open, addIsTheOnlyEntry, flowBusy, openDirectoryFlow])
 
   /** Owner side of the flow conversation: adopt keeps the flow open (busy) until the Host answers. */
-  const flowOwner: WorkspaceAddFlowOwnerProps = {
+  const flowOwner: DirectoryFlowOwnerProps = {
     open: flowOpen,
     busy: pickingFolder,
-    onOutcome: (outcome) => {
-      if (outcome.kind === 'scratch') {
-        setFlowOpen(false)
-        onScratch()
-        return
-      }
-      if (outcome.selection.kind === 'registered') {
-        setFlowOpen(false)
-        onPick(outcome.selection.workspaceId)
-        return
-      }
+    onPicked: (path) => {
       setPickingFolder(true)
-      void adoptDirectory(outcome.selection.path).finally(() => { setPickingFolder(false) })
+      void adoptDirectory(path).finally(() => { setPickingFolder(false) })
     },
     onCancel: () => { setFlowOpen(false) },
     onError: (message) => {
@@ -204,7 +195,7 @@ export function WorkspacePickFlow({
         getAnchorRect={getAnchorRect}
       />
       {open && !addIsTheOnlyEntry && !menuIsEmpty && workspaceSnapshot.phase === 'pending' && <div className={css.menuStatus} role="status">{t('picker.loading')}</div>}
-      {renderWorkspaceAddFlow(flowOwner)}
+      {renderDirectoryFlow(flowOwner)}
       <Modal
         open={errorOpen}
         onClose={closeModal}
@@ -237,10 +228,9 @@ export function WorkspacePicker({
   useWorkspaces,
   selectedId,
   onPick,
-  onScratch,
   onClose,
   createWorkspace,
-  useWorkspaceAddFlow,
+  useDirectoryFlow,
   renderSlot,
   t,
 }: WorkspacePickerProps) {
@@ -251,11 +241,10 @@ export function WorkspacePicker({
       anchorRef={anchorRef}
       useWorkspaces={useWorkspaces}
       createWorkspace={createWorkspace}
-      useWorkspaceAddFlow={useWorkspaceAddFlow}
-      renderWorkspaceAddFlow={owner => renderSlot('conversation.hero.workspace.addFlow', owner)}
+      useDirectoryFlow={useDirectoryFlow}
+      renderDirectoryFlow={owner => renderSlot('conversation.hero.workspace.directoryFlow', owner)}
       selectedId={selectedId}
       onPick={onPick}
-      onScratch={onScratch}
       onClose={onClose}
     />
   )

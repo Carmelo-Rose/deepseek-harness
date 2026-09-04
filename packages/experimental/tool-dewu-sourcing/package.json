@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-tool-dewu-sourcing",
   "description": "Model-facing 1688 catalog + Dewu sourcing tools that batch-screen supplier offers for Dewu duplicates",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.2-rc.1",
   "private": true,
   "repository": {
     "type": "git",
@@ -16,16 +16,11 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./invariant": {
-      "types": "./lib/types/invariant.d.ts",
-      "default": "./lib/invariant.js"
-    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
-    "lib/invariant.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",

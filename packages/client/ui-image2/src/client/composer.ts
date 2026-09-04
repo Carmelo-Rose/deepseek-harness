@@ -61,6 +61,7 @@ export function apply(ctx: Context): void {
     ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
   }
 
+  const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: IMAGE2_TOOL_ID,
@@ -70,6 +71,10 @@ export function apply(ctx: Context): void {
     label: () => t('chip.label'),
     store: image2Store,
     inject: (sessionId: SessionId) => ({
+      hooks: {
+        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+        toolRoster,
+      },
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
         ctx.conversation.attachmentPresentation.set(sessionId, presentation)
@@ -125,11 +130,9 @@ export function apply(ctx: Context): void {
     }),
   }, Image2Dock))
 
-  ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
-    name: 'conversation.input.attachments',
+  ctx.slots.inject('conversation.input.attachments.structured', () => ctx.slots.register({
+    name: 'conversation.input.attachments.structured',
     locale: NS,
-    select: (owner: { presentation: { kind: string } }) =>
-      owner.presentation.kind === 'structured' ? true : null,
   }, StructuredAttachments))
 
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({

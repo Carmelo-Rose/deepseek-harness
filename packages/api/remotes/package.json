@@ -56,7 +56,6 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:^",
-    "@deepseek-ai/dsh-image2-mode": "workspace:^",
     "@deepseek-ai/dsh-scope": "workspace:^"
   },
   "devDependencies": {

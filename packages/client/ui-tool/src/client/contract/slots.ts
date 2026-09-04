@@ -38,7 +38,25 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * slot.
      */
     'tool.call.images': { kind: 'single'; scope: 'session'; owner: ToolImagesOwnerProps }
+    /**
+     * Extra actions on the `image_to_prompt` row's OUT value, past the tool's
+     * own copy button. The `image_to_prompt` toolview declares this child and
+     * renders it with the reverse-engineered prompt; a composer-mode plugin
+     * (Image2) fills it with a "use this prompt" handoff. Unfilled renders
+     * nothing.
+     */
+    'tool.call.imagePrompt.actions': {
+      kind: 'list'
+      scope: 'session'
+      owner: ImagePromptActionsOwnerProps
+    }
   }
+}
+
+/** Owner currency of the image-prompt actions slot: the reverse prompt text. */
+export interface ImagePromptActionsOwnerProps {
+  /** The reverse-engineered prompt text. */
+  prompt: string
 }
 
 /** Owner currency of the Tool image gallery slot: references plus the loader. */

@@ -7,8 +7,8 @@ import { createElement } from 'react'
 import type { ReactElement } from 'react'
 import type { DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
-// Type-only: the owner contract of the workspace-add holes.
-import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+// Type-only: the owner contract of the directory-flow holes.
+import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { DirectoryBrowser } from './DirectoryBrowser.tsx'
 
 /** Injected face: the browse wire calls and copy the dialog drives (bound in apply's closure). */
@@ -30,14 +30,14 @@ export interface BrowseFlowInjected {
  * @param props - owner conversation plus the injected browse face.
  * @returns the dialog element (renders nothing while closed).
  */
-export function BrowseDirectoryFlow(props: WorkspaceAddFlowOwnerProps & BrowseFlowInjected): ReactElement {
+export function BrowseDirectoryFlow(props: DirectoryFlowOwnerProps & BrowseFlowInjected): ReactElement {
   return createElement(DirectoryBrowser, {
     open: props.open,
     busy: props.busy,
     listDirectory: props.listDirectory,
     createDirectory: props.createDirectory,
     t: props.t,
-    onOpen: path => props.onOutcome({ kind: 'workspace', selection: { kind: 'path', path } }),
+    onOpen: props.onPicked,
     onClose: props.onCancel,
   })
 }

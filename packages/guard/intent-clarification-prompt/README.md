@@ -10,7 +10,7 @@ Global system-prompt policy for user-visible language and for clarifying ambiguo
 
 ## Summary
 
-Global system-prompt policy mounted through the shared `dsh-base` bundle so standard presets inherit the same guidance. Two sections: `policy:user-language` (order 25) matches user-visible replies to the user's language, and `policy:intent-clarification` (order 30) requires clarifying before side effects when intent is insufficient. Soft guidance only: no tool veto, no guard listener, no session event. Both sit between `deployment:persona` and `plan:policy`/`tool:*` guidance.
+Global system-prompt policy mounted through the shared `dsh-base` bundle so standard presets inherit the same guidance. Two sections: `policy:user-language` (order 25) matches user-visible replies to the user's language, and `policy:intent-clarification` (order 30) requires clarifying before side effects when intent is insufficient. Soft guidance only: no tool veto, no guard listener, no session event. Both sit between `deployment:persona` and `plan:policy`/`tool:*` guidance. No runtime invariant companion is published; the prompt section is registered once at load and exposes no package-owned event or snapshot beyond the shared system-prompt registry.
 
 ## Table of Contents
 

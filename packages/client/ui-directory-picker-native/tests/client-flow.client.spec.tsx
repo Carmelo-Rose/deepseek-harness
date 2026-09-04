@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { WorkspaceAddFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { apply, inject } from '../src/client/index.ts'
 import { NativeDirectoryFlow } from '../src/client/flow.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
 afterEach(cleanup)
 
-const HOLES = ['conversation.hero.workspace.addFlow', 'sidebar.workspaces.addFlow'] as const
+const HOLES = ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow'] as const
 
 async function bench() {
   const ctx = new Context()
@@ -26,10 +26,10 @@ async function bench() {
   return { ctx, slots, pickDirectory, declare }
 }
 
-function owner(overrides: Partial<WorkspaceAddFlowOwnerProps> = {}): WorkspaceAddFlowOwnerProps {
+function owner(overrides: Partial<DirectoryFlowOwnerProps> = {}): DirectoryFlowOwnerProps {
   return {
     open: true, busy: false,
-    onOutcome: vi.fn(), onCancel: vi.fn(), onError: vi.fn(),
+    onPicked: vi.fn(), onCancel: vi.fn(), onError: vi.fn(),
     ...overrides,
   }
 }
@@ -39,7 +39,7 @@ describe('directory-picker-native client half', () => {
     expect(inject).toEqual(['slots', 'uiWorkspace'])
   })
 
-  it('fills both workspace-add holes for declarations before or after apply, and leaves with its fiber', async () => {
+  it('fills both directory-flow holes for declarations before or after apply, and leaves with its fiber', async () => {
     const before = await bench()
     before.declare()
     const fiber = before.ctx.plugin({ inject: [...inject], apply })
@@ -149,7 +149,7 @@ describe('directory-picker-native client half', () => {
     expect(b.pickDirectory).toHaveBeenCalledOnce()
   })
 
-  it('runs one pick per open edge and reports the path to the latest onOutcome', async () => {
+  it('runs one pick per open edge and reports the path to the latest onPicked', async () => {
     let resolve!: (path: string | null) => void
     const pick = vi.fn(() => new Promise<string | null>((settle) => { resolve = settle }))
     const first = owner()
@@ -165,8 +165,8 @@ describe('directory-picker-native client half', () => {
     view.rerender(<NativeDirectoryFlow {...second} busy pick={replacedPick} />)
     expect(replacedPick).not.toHaveBeenCalled()
     await act(async () => { resolve('/tmp/project') })
-    expect(second.onOutcome).toHaveBeenCalledWith({ kind: 'workspace', selection: { kind: 'path', path: '/tmp/project' } })
-    expect(first.onOutcome).not.toHaveBeenCalled()
+    expect(second.onPicked).toHaveBeenCalledWith('/tmp/project')
+    expect(first.onPicked).not.toHaveBeenCalled()
   })
 
   it('discards a settlement that lands after the flow unmounted', async () => {
@@ -179,7 +179,7 @@ describe('directory-picker-native client half', () => {
     // The dead instance must neither adopt nor error; the owner's callbacks
     // stay untouched by the orphaned chooser's answer.
     await act(async () => { resolve('/tmp/late') })
-    expect(props.onOutcome).not.toHaveBeenCalled()
+    expect(props.onPicked).not.toHaveBeenCalled()
     expect(props.onCancel).not.toHaveBeenCalled()
     expect(props.onError).not.toHaveBeenCalled()
 
@@ -199,7 +199,7 @@ describe('directory-picker-native client half', () => {
     const view = render(<NativeDirectoryFlow {...props} pick={pick} />)
     await act(async () => {})
     expect(props.onCancel).toHaveBeenCalledOnce()
-    expect(props.onOutcome).not.toHaveBeenCalled()
+    expect(props.onPicked).not.toHaveBeenCalled()
     // Withdraw and reopen: a fresh request runs a fresh pick.
     view.rerender(<NativeDirectoryFlow {...props} open={false} pick={pick} />)
     view.rerender(<NativeDirectoryFlow {...props} pick={pick} />)

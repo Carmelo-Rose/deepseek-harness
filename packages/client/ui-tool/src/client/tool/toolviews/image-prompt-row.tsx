@@ -70,27 +70,28 @@ function PromptCopyButton({ text, t }: {
 export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: ImagePromptRowProps) {
   const model = toolRowModel(toolName, block)
   const prompt = model.state === 'ok' ? model.output : null
-  const extra = prompt === null ? null : renderSlot('tool.call.imagePrompt.actions', { prompt })
   return (
-    <ToolRow
-      t={t}
-      variant={model.variant}
-      toolName={toolName}
-      icon={<IconSparkle16 size={14} />}
-      title={t(model.titleKey)}
-      summary={model.summary}
-      body={model.body}
-      output={model.output}
-      outputActions={prompt === null ? undefined : (
-        <>
+    <>
+      <ToolRow
+        t={t}
+        variant={model.variant}
+        toolName={toolName}
+        icon={<IconSparkle16 size={14} />}
+        title={t(model.titleKey)}
+        summary={model.summary}
+        bodyRaw={model.bodyRaw}
+        output={model.output}
+        errorSummary={model.errorSummary}
+        state={model.state}
+        inspect={inspect}
+      />
+      {prompt !== null && (
+        <div className={css.actions}>
           <PromptCopyButton text={prompt} t={t} />
-          {extra}
-        </>
+          {renderSlot('tool.call.imagePrompt.actions', { prompt })}
+        </div>
       )}
-      errorSummary={model.errorSummary}
-      state={model.state}
-      inspect={inspect}
-    />
+    </>
   )
 }
 

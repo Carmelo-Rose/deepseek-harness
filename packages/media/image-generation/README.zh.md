@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用 `ctx.imageGeneration` 作为生图聊天工具与 Image2 模式共用的唯一图像生成入口，由 MONO_IMAGE HTTP 厂商支撑。一次 `generate` 调用展开为并行的变体槽位，每个槽位按尝试预算重试并支持软取消。生成的图片解析为直链 URL 或轮询结果，并经附件存储落盘。可从 `cordis.yml` 配置厂商 base URL、generate/result 路径、API 密钥、默认模型与时序预算。内核不注册任何 prompt 或 schema，因此所有模型可见表面由消费工具拥有。
+使用 `ctx.imageGeneration` 作为生图聊天工具与 Image2 模式共用的唯一图像生成入口，由 MONO_IMAGE HTTP 厂商支撑。一次 `generate` 调用展开为并行的变体槽位，每个槽位按尝试预算重试并支持软取消。生成的图片解析为直链 URL 或轮询结果，并经附件存储落盘。可从 `cordis.yml` 配置厂商 base URL、generate/result 路径、API 密钥、默认模型与时序预算。内核不注册任何 prompt 或 schema，因此所有模型可见表面由消费工具拥有。 不发布运行时不变式伴生入口；每次运行都把可变状态保留在其返回的句柄内，因此除工具 registry 与附件存储自身的契约外，服务不持有跨调用事件序列或共享可变数据。
 
 ## 目录
 

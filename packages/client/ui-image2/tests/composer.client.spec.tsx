@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ConversationMatch } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
@@ -81,6 +82,7 @@ describe('composer nested plugin', () => {
       conversation: {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftImages: vi.fn(),
         releaseDraftImage: vi.fn(),
@@ -98,7 +100,7 @@ describe('composer nested plugin', () => {
     expect(names).toEqual([
       'conversation.input.left',
       'conversation.input.dock',
-      'conversation.input.attachments',
+      'conversation.input.attachments.structured',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
     ])
@@ -116,6 +118,7 @@ describe('composer nested plugin', () => {
       conversation: {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: setToolFocus, storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftImages: vi.fn(),
         releaseDraftImage: vi.fn(),
@@ -160,7 +163,9 @@ describe('Image2Chip', () => {
         useStore: store.useStore,
         actions: store.actions,
         inputActions: { setDraft },
-        tools: TOOLS,
+        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+          select(TOOLS as readonly { id: string; label: string }[]),
         focusedId,
         setFocus: setFocusedId,
         setPresentation,
@@ -241,7 +246,9 @@ describe('Image2Chip', () => {
     render(<Image2Chip {...{
       useStore: store.useStore,
       actions: store.actions,
-      tools: TOOLS,
+      useToolFocus: (select: (id: string | null) => string | null): string | null => select(null),
+      useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+        select(TOOLS as readonly { id: string; label: string }[]),
       focusedId: null,
       setFocus: vi.fn(),
       setPresentation: vi.fn(),
@@ -385,7 +392,13 @@ describe('Image2UsePrompt', () => {
 })
 
 function chipProps(over: Record<string, unknown>) {
-  return { tools: TOOLS, focusedId: 'image2', setFocus: vi.fn(), ...over } as unknown as Image2ChipProps
+  return {
+    useToolFocus: (select: (id: string | null) => string | null): string | null => select('image2'),
+    useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+      select(TOOLS as readonly { id: string; label: string }[]),
+    setFocus: vi.fn(),
+    ...over,
+  } as unknown as Image2ChipProps
 }
 
 describe('Image2Chip intercept branches', () => {
@@ -975,6 +988,7 @@ describe('composer inject closures', () => {
       conversation: {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftImages,
         releaseDraftImage,
@@ -1052,6 +1066,7 @@ describe('composer inject closures', () => {
       conversation: {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftImages,
         releaseDraftImage,
@@ -1068,11 +1083,8 @@ describe('composer inject closures', () => {
     expect(scope).toHaveBeenCalled()
 
     const attachments = (register.mock.calls as RegisterCall[]).find(([options]) =>
-      options.name === 'conversation.input.attachments')?.[0] as unknown as {
-      select: (owner: { presentation: { kind: string } }) => true | null
-    }
-    expect(attachments.select({ presentation: { kind: 'structured' } })).toBe(true)
-    expect(attachments.select({ presentation: { kind: 'rail' } })).toBeNull()
+      options.name === 'conversation.input.attachments.structured')?.[0]
+    expect(attachments).toBeDefined()
 
     const node = (register.mock.calls as RegisterCall[]).find(([options]) =>
       options.name === 'conversation.chat.node')?.[0] as unknown as { inject: Inject }
@@ -1127,8 +1139,8 @@ describe('image2JobDefinition', () => {
       },
     }
     const match = {
-      event, view: undefined, role: 'update' as const, location: { kind: 'unresolved' as const },
-    }
+      event, role: 'update' as const, location: { kind: 'unresolved' as const },
+    } as unknown as ConversationMatch
     expect(image2JobDefinition.publication?.(match)).toBe('animation-frame')
     const node = image2JobDefinition.buildViewNode!({
       key: 'image2-job:job-1',

@@ -16,7 +16,7 @@
 
 - insert:
     - id: product-pipeline
-      name: '@deepseek-ai/dsh-experimental-product-pipeline'
+      name: '@deepseek-ai/dsh-product-pipeline'
       config:
         sourceRoot: !!js process.env.PRODUCT_SOURCE_ROOT
         detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
@@ -35,9 +35,9 @@
         anglePrototypeMinMargin: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_MARGIN || 0.02)
         anglePrototypeMinSimilarity: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_SIMILARITY || 0.75)
     - id: tool-product-pipeline
-      name: '@deepseek-ai/dsh-experimental-tool-product-pipeline'
+      name: '@deepseek-ai/dsh-tool-product-pipeline'
     - id: ui-product-pipeline
-      name: '@deepseek-ai/dsh-experimental-ui-product-pipeline'
+      name: '@deepseek-ai/dsh-ui-product-pipeline'
     - id: tool-dewu-bridge
       name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
       config:

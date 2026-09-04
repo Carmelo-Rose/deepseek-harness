@@ -76,12 +76,7 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
-    useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const })),
-    useComposerTools: bindSnapshotSelector(createSnapshotStore([])),
-    useToolFocus: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
-    setToolFocus: () => {},
     renderSlot: (() => null) as InputBarProps['renderSlot'],
-    renderSlotChain: (() => null) as InputBarProps['renderSlotChain'],
     stop: vi.fn(),
     command: () => Promise.resolve(true),
     t: makeTranslate(zh, commonZh),
@@ -311,7 +306,7 @@ describe('matrix row: locked (session disabled)', () => {
   it('disables the textarea and chrome; the machine currency is untouched', () => {
     const { view, textarea, shell } = bench({ disabled: true })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
-    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('发送消息') as HTMLButtonElement).disabled).toBe(true)
     expect(shell.snapshot.phase).toBe('plain')
   })
 

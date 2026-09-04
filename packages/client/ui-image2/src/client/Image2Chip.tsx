@@ -5,9 +5,10 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { Image2GenerateResult } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  ComposerAttachmentPresentation, ComposerSubmitInterceptor, DraftAttachmentId,
+  ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerTool, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IMAGE2_ASPECT_RATIOS, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
@@ -28,6 +29,12 @@ export interface Image2ChipInjected {
     variants: Image2ModeState['variants']
     images?: readonly EncodedImageAttachment[]
   }) => Promise<Image2GenerateResult>
+  hooks: {
+    /** The entry id holding composer tool focus, or null while none does. */
+    toolFocus: ObservableSnapshot<string | null>
+    /** Every registered composer tool in row order, for the mode switcher. */
+    toolRoster: ObservableSnapshot<readonly ComposerTool[]>
+  }
 }
 
 /** Chip props: session standard kit, Image2 store, inject, locale. */
@@ -45,12 +52,14 @@ type OpenMenu = 'template' | 'ratio' | 'variants' | null
  * alongside the shared tool-switch and exit controls.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, tools, focusedId,
+  useStore, actions, inputActions: baseInputActions, useToolFocus, useToolRoster,
   setPresentation, registerSubmitInterceptor,
   serializeDraftImages, releaseDraftImage, setFocus, generate, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
+  const focusedId = useToolFocus(id => id)
+  const tools = useToolRoster(list => list)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const aspectRatio = useStore(s => s.aspectRatio)
@@ -106,6 +115,10 @@ export function Image2Chip({
       }
     })
   }, [actions, generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages, t])
+
+  // Another composer tool holds the row: it renders alone, so this entry
+  // contributes nothing until focus returns to null.
+  if (focusedId !== null && !active) return null
 
   if (!active) {
     return (
