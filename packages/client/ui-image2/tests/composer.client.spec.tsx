@@ -95,11 +95,12 @@ describe('composer nested plugin', () => {
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
-        serializeDraftImages: vi.fn(),
-        releaseDraftImage: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
         resolveImage: vi.fn(),
-        createDraftImages: vi.fn(),
-        draftImages: () => [],
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
         input: { for: vi.fn() },
       },
       ...fakeRoot(),
@@ -133,11 +134,12 @@ describe('composer nested plugin', () => {
         toolFocus: { set: setToolFocus, storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
-        serializeDraftImages: vi.fn(),
-        releaseDraftImage: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
         resolveImage: vi.fn(),
-        createDraftImages: vi.fn(),
-        draftImages: () => [],
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
         input: { for: vi.fn() },
       },
       ...fakeRoot(),
@@ -165,10 +167,10 @@ describe('Image2Chip', () => {
       text: string
       draftText: string
       references: readonly unknown[]
-      imageIds: readonly string[]
+      attachmentIds: readonly string[]
     }) => Promise<{ kind: string } | null>) | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
-    const releaseDraftImage = vi.fn()
+    const releaseDraftAttachment = vi.fn()
     const setSubjectBlock = vi.fn()
     const setDraft = vi.fn()
     function Harness() {
@@ -180,8 +182,8 @@ describe('Image2Chip', () => {
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
         useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
           select(TOOLS),
-        useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
-          select({ imageIds: [] as readonly string[] }),
+        useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
+          select({ attachmentIds: [] as readonly string[] }),
         focusedId,
         setFocus: setFocusedId,
         setPresentation,
@@ -189,7 +191,8 @@ describe('Image2Chip', () => {
           interceptor = fn
           return () => { interceptor = undefined }
         },
-        releaseDraftImage,
+        releaseDraftAttachment,
+        imageAttachmentIds: (ids: readonly string[]) => ids,
         setSubjectBlock,
         dropSubjectsOfImage: vi.fn(),
         submit,
@@ -239,7 +242,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
-    await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], imageIds: [] }))
+    await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] }))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith({
       prompt: '一只猫',
@@ -263,7 +266,7 @@ describe('Image2Chip', () => {
       actions: store.actions,
       setPresentation: vi.fn(),
       registerSubmitInterceptor: () => () => undefined,
-      releaseDraftImage: vi.fn(),
+      releaseDraftAttachment: vi.fn(),
       submit: vi.fn(),
       t,
     })} />)
@@ -287,15 +290,15 @@ describe('Image2Chip', () => {
   it('declines Send while inactive', async () => {
     const store = makeStore('chip-idle')
     const setSubjectBlock = vi.fn()
-    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
+    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
     render(<Image2Chip {...{
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: (select: (id: string | null) => string | null): string | null => select(null),
       useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
         select(TOOLS as readonly { id: string; label: string }[]),
-      useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
-        select({ imageIds: [] as readonly string[] }),
+      useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
+        select({ attachmentIds: [] as readonly string[] }),
       focusedId: null,
       setFocus: vi.fn(),
       setPresentation: vi.fn(),
@@ -303,13 +306,14 @@ describe('Image2Chip', () => {
         interceptor = fn
         return () => undefined
       },
-      releaseDraftImage: vi.fn(),
+      releaseDraftAttachment: vi.fn(),
+      imageAttachmentIds: (ids: readonly string[]) => ids,
       setSubjectBlock,
       dropSubjectsOfImage: vi.fn(),
       submit: vi.fn(),
       t,
     } as unknown as Image2ChipProps} />)
-    await expect(interceptor?.({ text: 'x', imageIds: [] })).resolves.toBeNull()
+    await expect(interceptor?.({ text: 'x', attachmentIds: [] })).resolves.toBeNull()
     // Out of Image2, subjects have nobody to compile them.
     expect(setSubjectBlock).toHaveBeenCalledWith('inactive')
   })
@@ -396,13 +400,13 @@ describe('Image2Dock template track lifecycle', () => {
 
 describe('StructuredAttachments', () => {
   it('keeps slot 1 disabled until slot 0 is filled', () => {
-    const onAddImages = vi.fn()
+    const onAddFiles = vi.fn()
     render(<StructuredAttachments {...{
       attachments: [],
       presentation: { kind: 'structured' },
       canAcceptDrop: true,
-      onAddImages,
-      onRemoveImage: vi.fn(),
+      onAddFiles,
+      onRemoveAttachment: vi.fn(),
       t,
     } as unknown as StructuredAttachmentsProps} />)
     expect(screen.getByRole('button', { name: '参考图' }).hasAttribute('disabled')).toBe(true)
@@ -461,9 +465,10 @@ function chipProps(over: Record<string, unknown>) {
     useToolFocus: (select: (id: string | null) => string | null): string | null => select('image2'),
     useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
       select(TOOLS),
-    useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
-      select({ imageIds: [] as readonly string[] }),
+    useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
+      select({ attachmentIds: [] as readonly string[] }),
     setFocus: vi.fn(),
+    imageAttachmentIds: (ids: readonly string[]) => ids,
     setSubjectBlock: vi.fn(),
     dropSubjectsOfImage: vi.fn(),
     ...over,
@@ -477,26 +482,33 @@ describe('Image2Chip intercept branches', () => {
       text: string
       draftText?: string
       references?: readonly unknown[]
-      imageIds: readonly string[]
+      attachmentIds: readonly string[]
     }) => Promise<unknown>) | undefined
     const submit = vi.fn()
     const setPresentation = vi.fn()
     const setSubjectBlock = vi.fn()
+    const imageAttachmentIds = vi.fn((ids: readonly string[]) => ids)
     const { unmount } = render(<Image2Chip {...chipProps({
       useStore: store.useStore,
       actions: store.actions,
       setPresentation,
       setSubjectBlock,
+      imageAttachmentIds,
       registerSubmitInterceptor: (fn: typeof interceptor) => {
         interceptor = fn
         return () => { interceptor = undefined }
       },
-      releaseDraftImage: vi.fn(),
+      releaseDraftAttachment: vi.fn(),
       submit,
       t,
     })} />)
     await waitFor(() => { expect(interceptor).toBeDefined() })
-    await expect(interceptor?.({ text: '   ', imageIds: [] })).resolves.toEqual({
+    imageAttachmentIds.mockReturnValueOnce([])
+    await expect(interceptor?.({ text: '文件', attachmentIds: ['file'] })).resolves.toEqual({
+      kind: 'error', text: 'Image2：仅支持图片附件',
+    })
+    expect(submit).not.toHaveBeenCalled()
+    await expect(interceptor?.({ text: '   ', attachmentIds: [] })).resolves.toEqual({
       kind: 'error', text: 'Image2：提示词不能为空',
     })
     store.actions.setTemplateId('tpl-replace-product')
@@ -504,25 +516,25 @@ describe('Image2Chip intercept branches', () => {
     // A structured template refuses subjects outright, so the chip publishes
     // that refusal rather than merely turning candidates off.
     expect(setSubjectBlock).toHaveBeenCalledWith('structured')
-    await expect(interceptor?.({ text: '结构化', imageIds: ['only-one'] })).resolves.toEqual({
+    await expect(interceptor?.({ text: '结构化', attachmentIds: ['only-one'] })).resolves.toEqual({
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
-    await expect(interceptor?.({ text: '失败', imageIds: [] })).resolves.toEqual({
+    await expect(interceptor?.({ text: '失败', attachmentIds: [] })).resolves.toEqual({
       kind: 'error', text: 'session-not-found',
     })
     submit.mockRejectedValueOnce(new Error('vendor down'))
-    await expect(interceptor?.({ text: '抛错', imageIds: [] })).resolves.toEqual({
+    await expect(interceptor?.({ text: '抛错', attachmentIds: [] })).resolves.toEqual({
       kind: 'error', text: 'vendor down',
     })
     submit.mockRejectedValueOnce('boom')
-    await expect(interceptor?.({ text: '字符串', imageIds: [] })).resolves.toEqual({
+    await expect(interceptor?.({ text: '字符串', attachmentIds: [] })).resolves.toEqual({
       kind: 'error', text: 'boom',
     })
     submit.mockResolvedValueOnce({ ok: true })
-    const releaseDraftImage = vi.fn()
+    const releaseDraftAttachment = vi.fn()
     unmount()
     let second: typeof interceptor
     const setPresentationAfter = vi.fn()
@@ -534,16 +546,16 @@ describe('Image2Chip intercept branches', () => {
         second = fn
         return () => undefined
       },
-      releaseDraftImage,
+      releaseDraftAttachment,
       submit,
       t,
     })} />)
-    await expect(second?.({ text: '带图', draftText: '带图', references: [], imageIds: ['d1'] }))
+    await expect(second?.({ text: '带图', draftText: '带图', references: [], attachmentIds: ['d1'] }))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       prompt: '带图', draftText: '带图', references: [], imageIds: ['d1'],
     }))
-    expect(releaseDraftImage).toHaveBeenCalledWith('d1')
+    expect(releaseDraftAttachment).toHaveBeenCalledWith('d1')
     view.unmount()
     expect(setPresentationAfter).toHaveBeenCalledWith({ kind: 'rail' })
   })
@@ -551,7 +563,7 @@ describe('Image2Chip intercept branches', () => {
   it('uses the template prompt when Send text is empty and switches to structured presentation', async () => {
     const store = makeStore('chip-template')
     store.actions.setTemplateId('tpl-ecommerce')
-    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
+    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
     const setPresentation = vi.fn()
     render(<Image2Chip {...chipProps({
@@ -562,14 +574,14 @@ describe('Image2Chip intercept branches', () => {
         interceptor = fn
         return () => undefined
       },
-      releaseDraftImage: vi.fn(),
+      releaseDraftAttachment: vi.fn(),
       submit,
       t,
     })} />)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
-    await expect(interceptor?.({ text: '  ', imageIds: ['a', 'b'] })).resolves.toEqual({ kind: 'success' })
+    await expect(interceptor?.({ text: '  ', attachmentIds: ['a', 'b'] })).resolves.toEqual({ kind: 'success' })
     // A template-filled draft carries no chips of its own: the prompt is the
     // template text and the reference list is empty.
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
@@ -726,34 +738,34 @@ describe('Image2Dock controls and history actions', () => {
 
 describe('StructuredAttachments filling', () => {
   it('fills slot 0 then slot 1, replaces, and removes', () => {
-    const onAddImages = vi.fn()
-    const onRemoveImage = vi.fn()
+    const onAddFiles = vi.fn()
+    const onRemoveAttachment = vi.fn()
     const file0 = new File([Uint8Array.of(1)], 'product.png', { type: 'image/png' })
     const file1 = new File([Uint8Array.of(2)], 'scene.png', { type: 'image/png' })
     const { rerender, container } = render(<StructuredAttachments {...{
       attachments: [],
       presentation: { kind: 'structured' },
       canAcceptDrop: true,
-      onAddImages,
-      onRemoveImage,
+      onAddFiles,
+      onRemoveAttachment,
       t,
     } as unknown as StructuredAttachmentsProps} />)
     fireEvent.click(screen.getByRole('button', { name: '产品图' }))
     const inputs = container.querySelectorAll('input[type="file"]')
     fireEvent.change(inputs[0]!, { target: { files: [file0] } })
-    expect(onAddImages).toHaveBeenCalledWith([file0])
+    expect(onAddFiles).toHaveBeenCalledWith([file0])
     rerender(<StructuredAttachments {...{
       attachments: [{
         kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0',
       }],
       presentation: { kind: 'structured' },
       canAcceptDrop: true,
-      onAddImages,
-      onRemoveImage,
+      onAddFiles,
+      onRemoveAttachment,
       t,
     } as unknown as StructuredAttachmentsProps} />)
     fireEvent.change(container.querySelectorAll('input[type="file"]')[1]!, { target: { files: [file1] } })
-    expect(onAddImages).toHaveBeenLastCalledWith([file1])
+    expect(onAddFiles).toHaveBeenLastCalledWith([file1])
     rerender(<StructuredAttachments {...{
       attachments: [
         { kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' },
@@ -761,24 +773,21 @@ describe('StructuredAttachments filling', () => {
       ],
       presentation: { kind: 'structured' },
       canAcceptDrop: true,
-      onAddImages,
-      onRemoveImage,
+      onAddFiles,
+      onRemoveAttachment,
       t,
     } as unknown as StructuredAttachmentsProps} />)
     fireEvent.click(screen.getAllByRole('button', { name: '移除' })[0]!)
-    expect(onRemoveImage).toHaveBeenCalledWith('d0')
+    expect(onRemoveAttachment).toHaveBeenCalledWith('d0')
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [] } })
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
-    expect(onRemoveImage).toHaveBeenCalledWith('d1')
+    expect(onRemoveAttachment).toHaveBeenCalledWith('d1')
     rerender(<StructuredAttachments {...{
-      attachments: [
-        { kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' },
-        undefined,
-      ],
+      attachments: [{ kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' }],
       presentation: { kind: 'structured' },
       canAcceptDrop: false,
-      onAddImages,
-      onRemoveImage,
+      onAddFiles,
+      onRemoveAttachment,
       t,
     } as unknown as StructuredAttachmentsProps} />)
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
@@ -1084,11 +1093,17 @@ describe('composer inject closures', () => {
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const set = vi.fn()
     const registerSubmitInterceptor = vi.fn(() => () => undefined)
-    const serializeDraftImages = vi.fn(async () => [])
-    const releaseDraftImage = vi.fn()
+    const serializeDraftAttachments = vi.fn(async () => ({ attachments: [] }))
+    const releaseDraftAttachment = vi.fn()
+    const releaseDraftAttachments = vi.fn()
     const resolveImage = vi.fn(async () => 'blob:ref')
-    const addImages = vi.fn()
-    const createDraftImages = vi.fn(() => [{ id: 'd1' }])
+    const addAttachments = vi.fn(() => true)
+    const createDrafts = vi.fn(() => [{
+      kind: 'image' as const,
+      id: 'd1',
+      file: new File(['x'], 'a.png', { type: 'image/png' }),
+      previewUrl: 'blob:d1',
+    }])
     const generate = vi.fn(async (): Promise<{ ok: boolean; value?: object; error?: { code: string } }> => ({ ok: true, value: {} }))
     const list = vi.fn()
     const setFavorite = vi.fn()
@@ -1103,12 +1118,13 @@ describe('composer inject closures', () => {
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
-        serializeDraftImages,
-        releaseDraftImage,
+        serializeDraftAttachments,
+        releaseDraftAttachment,
+        releaseDraftAttachments,
         resolveImage,
-        createDraftImages,
-        draftImages: () => [],
-        input: { for: () => ({ addImages }) },
+        createDrafts,
+        resolveDraftAttachments: () => [],
+        input: { for: () => ({ addAttachments }) },
       },
       ...fakeRoot(),
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
@@ -1118,7 +1134,7 @@ describe('composer inject closures', () => {
     type Inject = (sessionId: string) => {
       setPresentation: (presentation: unknown) => void
       registerSubmitInterceptor: (interceptor: unknown) => () => void
-      releaseDraftImage: (id: string) => void
+      releaseDraftAttachment: (id: string) => void
       submit: (request: unknown) => Promise<{ ok: boolean; message?: string }>
       listHistory: () => Promise<unknown>
       setFavorite: (jobId: string, favorite: boolean) => Promise<void>
@@ -1134,7 +1150,7 @@ describe('composer inject closures', () => {
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
     expect(registerSubmitInterceptor).toHaveBeenCalled()
-    left.releaseDraftImage('d1')
+    left.releaseDraftAttachment('d1')
     const request = {
       prompt: 'p',
       draftText: 'p',
@@ -1175,8 +1191,8 @@ describe('composer inject closures', () => {
       mediaType: 'image/png' as const, bytes: 3, width: 64, height: 64, name: 'a.png',
     }
     await dock.attachImages([ref])
-    expect(createDraftImages).toHaveBeenCalled()
-    expect(addImages).toHaveBeenCalledWith(['d1'])
+    expect(createDrafts).toHaveBeenCalled()
+    expect(addAttachments).toHaveBeenCalledWith(['d1'])
     const unnamed: ImageAttachmentRef = {
       attachmentId: ref.attachmentId,
       mediaType: ref.mediaType,
@@ -1196,12 +1212,13 @@ describe('composer inject closures', () => {
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
-        serializeDraftImages,
-        releaseDraftImage,
+        serializeDraftAttachments,
+        releaseDraftAttachment,
+        releaseDraftAttachments,
         resolveImage,
-        createDraftImages,
-        draftImages: () => [],
-        input: { for: () => ({ addImages }) },
+        createDrafts,
+        resolveDraftAttachments: () => [],
+        input: { for: () => ({ addAttachments }) },
       },
       ...fakeRoot(),
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
@@ -1230,7 +1247,7 @@ describe('composer inject closures', () => {
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
     await face.useAsReference(ref)
-    expect(addImages).toHaveBeenLastCalledWith(['d1'])
+    expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
   })
 })
 

@@ -39,7 +39,8 @@ export interface ComposerSubmitRequest {
   readonly draftText: string
   /** Reference occurrences in document order; empty for a chip-free draft. */
   readonly references: readonly ComposerSubmitReference[]
-  readonly imageIds: readonly DraftAttachmentId[]
+  /** Ordered draft attachments admitted with this send. */
+  readonly attachmentIds: readonly DraftAttachmentId[]
   readonly mode: InputSubmitMode
   readonly signal: AbortSignal
 }

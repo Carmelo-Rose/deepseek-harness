@@ -8,7 +8,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {
-  ComposerAttachment, ComposerSubmitReference, DraftAttachmentId,
+  ComposerImageAttachment, ComposerSubmitReference, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
@@ -41,12 +41,13 @@ function makeRegistry(releaseDraftImage = vi.fn()) {
   }
 }
 
-function attachment(id: string, name: string): ComposerAttachment {
+function attachment(id: string, name: string): ComposerImageAttachment {
   return {
+    kind: 'image',
     id: id as DraftAttachmentId,
     file: new File(['x'], name, { type: 'image/png' }),
     previewUrl: `blob:${id}`,
-  } as ComposerAttachment
+  }
 }
 
 const REF: ImageAttachmentRef = {

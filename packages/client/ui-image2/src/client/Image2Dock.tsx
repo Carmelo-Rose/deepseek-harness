@@ -3,7 +3,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComposerAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
@@ -18,7 +18,7 @@ export interface Image2DockInjected {
   deleteJob: (jobId: Image2HistoryItem['jobId']) => Promise<void>
   attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
   /** The composer rail, read when the subject panel opens. */
-  listReferences: () => readonly ComposerAttachment[]
+  listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
   listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
   /** Session-authorized loader for a durable image. */

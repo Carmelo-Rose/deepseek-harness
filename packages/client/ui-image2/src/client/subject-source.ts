@@ -11,7 +11,7 @@
  * the draft with the chip intact.
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ComposerAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   ClientSessionContext, InputTriggerCandidate, InputTriggerSource, PickOutcome,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
@@ -31,7 +31,7 @@ export interface Image2SubjectSourceDeps {
   /** The live registry of one Session, or undefined before its scope exists. */
   registryOf: (sessionId: SessionId) => Image2SubjectRegistry | undefined
   /** The Session composer's draft images in rail order. */
-  attachmentsOf: (sessionId: SessionId) => readonly ComposerAttachment[]
+  attachmentsOf: (sessionId: SessionId) => readonly ComposerImageAttachment[]
   /** Find one subject by reference id across every live Session registry. */
   resolve: (ref: string) => Image2Subject | undefined
   /** Why a subject-carrying submit must be refused right now, if it must. */

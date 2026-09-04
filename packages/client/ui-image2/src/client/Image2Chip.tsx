@@ -24,7 +24,9 @@ import css from './Image2Chip.module.css'
 export interface Image2ChipInjected {
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
-  releaseDraftImage: (id: DraftAttachmentId) => void
+  releaseDraftAttachment: (id: DraftAttachmentId) => void
+  /** Keep only image-kind ids from the current generic attachment draft. */
+  imageAttachmentIds: (ids: readonly DraftAttachmentId[]) => readonly DraftAttachmentId[]
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
   /**
@@ -72,7 +74,7 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
  */
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useToolRoster,
-  setPresentation, registerSubmitInterceptor, releaseDraftImage, setFocus,
+  setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setSubjectBlock, dropSubjectsOfImage, submit, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -84,7 +86,8 @@ export function Image2Chip({
   const model = useStore(s => s.model)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
-  const imageIds = useInput(state => state.imageIds)
+  const attachmentIds = useInput(state => state.attachmentIds)
+  const imageIds = imageAttachmentIds(attachmentIds)
   const [open, setOpen] = useState<OpenMenu>(null)
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
@@ -125,12 +128,16 @@ export function Image2Chip({
     return registerSubmitInterceptor(async (request) => {
       const state = stateRef.current
       if (!state.active) return null
+      const requestImageIds = imageAttachmentIds(request.attachmentIds)
+      if (requestImageIds.length !== request.attachmentIds.length) {
+        return { kind: 'error', text: t('submit.error.imagesOnly') }
+      }
       const selected = image2Template(state.templateId)
       const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
       if (prompt.trim() === '') {
         return { kind: 'error', text: t('submit.error.promptRequired') }
       }
-      if (selected?.structuredMode !== undefined && request.imageIds.length !== 2) {
+      if (selected?.structuredMode !== undefined && requestImageIds.length !== 2) {
         return { kind: 'error', text: t('submit.error.structuredImages') }
       }
       // A blank draft filled from the template carries no chips of its own.
@@ -144,19 +151,19 @@ export function Image2Chip({
           prompt,
           draftText: fromTemplate ? prompt : request.draftText,
           references: fromTemplate ? [] : request.references,
-          imageIds: request.imageIds,
+          imageIds: requestImageIds,
           model: state.model,
           aspectRatio: state.aspectRatio,
           variants: state.variants,
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
-        for (const id of request.imageIds) releaseDraftImage(id)
+        for (const id of requestImageIds) releaseDraftAttachment(id)
         return { kind: 'success' }
       } catch (error: unknown) {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
       }
     })
-  }, [actions, registerSubmitInterceptor, releaseDraftImage, submit, t])
+  }, [actions, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.

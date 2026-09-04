@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ComposerAttachment, DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerImageAttachment, DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { zh } from '../src/client/locales.ts'
 import { SubjectPanel, type SubjectPanelProps } from '../src/client/SubjectPanel.tsx'
 
@@ -22,11 +22,12 @@ const REF: ImageAttachmentRef = {
   height: 8,
 }
 
-const RAIL: ComposerAttachment = {
+const RAIL: ComposerImageAttachment = {
+  kind: 'image',
   id: 'd1' as DraftAttachmentId,
   file: new File(['x'], 'hat.png', { type: 'image/png' }),
   previewUrl: 'blob:d1',
-} as ComposerAttachment
+}
 
 function mount(over: Partial<SubjectPanelProps> = {}) {
   const onCreate = vi.fn()

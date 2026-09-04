@@ -17,7 +17,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
-  ComposerAttachment, ComposerSubmitReference, DraftAttachmentId,
+  ComposerAttachment, ComposerImageAttachment, ComposerSubmitReference, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -45,6 +45,11 @@ import {
 } from './subjects.ts'
 
 const NS = 'image2'
+
+/** Narrow generic composer drafts to the images Image2 can submit. */
+function isImageDraft(attachment: ComposerAttachment): attachment is ComposerImageAttachment {
+  return attachment.kind === 'image'
+}
 
 /** Services required by the composer-mode nested plugin. */
 export const inject = [
@@ -81,7 +86,7 @@ export function apply(ctx: Context): void {
     const actx = ctx.sessions.scope(sessionId)
     if (actx === undefined) return undefined
     const registry = new Image2SubjectRegistry({
-      releaseDraftImage: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftImage(id) },
+      releaseDraftImage: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
       fallbackName: (ordinal: number) => t('subject.fallbackName', { n: ordinal }),
       mintId: () => {
         subjectSeq += 1
@@ -97,10 +102,12 @@ export function apply(ctx: Context): void {
   }
 
   /** The composer rail of one Session, as draft-image descriptors. */
-  const attachmentsOf = (sessionId: SessionId): readonly ComposerAttachment[] => {
+  const attachmentsOf = (sessionId: SessionId): readonly ComposerImageAttachment[] => {
     const actx = ctx.sessions.scope(sessionId)
     if (actx === undefined) return []
-    return ctx.conversation.draftImages(ctx.conversation.input.for(actx).state.getSnapshot().imageIds)
+    return ctx.conversation.resolveDraftAttachments(
+      ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds,
+    ).filter(isImageDraft)
   }
 
   /** Find one subject across every live Session library. */
@@ -144,11 +151,13 @@ export function apply(ctx: Context): void {
       const blob = await (await fetch(url)).blob()
       files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
     }
-    if (files.length === 0) return
-    const drafts = ctx.conversation.createDraftImages(files)
     const actx = ctx.sessions.scope(sessionId)
     if (actx === undefined) return
-    ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
+    if (files.length === 0) return
+    const drafts = ctx.conversation.createDrafts(sessionId, files).filter(isImageDraft)
+    if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
+      ctx.conversation.releaseDraftAttachments(drafts)
+    }
   }
 
   /** Drop the subjects derived from one rail image, and the chips naming them. */
@@ -186,8 +195,13 @@ export function apply(ctx: Context): void {
     const registry = registryOf(sessionId)
     if (registry === undefined) return
     if (pick.kind === 'upload') {
-      const draft = ctx.conversation.createDraftImages([pick.file])[0]
-      if (draft === undefined) return
+      const [created] = ctx.conversation.createDrafts(sessionId, [pick.file])
+      if (created === undefined) return
+      if (!isImageDraft(created)) {
+        ctx.conversation.releaseDraftAttachment(created.id)
+        return
+      }
+      const draft = created
       const subject = registry.create({
         name,
         fallbackName: pick.file.name,
@@ -201,7 +215,7 @@ export function apply(ctx: Context): void {
       // A repeat upload of an image already adopted converges on the existing
       // subject; the draft this call minted then has no owner and is released.
       if (subject.image.kind === 'draft' && subject.image.draftId !== draft.id) {
-        ctx.conversation.releaseDraftImage(draft.id)
+        ctx.conversation.releaseDraftAttachment(draft.id)
       }
       return
     }
@@ -270,11 +284,13 @@ export function apply(ctx: Context): void {
     // Serialize only the draft images the plan actually sends: a subject may
     // add a picture the rail never held.
     const draftIds = plan.slots.flatMap(slot => slot.kind === 'draft' ? [slot.draftId] : [])
-    const encoded = await ctx.conversation.serializeDraftImages(draftIds)
+    const encoded = await ctx.conversation.serializeDraftAttachments(draftIds)
     const byDraft = new Map<DraftAttachmentId, EncodedImageAttachment>()
     draftIds.forEach((id, index) => {
-      const payload = encoded[index]
-      if (payload !== undefined) byDraft.set(id, payload)
+      const payload = encoded.attachments[index]
+      if (payload?.type !== 'image') return
+      const { type: _type, ...image } = payload
+      byDraft.set(id, image)
     })
     const images: Image2GenerateImage[] = []
     for (const slot of plan.slots) {
@@ -327,7 +343,9 @@ export function apply(ctx: Context): void {
       registerSubmitInterceptor: (
         interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
       ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
-      releaseDraftImage: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftImage(id) },
+      releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
+      imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
+        ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
       setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
       dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
       submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),

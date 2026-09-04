@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ComposerAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IMAGE2_SUBJECT_NAME_MAX } from './constants.ts'
 import type { Image2Key } from './locales.ts'
 import css from './SubjectPanel.module.css'
@@ -17,14 +17,14 @@ export interface Image2HistoryPick {
 /** What the user picked as the subject's picture. */
 export type Image2SubjectPick =
   | { readonly kind: 'upload'; readonly file: File }
-  | { readonly kind: 'reference'; readonly attachment: ComposerAttachment }
+  | { readonly kind: 'reference'; readonly attachment: ComposerImageAttachment }
   | { readonly kind: 'history'; readonly item: Image2HistoryPick }
 
 /** Props of the subject creation panel. */
 export interface SubjectPanelProps {
   readonly open: boolean
   /** Draft images currently on the composer rail. */
-  readonly references: readonly ComposerAttachment[]
+  readonly references: readonly ComposerImageAttachment[]
   /** This Session's most recent successful generations. */
   readonly history: readonly Image2HistoryPick[]
   /** Session-authorized loader for a durable image. */

@@ -10,7 +10,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {
-  ComposerAttachment, ComposerSubmitReference, DraftAttachmentId,
+  ComposerImageAttachment, ComposerSubmitReference, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -45,23 +45,24 @@ interface ChipFace {
 }
 
 interface DockFace {
-  listReferences: () => readonly ComposerAttachment[]
+  listReferences: () => readonly ComposerImageAttachment[]
   listSubjectHistory: () => Promise<readonly { ref: ImageAttachmentRef; prompt: string }[]>
   createSubject: (name: string, pick: Image2SubjectPick) => void
   closeSubjectPanel: () => void
   hooks: { subjectPanel: { getSnapshot: () => boolean } }
 }
 
-function attachment(id: string, name: string): ComposerAttachment {
+function attachment(id: string, name: string): ComposerImageAttachment {
   return {
+    kind: 'image',
     id: id as DraftAttachmentId,
     file: new File(['x'], name, { type: 'image/png' }),
     previewUrl: `blob:${id}`,
-  } as ComposerAttachment
+  }
 }
 
 function harness(options: {
-  rail?: readonly ComposerAttachment[]
+  rail?: readonly ComposerImageAttachment[]
   history?: readonly unknown[]
 } = {}) {
   const rail = options.rail ?? [attachment('d1', 'hat.png')]
@@ -69,8 +70,8 @@ function harness(options: {
   const removeReferences = vi.fn<(
     match: (reference: { readonly source: string; readonly ref: string }) => boolean,
   ) => number>(() => 1)
-  const releaseDraftImage = vi.fn()
-  const created: ComposerAttachment[] = []
+  const releaseDraftAttachment = vi.fn()
+  const created: ComposerImageAttachment[] = []
   const generate = vi.fn<(request: {
     prompt: string
     generationPrompt?: string
@@ -81,8 +82,9 @@ function harness(options: {
     ok: true,
     value: { ok: true, value: { items: options.history ?? [] } },
   }))
-  const serializeDraftImages = vi.fn(async (ids: readonly DraftAttachmentId[]) =>
-    ids.map(id => ({ mediaType: 'image/png' as const, data: `data-${String(id)}` })))
+  const serializeDraftAttachments = vi.fn(async (ids: readonly DraftAttachmentId[]) => ({
+    attachments: ids.map(id => ({ type: 'image' as const, mediaType: 'image/png' as const, data: `data-${String(id)}` })),
+  }))
   const scopeDisposers: (() => void)[] = []
   let sources: InputTriggerSource[] = []
   applyComposer({
@@ -102,20 +104,21 @@ function harness(options: {
       toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
       composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
       registerSubmitInterceptor: vi.fn(),
-      serializeDraftImages,
-      releaseDraftImage,
+      serializeDraftAttachments,
+      releaseDraftAttachment,
+      releaseDraftAttachments: vi.fn(),
       resolveImage: async () => 'blob:history',
-      createDraftImages: (files: readonly File[]) => {
+      createDrafts: (_sessionId: SessionId, files: readonly File[]) => {
         const drafts = files.map((file, index) => attachment(`u${String(created.length + index)}`, file.name))
         created.push(...drafts)
         return drafts
       },
-      draftImages: (ids: readonly DraftAttachmentId[]) =>
+      resolveDraftAttachments: (ids: readonly DraftAttachmentId[]) =>
         [...rail, ...created].filter(item => ids.includes(item.id)),
       input: {
         for: () => ({
-          state: { getSnapshot: () => ({ imageIds: rail.map(item => item.id) }) },
-          addImages: vi.fn(),
+          state: { getSnapshot: () => ({ attachmentIds: rail.map(item => item.id) }) },
+          addAttachments: vi.fn(() => true),
           removeReferences,
         }),
       },
@@ -136,8 +139,8 @@ function harness(options: {
     generate,
     list,
     removeReferences,
-    releaseDraftImage,
-    serializeDraftImages,
+    releaseDraftAttachment,
+    serializeDraftAttachments,
     scopeDisposers,
     source: () => sources[0] as InputTriggerSource,
     chip: face('conversation.input.left') as ChipFace,
@@ -213,18 +216,18 @@ describe('composer subject wiring', () => {
     expect(bench.created.map(item => item.file.name)).toEqual(['cat.png'])
     // Session teardown releases exactly the picture the library owns.
     for (const dispose of bench.scopeDisposers) dispose()
-    expect(bench.releaseDraftImage).toHaveBeenCalledExactlyOnceWith('u0')
+    expect(bench.releaseDraftAttachment).toHaveBeenCalledExactlyOnceWith('u0')
   })
 
   it('releases a duplicate upload rather than keeping a second draft image', () => {
     const bench = harness()
     const file = new File(['y'], 'cat.png', { type: 'image/png' })
     bench.dock.createSubject('猫', { kind: 'upload', file })
-    // createDraftImages mints a new id per call, so the second upload can only
+    // createDrafts mints a new id per call, so the second upload can only
     // converge through the panel's own re-pick of an existing subject; here the
     // guard is proven by the release of the unused draft when it does.
     expect(bench.created).toHaveLength(1)
-    expect(bench.releaseDraftImage).not.toHaveBeenCalled()
+    expect(bench.releaseDraftAttachment).not.toHaveBeenCalled()
   })
 
   it('lists only this Session history, newest rows first, capped at twelve', async () => {
@@ -307,7 +310,7 @@ describe('composer subject wiring', () => {
       variants: 1,
     })
     expect(outcome).toEqual({ ok: true })
-    expect(bench.serializeDraftImages).toHaveBeenCalledWith(['d1', 'u0'])
+    expect(bench.serializeDraftAttachments).toHaveBeenCalledWith(['d1', 'u0'])
     const sent = bench.generate.mock.calls[0]?.[0]
     expect(sent?.prompt).toBe(draftText)
     expect(sent?.generationPrompt?.startsWith('让 参考图2（猫） 戴 参考图1（hat.png）')).toBe(true)
@@ -380,7 +383,7 @@ describe('composer subject wiring', () => {
   it('refuses a submission whose planned draft image is no longer serializable', async () => {
     const bench = harness()
     bench.chip.setSubjectBlock(undefined)
-    bench.serializeDraftImages.mockResolvedValueOnce([])
+    bench.serializeDraftAttachments.mockResolvedValueOnce({ attachments: [] })
     await expect(bench.chip.submit({
       prompt: '文字',
       draftText: '文字',

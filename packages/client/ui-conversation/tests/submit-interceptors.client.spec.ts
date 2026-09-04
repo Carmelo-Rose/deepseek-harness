@@ -8,7 +8,7 @@ const request = {
   text: 'hi',
   draftText: 'hi',
   references: [],
-  imageIds: [],
+  attachmentIds: [],
   mode: 'queue' as const,
   signal: new AbortController().signal,
 }

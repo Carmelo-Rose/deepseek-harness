@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { IconCloseOutline16, IconPlusOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './StructuredAttachments.module.css'
 
@@ -11,32 +12,33 @@ type StructuredAttachmentsProps =
  * slot 1 is the scene or inspiration reference. Filling is ordered.
  */
 export function StructuredAttachments({
-  attachments, canAcceptDrop, onAddImages, onRemoveImage, t,
+  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, t,
 }: StructuredAttachmentsProps) {
   const input0 = useRef<HTMLInputElement>(null)
   const input1 = useRef<HTMLInputElement>(null)
+  const images = attachments.filter((attachment): attachment is ComposerImageAttachment => attachment.kind === 'image')
 
   const setSlot = (index: 0 | 1, file: File | null): void => {
     if (file === null) {
-      const existing = attachments[index]
-      if (existing !== undefined) onRemoveImage(existing.id)
+      const existing = images[index]
+      if (existing !== undefined) onRemoveAttachment(existing.id)
       return
     }
     const kept: File[] = []
-    for (let i = index + 1; i < attachments.length; i += 1) {
-      const item = attachments[i]
+    for (let i = index + 1; i < images.length; i += 1) {
+      const item = images[i]
       if (item !== undefined) kept.push(item.file)
     }
-    for (let i = attachments.length - 1; i >= index; i -= 1) {
-      const existing = attachments[i]
-      if (existing !== undefined) onRemoveImage(existing.id)
+    for (let i = images.length - 1; i >= index; i -= 1) {
+      const existing = images[i]
+      if (existing !== undefined) onRemoveAttachment(existing.id)
     }
-    onAddImages([file, ...kept])
+    onAddFiles([file, ...kept])
   }
 
   const slot = (index: 0 | 1, label: string, input: typeof input0) => {
-    const item = attachments[index]
-    const disabled = !canAcceptDrop || (index === 1 && attachments[0] === undefined)
+    const item = images[index]
+    const disabled = !canAcceptDrop || (index === 1 && images[0] === undefined)
     return (
       <div className={css.slot}>
         <span className={css.label}>{label}</span>
