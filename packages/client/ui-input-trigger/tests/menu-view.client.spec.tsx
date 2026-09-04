@@ -338,4 +338,25 @@ describe('MenuView', () => {
     mount(openState())
     expect(screen.queryByRole('navigation')).toBeNull()
   })
+
+  it('shows a candidate picture in the glyph seat, in place of the icon', () => {
+    mount(openState({
+      groups: [{
+        source: 'image2-subject',
+        status: 'ready',
+        showGroupTitle: false,
+        items: [
+          { name: '帽子', icon: 'file', thumbnailUrl: 'blob:hat' },
+          { name: 'plan', icon: 'file' },
+        ],
+      }],
+      highlight: null,
+    }))
+    const rows = screen.getAllByRole('option')
+    expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe('blob:hat')
+    expect(rows[0]?.querySelector('svg')).toBeNull()
+    // A candidate with no picture keeps its glyph.
+    expect(rows[1]?.querySelector('img')).toBeNull()
+    expect(rows[1]?.querySelector('svg')).not.toBeNull()
+  })
 })

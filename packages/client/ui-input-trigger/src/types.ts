@@ -48,6 +48,12 @@ export interface InputTriggerCandidate {
   readonly name: string
   readonly description?: string
   readonly icon?: InputTriggerCandidateIcon
+  /**
+   * Browser-resolvable preview of what this candidate points at (object URL
+   * or data URL). Present it replaces the glyph in the row, the same way it
+   * replaces the glyph in the inserted chip.
+   */
+  readonly thumbnailUrl?: string
   readonly hint?: string
   /** Optional visual heading shared by adjacent candidates; sectioned groups omit their source-title row. */
   readonly section?: string

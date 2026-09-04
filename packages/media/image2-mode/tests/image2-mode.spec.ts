@@ -12,7 +12,7 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
-import Image2ModeService from '../src/index.ts'
+import Image2ModeService, { isImage2ModelSelection, resolveImage2Model } from '../src/index.ts'
 import { image2HistoryItemSchema } from '../src/spec.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
@@ -450,7 +450,10 @@ describe('Image2ModeService', () => {
     const parsed = image2HistoryItemSchema.parse({
       jobId: '00000000-0000-4000-8000-000000000001',
       createdAt: 1,
+      sessionId: 'session-1',
       prompt: 'schema',
+      generationPrompt: 'schema',
+      model: { model: 'nano-banana-pro', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 2,
       snapshot: {
@@ -460,11 +463,160 @@ describe('Image2ModeService', () => {
             attachmentId: 'sha256:ab', mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'out.png',
           },
         }],
-        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 1, failed: 0, stopped: false, model: 'nano-banana-pro', imageSize: '4K',
       },
       references: [],
       favorite: false,
     })
     expect(parsed.snapshot.slots[0]?.image?.name).toBe('out.png')
+    expect(parsed.snapshot.imageSize).toBe('4K')
+    expect(parsed.model).toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
+  })
+})
+
+describe('Image2 model routing', () => {
+  const ROUTES = [
+    [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined],
+    [{ model: 'gpt-image-2', quality: 'hd', size: '1K' }, 'gpt-image-2-vip', '1K'],
+    [{ model: 'gpt-image-2', quality: 'hd', size: '2K' }, 'gpt-image-2-vip', '2K'],
+    [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K'],
+    [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined],
+    [{ model: 'nano-banana-2', quality: 'hd', size: '1K' }, 'nano-banana-2', '1K'],
+    [{ model: 'nano-banana-2', quality: 'hd', size: '2K' }, 'nano-banana-2', '2K'],
+    [{ model: 'nano-banana-pro', quality: 'hd', size: '1K' }, 'nano-banana-pro', '1K'],
+    [{ model: 'nano-banana-pro', quality: 'hd', size: '4K' }, 'nano-banana-pro', '4K'],
+  ] as const
+
+  it('maps every legal selection onto its vendor model and size', () => {
+    for (const [selection, model, imageSize] of ROUTES) {
+      expect(resolveImage2Model(selection)).toEqual(
+        imageSize === undefined ? { model } : { model, imageSize },
+      )
+      expect(isImage2ModelSelection(selection)).toBe(true)
+    }
+    // Pro has no standard tier, and a high-definition selection needs a size.
+    expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'standard' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'sdxl', quality: 'standard' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'ultra' })).toBe(false)
+    expect(isImage2ModelSelection(null)).toBe(false)
+  })
+
+  it('sends the resolved model and size, and records both on the snapshot', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-hd'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies[0]).toMatchObject({ model: 'nano-banana-2', imageSize: '4K' })
+    expect(result.value.snapshot).toMatchObject({ model: 'nano-banana-2', imageSize: '4K' })
+  })
+
+  it('defaults an omitted selection to GPT Image 2 standard and refuses an illegal pair', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-default-model'))
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2' })
+    expect(bodies[0]).not.toHaveProperty('imageSize')
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model: 'nano-banana-pro', quality: 'standard' } as never,
+      aspectRatio: '9:16',
+      variants: 1,
+    })).rejects.toThrow(/supported model\/quality pair/u)
+  })
+
+  it('sends the compiled prompt, records both prompts, and replays them on a slot retry', async () => {
+    const prompts: string[] = []
+    let generateCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      generateCalls += 1
+      prompts.push((JSON.parse(init?.body ?? '{}') as { prompt: string }).prompt)
+      // The first attempt of the first slot fails so the row keeps a hole to
+      // retry; every later attempt succeeds.
+      if (generateCalls === 1) return new Response('nope', { status: 500 })
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-prompt'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '把 @帽子 放到桌上',
+      generationPrompt: '把 参考图1（帽子） 放到桌上',
+      model: { model: 'gpt-image-2', quality: 'hd', size: '2K' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(prompts.every(prompt => prompt === '把 参考图1（帽子） 放到桌上')).toBe(true)
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type).toBe('image2/job-start')
+    if (start?.type !== 'image2/job-start') return
+    // The card shows what the user wrote; the event still records what was sent.
+    expect(start.data.prompt).toBe('把 @帽子 放到桌上')
+    expect(start.data.generationPrompt).toBe('把 参考图1（帽子） 放到桌上')
+    expect(start.data.model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '2K' })
+
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items[0]).toMatchObject({
+      sessionId: session.id,
+      prompt: '把 @帽子 放到桌上',
+      generationPrompt: '把 参考图1（帽子） 放到桌上',
+      model: { model: 'gpt-image-2', quality: 'hd', size: '2K' },
+    })
+
+    prompts.length = 0
+    const retried = await ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId: result.value.jobId,
+      index: 0,
+    })
+    expect(retried.ok).toBe(true)
+    // The retry replays the row, not the composer: same compiled prompt.
+    expect(prompts).toEqual(['把 参考图1（帽子） 放到桌上'])
+  })
+
+  it('omits generationPrompt from the event when it equals the prompt', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-plain-prompt'))
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      generationPrompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    if (start?.type !== 'image2/job-start') return
+    expect(start.data.generationPrompt).toBeUndefined()
   })
 })

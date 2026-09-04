@@ -26,6 +26,15 @@ export const VARIANT_COUNTS = [1, 2, 4, 6] as const
 /** One accepted parallel-slot count. */
 export type VariantCount = (typeof VARIANT_COUNTS)[number]
 
+/**
+ * High-definition output sizes the vendor accepts, in UI display order. Only
+ * the HD models take one; the standard models omit the field entirely.
+ */
+export const IMAGE_SIZES = ['1K', '2K', '4K'] as const
+
+/** One accepted high-definition output size. */
+export type ImageSize = (typeof IMAGE_SIZES)[number]
+
 /** Maximum reference images one request may carry. */
 export const MAX_REFERENCE_IMAGES = 6
 
@@ -126,6 +135,12 @@ export interface ImageGenerationRequest {
   readonly referenceImages?: readonly ReferenceImage[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /**
+   * High-definition output size. Written into the vendor body only when
+   * present; a standard-quality request omits it, which is what selects the
+   * vendor's default resolution.
+   */
+  readonly imageSize?: ImageSize
 }
 
 /** Live state of one variant slot. */
@@ -154,6 +169,8 @@ export interface ImageGenerationSnapshot {
   readonly stopped: boolean
   /** Model actually sent to the vendor. */
   readonly model: string
+  /** High-definition output size actually sent, when the request carried one. */
+  readonly imageSize?: ImageSize
 }
 
 /** Options for one run. */
@@ -193,6 +210,7 @@ interface SlotRun {
   readonly aspectRatio: AspectRatio
   readonly referenceImages: readonly string[]
   readonly model: string
+  readonly imageSize: ImageSize | undefined
   readonly apiKey: string
   readonly baseUrl: string
   readonly deadline: number
@@ -328,6 +346,9 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
     throw new Error('image-generation: model must be a non-empty string when provided')
   }
+  if (request.imageSize !== undefined && !(IMAGE_SIZES as readonly string[]).includes(request.imageSize)) {
+    throw new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
+  }
   return request
 }
 
@@ -396,6 +417,7 @@ export class ImageGenerationService extends Service {
     const baseUrl = this.requireBaseUrl()
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
+    const imageSize = request.imageSize
     const referenceImages = await this.resolveReferenceImages(request.referenceImages, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
       index,
@@ -410,6 +432,7 @@ export class ImageGenerationService extends Service {
         failed: copies.filter(slot => slot.status === 'failed').length,
         stopped: cancelRequested(),
         model,
+        ...imageSize === undefined ? {} : { imageSize },
       })
     }
     const notify = (): void => {
@@ -420,6 +443,7 @@ export class ImageGenerationService extends Service {
       aspectRatio: request.aspectRatio,
       referenceImages,
       model,
+      imageSize,
       apiKey,
       baseUrl,
       deadline: Date.now() + this.resolved.timeoutMs,
@@ -504,6 +528,7 @@ export class ImageGenerationService extends Service {
           prompt: run.prompt,
           images: run.referenceImages,
           aspectRatio: run.aspectRatio,
+          ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
           replyType: 'json',
         }),
         ...run.signal === undefined ? {} : { signal: run.signal },

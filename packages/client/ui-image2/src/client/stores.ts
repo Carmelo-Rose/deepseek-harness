@@ -1,5 +1,8 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { Image2AspectRatio, Image2VariantCount } from '@deepseek-ai/dsh-image2-mode/types'
+import type {
+  Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
+} from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_DEFAULT_MODEL } from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2TemplateId } from './templates.ts'
 
 /**
@@ -9,6 +12,8 @@ import type { Image2TemplateId } from './templates.ts'
  */
 export interface Image2ModeState {
   templateId: Image2TemplateId | null
+  /** Model + quality the next run uses; the Host resolves the vendor variant. */
+  model: Image2ModelSelection
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
   historyOpen: boolean
@@ -22,13 +27,14 @@ export interface Image2ModeState {
 
 type Image2Actions = {
   setTemplateId: (draft: Image2ModeState, templateId: Image2TemplateId | null) => void
+  setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
   markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
-    next: Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'>,
+    next: Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'>,
   ) => void
 }
 
@@ -40,6 +46,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
   return defineStore({
     init: (): Image2ModeState => ({
       templateId: null,
+      model: IMAGE2_DEFAULT_MODEL,
       aspectRatio: '9:16',
       variants: 1,
       historyOpen: false,
@@ -48,12 +55,14 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     persist: 'dsh.image2.mode',
     actions: {
       setTemplateId: (d, templateId: Image2TemplateId | null) => { d.templateId = templateId },
+      setModel: (d, model: Image2ModelSelection) => { d.model = model },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       markGenerated: (d) => { d.generated = true },
-      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'>) => {
+      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
+        d.model = next.model
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants
         d.historyOpen = false

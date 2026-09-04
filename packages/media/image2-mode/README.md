@@ -28,7 +28,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index }` | `{ jobId, snapshot }` (merged) | `session-not-found`, `job-not-found`, `slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }` (newest first) | — |
@@ -37,17 +37,29 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 
 `generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
 
+`prompt` is what the user wrote and what the task card and history show; `generationPrompt` is what the vendor receives (the Image2 UI compiles `@subject` chips into `参考图N（name）` before calling). Omit it when the two are identical. `model` is the UI-facing model + quality pair, not a vendor model id:
+
+| UI model | Quality | Vendor `model` | `imageSize` |
+|---|---|---|---|
+| GPT Image 2 | standard | `gpt-image-2` | omitted |
+| GPT Image 2 | hd 1K/2K/4K | `gpt-image-2-vip` | the chosen size |
+| Nano Banana 2 | standard | `nano-banana-fast` | omitted |
+| Nano Banana 2 | hd 1K/2K/4K | `nano-banana-2` | the chosen size |
+| Nano Banana Pro | hd 1K/2K/4K | `nano-banana-pro` | the chosen size |
+
+Nano Banana Pro has no standard tier, so that pair is not constructible in the type and is rejected at the Remote boundary. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
+
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id.
+The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 1 (it adds the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row) and declares no `compatibleVersions`, so a version-0 medium is rejected rather than migrated.
 
 <a id="session-events"></a>
 ## Session events
 
-Each `image2/job-*` event carries a branded `jobId` plus a whole-run snapshot checkpoint and the request echo (prompt, aspect ratio, variants). Every event uses the envelope `ignorable: true`. `SESSION_FORMAT_VERSION` is not bumped. Start and end publish immediately; progress is for animation-frame Conversation Nodes. Nothing from this family enters a model request.
+Each `image2/job-*` event carries a branded `jobId` plus a whole-run snapshot checkpoint and the request echo (prompt, the optional compiled `generationPrompt`, the `model` selection, aspect ratio, variants). The two new echo fields are optional, so events written before model choice existed still replay. Every event uses the envelope `ignorable: true`. `SESSION_FORMAT_VERSION` is not bumped. Start and end publish immediately; progress is for animation-frame Conversation Nodes. Nothing from this family enters a model request.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -64,6 +76,7 @@ Independent. Image2 jobs do not touch a model request prefix.
 
 - **Hard abort has no end event** — a kernel `AbortSignal` rejection after start can leave a start/progress trail without `image2/job-end`; the Image2 UI uses soft cancel.
 - **History is not a Session projection** — deleting a Session does not cascade into `image2_history` rows.
+- **A version-0 history medium is rejected** — pre-release stance: there is no migration from the version-0 row shape, so an existing `image2_history` medium must be removed before the domain reopens.
 
 <a id="dev-note"></a>
 ### Dev Note

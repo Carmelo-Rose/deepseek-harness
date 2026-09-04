@@ -78,6 +78,14 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* A candidate that stands for a picture shows the picture in the glyph seat. */
+.itemThumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
 .itemName {
   flex: none;
   max-width: 40%;

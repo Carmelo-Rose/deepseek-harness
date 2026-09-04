@@ -28,7 +28,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }`（新到旧） | — |
@@ -37,17 +37,29 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 `generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
+`prompt` 是用户写下的内容，也是任务卡和历史展示的内容；`generationPrompt` 是厂商实际收到的内容（Image2 UI 在调用前把 `@主体` chip 编译成 `参考图N（名称）`）。两者相同时省略它。`model` 是 UI 上的模型 + 清晰度组合，不是厂商模型 id：
+
+| UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
+|---|---|---|---|
+| GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
+| GPT Image 2 | 高清 1K/2K/4K | `gpt-image-2-vip` | 所选尺寸 |
+| Nano Banana 2 | 标准 | `nano-banana-fast` | 省略 |
+| Nano Banana 2 | 高清 1K/2K/4K | `nano-banana-2` | 所选尺寸 |
+| Nano Banana Pro | 高清 1K/2K/4K | `nano-banana-pro` | 所选尺寸 |
+
+Nano Banana Pro 没有标准档，因此该组合在类型上无法构造，并在 Remote 边界被拒绝。省略 `model` 时默认 GPT Image 2 标准。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口。
+
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。该域为版本 1（每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择），且不声明 `compatibleVersions`，因此版本 0 的介质会被拒绝而不是迁移。
 
 <a id="session-events"></a>
 ## 会话事件
 
-每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、比例、张数）。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、比例、张数）。新增的两个回显字段都是可选的，所以模型选择出现之前写下的事件仍可回放。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -63,6 +75,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 - **硬中止可能没有 end 事件** — 在 start 之后用内核 `AbortSignal` reject，可能留下 start/progress 而无 `image2/job-end`；Image2 UI 使用软取消。
 - **历史不是 Session 投影** — 删除 Session 不会级联清理 `image2_history` 行。
+- **版本 0 的历史介质会被拒绝** — 预发布策略：版本 0 的行结构没有迁移路径，重新打开该域前必须先删除已有的 `image2_history` 介质。
 
 <a id="dev-note"></a>
 ### 开发备注

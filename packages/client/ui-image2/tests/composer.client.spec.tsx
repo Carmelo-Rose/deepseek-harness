@@ -52,6 +52,16 @@ function makeStore(scopeKey: string) {
 
 const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
 
+/** Root-context members the composer plugin needs beyond the faked services. */
+function fakeRoot() {
+  return {
+    effect: (start: () => unknown) => { start() },
+    get: (name: string) => name === 'inputTriggers'
+      ? { registerSource: () => () => undefined }
+      : undefined,
+  }
+}
+
 /** Focus source for the dock, which reads the registry instead of the store. */
 function makeFocus(focused: boolean) {
   return bindSnapshotSelector(createSnapshotStore<string | null>(focused ? 'image2' : null))
@@ -72,6 +82,7 @@ describe('composer nested plugin', () => {
   it('injects remote.image2 and registers chip, dock, attachments, node, handoff', () => {
     expect(composerInject).toEqual([
       'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
+      'inputTriggers',
     ])
     const register = vi.fn(() => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
@@ -88,8 +99,10 @@ describe('composer nested plugin', () => {
         releaseDraftImage: vi.fn(),
         resolveImage: vi.fn(),
         createDraftImages: vi.fn(),
+        draftImages: () => [],
         input: { for: vi.fn() },
       },
+      ...fakeRoot(),
       locale: { bind: () => t },
       remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
       sessions: { scope: vi.fn() },
@@ -124,8 +137,10 @@ describe('composer nested plugin', () => {
         releaseDraftImage: vi.fn(),
         resolveImage: vi.fn(),
         createDraftImages: vi.fn(),
+        draftImages: () => [],
         input: { for: vi.fn() },
       },
+      ...fakeRoot(),
       remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
       sessions: { scope: vi.fn() },
       locale: { bind: () => t },
@@ -148,14 +163,13 @@ describe('Image2Chip', () => {
     const setPresentation = vi.fn()
     let interceptor: ((request: {
       text: string
+      draftText: string
+      references: readonly unknown[]
       imageIds: readonly string[]
     }) => Promise<{ kind: string } | null>) | undefined
-    const generate = vi.fn(async () => ({
-      ok: true as const,
-      value: { jobId: 'job-1' as Image2JobId, snapshot },
-    }))
-    const serializeDraftImages = vi.fn(async () => [])
+    const submit = vi.fn(async () => ({ ok: true as const }))
     const releaseDraftImage = vi.fn()
+    const setSubjectBlock = vi.fn()
     const setDraft = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -165,7 +179,9 @@ describe('Image2Chip', () => {
         inputActions: { setDraft },
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
         useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select(TOOLS as readonly { id: string; label: string }[]),
+          select(TOOLS),
+        useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
+          select({ imageIds: [] as readonly string[] }),
         focusedId,
         setFocus: setFocusedId,
         setPresentation,
@@ -173,9 +189,10 @@ describe('Image2Chip', () => {
           interceptor = fn
           return () => { interceptor = undefined }
         },
-        serializeDraftImages,
         releaseDraftImage,
-        generate,
+        setSubjectBlock,
+        dropSubjectsOfImage: vi.fn(),
+        submit,
         t,
       } as unknown as Image2ChipProps} />
     }
@@ -193,6 +210,25 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
     expect(store.getState().variants).toBe(6)
+    // Three model names, never a vendor variant id.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['GPT Image 2', 'Nano Banana 2', 'Nano Banana Pro'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    // Pro has no standard tier: switching to it keeps HD, and the standard row is gone.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Pro' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.queryByRole('menuitem', { name: '标准' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
@@ -203,10 +239,19 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
-    await expect(interceptor?.({ text: '一只猫', imageIds: [] })).resolves.toEqual({ kind: 'success' })
-    expect(generate).toHaveBeenCalledWith({
-      prompt: '一只猫', aspectRatio: '4:3', variants: 6,
+    await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], imageIds: [] }))
+      .resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenCalledWith({
+      prompt: '一只猫',
+      draftText: '一只猫',
+      references: [],
+      imageIds: [],
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      aspectRatio: '4:3',
+      variants: 6,
     })
+    // Subjects follow the chip's own focus and template.
+    expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
     // One accepted run retires the template track for the rest of the session.
     expect(store.getState().generated).toBe(true)
   })
@@ -218,9 +263,8 @@ describe('Image2Chip', () => {
       actions: store.actions,
       setPresentation: vi.fn(),
       registerSubmitInterceptor: () => () => undefined,
-      serializeDraftImages: vi.fn(),
       releaseDraftImage: vi.fn(),
-      generate: vi.fn(),
+      submit: vi.fn(),
       t,
     })} />)
 
@@ -242,6 +286,7 @@ describe('Image2Chip', () => {
 
   it('declines Send while inactive', async () => {
     const store = makeStore('chip-idle')
+    const setSubjectBlock = vi.fn()
     let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
     render(<Image2Chip {...{
       useStore: store.useStore,
@@ -249,6 +294,8 @@ describe('Image2Chip', () => {
       useToolFocus: (select: (id: string | null) => string | null): string | null => select(null),
       useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
         select(TOOLS as readonly { id: string; label: string }[]),
+      useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
+        select({ imageIds: [] as readonly string[] }),
       focusedId: null,
       setFocus: vi.fn(),
       setPresentation: vi.fn(),
@@ -256,12 +303,15 @@ describe('Image2Chip', () => {
         interceptor = fn
         return () => undefined
       },
-      serializeDraftImages: vi.fn(),
       releaseDraftImage: vi.fn(),
-      generate: vi.fn(),
+      setSubjectBlock,
+      dropSubjectsOfImage: vi.fn(),
+      submit: vi.fn(),
       t,
     } as unknown as Image2ChipProps} />)
     await expect(interceptor?.({ text: 'x', imageIds: [] })).resolves.toBeNull()
+    // Out of Image2, subjects have nobody to compile them.
+    expect(setSubjectBlock).toHaveBeenCalledWith('inactive')
   })
 })
 
@@ -274,7 +324,10 @@ describe('Image2Dock', () => {
     const item: Image2HistoryItem = {
       jobId: '00000000-0000-4000-8000-000000000001' as Image2JobId,
       createdAt: 1,
+      sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '历史提示',
+      generationPrompt: '历史提示',
+      model: { model: 'gpt-image-2', quality: 'standard' },
       aspectRatio: '1:1',
       variants: 2,
       snapshot,
@@ -290,6 +343,12 @@ describe('Image2Dock', () => {
       actions: store.actions,
       useToolFocus: makeFocus(true),
       inputActions: { setDraft },
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => [item],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -318,6 +377,12 @@ describe('Image2Dock template track lifecycle', () => {
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -395,8 +460,12 @@ function chipProps(over: Record<string, unknown>) {
   return {
     useToolFocus: (select: (id: string | null) => string | null): string | null => select('image2'),
     useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-      select(TOOLS as readonly { id: string; label: string }[]),
+      select(TOOLS),
+    useInput: (select: (state: { imageIds: readonly string[] }) => unknown): unknown =>
+      select({ imageIds: [] as readonly string[] }),
     setFocus: vi.fn(),
+    setSubjectBlock: vi.fn(),
+    dropSubjectsOfImage: vi.fn(),
     ...over,
   } as unknown as Image2ChipProps
 }
@@ -404,20 +473,26 @@ function chipProps(over: Record<string, unknown>) {
 describe('Image2Chip intercept branches', () => {
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
     const store = makeStore('chip-errors')
-    let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
-    const generate = vi.fn()
+    let interceptor: ((request: {
+      text: string
+      draftText?: string
+      references?: readonly unknown[]
+      imageIds: readonly string[]
+    }) => Promise<unknown>) | undefined
+    const submit = vi.fn()
     const setPresentation = vi.fn()
+    const setSubjectBlock = vi.fn()
     const { unmount } = render(<Image2Chip {...chipProps({
       useStore: store.useStore,
       actions: store.actions,
       setPresentation,
+      setSubjectBlock,
       registerSubmitInterceptor: (fn: typeof interceptor) => {
         interceptor = fn
         return () => { interceptor = undefined }
       },
-      serializeDraftImages: vi.fn(async () => [{ mediaType: 'image/png', data: 'AQID' }]),
       releaseDraftImage: vi.fn(),
-      generate,
+      submit,
       t,
     })} />)
     await waitFor(() => { expect(interceptor).toBeDefined() })
@@ -426,24 +501,27 @@ describe('Image2Chip intercept branches', () => {
     })
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
+    // A structured template refuses subjects outright, so the chip publishes
+    // that refusal rather than merely turning candidates off.
+    expect(setSubjectBlock).toHaveBeenCalledWith('structured')
     await expect(interceptor?.({ text: '结构化', imageIds: ['only-one'] })).resolves.toEqual({
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
-    generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
+    submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
     await expect(interceptor?.({ text: '失败', imageIds: [] })).resolves.toEqual({
       kind: 'error', text: 'session-not-found',
     })
-    generate.mockRejectedValueOnce(new Error('vendor down'))
+    submit.mockRejectedValueOnce(new Error('vendor down'))
     await expect(interceptor?.({ text: '抛错', imageIds: [] })).resolves.toEqual({
       kind: 'error', text: 'vendor down',
     })
-    generate.mockRejectedValueOnce('boom')
+    submit.mockRejectedValueOnce('boom')
     await expect(interceptor?.({ text: '字符串', imageIds: [] })).resolves.toEqual({
       kind: 'error', text: 'boom',
     })
-    generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1', snapshot } })
+    submit.mockResolvedValueOnce({ ok: true })
     const releaseDraftImage = vi.fn()
     unmount()
     let second: typeof interceptor
@@ -456,14 +534,14 @@ describe('Image2Chip intercept branches', () => {
         second = fn
         return () => undefined
       },
-      serializeDraftImages: vi.fn(async () => [{ mediaType: 'image/png', data: 'AQID' }]),
       releaseDraftImage,
-      generate,
+      submit,
       t,
     })} />)
-    await expect(second?.({ text: '带图', imageIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: '带图', images: [{ mediaType: 'image/png', data: 'AQID' }],
+    await expect(second?.({ text: '带图', draftText: '带图', references: [], imageIds: ['d1'] }))
+      .resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: '带图', draftText: '带图', references: [], imageIds: ['d1'],
     }))
     expect(releaseDraftImage).toHaveBeenCalledWith('d1')
     view.unmount()
@@ -474,7 +552,7 @@ describe('Image2Chip intercept branches', () => {
     const store = makeStore('chip-template')
     store.actions.setTemplateId('tpl-ecommerce')
     let interceptor: ((request: { text: string; imageIds: readonly string[] }) => Promise<unknown>) | undefined
-    const generate = vi.fn(async () => ({ ok: true as const, value: { jobId: 'job-1' as Image2JobId, snapshot } }))
+    const submit = vi.fn(async () => ({ ok: true as const }))
     const setPresentation = vi.fn()
     render(<Image2Chip {...chipProps({
       useStore: store.useStore,
@@ -484,16 +562,18 @@ describe('Image2Chip intercept branches', () => {
         interceptor = fn
         return () => undefined
       },
-      serializeDraftImages: vi.fn(async () => []),
       releaseDraftImage: vi.fn(),
-      generate,
+      submit,
       t,
     })} />)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
     await expect(interceptor?.({ text: '  ', imageIds: ['a', 'b'] })).resolves.toEqual({ kind: 'success' })
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+    // A template-filled draft carries no chips of its own: the prompt is the
+    // template text and the reference list is empty.
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      references: [],
       prompt: '参考图1是产品图，参考图2是场景参考图。使用参考图2作为最终画面的背景、构图、机位、视角、光线、色调和画幅。将参考图1中的产品完整替换到参考图2里原本对应的产品位置，只替换产品本身，不改变参考图2的背景、空间结构、人物姿态、道具关系和整体构图。保持产品外观、材质、颜色、logo和关键细节准确，边缘融合自然，阴影、透视、接触关系与参考图2一致，输出真实商业摄影质感。',
     }))
   })
@@ -507,6 +587,12 @@ describe('Image2Dock controls and history actions', () => {
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(false),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -519,6 +605,12 @@ describe('Image2Dock controls and history actions', () => {
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => { throw new Error('history down') },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -538,7 +630,10 @@ describe('Image2Dock controls and history actions', () => {
     const item: Image2HistoryItem = {
       jobId: '00000000-0000-4000-8000-000000000002' as Image2JobId,
       createdAt: 2,
+      sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '再生成',
+      generationPrompt: '再生成',
+      model: { model: 'nano-banana-2', quality: 'hd', size: '2K' },
       aspectRatio: '16:9',
       variants: 4,
       snapshot,
@@ -552,6 +647,12 @@ describe('Image2Dock controls and history actions', () => {
       actions: store.actions,
       useToolFocus: makeFocus(true),
       inputActions: { setDraft: vi.fn() },
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => [item],
       setFavorite,
       deleteJob,
@@ -587,6 +688,12 @@ describe('Image2Dock controls and history actions', () => {
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => { throw 'offline' },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -601,6 +708,12 @@ describe('Image2Dock controls and history actions', () => {
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -994,18 +1107,19 @@ describe('composer inject closures', () => {
         releaseDraftImage,
         resolveImage,
         createDraftImages,
+        draftImages: () => [],
         input: { for: () => ({ addImages }) },
       },
+      ...fakeRoot(),
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
-      sessions: { scope: vi.fn(() => ({})) },
+      sessions: { scope: vi.fn(() => ({ effect: vi.fn() })) },
       locale: { bind: () => t },
     } as never)
     type Inject = (sessionId: string) => {
       setPresentation: (presentation: unknown) => void
       registerSubmitInterceptor: (interceptor: unknown) => () => void
-      serializeDraftImages: (imageIds: readonly string[]) => Promise<unknown>
       releaseDraftImage: (id: string) => void
-      generate: (request: unknown) => Promise<unknown>
+      submit: (request: unknown) => Promise<{ ok: boolean; message?: string }>
       listHistory: () => Promise<unknown>
       setFavorite: (jobId: string, favorite: boolean) => Promise<void>
       deleteJob: (jobId: string) => Promise<void>
@@ -1020,13 +1134,27 @@ describe('composer inject closures', () => {
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
     expect(registerSubmitInterceptor).toHaveBeenCalled()
-    await left.serializeDraftImages([])
     left.releaseDraftImage('d1')
-    await left.generate({ prompt: 'p', aspectRatio: '9:16', variants: 1 })
-    expect(generate).toHaveBeenCalledWith({ sessionId: 's1', prompt: 'p', aspectRatio: '9:16', variants: 1 })
+    const request = {
+      prompt: 'p',
+      draftText: 'p',
+      references: [],
+      imageIds: [],
+      model: { model: 'gpt-image-2', quality: 'standard' },
+      aspectRatio: '9:16',
+      variants: 1,
+    }
+    await expect(left.submit(request)).resolves.toEqual({ ok: true })
+    // A chip-free draft sends no generationPrompt: it would only repeat prompt.
+    expect(generate).toHaveBeenCalledWith({
+      sessionId: 's1',
+      prompt: 'p',
+      model: { model: 'gpt-image-2', quality: 'standard' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
-    await expect(left.generate({ prompt: 'p', aspectRatio: '9:16', variants: 1 }))
-      .rejects.toThrow('session-not-found')
+    await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
 
     const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
     list.mockResolvedValueOnce({ ok: false })
@@ -1072,8 +1200,10 @@ describe('composer inject closures', () => {
         releaseDraftImage,
         resolveImage,
         createDraftImages,
+        draftImages: () => [],
         input: { for: () => ({ addImages }) },
       },
+      ...fakeRoot(),
       remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
       sessions: { scope },
       locale: { bind: () => t },

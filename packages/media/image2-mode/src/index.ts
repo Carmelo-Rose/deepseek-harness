@@ -15,6 +15,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { image2HistoryDomainSpec } from './spec.ts'
+import { IMAGE2_DEFAULT_MODEL, isImage2ModelSelection, resolveImage2Model } from './types.ts'
 import type {
   Image2CancelRequest,
   Image2CancelResult,
@@ -34,6 +35,7 @@ import type {
   Image2ListRequest,
   Image2ListResult,
   Image2ListValue,
+  Image2ModelSelection,
   Image2Rejected,
   Image2RetrySlotRequest,
   Image2RetrySlotResult,
@@ -44,7 +46,10 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { IMAGE2_ASPECT_RATIOS, IMAGE2_VARIANT_COUNTS } from './types.ts'
+export {
+  IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
+} from './types.ts'
 export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -70,6 +75,7 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
     failed: source.failed,
     stopped: source.stopped,
     model: source.model,
+    ...source.imageSize === undefined ? {} : { imageSize: source.imageSize },
   })
 }
 
@@ -97,6 +103,7 @@ function mergeSlot(base: Image2JobSnapshot, index: number, run: Image2JobSnapsho
     // against the retry is what the reader is watching now.
     stopped: run.stopped,
     model: run.model,
+    ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
   })
 }
 
@@ -108,6 +115,20 @@ function success<T>(value: T): Image2Success<T> {
 /** Build a frozen business-failure branch. */
 function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
   return Object.freeze({ ok: false, error: Object.freeze(error) })
+}
+
+/**
+ * Resolve the request's model selection, defaulting an omitted one and
+ * rejecting an illegal pair (Nano Banana Pro at standard quality) loudly.
+ * @param selection - the wire selection, possibly absent.
+ * @returns the validated selection.
+ */
+function resolveSelection(selection: Image2ModelSelection | undefined): Image2ModelSelection {
+  if (selection === undefined) return IMAGE2_DEFAULT_MODEL
+  if (!isImage2ModelSelection(selection)) {
+    throw new Error('image2: model must be a supported model/quality pair')
+  }
+  return selection
 }
 
 /** True when the value is an already-admitted attachment reference. */
@@ -161,19 +182,26 @@ export class Image2ModeService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const references = await this.admitImages(request.images)
+    const selection = resolveSelection(request.model)
+    const resolved = resolveImage2Model(selection)
+    const generationPrompt = request.generationPrompt ?? request.prompt
     const jobId = randomUUID() as Image2JobId
     const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
       jobId,
       prompt: request.prompt,
+      ...generationPrompt === request.prompt ? {} : { generationPrompt },
+      model: selection,
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       snapshot,
     })
     const started: { value: boolean } = { value: false }
     const run = this.ctx.imageGeneration.generate({
-      prompt: request.prompt,
+      prompt: generationPrompt,
       aspectRatio: request.aspectRatio,
       variants: request.variants,
+      model: resolved.model,
+      ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
       ...references.length === 0 ? {} : { referenceImages: references },
     }, {
       onUpdate: (kernelSnapshot) => {
@@ -196,7 +224,10 @@ export class Image2ModeService extends TypertRemoteService {
       await this.requireTable().put(jobId, Object.freeze({
         jobId,
         createdAt: Date.now(),
+        sessionId: request.sessionId,
         prompt: request.prompt,
+        generationPrompt,
+        model: selection,
         aspectRatio: request.aspectRatio,
         variants: request.variants,
         snapshot: terminal,
@@ -228,17 +259,25 @@ export class Image2ModeService extends TypertRemoteService {
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
       }
+      const resolved = resolveImage2Model(row.model)
       const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
         jobId: request.jobId,
         prompt: row.prompt,
+        ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
+        model: row.model,
         aspectRatio: row.aspectRatio,
         variants: row.variants,
         snapshot,
       })
+      // The retry replays the row, never the composer: the prompt, model,
+      // resolution, and references it re-runs with are the ones that produced
+      // the hole in this grid.
       const run = this.ctx.imageGeneration.generate({
-        prompt: row.prompt,
+        prompt: row.generationPrompt,
         aspectRatio: row.aspectRatio,
         variants: 1,
+        model: resolved.model,
+        ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
         ...row.references.length === 0 ? {} : { referenceImages: row.references },
       }, {
         onUpdate: (kernelSnapshot) => {

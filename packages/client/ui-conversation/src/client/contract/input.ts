@@ -54,6 +54,12 @@ export interface ReferenceInsert {
   readonly ref: string
   readonly label: string
   readonly appearance?: 'session' | 'file' | 'folder'
+  /**
+   * Browser-resolvable preview of what this reference points at (an object
+   * URL or data URL). Present it wins over `appearance`: the chip and the
+   * candidate row show the picture instead of a domain glyph.
+   */
+  readonly thumbnailUrl?: string
   readonly clipboardText: string
 }
 
@@ -181,6 +187,15 @@ export interface InputTarget {
 export interface SessionInput extends InputTarget {
   /** Replace the whole draft (persisted-draft seed and programmatic writes). */
   setDraft(text: string): void
+  /**
+   * Drop every reference chip the predicate accepts. The owner of a
+   * reference calls this when what the chip stands for stopped existing (an
+   * Image2 subject whose source image was removed), so the draft never keeps
+   * a `@name` whose picture is gone.
+   * @param match - predicate over the chip's owning source and reference id.
+   * @returns how many chips were removed.
+   */
+  removeReferences(match: (reference: { readonly source: string; readonly ref: string }) => boolean): number
   /** Append ordered browser-owned image ids; busy admission phases refuse. */
   addImages(ids: readonly DraftAttachmentId[]): boolean
   /** Remove one browser-owned image id; busy admission phases refuse. */
@@ -311,6 +326,8 @@ export interface Occurrence {
   readonly label: string
   /** Optional domain glyph (insert-time cache). */
   readonly appearance?: ReferenceInsert['appearance']
+  /** Optional preview image (insert-time cache); wins over `appearance` in the chip. */
+  readonly thumbnailUrl?: string
   /** Clipboard / persistence projection, e.g. `/name` (insert-time cache, never the model form). */
   readonly clipboardText: string
   /** Owner-resolution failure flag: the chip renders the failure treatment. */

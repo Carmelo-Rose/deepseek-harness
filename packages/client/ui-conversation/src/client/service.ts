@@ -84,6 +84,13 @@ export interface IConversation {
    */
   createDraftImages(files: readonly File[]): readonly ComposerAttachment[]
   /**
+   * Resolve ordered input-state ids to the runtime-owned draft images behind
+   * them, so a composer-mode plugin can read the rail it does not own.
+   * @param ids - draft attachment ids.
+   * @returns descriptors that remain live, in requested order.
+   */
+  draftImages(ids: readonly DraftAttachmentId[]): readonly ComposerAttachment[]
+  /**
    * Serialize ordered draft images to wire payloads without sending them.
    * @param imageIds - ordered draft-local attachment ids.
    * @returns submission payloads for the named drafts, in the given order.

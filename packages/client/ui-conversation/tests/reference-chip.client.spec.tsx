@@ -25,6 +25,16 @@ describe('ReferenceChip', () => {
     expect(container.textContent).toBe('@commit-helper')
   })
 
+  it('shows the reference picture instead of a glyph when one is supplied', () => {
+    const { container } = render(
+      <ReferenceChip label="帽子" appearance="session" thumbnailUrl="blob:hat" invalid={false} />,
+    )
+    // The picture wins over the domain glyph: it says more about the subject.
+    expect(container.querySelector('svg')).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:hat')
+    expect(container.textContent).toBe('帽子')
+  })
+
   it('applies the invalid styling bit', () => {
     const { container } = render(<ReferenceChip label="gone" appearance="folder" invalid />)
     const chip = container.firstElementChild

@@ -14,21 +14,25 @@ export interface ReferenceChipProps {
   readonly label: string
   /** Domain glyph; absent renders the trigger marker instead of an icon. */
   readonly appearance?: ReferenceIconKind | undefined
+  /** Preview image of what the reference points at; wins over the glyph. */
+  readonly thumbnailUrl?: string | undefined
   /** Owner-resolution failure styling bit. */
   readonly invalid: boolean
 }
 
 /**
  * Render one inline reference chip.
- * @param props - label, optional domain glyph, and the invalid bit.
+ * @param props - label, optional preview or domain glyph, and the invalid bit.
  * @returns the chip body (icon + truncating label).
  */
-export function ReferenceChip({ label, appearance, invalid }: ReferenceChipProps): ReactNode {
+export function ReferenceChip({ label, appearance, thumbnailUrl, invalid }: ReferenceChipProps): ReactNode {
   return (
     <span className={clsx(css.chip, invalid && css.invalid)} title={label}>
-      {appearance === undefined
-        ? <span className={css.marker} aria-hidden>@</span>
-        : <ReferenceIcon kind={appearance} size={14} className={css.icon} />}
+      {thumbnailUrl !== undefined
+        ? <img src={thumbnailUrl} alt="" className={css.thumb} />
+        : appearance === undefined
+          ? <span className={css.marker} aria-hidden>@</span>
+          : <ReferenceIcon kind={appearance} size={14} className={css.icon} />}
       <span className={css.label}>{label}</span>
     </span>
   )

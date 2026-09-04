@@ -21,6 +21,7 @@ export type SerializedReferenceChipNode = Spread<{
   ref: string
   label: string
   appearance?: ReferenceInsert['appearance']
+  thumbnailUrl?: string
   clipboardText: string
   invalid: boolean
 }, SerializedLexicalNode>
@@ -35,6 +36,8 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
   __label: string
   /** Optional domain glyph (insert-time cache). */
   __appearance: ReferenceInsert['appearance']
+  /** Optional preview image (insert-time cache); wins over the glyph. */
+  __thumbnailUrl: string | undefined
   /** Clipboard / persistence projection, e.g. `/name` (never the model form). */
   __clipboardText: string
   /** Owner-resolution failure flag: chip renders invalid; serialization must fail. */
@@ -57,6 +60,7 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
         ref: node.__ref,
         label: node.__label,
         appearance: node.__appearance,
+        thumbnailUrl: node.__thumbnailUrl,
         clipboardText: node.__clipboardText,
       },
       node.__invalid,
@@ -76,6 +80,7 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
         ref: json.ref,
         label: json.label,
         appearance: json.appearance,
+        thumbnailUrl: json.thumbnailUrl,
         clipboardText: json.clipboardText,
       },
       json.invalid,
@@ -87,12 +92,13 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
    * @param invalid - owner-resolution failure bit (defaults valid).
    * @param key - Lexical clone-path key; absent for fresh nodes.
    */
-  constructor(insert: Omit<ReferenceInsert, 'appearance'> & { appearance?: ReferenceInsert['appearance'] }, invalid = false, key?: NodeKey) {
+  constructor(insert: Omit<ReferenceInsert, 'appearance' | 'thumbnailUrl'> & { appearance?: ReferenceInsert['appearance']; thumbnailUrl?: string | undefined }, invalid = false, key?: NodeKey) {
     super(key)
     this.__source = insert.source
     this.__ref = insert.ref
     this.__label = insert.label
     this.__appearance = insert.appearance
+    this.__thumbnailUrl = insert.thumbnailUrl
     this.__clipboardText = insert.clipboardText
     this.__invalid = invalid
   }
@@ -107,6 +113,7 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
       ref: this.__ref,
       label: this.__label,
       ...(this.__appearance === undefined ? {} : { appearance: this.__appearance }),
+      ...(this.__thumbnailUrl === undefined ? {} : { thumbnailUrl: this.__thumbnailUrl }),
       clipboardText: this.__clipboardText,
       invalid: this.__invalid,
     }
@@ -183,12 +190,18 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
     return this.getLatest().__appearance
   }
 
+  /** Optional preview image. */
+  getThumbnailUrl(): string | undefined {
+    return this.getLatest().__thumbnailUrl
+  }
+
   /** React face rendered into the host element by the decorator portal. */
   override decorate(): JSX.Element {
     return (
       <ReferenceChip
         label={this.__label}
         appearance={this.__appearance}
+        thumbnailUrl={this.__thumbnailUrl}
         invalid={this.__invalid}
       />
     )

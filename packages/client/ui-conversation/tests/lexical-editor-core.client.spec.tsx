@@ -34,6 +34,14 @@ const SESSION_REF: ReferenceInsert = {
   clipboardText: '@session:随意回复不调用工具',
 }
 
+const SUBJECT_REF: ReferenceInsert = {
+  source: 'image2-subject',
+  ref: 'image2-subject-1',
+  label: '帽子',
+  thumbnailUrl: 'blob:hat',
+  clipboardText: '@帽子',
+}
+
 const SKILL_REF: ReferenceInsert = {
   source: 'skill',
   ref: 'commit-helper',
@@ -108,6 +116,27 @@ describe('ReferenceChipNode', () => {
       expect(backBare.getAppearance()).toBeUndefined()
       expect(backBare.getLabel()).toBe('commit-helper')
     }, { discrete: true })
+  })
+
+  it('carries a thumbnail through JSON, clone, and the occurrence projection', () => {
+    const editor = makeEditor()
+    editor.update(() => {
+      const chip = $createReferenceChipNode(SUBJECT_REF)
+      expect(chip.getThumbnailUrl()).toBe('blob:hat')
+      const json = chip.exportJSON()
+      expect(json.thumbnailUrl).toBe('blob:hat')
+      expect(ReferenceChipNode.importJSON(json).getThumbnailUrl()).toBe('blob:hat')
+      // A glyph-only chip must not gain an empty thumbnail field.
+      expect('thumbnailUrl' in $createReferenceChipNode(SKILL_REF).exportJSON()).toBe(false)
+      $getRoot().clear()
+      const paragraph = $createParagraphNode()
+      paragraph.append(chip)
+      $getRoot().append(paragraph)
+    }, { discrete: true })
+    editor.read(() => {
+      const [occurrence] = $projectComposer(idAssigner()).occurrences
+      expect(occurrence?.thumbnailUrl).toBe('blob:hat')
+    })
   })
 
   it('imports the invalid bit from JSON', () => {

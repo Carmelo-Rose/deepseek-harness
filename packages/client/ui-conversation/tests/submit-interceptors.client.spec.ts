@@ -6,6 +6,8 @@ const sessionId = 's1' as SessionId
 const request = {
   sessionId,
   text: 'hi',
+  draftText: 'hi',
+  references: [],
   imageIds: [],
   mode: 'queue' as const,
   signal: new AbortController().signal,

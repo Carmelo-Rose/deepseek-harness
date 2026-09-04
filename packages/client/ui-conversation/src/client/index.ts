@@ -61,7 +61,7 @@ export type {
   AttachmentPresentationRegistry, ComposerAttachmentKind, ComposerAttachmentPresentation,
 } from './input/attachment-presentation.ts'
 export type {
-  ComposerSubmitInterceptor, ComposerSubmitRequest, SubmitInterceptorRegistry,
+  ComposerSubmitInterceptor, ComposerSubmitReference, ComposerSubmitRequest, SubmitInterceptorRegistry,
 } from './input/submit-interceptors.ts'
 export type {
   ArbitrateKey, ArbitrateOutcome, BeginCommandRequest, CommandClaim, ConsumeTokenRequest,

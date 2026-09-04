@@ -1,7 +1,9 @@
 /**
  * Public request, value, failure, and session-event vocabulary for Image2.
- * This module contains types only so generated Remote clients and the Web
- * Conversation Node can consume it without importing Host runtime code.
+ * Beyond the vocabulary itself this module carries only pure, dependency-free
+ * helpers (`resolveImage2Model`, `isImage2ModelSelection`), so generated
+ * Remote clients and the Web Conversation Node can consume it without
+ * importing Host runtime code.
  * @module @deepseek-ai/dsh-image2-mode/types
  */
 
@@ -23,6 +25,79 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const
 
 /** One accepted parallel-slot count. */
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
+
+/**
+ * The three models Image2 shows, in display order. These are UI identities,
+ * not vendor model ids: `resolveImage2Model` maps one selection onto the
+ * vendor model (`-fast` / `-vip` variants included), so the UI never has to
+ * name a variant the user did not ask for.
+ */
+export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2', 'nano-banana-pro'] as const
+
+/** One model the Image2 UI offers. */
+export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
+
+/** High-definition output sizes, in display order. */
+export const IMAGE2_HD_SIZES = ['1K', '2K', '4K'] as const
+
+/** One accepted high-definition output size. */
+export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
+
+/**
+ * One model + quality selection. GPT Image 2 and Nano Banana 2 accept either
+ * quality; Nano Banana Pro is high-definition only, so the union has no
+ * standard arm for it and an illegal pair cannot be constructed at all.
+ */
+export type Image2ModelSelection =
+  | { readonly model: Image2StandardCapableModel; readonly quality: 'standard' }
+  | { readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize }
+
+/** The models that also offer a standard tier; Nano Banana Pro is HD-only. */
+export type Image2StandardCapableModel = Exclude<Image2ModelChoice, 'nano-banana-pro'>
+
+/** The Image2 default: GPT Image 2 at standard quality. */
+export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
+  model: 'gpt-image-2',
+  quality: 'standard',
+})
+
+/** One selection resolved to the vendor call it makes. */
+export interface Image2ResolvedModel {
+  /** Vendor model id actually sent. */
+  readonly model: string
+  /** Vendor `imageSize`, present only for a high-definition selection. */
+  readonly imageSize?: Image2HdSize
+}
+
+/**
+ * Resolve one UI selection to the vendor model and optional output size.
+ * @param selection - the UI model + quality pair.
+ * @returns the vendor model id and, for HD selections, the output size.
+ */
+export function resolveImage2Model(selection: Image2ModelSelection): Image2ResolvedModel {
+  if (selection.quality === 'standard') {
+    return Object.freeze({ model: selection.model === 'gpt-image-2' ? 'gpt-image-2' : 'nano-banana-fast' })
+  }
+  const model = selection.model === 'gpt-image-2'
+    ? 'gpt-image-2-vip'
+    : selection.model === 'nano-banana-2' ? 'nano-banana-2' : 'nano-banana-pro'
+  return Object.freeze({ model, imageSize: selection.size })
+}
+
+/**
+ * Validate one selection arriving over the wire; the discriminated union is a
+ * compile-time guarantee only, so the Remote boundary re-checks it.
+ * @param selection - candidate selection.
+ * @returns whether the pair is one of the nine legal routes.
+ */
+export function isImage2ModelSelection(selection: unknown): selection is Image2ModelSelection {
+  if (typeof selection !== 'object' || selection === null) return false
+  const { model, quality, size } = selection as Record<string, unknown>
+  if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
+  if (quality === 'standard') return model !== 'nano-banana-pro' && size === undefined
+  if (quality !== 'hd') return false
+  return typeof size === 'string' && (IMAGE2_HD_SIZES as readonly string[]).includes(size)
+}
 
 /** Live state of one variant slot, identical to the kernel snapshot field. */
 export interface Image2JobSlot {
@@ -50,14 +125,24 @@ export interface Image2JobSnapshot {
   readonly stopped: boolean
   /** Model actually sent to the vendor. */
   readonly model: string
+  /** Vendor output size actually sent, present only for high-definition runs. */
+  readonly imageSize?: Image2HdSize
 }
 
 /** Shared payload of start, progress, and end events. */
 export interface Image2JobEventData {
   /** Stable job identity; every event of one run carries the same value. */
   readonly jobId: Image2JobId
-  /** Prompt used for this run. */
+  /** Prompt the user wrote, as the task card and history show it. */
   readonly prompt: string
+  /**
+   * Prompt actually sent to the vendor: `@主体` chips compiled to
+   * `参考图N（名称）` plus the numbering note. Absent on events written
+   * before compiled prompts existed, and whenever it equals `prompt`.
+   */
+  readonly generationPrompt?: string
+  /** Model selection this run used; absent on events written before model choice existed. */
+  readonly model?: Image2ModelSelection
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
   /** Variant count used for this run. */
@@ -93,8 +178,16 @@ export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef
 export interface Image2GenerateRequest {
   /** Live Session that receives `image2/job-*` events. */
   readonly sessionId: SessionId
-  /** Generation prompt, 1..8000 characters, not blank. */
+  /** Prompt the user wrote, 1..8000 characters, not blank; kept for display. */
   readonly prompt: string
+  /**
+   * Prompt actually sent to the vendor, 1..8000 characters. Omit when it is
+   * identical to `prompt`; the UI supplies it whenever `@主体` chips were
+   * compiled into reference numbering.
+   */
+  readonly generationPrompt?: string
+  /** Model + quality selection; omitted requests fall back to {@link IMAGE2_DEFAULT_MODEL}. */
+  readonly model?: Image2ModelSelection
   /** Target aspect ratio. The UI defaults to `9:16` before calling. */
   readonly aspectRatio: Image2AspectRatio
   /** Parallel result slots. */
@@ -141,7 +234,14 @@ export interface Image2HistoryItem {
   readonly jobId: Image2JobId
   /** Host-assigned creation time in Unix epoch milliseconds. */
   readonly createdAt: number
+  /** Session the run was started from; subject pickers read only their own session's rows. */
+  readonly sessionId: SessionId
+  /** Prompt the user wrote; the history list shows this one. */
   readonly prompt: string
+  /** Prompt actually sent to the vendor; a single-slot retry replays exactly this. */
+  readonly generationPrompt: string
+  /** Model + quality selection this run used; a retry replays exactly this. */
+  readonly model: Image2ModelSelection
   readonly aspectRatio: Image2AspectRatio
   readonly variants: Image2VariantCount
   readonly snapshot: Image2JobSnapshot

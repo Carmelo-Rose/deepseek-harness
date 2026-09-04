@@ -8,6 +8,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { InputTriggerController, SubmitOutcome } from '../src/client/contract/input.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
+import type { SinkProjection } from '../src/client/input/facade.ts'
+
+/**
+ * The sink's projection argument: shape alone here, because the values it
+ * carries have their own spec (input-reference-submit).
+ */
+const anySinkProjection = expect.objectContaining({
+  draftText: expect.any(String) as string,
+  references: expect.any(Array) as unknown[],
+}) as SinkProjection
 
 const mention = '@[Research](dsh-session:InNvdXJjZSI)'
 const spacedMention = '@[Research notes](dsh-session:InNvdXJjZSI)'
@@ -67,7 +77,7 @@ describe('reference submission', () => {
     restored.setDraft(mirror.mock.calls.at(-1)?.[0] as string)
     restored.submit()
     await vi.waitFor(() => {
-      expect(sink).toHaveBeenCalledWith(spacedMention, [], 'queue', expect.any(AbortSignal))
+      expect(sink).toHaveBeenCalledWith(spacedMention, [], 'queue', expect.any(AbortSignal), anySinkProjection)
     })
   })
 
@@ -106,7 +116,7 @@ describe('reference submission', () => {
     await vi.waitFor(() => {
       expect(shell.snapshot.draft).toBe(`${mention} `)
     })
-    expect(sink).toHaveBeenNthCalledWith(1, mention, [], 'queue', expect.any(AbortSignal))
+    expect(sink).toHaveBeenNthCalledWith(1, mention, [], 'queue', expect.any(AbortSignal), anySinkProjection)
     expect(shell.snapshot).toMatchObject({
       draft: `${mention} `,
       occurrences: [{ source: 'reference', ref: mention, label: 'Research', offset: 0, length: mention.length }],
@@ -119,7 +129,7 @@ describe('reference submission', () => {
     shell.submit('queue')
     expect(shell.snapshot.draft).toBe('')
     await vi.waitFor(() => {
-      expect(sink).toHaveBeenNthCalledWith(2, mention, [], 'queue', expect.any(AbortSignal))
+      expect(sink).toHaveBeenNthCalledWith(2, mention, [], 'queue', expect.any(AbortSignal), anySinkProjection)
     })
     expect(shell.snapshot.occurrences).toEqual([])
     expect(serializeReference).toHaveBeenCalledTimes(2)
@@ -263,6 +273,59 @@ describe('submit transaction hardening', () => {
     expect(signal?.aborted).toBe(false)
     expect(shell.dispose()).toEqual([imageId])
     expect(signal?.aborted).toBe(true)
+  })
+
+
+  it('hands the sink the pre-serialization draft and every occurrence span', async () => {
+    const serializeReference = vi.fn(() => Promise.resolve('<session>Research</session>'))
+    const sink = vi.fn<(
+      text: string,
+      imageIds: readonly DraftAttachmentId[],
+      mode: 'queue' | 'steer',
+      signal: AbortSignal,
+      projection?: SinkProjection,
+    ) => Promise<SubmitOutcome>>(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
+    const inputTriggers = {
+      serializeReference,
+      track: vi.fn(),
+      lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+    } as unknown as InputTriggerController
+    const shell = new SessionInputShell({
+      actx: {} as Context,
+      inputTriggers: () => inputTriggers,
+      defaultSink: sink,
+      commandImages,
+    })
+    chip(shell)
+    shell.submit('queue')
+    await vi.waitFor(() => { expect(sink).toHaveBeenCalled() })
+    // text is what the agent path would send; the projection is what the
+    // composer saw, so an interceptor can compile the occurrences itself.
+    expect(sink.mock.calls[0]?.[0]).toBe('<session>Research</session>')
+    expect(sink.mock.calls[0]?.[4]).toEqual({
+      draftText: `${mention} `,
+      references: [{
+        source: 'reference',
+        ref: mention,
+        offset: 0,
+        length: mention.length,
+        serializedText: '<session>Research</session>',
+      }],
+    })
+  })
+
+  it('removes exactly the chips a reference owner disowns', () => {
+    const shell = new SessionInputShell({
+      actx: {} as Context,
+      defaultSink: vi.fn(),
+      commandImages,
+    })
+    chip(shell)
+    expect(shell.removeReferences(reference => reference.source === 'other')).toBe(0)
+    expect(shell.snapshot.occurrences).toHaveLength(1)
+    expect(shell.removeReferences(reference => reference.ref === mention)).toBe(1)
+    expect(shell.snapshot.occurrences).toEqual([])
+    expect(shell.snapshot.draft).toBe(' ')
   })
 
   it('re-tracks at the caret when an insert-text splice lands (directory descent reopens the menu)', () => {

@@ -1,5 +1,5 @@
 ---
-description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/比例/张数分段的组图工具 chip、结构化双槽，以及任务历史弹窗。"
+description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/比例/张数分段的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、三模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
 
 ## 目录
 
@@ -28,7 +28,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 
 ### 何时选用
 
-当会话需要带模板/比例/张数控制并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
+当会话需要带模板、模型、清晰度、比例、张数控制，带命名的 `@主体` 引用，并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
 
 -----
 
@@ -41,13 +41,25 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段、比例与张数参数段，以及共享的切换工具与退出控件。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
-| `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）与历史弹窗，在本工具持有输入框焦点期间显示。 |
+| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段，模型、清晰度、比例与张数参数段，以及共享的切换工具与退出控件。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
+| `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：画廊、灯箱、下载、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
 
-工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode` 只保存模式运行所需的设置（模板、比例、张数）。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode` 只保存模式运行所需的设置（模板、模型选择、比例、张数）。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+
+### 模型与清晰度
+
+chip 上只出现三个名字——GPT Image 2、Nano Banana 2、Nano Banana Pro——以及一个清晰度控件。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度组合解析它们。在 GPT Image 2 与 Nano Banana 2 之间切换保留当前的标准/高清状态；切到没有标准档的 Nano Banana Pro 时，标准会提升为高清 1K，已有的高清分辨率保留；从 Pro 切回时保留分辨率，而不是掉回标准。复用历史行会恢复该行运行时的模型选择，单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+
+### `@主体` 引用
+
+`ui-image2` 向共享的 `@` 管线注册 `image2-subject` 来源。只有当本 chip 在非结构化模板上持有输入框焦点时它才提供候选——这个事实由 chip 推送进会话的主体注册表，来源和引用 codec 读的都是这张注册表。一个主体就是一张有名字的图片，可以来自上传、已经在参考图栏位上的图片，或本会话最近 12 张生成图；主体库是会话级的（Mono 语义），因此从不持久化，它持有的上传随会话作用域一起释放。
+
+Send 时，拦截器基于 composer 自己看到的这次提交来规划整份请求：栏位附件保持原有顺序，`@主体` 的图片按 chip 在正文中出现的顺序追加，而图片已经在栏位上的主体会复用那个位置，不会重复发送。随后每个主体 occurrence 被改写成它实际占据位置的 `参考图N（名称）`，并追加编号说明；编译后的文本作为 `generationPrompt` 发送，未经改动的草稿仍是展示用的 `prompt`。合并后超过六张会以本地化错误拒绝，而不是静默截断。
+
+主体不会被送到没有东西能编译它的地方：退出 Image2 后，以及在结构化双槽模板下，引用 codec 拒绝序列化，这会让本次提交失败并恢复草稿、保留 chip——一个图片已经悄悄丢失的裸 `@名称` 永远不会进入普通对话。从栏位删除一张参考图时，由它派生的主体和对应 chip 会在同一个动作里一起消失。
 
 </details>
 
@@ -77,7 +89,9 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 - **工具卡以 meta 为唯一事实源**：已落盘结果的 meta 中缺失的图片（窗口截断、畸形条目）不渲染；工具卡绝不回退去猜测附件 id。
 - **工具调用没有流式进度**：聊天工具是一次性结算结果；实时槽位状态属于 Image2 job Node。
 - **历史是工作区级的**：删除 Session 不会级联清理 Image2 历史行。
-- **不做商品套图 / 主体库 / seed / negative / 工具 schema 里的 `templateId`**：模板只在本客户端编译。
+- **不做商品套图 / seed / negative / 工具 schema 里的 `templateId`**：模板只在本客户端编译，模型可见的 `generate_image` 工具也不受 composer 的模型、清晰度与主体控件影响。
+- **主体不跨刷新存活**：主体库是会话级的浏览器状态，恢复出来的草稿只保留字面的 `@名称` 文本，不保留它曾经代表的图片；不会伪造已经丢失的关联。
+- **由参考图派生的主体随该图片消失**：一次已提交的发送会清空参考图栏位，从而删除由它派生的主体——上传或历史图片则仍可复用。
 
 <a id="dev-note"></a>
 ### 开发备注

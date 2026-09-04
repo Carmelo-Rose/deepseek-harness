@@ -8,10 +8,37 @@ import type { SubmitOutcome } from '../contract/input.ts'
 import type { DraftAttachmentId } from '../contract/input.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 
+/**
+ * One reference occurrence of the attempt, in document order. Offsets index
+ * `ComposerSubmitRequest.draftText`, so an interceptor that wants a different
+ * compilation than the default one can splice over exactly the spans the
+ * chips occupied instead of re-parsing the sent text.
+ */
+export interface ComposerSubmitReference {
+  /** Owning trigger source name. */
+  readonly source: string
+  /** Owner-scoped reference id. */
+  readonly ref: string
+  /** Offset into `draftText`. */
+  readonly offset: number
+  /** Length in `draftText`; the occurrence occupies exactly [offset, offset+length). */
+  readonly length: number
+  /** What the owner's codec serialized this occurrence to, already spliced into `text`. */
+  readonly serializedText: string
+}
+
 /** One Send attempt the default sink is about to deliver. */
 export interface ComposerSubmitRequest {
   readonly sessionId: SessionId
+  /** The text the agent path would send: every chip already serialized. */
   readonly text: string
+  /**
+   * The composer's own clipboard projection, chips still in their
+   * `clipboardText` form. `references` offsets index this string.
+   */
+  readonly draftText: string
+  /** Reference occurrences in document order; empty for a chip-free draft. */
+  readonly references: readonly ComposerSubmitReference[]
   readonly imageIds: readonly DraftAttachmentId[]
   readonly mode: InputSubmitMode
   readonly signal: AbortSignal

@@ -1,42 +1,132 @@
 /**
  * Image2 composer-mode nested plugin: mode pill, dock, structured attachments,
- * job Node, history, and reverse-prompt handoff. Injects `remote.image2` so
- * the generate_image toolview on the parent plugin still loads without it.
+ * job Node, history, `@subject` references, and reverse-prompt handoff.
+ * Injects `remote.image2` so the generate_image toolview on the parent plugin
+ * still loads without it.
+ *
+ * This module owns the two facts no single component can: the per-Session
+ * subject library (born with the Session scope, released with it) and the
+ * compilation of one submission — merging rail images with subject pictures,
+ * numbering them, and rewriting the prompt the vendor receives.
  */
 
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ComposerAttachment, ComposerSubmitReference, DraftAttachmentId,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import type {
+  Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2VariantCount,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
-import { IMAGE2_TOOL_ID } from './constants.ts'
+import {
+  IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
+} from './constants.ts'
+import { planImage2Submission } from './prompt.ts'
+import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
+import type { Image2HistoryPick, Image2SubjectPick } from './SubjectPanel.tsx'
+import {
+  image2AttachmentOrigin, image2DraftOrigin, Image2SubjectRegistry, type Image2Subject,
+  type Image2SubjectBlock,
+} from './subjects.ts'
 
 const NS = 'image2'
 
 /** Services required by the composer-mode nested plugin. */
 export const inject = [
   'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
+  'inputTriggers',
 ]
 
 /**
- * Register the mode pill, dock, structured dual slots, job Node, and prompt handoff.
+ * Register the mode pill, dock, structured dual slots, job Node, `@subject`
+ * source, and prompt handoff.
  * @param ctx - client root with the Image2 Remote mounted.
  */
 export function apply(ctx: Context): void {
   const image2Store = createImage2Store()
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
+
+  // Subject ids must be unique across every live Session: the reference codec
+  // is session-less, so a per-Session counter would let two Sessions mint the
+  // same id and resolve each other's subjects.
+  let subjectSeq = 0
+  const registries = new Map<SessionId, Image2SubjectRegistry>()
+
+  /**
+   * Resolve — creating on first use — the subject library of one Session. The
+   * Session scope disposes it, so uploads and their previews die with the
+   * Session rather than leaking for the life of the tab.
+   * @param sessionId - session whose library is wanted.
+   * @returns the live registry, or undefined before the session scope exists.
+   */
+  const registryOf = (sessionId: SessionId): Image2SubjectRegistry | undefined => {
+    const existing = registries.get(sessionId)
+    if (existing !== undefined) return existing
+    const actx = ctx.sessions.scope(sessionId)
+    if (actx === undefined) return undefined
+    const registry = new Image2SubjectRegistry({
+      releaseDraftImage: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftImage(id) },
+      fallbackName: (ordinal: number) => t('subject.fallbackName', { n: ordinal }),
+      mintId: () => {
+        subjectSeq += 1
+        return `image2-subject-${String(subjectSeq)}`
+      },
+    })
+    registries.set(sessionId, registry)
+    actx.effect(() => () => {
+      registry.dispose()
+      registries.delete(sessionId)
+    }, 'ui-image2: subject registry')
+    return registry
+  }
+
+  /** The composer rail of one Session, as draft-image descriptors. */
+  const attachmentsOf = (sessionId: SessionId): readonly ComposerAttachment[] => {
+    const actx = ctx.sessions.scope(sessionId)
+    if (actx === undefined) return []
+    return ctx.conversation.draftImages(ctx.conversation.input.for(actx).state.getSnapshot().imageIds)
+  }
+
+  /** Find one subject across every live Session library. */
+  const resolveSubject = (ref: string): { registry: Image2SubjectRegistry; subject: Image2Subject } | undefined => {
+    for (const registry of registries.values()) {
+      const subject = registry.get(ref)
+      if (subject !== undefined) return { registry, subject }
+    }
+    return undefined
+  }
+
+  ctx.effect(() => (ctx.get('inputTriggers') as InputTriggerServiceContract).registerSource(
+    createImage2SubjectSource({
+      registryOf,
+      attachmentsOf,
+      resolve: ref => resolveSubject(ref)?.subject,
+      blockOf: (ref) => {
+        const found = resolveSubject(ref)
+        if (found === undefined) return 'missing'
+        const block = found.registry.blockedBecause()
+        return block === undefined ? undefined : block
+      },
+      openCreatePanel: (sessionId: SessionId) => { registryOf(sessionId)?.setPanelOpen(true) },
+      t,
+    }),
+  ), 'ui-image2: @subject source')
 
   /**
    * Put committed images back into the composer as reference drafts. Shared by
@@ -61,6 +151,161 @@ export function apply(ctx: Context): void {
     ctx.conversation.input.for(actx).addImages(drafts.map(draft => draft.id))
   }
 
+  /** Drop the subjects derived from one rail image, and the chips naming them. */
+  const dropSubjectsOfImage = (sessionId: SessionId, id: DraftAttachmentId): void => {
+    const registry = registries.get(sessionId)
+    if (registry === undefined) return
+    const removed = registry.removeByOrigin(image2DraftOrigin(id))
+    if (removed.length === 0) return
+    const actx = ctx.sessions.scope(sessionId)
+    if (actx === undefined) return
+    const ids = new Set(removed.map(subject => subject.id))
+    ctx.conversation.input.for(actx).removeReferences(
+      reference => reference.source === IMAGE2_SUBJECT_SOURCE && ids.has(reference.ref),
+    )
+  }
+
+  /** This Session's newest successful generations, for the subject panel. */
+  const sessionHistory = async (sessionId: SessionId): Promise<readonly Image2HistoryPick[]> => {
+    const result = await ctx.remote.image2.list({})
+    if (!result.ok) throw new Error('image2.list failed')
+    const picks: Image2HistoryPick[] = []
+    for (const row of result.value.value.items) {
+      if (row.sessionId !== sessionId) continue
+      for (const slot of row.snapshot.slots) {
+        if (slot.image === undefined) continue
+        picks.push({ ref: slot.image, prompt: row.prompt })
+        if (picks.length >= IMAGE2_SUBJECT_HISTORY_LIMIT) return picks
+      }
+    }
+    return picks
+  }
+
+  /** Create one subject from whatever the panel offered. */
+  const createSubject = (sessionId: SessionId, name: string, pick: Image2SubjectPick): void => {
+    const registry = registryOf(sessionId)
+    if (registry === undefined) return
+    if (pick.kind === 'upload') {
+      const draft = ctx.conversation.createDraftImages([pick.file])[0]
+      if (draft === undefined) return
+      const subject = registry.create({
+        name,
+        fallbackName: pick.file.name,
+        thumbnailUrl: draft.previewUrl,
+        image: { kind: 'draft', draftId: draft.id },
+        originKey: image2DraftOrigin(draft.id),
+        // The upload exists only for this subject, so the registry releases it
+        // (and its preview) when the Session scope dies.
+        owned: true,
+      })
+      // A repeat upload of an image already adopted converges on the existing
+      // subject; the draft this call minted then has no owner and is released.
+      if (subject.image.kind === 'draft' && subject.image.draftId !== draft.id) {
+        ctx.conversation.releaseDraftImage(draft.id)
+      }
+      return
+    }
+    if (pick.kind === 'reference') {
+      registry.create({
+        name,
+        fallbackName: pick.attachment.file.name,
+        thumbnailUrl: pick.attachment.previewUrl,
+        image: { kind: 'draft', draftId: pick.attachment.id },
+        originKey: image2DraftOrigin(pick.attachment.id),
+        owned: false,
+      })
+      return
+    }
+    void ctx.conversation.resolveImage(sessionId, pick.item.ref).then((url) => {
+      registry.create({
+        name,
+        fallbackName: pick.item.prompt,
+        thumbnailUrl: url,
+        image: { kind: 'attachment', ref: pick.item.ref },
+        originKey: image2AttachmentOrigin(pick.item.ref),
+        owned: false,
+      })
+    })
+  }
+
+  /**
+   * Compile and send one Image2 submission. Rail images keep their composer
+   * order; `@subject` pictures follow in the order their chips appear, and a
+   * subject already on the rail reuses that slot instead of sending the same
+   * picture twice. The prompt the vendor receives names each subject by the
+   * position it actually occupies.
+   * @param sessionId - session that receives the job events.
+   * @param request - the interceptor's view of the attempt plus the mode settings.
+   * @returns success, or the localized refusal the composer shows.
+   */
+  const submitImage2 = async (
+    sessionId: SessionId,
+    request: {
+      prompt: string
+      draftText: string
+      references: readonly ComposerSubmitReference[]
+      imageIds: readonly DraftAttachmentId[]
+      model: Image2ModelSelection
+      aspectRatio: Image2AspectRatio
+      variants: Image2VariantCount
+    },
+  ): Promise<{ ok: true } | { ok: false; message: string }> => {
+    const registry = registryOf(sessionId)
+    const plan = planImage2Submission({
+      draftText: request.draftText,
+      references: request.references,
+      imageIds: request.imageIds,
+      subjectOf: ref => registry?.get(ref),
+      mention: (index, name) => t('subject.mention', { index, name }),
+      note: count => t('subject.note', { count }),
+    })
+    if (!plan.ok) {
+      return {
+        ok: false,
+        message: plan.reason === 'subject-missing'
+          ? t('submit.error.subjectMissing')
+          : t('submit.error.tooManyImages', { max: IMAGE2_MAX_IMAGES, count: plan.count }),
+      }
+    }
+    // Serialize only the draft images the plan actually sends: a subject may
+    // add a picture the rail never held.
+    const draftIds = plan.slots.flatMap(slot => slot.kind === 'draft' ? [slot.draftId] : [])
+    const encoded = await ctx.conversation.serializeDraftImages(draftIds)
+    const byDraft = new Map<DraftAttachmentId, EncodedImageAttachment>()
+    draftIds.forEach((id, index) => {
+      const payload = encoded[index]
+      if (payload !== undefined) byDraft.set(id, payload)
+    })
+    const images: Image2GenerateImage[] = []
+    for (const slot of plan.slots) {
+      if (slot.kind === 'attachment') {
+        images.push(slot.ref)
+        continue
+      }
+      const payload = byDraft.get(slot.draftId)
+      if (payload === undefined) {
+        return { ok: false, message: t('submit.error.subjectMissing') }
+      }
+      images.push(payload)
+    }
+    // Flip list blank before the vendor wait so New Session during a run
+    // does not reuse this session. Hub also engages on interceptor success.
+    // binding may be absent while the session kit is only partially composed.
+    const sessions = ctx.sessions as Omit<typeof ctx.sessions, 'binding'> & { binding?: typeof ctx.sessions.binding }
+    sessions.binding?.(sessionId)?.session.engage()
+    const result = await ctx.remote.image2.generate({
+      sessionId,
+      prompt: request.prompt,
+      ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
+      model: request.model,
+      aspectRatio: request.aspectRatio,
+      variants: request.variants,
+      ...images.length === 0 ? {} : { images },
+    })
+    if (!result.ok) return { ok: false, message: result.error.code }
+    return { ok: true }
+  }
+
   const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
@@ -82,26 +327,10 @@ export function apply(ctx: Context): void {
       registerSubmitInterceptor: (
         interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
       ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
-      serializeDraftImages: (imageIds: Parameters<typeof ctx.conversation.serializeDraftImages>[0]) =>
-        ctx.conversation.serializeDraftImages(imageIds),
-      releaseDraftImage: (id: Parameters<typeof ctx.conversation.releaseDraftImage>[0]) => {
-        ctx.conversation.releaseDraftImage(id)
-      },
-      generate: async (request: {
-        prompt: string
-        aspectRatio: '1:1' | '3:4' | '9:16' | '4:3' | '16:9'
-        variants: 1 | 2 | 4 | 6
-        images?: readonly { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; name?: string }[]
-      }) => {
-        // Flip list blank before the vendor wait so New Session during a run
-        // does not reuse this session. Hub also engages on interceptor success.
-        // binding may be absent while the session kit is only partially composed.
-        const sessions = ctx.sessions as Omit<typeof ctx.sessions, 'binding'> & { binding?: typeof ctx.sessions.binding }
-        sessions.binding?.(sessionId)?.session.engage()
-        const result = await ctx.remote.image2.generate({ sessionId, ...request })
-        if (!result.ok) throw new Error(result.error.code)
-        return result.value
-      },
+      releaseDraftImage: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftImage(id) },
+      setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
+      dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
+      submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
     }),
   }, Image2Chip))
 
@@ -112,7 +341,10 @@ export function apply(ctx: Context): void {
     locale: NS,
     store: image2Store,
     inject: (sessionId: SessionId) => ({
-      hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
+      hooks: {
+        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+        subjectPanel: registryOf(sessionId)?.panel ?? { subscribe: () => () => {}, getSnapshot: () => false },
+      },
       listHistory: async () => {
         const result = await ctx.remote.image2.list({})
         if (!result.ok) throw new Error('image2.list failed')
@@ -127,6 +359,11 @@ export function apply(ctx: Context): void {
         if (!result.ok) throw new Error('image2.delete failed')
       },
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
+      listReferences: () => attachmentsOf(sessionId),
+      listSubjectHistory: () => sessionHistory(sessionId),
+      loadImage: (ref: ImageAttachmentRef) => ctx.conversation.resolveImage(sessionId, ref),
+      createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
+      closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
     }),
   }, Image2Dock))
 

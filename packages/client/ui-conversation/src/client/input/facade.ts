@@ -28,7 +28,7 @@ import type {
 } from '../contract/input.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import { SubmitMachine } from './machine.ts'
-import { ReferenceChipNode, $createReferenceChipNode } from './editor/chip-node.tsx'
+import { ReferenceChipNode, $createReferenceChipNode, $isReferenceChipNode } from './editor/chip-node.tsx'
 import { refreshClaimDecoration, registerClaimDecoration } from './editor/claim-decor.ts'
 import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './editor/text-ref.ts'
 import type { EditorProjection } from './editor/projection.ts'
@@ -60,12 +60,18 @@ export interface SessionInputDeps {
    * order (the empty-draft accelerated-Enter gesture); absent = unsupported.
    */
   steerQueue?: (() => void) | undefined
-  /** The plain-message sink (send choreography / materialize fork — the hub owns it). */
+  /**
+   * The plain-message sink (send choreography / materialize fork — the hub
+   * owns it). `projection` carries the pre-serialization draft and the
+   * reference occurrences of this attempt; it is absent only for an
+   * image-only send, which has no draft and no chips.
+   */
   defaultSink(
     text: string,
     imageIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal: AbortSignal,
+    projection?: SinkProjection,
   ): Promise<SubmitOutcome>
   /** Command-plane image plumbing (the hub owns the conversation face and the copy). */
   commandImages: {
@@ -76,6 +82,24 @@ export interface SessionInputDeps {
     /** Localized composer notice for a claimed command that does not accept images. */
     unsupportedNotice(token: string): string
   }
+}
+
+/**
+ * The composer's own view of one attempt, handed to the sink alongside the
+ * serialized text: the clipboard projection plus each chip's span and the
+ * model form it produced.
+ */
+export interface SinkProjection {
+  /** Clipboard projection of the draft (chips in their `clipboardText` form). */
+  readonly draftText: string
+  /** Reference occurrences in document order, with their serialized model forms. */
+  readonly references: readonly {
+    readonly source: string
+    readonly ref: string
+    readonly offset: number
+    readonly length: number
+    readonly serializedText: string
+  }[]
 }
 
 /** Guard tier from the machine phase. */
@@ -259,6 +283,28 @@ export class SessionInputShell implements SessionInput {
   }
 
   // ---- SessionInput face ----
+
+  /**
+   * Drop every reference chip the predicate accepts. A reference owner calls
+   * this when the thing behind the chip stopped existing; leaving the chip
+   * would send a `@name` whose picture is gone. Merged into history so the
+   * removal is not an undoable step of its own.
+   * @param match - predicate over the chip's owning source and reference id.
+   * @returns how many chips were removed.
+   */
+  removeReferences(match: (reference: { readonly source: string; readonly ref: string }) => boolean): number {
+    let removed = 0
+    this.applyEdit(() => {
+      for (const segment of $composerLayout().segments) {
+        if (segment.kind !== 'chip' || !$isReferenceChipNode(segment.node)) continue
+        const chip = segment.node
+        if (!match({ source: chip.getSource(), ref: chip.getReference() })) continue
+        chip.remove()
+        removed += 1
+      }
+    }, HISTORY_MERGE_TAG)
+    return removed
+  }
 
   /**
    * Replace the whole draft (persisted-draft seed and programmatic writes).
@@ -697,13 +743,18 @@ export class SessionInputShell implements SessionInput {
       this.failedRestoreRev = undefined
     }
     if (occurrences.length === 0) {
-      this.settleSink(attempt, this.deps.defaultSink(draft.trim(), imageIds, mode, attempt.signal))
+      this.settleSink(attempt, this.deps.defaultSink(draft.trim(), imageIds, mode, attempt.signal, {
+        draftText: draft,
+        references: [],
+      }))
       return
     }
     const inputTriggers = this.deps.inputTriggers?.()
     void Promise.all(occurrences.map(async (o) => {
       if (inputTriggers === undefined) throw new Error(`no serializer for reference source "${o.source}"`)
       return {
+        source: o.source,
+        ref: o.ref,
         offset: o.offset,
         length: o.length,
         text: await inputTriggers.serializeReference(o.source, o.ref, attempt.signal),
@@ -721,7 +772,16 @@ export class SessionInputShell implements SessionInput {
           cursor = part.offset + part.length
         }
         out += draft.slice(cursor)
-        this.settleSink(attempt, this.deps.defaultSink(out.trim(), imageIds, mode, attempt.signal))
+        this.settleSink(attempt, this.deps.defaultSink(out.trim(), imageIds, mode, attempt.signal, {
+          draftText: draft,
+          references: parts.map(part => ({
+            source: part.source,
+            ref: part.ref,
+            offset: part.offset,
+            length: part.length,
+            serializedText: part.text,
+          })),
+        }))
       },
       (error: unknown) => {
         if (this.dead(attempt)) return

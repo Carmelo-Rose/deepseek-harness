@@ -39,3 +39,13 @@
   text-decoration: line-through;
   opacity: 0.7;
 }
+
+/* Subject chips carry a picture of what they point at; it replaces the glyph
+   inside the same 22px capsule so the composer line height never moves. */
+.thumb {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: cover;
+}

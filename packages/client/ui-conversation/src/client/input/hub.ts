@@ -19,7 +19,7 @@ import type {
   SubmitImageAttachment, SubmitOutcome,
 } from '../contract/input.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
-import type { PopupDismissFace } from './facade.ts'
+import type { PopupDismissFace, SinkProjection } from './facade.ts'
 import type { ComposerSubmitRequest } from './submit-interceptors.ts'
 import { SessionInputShell } from './facade.ts'
 
@@ -90,7 +90,8 @@ export class InputHub implements SessionInputResolver {
       inputTriggers: () => this.controller(actx),
       popup: () => this.popup(actx),
       queue: queueReadFaceOf(session),
-      defaultSink: (text, imageIds, mode, signal) => this.sink(id, session, text, imageIds, mode, signal),
+      defaultSink: (text, imageIds, mode, signal, projection) =>
+        this.sink(id, session, text, imageIds, mode, signal, projection),
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandImages: {
         serialize: ids => this.conversation().serializeDraftImages(ids),
@@ -181,11 +182,16 @@ export class InputHub implements SessionInputResolver {
     imageIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal: AbortSignal,
+    projection?: SinkProjection,
   ): Promise<SubmitOutcome> {
     if (text === '' && imageIds.length === 0) return { kind: 'success' }
     const intercepted = await this.conversation().dispatchSubmitInterceptors({
       sessionId,
       text,
+      // An image-only send carries no projection: its draft is the empty
+      // string and it has no chips, so the fallback is the honest answer.
+      draftText: projection?.draftText ?? text,
+      references: projection?.references ?? [],
       imageIds,
       mode,
       signal,

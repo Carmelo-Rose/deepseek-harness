@@ -521,3 +521,38 @@ describe('imageGeneration progress', () => {
     expect(snapshot.slots).toHaveLength(1)
   })
 })
+
+describe('imageGeneration high-definition sizing', () => {
+  it('writes imageSize into the vendor body and records it on the snapshot', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      model: 'nano-banana-pro',
+      imageSize: '4K',
+    }).result
+    expect(requestBody(fetchMock)).toMatchObject({ model: 'nano-banana-pro', imageSize: '4K' })
+    expect(snapshot.model).toBe('nano-banana-pro')
+    expect(snapshot.imageSize).toBe('4K')
+  })
+
+  it('omits imageSize entirely for a standard request', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, model: 'nano-banana-fast' }).result
+    expect(requestBody(fetchMock)).not.toHaveProperty('imageSize')
+    expect(snapshot.imageSize).toBeUndefined()
+  })
+
+  it('rejects an unsupported size before any fetch', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      imageSize: '8K' as never,
+    }).result).rejects.toThrow(/imageSize must be one of 1K \/ 2K \/ 4K/u)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

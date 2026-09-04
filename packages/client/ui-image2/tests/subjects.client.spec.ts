@@ -1,0 +1,463 @@
+/**
+ * Image2 `@subject` model: the Session-scoped library, the model-switch
+ * rules, submission planning (numbering, dedupe, the six-image cap), and the
+ * trigger source that offers and refuses subjects.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type {
+  ComposerAttachment, ComposerSubmitReference, DraftAttachmentId,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
+import { zh } from '../src/client/locales.ts'
+import {
+  image2SelectModel, image2SelectQuality, image2SupportsStandard,
+} from '../src/client/models.ts'
+import { planImage2Submission } from '../src/client/prompt.ts'
+import { createImage2SubjectSource } from '../src/client/subject-source.ts'
+import {
+  image2AttachmentOrigin, image2DraftOrigin, image2UnclaimedAttachments,
+  Image2SubjectRegistry, normalizeImage2SubjectName,
+} from '../src/client/subjects.ts'
+
+const t = makeTranslate(zh)
+const SESSION = { sessionId: 's1' as SessionId } satisfies ClientSessionContext
+
+function makeRegistry(releaseDraftImage = vi.fn()) {
+  let seq = 0
+  return {
+    releaseDraftImage,
+    registry: new Image2SubjectRegistry({
+      releaseDraftImage,
+      fallbackName: (ordinal: number) => t('subject.fallbackName', { n: ordinal }),
+      mintId: () => {
+        seq += 1
+        return `subject-${String(seq)}`
+      },
+    }),
+  }
+}
+
+function attachment(id: string, name: string): ComposerAttachment {
+  return {
+    id: id as DraftAttachmentId,
+    file: new File(['x'], name, { type: 'image/png' }),
+    previewUrl: `blob:${id}`,
+  } as ComposerAttachment
+}
+
+const REF: ImageAttachmentRef = {
+  attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+  mediaType: 'image/png',
+  bytes: 3,
+  width: 8,
+  height: 8,
+}
+
+describe('model selection rules', () => {
+  it('keeps standard between the two standard-capable models and promotes it for Pro', () => {
+    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
+    expect(image2SupportsStandard('gpt-image-2')).toBe(true)
+    expect(image2SupportsStandard('nano-banana-pro')).toBe(false)
+    expect(image2SelectModel(standard, 'nano-banana-2'))
+      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    expect(image2SelectModel(standard, 'nano-banana-pro'))
+      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '1K' })
+  })
+
+  it('carries a chosen resolution across every model switch', () => {
+    const hd = { model: 'nano-banana-2', quality: 'hd', size: '2K' } as const
+    expect(image2SelectModel(hd, 'nano-banana-pro'))
+      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '2K' })
+    expect(image2SelectModel({ model: 'nano-banana-pro', quality: 'hd', size: '4K' }, 'gpt-image-2'))
+      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+  })
+
+  it('refuses standard for Pro and accepts it for the others', () => {
+    const pro = { model: 'nano-banana-pro', quality: 'hd', size: '1K' } as const
+    expect(image2SelectQuality(pro, 'standard')).toBe(pro)
+    expect(image2SelectQuality(pro, '4K'))
+      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'standard'))
+      .toEqual({ model: 'gpt-image-2', quality: 'standard' })
+  })
+})
+
+describe('Image2SubjectRegistry', () => {
+  it('normalizes names and falls back to the file name, then a numbered name', () => {
+    expect(normalizeImage2SubjectName('  @红色  帽子 ')).toBe('红色 帽子')
+    expect(normalizeImage2SubjectName('x'.repeat(60))).toHaveLength(40)
+    const { registry } = makeRegistry()
+    const named = registry.create({
+      name: '@猫 咪',
+      thumbnailUrl: 'blob:1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    expect(named.name).toBe('猫 咪')
+    const byFile = registry.create({
+      name: '   ',
+      fallbackName: 'hat.png',
+      thumbnailUrl: 'blob:2',
+      image: { kind: 'draft', draftId: 'd2' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d2' as DraftAttachmentId),
+      owned: false,
+    })
+    expect(byFile.name).toBe('hat.png')
+    const numbered = registry.create({
+      name: '',
+      thumbnailUrl: 'blob:3',
+      image: { kind: 'attachment', ref: REF },
+      originKey: image2AttachmentOrigin(REF),
+      owned: false,
+    })
+    expect(numbered.name).toBe('主体3')
+    expect(registry.get(numbered.id)).toBe(numbered)
+    expect(registry.get('absent')).toBeUndefined()
+  })
+
+  it('converges two creations from one source image on a single subject', () => {
+    const { registry } = makeRegistry()
+    const first = registry.create({
+      name: 'a',
+      thumbnailUrl: 'blob:1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    const second = registry.create({
+      name: 'b',
+      thumbnailUrl: 'blob:1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    expect(second).toBe(first)
+    expect(registry.getSnapshot()).toHaveLength(1)
+  })
+
+  it('notifies subscribers, exposes the panel flag, and publishes the block reason', () => {
+    const { registry } = makeRegistry()
+    const listener = vi.fn()
+    const off = registry.subscribe(listener)
+    expect(registry.isActive()).toBe(false)
+    expect(registry.blockedBecause()).toBe('inactive')
+    registry.setBlock(undefined)
+    registry.setBlock(undefined)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(registry.isActive()).toBe(true)
+    expect(registry.panel.getSnapshot()).toBe(false)
+    const panelListener = vi.fn()
+    const offPanel = registry.panel.subscribe(panelListener)
+    registry.setPanelOpen(true)
+    registry.setPanelOpen(true)
+    expect(registry.panel.getSnapshot()).toBe(true)
+    expect(panelListener).toHaveBeenCalledTimes(1)
+    off()
+    offPanel()
+    registry.setBlock('structured')
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it('releases only the draft images it owns, on removal and on teardown', () => {
+    const release = vi.fn()
+    const { registry } = makeRegistry(release)
+    registry.create({
+      name: 'rail',
+      thumbnailUrl: 'blob:1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    registry.create({
+      name: 'upload',
+      thumbnailUrl: 'blob:2',
+      image: { kind: 'draft', draftId: 'd2' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d2' as DraftAttachmentId),
+      owned: true,
+    })
+    registry.create({
+      name: 'history',
+      thumbnailUrl: 'blob:3',
+      image: { kind: 'attachment', ref: REF },
+      originKey: image2AttachmentOrigin(REF),
+      owned: true,
+    })
+    expect(registry.removeByOrigin('draft:absent')).toEqual([])
+    const removed = registry.removeByOrigin(image2DraftOrigin('d1' as DraftAttachmentId))
+    expect(removed).toHaveLength(1)
+    expect(release).not.toHaveBeenCalled()
+    registry.dispose()
+    registry.dispose()
+    expect(release).toHaveBeenCalledExactlyOnceWith('d2')
+    expect(registry.getSnapshot()).toEqual([])
+  })
+
+  it('lists the rail images no subject stands for yet', () => {
+    const { registry } = makeRegistry()
+    const rail = [attachment('d1', 'a.png'), attachment('d2', 'b.png')]
+    registry.create({
+      name: 'a',
+      thumbnailUrl: 'blob:d1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    expect(image2UnclaimedAttachments(rail, registry.getSnapshot()).map(item => item.id)).toEqual(['d2'])
+  })
+})
+
+describe('planImage2Submission', () => {
+  const subjectRef = (offset: number, ref: string, text: string): ComposerSubmitReference => ({
+    source: IMAGE2_SUBJECT_SOURCE,
+    ref,
+    offset,
+    length: text.length,
+    serializedText: text,
+  })
+
+  const mention = (index: number, name: string) => t('subject.mention', { index, name })
+  const note = (count: number) => t('subject.note', { count })
+
+  it('numbers a subject by the slot it actually occupies and appends the note', () => {
+    const { registry } = makeRegistry()
+    const subject = registry.create({
+      name: '帽子',
+      thumbnailUrl: 'blob:u',
+      image: { kind: 'attachment', ref: REF },
+      originKey: image2AttachmentOrigin(REF),
+      owned: false,
+    })
+    const draftText = '把 @帽子 放到桌上'
+    const plan = planImage2Submission({
+      draftText,
+      references: [subjectRef(draftText.indexOf('@帽子'), subject.id, '@帽子')],
+      imageIds: ['d1' as DraftAttachmentId],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+    })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.slots).toEqual([
+      { kind: 'draft', draftId: 'd1' },
+      { kind: 'attachment', ref: REF },
+    ])
+    expect(plan.subjectSlots).toBe(1)
+    expect(plan.generationPrompt).toBe(`把 参考图2（帽子） 放到桌上\n\n${note(2)}`)
+  })
+
+  it('reuses the rail slot of a subject already attached and keeps other codecs verbatim', () => {
+    const { registry } = makeRegistry()
+    const subject = registry.create({
+      name: '产品',
+      thumbnailUrl: 'blob:d1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    const draftText = '@产品 与 @产品 见 @a.ts'
+    const first = draftText.indexOf('@产品')
+    const second = draftText.indexOf('@产品', first + 1)
+    const file = draftText.indexOf('@a.ts')
+    const plan = planImage2Submission({
+      draftText,
+      references: [
+        subjectRef(first, subject.id, '@产品'),
+        subjectRef(second, subject.id, '@产品'),
+        { source: 'reference', ref: '@a.ts', offset: file, length: 5, serializedText: '@src/a.ts' },
+      ],
+      imageIds: ['d1' as DraftAttachmentId],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+    })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    // One picture, one slot: the second mention names the same position.
+    expect(plan.slots).toEqual([{ kind: 'draft', draftId: 'd1' }])
+    expect(plan.subjectSlots).toBe(0)
+    expect(plan.generationPrompt.startsWith('参考图1（产品） 与 参考图1（产品） 见 @src/a.ts')).toBe(true)
+  })
+
+  it('trims a chip-free draft and adds no note', () => {
+    const plan = planImage2Submission({
+      draftText: '  只是文字  ',
+      references: [],
+      imageIds: [],
+      subjectOf: () => undefined,
+      mention,
+      note,
+    })
+    expect(plan).toEqual({ ok: true, generationPrompt: '只是文字', slots: [], subjectSlots: 0 })
+  })
+
+  it('refuses a chip whose subject is gone and a merge over the six-image cap', () => {
+    const { registry } = makeRegistry()
+    const missing = planImage2Submission({
+      draftText: '@x',
+      references: [subjectRef(0, 'absent', '@x')],
+      imageIds: [],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+    })
+    expect(missing).toEqual({ ok: false, reason: 'subject-missing', count: 0 })
+
+    const subject = registry.create({
+      name: '第七张',
+      thumbnailUrl: 'blob:u',
+      image: { kind: 'attachment', ref: REF },
+      originKey: image2AttachmentOrigin(REF),
+      owned: false,
+    })
+    const overflow = planImage2Submission({
+      draftText: '@第七张',
+      references: [subjectRef(0, subject.id, '@第七张')],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+    })
+    expect(overflow).toEqual({ ok: false, reason: 'too-many-images', count: 7 })
+  })
+})
+
+describe('the @subject trigger source', () => {
+  function makeSource(overrides: Partial<Parameters<typeof createImage2SubjectSource>[0]> = {}) {
+    const { registry } = makeRegistry()
+    const rail = [attachment('d1', 'hat.png')]
+    const openCreatePanel = vi.fn()
+    const source = createImage2SubjectSource({
+      registryOf: () => registry,
+      attachmentsOf: () => rail,
+      resolve: ref => registry.get(ref),
+      blockOf: ref => registry.get(ref) === undefined ? 'missing' : registry.blockedBecause(),
+      openCreatePanel,
+      t,
+      ...overrides,
+    })
+    return { registry, rail, source, openCreatePanel }
+  }
+
+  const request = (query: string) => ({
+    query,
+    position: 'inline' as const,
+    drilled: false,
+    signal: new AbortController().signal,
+  })
+
+  it('offers nothing until the chip says subjects are live', async () => {
+    const { registry, source } = makeSource()
+    await expect(source.candidates(SESSION, request(''))).resolves.toEqual([])
+    registry.setBlock(undefined)
+    const rows = await source.candidates(SESSION, request(''))
+    expect(rows.map(row => row.name)).toEqual(['hat.png', '创建主体'])
+    expect(rows[0]?.thumbnailUrl).toBe('blob:d1')
+  })
+
+  it('offers no candidates at all when the Session has no registry yet', async () => {
+    const { source } = makeSource({ registryOf: () => undefined })
+    await expect(source.candidates(SESSION, request(''))).resolves.toEqual([])
+  })
+
+  it('adopts a rail image on pick, then lists it as a library subject', async () => {
+    const { registry, source } = makeSource()
+    registry.setBlock(undefined)
+    const rows = await source.candidates(SESSION, request('hat'))
+    const outcome = source.onPick({
+      candidate: rows[0]!,
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+      span: { start: 0, end: 4, draftRev: 1 },
+    })
+    expect(outcome).toEqual({
+      insert: {
+        source: IMAGE2_SUBJECT_SOURCE,
+        ref: registry.getSnapshot()[0]?.id,
+        label: 'hat.png',
+        thumbnailUrl: 'blob:d1',
+        clipboardText: '@hat.png',
+      },
+    })
+    // The rail image is now a library subject, so it is offered once, not twice.
+    const again = await source.candidates(SESSION, request(''))
+    expect(again.map(row => [row.section, row.name])).toEqual([
+      ['会话主体', 'hat.png'],
+      ['会话主体', '创建主体'],
+    ])
+    const picked = source.onPick({
+      candidate: again[0]!,
+      session: SESSION,
+      position: 'inline',
+      via: 'menu',
+      action: 'pick',
+      span: { start: 0, end: 4, draftRev: 1 },
+    })
+    expect(picked).toEqual(outcome)
+  })
+
+  it('routes the create row to the panel and ignores rows whose target vanished', async () => {
+    const { registry, source, openCreatePanel } = makeSource()
+    registry.setBlock(undefined)
+    const rows = await source.candidates(SESSION, request(''))
+    const create = rows.at(-1)!
+    const pick = {
+      session: SESSION,
+      position: 'inline' as const,
+      via: 'menu' as const,
+      action: 'pick' as const,
+      span: { start: 0, end: 1, draftRev: 1 },
+    }
+    expect(source.onPick({ ...pick, candidate: create })).toBe('handled')
+    expect(openCreatePanel).toHaveBeenCalledWith(SESSION.sessionId)
+    expect(source.onPick({ ...pick, candidate: { name: 'x' } })).toBeUndefined()
+    expect(source.onPick({
+      ...pick,
+      candidate: { name: 'x', value: JSON.stringify({ kind: 'subject', id: 'absent' }) },
+    })).toBeUndefined()
+    expect(source.onPick({
+      ...pick,
+      candidate: { name: 'x', value: JSON.stringify({ kind: 'attachment', draftId: 'absent' }) },
+    })).toBeUndefined()
+  })
+
+  it('serializes a live subject and refuses one that may not be sent', async () => {
+    const { registry, source } = makeSource()
+    const codec = source.codec
+    expect(codec).toBeDefined()
+    if (codec === undefined) return
+    const subject = registry.create({
+      name: '帽子',
+      thumbnailUrl: 'blob:d1',
+      image: { kind: 'draft', draftId: 'd1' as DraftAttachmentId },
+      originKey: image2DraftOrigin('d1' as DraftAttachmentId),
+      owned: false,
+    })
+    expect(codec.clipboardText(subject.id)).toBe('@帽子')
+    expect(codec.clipboardText('absent')).toBe('@')
+    const signal = new AbortController().signal
+    await expect(codec.serialize(subject.id, signal))
+      .rejects.toThrow('Image2：@主体 只能在生成图片模式中发送')
+    registry.setBlock('structured')
+    await expect(codec.serialize(subject.id, signal))
+      .rejects.toThrow('Image2：结构化模板不支持 @主体')
+    await expect(codec.serialize('absent', signal))
+      .rejects.toThrow('Image2：有主体已被删除')
+    registry.setBlock(undefined)
+    await expect(codec.serialize(subject.id, signal)).resolves.toBe('@帽子')
+  })
+
+  it('registers the source without a group title so its own sections label the rows', () => {
+    const { source } = makeSource()
+    expect(source.trigger).toBe('@')
+    expect(source.name).toBe(IMAGE2_SUBJECT_SOURCE)
+    expect(source.showGroupTitle).toBe(false)
+  })
+})

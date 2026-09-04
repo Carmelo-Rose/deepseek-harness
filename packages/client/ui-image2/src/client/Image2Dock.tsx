@@ -3,8 +3,10 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposerAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
+import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
 import css from './Image2Dock.module.css'
@@ -15,8 +17,22 @@ export interface Image2DockInjected {
   setFavorite: (jobId: Image2HistoryItem['jobId'], favorite: boolean) => Promise<void>
   deleteJob: (jobId: Image2HistoryItem['jobId']) => Promise<void>
   attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
-  /** Composer tool focus source; the dock rides the same focus as the chip. */
-  hooks: { toolFocus: ObservableSnapshot<string | null> }
+  /** The composer rail, read when the subject panel opens. */
+  listReferences: () => readonly ComposerAttachment[]
+  /** This Session's newest successful generations, for the subject panel. */
+  listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
+  /** Session-authorized loader for a durable image. */
+  loadImage: (ref: ImageAttachmentRef) => Promise<string>
+  /** Create one Session subject from the panel's pick. */
+  createSubject: (name: string, pick: Image2SubjectPick) => void
+  /** Close the subject creation panel. */
+  closeSubjectPanel: () => void
+  hooks: {
+    /** Composer tool focus source; the dock rides the same focus as the chip. */
+    toolFocus: ObservableSnapshot<string | null>
+    /** Whether the subject creation panel is showing (the `@` menu opens it). */
+    subjectPanel: ObservableSnapshot<boolean>
+  }
 }
 
 /** Dock props. */
@@ -33,8 +49,9 @@ export type Image2DockProps =
  * retires, and the chip's template menu remains the way to switch templates.
  */
 export function Image2Dock({
-  sessionId, useStore, actions, inputActions: baseInputActions, useToolFocus,
-  listHistory, setFavorite, deleteJob, attachImages, t,
+  sessionId, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
+  listHistory, setFavorite, deleteJob, attachImages,
+  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -42,8 +59,10 @@ export function Image2Dock({
   const templateId = useStore(s => s.templateId)
   const historyOpen = useStore(s => s.historyOpen)
   const generated = useStore(s => s.generated)
+  const subjectPanelOpen = useSubjectPanel(open => open)
   const [items, setItems] = useState<readonly Image2HistoryItem[]>([])
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
 
   const refresh = useCallback(() => {
     void listHistory().then((next) => {
@@ -57,6 +76,19 @@ export function Image2Dock({
   useEffect(() => {
     if (historyOpen) refresh()
   }, [historyOpen, refresh])
+
+  useEffect(() => {
+    if (!subjectPanelOpen) return
+    let live = true
+    void listSubjectHistory().then((picks) => {
+      if (live) setSubjectHistory(picks)
+    }, () => {
+      // The panel still offers uploads and reference images when history
+      // cannot be read; an empty section says so.
+      if (live) setSubjectHistory([])
+    })
+    return () => { live = false }
+  }, [subjectPanelOpen, listSubjectHistory])
 
   if (!active) return null
 
@@ -76,6 +108,7 @@ export function Image2Dock({
   const restore = (item: Image2HistoryItem): void => {
     actions.restore({
       templateId: null,
+      model: item.model,
       aspectRatio: item.aspectRatio,
       variants: item.variants,
     })
@@ -154,6 +187,15 @@ export function Image2Dock({
           ))}
         </ul>
       </Modal>
+      <SubjectPanel
+        open={subjectPanelOpen}
+        references={listReferences()}
+        history={subjectHistory}
+        loadImage={loadImage}
+        onCreate={createSubject}
+        onClose={closeSubjectPanel}
+        t={t}
+      />
     </div>
   )
 }

@@ -4,13 +4,18 @@ import {
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { Image2GenerateResult } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerTool, DraftAttachmentId,
+  ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
+  DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IMAGE2_ASPECT_RATIOS, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS } from './constants.ts'
+import {
+  IMAGE2_ASPECT_RATIOS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_TOOL_ID,
+  IMAGE2_VARIANT_COUNTS,
+} from './constants.ts'
+import { image2SelectModel, image2SelectQuality, image2SupportsStandard } from './models.ts'
+import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
@@ -19,16 +24,30 @@ import css from './Image2Chip.module.css'
 export interface Image2ChipInjected {
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
-  serializeDraftImages: (imageIds: readonly DraftAttachmentId[]) => Promise<readonly EncodedImageAttachment[]>
   releaseDraftImage: (id: DraftAttachmentId) => void
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
-  generate: (request: {
+  /**
+   * Publish whether `@subject` may be offered and sent right now. The chip
+   * owns that fact: it is the one holding the composer focus and the template.
+   */
+  setSubjectBlock: (block: Image2SubjectBlock) => void
+  /** Drop the subjects (and their chips) derived from one removed rail image. */
+  dropSubjectsOfImage: (id: DraftAttachmentId) => void
+  /**
+   * Compile and send one Image2 submission: merge rail images with the
+   * `@subject` pictures, rewrite subject occurrences to `参考图N（name）`, and
+   * call the Host Remote.
+   */
+  submit: (request: {
     prompt: string
+    draftText: string
+    references: readonly ComposerSubmitReference[]
+    imageIds: readonly DraftAttachmentId[]
+    model: Image2ModeState['model']
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
-    images?: readonly EncodedImageAttachment[]
-  }) => Promise<Image2GenerateResult>
+  }) => Promise<{ ok: true } | { ok: false; message: string }>
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
@@ -44,7 +63,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
@@ -52,9 +71,9 @@ type OpenMenu = 'template' | 'ratio' | 'variants' | null
  * alongside the shared tool-switch and exit controls.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, useToolFocus, useToolRoster,
-  setPresentation, registerSubmitInterceptor,
-  serializeDraftImages, releaseDraftImage, setFocus, generate, t,
+  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useToolRoster,
+  setPresentation, registerSubmitInterceptor, releaseDraftImage, setFocus,
+  setSubjectBlock, dropSubjectsOfImage, submit, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -62,16 +81,37 @@ export function Image2Chip({
   const tools = useToolRoster(list => list)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
+  const model = useStore(s => s.model)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
+  const imageIds = useInput(state => state.imageIds)
   const [open, setOpen] = useState<OpenMenu>(null)
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
-  const stateRef = useRef<Pick<Image2ModeState, 'templateId' | 'aspectRatio' | 'variants'> & { active: boolean }>({
-    active, templateId, aspectRatio, variants,
+  const stateRef = useRef<Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'> & { active: boolean }>({
+    active, templateId, model, aspectRatio, variants,
   })
-  stateRef.current = { active, templateId, aspectRatio, variants }
+  stateRef.current = { active, templateId, model, aspectRatio, variants }
   const template = image2Template(templateId)
+  const structured = template?.structuredMode !== undefined
+
+  // Subjects are live only while this chip owns a free-form composer: a
+  // structured template has two named slots and no third implicit reference,
+  // and outside Image2 a subject chip has nobody to compile it.
+  useEffect(() => {
+    setSubjectBlock(!active ? 'inactive' : structured ? 'structured' : undefined)
+    return () => { setSubjectBlock('inactive') }
+  }, [active, structured, setSubjectBlock])
+
+  // A reference image leaving the rail takes its subjects — and their chips —
+  // with it, so the draft never keeps a `@name` whose picture is gone. A
+  // committed send clears the rail through this same path.
+  const previousImageIds = useRef<readonly DraftAttachmentId[]>(imageIds)
+  useEffect(() => {
+    const gone = previousImageIds.current.filter(id => !imageIds.includes(id))
+    previousImageIds.current = imageIds
+    for (const id of gone) dropSubjectsOfImage(id)
+  }, [imageIds, dropSubjectsOfImage])
 
   useEffect(() => {
     const next = image2Template(templateId)
@@ -93,28 +133,30 @@ export function Image2Chip({
       if (selected?.structuredMode !== undefined && request.imageIds.length !== 2) {
         return { kind: 'error', text: t('submit.error.structuredImages') }
       }
+      // A blank draft filled from the template carries no chips of its own.
+      const fromTemplate = request.text.trim() === ''
       try {
         // The template track is an empty state: a committed submit retires it
         // right away, without waiting for the vendor run to settle. Templates
         // stay reachable from the chip's template menu.
         actions.markGenerated()
-        const encoded = await serializeDraftImages(request.imageIds)
-        const result = await generate({
+        const outcome = await submit({
           prompt,
+          draftText: fromTemplate ? prompt : request.draftText,
+          references: fromTemplate ? [] : request.references,
+          imageIds: request.imageIds,
+          model: state.model,
           aspectRatio: state.aspectRatio,
           variants: state.variants,
-          ...encoded.length === 0 ? {} : { images: encoded },
         })
-        if (!result.ok) {
-          return { kind: 'error', text: result.error.code }
-        }
+        if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of request.imageIds) releaseDraftImage(id)
         return { kind: 'success' }
       } catch (error: unknown) {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
       }
     })
-  }, [actions, generate, registerSubmitInterceptor, releaseDraftImage, serializeDraftImages, t])
+  }, [actions, registerSubmitInterceptor, releaseDraftImage, submit, t])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.
@@ -189,6 +231,39 @@ export function Image2Chip({
             {template === undefined ? t('chip.label') : t(template.titleKey)}
           </ModeChip.Segment>
         )}
+      />
+      <QuickMenu
+        open={open === 'model'}
+        label={t('control.model')}
+        value={t(`model.${model.model}`)}
+        icon={<IconSparkle16 size={14} />}
+        selectedId={model.model}
+        items={IMAGE2_MODEL_CHOICES.map(choice => ({ id: choice, label: t(`model.${choice}`) }))}
+        onOpenChange={(next) => { setOpen(next ? 'model' : null) }}
+        onSelect={(id) => {
+          actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+          setOpen(null)
+        }}
+      />
+      <QuickMenu
+        open={open === 'quality'}
+        label={t('control.quality')}
+        value={model.quality === 'standard' ? t('quality.standard') : t('quality.hd', { size: model.size })}
+        icon={<IconFullscreenOutline16 />}
+        selectedId={model.quality === 'standard' ? 'standard' : model.size}
+        items={[
+          // Nano Banana Pro has no standard tier, so the row is absent rather
+          // than present-and-disabled: there is nothing to choose there.
+          ...image2SupportsStandard(model.model)
+            ? [{ id: 'standard', label: t('quality.standard') }]
+            : [],
+          ...IMAGE2_HD_SIZES.map(size => ({ id: size, label: t('quality.hd', { size }) })),
+        ]}
+        onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
+        onSelect={(id) => {
+          actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
+          setOpen(null)
+        }}
       />
       <QuickMenu
         open={open === 'ratio'}
