@@ -1,7 +1,7 @@
 version: 1
 scenario: managed-workspaces
 profile: web
-composition: web-managed-workspaces
+composition: web-default
 recording: authored
 header:
   class: web-default

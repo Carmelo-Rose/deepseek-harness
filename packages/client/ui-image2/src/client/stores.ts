@@ -2,7 +2,7 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_DEFAULT_MODEL } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type { Image2TemplateId } from './templates.ts'
 
 /**

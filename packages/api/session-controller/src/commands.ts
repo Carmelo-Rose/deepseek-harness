@@ -71,6 +71,10 @@ export class SessionCommandController {
    * @returns the Session identity and resolved preset when configured.
    */
   async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
+    const managed = this.ctx.get('managedWorkspaces')
+    if (managed !== undefined && request.cwd !== undefined) {
+      throw new RemoteError('explicit-cwd-disabled', 'managed deployments reject an explicit cwd', {})
+    }
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
     }
@@ -84,7 +88,11 @@ export class SessionCommandController {
         })
       }
     }
-    const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
+    const cwd = workspace !== undefined
+      ? workspace.path
+      : request.cwd ?? (managed !== undefined
+        ? await managed.scratch(sessionId)
+        : this.defaultCwd)
     let adopted: Agent
     try {
       adopted = await this.agents.ensureSession(

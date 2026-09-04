@@ -33,6 +33,7 @@ const MANIFEST_BIN_ALLOWLIST = new Map<string, ManifestBin>([
 const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['apps/cli/src/bin.ts', 'supported dsh application launcher'],
   ['packages/context/time-context/tests/fixtures/driver.ts', 'test-only subprocess driver'],
+  ['packages/experimental/tool-dewu-sourcing/tests/fixtures/fake-catalog.mjs', 'test-only fixture double'],
   ['packages/experimental/webworker-packer/bin.js', 'private build-only wrapper'],
   ['packages/experimental/webworker-packer/src/bin.ts', 'private build-only implementation'],
   ['packages/sdk/client/tests/fake-runtime.ts', 'test-only SDK runtime peer'],
@@ -44,6 +45,11 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['packages/subagent/subagent-dsh-sdk/tests/fixtures/loader/driver.ts', 'test-only subprocess driver'],
   ['packages/test-support/loader-smoke/tests/fixtures/headless-driver.ts', 'test-only subprocess driver'],
   ['packages/test-support/llm-mock-server/src/bin.ts', 'test-only model server'],
+  ['packages/test-support/session-snapshot/tests/fixtures/experimental/tool-dewu-bridge/driver.ts', 'test-only subprocess driver'],
+  ['packages/test-support/session-snapshot/tests/fixtures/experimental/tool-dewu-sourcing/driver.ts', 'test-only subprocess driver'],
+  ['packages/test-support/session-snapshot/tests/fixtures/experimental/tool-dewu-sourcing/fake-catalog.mjs', 'test-only fixture double'],
+  ['packages/test-support/session-snapshot/tests/fixtures/media/tool-generate-image/driver.ts', 'test-only subprocess driver'],
+  ['packages/test-support/session-snapshot/tests/fixtures/media/tool-image-to-prompt/driver.ts', 'test-only subprocess driver'],
 ])
 
 /** Root demos are application wrappers and therefore must visibly select dsh. */

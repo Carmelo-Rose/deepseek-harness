@@ -71,27 +71,25 @@ export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: Imag
   const model = toolRowModel(toolName, block)
   const prompt = model.state === 'ok' ? model.output : null
   return (
-    <>
-      <ToolRow
-        t={t}
-        variant={model.variant}
-        toolName={toolName}
-        icon={<IconSparkle16 size={14} />}
-        title={t(model.titleKey)}
-        summary={model.summary}
-        bodyRaw={model.bodyRaw}
-        output={model.output}
-        errorSummary={model.errorSummary}
-        state={model.state}
-        inspect={inspect}
-      />
-      {prompt !== null && (
+    <ToolRow
+      t={t}
+      variant={model.variant}
+      toolName={toolName}
+      icon={<IconSparkle16 size={14} />}
+      title={t(model.titleKey)}
+      summary={model.summary}
+      bodyRaw={model.bodyRaw}
+      output={model.output}
+      errorSummary={model.errorSummary}
+      state={model.state}
+      inspect={inspect}
+      expandedActions={prompt !== null && (
         <div className={css.actions}>
           <PromptCopyButton text={prompt} t={t} />
           {renderSlot('tool.call.imagePrompt.actions', { prompt })}
         </div>
       )}
-    </>
+    />
   )
 }
 

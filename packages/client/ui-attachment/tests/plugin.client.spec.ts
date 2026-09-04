@@ -9,10 +9,18 @@ import { MessageImages } from '../src/client/MessageImages.tsx'
 async function bench() {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
+  ctx.provide('conversation', {
+    attachmentPresentation: {
+      storeFor: () => ({
+        getSnapshot: () => ({ kind: 'rail' }),
+        subscribe: () => () => {},
+      }),
+    },
+  } as never)
   ctx.slots.register({
     name: 'root',
     children: {
-      'conversation.input.attachments': { kind: 'chain', scope: 'session-maybe' },
+      'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
       'conversation.message.images': { kind: 'single', scope: 'session' },
       'conversation.trajectory.images': { kind: 'single', scope: 'session' },
       'tool.call.images': { kind: 'single', scope: 'session' },
@@ -30,7 +38,7 @@ describe('attachment plugin', () => {
 
   it('registers all entries and removes them with the plugin fiber', async () => {
     const { ctx, fiber } = await bench()
-    expect(inject).toEqual(['slots'])
+    expect(inject).toEqual(['slots', 'conversation'])
     expect(ctx.slots.entries('conversation.input.attachments')).toMatchObject([{
       locale: 'conversation',
       component: ComposerAttachments,
