@@ -5,10 +5,14 @@
  * path; missing paths return 404, traversal outside the dist root is 403,
  * unknown extensions ship as octet-stream, and non-GET/HEAD is 405. Every
  * index response first passes Connection's browser authentication, then the
- * webserver's index render (structured injection rows, then raw taps).
- * Non-index assets stay public. The dist location is workspace knowledge of
- * the composing application, so `distIndex` is typically supplied through a
- * `!!js` expression, never hardcoded by a deployment.
+ * webserver's index render (structured injection rows, then raw taps). The
+ * index always answers `Cache-Control: no-cache`, since it is what names
+ * every other asset by its content-hashed filename; a cached index surviving
+ * a rebuild would send the browser after files a cleaned dist no longer has.
+ * Non-index assets stay public and carry no cache-control of their own here.
+ * The dist location is workspace knowledge of the composing application, so
+ * `distIndex` is typically supplied through a `!!js` expression, never
+ * hardcoded by a deployment.
  * @module @deepseek-ai/dsh-host-frontend-static
  */
 
@@ -84,14 +88,17 @@ export async function serveStatic(
   }
   let body: string | Buffer
   let type: string
+  let isIndex: boolean
   try {
     if (target === distRoot || target === distIndex) {
       if (!authorizeIndex()) return
       body = await renderIndex()
       type = HTML_MIME
+      isIndex = true
     } else {
       body = await readFile(target)
       type = MIME[extname(target)] ?? 'application/octet-stream'
+      isIndex = false
     }
   } catch (error) {
     // Only absent or non-file targets are 404; other filesystem failures reach
@@ -101,7 +108,13 @@ export async function serveStatic(
     res.end()
     return
   }
-  res.writeHead(200, { 'content-type': type })
+  // The index names every other asset by its content-hashed filename, so a
+  // cached index surviving a rebuild sends the browser after files a cleaned
+  // dist no longer has. Every rebuild changes those names; the index itself
+  // never gets one, so it is the one response here that must always revalidate.
+  res.writeHead(200, isIndex
+    ? { 'content-type': type, 'cache-control': 'no-cache' }
+    : { 'content-type': type })
   res.end(body)
 }
 
