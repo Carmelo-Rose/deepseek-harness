@@ -109,18 +109,6 @@ describe('ProductPipelineChip', () => {
     expect(screen.getByRole('button', { name: '打开商品套图' })).toBeTruthy()
   })
 
-  it('switches straight to another tool from the back control', () => {
-    const { setFocus } = renderChip({
-      focusedId: 'product-pipeline',
-      roster: [...TOOLS, { id: 'image2', label: '生成图片' }],
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: '切换到其他工具' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '生成图片' }))
-
-    expect(setFocus).toHaveBeenCalledWith('image2')
-  })
-
   it('filters the candidate rows from the picker search field', () => {
     renderChip({ focusedId: 'product-pipeline' })
     openPicker()

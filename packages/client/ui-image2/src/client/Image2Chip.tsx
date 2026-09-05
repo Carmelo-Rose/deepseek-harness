@@ -70,17 +70,16 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
  * focused it exposes the template target and the aspect/count parameters,
- * alongside the shared tool-switch and exit controls.
+ * alongside the shared exit control.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useToolRoster,
+  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setSubjectBlock, dropSubjectsOfImage, submit, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
   const focusedId = useToolFocus(id => id)
-  const tools = useToolRoster(list => list)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
@@ -197,12 +196,6 @@ export function Image2Chip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Back
-        label={t('chip.switch.aria')}
-        items={tools.map(tool => ({ id: tool.id, label: tool.label }))}
-        selectedId={IMAGE2_TOOL_ID}
-        onSelect={setFocus}
-      />
       <Menu
         open={open === 'template'}
         portal

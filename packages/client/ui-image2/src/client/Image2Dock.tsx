@@ -45,11 +45,14 @@ export type Image2DockProps =
 /**
  * Template card track and history dialog. Present only while Image2 holds the
  * composer tool focus; aspect and variant pickers live on the chip instead.
- * The track itself is an empty state: once this session ran one generation it
- * retires, and the chip's template menu remains the way to switch templates.
+ * The track itself is a fresh-session empty state: it only shows on a blank
+ * Session (no turns yet, same moment as the home hero), and retires for good
+ * once this session ran one generation. An already-ongoing Session never
+ * shows it — the chip's own template menu is the way to pick or switch
+ * templates there.
  */
 export function Image2Dock({
-  sessionId, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
+  sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   listHistory, setFavorite, deleteJob, attachImages,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
@@ -124,11 +127,15 @@ export function Image2Dock({
     void attachImages(images).then(closeHistory)
   }
 
+  // The track shows only on a blank Session's first Image2 use; once it
+  // retires (a generation ran, or the Session has already moved on) the dock
+  // reserves no row of its own, though it stays mounted for the history dialog.
+  const trackVisible = session.blank && !generated
   return (
     // History is opened from the chip's menu, so the dock stays mounted for the
     // dialog after the track folds away; collapsed it contributes no box.
-    <div className={css.dock} data-session={sessionId} data-collapsed={generated || undefined}>
-      {!generated && (
+    <div className={css.dock} data-session={sessionId} data-collapsed={!trackVisible || undefined}>
+      {trackVisible && (
         <div className={css.track} role="list">
           {IMAGE2_TEMPLATES.map(template => (
             <button

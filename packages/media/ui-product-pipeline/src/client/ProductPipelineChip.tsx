@@ -48,11 +48,10 @@ export type ProductPipelineChipProps =
  * changed without leaving the mode.
  */
 export function ProductPipelineChip({
-  useStore, actions, inputActions, useToolFocus, useToolRoster,
+  useStore, actions, inputActions, useToolFocus,
   listCandidates, getCachedCandidates, setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
-  const tools = useToolRoster(list => list)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
   const selectedPath = useStore(state => state.selectedPath)
   const [open, setOpen] = useState(false)
@@ -172,12 +171,6 @@ export function ProductPipelineChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Back
-        label={t('chip.switch.aria')}
-        items={tools.map(tool => ({ id: tool.id, label: tool.label }))}
-        selectedId={PRODUCT_PIPELINE_TOOL_ID}
-        onSelect={setFocus}
-      />
       <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconFolderOpenOutline16 />}>
         {t('chip.label')}
       </ModeChip.Segment>

@@ -343,6 +343,7 @@ describe('Image2Dock', () => {
     }
     render(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
@@ -378,6 +379,7 @@ describe('Image2Dock template track lifecycle', () => {
     store.actions.setHistoryOpen(true)
     render(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
@@ -395,6 +397,33 @@ describe('Image2Dock template track lifecycle', () => {
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('listitem', { name: '电商详情页' })).toBeNull()
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+  })
+
+  it('never shows the track in an already-ongoing session, even on the first Image2 use', () => {
+    // An ongoing Session already offers templates from the chip's own menu;
+    // the dock's onboarding track is reserved for a blank Session's first message.
+    const store = makeStore('dock-ongoing')
+    const { container } = render(<Image2Dock {...{
+      sessionId: 's1',
+      session: { blank: false },
+      useStore: store.useStore,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    expect(screen.queryByRole('listitem', { name: '电商详情页' })).toBeNull()
+    // The retired track reserves no row above the composer either.
+    expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
   })
 })
 
@@ -614,6 +643,7 @@ describe('Image2Dock controls and history actions', () => {
     expect(screen.queryByRole('list')).toBeNull()
     rerender(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
@@ -655,6 +685,7 @@ describe('Image2Dock controls and history actions', () => {
     store.actions.setHistoryOpen(true)
     rerender(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
@@ -697,6 +728,7 @@ describe('Image2Dock controls and history actions', () => {
     store.actions.setHistoryOpen(true)
     render(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),
@@ -717,6 +749,7 @@ describe('Image2Dock controls and history actions', () => {
     store.actions.setHistoryOpen(true)
     render(<Image2Dock {...{
       sessionId: 's1',
+      session: { blank: true },
       useStore: store.useStore,
       actions: store.actions,
       useToolFocus: makeFocus(true),

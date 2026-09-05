@@ -27,10 +27,9 @@ export type ImageToPromptChipProps =
  * picker so the image the tool reverse-prompts is attached in one gesture.
  */
 export function ImageToPromptChip({
-  inputActions, pickAttachments, useToolFocus, useToolRoster, setFocus, t,
+  inputActions, pickAttachments, useToolFocus, setFocus, t,
 }: ImageToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
-  const tools = useToolRoster(list => list)
   const active = focusedId === IMAGE_TO_PROMPT_TOOL_ID
   // The tool reverse-prompts one attached image, so taking the row also opens
   // the composer's picker: the click is the user gesture the dialog needs.
@@ -61,12 +60,6 @@ export function ImageToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Back
-        label={t('chip.switch.aria')}
-        items={tools.map(tool => ({ id: tool.id, label: tool.label }))}
-        selectedId={IMAGE_TO_PROMPT_TOOL_ID}
-        onSelect={setFocus}
-      />
       <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconSparkle16 size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
