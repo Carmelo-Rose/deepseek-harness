@@ -345,9 +345,9 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     if (!result.ok) throw new Error(`command.execute failed: ${result.error.code}: ${result.error.message}`)
     if (result.value === undefined) return { kind: 'error', text: `unknown or malformed command: ${line}` }
     this.notifyExecuted(session.sessionId, submittedCommandName(line), result.value.result)
-    // A submission consumes its attachments only after handler success; an
-    // error outcome keeps the draft and attachments in the composer.
-    if (attachments.length > 0 && result.value.result.kind === 'error') {
+    // A handler error keeps the submission (draft and any attachments) in the
+    // composer for correction, whether or not the line carried attachments.
+    if (result.value.result.kind === 'error') {
       return { kind: 'error', text: result.value.result.text }
     }
     return { kind: 'success' }
