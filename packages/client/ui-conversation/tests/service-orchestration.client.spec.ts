@@ -859,4 +859,17 @@ describe('InputHub queue steering (empty-draft accelerated Enter)', () => {
     expect(b.updateQueue).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
+
+  // Composer-tool plugins read the roster as `ctx.conversation.composerToolRoster()`,
+  // where the service proxy rebinds `this` to a shadow of the instance. The
+  // cache must survive that call path and stay one snapshot per controller.
+  it('serves one memoized tool roster through the injected service', async () => {
+    const b = await bench()
+    const injected = b.runtime.ctx.extend()
+    const first = injected.conversation.composerToolRoster()
+    expect(first.getSnapshot()).toEqual([])
+    expect(injected.conversation.composerToolRoster()).toBe(first)
+    expect(b.runtime.ctx.conversation.composerToolRoster()).toBe(first)
+    await b.runtime.dispose()
+  })
 })

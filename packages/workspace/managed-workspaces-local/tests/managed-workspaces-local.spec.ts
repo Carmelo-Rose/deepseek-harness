@@ -160,7 +160,7 @@ describe('ManagedWorkspacesLocal', () => {
     const workspace = await b.ctx.managedWorkspaces.create('Unsafe Record')
     await b.fiber.dispose()
     const unsafePath = kind === 'managed-root' ? b.config.workspacesRoot : b.config.scratchRoot
-    b.records.set(workspace.id, { ...workspace, path: unsafePath } as Workspace)
+    b.records.set(workspace.id, { ...workspace, path: unsafePath })
 
     await expect(b.ctx.plugin(ManagedWorkspacesLocal, b.config)).rejects.toMatchObject({
       code: 'workspace-path-outside-root',
@@ -223,7 +223,7 @@ describe('ManagedWorkspacesLocal', () => {
     const runningId = SessionId('running-session')
     const b = await harness([], id => id === runningId ? { status: 'running' } : undefined)
     const workspace = await b.ctx.managedWorkspaces.create('Busy')
-    b.records.set(workspace.id, { ...workspace, sessionIds: [runningId] } as Workspace)
+    b.records.set(workspace.id, { ...workspace, sessionIds: [runningId] })
 
     await expect(b.ctx.managedWorkspaces.retire(workspace.id)).rejects.toMatchObject({
       code: 'workspace-in-use',

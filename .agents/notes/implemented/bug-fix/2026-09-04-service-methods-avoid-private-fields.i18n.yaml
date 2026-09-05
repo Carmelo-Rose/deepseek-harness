@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-04-service-methods-avoid-private-fields.md
+2026-09-04-service-methods-avoid-private-fields.md: 99ca51b6dd4d2c15427c00c8d7e995e0a3faad9f
+2026-09-04-service-methods-avoid-private-fields.zh.md: 7bc0659920a6fa0dcc2486f37fd1c1788de4ff37

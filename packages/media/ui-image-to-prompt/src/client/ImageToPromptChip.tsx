@@ -23,18 +23,21 @@ export type ImageToPromptChipProps =
   & PropsLocale<'imageToPrompt'>
 
 /**
- * Draft the user request and keep the tool selected so the composer invites an
- * image attachment before the user sends the message.
+ * Draft the user request, keep the tool selected, and open the composer's file
+ * picker so the image the tool reverse-prompts is attached in one gesture.
  */
 export function ImageToPromptChip({
-  inputActions, useToolFocus, useToolRoster, setFocus, t,
+  inputActions, pickAttachments, useToolFocus, useToolRoster, setFocus, t,
 }: ImageToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const tools = useToolRoster(list => list)
   const active = focusedId === IMAGE_TO_PROMPT_TOOL_ID
+  // The tool reverse-prompts one attached image, so taking the row also opens
+  // the composer's picker: the click is the user gesture the dialog needs.
   const activate = (): void => {
     inputActions.setDraft(t('chip.draft'))
     setFocus(IMAGE_TO_PROMPT_TOOL_ID)
+    pickAttachments()
   }
 
   // Another composer tool holds the row: it renders alone, so this entry

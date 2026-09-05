@@ -17,7 +17,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconPaperclipOutline16, IconPlusOutline16, IconWarningOutline16, Toast, Tooltip,
+  IconPaperclipOutline16, IconPlusOutline16, IconTerminalPromptOutline16, IconWarningOutline16,
+  Menu, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -80,6 +81,7 @@ export const InputBar = memo(function InputBar({
   // Transient error banner (machine notices, image-intake rejections, and
   // prompt failures): the seq keys the Toast so an identical repeated message
   // restarts the hold-then-fade cycle instead of reusing the faded one.
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
   const toastSeq = useRef(0)
   const showToast = useCallback((text: string) => {
@@ -258,6 +260,13 @@ export const InputBar = memo(function InputBar({
     e.target.value = ''
     if (picked.length > 0) intakeFiles(picked)
   }
+  const attachDisabled = subagent !== null || locked || machineBusy || addFiles === undefined
+  // Composer-tool entries open the same intake as the menu row, so a tool that
+  // needs an image (reverse-prompt) invites the file straight from its chip.
+  const pickAttachments = useCallback((): void => {
+    if (subagent !== null || locked || machineBusy || addFiles === undefined) return
+    fileInputRef.current?.click()
+  }, [subagent, locked, machineBusy, addFiles])
 
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
@@ -318,6 +327,13 @@ export const InputBar = memo(function InputBar({
 
   const onToggleCommandMenu = (): void => {
     if (keyboard !== undefined) toggleCommandMenu?.(keyboard.caretSpan())
+  }
+
+  const closePlusMenu = (): void => { setPlusMenuOpen(false) }
+  const onPlusMenuSelect = (id: string): void => {
+    closePlusMenu()
+    if (id === 'attachment') fileInputRef.current?.click()
+    else if (id === 'command') onToggleCommandMenu()
   }
 
   // The no-session Workspace trigger: the resident editable div acts as the
@@ -461,32 +477,43 @@ export const InputBar = memo(function InputBar({
         </div>
         <div className={css.row}>
           <div className={css.tools}>
-            <Tooltip label={t('input.commands')} side="top" delayMs={500}>
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.commands')}
-                aria-haspopup="listbox"
-                aria-expanded={commandMenuOpen}
-                disabled={locked || toggleCommandMenu === undefined}
-                onMouseDown={keepFocus}
-                onClick={onToggleCommandMenu}
-              >
-                <IconPlusOutline16 size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip label={t('file.attach')} side="top" delayMs={500}>
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('file.attach')}
-                disabled={subagent !== null || locked || machineBusy || addFiles === undefined}
-                onMouseDown={keepFocus}
-                onClick={() => { fileInputRef.current?.click() }}
-              >
-                <IconPaperclipOutline16 size={14} />
-              </button>
-            </Tooltip>
+            <Menu
+              open={plusMenuOpen}
+              portal
+              side="top"
+              items={[
+                {
+                  id: 'attachment',
+                  label: t('input.uploadAttachment'),
+                  icon: <IconPaperclipOutline16 />,
+                  disabled: attachDisabled,
+                },
+                {
+                  id: 'command',
+                  label: t('input.commands'),
+                  icon: <IconTerminalPromptOutline16 />,
+                  disabled: locked || toggleCommandMenu === undefined,
+                },
+              ]}
+              onSelect={onPlusMenuSelect}
+              onClose={closePlusMenu}
+              anchor={(
+                <Tooltip label={t('input.plus')} side="top" delayMs={500}>
+                  <button
+                    type="button"
+                    className={css.add}
+                    aria-label={t('input.plus')}
+                    aria-haspopup="menu"
+                    aria-expanded={plusMenuOpen}
+                    disabled={attachDisabled && (locked || toggleCommandMenu === undefined)}
+                    onMouseDown={keepFocus}
+                    onClick={() => { setPlusMenuOpen(open => !open) }}
+                  >
+                    <IconPlusOutline16 size={14} />
+                  </button>
+                </Tooltip>
+              )}
+            />
             <input
               ref={fileInputRef}
               type="file"
@@ -501,7 +528,7 @@ export const InputBar = memo(function InputBar({
             </div>
             {input === undefined || sessionId === undefined
               ? null
-              : renderSlot('conversation.input.left', {})}
+              : renderSlot('conversation.input.left', { pickAttachments })}
           </div>
           <div className={css.trailing}>
             {input === undefined || sessionId === undefined

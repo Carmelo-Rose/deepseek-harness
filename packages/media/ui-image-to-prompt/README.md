@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The image-to-prompt chip gives Web users a quick path from an attached image to the `image_to_prompt` tool. Selecting **Reverse prompt** writes a ready-to-send request into the composer and keeps this tool selected; the user attaches an image and sends as usual. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-image-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
+The image-to-prompt chip gives Web users a quick path from an attached image to the `image_to_prompt` tool. Selecting **Reverse prompt** writes a ready-to-send request into the composer, opens the composer's file picker, and keeps this tool selected; the user picks an image and sends as usual. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-image-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
 
 ## Table of Contents
 
@@ -39,7 +39,7 @@ Choose this package when a Web composition exposes `image_to_prompt` and should 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The client entry registers locale dictionaries and one `conversation.input.left` list item. The idle segment writes its localized reverse-prompt request through `inputActions.setDraft()` and sets the shared composer tool focus. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
+The client entry registers locale dictionaries and one `conversation.input.left` list item. The idle segment writes its localized reverse-prompt request through `inputActions.setDraft()`, sets the shared composer tool focus, and calls the tool row's `pickAttachments()` owner prop so the composer's own file picker opens inside the click gesture. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
 
 </details>
 
@@ -65,7 +65,7 @@ None until the user sends the draft, at which point the ordinary user message ap
 
 ## Known Limitations and Deferred Work
 
-- **Attachment remains a user action**: the chip cannot attach or select an image; users must add one before sending so the tool can use the latest session attachment.
+- **Attachment remains a user action**: the chip opens the composer's file picker but cannot choose the file; users still pick an image before sending so the tool can use the latest session attachment. A composer that refuses attachments (subagent seat, locked bar) opens no picker.
 
 <a id="dev-note"></a>
 ### Dev Note

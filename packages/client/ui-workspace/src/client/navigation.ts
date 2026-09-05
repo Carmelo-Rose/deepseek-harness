@@ -173,7 +173,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private requireDirectoryPicker(): ClientRemote['directoryPicker'] {
-    const directoryPicker = this.directoryPicker ?? this.ctx.get('remote.directoryPicker')
+    // Generated `remote.*` namespaces are not keys of the Context service map,
+    // so this optional lookup carries the face the method already returns.
+    const provided = this.ctx.get('remote.directoryPicker') as ClientRemote['directoryPicker'] | undefined
+    const directoryPicker = this.directoryPicker ?? provided
     if (directoryPicker === undefined) {
       throw new Error('directory picker is unavailable in this composition')
     }

@@ -25,7 +25,7 @@ let overlayWriteLock: Promise<void> = Promise.resolve()
 async function withOverlayWriteLock<T>(run: () => Promise<T>): Promise<T> {
   const previous = overlayWriteLock
   let release!: () => void
-  overlayWriteLock = new Promise<void>(resolve => { release = resolve })
+  overlayWriteLock = new Promise<void>((resolve) => { release = resolve })
   await previous.catch(() => { /* prior overlay write failure must not block the queue */ })
   try {
     return await run()
@@ -48,6 +48,17 @@ export interface AutoGoldOverlayEntry {
 export interface AutoGoldOverlay {
   readonly schemaVersion: typeof AUTO_GOLD_OVERLAY_SCHEMA_VERSION
   readonly entries: readonly AutoGoldOverlayEntry[]
+}
+
+/**
+ * Whether one parsed overlay document carries this schema version and entry list.
+ * @param value - document parsed from the overlay file.
+ * @returns true when the document may be used as an overlay.
+ */
+function isAutoGoldOverlay(value: unknown): value is AutoGoldOverlay {
+  if (typeof value !== 'object' || value === null) return false
+  const document = value as { schemaVersion?: unknown; entries?: unknown }
+  return document.schemaVersion === AUTO_GOLD_OVERLAY_SCHEMA_VERSION && Array.isArray(document.entries)
 }
 
 /**
@@ -80,8 +91,10 @@ export async function loadAutoGoldOverlay(shadowsDir: string): Promise<AutoGoldO
   const overlayPath = path.join(shadowsDir, AUTO_GOLD_OVERLAY_FILENAME)
   try {
     const bytes = await readFile(overlayPath)
-    const parsed = JSON.parse(bytes.toString('utf8')) as AutoGoldOverlay
-    if (parsed.schemaVersion !== AUTO_GOLD_OVERLAY_SCHEMA_VERSION || !Array.isArray(parsed.entries)) {
+    // The file is a durable boundary: validate the parsed document itself
+    // instead of trusting a cast, so a stale or hand-edited overlay is refused.
+    const parsed: unknown = JSON.parse(bytes.toString('utf8'))
+    if (!isAutoGoldOverlay(parsed)) {
       throw new Error('product-pipeline: auto-gold overlay schema is invalid')
     }
     return parsed

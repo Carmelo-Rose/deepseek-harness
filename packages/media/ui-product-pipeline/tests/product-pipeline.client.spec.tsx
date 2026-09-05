@@ -229,10 +229,12 @@ describe('product-pipeline client entry', () => {
     expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation'])
   })
 
-  it('registers only the composer tool chip', () => {
+  it('waits for the Remote mount before registering the composer tool chip', async () => {
     const registers: { name: string; id?: string }[] = []
+    let resolveMount!: () => void
+    const mount = new Promise<void>((resolve) => { resolveMount = resolve })
     const ctx = {
-      remote: { $mount: vi.fn() },
+      remote: { $mount: vi.fn(() => mount) },
       get: vi.fn(),
       effect: vi.fn(),
       locale: { register: vi.fn(), bind: () => t },
@@ -255,8 +257,12 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    apply(ctx as never)
+    const loading = apply(ctx as never)
     expect(ctx.remote.$mount).toHaveBeenCalled()
+    expect(registers).toEqual([])
+
+    resolveMount()
+    await loading
     expect(registers).toEqual([
       { name: 'conversation.input.left', id: 'product-pipeline' },
     ])
@@ -305,7 +311,7 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    apply(ctx as never)
+    await apply(ctx as never)
     await expect(injected?.listCandidates?.()).resolves.toEqual([
       { relativePath: 'sku-1', hasPublishedOutput: false },
     ])

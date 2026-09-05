@@ -112,7 +112,7 @@ async function encodeVisionImage(
   try {
     const image = sharp(imageBytes)
     const meta = await image.metadata()
-    const maxEdge = Math.max(meta.width ?? 0, meta.height ?? 0)
+    const maxEdge = Math.max(meta.width, meta.height)
     if (maxEdge <= ANGLE_VISION_MAX_EDGE_PX) {
       return { bytes: imageBytes, mimeType }
     }

@@ -27,6 +27,7 @@ import type {
   ComposerAttachment, ComposerAttachmentsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
+import type { ComposerToolOwnerProps } from '../src/client/contract/slots.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -244,6 +245,14 @@ function attachmentOwner(slotCalls: readonly { key: string; owner: unknown }[]):
   throw new Error('attachment slot was not rendered')
 }
 
+function toolRowOwner(slotCalls: readonly { key: string; owner: unknown }[]): ComposerToolOwnerProps {
+  for (let i = slotCalls.length - 1; i >= 0; i -= 1) {
+    const call = slotCalls[i]
+    if (call?.key === 'conversation.input.left') return call.owner as ComposerToolOwnerProps
+  }
+  throw new Error('composer tool row was not rendered')
+}
+
 /** The state's placeholder copy (the textarea.placeholder equivalent; the visible layer renders it only while empty). */
 function placeholderOf(container: HTMLElement): string {
   return container.querySelector('[data-composer-input]')?.getAttribute('data-placeholder') ?? ''
@@ -252,6 +261,13 @@ function placeholderOf(container: HTMLElement): string {
 /** Whether the composer surface accepts edits right now (setEditable's DOM face). */
 function editableOf(input: HTMLElement): boolean {
   return input.getAttribute('contenteditable') === 'true'
+}
+
+/** Open the composer plus menu and return one of its rows. */
+function plusMenuRow(view: ReturnType<typeof render>, label: string): HTMLButtonElement {
+  const trigger = view.getByLabelText('添加') as HTMLButtonElement
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger)
+  return view.getByRole('menuitem', { name: label }) as HTMLButtonElement
 }
 
 /** Write the draft through the shell inside act (the seed path; caret lands at the end). */
@@ -808,7 +824,7 @@ describe('running and lock semantics', () => {
     expect(button.getAttribute('aria-label')).toBe('发送消息')
     expect(interruptButton).not.toBeNull()
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
-    expect((view.getByLabelText('添加附件') as HTMLButtonElement).disabled).toBe(true)
+    expect(plusMenuRow(view, '上传附件').disabled).toBe(true)
     expect(view.container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true)
     expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(false)
     fireEvent.click(button)
@@ -823,7 +839,7 @@ describe('running and lock semantics', () => {
   ])('%s keeps ordinary generic-file intake enabled', (_name, projection) => {
     const added = vi.fn(() => null)
     const { view, slotCalls } = bench({ ...projection, addFiles: added })
-    expect((view.getByLabelText('添加附件') as HTMLButtonElement).disabled).toBe(false)
+    expect(plusMenuRow(view, '上传附件').disabled).toBe(false)
     expect(view.container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(false)
     expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
   })
@@ -843,7 +859,7 @@ describe('running and lock semantics', () => {
     })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(placeholderOf(view.container)).toBe('父会话已离线，无法继续发送；仍可停止当前运行')
-    expect((view.getByLabelText('指令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
     expect(button.getAttribute('aria-label')).toBe('发送消息')
     expect(button.disabled).toBe(true)
     expect(interruptButton?.disabled).toBe(false)
@@ -891,7 +907,7 @@ describe('running and lock semantics', () => {
     const { textarea, view } = bench({ disabled: true })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(placeholderOf(view.container)).toBe('会话不可用')
-    expect((view.getByLabelText('指令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('idle primary sends and disables on empty draft', () => {
@@ -1024,7 +1040,7 @@ describe('running and lock semantics', () => {
     expect(editableOf(textarea)).toBe(false)
     expect(textarea.getAttribute('aria-haspopup')).toBe('menu')
     expect(textarea.getAttribute('aria-expanded')).toBe('false')
-    expect((view.getByLabelText('指令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.click(textarea)
     fireEvent.keyDown(textarea, { key: 'Enter' })
@@ -1325,9 +1341,24 @@ describe('strips and variants', () => {
 })
 
 describe('command launcher chrome and control seats', () => {
+  it('opens the composer file picker for a tool-row entry, and refuses while attachments are locked', () => {
+    const opened = vi.fn()
+    const { view, slotCalls } = bench({ addFiles: () => null })
+    view.container.querySelector<HTMLInputElement>('input[type="file"]')!.click = opened
+    act(() => { toolRowOwner(slotCalls).pickAttachments() })
+    expect(opened).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    const locked = bench({ disabled: true, addFiles: () => null })
+    const refused = vi.fn()
+    locked.view.container.querySelector<HTMLInputElement>('input[type="file"]')!.click = refused
+    act(() => { toolRowOwner(locked.slotCalls).pickAttachments() })
+    expect(refused).not.toHaveBeenCalled()
+  })
+
   it('renders the command launcher; the Access chip is absent without the permissions projection; the control seats render EMPTY without entries', () => {
     const { view, slotCalls } = bench()
-    expect(view.getByLabelText('指令')).toBeTruthy()
+    expect(plusMenuRow(view, '指令')).toBeTruthy()
     // Capability absent (no projection value): the chip renders nothing.
     expect(view.queryByLabelText(/^访问模式/)).toBeNull()
     // Every seat dispatched, nothing rendered (render passes may repeat; the
@@ -1346,12 +1377,15 @@ describe('command launcher chrome and control seats', () => {
     const toggleCommandMenu = vi.fn()
     const { view, shell, menuLauncher } = bench({ draft: 'draft text', toggleCommandMenu })
     act(() => { shell.editor.update(() => { $selectDetectSpan({ start: 2, end: 7 }) }, { discrete: true }) })
-    const launcher = view.getByLabelText('指令')
-    expect(launcher.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(launcher)
+    const trigger = view.getByLabelText('添加')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(view.getByRole('menuitem', { name: '指令' }))
     expect(toggleCommandMenu).toHaveBeenCalledExactlyOnceWith({ start: 2, end: 7 })
+    // Picking a row closes the plus menu; the command popup owns its own state.
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
     act(() => { menuLauncher.set('command') })
-    expect(launcher.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('the Access chip renders the projection value and submits a non-Full-access pick directly', async () => {
@@ -1516,7 +1550,7 @@ describe('command launcher chrome and control seats', () => {
   it('disabled locks the Access chip and command launcher (running does not)', () => {
     const permissions = { options: [{ value: 'workspace-write', name: 'workspace-write' }], currentValue: 'workspace-write' }
     const { view } = bench({ disabled: true, permissions })
-    expect((view.getByLabelText('指令') as HTMLButtonElement).disabled).toBe(true)
+    expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
     expect((view.getByLabelText(/^访问模式/) as HTMLButtonElement).disabled).toBe(true)
     cleanup()
     const live = bench({ running: true, permissions })

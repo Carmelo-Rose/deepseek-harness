@@ -97,10 +97,13 @@ describe('Session creation failures', () => {
 
   it('uses the registered managed Workspace path without allocating scratch', async () => {
     const ctx = await baseContext()
+    // The assertion reads this mock directly: a bare reference to the
+    // Workspace face's method is an unbound method.
+    const attachSession = vi.fn(async () => {})
     const workspace = {
       id: 'workspace-1' as WorkspaceId,
       path: '/managed/workspaces/project',
-      attachSession: vi.fn(async () => {}),
+      attachSession,
     } as unknown as Workspace
     ctx.provide('workspaceRegistry', { get: () => workspace, list: () => [workspace] } as never)
     const scratch = vi.fn()
@@ -119,7 +122,7 @@ describe('Session creation failures', () => {
       false,
       undefined,
     )
-    expect(workspace.attachSession).toHaveBeenCalledWith(created.sessionId)
+    expect(attachSession).toHaveBeenCalledWith(created.sessionId)
     expect(scratch).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })

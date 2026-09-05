@@ -233,8 +233,12 @@ export class ConversationController extends Service implements IConversation {
   /** Per-session composer tool focus. */
   readonly toolFocus: ComposerToolFocus
   private readonly submitInterceptors: SubmitInterceptorRegistry
-  /** Built once on first read; the slot registry is a root singleton. */
-  #toolRoster: ObservableSnapshot<readonly ComposerTool[]> | undefined
+  /**
+   * Built once on first read; the slot registry is a root singleton. Callers
+   * reach this instance through the Context service proxy, whose method shadow
+   * rebinds `this`, so the cache cannot live in a `#private` field.
+   */
+  private toolRoster: ObservableSnapshot<readonly ComposerTool[]> | undefined
   /** Live upload state per file-kind draft; images never appear here. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
@@ -290,8 +294,8 @@ export class ConversationController extends Service implements IConversation {
 
   /** @inheritdoc */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
-    this.#toolRoster ??= composerToolRoster(this.ctx.slots)
-    return this.#toolRoster
+    this.toolRoster ??= composerToolRoster(this.ctx.slots)
+    return this.toolRoster
   }
 
   /**

@@ -16,6 +16,17 @@ const BACKGROUND_MIN = 240
 /** L2-normalized feature vector for one studio frame. */
 export type PrototypeFeatureVector = Float32Array
 
+/**
+ * Read one element of a feature buffer at an index the caller's own loop bounds.
+ * @param buffer - feature buffer being read.
+ * @param index - position already known to be inside the buffer.
+ * @returns the stored component.
+ */
+function componentAt(buffer: Float32Array, index: number): number {
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- every caller indexes inside a length it computed from this buffer.
+  return buffer[index]!
+}
+
 /** One slot centroid built from reference images. */
 export interface SlotPrototype {
   readonly slot: number
@@ -45,14 +56,10 @@ export interface PrototypeScoreMap {
  */
 export function l2Normalize(vector: Float32Array): Float32Array {
   let sum = 0
-  for (let index = 0; index < vector.length; index += 1) {
-    sum += vector[index]! * vector[index]!
-  }
+  for (const value of vector) sum += value * value
   const norm = Math.sqrt(sum)
   if (norm <= 0) return vector
-  for (let index = 0; index < vector.length; index += 1) {
-    vector[index]! /= norm
-  }
+  for (const [index, value] of vector.entries()) vector[index] = value / norm
   return vector
 }
 
@@ -65,8 +72,8 @@ export function l2Normalize(vector: Float32Array): Float32Array {
 export function cosineSimilarity(left: PrototypeFeatureVector, right: PrototypeFeatureVector): number {
   const length = Math.min(left.length, right.length)
   let sum = 0
-  for (let index = 0; index < length; index += 1) {
-    sum += left[index]! * right[index]!
+  for (const [index, value] of left.subarray(0, length).entries()) {
+    sum += value * componentAt(right, index)
   }
   return sum
 }
@@ -179,13 +186,11 @@ function averageVectors(vectors: readonly PrototypeFeatureVector[]): PrototypeFe
   const length = vectors[0]?.length ?? 0
   const sum = new Float32Array(length)
   for (const vector of vectors) {
-    for (let index = 0; index < length; index += 1) {
-      sum[index]! += vector[index]!
+    for (const [index, value] of vector.subarray(0, length).entries()) {
+      sum[index] = componentAt(sum, index) + value
     }
   }
-  for (let index = 0; index < length; index += 1) {
-    sum[index]! /= vectors.length
-  }
+  for (const [index, value] of sum.entries()) sum[index] = value / vectors.length
   return l2Normalize(sum)
 }
 

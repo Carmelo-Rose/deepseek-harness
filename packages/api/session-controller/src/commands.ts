@@ -14,6 +14,9 @@ import {
   ReasoningEffortId, createUserMessage, expandAssistantStream, freezeMessage,
 } from '@deepseek-ai/dsh-llm'
 import type { MessageSource } from '@deepseek-ai/dsh-llm'
+// Type-only: merges the optional `managedWorkspaces` service key so the
+// deployment probe below reads a typed face instead of `any`.
+import type {} from '@deepseek-ai/dsh-managed-workspaces'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'

@@ -17,6 +17,10 @@ import { zh } from '../src/client/locales.ts'
 
 const SLOTS = 'test-image-to-prompt-client-slots'
 const SERVICES = 'test-image-to-prompt-client-services'
+
+// The assertion reads this mock directly: a bare reference to the conversation
+// service's method is an unbound method.
+const setToolFocus = vi.fn()
 const UI = '@deepseek-ai/dsh-ui-image-to-prompt/client'
 
 let root: string | undefined
@@ -51,7 +55,7 @@ async function loadComposition(): Promise<Context> {
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
         toolFocus: {
-          set: vi.fn(),
+          set: setToolFocus,
           storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
         },
         composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
@@ -103,14 +107,16 @@ afterEach(async () => {
 })
 
 describe('ImageToPromptChip', () => {
-  it('writes the stable draft and takes composer focus without submitting', () => {
+  it('writes the stable draft, opens the file picker, and takes composer focus without submitting', () => {
     const setDraft = vi.fn()
     const submit = vi.fn()
     const setFocus = vi.fn()
+    const pickAttachments = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       return <ImageToPromptChip {...{
         inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
+        pickAttachments,
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
         useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
           select([{ id: 'image-to-prompt', label: '图片反推' }]),
@@ -128,6 +134,7 @@ describe('ImageToPromptChip', () => {
 
     expect(setDraft).toHaveBeenCalledWith(zh['chip.draft'])
     expect(setFocus).toHaveBeenCalledWith('image-to-prompt')
+    expect(pickAttachments).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '退出图片反推' })).toBeTruthy()
   })
@@ -144,7 +151,7 @@ describe('real Loader composition', () => {
 
     face.setFocus('image-to-prompt')
 
-    expect(ctx.conversation.toolFocus.set).toHaveBeenCalledWith('session-1', 'image-to-prompt')
+    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'image-to-prompt')
   })
 
   it('removes the chip entry when its Loader fiber unloads', async () => {

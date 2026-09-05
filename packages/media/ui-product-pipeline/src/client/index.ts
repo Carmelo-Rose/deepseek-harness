@@ -31,12 +31,13 @@ export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation']
 /**
  * Mount the experimental Remote and register the product-set composer chip.
  * @param ctx - browser client context.
+ * @returns Completes after the Remote contribution is mounted.
  */
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<void> {
   const store = createProductPipelineStore()
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-product-pipeline: dictionaries')
   const t = ctx.locale.bind(NS)
-  void ctx.remote.$mount(productPipelineRemote)
+  await ctx.remote.$mount(productPipelineRemote)
 
   let cached: readonly ProductPipelineCandidate[] | null = null
   let inflight: Promise<readonly ProductPipelineCandidate[]> | null = null

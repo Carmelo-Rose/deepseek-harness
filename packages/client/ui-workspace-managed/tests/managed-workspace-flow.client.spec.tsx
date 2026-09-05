@@ -28,12 +28,15 @@ function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
     startSession: vi.fn(),
     startScratchSession: vi.fn(),
   }
-  const workspaces = {
+  // Assertions read the mocks through this object rather than the IWorkspaces
+  // face: a bare reference to an interface method is an unbound method.
+  const mocks = {
     createManaged: vi.fn(async () => workspace),
     listManagedCandidates: vi.fn(async () => []),
     adoptManaged: vi.fn(async () => workspace),
     ...overrides,
-  } as unknown as IWorkspaces
+  }
+  const workspaces = mocks as unknown as IWorkspaces
   render(<ManagedWorkspaceFlow
     open
     busy={busy}
@@ -44,7 +47,7 @@ function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
     uiWorkspace={uiWorkspace as never}
     t={t as never}
   />)
-  return { workspaces, uiWorkspace, onCancel }
+  return { workspaces, mocks, uiWorkspace, onCancel }
 }
 
 describe('ManagedWorkspaceFlow', () => {
@@ -56,7 +59,7 @@ describe('ManagedWorkspaceFlow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => { expect(b.uiWorkspace.startSession).toHaveBeenCalledWith(workspaceId) })
     expect(b.onCancel).toHaveBeenCalled()
-    expect(b.workspaces.createManaged).toHaveBeenCalledWith({ name: 'Managed One' })
+    expect(b.mocks.createManaged).toHaveBeenCalledWith({ name: 'Managed One' })
   })
 
   it('lists provider candidates and adopts only the branded selection', async () => {
@@ -67,7 +70,7 @@ describe('ManagedWorkspaceFlow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add existing directory' }))
     await screen.findByText('existing-project')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
-    await waitFor(() => { expect(b.workspaces.adoptManaged).toHaveBeenCalledWith({ candidateId }) })
+    await waitFor(() => { expect(b.mocks.adoptManaged).toHaveBeenCalledWith({ candidateId }) })
   })
 
   it('explains why created Workspaces are not adoption candidates', async () => {
@@ -75,7 +78,7 @@ describe('ManagedWorkspaceFlow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add existing directory' }))
     await screen.findByText('No directories are available to add.')
     expect(screen.getByText('This list only shows existing first-level folders that have not been added yet. Blank workspaces created here are added automatically and do not appear again.')).toBeTruthy()
-    expect(b.workspaces.listManagedCandidates).toHaveBeenCalledTimes(1)
+    expect(b.mocks.listManagedCandidates).toHaveBeenCalledTimes(1)
   })
 
   it('starts a scratch Session without a Host path', () => {
@@ -83,8 +86,8 @@ describe('ManagedWorkspaceFlow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue without a workspace' }))
     expect(b.uiWorkspace.startScratchSession).toHaveBeenCalled()
     expect(b.onCancel).toHaveBeenCalled()
-    expect(b.workspaces.createManaged).not.toHaveBeenCalled()
-    expect(b.workspaces.adoptManaged).not.toHaveBeenCalled()
+    expect(b.mocks.createManaged).not.toHaveBeenCalled()
+    expect(b.mocks.adoptManaged).not.toHaveBeenCalled()
   })
 
   it('disables every choice while the owner is committing an outcome', () => {

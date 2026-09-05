@@ -54,6 +54,16 @@ export type DraftFileUpload =
 /** Per-draft upload states keyed by draft attachment id. */
 export type DraftFileUploads = Readonly<Record<string, DraftFileUpload>>
 
+/** Owner values handed to every composer tool-row entry. */
+export interface ComposerToolOwnerProps {
+  /**
+   * Open the composer's file picker, the same intake the plus menu's
+   * attachment row uses. No-ops while the composer refuses attachments
+   * (subagent seat, locked bar, busy admission, or no attachment service).
+   */
+  pickAttachments: () => void
+}
+
 /** Input state handed to the optional attachment presentation plugin. */
 export interface ComposerAttachmentsOwnerProps {
   /** Browser-owned draft attachments in input order. */
@@ -156,7 +166,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     /** Ambient entries below the composer card. */
     'conversation.composer.dock': { kind: 'list'; scope: 'session' }
     /** Compact controls at the left of the composer tool row. */
-    'conversation.input.left': { kind: 'list'; scope: 'session' }
+    'conversation.input.left': { kind: 'list'; scope: 'session'; owner: ComposerToolOwnerProps }
     /** Compact controls before the composer submit action. */
     'conversation.input.right': { kind: 'list'; scope: 'session' }
     /** Resident composer body, including the no-Session inert state. */

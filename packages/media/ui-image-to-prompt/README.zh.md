@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-图片反推 chip 为 Web 用户提供从已附图片到 `image_to_prompt` 工具的快捷路径。选择**图片反推**会把可直接发送的请求写入输入框，并保持该工具选中；用户照常添加图片并发送。这个 chip 不会提交消息，也不会自行调用厂商。把它与 `@deepseek-ai/dsh-tool-image-to-prompt` 一同组合到提供对话工具行的 Web 客户端中。 不发布运行时不变式伴生入口；该包只拥有一次性的浏览器槽位注册，没有 Host 事件或可变数据关系。
+图片反推 chip 为 Web 用户提供从已附图片到 `image_to_prompt` 工具的快捷路径。选择**图片反推**会把可直接发送的请求写入输入框、打开输入框的文件选择器，并保持该工具选中；用户选好图片后照常发送。这个 chip 不会提交消息，也不会自行调用厂商。把它与 `@deepseek-ai/dsh-tool-image-to-prompt` 一同组合到提供对话工具行的 Web 客户端中。 不发布运行时不变式伴生入口；该包只拥有一次性的浏览器槽位注册，没有 Host 事件或可变数据关系。
 
 ## 目录
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-客户端入口注册 locale 字典与一个 `conversation.input.left` 列表项。闲置 segment 通过 `inputActions.setDraft()` 写入本地化的反推请求，并设置共享的 composer tool focus。聚焦后的展示使用共享的 `ModeChip` 切换与退出控件；不持久化状态，也不提交消息。
+客户端入口注册 locale 字典与一个 `conversation.input.left` 列表项。闲置 segment 通过 `inputActions.setDraft()` 写入本地化的反推请求，设置共享的 composer tool focus，并调用工具行的 `pickAttachments()` owner prop，让输入框自己的文件选择器在这次点击手势内打开。聚焦后的展示使用共享的 `ModeChip` 切换与退出控件；不持久化状态，也不提交消息。
 
 </details>
 
@@ -66,7 +66,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办事项
 
-- **添加图片仍是用户操作**：chip 无法附加或选择图片；用户必须在发送前添加图片，工具才可以使用最近的会话附件。
+- **添加图片仍是用户操作**：chip 会打开输入框的文件选择器，但不会替用户选文件；用户仍需在发送前选好图片，工具才可以使用最近的会话附件。输入框拒绝附件时（子代理席位、锁定态）不会打开选择器。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -267,7 +267,7 @@ function mapManagedError(
   const remote = remoteErrorOf(error)
   if (remote !== undefined) return remote
   if (error instanceof ManagedWorkspaceError) {
-    return new RemoteError(error.code, error.message, error.details as never, { cause: error })
+    return new RemoteError(error.code, error.message, error.details, { cause: error })
   }
-  return new RemoteError(fallbackCode, errorMessage(error), details as never, { cause: error })
+  return new RemoteError(fallbackCode, errorMessage(error), details, { cause: error })
 }

@@ -46,6 +46,7 @@
     { "path": "../../util/time" },
     { "path": "../../typert/protocol" },
     { "path": "../../typert/registry" },
+    { "path": "../../workspace/managed-workspaces" },
     { "path": "../../workspace/workspace" }
   ]
 }
