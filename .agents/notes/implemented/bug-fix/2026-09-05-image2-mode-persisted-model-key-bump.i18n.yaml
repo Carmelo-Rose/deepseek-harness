@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-05-image2-mode-persisted-model-key-bump.md
+2026-09-05-image2-mode-persisted-model-key-bump.md: 8c348a8cf626a7b0cae2561b139b2f8b925a642f
+2026-09-05-image2-mode-persisted-model-key-bump.zh.md: 04e5df08729b0d09be777e1b3fead9630f1f5623

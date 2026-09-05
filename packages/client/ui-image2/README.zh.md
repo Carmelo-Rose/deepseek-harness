@@ -47,7 +47,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：画廊、灯箱、下载、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
 
-工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode` 只保存模式运行所需的设置（模板、模型选择、比例、张数）。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v2` 只保存模式运行所需的设置（模板、模型选择、比例、张数）；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并，形状一变就得让旧键退役，而不是在读出来缺字段之后再打补丁。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
 
 ### 模型与清晰度
 
