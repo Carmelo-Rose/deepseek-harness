@@ -31,7 +31,7 @@
 import { mkdir, open, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
-import { flock } from 'fs-ext'
+import type { flock as Flock } from 'fs-ext'
 import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { acquireLockHandleWin32, releaseLockHandleWin32 } from './win32.ts'
@@ -44,8 +44,17 @@ type HeldLock =
   | { readonly kind: 'posix'; readonly handle: FileHandle }
   | { readonly kind: 'win32'; readonly handle: number }
 
-/** Promise face over fs-ext's callback flock, pinned to its string-flag overload. */
-function flockAsync(fd: number, flags: 'exnb' | 'un'): Promise<void> {
+/**
+ * Promise face over fs-ext's callback flock, pinned to its string-flag overload.
+ * Imports fs-ext lazily, on first call: this only ever runs on the POSIX
+ * branch, and a static top-level import would force Node to load fs-ext's
+ * native binding on Windows too, where it is never called — a machine with
+ * no working node-gyp toolchain for fs-ext (which has no prebuilt binary)
+ * would otherwise fail to load this module at all, even though it never
+ * needs fs-ext.
+ */
+async function flockAsync(fd: number, flags: 'exnb' | 'un'): Promise<void> {
+  const { flock } = await import('fs-ext') as { flock: typeof Flock }
   return new Promise((resolve, reject) => {
     flock(fd, flags, (error) => {
       if (error) reject(error)

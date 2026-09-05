@@ -122,6 +122,32 @@ vendor manifest 守卫检查 `vendor/*/src` 下的改动是否连同对应的 `v
 
 贡献者可以选择运行 `pnpm run check:all`，执行全面的本地门禁集。该命令独立于 Git 钩子，也不是对 agent 的指令。
 
+### 合并官方上游更新
+
+本仓库长期跟随官方 `main`，每轮合并都会重新触碰同一批部署定制点，因此有三项与合并配套的约定。
+
+启用 `git rerere`，让 Git 记录冲突解法，并在同一冲突再次出现时自动重放：
+
+```sh
+git config --local rerere.enabled true
+```
+
+解法记录存放在 `.git/rr-cache/`，不随仓库分发，因此每个 checkout 各自积累，且只对启用之后手工解决过的冲突生效。`rerere.autoUpdate` 保持关闭：重放结果留在工作区而不自动暂存，合并后仍应复查。由配对合并驱动负责的 `*.i18n.yaml` 不适用重放解法，这些记录应按上一节重新生成。
+
+部署构建必须选择 official profile。`ui-brand-official` 在 `apply()` 首行按 `DSH_CLIENT_BUILD_PROFILE` 提前返回，因此默认 profile 的产物会让品牌槽位回落到内置占位；侧边栏标记的回落图与官方注册的图相同，`conversation.hero.brand.mark` 则回落为内置图形，是唯一能区分两种 profile 的槽位。在部署机上把选择器设为持久环境变量，可使任何完整构建（包括内部调用 `npm run build` 的 `test:web` 系列脚本）都产出 official 产物：
+
+```sh
+DSH_BUILD_CLIENT_PROFILE=official
+```
+
+启动部署实例前校验磁盘上的产物：
+
+```sh
+pnpm run verify-official-client-build
+```
+
+[该脚本](../scripts/verify-official-client-build.ts)按完整的 official 公开环境读取构建记录，因此缺少记录、profile 与标题不符、产物 commit 与 HEAD 不一致（拉取后未重新构建），以及记录写入后被局部构建改动的产物，都会以非零状态退出。
+
 ### CI 门禁
 
 keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
