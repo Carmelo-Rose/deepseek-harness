@@ -13,6 +13,7 @@
   config:
     apiKeyEnv: ARK_API_KEY
     baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+    model: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-evolving'
 
 - insert:
     - id: product-pipeline
