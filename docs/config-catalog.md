@@ -949,7 +949,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/host/frontend-static/src/index.ts:30`](../packages/host/frontend-static/src/index.ts)
+Source: [`packages/host/frontend-static/src/index.ts:34`](../packages/host/frontend-static/src/index.ts)
 
 <a id="deepseek-aidsh-host-webserver"></a>
 
@@ -1010,7 +1010,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:60`](../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:89`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 
