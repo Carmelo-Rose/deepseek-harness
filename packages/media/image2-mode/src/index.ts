@@ -75,7 +75,9 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
     failed: source.failed,
     stopped: source.stopped,
     model: source.model,
-    ...source.imageSize === undefined ? {} : { imageSize: source.imageSize },
+    // Image2 only ever asks the kernel for 4K (see resolveImage2Model), so a
+    // present kernel imageSize is always the one HD size this checkpoint holds.
+    ...source.imageSize === '4K' ? { imageSize: source.imageSize } : {},
   })
 }
 
@@ -119,7 +121,8 @@ function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
 
 /**
  * Resolve the request's model selection, defaulting an omitted one and
- * rejecting an illegal pair (Nano Banana Pro at standard quality) loudly.
+ * rejecting anything outside the four legal routes (an unknown model, or an HD
+ * size other than 4K) loudly.
  * @param selection - the wire selection, possibly absent.
  * @returns the validated selection.
  */

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-04-image2-subject-references-and-model-selection.md
-2026-09-04-image2-subject-references-and-model-selection.md: 31d8b1bc8c60d939ca2610c6bad45b73654a9167
-2026-09-04-image2-subject-references-and-model-selection.zh.md: 0dd63d0aa1b99511d71e2ac743d0ead282acac3e
+2026-09-04-image2-subject-references-and-model-selection.md: 2f2c2d1281b59dc67e0a20bfe710ffb30c1e61ce
+2026-09-04-image2-subject-references-and-model-selection.zh.md: e99fe2b7ac6ada67cd713022c52ce967c0fa3ec6

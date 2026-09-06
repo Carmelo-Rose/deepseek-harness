@@ -43,11 +43,7 @@ const slotSchema = z.object({
   error: z.string().optional(),
 }) as unknown as z.ZodType<Image2JobSlot>
 
-const hdSizeSchema = z.union([
-  z.literal('1K'),
-  z.literal('2K'),
-  z.literal('4K'),
-]) satisfies z.ZodType<Image2HdSize>
+const hdSizeSchema = z.literal('4K') satisfies z.ZodType<Image2HdSize>
 
 const snapshotSchema = z.object({
   slots: z.array(slotSchema),
@@ -59,8 +55,9 @@ const snapshotSchema = z.object({
 }) as unknown as z.ZodType<Image2JobSnapshot>
 
 /**
- * The nine legal model routes. Nano Banana Pro has no standard arm, so the
- * union refuses that pair at the storage boundary as well as in the types.
+ * The four legal model routes: two models, each at standard or HD-4K. The HD
+ * arm still names `size` so a row records the resolution it ran at, even though
+ * `4K` is the only value.
  */
 const modelSelectionSchema = z.union([
   z.object({
@@ -68,11 +65,7 @@ const modelSelectionSchema = z.union([
     quality: z.literal('standard'),
   }),
   z.object({
-    model: z.union([
-      z.literal('gpt-image-2'),
-      z.literal('nano-banana-2'),
-      z.literal('nano-banana-pro'),
-    ]),
+    model: z.union([z.literal('gpt-image-2'), z.literal('nano-banana-2')]),
     quality: z.literal('hd'),
     size: hdSizeSchema,
   }),
@@ -112,9 +105,11 @@ export const image2HistoryItemSchema = z.object({
 export const image2HistoryDomainSpec = defineDomain({
   name: 'image2_history',
   // v1 adds sessionId, the compiled generation prompt, and the model
-  // selection. Pre-release stance: no compatibleVersions, so a v0 medium is
-  // rejected instead of migrated.
-  version: 1,
+  // selection. v2 drops Nano Banana Pro and the 1K/2K HD sizes, so a v1 row
+  // that used either no longer satisfies the model or size schemas.
+  // Pre-release stance: no compatibleVersions, so an older medium is rejected
+  // instead of migrated.
+  version: 2,
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),
   },

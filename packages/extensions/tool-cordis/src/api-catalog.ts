@@ -4445,7 +4445,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
   },
   {
     name: 'Image2GenerateResult',
@@ -4456,8 +4456,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
   },
   {
+    name: 'Image2HdSize',
+    declaration: 'export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number];',
+  },
+  {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2JobId',
@@ -4473,7 +4477,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSnapshot',
-    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n}',
+    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: Image2HdSize;\n}',
   },
   {
     name: 'Image2ListRequest',
@@ -4486,6 +4490,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2ListValue',
     declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
+  },
+  {
+    name: 'Image2ModelChoice',
+    declaration: 'export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number];',
+  },
+  {
+    name: 'Image2ModelSelection',
+    declaration: 'export type Image2ModelSelection = {\n    readonly model: Image2ModelChoice;\n    readonly quality: \'standard\';\n} | {\n    readonly model: Image2ModelChoice;\n    readonly quality: \'hd\';\n    readonly size: Image2HdSize;\n};',
   },
   {
     name: 'Image2Rejected',
@@ -4537,7 +4549,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n}',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n}',
   },
   {
     name: 'ImageGenerationRun',
@@ -4553,7 +4565,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationSnapshot',
-    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n}',
+    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: ImageSize;\n}',
   },
   {
     name: 'ImageMediaType',
@@ -4562,6 +4574,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageRequestPolicy',
     declaration: 'export interface ImageRequestPolicy {\n    maxPixels: number;\n    maxBytes: number;\n}',
+  },
+  {
+    name: 'ImageSize',
+    declaration: 'export type ImageSize = (typeof IMAGE_SIZES)[number];',
   },
   {
     name: 'ImageSlotRecord',

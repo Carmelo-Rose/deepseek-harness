@@ -529,12 +529,39 @@ describe('imageGeneration high-definition sizing', () => {
     vi.stubGlobal('fetch', fetchMock)
     const snapshot = await ctx.imageGeneration.generate({
       ...REQUEST,
-      model: 'nano-banana-pro',
+      model: 'nano-banana-2',
       imageSize: '4K',
     }).result
-    expect(requestBody(fetchMock)).toMatchObject({ model: 'nano-banana-pro', imageSize: '4K' })
-    expect(snapshot.model).toBe('nano-banana-pro')
+    expect(requestBody(fetchMock)).toMatchObject({ model: 'nano-banana-2', aspectRatio: '1:1', imageSize: '4K' })
+    expect(snapshot.model).toBe('nano-banana-2')
     expect(snapshot.imageSize).toBe('4K')
+  })
+
+  it('encodes gpt-image-2-vip size as pixel dimensions in aspectRatio with no imageSize field', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      aspectRatio: '9:16',
+      model: 'gpt-image-2-vip',
+      imageSize: '4K',
+    }).result
+    const body = requestBody(fetchMock)
+    expect(body).toMatchObject({ model: 'gpt-image-2-vip', aspectRatio: '2160x3840' })
+    expect(body).not.toHaveProperty('imageSize')
+    expect(snapshot.model).toBe('gpt-image-2-vip')
+    expect(snapshot.imageSize).toBe('4K')
+  })
+
+  it('rejects gpt-image-2-vip without an imageSize before any fetch', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      model: 'gpt-image-2-vip',
+    }).result).rejects.toThrow(/gpt-image-2-vip requires imageSize/u)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('omits imageSize entirely for a standard request', async () => {

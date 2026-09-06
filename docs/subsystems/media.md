@@ -24,9 +24,11 @@ interface ImageGenerationRequest {
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
-   * High-definition output size. Written into the vendor body only when
-   * present; a standard-quality request omits it, which is what selects the
-   * vendor's default resolution.
+   * High-definition output size. A standard-quality request omits it, which is
+   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
+   * model's required `WIDTHxHEIGHT` string; every other HD model receives
+   * `imageSize` in the body directly.
    */
   readonly imageSize?: ImageSize
 }
@@ -60,7 +62,7 @@ interface ImageGenerationRun {
 
 ## Vendor contract and slot lifecycle
 
-One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with `{ model, prompt, images, aspectRatio, replyType: "json" }` plus `imageSize` when the request carried one; a direct URL in the response (`results[0].url`/`url`/`imageUrl`/`data.url`) ends the attempt, otherwise the kernel polls `{baseUrl}{resultPath}?id=` with the task id (`id`/`task_id`/`data.id`) every `pollIntervalMs` under the upstream-fixed 120s per-attempt budget, with up to `maxAttempts` attempts per slot. A transient poll failure keeps polling — it never re-submits generate, because the in-flight submission is likely billable.
+One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with `{ model, prompt, images, aspectRatio, replyType: "json" }` plus `imageSize` when the request carried one — except for `gpt-image-2-vip`, whose size rides as pixel dimensions in `aspectRatio` and which sends no `imageSize`; a direct URL in the response (`results[0].url`/`url`/`imageUrl`/`data.url`) ends the attempt, otherwise the kernel polls `{baseUrl}{resultPath}?id=` with the task id (`id`/`task_id`/`data.id`) every `pollIntervalMs` under the upstream-fixed 120s per-attempt budget, with up to `maxAttempts` attempts per slot. A transient poll failure keeps polling — it never re-submits generate, because the in-flight submission is likely billable.
 
 `cancel()` is a soft stop: it blocks the next attempt or unstarted slot while in-flight vendor requests complete. The caller's `AbortSignal` hard-aborts and rejects `result`. A whole run also ends at the service's `timeoutMs`.
 

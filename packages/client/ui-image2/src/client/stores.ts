@@ -54,10 +54,13 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     }),
     // v2: `model` joined the persisted shape in bc14041054 without a key bump,
     // so a v1 blob rehydrates with `model` missing — Image2Chip then reads
-    // `model.model` on undefined. The engine persists whole-value (see
-    // dsh-client-store's attachPersistence) with no merge-on-load, so a
-    // shape change must retire the old key rather than patch around it.
-    persist: 'dsh.image2.mode.v2',
+    // `model.model` on undefined. v3: Nano Banana Pro and the 1K/2K HD sizes
+    // were removed, so a v2 blob may carry `model.model === 'nano-banana-pro'`
+    // or `model.size` of `1K`/`2K`, which the chip can no longer render. The
+    // engine persists whole-value (see dsh-client-store's attachPersistence)
+    // with no merge-on-load, so a shape change must retire the old key rather
+    // than patch around it.
+    persist: 'dsh.image2.mode.v3',
     actions: {
       setTemplateId: (d, templateId: Image2TemplateId | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = model },

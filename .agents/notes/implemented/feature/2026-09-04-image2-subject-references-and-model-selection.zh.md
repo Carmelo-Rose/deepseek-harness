@@ -14,21 +14,20 @@ Image2 组图器只有一个隐含的模型和一个隐含的分辨率。想要�
 
 两项能力落在现有的 Image2 表面上。不新增包，不改动模型可见的 `generate_image` 工具，也不改动 product pipeline。
 
-### 三个可见模型，一个清晰度控件
+### 可见模型，一个清晰度控件
 
-组图 chip 上恰好显示三个名字——GPT Image 2、Nano Banana 2、Nano Banana Pro——旁边是标准/高清控件。厂商变体 id 从不露出。映射由 `packages/media/image2-mode/src/types.ts` 拥有，形式是一个判别联合加 `resolveImage2Model`：
+组图 chip 上在标准/高清控件旁显示模型名字；厂商变体 id 从不露出。映射由 `packages/media/image2-mode/src/types.ts` 拥有，形式是一个判别联合加 `resolveImage2Model`。该表面在 [Trim Image2 to two models and 4K-only HD](../simplification/2026-09-05-image2-trim-models-and-hd-sizes.zh.md) 中被精简为两个模型、高清只有 4K；当前路由为：
 
 | UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
 |---|---|---|---|
 | GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
-| GPT Image 2 | 高清 1K/2K/4K | `gpt-image-2-vip` | 所选尺寸 |
+| GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K`（以像素尺寸发送）|
 | Nano Banana 2 | 标准 | `nano-banana-fast` | 省略 |
-| Nano Banana 2 | 高清 1K/2K/4K | `nano-banana-2` | 所选尺寸 |
-| Nano Banana Pro | 高清 1K/2K/4K | `nano-banana-pro` | 所选尺寸 |
+| Nano Banana 2 | 高清 4K | `nano-banana-2` | `4K` |
 
-Nano Banana Pro 没有标准档，因此该联合里没有这一支，`isImage2ModelSelection` 也会在 Remote 边界上拒绝它。切换规则位于 `packages/client/ui-image2/src/client/models.ts`：GPT ⇄ Nano Banana 2 保留当前清晰度；切到 Pro 时标准提升为高清 1K，已有分辨率保留；从 Pro 切回时保留分辨率，而不是悄悄掉回标准。Image2 的默认值是 GPT Image 2 标准。
+两个模型都支持任一清晰度，所以判别联合的标准分支直接写模型选择，`isImage2ModelSelection` 在 Remote 边界上再校验一次这个组合。切换规则位于 `packages/client/ui-image2/src/client/models.ts`：换模型会把当前清晰度带过去，换清晰度则在标准 ⇄ 高清 4K 之间切换。Image2 的默认值是 GPT Image 2 标准。
 
-内核只多了一个可选字段。`ImageGenerationRequest.imageSize`（`1K` / `2K` / `4K`）只在存在时写入厂商请求体——正是这次省略选中了厂商的默认分辨率，所以没有可发送的"标准"值——终态快照会回显实际发送的模型，高清运行还会回显尺寸。
+内核只多了一个可选字段。`ImageGenerationRequest.imageSize`（`1K` / `2K` / `4K`——内核仍接受全部三个，尽管 Image2 现在只要 `4K`）只在存在时写入厂商请求体——正是这次省略选中了厂商的默认分辨率，所以没有可发送的"标准"值——终态快照会回显实际发送的模型，高清运行还会回显请求的尺寸。
 
 ### 会话级 `@主体` 引用
 
@@ -82,8 +81,9 @@ Image2 UI 现在多了一条需要在历史复用和重试之间保持诚实的�
 
 ## Testing
 
-`packages/media/image-generation/tests/image-generation.spec.ts` 覆盖高清请求体字段、标准模式的省略与被拒绝的尺寸。`packages/media/image2-mode/tests/image2-mode.spec.ts` 覆盖全部九条合法路由、被拒绝的 Pro-标准组合、事件与历史上记录的提示词与模型，以及重放该行的重试。`packages/client/ui-image2/tests/subjects.client.spec.ts` 覆盖切换规则、注册表生命周期、提交规划（编号、去重、上限）以及来源的门控与拒绝；`composer-subjects.client.spec.tsx` 用真实的插件接线驱动同样的路径；`subject-panel.client.spec.tsx` 覆盖三种图片来源。`packages/client/ui-conversation` 覆盖 chip 节点、occurrence 与视图上的缩略图、`removeReferences` 以及 sink 投影；`packages/client/ui-input-trigger` 覆盖带缩略图的候选行。
+`packages/media/image-generation/tests/image-generation.spec.ts` 覆盖高清请求体字段、标准模式的省略与被拒绝的尺寸。`packages/media/image2-mode/tests/image2-mode.spec.ts` 覆盖合法路由、一个被拒绝的非法组合、事件与历史上记录的提示词与模型，以及重放该行的重试。`packages/client/ui-image2/tests/subjects.client.spec.ts` 覆盖切换规则、注册表生命周期、提交规划（编号、去重、上限）以及来源的门控与拒绝；`composer-subjects.client.spec.tsx` 用真实的插件接线驱动同样的路径；`subject-panel.client.spec.tsx` 覆盖三种图片来源。`packages/client/ui-conversation` 覆盖 chip 节点、occurrence 与视图上的缩略图、`removeReferences` 以及 sink 投影；`packages/client/ui-input-trigger` 覆盖带缩略图的候选行。
 
 ## Related
 
 - [generate_image 与 Image2 模式](2026-08-21-generate-image-and-image2-mode.zh.md) —— 本次扩展所基于的表面
+- [Trim Image2 to two models and 4K-only HD](../simplification/2026-09-05-image2-trim-models-and-hd-sizes.zh.md) —— 精简本次引入的模型/清晰度表面，并修正 `gpt-image-2-vip` 的厂商编码

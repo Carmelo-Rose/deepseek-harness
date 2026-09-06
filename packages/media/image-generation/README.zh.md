@@ -30,7 +30,7 @@ kind: "package-reference"
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重）、可选 `model` 与可选 `imageSize`（`1K` / `2K` / `4K`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
-`imageSize` 只在存在时写入厂商请求体，标准清晰度的请求直接省略该字段——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。终态快照会回显实际发送的 `model`，高清运行还会回显 `imageSize`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的三个模型映射到 `gpt-image-2` / `gpt-image-2-vip` / `nano-banana-fast` / `nano-banana-2` / `nano-banana-pro`，内核只发送拿到的值。
+标准清晰度的请求直接省略 `imageSize`——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。终态快照会回显实际发送的 `model`，高清运行还会回显请求携带的 `imageSize`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2` / `gpt-image-2-vip` / `nano-banana-fast` / `nano-banana-2`，内核只发送拿到的值。
 
 每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 

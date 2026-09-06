@@ -27,33 +27,29 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
 /**
- * The three models Image2 shows, in display order. These are UI identities,
- * not vendor model ids: `resolveImage2Model` maps one selection onto the
- * vendor model (`-fast` / `-vip` variants included), so the UI never has to
- * name a variant the user did not ask for.
+ * The two models Image2 shows, in display order. These are UI identities, not
+ * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
+ * model (`-fast` / `-vip` variants included), so the UI never has to name a
+ * variant the user did not ask for.
  */
-export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2', 'nano-banana-pro'] as const
+export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2'] as const
 
 /** One model the Image2 UI offers. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
-/** High-definition output sizes, in display order. */
-export const IMAGE2_HD_SIZES = ['1K', '2K', '4K'] as const
+/** The Image2 high-definition tier, which is 4K only. */
+export const IMAGE2_HD_SIZES = ['4K'] as const
 
 /** One accepted high-definition output size. */
 export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
 
 /**
- * One model + quality selection. GPT Image 2 and Nano Banana 2 accept either
- * quality; Nano Banana Pro is high-definition only, so the union has no
- * standard arm for it and an illegal pair cannot be constructed at all.
+ * One model + quality selection. Both models accept either quality; an HD
+ * selection also names its size, which is always `4K`.
  */
 export type Image2ModelSelection =
-  | { readonly model: Image2StandardCapableModel; readonly quality: 'standard' }
+  | { readonly model: Image2ModelChoice; readonly quality: 'standard' }
   | { readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize }
-
-/** The models that also offer a standard tier; Nano Banana Pro is HD-only. */
-export type Image2StandardCapableModel = Exclude<Image2ModelChoice, 'nano-banana-pro'>
 
 /** The Image2 default: GPT Image 2 at standard quality. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
@@ -78,9 +74,7 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
   if (selection.quality === 'standard') {
     return Object.freeze({ model: selection.model === 'gpt-image-2' ? 'gpt-image-2' : 'nano-banana-fast' })
   }
-  const model = selection.model === 'gpt-image-2'
-    ? 'gpt-image-2-vip'
-    : selection.model === 'nano-banana-2' ? 'nano-banana-2' : 'nano-banana-pro'
+  const model = selection.model === 'gpt-image-2' ? 'gpt-image-2-vip' : 'nano-banana-2'
   return Object.freeze({ model, imageSize: selection.size })
 }
 
@@ -88,13 +82,13 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
  * Validate one selection arriving over the wire; the discriminated union is a
  * compile-time guarantee only, so the Remote boundary re-checks it.
  * @param selection - candidate selection.
- * @returns whether the pair is one of the nine legal routes.
+ * @returns whether the pair is one of the four legal routes (two models × standard/HD-4K).
  */
 export function isImage2ModelSelection(selection: unknown): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size } = selection as Record<string, unknown>
   if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
-  if (quality === 'standard') return model !== 'nano-banana-pro' && size === undefined
+  if (quality === 'standard') return size === undefined
   if (quality !== 'hd') return false
   return typeof size === 'string' && (IMAGE2_HD_SIZES as readonly string[]).includes(size)
 }

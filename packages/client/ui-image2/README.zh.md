@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、三模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、两模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
 
 ## 目录
 
@@ -47,11 +47,11 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：画廊、灯箱、下载、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
 
-工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v2` 只保存模式运行所需的设置（模板、模型选择、比例、张数）；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并，形状一变就得让旧键退役，而不是在读出来缺字段之后再打补丁。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v3` 只保存模式运行所需的设置（模板、模型选择、比例、张数）；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并，形状一变就得让旧键退役，而不是在读出来缺字段之后再打补丁。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
 
 ### 模型与清晰度
 
-chip 上只出现三个名字——GPT Image 2、Nano Banana 2、Nano Banana Pro——以及一个清晰度控件。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度组合解析它们。在 GPT Image 2 与 Nano Banana 2 之间切换保留当前的标准/高清状态；切到没有标准档的 Nano Banana Pro 时，标准会提升为高清 1K，已有的高清分辨率保留；从 Pro 切回时保留分辨率，而不是掉回标准。复用历史行会恢复该行运行时的模型选择，单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+chip 上只出现两个名字——GPT Image 2、Nano Banana 2——以及一个清晰度控件，只有标准和高清 4K 两项。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度组合解析它们。在两个模型之间切换会原样保留当前的标准/高清状态。复用历史行会恢复该行运行时的模型选择，单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
 
 ### `@主体` 引用
 

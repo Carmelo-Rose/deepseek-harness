@@ -305,7 +305,7 @@ describe('composer subject wiring', () => {
         subjectRef(hatAt, 'image2-subject-2', '@hat.png'),
       ],
       imageIds: ['d1' as DraftAttachmentId],
-      model: { model: 'gpt-image-2', quality: 'hd', size: '2K' },
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 1,
     })

@@ -14,21 +14,20 @@ Reference images had a second, sharper problem. Image2 accepts up to six of them
 
 Two capabilities land in the existing Image2 surface. No new package, no change to the model-facing `generate_image` tool, and no change to the product pipeline.
 
-### Three visible models, one quality control
+### Visible models, one quality control
 
-The composer chip shows exactly three names — GPT Image 2, Nano Banana 2, Nano Banana Pro — beside a standard-or-HD control. Vendor variant ids never surface. `packages/media/image2-mode/src/types.ts` owns the mapping, as a discriminated union plus `resolveImage2Model`:
+The composer chip shows model names beside a standard-or-HD control; vendor variant ids never surface. `packages/media/image2-mode/src/types.ts` owns the mapping, as a discriminated union plus `resolveImage2Model`. This surface was trimmed to two models and 4K-only HD in [Trim Image2 to two models and 4K-only HD](../simplification/2026-09-05-image2-trim-models-and-hd-sizes.md); the current routes are:
 
 | UI model | Quality | Vendor `model` | `imageSize` |
 |---|---|---|---|
 | GPT Image 2 | standard | `gpt-image-2` | omitted |
-| GPT Image 2 | hd 1K/2K/4K | `gpt-image-2-vip` | the chosen size |
+| GPT Image 2 | hd 4K | `gpt-image-2-vip` | `4K` (sent as pixel dimensions) |
 | Nano Banana 2 | standard | `nano-banana-fast` | omitted |
-| Nano Banana 2 | hd 1K/2K/4K | `nano-banana-2` | the chosen size |
-| Nano Banana Pro | hd 1K/2K/4K | `nano-banana-pro` | the chosen size |
+| Nano Banana 2 | hd 4K | `nano-banana-2` | `4K` |
 
-Nano Banana Pro has no standard tier, so the union has no arm for that pair and `isImage2ModelSelection` rejects it at the Remote boundary as well. The switch rules live in `packages/client/ui-image2/src/client/models.ts`: GPT ⇄ Nano Banana 2 keep the current quality; moving to Pro promotes standard to HD 1K and keeps an existing resolution; moving off Pro keeps the resolution rather than silently dropping to standard. The Image2 default is GPT Image 2 standard.
+Both models accept either quality, so the discriminated union's standard arm names the model choice directly and `isImage2ModelSelection` re-checks the pair at the Remote boundary. The switch rules live in `packages/client/ui-image2/src/client/models.ts`: switching models carries the current quality across, and switching quality toggles standard ⇄ HD 4K. The Image2 default is GPT Image 2 standard.
 
-The kernel gained one optional field. `ImageGenerationRequest.imageSize` (`1K` / `2K` / `4K`) is written into the vendor body only when present — the omission is what selects the vendor's default resolution, so there is no "standard" value to send — and the terminal snapshot echoes the model actually sent plus, for an HD run, its size.
+The kernel gained one optional field. `ImageGenerationRequest.imageSize` (`1K` / `2K` / `4K` — the kernel still accepts all three even though Image2 now only asks for `4K`) is written into the vendor body only when present — the omission is what selects the vendor's default resolution, so there is no "standard" value to send — and the terminal snapshot echoes the model actually sent plus, for an HD run, its requested size.
 
 ### Session `@subject` references
 
@@ -82,8 +81,9 @@ Subjects cost one deliberate asymmetry: an upload or a history image stays reusa
 
 ## Testing
 
-`packages/media/image-generation/tests/image-generation.spec.ts` covers the HD body field, the standard omission, and the rejected size. `packages/media/image2-mode/tests/image2-mode.spec.ts` covers all nine legal routes, the rejected Pro-standard pair, the recorded prompts and model on events and history, and the retry replaying the row. `packages/client/ui-image2/tests/subjects.client.spec.ts` covers the switch rules, the registry lifecycle, submission planning (numbering, dedupe, the cap), and the source's gating and refusals; `composer-subjects.client.spec.tsx` drives the same paths through the real plugin wiring; `subject-panel.client.spec.tsx` covers the three picture sources. `packages/client/ui-conversation` covers the thumbnail on the chip node, occurrence, and view, `removeReferences`, and the sink projection; `packages/client/ui-input-trigger` covers the thumbnail candidate row.
+`packages/media/image-generation/tests/image-generation.spec.ts` covers the HD body field, the standard omission, and the rejected size. `packages/media/image2-mode/tests/image2-mode.spec.ts` covers the legal routes, a rejected illegal pair, the recorded prompts and model on events and history, and the retry replaying the row. `packages/client/ui-image2/tests/subjects.client.spec.ts` covers the switch rules, the registry lifecycle, submission planning (numbering, dedupe, the cap), and the source's gating and refusals; `composer-subjects.client.spec.tsx` drives the same paths through the real plugin wiring; `subject-panel.client.spec.tsx` covers the three picture sources. `packages/client/ui-conversation` covers the thumbnail on the chip node, occurrence, and view, `removeReferences`, and the sink projection; `packages/client/ui-input-trigger` covers the thumbnail candidate row.
 
 ## Related
 
 - [generate_image and Image2 mode](2026-08-21-generate-image-and-image2-mode.md) — the surface this extends
+- [Trim Image2 to two models and 4K-only HD](../simplification/2026-09-05-image2-trim-models-and-hd-sizes.md) — trims the model/quality surface this introduced and fixes the `gpt-image-2-vip` vendor encoding

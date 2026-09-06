@@ -13,9 +13,7 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
 import { zh } from '../src/client/locales.ts'
-import {
-  image2SelectModel, image2SelectQuality, image2SupportsStandard,
-} from '../src/client/models.ts'
+import { image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
 import { planImage2Submission } from '../src/client/prompt.ts'
 import { createImage2SubjectSource } from '../src/client/subject-source.ts'
 import {
@@ -59,31 +57,24 @@ const REF: ImageAttachmentRef = {
 }
 
 describe('model selection rules', () => {
-  it('keeps standard between the two standard-capable models and promotes it for Pro', () => {
+  it('carries the standard quality across a model switch', () => {
     const standard = { model: 'gpt-image-2', quality: 'standard' } as const
-    expect(image2SupportsStandard('gpt-image-2')).toBe(true)
-    expect(image2SupportsStandard('nano-banana-pro')).toBe(false)
     expect(image2SelectModel(standard, 'nano-banana-2'))
       .toEqual({ model: 'nano-banana-2', quality: 'standard' })
-    expect(image2SelectModel(standard, 'nano-banana-pro'))
-      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '1K' })
   })
 
-  it('carries a chosen resolution across every model switch', () => {
-    const hd = { model: 'nano-banana-2', quality: 'hd', size: '2K' } as const
-    expect(image2SelectModel(hd, 'nano-banana-pro'))
-      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '2K' })
-    expect(image2SelectModel({ model: 'nano-banana-pro', quality: 'hd', size: '4K' }, 'gpt-image-2'))
+  it('carries the HD size across a model switch', () => {
+    const hd = { model: 'nano-banana-2', quality: 'hd', size: '4K' } as const
+    expect(image2SelectModel(hd, 'gpt-image-2'))
       .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
   })
 
-  it('refuses standard for Pro and accepts it for the others', () => {
-    const pro = { model: 'nano-banana-pro', quality: 'hd', size: '1K' } as const
-    expect(image2SelectQuality(pro, 'standard')).toBe(pro)
-    expect(image2SelectQuality(pro, '4K'))
-      .toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
-    expect(image2SelectQuality({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'standard'))
-      .toEqual({ model: 'gpt-image-2', quality: 'standard' })
+  it('toggles one model between standard and HD 4K', () => {
+    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
+    expect(image2SelectQuality(standard, '4K'))
+      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    expect(image2SelectQuality({ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'standard'))
+      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
   })
 })
 

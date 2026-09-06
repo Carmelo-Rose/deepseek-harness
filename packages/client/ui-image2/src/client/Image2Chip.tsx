@@ -14,7 +14,7 @@ import {
   IMAGE2_ASPECT_RATIOS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_TOOL_ID,
   IMAGE2_VARIANT_COUNTS,
 } from './constants.ts'
-import { image2SelectModel, image2SelectQuality, image2SupportsStandard } from './models.ts'
+import { image2SelectModel, image2SelectQuality } from './models.ts'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
@@ -252,11 +252,7 @@ export function Image2Chip({
         icon={<IconFullscreenOutline16 />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
-          // Nano Banana Pro has no standard tier, so the row is absent rather
-          // than present-and-disabled: there is nothing to choose there.
-          ...image2SupportsStandard(model.model)
-            ? [{ id: 'standard', label: t('quality.standard') }]
-            : [],
+          { id: 'standard', label: t('quality.standard') },
           ...IMAGE2_HD_SIZES.map(size => ({ id: size, label: t('quality.hd', { size }) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}

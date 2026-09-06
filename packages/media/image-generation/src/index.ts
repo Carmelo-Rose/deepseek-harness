@@ -35,6 +35,26 @@ export const IMAGE_SIZES = ['1K', '2K', '4K'] as const
 /** One accepted high-definition output size. */
 export type ImageSize = (typeof IMAGE_SIZES)[number]
 
+/**
+ * The vendor model that carries output size as pixel dimensions inside
+ * `aspectRatio` instead of a ratio tag plus `imageSize`: `gpt-image-2-vip`
+ * rejects ratio tags and has no `imageSize` field.
+ */
+const PIXEL_DIMENSION_MODEL = 'gpt-image-2-vip'
+
+/**
+ * `gpt-image-2-vip` output dimensions per accepted aspect ratio and size, from
+ * the vendor's published `gpt-image-2-vip` reference table. Used to translate a
+ * ratio tag plus `imageSize` into the `WIDTHxHEIGHT` string that model needs.
+ */
+const PIXEL_DIMENSIONS: Readonly<Record<AspectRatio, Readonly<Record<ImageSize, string>>>> = {
+  '1:1': { '1K': '1024x1024', '2K': '2048x2048', '4K': '2880x2880' },
+  '3:4': { '1K': '864x1152', '2K': '1728x2304', '4K': '2448x3264' },
+  '9:16': { '1K': '720x1280', '2K': '1152x2048', '4K': '2160x3840' },
+  '4:3': { '1K': '1152x864', '2K': '2304x1728', '4K': '3264x2448' },
+  '16:9': { '1K': '1280x720', '2K': '2048x1152', '4K': '3840x2160' },
+}
+
 /** Maximum reference images one request may carry. */
 export const MAX_REFERENCE_IMAGES = 6
 
@@ -136,9 +156,11 @@ export interface ImageGenerationRequest {
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
-   * High-definition output size. Written into the vendor body only when
-   * present; a standard-quality request omits it, which is what selects the
-   * vendor's default resolution.
+   * High-definition output size. A standard-quality request omits it, which is
+   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
+   * model's required `WIDTHxHEIGHT` string; every other HD model receives
+   * `imageSize` in the body directly.
    */
   readonly imageSize?: ImageSize
 }
@@ -169,7 +191,11 @@ export interface ImageGenerationSnapshot {
   readonly stopped: boolean
   /** Model actually sent to the vendor. */
   readonly model: string
-  /** High-definition output size actually sent, when the request carried one. */
+  /**
+   * High-definition output size the request carried, echoed for the UI and
+   * history. The vendor body may encode it differently: `gpt-image-2-vip`
+   * sends pixel dimensions in `aspectRatio` and no `imageSize`.
+   */
   readonly imageSize?: ImageSize
 }
 
@@ -207,9 +233,11 @@ type MutableSlot = ImageGenerationSlot
 /** Bundle of per-run facts every slot shares. */
 interface SlotRun {
   readonly prompt: string
-  readonly aspectRatio: AspectRatio
+  /** Vendor `aspectRatio` body value: a ratio tag, or `WIDTHxHEIGHT` for `gpt-image-2-vip`. */
+  readonly aspectRatio: string
   readonly referenceImages: readonly string[]
   readonly model: string
+  /** Vendor `imageSize` body value; `undefined` when the size is encoded in `aspectRatio` or the run is standard. */
   readonly imageSize: ImageSize | undefined
   readonly apiKey: string
   readonly baseUrl: string
@@ -217,6 +245,26 @@ interface SlotRun {
   readonly signal: AbortSignal | undefined
   readonly cancelRequested: () => boolean
   readonly notify: () => void
+}
+
+/**
+ * Vendor `aspectRatio` and `imageSize` body fields for one model. Most models
+ * take the ratio tag as-is with `imageSize` beside it; `gpt-image-2-vip` takes
+ * the pixel-dimension string in `aspectRatio` and no `imageSize`.
+ * @param model - vendor model id being called.
+ * @param aspectRatio - the requested ratio tag.
+ * @param imageSize - the requested HD size, if any.
+ * @returns the `aspectRatio` string to send and the `imageSize` to send, if any.
+ */
+function vendorSizing(
+  model: string,
+  aspectRatio: AspectRatio,
+  imageSize: ImageSize | undefined,
+): { readonly aspectRatio: string; readonly imageSize: ImageSize | undefined } {
+  if (model !== PIXEL_DIMENSION_MODEL) return { aspectRatio, imageSize }
+  /* v8 ignore next -- validateRequest already rejects gpt-image-2-vip without imageSize */
+  if (imageSize === undefined) throw new Error(`image-generation: model ${PIXEL_DIMENSION_MODEL} requires imageSize`)
+  return { aspectRatio: PIXEL_DIMENSIONS[aspectRatio][imageSize], imageSize: undefined }
 }
 
 /** True when `url` is a vendor-fetchable image reference (http(s) or data URL). */
@@ -349,6 +397,9 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (request.imageSize !== undefined && !(IMAGE_SIZES as readonly string[]).includes(request.imageSize)) {
     throw new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
   }
+  if (request.model === PIXEL_DIMENSION_MODEL && request.imageSize === undefined) {
+    throw new Error(`image-generation: model ${PIXEL_DIMENSION_MODEL} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
+  }
   return request
 }
 
@@ -418,6 +469,7 @@ export class ImageGenerationService extends Service {
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
     const imageSize = request.imageSize
+    const sizing = vendorSizing(model, request.aspectRatio, imageSize)
     const referenceImages = await this.resolveReferenceImages(request.referenceImages, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
       index,
@@ -440,10 +492,10 @@ export class ImageGenerationService extends Service {
     }
     const run: SlotRun = {
       prompt: request.prompt,
-      aspectRatio: request.aspectRatio,
+      aspectRatio: sizing.aspectRatio,
       referenceImages,
       model,
-      imageSize,
+      imageSize: sizing.imageSize,
       apiKey,
       baseUrl,
       deadline: Date.now() + this.resolved.timeoutMs,

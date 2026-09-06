@@ -24,9 +24,11 @@ interface ImageGenerationRequest {
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
-   * High-definition output size. Written into the vendor body only when
-   * present; a standard-quality request omits it, which is what selects the
-   * vendor's default resolution.
+   * High-definition output size. A standard-quality request omits it, which is
+   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
+   * model's required `WIDTHxHEIGHT` string; every other HD model receives
+   * `imageSize` in the body directly.
    */
   readonly imageSize?: ImageSize
 }
@@ -60,7 +62,7 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位以 `{ model, prompt, images, aspectRatio, replyType: "json" }`（请求携带 `imageSize` 时再加上它）提交 `POST {baseUrl}{generatePath}`；响应中的直链 URL（`results[0].url`/`url`/`imageUrl`/`data.url`）结束本次尝试，否则内核以任务 id（`id`/`task_id`/`data.id`）按 `pollIntervalMs` 在上游固定的 120s 单次预算内轮询 `{baseUrl}{resultPath}?id=`，每槽最多 `maxAttempts` 次尝试。轮询的瞬时失败继续轮询——绝不重新提交 generate，因为已提交的请求大概率已计费。
+一次请求展开为 `variants` 个并行槽位。每个槽位以 `{ model, prompt, images, aspectRatio, replyType: "json" }`（请求携带 `imageSize` 时再加上它——但 `gpt-image-2-vip` 例外，它的尺寸以像素形式写进 `aspectRatio`，不发 `imageSize`）提交 `POST {baseUrl}{generatePath}`；响应中的直链 URL（`results[0].url`/`url`/`imageUrl`/`data.url`）结束本次尝试，否则内核以任务 id（`id`/`task_id`/`data.id`）按 `pollIntervalMs` 在上游固定的 120s 单次预算内轮询 `{baseUrl}{resultPath}?id=`，每槽最多 `maxAttempts` 次尝试。轮询的瞬时失败继续轮询——绝不重新提交 generate，因为已提交的请求大概率已计费。
 
 `cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。整轮运行同样受服务的 `timeoutMs` 约束。
 

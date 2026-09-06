@@ -9,14 +9,14 @@ export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as con
 export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const satisfies readonly Image2VariantCount[]
 
 /**
- * The three model names the Image2 UI shows, in menu order. Vendor variant
- * ids (`-vip`, `-fast`) never appear here: the Host resolves them from the
- * model + quality pair.
+ * The two model names the Image2 UI shows, in menu order. Vendor variant ids
+ * (`-vip`, `-fast`) never appear here: the Host resolves them from the model +
+ * quality pair.
  */
-export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2', 'nano-banana-pro'] as const satisfies readonly Image2ModelChoice[]
+export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2'] as const satisfies readonly Image2ModelChoice[]
 
-/** High-definition sizes offered beside the standard option, in menu order. */
-export const IMAGE2_HD_SIZES = ['1K', '2K', '4K'] as const satisfies readonly Image2HdSize[]
+/** The high-definition size offered beside the standard option; the HD tier is 4K only. */
+export const IMAGE2_HD_SIZES = ['4K'] as const satisfies readonly Image2HdSize[]
 
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'

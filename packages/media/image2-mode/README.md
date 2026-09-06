@@ -42,19 +42,18 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | UI model | Quality | Vendor `model` | `imageSize` |
 |---|---|---|---|
 | GPT Image 2 | standard | `gpt-image-2` | omitted |
-| GPT Image 2 | hd 1K/2K/4K | `gpt-image-2-vip` | the chosen size |
+| GPT Image 2 | hd 4K | `gpt-image-2-vip` | `4K` (the kernel sends it as pixel dimensions in `aspectRatio`) |
 | Nano Banana 2 | standard | `nano-banana-fast` | omitted |
-| Nano Banana 2 | hd 1K/2K/4K | `nano-banana-2` | the chosen size |
-| Nano Banana Pro | hd 1K/2K/4K | `nano-banana-pro` | the chosen size |
+| Nano Banana 2 | hd 4K | `nano-banana-2` | `4K` |
 
-Nano Banana Pro has no standard tier, so that pair is not constructible in the type and is rejected at the Remote boundary. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
+There are four legal routes: two models, each at standard or HD, and HD is 4K only. The HD arm still names `size` so a history row records the resolution it ran at. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 1 (it adds the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row) and declares no `compatibleVersions`, so a version-0 medium is rejected rather than migrated.
+The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes) and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
 
 <a id="session-events"></a>
 ## Session events
@@ -76,7 +75,7 @@ Independent. Image2 jobs do not touch a model request prefix.
 
 - **Hard abort has no end event** — a kernel `AbortSignal` rejection after start can leave a start/progress trail without `image2/job-end`; the Image2 UI uses soft cancel.
 - **History is not a Session projection** — deleting a Session does not cascade into `image2_history` rows.
-- **A version-0 history medium is rejected** — pre-release stance: there is no migration from the version-0 row shape, so an existing `image2_history` medium must be removed before the domain reopens.
+- **An older history medium is rejected** — pre-release stance: there is no migration between `image2_history` domain versions, so an existing medium from before version 2 (or one holding a Nano Banana Pro or 1K/2K row) must be removed before the domain reopens.
 
 <a id="dev-note"></a>
 ### Dev Note

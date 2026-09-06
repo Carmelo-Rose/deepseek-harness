@@ -213,22 +213,22 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
     expect(store.getState().variants).toBe(6)
-    // Three model names, never a vendor variant id.
+    // Two model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'Nano Banana 2', 'Nano Banana Pro'])
+      .toEqual(['GPT Image 2', 'Nano Banana 2'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    // The quality control offers exactly standard and HD 4K.
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['标准', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // Pro has no standard tier: switching to it keeps HD, and the standard row is gone.
+    // Switching models carries the HD size across.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Pro' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.queryByRole('menuitem', { name: '标准' })).toBeNull()
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
@@ -675,7 +675,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '再生成',
       generationPrompt: '再生成',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '2K' },
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
       aspectRatio: '16:9',
       variants: 4,
       snapshot,

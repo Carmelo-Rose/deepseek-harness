@@ -453,7 +453,7 @@ describe('Image2ModeService', () => {
       sessionId: 'session-1',
       prompt: 'schema',
       generationPrompt: 'schema',
-      model: { model: 'nano-banana-pro', quality: 'hd', size: '4K' },
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 2,
       snapshot: {
@@ -463,28 +463,23 @@ describe('Image2ModeService', () => {
             attachmentId: 'sha256:ab', mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'out.png',
           },
         }],
-        succeeded: 1, failed: 0, stopped: false, model: 'nano-banana-pro', imageSize: '4K',
+        succeeded: 1, failed: 0, stopped: false, model: 'nano-banana-2', imageSize: '4K',
       },
       references: [],
       favorite: false,
     })
     expect(parsed.snapshot.slots[0]?.image?.name).toBe('out.png')
     expect(parsed.snapshot.imageSize).toBe('4K')
-    expect(parsed.model).toEqual({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })
+    expect(parsed.model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
   })
 })
 
 describe('Image2 model routing', () => {
   const ROUTES = [
     [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined],
-    [{ model: 'gpt-image-2', quality: 'hd', size: '1K' }, 'gpt-image-2-vip', '1K'],
-    [{ model: 'gpt-image-2', quality: 'hd', size: '2K' }, 'gpt-image-2-vip', '2K'],
     [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K'],
     [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined],
-    [{ model: 'nano-banana-2', quality: 'hd', size: '1K' }, 'nano-banana-2', '1K'],
-    [{ model: 'nano-banana-2', quality: 'hd', size: '2K' }, 'nano-banana-2', '2K'],
-    [{ model: 'nano-banana-pro', quality: 'hd', size: '1K' }, 'nano-banana-pro', '1K'],
-    [{ model: 'nano-banana-pro', quality: 'hd', size: '4K' }, 'nano-banana-pro', '4K'],
+    [{ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'nano-banana-2', '4K'],
   ] as const
 
   it('maps every legal selection onto its vendor model and size', () => {
@@ -494,10 +489,12 @@ describe('Image2 model routing', () => {
       )
       expect(isImage2ModelSelection(selection)).toBe(true)
     }
-    // Pro has no standard tier, and a high-definition selection needs a size.
-    expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'standard' })).toBe(false)
+    // Nano Banana Pro is gone, HD is 4K-only, a standard arm carries no size,
+    // and a high-definition selection needs one.
+    expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'sdxl', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'ultra' })).toBe(false)
     expect(isImage2ModelSelection(null)).toBe(false)
@@ -543,7 +540,7 @@ describe('Image2 model routing', () => {
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
-      model: { model: 'nano-banana-pro', quality: 'standard' } as never,
+      model: { model: 'gpt-image-2', quality: 'hd', size: '1K' } as never,
       aspectRatio: '9:16',
       variants: 1,
     })).rejects.toThrow(/supported model\/quality pair/u)
@@ -566,7 +563,7 @@ describe('Image2 model routing', () => {
       sessionId: session.id,
       prompt: '把 @帽子 放到桌上',
       generationPrompt: '把 参考图1（帽子） 放到桌上',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '2K' },
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 1,
     })
@@ -579,7 +576,7 @@ describe('Image2 model routing', () => {
     // The card shows what the user wrote; the event still records what was sent.
     expect(start.data.prompt).toBe('把 @帽子 放到桌上')
     expect(start.data.generationPrompt).toBe('把 参考图1（帽子） 放到桌上')
-    expect(start.data.model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '2K' })
+    expect(start.data.model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
 
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
@@ -588,7 +585,7 @@ describe('Image2 model routing', () => {
       sessionId: session.id,
       prompt: '把 @帽子 放到桌上',
       generationPrompt: '把 参考图1（帽子） 放到桌上',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '2K' },
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
     })
 
     prompts.length = 0
