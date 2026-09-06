@@ -146,7 +146,7 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
 })
 
 describe('image_to_prompt assembly', () => {
-  it('uses the keyed row and keeps its copy action inside the expanded output', async () => {
+  it('uses the keyed row and pins its copy action without expanding', async () => {
     const runtime = await bench([imagePromptResult(3)])
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -154,8 +154,6 @@ describe('image_to_prompt assembly', () => {
     const row = view.container.querySelector('[data-tool="image_to_prompt"]')
 
     expect(row).not.toBeNull()
-    expect(view.queryByRole('button', { name: '复制' })).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     fireEvent.click(view.getByRole('button', { name: /^(复制|copy)$/ }))
 
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。') })

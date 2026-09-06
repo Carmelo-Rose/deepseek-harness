@@ -42,13 +42,11 @@ function props(block: ToolResultNode): Parameters<typeof ImagePromptRow>[0] {
 }
 
 describe('ImagePromptRow', () => {
-  it('adds a copy button only to a successful prompt output', async () => {
+  it('pins a copy button on a successful prompt, no expand needed', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const view = renderRow(result())
 
-    expect(view.queryByRole('button', { name: '复制' })).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     const copy = view.getByRole('button', { name: '复制' })
     fireEvent.click(copy)
 
@@ -56,17 +54,17 @@ describe('ImagePromptRow', () => {
     expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
   })
 
-  it('opens the extra output-actions hole with the reverse-engineered prompt', () => {
+  it('feeds the reverse-prompt handoff slot without expanding', () => {
     const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
     const view = render(<ImagePromptRow {...props(result())} renderSlot={renderSlot} />)
-    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     expect(renderSlot).toHaveBeenCalledWith('tool.call.imagePrompt.actions', {
       prompt: '暖色客厅，木质家具，柔和自然光。',
     })
     expect(view.getByRole('button', { name: '用它生图' })).toBeTruthy()
   })
 
-  it('does not expose copy while the call is running or failed', () => {
+  it('pins nothing while the call is running or failed', () => {
+    const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
     const running = {
       callId: 'image-prompt-1',
       name: 'image_to_prompt',
@@ -81,15 +79,17 @@ describe('ImagePromptRow', () => {
       <ImagePromptRow
         {...props(result())}
         block={running}
+        renderSlot={renderSlot}
       />,
     )
-    fireEvent.click(runningView.getByRole('button', { name: /工具调用/ }))
     expect(runningView.queryByRole('button', { name: '复制' })).toBeNull()
     runningView.unmount()
 
-    const failedView = renderRow(result({ isError: true }))
-    fireEvent.click(failedView.getByRole('button', { name: /工具调用/ }))
+    const failedView = render(
+      <ImagePromptRow {...props(result({ isError: true }))} renderSlot={renderSlot} />,
+    )
     expect(failedView.queryByRole('button', { name: '复制' })).toBeNull()
+    expect(renderSlot).not.toHaveBeenCalled()
   })
 
   it('keeps the copy action idle when the host rejects clipboard access', async () => {
@@ -97,7 +97,6 @@ describe('ImagePromptRow', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const view = renderRow(result())
 
-    fireEvent.click(view.getByRole('button', { name: /工具调用/ }))
     fireEvent.click(view.getByRole('button', { name: '复制' }))
     await vi.waitFor(() => { expect(writeText).toHaveBeenCalledTimes(1) })
     expect(view.getByRole('button', { name: '复制' })).toBeTruthy()

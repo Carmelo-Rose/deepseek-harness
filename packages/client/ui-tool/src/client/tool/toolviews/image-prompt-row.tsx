@@ -1,5 +1,8 @@
 // image_to_prompt toolview: the reverse-engineered prompt keeps the generic
-// ToolRow chrome, with a tool-owned copy action attached only to its OUT value.
+// ToolRow chrome, and a tool-owned action bar (copy + the reverse-prompt
+// handoff slot) sits pinned under the row. The bar shows whenever the call
+// succeeded, without expanding the row, because the prompt is the product
+// output the user acts on next.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
@@ -63,7 +66,9 @@ function PromptCopyButton({ text, t }: {
 }
 
 /**
- * Render one `image_to_prompt` call with a copy action for its prompt output.
+ * Render one `image_to_prompt` call: the generic row, plus a pinned action bar
+ * (copy the prompt, then the reverse-prompt handoff slot) shown under the row
+ * whenever the call succeeded — no expand needed.
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The image-to-prompt tool row.
  */
@@ -71,25 +76,27 @@ export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: Imag
   const model = toolRowModel(toolName, block)
   const prompt = model.state === 'ok' ? model.output : null
   return (
-    <ToolRow
-      t={t}
-      variant={model.variant}
-      toolName={toolName}
-      icon={<IconSparkle16 size={14} />}
-      title={t(model.titleKey)}
-      summary={model.summary}
-      bodyRaw={model.bodyRaw}
-      output={model.output}
-      errorSummary={model.errorSummary}
-      state={model.state}
-      inspect={inspect}
-      expandedActions={prompt !== null && (
+    <div className={css.wrap}>
+      <ToolRow
+        t={t}
+        variant={model.variant}
+        toolName={toolName}
+        icon={<IconSparkle16 size={14} />}
+        title={t(model.titleKey)}
+        summary={model.summary}
+        bodyRaw={model.bodyRaw}
+        output={model.output}
+        errorSummary={model.errorSummary}
+        state={model.state}
+        inspect={inspect}
+      />
+      {prompt !== null && (
         <div className={css.actions}>
           <PromptCopyButton text={prompt} t={t} />
           {renderSlot('tool.call.imagePrompt.actions', { prompt })}
         </div>
       )}
-    />
+    </div>
   )
 }
 

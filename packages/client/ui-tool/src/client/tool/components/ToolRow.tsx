@@ -82,8 +82,6 @@ export interface ToolRowProps {
    * over the expanded body. Absent = no affordance.
    */
   inspect?: (() => void) | undefined
-  /** Tool-owned actions rendered at the bottom of the expanded body, after the Inspect pill. */
-  expandedActions?: ReactNode | undefined
 }
 
 function leadingFor(state: ToolRowState, icon: ReactNode): ReactNode {
@@ -131,7 +129,6 @@ export function ToolRow({
   filePath,
   onOpenFile,
   inspect,
-  expandedActions,
 }: ToolRowProps) {
   const [expanded, setExpanded] = useState(false)
   const terminalLabels = useMemo(() => terminalBlockLabels(t), [t])
@@ -325,7 +322,6 @@ export function ToolRow({
               {t('row.inspect')}
             </button>
           )}
-          {expandedActions}
         </div>
       </DisclosureRow>
     </div>
