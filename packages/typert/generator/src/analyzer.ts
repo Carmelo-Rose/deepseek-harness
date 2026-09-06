@@ -2490,8 +2490,25 @@ class FaceAnalyzer {
     const sourceFile = this.sourceFiles.get(realPath(sourcePathForExport(registration.root, target))) as ts.SourceFile
     const moduleSymbol = this.checker.getSymbolAtLocation(sourceFile) as ts.Symbol
     const exported = this.checker.getExportsOfModule(moduleSymbol)
-      .find(candidate => candidate.name === requestedName && this.resolveSymbol(candidate) === symbol)
+      .find(candidate => candidate.name === requestedName
+        && (this.resolveSymbol(candidate) === symbol
+          || this.semanticSameDeclaration(this.resolveSymbol(candidate), symbol)))
     return exported?.name
+  }
+
+  /**
+   * Whether two resolved symbols declare the same named entity in the same
+   * package location. Cross-face references may resolve the pair against
+   * different programs where one side read the built `lib/types` output and
+   * the other the `src` source, so symbol-instance equality is not reliable;
+   * compare the source-normalized declaration location and name instead.
+   * @param left - one resolved symbol (normally the package export).
+   * @param right - the other resolved symbol (normally the reference site).
+   * @returns whether both declare the same packaged named declaration.
+   */
+  private semanticSameDeclaration(left: ts.Symbol, right: ts.Symbol): boolean {
+    if (left === right) return true
+    return declarationSourceKey(left, this.root) === declarationSourceKey(right, this.root)
   }
 
   private symbolAtType(node: ts.TypeNode): ts.Symbol | undefined {
@@ -2742,6 +2759,36 @@ function preferredDeclaration(symbol: ts.Symbol): ts.Declaration | undefined {
   return symbol.declarations?.find(isTypeDeclaration)
     ?? symbol.valueDeclaration
     ?? symbol.declarations?.[0]
+}
+
+/**
+ * Source-normalized identity of a symbol's declared entity: the declaration
+ * path relative to the repository root with any built `lib/types` output
+ * rewritten to its `src` source, plus the declared name. Two symbols that
+ * declare the same entity in different programs (one read `lib/types`, the
+ * other `src`) then compare equal.
+ * @param symbol - the resolved symbol to identify.
+ * @param root - repository root used for the relative path.
+ * @returns the normalized key, or `<external>` when the symbol has no declaration.
+ */
+function declarationSourceKey(symbol: ts.Symbol, root: string): string {
+  const declaration = preferredDeclaration(symbol)
+  if (declaration === undefined) return `<external>:${symbol.name}`
+  let file = slash(realPath(declaration.getSourceFile().fileName))
+  const rootPrefix = `${slash(realPath(root))}/`
+  if (file.startsWith(rootPrefix)) {
+    file = file.slice(rootPrefix.length)
+  }
+  // Built `lib/types` output mirrors the package `src` root: the declaration
+  // file that lives at `<pkg>/lib/types/types.d.ts` is authored at
+  // `<pkg>/src/types.ts`. Normalize so a symbol read from either side of the
+  // pair names the same source location.
+  const built = /(?:^|\/)lib\/types\//.exec(file)
+  if (built !== null) {
+    file = `${file.slice(0, built.index)}/src/${file.slice(built.index + built[0].length)}`
+      .replace(/\.d\.(?:mts|cts|ts)$/, '.ts')
+  }
+  return `${file}#${symbol.name}`
 }
 
 function optionalParent(node: ts.Node): ts.Node | undefined {

@@ -67,6 +67,7 @@ export interface IConversation {
    * entries, for a composer-tool chip's own mode switcher. The InputBar no
    * longer hands this down as owner props, and a plugin cannot import its
    * siblings — so it reads the roster through this service instead.
+   * @returns live roster snapshot as the focused tool changes.
    */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]>
   /**
