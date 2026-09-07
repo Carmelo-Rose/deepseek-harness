@@ -1,0 +1,22 @@
+/* Paste field pinned above the source rows. It replaces the two-row menu
+   rather than sitting beside it, so the link route never has to compete with
+   a file dialog for the same click. */
+.link {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-input, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  outline: none;
+}
+
+.link:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.link::placeholder {
+  color: var(--dsw-alias-label-caption);
+}

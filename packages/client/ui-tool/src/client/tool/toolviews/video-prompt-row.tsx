@@ -1,14 +1,18 @@
-// video_to_prompt toolview: the bilingual analysis keeps the generic ToolRow
-// chrome, and a tool-owned action bar (copy the reusable generation prompt +
-// the video handoff slot) sits pinned under the row. The bar shows whenever
-// the call succeeded, without expanding the row, because that prompt is the
-// product output the user acts on next.
+// video_to_prompt toolview: the generic ToolRow chrome carries the call line,
+// and the two product blocks the answer splits into — 音画总结 and 逐镜分析 —
+// are pinned under it as their own modules, each with its own copy action.
 //
-// The shot table is the opposite call: a twenty-shot table pinned under every
-// row would bury the conversation, so it stays inside the collapsible body and
-// the collapsed row advertises only the shot count and total runtime.
+// Both modules sit outside the collapsible body on purpose. They are the
+// output the user acts on next, and the migrated Mono workflow
+// (`src/popup/workflow-video.js`) presents exactly this pair; requiring a
+// disclosure click to reach either would hide the product behind the chrome.
+// What keeps a twenty-shot table from burying the conversation is the module
+// body's own max-height and scroll, not a collapsed row.
+//
+// The video handoff slot rides the summary module alone: its currency is the
+// reusable generation prompt, and that prompt lives in the summary half.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
   IconCheckOutline16, IconCopyOutline16, IconSparkle16, Tooltip, writeClipboard,
@@ -19,14 +23,17 @@ import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { videoPromptCardModel } from '../models/video-prompt-card-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
+import { VideoShotTable } from '../components/VideoShotTable.tsx'
 import css from './VideoPromptRow.module.css'
 
 type VideoPromptRowProps = ToolCallViewProps
   & PropsLocale<'conversation'>
   & PropsRenderSlots<'tool.call.videoPrompt.actions'>
 
-function PromptCopyButton({ text, t }: {
+function PromptCopyButton({ text, label, t }: {
   text: string
+  /** Accessible name for this module's copy action, before the copied echo. */
+  label: string
   t: VideoPromptRowProps['t']
 }) {
   const [copied, setCopied] = useState(false)
@@ -57,11 +64,11 @@ function PromptCopyButton({ text, t }: {
   }, [copied, text])
 
   return (
-    <Tooltip label={copied ? t('copied') : t('copy')} side="top">
+    <Tooltip label={copied ? t('copied') : label} side="top">
       <button
         type="button"
         className={css.copyButton}
-        aria-label={copied ? t('copied') : t('copy')}
+        aria-label={copied ? t('copied') : label}
         onClick={onCopy}
       >
         {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
@@ -70,22 +77,54 @@ function PromptCopyButton({ text, t }: {
   )
 }
 
+/** One pinned output module: a titled header with its actions over a scrolling body. */
+function VideoPromptModule({ title, copyText, copyLabel, actions, t, children }: {
+  title: string
+  /** Text this module's copy button writes to the clipboard. */
+  copyText: string
+  copyLabel: string
+  /** Extra actions rendered after the copy button (the video handoff slot). */
+  actions?: ReactNode
+  t: VideoPromptRowProps['t']
+  children: ReactNode
+}) {
+  return (
+    <section className={css.module}>
+      <header className={css.moduleHead}>
+        <span className={css.moduleTitle}>{title}</span>
+        <span className={css.moduleActions}>
+          <PromptCopyButton text={copyText} label={copyLabel} t={t} />
+          {actions}
+        </span>
+      </header>
+      <div className={css.moduleBody}>{children}</div>
+    </section>
+  )
+}
+
 /**
  * Render one `video_to_prompt` call: the generic row with a shot-count summary
- * suffix, the parsed shot table inside the expanded body, and a pinned action
- * bar (copy the reusable prompt, then the video handoff slot) whenever the
- * call succeeded and a prompt was parsed.
+ * suffix, then the two pinned output modules — the shot breakdown (as the
+ * parsed table when there is one, else its text) and the summary block that
+ * carries the reusable generation prompt.
+ *
+ * A completion whose formatting drifted past the parser leaves both blocks
+ * empty; the row then falls back to a single copy action over the whole
+ * answer, so the user is never left without a way to take the output.
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The video-to-prompt tool row.
  */
 export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: VideoPromptRowProps) {
   const model = toolRowModel(toolName, block)
   const card = model.state === 'ok' ? videoPromptCardModel(block) : null
+  const output = model.state === 'ok' ? model.output : null
+  const storyboard = card === null ? '' : card.storyboard
+  const summary = card === null ? '' : card.summary
+  const hasStoryboard = card !== null && (card.shots.length > 0 || storyboard.length > 0)
+  const hasSummary = summary.length > 0
   // Falls back to the full answer when the vendor's formatting drifted past
-  // the parser: the copy button must still hand the user something usable.
-  const copyText = card !== null && card.reusablePrompt.length > 0
-    ? card.reusablePrompt
-    : model.state === 'ok' ? model.output : null
+  // the parser: the copy action must still hand the user something usable.
+  const fallbackText = hasStoryboard || hasSummary ? null : output
   const suffix = card === null || card.shots.length === 0
     ? null
     : card.totalSeconds === null
@@ -107,14 +146,42 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
         bodyRaw={model.bodyRaw}
         output={model.output}
         errorSummary={model.errorSummary}
-        videoShots={card}
         state={model.state}
         inspect={inspect}
       />
-      {copyText !== null && copyText.length > 0 && (
+      {(hasSummary || hasStoryboard) && (
+        <div className={css.modules}>
+          {hasSummary && (
+            <VideoPromptModule
+              title={t('videoPrompt.module.summary')}
+              copyText={summary}
+              copyLabel={t('videoPrompt.copy.summary')}
+              actions={renderSlot('tool.call.videoPrompt.actions', {
+                prompt: card !== null && card.reusablePrompt.length > 0 ? card.reusablePrompt : summary,
+              })}
+              t={t}
+            >
+              <p className={css.prose}>{summary}</p>
+            </VideoPromptModule>
+          )}
+          {hasStoryboard && card !== null && (
+            <VideoPromptModule
+              title={t('videoPrompt.module.storyboard')}
+              copyText={storyboard.length > 0 ? storyboard : (output ?? '')}
+              copyLabel={t('videoPrompt.copy.storyboard')}
+              t={t}
+            >
+              {card.shots.length > 0
+                ? <VideoShotTable card={card} t={t} />
+                : <p className={css.prose}>{storyboard}</p>}
+            </VideoPromptModule>
+          )}
+        </div>
+      )}
+      {fallbackText !== null && fallbackText.length > 0 && (
         <div className={css.actions}>
-          <PromptCopyButton text={copyText} t={t} />
-          {renderSlot('tool.call.videoPrompt.actions', { prompt: copyText })}
+          <PromptCopyButton text={fallbackText} label={t('copy')} t={t} />
+          {renderSlot('tool.call.videoPrompt.actions', { prompt: fallbackText })}
         </div>
       )}
     </div>
@@ -126,7 +193,7 @@ export const videoPromptToolview = {
   name: 'video-prompt-toolview',
   inject: ['slots'],
   /**
-   * Register the table-and-copy row under the model-facing tool name.
+   * Register the two-module row under the model-facing tool name.
    * @param ctx - registrant context; disposal follows the slot registration.
    */
   apply(ctx: Context): void {

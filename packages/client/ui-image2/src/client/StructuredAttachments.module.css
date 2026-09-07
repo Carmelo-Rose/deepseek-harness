@@ -85,6 +85,7 @@
   padding: 0;
   border: none;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-bg-mask-1);
   color: var(--dsw-alias-label-primary-foreground);
   opacity: 0;

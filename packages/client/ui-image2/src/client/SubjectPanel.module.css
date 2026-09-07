@@ -24,7 +24,7 @@
 .nameInput {
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-primary);
+  border: 0.5px solid var(--dsw-alias-border-primary);
   border-radius: 6px;
   background: var(--dsw-alias-bg-primary);
   color: var(--dsw-alias-label-primary);
@@ -55,7 +55,7 @@
   width: 56px;
   height: 56px;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-primary);
+  border: 0.5px solid var(--dsw-alias-border-primary);
   border-radius: 8px;
   background: var(--dsw-alias-bg-secondary);
   overflow: hidden;

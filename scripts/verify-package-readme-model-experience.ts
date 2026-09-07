@@ -98,6 +98,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-reference': { kind: 'indirect', reason: 'Browser-side reference selection delegates file guidance and session snapshot preparation to Host-owned providers.' },
   'packages/media/ui-image-to-prompt': { kind: 'indirect', reason: 'The chip writes a normal composer draft; the conversation input and tool package own the model-visible message and tool schema.' },
   'packages/media/ui-video-to-prompt': { kind: 'indirect', reason: 'The chip writes a normal composer draft; the conversation input and tool package own the model-visible message and tool schema.' },
+  'packages/media/media-upload': { kind: 'indirect', reason: 'The seam holds provider registrations and dispatches one upload; the uploading consumer owns every model-visible effect.' },
+  'packages/media/media-upload-tos': { kind: 'indirect', reason: 'The provider stores bytes and returns a presigned URL to the seam; the uploading consumer owns every model-visible effect.' },
   'packages/media/video-resolve': { kind: 'indirect', reason: 'The seam holds provider registrations and dispatches by URL; the resolving consumer owns every model-visible effect.' },
   'packages/media/video-resolve-douyin': { kind: 'indirect', reason: 'The provider returns video bytes to the seam; the resolving consumer owns every model-visible effect.' },
   'packages/client/ui-commands': { kind: 'indirect', reason: 'The dispatch paths trigger the host command.execute RPC; each command handler\'s host package owns any model-visible effect.' },

@@ -197,10 +197,13 @@ flowchart LR
   pkg_web_search_perplexity["web-search-perplexity"]
   pkg_web_search_deepseek["web-search-deepseek"]
   pkg_web_fetch_http["web-fetch-http"]
+  pkg_media_upload["media-upload"]
+  svc_mediaUpload["ctx.mediaUpload<br/>Media upload registry"]
+  pkg_media_upload_tos["media-upload-tos"]
+  pkg_tool_video_to_prompt["tool-video-to-prompt"]
   pkg_video_resolve["video-resolve"]
   svc_videoResolve["ctx.videoResolve<br/>Share-page video resolution registry"]
   pkg_video_resolve_douyin["video-resolve-douyin"]
-  pkg_tool_video_to_prompt["tool-video-to-prompt"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -293,6 +296,8 @@ flowchart LR
   pkg_lsp_stdio --> svc_lsp
   pkg_managed_workspaces --> svc_managedWorkspaces
   pkg_managed_workspaces_local --> svc_managedWorkspaces
+  pkg_media_upload --> svc_mediaUpload
+  pkg_media_upload_tos --> svc_mediaUpload
   pkg_message_feedback --> svc_messageFeedback
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
@@ -407,6 +412,7 @@ flowchart LR
   svc_lsp --> pkg_tool_lsp
   svc_managedWorkspaces --> pkg_api_session_controller
   svc_managedWorkspaces --> pkg_api_workspace_controller
+  svc_mediaUpload --> pkg_tool_video_to_prompt
   svc_productPipeline --> pkg_tool_product_pipeline
   svc_sandbox --> pkg_bash_sandbox
   svc_sandbox --> pkg_terminal_bash
@@ -561,6 +567,7 @@ flowchart LR
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-terminal`](../packages/terminal/tool-terminal), [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-jobs`](../packages/jobs/tool-jobs) | - | Producers (background bash, PTY sends, and subagent delegations) register running work; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
+| `ctx.mediaUpload` | `seam` | [`media-upload`](../packages/media/media-upload) | [`media-upload-tos`](../packages/media/media-upload-tos) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | Registry and dispatch for media upload: providers own no storage semantics, and tool-video-to-prompt hands oversized video bytes to the selected backend. |
 | `ctx.videoResolve` | `seam` | [`video-resolve`](../packages/media/video-resolve) | [`video-resolve-douyin`](../packages/media/video-resolve-douyin) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | Platform providers turn a share-page URL into video bytes; selection is by URL through canResolve, not by config. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |

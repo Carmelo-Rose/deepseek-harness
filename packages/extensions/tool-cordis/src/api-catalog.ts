@@ -1398,6 +1398,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'mediaUpload',
+    summary: 'Registry and dispatch for media upload.',
+    description: 'Registry and dispatch for media upload.\n\nThe service owns no storage knowledge: it holds providers and forwards a request to the selected one.',
+    methods: [
+      {
+        signature: 'registerProvider(provider: MediaUploadProvider): () => void',
+        description: 'Register one storage provider for the lifetime of the calling fiber. A duplicate id is rejected so a misconfigured composition fails at load rather than storing through whichever registration happened to win.',
+        parameters: [{ name: 'provider', description: 'the storage backend to contribute.' }],
+        returns: 'a disposer that removes the registration.',
+      },
+      {
+        signature: 'async upload(request: MediaUploadRequest): Promise<UploadedMedia>',
+        description: 'Store one file through the selected provider.',
+        parameters: [{ name: 'request', description: 'the bytes, media type, and lifetime.' }],
+        returns: 'the stored object and its fetchable URL.',
+      },
+    ],
+  },
+  {
     key: 'messageFeedback',
     summary: 'Storage-domain sidecar service.',
     description: 'Storage-domain sidecar service. It inspects persisted Session history and never creates or resumes an Agent or Session.',
@@ -4897,6 +4916,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
   },
   {
+    name: 'MediaUploadProvider',
+    declaration: 'export interface MediaUploadProvider {\n    readonly id: string;\n    upload(request: MediaUploadRequest): Promise<UploadedMedia>;\n}',
+  },
+  {
+    name: 'MediaUploadRequest',
+    declaration: 'export interface MediaUploadRequest {\n    readonly data: Uint8Array;\n    readonly mediaType: string;\n    readonly fileName?: string;\n    readonly expiresSeconds?: number;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
     name: 'Message',
     declaration: 'export interface Message {\n    readonly id: MessageId;\n    readonly role: \'system\' | \'user\' | \'assistant\';\n    readonly content: ContentBlock[];\n    readonly source: MessageSource;\n}',
   },
@@ -6595,6 +6622,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UpdateTeamTaskRequest',
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
+  },
+  {
+    name: 'UploadedMedia',
+    declaration: 'export interface UploadedMedia {\n    readonly url: string;\n    readonly key: string;\n    readonly expiresAt: number | null;\n}',
   },
   {
     name: 'UserMessage',

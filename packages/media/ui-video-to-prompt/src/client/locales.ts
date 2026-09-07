@@ -3,10 +3,20 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'chip.label': '视频反推',
-  'chip.draft': '反推这个视频，生成逐镜头拉片和可复用的 AI 视频生成提示词。也可以直接粘贴公开视频直链。',
+  'chip.draft.file': '反推这个视频，生成逐镜头拉片和可复用的 AI 视频生成提示词。',
+  'chip.draft.link': '反推这个视频，生成逐镜头拉片和可复用的 AI 视频生成提示词。视频链接：{url}',
   'chip.open.aria': '打开视频反推',
   'chip.close.aria': '退出视频反推',
   'chip.switch.aria': '切换到其他工具',
+  'source.label': '选择来源',
+  'source.aria': '选择视频来源',
+  'source.link': '粘贴分享链接',
+  'source.file': '选择本地文件',
+  'source.link.placeholder': '粘贴分享文案或视频直链',
+  'source.link.aria': '视频分享链接',
+  'source.link.confirm': '用这个链接',
+  'source.chosen.link': '链接',
+  'source.chosen.file': '文件',
 } satisfies Record<string, string>
 
 /** The video-to-prompt namespace key union. */
@@ -22,8 +32,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English dictionary, checked complete against the Chinese key set. */
 export const en = {
   'chip.label': 'Reverse video',
-  'chip.draft': 'Reverse-engineer this video into a shot breakdown and a reusable AI video prompt. A public direct video link works too.',
+  'chip.draft.file': 'Reverse-engineer this video into a shot breakdown and a reusable AI video prompt.',
+  'chip.draft.link': 'Reverse-engineer this video into a shot breakdown and a reusable AI video prompt. Video link: {url}',
   'chip.open.aria': 'Open reverse video',
   'chip.close.aria': 'Exit reverse video',
   'chip.switch.aria': 'Switch to another tool',
+  'source.label': 'Source',
+  'source.aria': 'Choose the video source',
+  'source.link': 'Paste a share link',
+  'source.file': 'Choose a local file',
+  'source.link.placeholder': 'Paste share text or a direct video link',
+  'source.link.aria': 'Video share link',
+  'source.link.confirm': 'Use this link',
+  'source.chosen.link': 'Link',
+  'source.chosen.file': 'File',
 } satisfies Record<VideoToPromptKey, string>

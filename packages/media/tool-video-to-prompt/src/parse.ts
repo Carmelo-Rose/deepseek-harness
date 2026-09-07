@@ -31,13 +31,22 @@ export type VideoShot = {
 /**
  * Structured projection of one completion, carried as `presentationMeta`.
  * A type alias for the same `JsonValue` reason as {@link VideoShot}.
+ *
+ * {@link storyboard} and {@link summary} are the two blocks the card renders
+ * side by side, split exactly where the migrated Mono workflow splits them
+ * (`src/popup/workflow-video.js`, `splitVideoBlock`): everything before the
+ * first summary heading is the shot breakdown, everything from it onward is
+ * the summary, reusable prompt included. Each is a whole Markdown block so
+ * copying one pastes as it reads.
  */
 export type VideoPromptMeta = {
   /** Parsed shot rows, bounded by {@link MAX_SHOTS}; empty when no table was found. */
   shots: VideoShot[]
-  /** The `## 总结` section body, bounded by {@link MAX_SECTION_CHARS}; empty when absent. */
+  /** The shot-breakdown block verbatim, bounded by {@link MAX_STORYBOARD_CHARS}; empty when absent. */
+  storyboard: string
+  /** The summary block from its heading to the end of the Chinese region, bounded by {@link MAX_SECTION_CHARS}; empty when absent. */
   summary: string
-  /** The `## 可复用视频生成提示词` section body, bounded by {@link MAX_SECTION_CHARS}; empty when absent. */
+  /** The `## 可复用视频生成提示词` section body alone, bounded by {@link MAX_SECTION_CHARS}; empty when absent. */
   reusablePrompt: string
 }
 
@@ -53,6 +62,15 @@ export const MAX_CELL_CHARS = 400
 
 /** Character cap on each extracted prose section. */
 export const MAX_SECTION_CHARS = 4000
+
+/**
+ * Character cap on the shot-breakdown block. It is the whole Markdown table
+ * rather than one prose section — a long-form breakdown legitimately runs
+ * several times {@link MAX_SECTION_CHARS} — and the copy button hands this
+ * text out verbatim, so the bound has to clear a real table rather than a
+ * paragraph.
+ */
+export const MAX_STORYBOARD_CHARS = 20000
 
 /** Column count of the shot-breakdown table defined by the instruction. */
 const SHOT_COLUMNS = 6
@@ -115,7 +133,43 @@ function boundCell(value: string): string {
 
 /** Trim a prose section to {@link MAX_SECTION_CHARS}, marking the elision. */
 function boundSection(value: string): string {
-  return value.length <= MAX_SECTION_CHARS ? value : `${value.slice(0, MAX_SECTION_CHARS - 1)}…`
+  return bound(value, MAX_SECTION_CHARS)
+}
+
+/** Trim `value` to `limit` characters, marking the elision. */
+function bound(value: string, limit: number): string {
+  return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`
+}
+
+/**
+ * Headings that open the summary half of the answer, in the order Mono's
+ * `splitVideoBlock` tries them: the block is cut at the first one present, so
+ * a completion that omitted `## 总结` still separates its reusable prompt from
+ * the breakdown instead of collapsing both into one module.
+ */
+const SUMMARY_HEADINGS: readonly string[] = [
+  '总结',
+  'Summary',
+  '可复用视频生成提示词',
+  'Reusable Video Generation Prompt',
+]
+
+/**
+ * Split one language region into the shot-breakdown block and the summary
+ * block at the first summary heading, each kept verbatim with its heading.
+ * A region with no summary heading is all breakdown, which is what makes a
+ * truncated answer degrade into one filled module rather than two empty ones.
+ * @param region - the language region to split.
+ * @returns both halves, trimmed; either may be empty.
+ */
+function splitRegion(region: string): { storyboard: string; summary: string } {
+  let cut = -1
+  for (const heading of SUMMARY_HEADINGS) {
+    const match = new RegExp(`^[ 	]*#{2,}[ 	]*${heading}[ 	]*$`, 'm').exec(region)
+    if (match !== null && (cut === -1 || match.index < cut)) cut = match.index
+  }
+  if (cut === -1) return { storyboard: region.trim(), summary: '' }
+  return { storyboard: region.slice(0, cut).trim(), summary: region.slice(cut).trim() }
 }
 
 /**
@@ -150,13 +204,15 @@ function parseShots(body: string): VideoShot[] {
  * A missing marker, heading, or table yields empty fields rather than an
  * error: `output.render` already carries the full text the model produced.
  * @param text - the complete completion text.
- * @returns bounded shots plus the two bounded prose sections.
+ * @returns bounded shots plus the two bounded card blocks and the reusable prompt.
  */
 export function parseVideoPrompt(text: string): VideoPromptMeta {
   const region = chineseRegion(text)
+  const halves = splitRegion(region)
   return {
     shots: parseShots(section(region, '逐镜头拉片')),
-    summary: boundSection(section(region, '总结')),
+    storyboard: bound(halves.storyboard, MAX_STORYBOARD_CHARS),
+    summary: boundSection(halves.summary),
     reusablePrompt: boundSection(section(region, '可复用视频生成提示词')),
   }
 }

@@ -24,6 +24,9 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../media-upload"
+    },
+    {
       "path": "../video-resolve"
     }
   ]

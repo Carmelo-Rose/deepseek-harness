@@ -157,6 +157,34 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
+<a id="ctxmediaupload--mediauploadruntime"></a>
+
+### `ctx.mediaUpload` — `MediaUploadRuntime`
+
+Registry and dispatch for media upload.
+
+The service owns no storage knowledge: it holds providers and forwards a request to the selected one.
+
+```ts cordis-catalog
+/**
+ * Register one storage provider for the lifetime of the calling fiber.
+ * A duplicate id is rejected so a misconfigured composition fails at load
+ * rather than storing through whichever registration happened to win.
+ * @param provider - the storage backend to contribute.
+ * @returns a disposer that removes the registration.
+ */
+registerProvider(provider: MediaUploadProvider): () => void
+
+/**
+ * Store one file through the selected provider.
+ * @param request - the bytes, media type, and lifetime.
+ * @returns the stored object and its fetchable URL.
+ */
+async upload(request: MediaUploadRequest): Promise<UploadedMedia>
+```
+
+Source: [`packages/media/media-upload/src/index.ts`](../../packages/media/media-upload/src/index.ts)
+
 <a id="ctxproductpipeline--productpipeline"></a>
 
 ### `ctx.productPipeline` — `ProductPipeline`

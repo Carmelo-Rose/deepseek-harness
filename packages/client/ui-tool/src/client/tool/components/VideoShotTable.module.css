@@ -1,12 +1,10 @@
 /* Shot-breakdown table for a video_to_prompt call. Six columns exceed the chat
    column at every realistic width, so horizontal overflow is contained here
-   and never reaches the page. */
+   and never reaches the page. The frame and vertical scroll belong to the
+   owning output module, which is why neither is repeated here. */
 .scroll {
   overflow-x: auto;
   max-width: 100%;
-  margin-bottom: 8px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 8px;
 }
 
 .table {
@@ -20,11 +18,16 @@
   text-align: left;
 }
 
+/* The owning module's header already names this block on screen, so the
+   caption stays for assistive technology only rather than printing the same
+   label twice. */
 .caption {
-  padding: 6px 10px;
-  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 2px);
-  color: var(--dsw-alias-label-caption);
-  text-align: left;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .table th {

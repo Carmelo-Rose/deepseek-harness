@@ -1,5 +1,5 @@
 ---
-description: "Browser composer chip for video_to_prompt: it prepares a reverse-video request and opens the composer file picker in the dsh-web-app conversation input."
+description: "Browser composer chip for video_to_prompt: it offers the two video intakes — paste a share link or choose a local file — and prepares the matching request in the dsh-web-app conversation input."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The video-to-prompt chip gives Web users a quick path from a video to the `video_to_prompt` tool. Selecting **Reverse video** writes a ready-to-send request into the composer, opens the composer's file picker, and keeps this tool selected; the user picks the video and sends as usual. A picked video is a non-image draft, so the composer uploads it on pick and the LLM layer resolves the durable reference to an execution-world path — that path is what the model passes as `videoPath`. Pasting a public direct link instead still works, so the draft names both routes. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-video-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
+The video-to-prompt chip gives Web users a quick path from a video to the `video_to_prompt` tool. Selecting **Reverse video** takes the tool row and opens a two-row source menu, because the tool reads either a public link or an attached file and only the user knows which they have. **Choose a local file** opens the composer's own picker inside that click; a picked video is a non-image draft, so the composer uploads it on pick and the LLM layer resolves the durable reference to an execution-world path — that path is what the model passes as `videoPath`. **Paste a share link** swaps the menu for a paste field, keeps only the address out of platform share text, and writes it into the request as `videoUrl`. Either way the user sends as usual; the chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-video-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
 
 ## Table of Contents
 
@@ -39,7 +39,7 @@ Choose this package when a Web composition exposes `video_to_prompt` and should 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment writes its localized request through `inputActions.setDraft()`, sets the shared composer tool focus, and calls the tool row's `pickAttachments()` owner prop so the composer's own file picker opens inside the click gesture. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
+The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment only takes the shared composer tool focus and opens the source menu — it deliberately writes no draft and opens no dialog, so a user with a link is never interrupted by a picker. The focused chip is a `ModeChip` whose target segment anchors that menu: the file row calls the tool row's `pickAttachments()` owner prop inside the click gesture the dialog needs, and the link row replaces the rows with a paste field whose text passes through `extractShareUrl()` before `inputActions.setDraft()` writes the request. The chosen source stays on the chip so it can be changed without leaving the mode; nothing is persisted and no message is submitted.
 
 </details>
 
@@ -66,7 +66,8 @@ None until the user sends the draft, at which point the ordinary user message ap
 
 ## Known Limitations and Deferred Work
 
-- **Attachment remains a user action**: the chip opens the composer's file picker but cannot choose the file; users still pick the video before sending. A composer that refuses attachments (subagent seat, locked bar) opens no picker.
+- **Attachment remains a user action**: the file row opens the composer's picker but cannot choose the file; users still pick the video before sending. A composer that refuses attachments (subagent seat, locked bar) opens no picker.
+- **The link row only extracts an address**: it takes the first http(s) URL out of the pasted text and does not check that it resolves. Whether a share link can be turned into video bytes is the `video_to_prompt` tool's answer, reported as that call's error.
 - **Inline size ceiling still applies**: attaching succeeds for any size the upload accepts, but `video_to_prompt` inlines the file as base64 and fails above its `maxInlineBase64Bytes` (10 MiB encoded, so roughly 7 MiB of video). A larger video needs a public link until an upload seam lands — see the [tool README](../tool-video-to-prompt/README.md#known-limitations-and-deferred-work).
 
 <a id="dev-note"></a>

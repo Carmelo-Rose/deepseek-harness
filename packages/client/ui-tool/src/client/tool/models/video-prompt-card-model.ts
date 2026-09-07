@@ -1,7 +1,7 @@
 /**
- * Card model for a settled `video_to_prompt` call: the shot-breakdown table,
- * the style summary, and the reusable generation prompt the tool already
- * parsed out of the vendor answer and shipped as `tool/result.meta`.
+ * Card model for a settled `video_to_prompt` call: the shot-breakdown table
+ * and block, the summary block, and the reusable generation prompt the tool
+ * already parsed out of the vendor answer and shipped as `tool/result.meta`.
  *
  * The host owns the parsing and its bounds; this model only narrows the
  * `unknown` meta and derives the collapsed-row figures. A call whose meta is
@@ -31,9 +31,11 @@ export interface VideoShotRow {
 export interface VideoPromptCardModel {
   /** Parsed shot rows in table order; empty when the vendor emitted no table. */
   shots: readonly VideoShotRow[]
-  /** The style-summary section body; empty when absent. */
+  /** The shot-breakdown block verbatim, for the breakdown module's copy action; empty when absent. */
+  storyboard: string
+  /** The summary block verbatim (reusable prompt included), for the summary module; empty when absent. */
   summary: string
-  /** The reusable video-generation prompt; empty when absent. */
+  /** The reusable video-generation prompt alone, handed to the video handoff slot; empty when absent. */
   reusablePrompt: string
   /** Sum of the numeric duration cells, or null when none parsed as a number. */
   totalSeconds: number | null
@@ -97,6 +99,7 @@ export function videoPromptCardModel(block: ToolCallBlock): VideoPromptCardModel
   const shots = raw.map(shotRow).filter((row): row is VideoShotRow => row !== null)
   return {
     shots,
+    storyboard: str(record, 'storyboard'),
     summary: str(record, 'summary'),
     reusablePrompt: str(record, 'reusablePrompt'),
     totalSeconds: totalSeconds(shots),

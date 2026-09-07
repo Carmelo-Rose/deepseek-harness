@@ -1,5 +1,5 @@
 ---
-description: "面向 video_to_prompt 的浏览器 composer chip：在 dsh-web-app 对话输入框里准备一条视频反推请求，并打开文件选择器。"
+description: "面向 video_to_prompt 的浏览器 composer chip：在 dsh-web-app 对话输入框里提供粘贴分享链接与选择本地文件两条入口，并准备对应的视频反推请求。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-视频反推 chip 为 Web 用户提供一条从视频通往 `video_to_prompt` 工具的快捷路径。选择 **视频反推** 会把一条可直接发送的请求写进 composer、打开 composer 的文件选择器，并保持该工具处于选中状态；用户选中视频后照常发送。被选中的视频是非图片草稿，composer 在选中时就把它上传，LLM 层再把这个持久引用解析成执行世界里的路径——模型正是把该路径作为 `videoPath` 传入。也可以改为粘贴公开视频直链，因此草稿文案把两条路都点了出来。chip 自身不提交消息，也不调用厂商。请在提供对话工具行的 Web 客户端里，与 `@deepseek-ai/dsh-tool-video-to-prompt` 一起组合使用。不发布运行时不变式伴生入口；该包只拥有一个可释放的浏览器 slot 注册，没有 Host 事件或可变数据关系。
+视频反推 chip 为 Web 用户提供一条从视频通往 `video_to_prompt` 工具的快捷路径。选择 **视频反推** 会占住工具行并弹出一个两行的来源菜单——工具既能读公开链接也能读附件，而手上有哪一种只有用户自己知道。**选择本地文件** 会在这次点击手势内打开 composer 自己的选择器；被选中的视频是非图片草稿，composer 在选中时就把它上传，LLM 层再把这个持久引用解析成执行世界里的路径——模型正是把该路径作为 `videoPath` 传入。**粘贴分享链接** 则把菜单换成粘贴框，从平台分享文案里只留下地址，作为 `videoUrl` 写进请求。两条路最后都由用户照常发送；chip 自身不提交消息，也不调用厂商。请在提供对话工具行的 Web 客户端里，与 `@deepseek-ai/dsh-tool-video-to-prompt` 一起组合使用。不发布运行时不变式伴生入口；该包只拥有一个可释放的浏览器 slot 注册，没有 Host 事件或可变数据关系。
 
 ## 目录
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节——点击展开</summary>
 
-客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段通过 `inputActions.setDraft()` 写入本地化请求文案、设置共享的 composer 工具焦点，并调用工具行的 `pickAttachments()` owner prop，让 composer 自己的文件选择器在这次点击手势内打开。聚焦态使用共享的 `ModeChip` 切换与退出控件；不持久化任何状态，也不提交消息。
+客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段只做两件事：接管共享的 composer 工具焦点、打开来源菜单——它刻意不写草稿也不弹任何对话框，这样手上是链接的用户就不会被一个没人要的文件选择器打断。聚焦态是一个 `ModeChip`，它的 target 分段就是该菜单的锚点：文件行在对话框所需的这次点击手势内调用工具行的 `pickAttachments()` owner prop；链接行把菜单行换成粘贴框，粘贴的文本先过 `extractShareUrl()`，再由 `inputActions.setDraft()` 写成请求。选定的来源留在 chip 上，可以不退出模式直接改；不持久化任何状态，也不提交消息。
 
 </details>
 
@@ -68,7 +68,8 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **选文件仍是用户动作**：chip 只负责打开 composer 的文件选择器，不能替用户选文件；用户仍需在发送前选中视频。拒绝附件的 composer（subagent 席位、锁定的输入栏）不会弹出选择器。
+- **选文件仍是用户动作**：文件行只负责打开 composer 的文件选择器，不能替用户选文件；用户仍需在发送前选中视频。拒绝附件的 composer（subagent 席位、锁定的输入栏）不会弹出选择器。
+- **链接行只负责抽地址**：它从粘贴文本里取出第一个 http(s) URL，并不检查这个地址能不能解析。分享链接究竟能否变成视频字节，是 `video_to_prompt` 工具的答案，以那次调用的错误呈现。
 - **内嵌体积上限依然生效**：只要上传接受，多大的视频都能附上，但 `video_to_prompt` 会把文件内嵌成 base64，超过 `maxInlineBase64Bytes`（编码后 10 MiB，约合 7 MiB 视频）就会失败。更大的视频在上传 seam 落地之前仍需走公网链接——见[工具 README](../tool-video-to-prompt/README.zh.md#known-limitations-and-deferred-work)。
 
 <a id="dev-note"></a>

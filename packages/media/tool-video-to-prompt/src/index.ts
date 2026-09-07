@@ -13,6 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-media-upload'
 import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { instruction } from './prompt.ts'
@@ -20,7 +21,7 @@ import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
 
 export { VIDEO_OMNI_PROMPT, instruction } from './prompt.ts'
 export {
-  MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, parseVideoPrompt,
+  MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, parseVideoPrompt,
   type VideoPromptMeta, type VideoShot,
 } from './parse.ts'
 
@@ -33,6 +34,25 @@ export const inject = ['tools']
 export const DEFAULT_VIDEO_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
 /** Omni model name used when cordis.yml omits `model`. */
 export const DEFAULT_VIDEO_MODEL = 'qwen3.5-omni-plus'
+
+/**
+ * Seconds added to the presigned URL's lifetime beyond this tool's own call
+ * budget. The vendor fetches the URL from inside the completion request, so
+ * the link only has to outlive that request — plus enough slack for a queued
+ * fetch and for clock skew between us and the store.
+ */
+export const UPLOAD_URL_GRACE_SECONDS = 300
+
+/**
+ * Default ceiling on the encoded payload, in decimal bytes.
+ *
+ * This is the vendor's number, not a guess: DashScope caps a base64 video at
+ * "10MB encoded" while the same models accept 2GB behind a public URL. Ten
+ * decimal megabytes rather than ten mebibytes because reading the cap the
+ * looser way would let a payload through that the vendor then rejects — a
+ * failure the tool could have named itself, with the size and the workaround.
+ */
+export const DEFAULT_MAX_INLINE_BASE64_BYTES = 10_000_000
 
 /**
  * Base64 inflates payload bytes by 4/3 plus padding and the `data:` preamble.
@@ -64,10 +84,16 @@ export interface Config {
   apiKeyEnv?: string
   /** Omni model name sent with the reverse-prompt inference request. Defaults to `qwen3.5-omni-plus`. */
   model?: string
-  /** Request-body ceiling (bytes) for an inlined base64 video. Defaults to 10 MiB. */
+  /** Request-body ceiling (bytes) for an inlined base64 video. Defaults to {@link DEFAULT_MAX_INLINE_BASE64_BYTES}. */
   maxInlineBase64Bytes?: number
   /** Cap (bytes) on a `videoPath` read, enforced by the filesystem service. Defaults to 100 MiB. */
   maxLocalBytes?: number
+  /**
+   * Cap (bytes) on a video handed to the `ctx.mediaUpload` seam. Only reachable
+   * where that seam is mounted; without it the inline ceiling is the only
+   * limit. Defaults to 100 MiB.
+   */
+  maxUploadBytes?: number
   /** Completion cap (tokens) for the bilingual three-section answer. Defaults to 4096. */
   maxTokens?: number
   /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
@@ -80,8 +106,9 @@ export const Config: Schema<Config> = z.object({
   apiKey: z.string().description('Literal video-analysis API key. Non-empty wins over apiKeyEnv. Omit to use the environment variable.'),
   apiKeyEnv: z.string().default('VIDEO_VISION_API_KEY').description('Environment variable holding the video-analysis API key.'),
   model: z.string().default(DEFAULT_VIDEO_MODEL).description('Omni model name for the reverse-prompt inference request.'),
-  maxInlineBase64Bytes: z.number().default(10 * 1024 * 1024).description('Request-body ceiling (bytes) for an inlined base64 video.'),
+  maxInlineBase64Bytes: z.number().default(DEFAULT_MAX_INLINE_BASE64_BYTES).description('Request-body ceiling (bytes) for an inlined base64 video.'),
   maxLocalBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a videoPath read.'),
+  maxUploadBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a video handed to the mediaUpload seam.'),
   maxTokens: z.number().default(4096).description('Completion cap (tokens) for the bilingual answer.'),
   timeoutMs: z.number().default(180_000).description('Whole-call budget in milliseconds.'),
 })
@@ -94,6 +121,7 @@ type ResolvedConfig = {
   model: string
   maxInlineBase64Bytes: number
   maxLocalBytes: number
+  maxUploadBytes: number
   maxTokens: number
   timeoutMs: number
 }
@@ -182,16 +210,87 @@ function maxInlineSourceBytes(limit: number): number {
 }
 
 /**
- * Read a local video through the filesystem service and inline it as a data
- * URL. The size decision is Mono's: base64 inflates the payload by
- * {@link BASE64_OVERHEAD_RATIO}, and anything that would exceed the gateway
- * ceiling fails loud with the numbers and the workaround, because this
- * deployment has no object store to fall back to.
+ * Whether an upload seam is mounted and able to dispatch.
+ *
+ * Asked before the read, because the answer sets how many bytes the tool is
+ * willing to accept at all: without a store the ceiling is what a base64
+ * request body can carry, with one it is what the store and the vendor accept
+ * behind a URL — two limits an order of magnitude apart.
+ * @param ctx - Cordis context carrying the optional `mediaUpload` service.
+ * @returns true when {@link deliverBytes} can upload rather than inline.
+ */
+function canUpload(ctx: Context): boolean {
+  const mediaUpload = ctx.get('mediaUpload')
+  return mediaUpload !== undefined && mediaUpload.available
+}
+
+/** Source-byte ceiling for one delivery, given whether a store is available. */
+function sourceCeiling(ctx: Context, config: ResolvedConfig): number {
+  return canUpload(ctx) ? config.maxUploadBytes : maxInlineSourceBytes(config.maxInlineBase64Bytes)
+}
+
+/**
+ * Hand video bytes to the vendor as something it can read: an uploaded URL
+ * when a store is mounted and the payload is too big to inline, otherwise a
+ * base64 data URL.
+ *
+ * Small payloads stay inline even with a store available. Uploading every clip
+ * would put each analyzed video at rest in a bucket and add a round trip, to
+ * buy nothing: the vendor reads a data URL just as well.
+ * @param ctx - Cordis context carrying the optional `mediaUpload` service.
+ * @param config - resolved plugin configuration.
+ * @param video - the bytes, their media type, and a label for failure text.
+ * @param signal - cooperative cancellation signal.
+ * @returns the URL placed in the `video_url` content block.
+ */
+async function deliverBytes(
+  ctx: Context,
+  config: ResolvedConfig,
+  video: { bytes: Uint8Array; mediaType: string; label: string },
+  signal: AbortSignal,
+): Promise<string> {
+  const encoded = Math.ceil(video.bytes.length * BASE64_OVERHEAD_RATIO)
+  if (encoded <= config.maxInlineBase64Bytes) {
+    return `data:${video.mediaType};base64,${Buffer.from(video.bytes).toString('base64')}`
+  }
+
+  const mediaUpload = ctx.get('mediaUpload')
+  if (mediaUpload === undefined || !mediaUpload.available) {
+    throw new Error(
+      `video_to_prompt: ${video.label} is ${mib(video.bytes.length)} (about ${mib(encoded)} once base64-encoded), `
+      + `over the ${mib(config.maxInlineBase64Bytes)} request-body limit. `
+      + '请先把视频上传到公网可访问地址，再用 videoUrl 传入。',
+    )
+  }
+  if (video.bytes.length > config.maxUploadBytes) {
+    throw new Error(
+      `video_to_prompt: ${video.label} is ${mib(video.bytes.length)}, over the `
+      + `${mib(config.maxUploadBytes)} upload limit.`,
+    )
+  }
+  // The lifetime has to outlast the vendor's own fetch, which happens inside
+  // the completion request this tool is about to make — so it is derived from
+  // the call budget rather than from a number picked here.
+  const uploaded = await mediaUpload.upload({
+    data: video.bytes,
+    mediaType: video.mediaType,
+    expiresSeconds: Math.ceil(config.timeoutMs / 1000) + UPLOAD_URL_GRACE_SECONDS,
+    signal,
+  })
+  return uploaded.url
+}
+
+/**
+ * Read a local video through the filesystem service and deliver it to the
+ * vendor. The size decision is Mono's: base64 inflates the payload by
+ * {@link BASE64_OVERHEAD_RATIO}, and anything over the ceiling goes to the
+ * upload seam when one is mounted, or fails loud with the numbers and the
+ * workaround when none is.
  * @param ctx - Cordis context carrying the optional `fs` service.
  * @param config - resolved plugin configuration.
  * @param videoPath - the model-supplied local path.
  * @param signal - cooperative cancellation signal.
- * @returns the `data:` URL sent to the omni endpoint.
+ * @returns the URL sent to the omni endpoint.
  */
 async function inlineLocalVideo(
   ctx: Context,
@@ -208,15 +307,7 @@ async function inlineLocalVideo(
   // readBytes owns the cap: a target over maxLocalBytes fails with FS_TOO_LARGE
   // rather than buffering a truncated read.
   const bytes = await fs.readBytes(target, signal, config.maxLocalBytes)
-  const encoded = Math.ceil(bytes.length * BASE64_OVERHEAD_RATIO)
-  if (encoded > config.maxInlineBase64Bytes) {
-    throw new Error(
-      `video_to_prompt: ${videoPath} is ${mib(bytes.length)} (about ${mib(encoded)} once base64-encoded), `
-      + `over the ${mib(config.maxInlineBase64Bytes)} request-body limit. `
-      + '请先把视频上传到公网可访问地址，再用 videoUrl 传入。',
-    )
-  }
-  return `data:${mediaType};base64,${Buffer.from(bytes).toString('base64')}`
+  return deliverBytes(ctx, config, { bytes, mediaType, label: videoPath }, signal)
 }
 
 /**
@@ -246,9 +337,12 @@ async function resolveShareUrl(
   if (videoResolve === undefined || !videoResolve.canResolve(url)) return undefined
   // The seam downloads bytes rather than returning a link because platform CDN
   // URLs need the platform's own Referer, which the vendor cannot send.
-  const maxBytes = maxInlineSourceBytes(config.maxInlineBase64Bytes)
-  const resolved = await videoResolve.resolve({ url, maxBytes, signal })
-  return `data:${resolved.mediaType};base64,${Buffer.from(resolved.data).toString('base64')}`
+  const resolved = await videoResolve.resolve({ url, maxBytes: sourceCeiling(ctx, config), signal })
+  return deliverBytes(ctx, config, {
+    bytes: resolved.data,
+    mediaType: resolved.mediaType,
+    label: resolved.title === '' ? url : `${url} (${resolved.title})`,
+  }, signal)
 }
 
 /**
@@ -422,9 +516,12 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'video_to_prompt',
     description: '把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。'
-      + '用户给了 http(s) 视频直链时传 videoUrl；用户给了本地视频文件路径时传 videoPath；两者恰好二选一。'
+      + '用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；'
+      + '用户给了本地视频文件路径时传 videoPath；两者恰好二选一。'
       + '不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。'
-      + '成功时把返回的原文直接作为最终答复，保持表格与分节结构不变，不要改写或删减。',
+      + '工具结果本身已经完整呈现给用户：成功时只回一句简短说明（例如镜头数与整体风格），'
+      + '不要整段复述拉片表、总结或提示词原文。'
+      + '失败时把错误原文转述给用户并停下，不要改用 web_fetch、curl 或 pwsh 自己去抓页面。',
     parameters: {
       videoUrl: {
         type: 'string',
@@ -451,7 +548,12 @@ export function apply(ctx: Context, config: Config): void {
       render: (_args, value) => [{ type: 'text', text: value.analysis }],
       presentationMeta: (_args, value) => {
         const meta: VideoPromptMeta = parseVideoPrompt(value.analysis)
-        return { shots: meta.shots, summary: meta.summary, reusablePrompt: meta.reusablePrompt }
+        return {
+          shots: meta.shots,
+          storyboard: meta.storyboard,
+          summary: meta.summary,
+          reusablePrompt: meta.reusablePrompt,
+        }
       },
     },
     timeoutMs: resolved.timeoutMs,

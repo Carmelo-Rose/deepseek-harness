@@ -26,9 +26,11 @@ const UI = '@deepseek-ai/dsh-ui-video-to-prompt/client'
 let root: string | undefined
 let context: Context | undefined
 
-/** Locale mock resolving the Chinese dictionary. */
-function t(key: keyof typeof zh): string {
-  return zh[key]
+/** Locale mock resolving the Chinese dictionary, with `{param}` interpolation. */
+function t(key: keyof typeof zh, params?: Record<string, string>): string {
+  const template = zh[key]
+  if (params === undefined) return template
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => params[name] ?? whole)
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */
@@ -106,56 +108,95 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+/** Render the chip with mocked composer wiring and report the spies. */
+function mountChip(): {
+  setDraft: ReturnType<typeof vi.fn>
+  submit: ReturnType<typeof vi.fn>
+  setFocus: ReturnType<typeof vi.fn>
+  pickAttachments: ReturnType<typeof vi.fn>
+} {
+  const setDraft = vi.fn()
+  const submit = vi.fn()
+  const setFocus = vi.fn()
+  const pickAttachments = vi.fn()
+  function Harness() {
+    const [focusedId, setFocusedId] = useState<string | null>(null)
+    return <VideoToPromptChip {...{
+      inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
+      pickAttachments,
+      useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+      useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+        select([{ id: 'video-to-prompt', label: '视频反推' }]),
+      focusedId,
+      setFocus: (id: string | null) => {
+        setFocus(id)
+        setFocusedId(id)
+      },
+      t,
+    } as unknown as VideoToPromptChipProps} />
+  }
+  render(<Harness />)
+  return { setDraft, submit, setFocus, pickAttachments }
+}
+
 describe('VideoToPromptChip', () => {
-  it('writes the stable draft, opens the file picker, and takes composer focus without submitting', () => {
-    const setDraft = vi.fn()
-    const submit = vi.fn()
-    const setFocus = vi.fn()
-    const pickAttachments = vi.fn()
-    function Harness() {
-      const [focusedId, setFocusedId] = useState<string | null>(null)
-      return <VideoToPromptChip {...{
-        inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
-        pickAttachments,
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select([{ id: 'video-to-prompt', label: '视频反推' }]),
-        focusedId,
-        setFocus: (id: string | null) => {
-          setFocus(id)
-          setFocusedId(id)
-        },
-        t,
-      } as unknown as VideoToPromptChipProps} />
-    }
-    render(<Harness />)
+  it('offers both intakes and opens no file dialog on activation', () => {
+    const { setDraft, setFocus, pickAttachments, submit } = mountChip()
 
     fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
 
-    expect(setDraft).toHaveBeenCalledWith(zh['chip.draft'])
     expect(setFocus).toHaveBeenCalledWith('video-to-prompt')
-    expect(pickAttachments).toHaveBeenCalledTimes(1)
+    // The whole point of the source menu: a user with a link is not
+    // interrupted by a picker they did not ask for.
+    expect(pickAttachments).not.toHaveBeenCalled()
+    expect(setDraft).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
+    expect(screen.getByText('粘贴分享链接')).toBeTruthy()
+    expect(screen.getByText('选择本地文件')).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出视频反推' })).toBeTruthy()
   })
 
+  it('writes the file draft and opens the picker when the file row is chosen', () => {
+    const { setDraft, pickAttachments, submit } = mountChip()
+
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('选择本地文件'))
+
+    expect(setDraft).toHaveBeenCalledWith(zh['chip.draft.file'])
+    expect(pickAttachments).toHaveBeenCalledTimes(1)
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('reduces pasted share text to its URL and never opens the picker', () => {
+    const { setDraft, pickAttachments } = mountChip()
+
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('粘贴分享链接'))
+    const field = screen.getByLabelText('视频分享链接')
+    fireEvent.change(field, {
+      target: { value: '3.58 谁能拒绝这首歌呢 https://v.douyin.com/bNVnPiXfrJg/ 复制此链接，打开Dou音搜索' },
+    })
+    fireEvent.click(screen.getByText('用这个链接'))
+
+    expect(setDraft).toHaveBeenCalledWith(
+      t('chip.draft.link', { url: 'https://v.douyin.com/bNVnPiXfrJg/' }),
+    )
+    expect(pickAttachments).not.toHaveBeenCalled()
+  })
+
+  it('refuses a link commit while the field carries no URL', () => {
+    const { setDraft } = mountChip()
+
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('粘贴分享链接'))
+    fireEvent.change(screen.getByLabelText('视频分享链接'), { target: { value: '还没贴呢' } })
+    fireEvent.click(screen.getByText('用这个链接'))
+
+    expect(setDraft).not.toHaveBeenCalled()
+  })
+
   it('stays inert until the chip is activated', () => {
-    const pickAttachments = vi.fn()
-    const setDraft = vi.fn()
-    function Harness() {
-      const [focusedId, setFocusedId] = useState<string | null>(null)
-      return <VideoToPromptChip {...{
-        inputActions: { setDraft, submit: vi.fn(), addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
-        pickAttachments,
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select([{ id: 'video-to-prompt', label: '视频反推' }]),
-        focusedId,
-        setFocus: setFocusedId,
-        t,
-      } as unknown as VideoToPromptChipProps} />
-    }
-    render(<Harness />)
+    const { setDraft, pickAttachments } = mountChip()
 
     // Rendering the idle chip must not touch the composer: the picker dialog
     // needs the click itself as its user gesture.

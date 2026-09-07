@@ -271,6 +271,8 @@
     { "path": "./packages/web/web-fetch-http" },
     { "path": "./packages/web/tool-web" },
     { "path": "./packages/media/tool-image-to-prompt" },
+    { "path": "./packages/media/media-upload" },
+    { "path": "./packages/media/media-upload-tos" },
     { "path": "./packages/media/video-resolve" },
     { "path": "./packages/media/video-resolve-douyin" },
     { "path": "./packages/media/tool-video-to-prompt" },

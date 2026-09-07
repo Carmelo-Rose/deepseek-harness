@@ -7,6 +7,7 @@
   align-items: center;
   min-height: 28px;
   border-radius: 999px;
+  corner-shape: round;
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
@@ -14,7 +15,7 @@
 }
 
 .idle {
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
 }
@@ -42,6 +43,7 @@
   padding: 0 8px;
   border: 0;
   border-radius: 999px;
+  corner-shape: round;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -123,6 +125,7 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
+  corner-shape: round;
   background: transparent;
   color: inherit;
   cursor: pointer;

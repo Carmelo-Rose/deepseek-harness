@@ -4,7 +4,10 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
-import { MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, parseVideoPrompt } from '@deepseek-ai/dsh-tool-video-to-prompt'
+import {
+  MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, UPLOAD_URL_GRACE_SECONDS,
+  parseVideoPrompt,
+} from '@deepseek-ai/dsh-tool-video-to-prompt'
 
 const testToolSignal = new AbortController().signal
 const API_KEY_ENV = 'VIDEO_TO_PROMPT_TEST_KEY'
@@ -392,6 +395,149 @@ describe('video_to_prompt inline-size threshold', () => {
   })
 })
 
+describe('video_to_prompt upload seam', () => {
+  /** 8 bytes encode to ceil(8 * 1.37) = 11, so a ceiling of 10 forces the seam. */
+  const EIGHT = new Uint8Array(8)
+  const UPLOADED = 'https://video-plugin.tos-cn-shanghai.volces.com/dsh/media/o.mp4?X-Tos-Signature=abc'
+
+  /** Mount a media-upload seam whose provider records what it was handed. */
+  function provideUpload(over: {
+    available?: boolean
+    upload?: (request: unknown) => Promise<{ url: string; key: string; expiresAt: number | null }>
+  } = {}): ReturnType<typeof vi.fn> {
+    const upload = vi.fn(over.upload ?? (async () => ({ url: UPLOADED, key: 'dsh/media/o.mp4', expiresAt: null })))
+    ctx.provide('mediaUpload', { available: over.available ?? true, upload } as never)
+    return upload
+  }
+
+  /** Re-plug the tool with an inline ceiling too small for EIGHT. */
+  async function withTinyCeiling(extra: Record<string, unknown> = {}): Promise<void> {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideoToPrompt, {
+      apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL, maxInlineBase64Bytes: 10, ...extra,
+    })
+  }
+
+  it('uploads an over-ceiling local video and sends the returned URL, not base64', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+    provideFs(EIGHT)
+    const upload = provideUpload()
+    await withTinyCeiling()
+
+    const out = await call('video_to_prompt', { videoPath: './big.mp4' })
+
+    expect(out.isError).toBeFalsy()
+    expect(upload).toHaveBeenCalledTimes(1)
+    const sent = requestBody(fetchMock).messages[1]?.content as [{ video_url: { url: string } }]
+    expect(sent[0].video_url.url).toBe(UPLOADED)
+  })
+
+  it('leaves a payload that still fits inline alone, even with a store mounted', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+    provideFs(SMALL_VIDEO)
+    const upload = provideUpload()
+
+    const out = await call('video_to_prompt', { videoPath: './small.mp4' })
+
+    expect(out.isError).toBeFalsy()
+    // Uploading every clip would leave each analyzed video at rest in a bucket
+    // and buy nothing: the vendor reads a data URL just as well.
+    expect(upload).not.toHaveBeenCalled()
+    const sent = requestBody(fetchMock).messages[1]?.content as [{ video_url: { url: string } }]
+    expect(sent[0].video_url.url.startsWith('data:video/mp4;base64,')).toBe(true)
+  })
+
+  it('asks for a lifetime that outlasts the vendor request it is about to make', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(completion(ANSWER))))
+    provideFs(EIGHT)
+    const upload = provideUpload()
+    await withTinyCeiling({ timeoutMs: 180_000 })
+
+    await call('video_to_prompt', { videoPath: './big.mp4' })
+
+    expect(upload).toHaveBeenCalledWith(expect.objectContaining({
+      expiresSeconds: 180 + UPLOAD_URL_GRACE_SECONDS,
+      mediaType: 'video/mp4',
+    }))
+  })
+
+  it('keeps failing loud when the seam is mounted but has no usable provider', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    provideFs(EIGHT)
+    provideUpload({ available: false })
+    await withTinyCeiling()
+
+    const out = await call('video_to_prompt', { videoPath: './big.mp4' })
+
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('request-body limit')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a payload over maxUploadBytes rather than pushing it to the store', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    provideFs(EIGHT)
+    const upload = provideUpload()
+    await withTinyCeiling({ maxUploadBytes: 4 })
+
+    const out = await call('video_to_prompt', { videoPath: './big.mp4' })
+
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('upload limit')
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a store failure as the tool error', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    provideFs(EIGHT)
+    provideUpload({ upload: async () => { throw new Error('tos: upload failed with 403') } })
+    await withTinyCeiling()
+
+    const out = await call('video_to_prompt', { videoPath: './big.mp4' })
+
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('403')
+  })
+
+  it('raises the resolver byte cap to the upload ceiling when a store is mounted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(completion(ANSWER))))
+    const resolve = vi.fn(async () => ({
+      data: EIGHT, mediaType: 'video/mp4', sourceId: '1', title: '', author: '', sourceVideoUrl: 'https://cdn/x.mp4',
+    }))
+    ctx.provide('videoResolve', { canResolve: () => true, resolve } as never)
+    provideUpload()
+    await withTinyCeiling({ maxUploadBytes: 50_000_000 })
+
+    await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/abc/' })
+
+    // Without a store the resolver would be capped near the base64 ceiling;
+    // with one it may fetch what the store and the vendor accept.
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ maxBytes: 50_000_000 }))
+  })
+
+  it('uploads a resolved share video and labels a failure with the platform title', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    ctx.provide('videoResolve', {
+      canResolve: () => true,
+      resolve: async () => ({
+        data: EIGHT, mediaType: 'video/mp4', sourceId: '1', title: '旅行短片', author: 'x',
+        sourceVideoUrl: 'https://cdn/x.mp4',
+      }),
+    } as never)
+    provideUpload({ available: false })
+    await withTinyCeiling()
+
+    const out = await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/abc/' })
+
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('旅行短片')
+  })
+})
+
 describe('video_to_prompt vendor failures', () => {
   it('fails loud when apiKey is explicitly empty and the env var is unset', async () => {
     await fiber.dispose()
@@ -517,7 +663,12 @@ describe('video_to_prompt result projection', () => {
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
     expect(text(out)).toBe(ANSWER)
-    const meta = out.meta as { shots: unknown[]; summary: string; reusablePrompt: string }
+    const meta = out.meta as {
+      shots: unknown[]
+      storyboard: string
+      summary: string
+      reusablePrompt: string
+    }
     expect(meta.shots).toEqual([
       {
         shot: '1',
@@ -536,7 +687,15 @@ describe('video_to_prompt result projection', () => {
         duration: '3.0',
       },
     ])
+    // The two card blocks split at `## 总结`: the breakdown keeps its table,
+    // the summary keeps the reusable prompt that follows it.
+    expect(meta.storyboard.startsWith('## 逐镜头拉片')).toBe(true)
+    expect(meta.storyboard).toContain('| 2 | 中景/仰视 |')
+    expect(meta.storyboard).not.toContain('## 总结')
+    expect(meta.summary.startsWith('## 总结')).toBe(true)
     expect(meta.summary).toContain('暖色调，柔和自然光')
+    expect(meta.summary).toContain('## 可复用视频生成提示词')
+    expect(meta.summary).not.toContain('Shot Breakdown')
     expect(meta.reusablePrompt).toBe(
       '一位短发女孩在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景，霓虹反射，轻钢琴转电子鼓。',
     )
@@ -566,7 +725,9 @@ describe('video_to_prompt result projection', () => {
     expect(out.isError).toBeFalsy()
     // The full text still reaches the model; only the table is lost.
     expect(text(out)).toBe(drifted)
-    expect(out.meta).toEqual({ shots: [], summary: '', reusablePrompt: '' })
+    // No summary heading to split on, so the whole answer stays the breakdown
+    // half and the card renders one filled module rather than two empty ones.
+    expect(out.meta).toEqual({ shots: [], storyboard: drifted, summary: '', reusablePrompt: '' })
   })
 })
 
@@ -667,5 +828,21 @@ describe('parseVideoPrompt bounds', () => {
     const meta = parseVideoPrompt(`[CN]\n## 总结\n${long}\n`)
     expect(meta.summary.length).toBe(MAX_SECTION_CHARS)
     expect(meta.summary.endsWith('…')).toBe(true)
+  })
+
+  it('caps the breakdown block at MAX_STORYBOARD_CHARS', () => {
+    const long = '画'.repeat(MAX_STORYBOARD_CHARS + 10)
+    const meta = parseVideoPrompt(`[CN]\n## 逐镜头拉片\n${long}\n\n## 总结\n暖调。\n`)
+    expect(meta.storyboard.length).toBe(MAX_STORYBOARD_CHARS)
+    expect(meta.storyboard.endsWith('…')).toBe(true)
+  })
+
+  it('splits at the reusable-prompt heading when the answer omitted 总结', () => {
+    const meta = parseVideoPrompt(
+      `[CN]\n## 逐镜头拉片\n| 1 | 特写 | 固定 | 画面 | 音频 | 1 |\n\n## 可复用视频生成提示词\n一段提示词。\n`,
+    )
+    expect(meta.storyboard).toContain('## 逐镜头拉片')
+    expect(meta.summary.startsWith('## 可复用视频生成提示词')).toBe(true)
+    expect(meta.reusablePrompt).toBe('一段提示词。')
   })
 })

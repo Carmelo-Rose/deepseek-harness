@@ -1,14 +1,66 @@
-/* Stacks the row and its pinned action bar. */
+/* Stacks the row and its pinned output modules. */
 .wrap {
   display: flex;
   flex-direction: column;
 }
 
-/* Tool-owned action bar pinned under the row, outside the collapsible body:
-   the reusable generation prompt is what the user acts on next, so copying it
-   (and the future "generate a video from it" handoff) must not require
-   expanding the row the shot table lives in. The left pad aligns the bar under
-   the row title, clearing the leading icon. */
+/* The two product blocks (音画总结 / 逐镜分析) live outside the collapsible
+   body: they are what the user acts on next, so reaching either must not cost
+   a disclosure click. The left pad aligns them under the row title, clearing
+   the leading icon. */
+.modules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0 0 28px;
+}
+
+.module {
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.moduleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.moduleTitle {
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.moduleActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A long breakdown scrolls inside its own module rather than pushing the
+   conversation down — the reason the table can be pinned at all. */
+.moduleBody {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 10px;
+}
+
+.prose {
+  margin: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Fallback action bar for an answer whose formatting drifted past the parser:
+   no modules were built, so one copy action stands in for them. */
 .actions {
   display: flex;
   align-items: center;

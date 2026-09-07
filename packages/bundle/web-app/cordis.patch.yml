@@ -82,9 +82,25 @@
       config:
         apiKeyEnv: ARK_API_KEY
 
+    # Object storage for a video too large to inline. DashScope caps a base64
+    # video at 10MB while accepting 2GB behind a URL, so this seam is what makes
+    # a full-length clip analyzable at all. The deployment owns TOS_ACCESS_KEY_ID
+    # / TOS_SECRET_ACCESS_KEY; without them the composition still loads and the
+    # first upload fails naming the missing variable. The bucket is shared with
+    # other tenants of this deployment, so dsh keeps its own key prefix.
+    - id: media-upload
+      name: '@deepseek-ai/dsh-media-upload'
+
+    - id: media-upload-tos
+      name: '@deepseek-ai/dsh-media-upload-tos'
+      config:
+        bucket: video-plugin
+        region: cn-shanghai
+        keyPrefix: dsh/videos
+
     # Share-page resolution for video_to_prompt. The seam holds no platform
-    # knowledge; the Douyin provider reads only public share pages and needs no
-    # credential, so both mount by default.
+    # knowledge; the Douyin provider drives an installed browser channel and
+    # needs no credential, so both mount by default.
     - id: video-resolve
       name: '@deepseek-ai/dsh-video-resolve'
 

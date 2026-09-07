@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-video-to-prompt/README.md
-README.md: 6b283326f1931451d2999c7245a5933c4fe7da42
-README.zh.md: 703e443d92656b871c86399e53a069531ef5e347
+README.md: d029a421158d0e48d7b1fa502c716eb60cacf653
+README.zh.md: b5f424e637943e562b28f977b9b26676e7c8265b

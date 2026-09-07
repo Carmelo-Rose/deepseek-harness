@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-video-to-prompt` 把 `video_to_prompt` 工具交给模型：一次调用把一个视频——公网链接或本地文件——反推为逐镜头拉片、同时覆盖画面与声音的风格总结，以及一段可复用的视频生成提示词，中英双语输出。默认模型是 **omni** 模型（DashScope 的 `qwen3.5-omni-plus`），因为指令里问的是 BGM、旁白与音效，纯画面的视觉模型答不了这部分。本地 `videoPath` 经可选的 `ctx.fs` 服务读取并内嵌为 base64 data URI；体积超过内嵌上限的视频会带着数值与替代做法直接失败，而不是悄悄降级。除纯文本答复外，工具还输出结构化的 `presentationMeta`（`shots`、`summary`、`reusablePrompt`），驱动 Web 客户端的拉片表格。当模型需要描述一段既有视频以便重新生成时使用它。不发布运行时不变式伴生入口；该包只注册一个无状态工具，除工具 registry 自身的契约外没有独立的事件序列或可变数据关系。
+`dsh-tool-video-to-prompt` 把 `video_to_prompt` 工具交给模型：一次调用把一个视频——公网链接或本地文件——反推为逐镜头拉片、同时覆盖画面与声音的风格总结，以及一段可复用的视频生成提示词，中英双语输出。默认模型是 **omni** 模型（DashScope 的 `qwen3.5-omni-plus`），因为指令里问的是 BGM、旁白与音效，纯画面的视觉模型答不了这部分。本地 `videoPath` 经可选的 `ctx.fs` 服务读取并内嵌为 base64 data URI；体积超过内嵌上限的视频会带着数值与替代做法直接失败，而不是悄悄降级。除纯文本答复外，工具还输出结构化的 `presentationMeta`（`shots`、`storyboard`、`summary`、`reusablePrompt`），驱动 Web 客户端的两个输出模块。当模型需要描述一段既有视频以便重新生成时使用它。不发布运行时不变式伴生入口；该包只注册一个无状态工具，除工具 registry 自身的契约外没有独立的事件序列或可变数据关系。
 
 ## 目录
 
@@ -53,7 +53,7 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
 | `apiKey` | 省略 | 字面量视频反推 API key。非空值优先于 `apiKeyEnv`；否则工具读取 `$apiKeyEnv`，为空时在厂商请求之前失败。 |
 | `apiKeyEnv` | `VIDEO_VISION_API_KEY` | 存放视频反推 API key 的环境变量名。 |
 | `model` | `qwen3.5-omni-plus` | 发起反推推理请求时使用的 omni 模型名。 |
-| `maxInlineBase64Bytes` | `10485760`（10 MiB） | 内嵌 base64 视频的请求体上限；编码后更大的负载会直接失败。属于部署相关取值，因为它跟随网关的请求体限制。 |
+| `maxInlineBase64Bytes` | `10000000`（10 MB） | 内嵌 base64 视频的请求体上限；编码后更大的负载会直接失败。默认值就是 DashScope 自己对 base64 视频的上限，所以用的是十进制 MB 而不是 MiB；把它调大换不来更大的视频，只会把拒绝从本工具挪到厂商那边。同样的模型走公网 URL 时上限是 2GB。 |
 | `maxLocalBytes` | `104857600`（100 MiB） | `videoPath` 读取的上限，传给 `FileSystem.readBytes`。 |
 | `maxTokens` | `4096` | 补全 token 上限；双语三段式答复比图片提示词长得多。 |
 | `timeoutMs` | `180000` | 协作式工具调用预算（毫秒），作为 `ToolDefinition.timeoutMs` 附加。 |
@@ -92,7 +92,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 #### 模型看到什么
 
-调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致。随后 agent 循环继续，会话模型可以把该分析作为最终答复输出；工具描述要求它保持表格与分节结构不变，不要改写或删减。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
+调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致。随后 agent 循环带着这份答复继续，但工具描述要求会话模型只回一句简短说明，而不是逐字复述：结果本身已经呈现给用户，再把一份双语拉片抄一遍只会让同样的内容出现两次。失败时，描述要求它转述错误并停下，而不是转头用 `web_fetch` 或 shell 自己去抓页面。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`storyboard`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
 
 #### Token 影响
 
@@ -124,6 +124,6 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 请求刻意使用裸 `fetch`。`@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 内容块，把这条链路接进共享 LLM 栈就意味着为一个工具扩展那个模型——因此内容块直接走线上协议。
 
-`src/prompt.ts` 里的 `VIDEO_OMNI_PROMPT` 是逐字迁移自 Mono 的、被钉住的模型可见文本。不要改写它；正是这份措辞在生产使用中产出了可用的拉片结果。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。
+`src/prompt.ts` 里的 `VIDEO_OMNI_PROMPT` 是逐字迁移自 Mono 的、被钉住的模型可见文本。不要改写它；正是这份措辞在生产使用中产出了可用的拉片结果。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走，与那套 UI 的呈现一致。
 
 </details>

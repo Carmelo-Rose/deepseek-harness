@@ -10,6 +10,7 @@
 
 import type { ResolvedVideo, VideoResolveProvider, VideoResolveRequest } from '@deepseek-ai/dsh-video-resolve'
 import { VideoResolveError } from '@deepseek-ai/dsh-video-resolve'
+import { resolveThroughBrowser, type BrowserLauncher, type BrowserResolveLimits } from './browser.ts'
 import {
   DOUYIN_SOURCE_HOST_SUFFIXES,
   buildDouyinPageData,
@@ -48,6 +49,12 @@ const MAX_DOWNLOAD_ATTEMPTS = 16
 export interface DouyinResolveLimits {
   /** Per-request timeout (ms) for page reads and each download attempt. */
   readonly timeoutMs: number
+  /**
+   * Drive a real browser first. Douyin serves no video source to a plain HTTP
+   * read any more, so this is the path that actually resolves; the page-scrape
+   * below survives only as the no-browser fallback.
+   */
+  readonly browser: BrowserResolveLimits & { readonly enabled: boolean }
 }
 
 /** Headers a desktop browser sends for a Douyin page. */
@@ -213,14 +220,31 @@ async function downloadCandidate(
   )
 }
 
-/** Douyin share-page resolver. */
+/**
+ * The browser failure as a trailing clause on the fallback's own failure, so
+ * one error line says both why the browser path did not run and what the page
+ * read then found.
+ * @param failure - the browser attempt's error, or undefined when it never ran.
+ * @returns the clause to append, or empty.
+ */
+function browserNote(failure: unknown): string {
+  if (failure === undefined) return ''
+  const reason = failure instanceof Error ? failure.message : String(failure)
+  return ` Browser attempt: ${reason.slice(0, 300)}`
+}
+
+/** Douyin share resolver: a real browser first, the page read as the fallback. */
 export class DouyinVideoResolveProvider implements VideoResolveProvider {
   readonly id = DOUYIN_VIDEO_RESOLVE_PROVIDER_ID
 
   /**
-   * @param limits - timeout tunables supplied by the plugin.
+   * @param limits - timeout and browser tunables supplied by the plugin.
+   * @param launch - browser factory, injected by tests; production uses playwright-core.
    */
-  constructor(private readonly limits: DouyinResolveLimits) {}
+  constructor(
+    private readonly limits: DouyinResolveLimits,
+    private readonly launch?: BrowserLauncher,
+  ) {}
 
   /**
    * Whether `url` is a Douyin or iesdouyin address.
@@ -234,7 +258,14 @@ export class DouyinVideoResolveProvider implements VideoResolveProvider {
   }
 
   /**
-   * Read the share page, rank its embedded sources, and download the best one.
+   * Resolve one share URL to video bytes.
+   *
+   * The browser path runs first because it is the only one Douyin still
+   * answers: a plain HTTP read of the share page gets a script shell, and the
+   * detail endpoint refuses an unsigned request. The page read below stays as
+   * the fallback for a deployment with no browser installed, and for the day
+   * Douyin serves data to one again — so a browser that fails to launch
+   * degrades to the old behavior instead of taking the feature down.
    * @param request - the URL, byte cap, and cancellation signal.
    * @returns the downloaded video and its metadata.
    */
@@ -242,6 +273,22 @@ export class DouyinVideoResolveProvider implements VideoResolveProvider {
     const sourceUrl = normalizeRemoteUrl(request.url)
     if (sourceUrl === '' || !this.canResolve(sourceUrl)) {
       throw new VideoResolveError('UNSUPPORTED_URL', `douyin: ${request.url} is not a Douyin share URL`)
+    }
+
+    // Local, not a field: two concurrent resolutions must not read each
+    // other's browser failure.
+    let browserFailure: unknown
+    if (this.limits.browser.enabled) {
+      try {
+        return await resolveThroughBrowser({ ...request, url: sourceUrl }, this.limits.browser, this.launch)
+      } catch (error: unknown) {
+        rethrowCallerAbort(error, request.signal)
+        // A post that is genuinely unavailable, or a video over the caller's
+        // ceiling, is the same answer on both paths: repeating the whole visit
+        // through the page read would only delay the identical failure.
+        if (error instanceof VideoResolveError && error.code !== 'DOWNLOAD_FAILED') throw error
+        browserFailure = error
+      }
     }
 
     // The short link redirects to the canonical video page; the settled URL is
@@ -271,7 +318,9 @@ export class DouyinVideoResolveProvider implements VideoResolveProvider {
     if (data.candidates.length === 0) {
       throw new VideoResolveError(
         'SOURCE_NOT_FOUND',
-        'douyin: the share page carried no downloadable video source (a private, deleted, or image-only post)',
+        'douyin: no video source was reachable. Douyin serves none to a plain page read, so this '
+        + 'usually means the browser path did not run — check that the configured browser channel is '
+        + `installed.${browserNote(browserFailure)}`,
       )
     }
 

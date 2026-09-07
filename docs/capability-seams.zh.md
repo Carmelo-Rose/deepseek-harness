@@ -199,10 +199,13 @@ flowchart LR
   pkg_web_search_perplexity["web-search-perplexity"]
   pkg_web_search_deepseek["web-search-deepseek"]
   pkg_web_fetch_http["web-fetch-http"]
+  pkg_media_upload["media-upload"]
+  svc_mediaUpload["ctx.mediaUpload<br/>Media upload registry"]
+  pkg_media_upload_tos["media-upload-tos"]
+  pkg_tool_video_to_prompt["tool-video-to-prompt"]
   pkg_video_resolve["video-resolve"]
   svc_videoResolve["ctx.videoResolve<br/>Share-page video resolution registry"]
   pkg_video_resolve_douyin["video-resolve-douyin"]
-  pkg_tool_video_to_prompt["tool-video-to-prompt"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -295,6 +298,8 @@ flowchart LR
   pkg_lsp_stdio --> svc_lsp
   pkg_managed_workspaces --> svc_managedWorkspaces
   pkg_managed_workspaces_local --> svc_managedWorkspaces
+  pkg_media_upload --> svc_mediaUpload
+  pkg_media_upload_tos --> svc_mediaUpload
   pkg_message_feedback --> svc_messageFeedback
   pkg_permission_presets --> svc_permissionPresets
   pkg_plan_mode --> svc_planMode
@@ -409,6 +414,7 @@ flowchart LR
   svc_lsp --> pkg_tool_lsp
   svc_managedWorkspaces --> pkg_api_session_controller
   svc_managedWorkspaces --> pkg_api_workspace_controller
+  svc_mediaUpload --> pkg_tool_video_to_prompt
   svc_productPipeline --> pkg_tool_product_pipeline
   svc_sandbox --> pkg_bash_sandbox
   svc_sandbox --> pkg_terminal_bash
@@ -563,6 +569,7 @@ flowchart LR
 | `ctx.inspector` | `core` | `inspector` | - | - | - | 负责 Worker 托管的 CDP target，以及独立于传输的 Host 和 Client observation 与 Cordis tree query API。 |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-terminal`](../packages/terminal/tool-terminal), [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-jobs`](../packages/jobs/tool-jobs) | - | 生产方（后台 bash、PTY 发送和 subagent 委派）登记正在运行的工作；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
+| `ctx.mediaUpload` | `seam` | [`media-upload`](../packages/media/media-upload) | [`media-upload-tos`](../packages/media/media-upload-tos) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | 媒体上传的注册与分派：provider 不持有存储语义，tool-video-to-prompt 把过大的视频字节交给选定的后端。 |
 | `ctx.videoResolve` | `seam` | [`video-resolve`](../packages/media/video-resolve) | [`video-resolve-douyin`](../packages/media/video-resolve-douyin) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | 平台 provider 把分享页 URL 变成视频字节；选择依据是 canResolve 认领的 URL，而不是配置。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 的 Workspace 添加 slot（不通过协议发布）。 |

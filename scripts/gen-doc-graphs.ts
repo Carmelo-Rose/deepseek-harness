@@ -606,6 +606,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names.',
   },
   {
+    key: 'mediaUpload',
+    pkg: 'media-upload',
+    title: 'Media upload registry',
+    mode: 'seam',
+    implementations: ['media-upload-tos'],
+    consumers: ['tool-video-to-prompt'],
+    note: 'Registry and dispatch for media upload: providers own no storage semantics, and tool-video-to-prompt hands oversized video bytes to the selected backend.',
+  },
+  {
     key: 'videoResolve',
     pkg: 'video-resolve',
     title: 'Share-page video resolution registry',

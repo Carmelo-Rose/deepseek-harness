@@ -1621,6 +1621,54 @@ export interface ReconnectConfig {
 
 来源：[`packages/mcp/mcp-client/src/index.ts:98`](../packages/mcp/mcp-client/src/index.ts)
 
+<a id="deepseek-aidsh-media-upload"></a>
+
+## `@deepseek-ai/dsh-media-upload`
+
+```ts config-catalog
+/** Plugin config for the media-upload seam. */
+export interface Config {
+  /**
+   * Provider id that wins when several are registered. Optional: a single
+   * registered provider auto-selects, so a one-store deployment configures
+   * nothing.
+   */
+  provider?: string
+}
+```
+
+来源：[`packages/media/media-upload/src/index.ts:43`](../packages/media/media-upload/src/index.ts)
+
+<a id="deepseek-aidsh-media-upload-tos"></a>
+
+## `@deepseek-ai/dsh-media-upload-tos`
+
+需要：`mediaUpload`
+
+```ts config-catalog
+/** Plugin config for the TOS provider. */
+export interface Config {
+  /** Bucket every object lands in. Required. */
+  bucket?: string
+  /** TOS region. Defaults to `cn-shanghai`. */
+  region?: string
+  /** Endpoint host without the bucket. Defaults to `tos-<region>.volces.com`. */
+  endpoint?: string
+  /** Environment variable holding the Volcengine access key id. Defaults to `TOS_ACCESS_KEY_ID`. */
+  accessKeyEnv?: string
+  /** Environment variable holding the Volcengine secret access key. Defaults to `TOS_SECRET_ACCESS_KEY`. */
+  secretKeyEnv?: string
+  /** Key prefix every stored object lands under. Defaults to `dsh/media`. */
+  keyPrefix?: string
+  /** Lifetime (seconds) of the presigned URL when the caller names none. Defaults to 3600. */
+  expiresSeconds?: number
+  /** Per-request timeout in milliseconds. Defaults to 120000. */
+  timeoutMs?: number
+}
+```
+
+来源：[`packages/media/media-upload-tos/src/index.ts:28`](../packages/media/media-upload-tos/src/index.ts)
+
 <a id="deepseek-aidsh-message-feedback"></a>
 
 ## `@deepseek-ai/dsh-message-feedback`
@@ -3308,10 +3356,16 @@ export interface Config {
   apiKeyEnv?: string
   /** Omni model name sent with the reverse-prompt inference request. Defaults to `qwen3.5-omni-plus`. */
   model?: string
-  /** Request-body ceiling (bytes) for an inlined base64 video. Defaults to 10 MiB. */
+  /** Request-body ceiling (bytes) for an inlined base64 video. Defaults to {@link DEFAULT_MAX_INLINE_BASE64_BYTES}. */
   maxInlineBase64Bytes?: number
   /** Cap (bytes) on a `videoPath` read, enforced by the filesystem service. Defaults to 100 MiB. */
   maxLocalBytes?: number
+  /**
+   * Cap (bytes) on a video handed to the `ctx.mediaUpload` seam. Only reachable
+   * where that seam is mounted; without it the inline ceiling is the only
+   * limit. Defaults to 100 MiB.
+   */
+  maxUploadBytes?: number
   /** Completion cap (tokens) for the bilingual three-section answer. Defaults to 4096. */
   maxTokens?: number
   /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
@@ -3461,10 +3515,25 @@ export type ApprovalPolicy = 'ask' | 'never'
 export interface Config {
   /** Per-request timeout (ms) for each page read and download attempt. Defaults to 30000. */
   timeoutMs?: number
+  /**
+   * Drive a real browser before falling back to the plain page read. Douyin
+   * serves no video source to an unsigned HTTP client, so leaving this off
+   * makes every share link fail; turn it off only where no browser is
+   * installed and the failure is the wanted answer. Defaults to true.
+   */
+  browser?: boolean
+  /** Installed browser channel to drive, e.g. `chrome` or `msedge`. Defaults to `chrome`. */
+  browserChannel?: string
+  /** Explicit browser binary, when the channel is not installed under its standard name. */
+  browserExecutablePath?: string
+  /** Run the browser without a visible window. Defaults to true. */
+  browserHeadless?: boolean
+  /** How long (ms) to keep watching the page after it loads, for the signed request it issues itself. Defaults to 9000. */
+  browserSettleMs?: number
 }
 ```
 
-来源：[`packages/media/video-resolve-douyin/src/index.ts:26`](../packages/media/video-resolve-douyin/src/index.ts)
+来源：[`packages/media/video-resolve-douyin/src/index.ts:31`](../packages/media/video-resolve-douyin/src/index.ts)
 
 <a id="deepseek-aidsh-web"></a>
 

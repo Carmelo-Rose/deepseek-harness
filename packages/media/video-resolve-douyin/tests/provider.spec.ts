@@ -24,7 +24,12 @@ const PAGE = `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.strin
   },
 })}</script></html>`
 
-const provider = new DouyinVideoResolveProvider({ timeoutMs: 5_000 })
+// These cases pin the page-read fallback, so the browser path stays off:
+// its own coverage lives in tests/browser.spec.ts with an injected launcher.
+const provider = new DouyinVideoResolveProvider({
+  timeoutMs: 5_000,
+  browser: { enabled: false, timeoutMs: 5_000, settleMs: 0, headless: true, channel: 'chrome' },
+})
 
 /** Build a Response-like object the provider's fetch path accepts. */
 function reply(body: string | Uint8Array, init: { url?: string; type?: string; status?: number; contentLength?: number } = {}): Response {
@@ -297,7 +302,7 @@ describe('plugin registration', () => {
   })
 
   it('registers on ctx.videoResolve and retracts on disposal', async () => {
-    const fiber = await ctx.plugin(DouyinPlugin, {})
+    const fiber = await ctx.plugin(DouyinPlugin, { browser: false })
     expect(ctx.videoResolve.canResolve(SHORT)).toBe(true)
 
     await fiber.dispose()
@@ -307,7 +312,7 @@ describe('plugin registration', () => {
 
   it('resolves end to end through the seam', async () => {
     vi.stubGlobal('fetch', routes(happyPath))
-    const fiber = await ctx.plugin(DouyinPlugin, {})
+    const fiber = await ctx.plugin(DouyinPlugin, { browser: false })
 
     const result = await ctx.videoResolve.resolve({ url: SHORT, maxBytes: 1024 })
 
