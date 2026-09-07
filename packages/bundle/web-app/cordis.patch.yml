@@ -82,6 +82,14 @@
       config:
         apiKeyEnv: ARK_API_KEY
 
+    # Video reverse prompting needs an omni model that hears the audio track,
+    # so it points at DashScope rather than Ark. The deployment owns
+    # DASHSCOPE_API_KEY; calls fail before the vendor request when it is absent.
+    - id: tool-video-to-prompt
+      name: '@deepseek-ai/dsh-tool-video-to-prompt'
+      config:
+        apiKeyEnv: DASHSCOPE_API_KEY
+
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download
       name: '@deepseek-ai/dsh-session-log-export'
@@ -264,6 +272,9 @@
 
     - id: ui-image-to-prompt
       name: '@deepseek-ai/dsh-ui-image-to-prompt'
+
+    - id: ui-video-to-prompt
+      name: '@deepseek-ai/dsh-ui-video-to-prompt'
 
     - id: ui-cordis
       name: '@deepseek-ai/dsh-client-ui-cordis'

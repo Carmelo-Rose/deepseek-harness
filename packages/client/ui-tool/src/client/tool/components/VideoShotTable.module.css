@@ -1,0 +1,51 @@
+/* Shot-breakdown table for a video_to_prompt call. Six columns exceed the chat
+   column at every realistic width, so horizontal overflow is contained here
+   and never reaches the page. */
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-bottom: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: 8px;
+}
+
+.table {
+  border-collapse: collapse;
+  /* Wider than the chat column on purpose: the visual and audio cells carry
+     the descriptions the whole card exists for, so they get room and the
+     container scrolls. */
+  min-width: 620px;
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  color: var(--dsw-alias-label-secondary);
+  text-align: left;
+}
+
+.caption {
+  padding: 6px 10px;
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 2px);
+  color: var(--dsw-alias-label-caption);
+  text-align: left;
+}
+
+.table th {
+  padding: 6px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 6px 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+  vertical-align: top;
+}
+
+/* The description columns wrap; the short metadata columns stay on one line. */
+.wide {
+  min-width: 180px;
+}
+
+.table td:not(.wide) {
+  white-space: nowrap;
+}

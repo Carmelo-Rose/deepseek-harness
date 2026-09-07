@@ -3287,6 +3287,40 @@ export interface Config {
 
 来源：[`packages/todo/tool-todo/src/index.ts:29`](../packages/todo/tool-todo/src/index.ts)
 
+<a id="deepseek-aidsh-tool-video-to-prompt"></a>
+
+## `@deepseek-ai/dsh-tool-video-to-prompt`
+
+需要：`tools`
+
+```ts config-catalog
+/** Plugin config for the `video_to_prompt` tool. */
+export interface Config {
+  /** OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
+  baseUrl?: string
+  /**
+   * Literal video-analysis API key. A non-empty value wins over `apiKeyEnv`;
+   * omit it to read the environment variable. An explicit empty string
+   * requires a non-empty environment variable.
+   */
+  apiKey?: string
+  /** Environment variable holding the video-analysis API key. Defaults to `VIDEO_VISION_API_KEY`. */
+  apiKeyEnv?: string
+  /** Omni model name sent with the reverse-prompt inference request. Defaults to `qwen3.5-omni-plus`. */
+  model?: string
+  /** Request-body ceiling (bytes) for an inlined base64 video. Defaults to 10 MiB. */
+  maxInlineBase64Bytes?: number
+  /** Cap (bytes) on a `videoPath` read, enforced by the filesystem service. Defaults to 100 MiB. */
+  maxLocalBytes?: number
+  /** Completion cap (tokens) for the bilingual three-section answer. Defaults to 4096. */
+  maxTokens?: number
+  /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
+  timeoutMs?: number
+}
+```
+
+来源：[`packages/media/tool-video-to-prompt/src/index.ts:53`](../packages/media/tool-video-to-prompt/src/index.ts)
+
 <a id="deepseek-aidsh-tool-web"></a>
 
 ## `@deepseek-ai/dsh-tool-web`
@@ -3701,6 +3735,7 @@ export interface Config {
 - `@deepseek-ai/dsh-tool-subagent-control` — 需要 `tools` · `subagents`（[`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts)）
 - `@deepseek-ai/dsh-ui-image-to-prompt`（[`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts)）
 - `@deepseek-ai/dsh-ui-product-pipeline`（[`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts)）
+- `@deepseek-ai/dsh-ui-video-to-prompt`（[`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts)）
 - `@deepseek-ai/dsh-user-questions`（[`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts)）
 - `@deepseek-ai/dsh-webhook` — 需要 `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry`（[`packages/webhook/webhook/src/index.ts`](../packages/webhook/webhook/src/index.ts)）
 - `@deepseek-ai/dsh-workspace` — 需要 `storageDomain` · `sessionPersistence`（[`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts)）

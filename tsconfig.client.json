@@ -72,6 +72,7 @@
     { "path": "./packages/client/ui-tool" },
     { "path": "./packages/client/ui-image2" },
     { "path": "./packages/media/ui-image-to-prompt" },
+    { "path": "./packages/media/ui-video-to-prompt" },
     { "path": "./packages/media/ui-product-pipeline" },
     { "path": "./packages/client/ui-deliverables" },
     { "path": "./packages/client/ui-workflow-run" },

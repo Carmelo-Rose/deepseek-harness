@@ -17,6 +17,7 @@ import { readToolview } from './tool/toolviews/read-row.tsx'
 import { readImageToolview } from './tool/toolviews/read-image-row.tsx'
 import { searchToolview } from './tool/toolviews/search-row.tsx'
 import { todoToolview } from './tool/toolviews/todo-row.tsx'
+import { videoPromptToolview } from './tool/toolviews/video-prompt-row.tsx'
 import { webToolview } from './tool/toolviews/web-row.tsx'
 
 /** Required services: the slot registry and the Remote face carrying the Host home used for POSIX `~`. */
@@ -53,6 +54,7 @@ export function apply(ctx: ClientContext): void {
   ctx.plugin(readImageToolview)
   ctx.plugin(fileMutationToolview)
   ctx.plugin(imagePromptToolview)
+  ctx.plugin(videoPromptToolview)
   ctx.plugin(searchToolview)
   ctx.plugin(webToolview)
   ctx.plugin(todoToolview)

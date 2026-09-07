@@ -69,6 +69,7 @@ import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
+import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -645,6 +646,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       await ctx.plugin(ToolImageToPrompt)
     },
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-video-to-prompt',
+    dir: 'tool-video-to-prompt',
+    source: 'packages/media/tool-video-to-prompt/src/index.ts',
+    requires: ['ctx.tools'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(ToolVideoToPrompt)
+    },
+    note:
+      'Reads a local `videoPath` through the optional `ctx.fs` service; a composition without it accepts only `videoUrl`. Schema harvest never executes the tool, so no filesystem or vendor access happens here.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-generate-image',

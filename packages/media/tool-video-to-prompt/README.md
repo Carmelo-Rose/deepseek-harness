@@ -1,0 +1,125 @@
+---
+description: "The model-facing `video_to_prompt` tool: reverse-engineers a video into a shot-by-shot breakdown, style summary, and reusable video-generation prompt through a configurable OpenAI-compatible omni endpoint, for users and maintainers choosing or configuring video analysis."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-tool-video-to-prompt
+
+English | [中文](README.zh.md)
+
+The model-facing `video_to_prompt` tool: turns a video into a bilingual three-section analysis — a per-shot breakdown table, a visual/audio style summary, and one reusable prompt ready to paste into Sora, Kling, or Jimeng — by calling a configurable OpenAI-compatible omni endpoint with a `video_url` content block. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-tool-image-to-prompt`](../tool-image-to-prompt/README.md).
+
+## Summary
+
+`dsh-tool-video-to-prompt` gives the model the `video_to_prompt` tool: one call turns a video — a public link or a local file — into a shot-by-shot breakdown, a style summary covering both picture and sound, and one reusable video-generation prompt, in Chinese and English. The default model is an **omni** model (`qwen3.5-omni-plus` on DashScope) because the instruction asks about BGM, voiceover, and sound effects, which a picture-only vision model cannot answer. A local `videoPath` is read through the optional `ctx.fs` service and inlined as a base64 data URL; a video too large to inline fails loud with the numbers and the workaround rather than silently degrading. Beyond the plain-text answer the tool ships a structured `presentationMeta` (`shots`, `summary`, `reusablePrompt`) that drives the Web client's shot table. Choose it when the model must describe an existing video for re-generation. No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
+
+## Table of Contents
+
+- [Tool](#tool)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="tool"></a>
+## Tool
+
+| Tool | Args | Behavior |
+|---|---|---|
+| `video_to_prompt` | `videoUrl` (http(s) or data URL), `videoPath` (local file), `focus` (optional string — e.g. 转场、音乐节奏、人物动作) | Sends the video to the configured omni model as a `video_url` content block and returns the complete bilingual analysis. Exactly one of `videoUrl` and `videoPath` is accepted: zero and two both fail before any vendor request. A `videoUrl` is passed to the vendor verbatim; a `videoPath` is resolved and read through `ctx.fs` and inlined as a base64 data URL. The `focus` aspect, when given, appends a "特别侧重" line to the instruction. |
+
+The instruction is fixed and bilingual, migrated verbatim from the Mono Chrome extension's `VIDEO_OMNI_PROMPT`, where it was validated against real short-form video. It asks for exactly three sections under `[CN]` and `[EN]` markers: `逐镜头拉片` (a six-column Markdown table — shot number, framing/angle, movement, visual content, audio, duration), `总结`, and `可复用视频生成提示词`.
+
+### Local files and the inline size ceiling
+
+A `videoPath` read goes through the optional filesystem service (`ctx.get('fs')`), so it inherits the sandbox policy and the `FS_TOO_LARGE` cap that `readBytes` enforces at `maxLocalBytes`. Passing `videoPath` into a composition without that service fails loud rather than reaching for `node:fs`.
+
+Base64 inflates a payload by roughly `1.37×` (a module constant, `BASE64_OVERHEAD_RATIO` — a property of the encoding, not of a deployment). A file whose encoded size would exceed `maxInlineBase64Bytes` fails with its size, the limit, and the instruction to upload it somewhere publicly reachable and pass `videoUrl` instead. Supported containers are `mp4`, `webm`, `mov`, `mkv`, and `avi`; anything else fails before the read.
+
+-----
+
+<a id="config"></a>
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. |
+| `apiKey` | omitted | Literal video-analysis API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
+| `apiKeyEnv` | `VIDEO_VISION_API_KEY` | Environment variable holding the video-analysis API key. |
+| `model` | `qwen3.5-omni-plus` | Omni model name sent with the reverse-prompt inference request. |
+| `maxInlineBase64Bytes` | `10485760` (10 MiB) | Request-body ceiling for an inlined base64 video; a larger encoded payload fails loud. Deployment-specific because it tracks the gateway's request limit. |
+| `maxLocalBytes` | `104857600` (100 MiB) | Cap on a `videoPath` read, passed to `FileSystem.readBytes`. |
+| `maxTokens` | `4096` | Completion cap (tokens); the bilingual three-section answer is much longer than an image prompt. |
+| `timeoutMs` | `180000` | Cooperative tool-call budget (ms), attached as `ToolDefinition.timeoutMs`. |
+
+```yaml
+- id: tool-video-to-prompt
+  name: '@deepseek-ai/dsh-tool-video-to-prompt'
+  config:
+    baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model: qwen3.5-omni-plus
+    apiKeyEnv: DASHSCOPE_API_KEY
+```
+
+Pointing `baseUrl` and `model` at another OpenAI-compatible gateway is a one-line change, but the endpoint must accept a `video_url` content block and the model must hear the audio track for the audio sections to carry real content.
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Tool schema
+
+#### What the model sees
+
+The model sees the generated [`video_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-video-to-prompt).
+
+#### Token effect
+
+Fixed schema cost per request while the tool is registered and unscoped.
+
+#### KV Cache effect
+
+Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes or plugin lifecycle may invalidate reuse from the first changed schema token.
+
+### Tool result
+
+#### What the model sees
+
+A successful call returns the complete bilingual analysis as plain text (the `render` projection), exactly as the vendor produced it. The agent loop then continues, so the session model can output that analysis as its final reply; the tool description asks it to keep the table and section structure intact rather than rewriting or trimming. Persisted `tool/result.meta` carries the structured projection (`shots`, `summary`, `reusablePrompt`) and the compact source label only — never the megabyte-scale `data:` URL used to inline a local file, which would leave the tool card loading behind the WebSocket mux. A missing API key, an argument pair that is not exactly one source, an unsupported container, an over-ceiling payload, a missing filesystem service, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion each returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+
+#### Token effect
+
+Only the retained result or error adds tokens; resent until compaction. A full bilingual breakdown is substantially larger than an image prompt — budget for `maxTokens` worth of result text per call.
+
+#### KV Cache effect
+
+Append-only; the result follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **No object-storage upload seam**: a local video whose base64 size exceeds `maxInlineBase64Bytes` cannot be analyzed at all — the tool fails loud and asks the user to host the file themselves. The upstream Mono extension solved this with a veFaaS-signed pre-signed URL plus TOS object storage, which is not migrated here because dsh has no object store. The natural shape is a `ctx.mediaUpload` Service Definition with a provider mounted only where a store exists; `inlineLocalVideo()` is the single seam that would call it.
+- **Omni model required for the audio sections**: the instruction asks for BGM, voiceover, and sound effects per shot. A picture-only vision model registers and returns text, but those cells will be empty or invented. A frame-extraction fallback for such models (ffmpeg keyframes reused through the existing image path) is not implemented.
+- **No share-link resolution**: Douyin, Xiaohongshu, and Bilibili share pages are not video files. Resolving them needs a self-hosted resolver service and is not migrated.
+- **No composer video upload**: the attachment layer admits only images and plain text, so a video reaches this tool as a link or a local path the user types — never as a dragged attachment. The companion chip (`dsh-ui-video-to-prompt`) is shaped around that.
+- **No segmented analysis for long video**: a video past the model's duration ceiling is not split and merged; the vendor's own limit is the limit.
+- **Tolerant parsing, not guaranteed structure**: `presentationMeta` is parsed out of free-form vendor text. Drifting formatting degrades to `shots: []` rather than failing the call, because the complete answer is already the model-visible result.
+- **Configured credential required**: `apiKey` or the configured `$apiKeyEnv` must be non-empty. The tool fails before contacting the endpoint when neither is available.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-tool-image-to-prompt`.
+
+The request is a bare `fetch` on purpose. `@ai-sdk/openai-compatible` has no `video_url` content block in its message model, so routing this through the shared LLM stack would mean extending that model for one tool — the block goes on the wire directly instead.
+
+`VIDEO_OMNI_PROMPT` in `src/prompt.ts` is pinned model-facing text migrated verbatim from Mono. Do not paraphrase it; its wording is what produced usable breakdowns in production use. `src/parse.ts` owns every bound applied to the parsed meta (`MAX_SHOTS`, `MAX_CELL_CHARS`, `MAX_SECTION_CHARS`) because that value is persisted into the session log and crosses the WebSocket mux.
+
+</details>

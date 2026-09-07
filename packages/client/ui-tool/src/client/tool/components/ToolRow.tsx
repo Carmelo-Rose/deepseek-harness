@@ -20,8 +20,10 @@ import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import {
   formatToolBody, type ToolRowState, type ToolRowVariant,
 } from '../models/tool-call-model.ts'
+import type { VideoPromptCardModel } from '../models/video-prompt-card-model.ts'
 import type { WebCardModelProps } from '../models/web-card-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
+import { VideoShotTable } from './VideoShotTable.tsx'
 import css from './ToolRow.module.css'
 
 export interface ToolRowProps {
@@ -69,6 +71,13 @@ export interface ToolRowProps {
   loadImage?: MessageImageLoader | undefined
   search?: SearchCardModel | null | undefined
   web?: WebCardModelProps | null | undefined
+  /**
+   * Shot-breakdown card for a `video_to_prompt` call. Unlike the other card
+   * fields it does not replace the result text: a twenty-shot table would bury
+   * the conversation if it were pinned, so it lives in the collapsible body
+   * above the answer it was parsed from.
+   */
+  videoShots?: VideoPromptCardModel | null | undefined
   state: ToolRowState
   /**
    * Filesystem path from tool args; when set with onOpenFile, the summary
@@ -125,6 +134,7 @@ export function ToolRow({
   loadImage,
   search,
   web,
+  videoShots,
   state,
   filePath,
   onOpenFile,
@@ -148,8 +158,13 @@ export function ToolRow({
   const webBody = web ?? null
   const askQuestionBody = askQuestion ?? null
   const outputText = output ?? null
+  // The shot table is additive, not a replacement: it is excluded from `card`
+  // so the answer text it summarizes still renders beneath it.
+  const videoBody = videoShots !== undefined && videoShots !== null && videoShots.shots.length > 0
+    ? videoShots
+    : null
   const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? searchBody ?? webBody
-  const expandable = bodyRaw != null || outputText !== null || card !== null
+  const expandable = bodyRaw != null || outputText !== null || card !== null || videoBody !== null
   const open = expanded && expandable
   const bodyText = useMemo(
     () => open && card === null && bodyRaw != null ? formatToolBody(variant, bodyRaw) : null,
@@ -229,6 +244,7 @@ export function ToolRow({
         )}
       >
         <div className={css.bodyWrap}>
+          {videoBody !== null && <VideoShotTable card={videoBody} t={t} />}
           {askQuestionBody !== null
             ? <AskQuestionCard card={askQuestionBody} />
             : terminalBody !== null

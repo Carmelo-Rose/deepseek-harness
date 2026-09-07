@@ -50,12 +50,30 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ImagePromptActionsOwnerProps
     }
+    /**
+     * Extra actions on the `video_to_prompt` row's reusable generation prompt,
+     * past the tool's own copy button. The `video_to_prompt` toolview declares
+     * this child and renders it with that prompt; a future video-generation
+     * mode fills it with a "generate a video from it" handoff, the counterpart
+     * of Image2's entry on the image row. Unfilled renders nothing.
+     */
+    'tool.call.videoPrompt.actions': {
+      kind: 'list'
+      scope: 'session'
+      owner: VideoPromptActionsOwnerProps
+    }
   }
 }
 
 /** Owner currency of the image-prompt actions slot: the reverse prompt text. */
 export interface ImagePromptActionsOwnerProps {
   /** The reverse-engineered prompt text. */
+  prompt: string
+}
+
+/** Owner currency of the video-prompt actions slot: the reusable prompt text. */
+export interface VideoPromptActionsOwnerProps {
+  /** The reusable video-generation prompt parsed from the answer. */
   prompt: string
 }
 

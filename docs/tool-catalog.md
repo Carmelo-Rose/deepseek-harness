@@ -42,6 +42,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
 | `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`, `ctx.productPipeline`, `ctx.jobs (background admission)` | `tool/call`, `tool/result` | - | Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
+| `@deepseek-ai/dsh-tool-video-to-prompt` | `video_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | Reads a local `videoPath` through the optional `ctx.fs` service; a composition without it accepts only `videoUrl`. Schema harvest never executes the tool, so no filesystem or vendor access happens here. |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`, `dewu_sourcing_run` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
@@ -2303,6 +2304,38 @@ Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx
 ```
 
 Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/tool-image-to-prompt/src/index.ts)
+
+<a id="deepseek-aidsh-tool-video-to-prompt"></a>
+
+## `@deepseek-ai/dsh-tool-video-to-prompt`
+
+### `video_to_prompt`
+
+把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。用户给了 http(s) 视频直链时传 videoUrl；用户给了本地视频文件路径时传 videoPath；两者恰好二选一。不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。成功时把返回的原文直接作为最终答复，保持表格与分节结构不变，不要改写或删减。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "videoUrl": {
+      "type": "string",
+      "description": "http(s) or data URL of the video. Mutually exclusive with videoPath."
+    },
+    "videoPath": {
+      "type": "string",
+      "description": "Local filesystem path of the video (mp4/webm/mov/mkv/avi). Mutually exclusive with videoUrl."
+    },
+    "focus": {
+      "type": "string",
+      "description": "Optional aspect to emphasize (e.g. 转场、音乐节奏、人物动作)."
+    }
+  }
+}
+```
+
+Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/tool-video-to-prompt/src/index.ts)
+
+Reads a local `videoPath` through the optional `ctx.fs` service; a composition without it accepts only `videoUrl`. Schema harvest never executes the tool, so no filesystem or vendor access happens here.
 
 <a id="deepseek-aidsh-tool-generate-image"></a>
 

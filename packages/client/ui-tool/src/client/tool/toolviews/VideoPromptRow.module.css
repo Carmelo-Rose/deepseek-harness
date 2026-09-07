@@ -1,0 +1,41 @@
+/* Stacks the row and its pinned action bar. */
+.wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tool-owned action bar pinned under the row, outside the collapsible body:
+   the reusable generation prompt is what the user acts on next, so copying it
+   (and the future "generate a video from it" handoff) must not require
+   expanding the row the shot table lives in. The left pad aligns the bar under
+   the row title, clearing the leading icon. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 0 28px;
+}
+
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.copyButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+  color: var(--dsw-alias-label-primary);
+}
+
+.copyButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
