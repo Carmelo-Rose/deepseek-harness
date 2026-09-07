@@ -56,7 +56,7 @@ export interface DouyinPageData {
  * @returns whether the host is allowed.
  */
 export function isAllowedHost(hostname: string, suffixes: readonly string[]): boolean {
-  const host = String(hostname ?? '').toLowerCase()
+  const host = hostname.toLowerCase()
   return suffixes.some(suffix => host === suffix || host.endsWith(`.${suffix}`))
 }
 
@@ -145,7 +145,7 @@ export function extractDouyinAwemeId(value: unknown): string {
  */
 export function extractBalancedJson(text: string, startIndex: number): string {
   let i = startIndex
-  while (i < text.length && /\s/.test(text[i] ?? '')) i += 1
+  while (i < text.length && /\s/.test(text[i] as string)) i += 1
   const opener = text[i]
   const closer = opener === '{' ? '}' : opener === '[' ? ']' : ''
   if (closer === '') return ''
@@ -155,7 +155,7 @@ export function extractBalancedJson(text: string, startIndex: number): string {
   let quote = ''
   let escaped = false
   for (; i < text.length; i += 1) {
-    const char = text[i] ?? ''
+    const char = text[i] as string
     if (inString) {
       if (escaped) escaped = false
       else if (char === '\\') escaped = true
@@ -202,10 +202,10 @@ export function parseDouyinHtmlJson(html: string): unknown[] {
   const text = String(html ?? '')
 
   for (const match of text.matchAll(/<script[^>]+id=["']RENDER_DATA["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    pushJsonVariants(objects, decodeHtmlEntities(match[1] ?? ''), true)
+    pushJsonVariants(objects, decodeHtmlEntities(match[1]), true)
   }
   for (const match of text.matchAll(/<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    pushJsonVariants(objects, decodeHtmlEntities(match[1] ?? ''), false)
+    pushJsonVariants(objects, decodeHtmlEntities(match[1]), false)
   }
   for (const marker of ['window._ROUTER_DATA', 'window.__INIT_PROPS__', 'window.__INITIAL_STATE__']) {
     const idx = text.indexOf(marker)
@@ -466,7 +466,7 @@ export function hasVideoMagicBytes(body: Uint8Array): boolean {
  * @returns a concrete `video/*` media type.
  */
 export function normalizeVideoContentType(contentType: string, url: string): string {
-  const normalized = contentType.split(';')[0]?.trim().toLowerCase() ?? ''
+  const normalized = (contentType.split(';')[0] as string).trim().toLowerCase()
   if (normalized.startsWith('video/')) return normalized
   const lower = url.toLowerCase()
   if (lower.includes('.mov')) return 'video/quicktime'

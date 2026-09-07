@@ -9937,6 +9937,9 @@ importers:
       '@deepseek-ai/dsh-tool-image-to-prompt':
         specifier: workspace:^
         version: link:../../media/tool-image-to-prompt
+      '@deepseek-ai/dsh-tool-video-to-prompt':
+        specifier: workspace:^
+        version: link:../../media/tool-video-to-prompt
       '@deepseek-ai/dsh-tools':
         specifier: workspace:^
         version: link:../../core/tools

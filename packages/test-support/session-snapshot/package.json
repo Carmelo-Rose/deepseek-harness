@@ -60,6 +60,7 @@
     "@deepseek-ai/dsh-system-prompt": "workspace:^",
     "@deepseek-ai/dsh-tool-generate-image": "workspace:^",
     "@deepseek-ai/dsh-tool-image-to-prompt": "workspace:^",
+    "@deepseek-ai/dsh-tool-video-to-prompt": "workspace:^",
     "@deepseek-ai/dsh-tools": "workspace:^",
     "@deepseek-ai/dsh-user-questions": "workspace:^",
     "@types/js-yaml": "^4.0.9",

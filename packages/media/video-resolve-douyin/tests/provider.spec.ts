@@ -27,12 +27,14 @@ const PAGE = `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.strin
 const provider = new DouyinVideoResolveProvider({ timeoutMs: 5_000 })
 
 /** Build a Response-like object the provider's fetch path accepts. */
-function reply(body: string | Uint8Array, init: { url?: string; type?: string; status?: number } = {}): Response {
+function reply(body: string | Uint8Array, init: { url?: string; type?: string; status?: number; contentLength?: number } = {}): Response {
   const bytes = typeof body === 'string' ? new Uint8Array(Buffer.from(body)) : body
+  const headers = new Headers(init.type === undefined ? {} : { 'content-type': init.type })
+  if (init.contentLength !== undefined) headers.set('content-length', String(init.contentLength))
   return {
     url: init.url ?? '',
     status: init.status ?? 200,
-    headers: new Headers(init.type === undefined ? {} : { 'content-type': init.type }),
+    headers,
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
   } as unknown as Response
 }
@@ -148,6 +150,141 @@ describe('resolve', () => {
 
     await expect(provider.resolve({ url: SHORT, maxBytes: 1024, signal: controller.signal }))
       .rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('rethrows a caller abort that lands on a later candidate download', async () => {
+    const controller = new AbortController()
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => {
+        controller.abort()
+        const error = new Error('aborted')
+        error.name = 'AbortError'
+        throw error
+      }],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024, signal: controller.signal }))
+      .rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('fails with VIDEO_TOO_LARGE from an over-limit Content-Length header', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => reply(MP4, { url: PLAY, type: 'video/mp4', contentLength: 5_000_000 })],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toMatchObject({ code: 'VIDEO_TOO_LARGE' })
+  })
+
+  it('tolerates a share page with no content-type header', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE)],
+      [/douyinvod\.com/, () => reply(MP4, { url: PLAY, type: 'video/mp4' })],
+    ]))
+
+    const result = await provider.resolve({ url: SHORT, maxBytes: 1024 })
+
+    expect(result.data).toEqual(MP4)
+  })
+
+  it('fails with DOWNLOAD_FAILED when the only candidate is a manifest', async () => {
+    const manifest = 'https://v3-web.douyinvod.com/aweme/v1/playlist.m3u8?video_id=x'
+    const manifestPage = `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({
+      aweme_detail: { aweme_id: '7382000000000000000', video: { play_addr: { url_list: [manifest] } } },
+    })}</script></html>`
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(manifestPage, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(manifestPage, { type: 'text/html' })],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' })
+  })
+
+  it('fails with SOURCE_NOT_FOUND when only non-video page assets are present', async () => {
+    const cover = 'https://p3.douyinpic.com/shot/cover.jpeg'
+    const coverPage = `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({
+      aweme_detail: { aweme_id: '7382000000000000000', video: { cover: { url_list: [cover] } } },
+    })}</script></html>`
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(coverPage, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(coverPage, { type: 'text/html' })],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toMatchObject({ code: 'SOURCE_NOT_FOUND' })
+  })
+
+  it('records the failure of a non-2xx download status', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => reply(MP4, { url: PLAY, type: 'video/mp4', status: 404 })],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toMatchObject({ code: 'DOWNLOAD_FAILED' })
+  })
+
+  it('describes a non-Error download failure', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => { throw 'a plain string failure' }],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toThrow('a plain string failure')
+  })
+
+  it('describes an unknown content type when the block response has none', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: CANONICAL, type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => reply('blocked', { url: PLAY })],
+    ]))
+
+    await expect(provider.resolve({ url: SHORT, maxBytes: 1024 }))
+      .rejects.toThrow('non-video response: unknown')
+  })
+
+  it('derives the aweme id from the source URL when the settled page carries none', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/www\.douyin\.com\/note/, () => reply(PAGE, { url: 'https://www.douyin.com/', type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => reply(MP4, { url: PLAY, type: 'video/mp4' })],
+    ]))
+
+    const result = await provider.resolve({ url: 'https://www.douyin.com/note/7382000000000000005', maxBytes: 1024 })
+
+    expect(result.sourceId).toBe('7382000000000000005')
+  })
+
+  it('derives the aweme id from the page text when neither URL carries one', async () => {
+    vi.stubGlobal('fetch', routes([
+      [/^https:\/\/v\.douyin\.com/, () => reply(PAGE, { url: 'https://www.douyin.com/', type: 'text/html' })],
+      [/aweme\/v1\/web\/aweme\/detail/, () => reply('{}', { type: 'application/json' })],
+      [/iesdouyin\.com\/share\/video/, () => reply(PAGE, { type: 'text/html' })],
+      [/douyinvod\.com/, () => reply(MP4, { url: PLAY, type: 'video/mp4' })],
+    ]))
+
+    const result = await provider.resolve({ url: SHORT, maxBytes: 1024 })
+
+    expect(result.sourceId).toBe('7382000000000000000')
   })
 })
 

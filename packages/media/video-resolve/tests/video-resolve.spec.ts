@@ -81,6 +81,22 @@ describe('ctx.videoResolve registry', () => {
     expect(ctx.videoResolve.canResolve('https://v.douyin.com/abc')).toBe(false)
   })
 
+  it('is idempotent when a disposer runs after the registration is already gone', async () => {
+    const disposeOne = ctx.videoResolve.registerProvider(provider('douyin', url => url.includes('douyin.com')))
+    const disposeTwo = ctx.videoResolve.registerProvider(provider('other', url => url.includes('other.test')))
+
+    // Remove the douyin entry with its own disposer.
+    disposeOne()
+    expect(ctx.videoResolve.canResolve('https://v.douyin.com/abc')).toBe(false)
+
+    // A second run of the same disposer must not resurrect or throw.
+    disposeOne()
+    expect(ctx.videoResolve.canResolve('https://v.douyin.com/abc')).toBe(false)
+    expect(ctx.videoResolve.canResolve('https://other.test/x')).toBe(true)
+
+    disposeTwo()
+  })
+
   it('forwards the byte cap and signal to the owning provider', async () => {
     const resolve = vi.fn(async (): Promise<ResolvedVideo> => ({
       data: BYTES, mediaType: 'video/mp4', sourceId: 'douyin', title: '', author: '', sourceVideoUrl: '',

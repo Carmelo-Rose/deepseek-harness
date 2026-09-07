@@ -15,7 +15,6 @@ import {
   buildDouyinPageData,
   extractDouyinAwemeId,
   isAllowedHost,
-  isLikelyDouyinVideoUrl,
   isProbableVideoResponse,
   normalizeRemoteUrl,
   normalizeVideoContentType,
@@ -57,7 +56,7 @@ function desktopHeaders(referer: string, accept = 'text/html,application/xhtml+x
     'user-agent': DESKTOP_USER_AGENT,
     accept,
     'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    referer: referer === '' ? 'https://www.douyin.com/' : referer,
+    referer,
   }
 }
 
@@ -67,7 +66,7 @@ function mobileHeaders(referer: string, accept = 'text/html,application/xhtml+xm
     'user-agent': MOBILE_USER_AGENT,
     accept,
     'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    referer: referer === '' ? 'https://www.iesdouyin.com/' : referer,
+    referer,
   }
 }
 
@@ -124,7 +123,7 @@ async function fetchRemote(
   }
   return {
     body: buffer,
-    contentType: (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '',
+    contentType: (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() as string,
     finalUrl: response.url === '' ? url : response.url,
     status: response.status,
   }
@@ -187,7 +186,6 @@ async function downloadCandidate(
 
   for (const candidate of ranked) {
     if (/\.m3u8(?:\?|$)/i.test(candidate.url)) continue
-    if (!isLikelyDouyinVideoUrl(candidate.url)) continue
     try {
       const result = await fetchRemote(candidate.url, mobileHeaders(referer, '*/*'), maxBytes, limits, signal)
       if (result.status < 200 || result.status > 299) throw new Error(`HTTP ${result.status}`)
@@ -203,14 +201,14 @@ async function downloadCandidate(
       rethrowCallerAbort(error, signal)
       // Remember an over-size refusal: if every candidate is the same video at
       // different bitrates, size is the real answer, not "all sources failed".
-      if (error instanceof VideoResolveError && error.code === 'VIDEO_TOO_LARGE') tooLarge = error
-      failures.push(`${candidate.source === '' ? 'candidate' : candidate.source}: ${error instanceof Error ? error.message : String(error)}`)
+      if (error instanceof VideoResolveError) tooLarge = error
+      failures.push(`${candidate.source}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
   if (tooLarge !== undefined) throw tooLarge
   throw new VideoResolveError(
-    ranked.length === 0 ? 'SOURCE_NOT_FOUND' : 'DOWNLOAD_FAILED',
+    'DOWNLOAD_FAILED',
     `douyin: no downloadable video source succeeded${failures.length === 0 ? '' : ` (${failures.slice(0, 3).join('; ')})`}`,
   )
 }
@@ -232,11 +230,7 @@ export class DouyinVideoResolveProvider implements VideoResolveProvider {
   canResolve(url: string): boolean {
     const normalized = normalizeRemoteUrl(url)
     if (normalized === '') return false
-    try {
-      return isAllowedHost(new URL(normalized).hostname, DOUYIN_SOURCE_HOST_SUFFIXES)
-    } catch {
-      return false
-    }
+    return isAllowedHost(new URL(normalized).hostname, DOUYIN_SOURCE_HOST_SUFFIXES)
   }
 
   /**

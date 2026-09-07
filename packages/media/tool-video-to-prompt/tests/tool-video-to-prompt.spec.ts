@@ -4,7 +4,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
-import { MAX_CELL_CHARS, MAX_SHOTS, parseVideoPrompt } from '@deepseek-ai/dsh-tool-video-to-prompt'
+import { MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, parseVideoPrompt } from '@deepseek-ai/dsh-tool-video-to-prompt'
 
 const testToolSignal = new AbortController().signal
 const API_KEY_ENV = 'VIDEO_TO_PROMPT_TEST_KEY'
@@ -176,6 +176,20 @@ describe('video_to_prompt source arguments', () => {
     expect(system).toContain('你是一名专业短视频拉片与 AI 视频复刻专家')
     expect(system.endsWith('\n特别侧重：转场')).toBe(true)
   })
+
+  it('prefers a non-empty config apiKey over the environment variable', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideoToPrompt, {
+      apiKey: 'literal-key', apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL,
+    })
+    const fetchMock = vi.fn(async (_input: unknown, _init?: RequestInit) => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(init.headers).toMatchObject({ authorization: 'Bearer literal-key' })
+  })
 })
 
 describe('video_to_prompt share-page resolution', () => {
@@ -303,6 +317,16 @@ describe('video_to_prompt local files', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('fails loud on a path with no extension at all', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    provideFs(SMALL_VIDEO)
+    const out = await call('video_to_prompt', { videoPath: 'livefeed' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('unsupported video container')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('fails loud when videoPath is used without the filesystem service', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -390,6 +414,32 @@ describe('video_to_prompt vendor failures', () => {
     expect(text(out)).toContain('video API 429: quota exhausted')
   })
 
+  it('reports a rejected request as a vendor failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('video API request failed')
+  })
+
+  it('rethrows an abort while reading a non-2xx body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const response = {
+        ok: false,
+        status: 429,
+        text: async () => {
+          const error = new Error('The operation was aborted')
+          error.name = 'AbortError'
+          throw error
+        },
+      }
+      return response
+    }))
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).not.toContain('video API 429')
+    expect(text(out)).toContain('abort')
+  })
+
   it('reports an invalid-JSON vendor body', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', {
       status: 200, headers: { 'content-type': 'application/json' },
@@ -423,6 +473,40 @@ describe('video_to_prompt vendor failures', () => {
     expect(out.isError).toBe(true)
     expect(text(out)).not.toContain('video API request failed')
     expect(text(out)).toContain('abort')
+  })
+
+  it('surfaces a non-2xx status whose body cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      text: async () => { throw new Error('disk full') },
+    })))
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('video API 500')
+  })
+
+  it('rethrows an abort while decoding a 2xx JSON body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        const error = new Error('The operation was aborted')
+        error.name = 'AbortError'
+        throw error
+      },
+    })))
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).not.toContain('unprocessable response body')
+    expect(text(out)).toContain('abort')
+  })
+
+  it('reports an empty choices list as an empty completion', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ choices: [] })))
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('empty completion')
   })
 })
 
@@ -458,6 +542,21 @@ describe('video_to_prompt result projection', () => {
     )
   })
 
+  it('joins text parts and ignores non-text parts when the vendor returns array content', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: [
+        { type: 'image', text: '' },
+        { type: 'text', text: '反推第一段。' },
+        { type: 'text', text: '反推第二段。' },
+      ] } }],
+    })))
+
+    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+
+    expect(out.isError).toBeFalsy()
+    expect(text(out)).toBe('反推第一段。反推第二段。')
+  })
+
   it('degrades to an empty table when the vendor drops the expected structure', async () => {
     const drifted = '这个视频讲了一个女孩在黄昏街头转头的故事。'
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(completion(drifted))))
@@ -468,6 +567,64 @@ describe('video_to_prompt result projection', () => {
     // The full text still reaches the model; only the table is lost.
     expect(text(out)).toBe(drifted)
     expect(out.meta).toEqual({ shots: [], summary: '', reusablePrompt: '' })
+  })
+})
+
+describe('video_to_prompt presentation', () => {
+  it('classifies as concurrency-safe and presents calls and results', async () => {
+    const tool = ctx.tools.get('video_to_prompt')
+
+    // isConcurrencySafe
+    expect(tool?.isConcurrencySafe?.({ videoUrl: 'https://cdn.example/clip.mp4' })).toBe(true)
+
+    // presentCall: external URL
+    expect(tool?.presentCall?.({ videoUrl: 'https://cdn.example/clip.mp4' })).toEqual({
+      card: 'generic',
+      title: '视频反推',
+      kind: 'other',
+      rawInput: 'https://cdn.example/clip.mp4',
+    })
+    // presentCall: local path
+    expect(tool?.presentCall?.({ videoPath: './clip.mp4' })).toEqual({
+      card: 'generic',
+      title: '视频反推',
+      kind: 'other',
+      rawInput: '本地视频',
+    })
+    // presentCall: data URL
+    expect(tool?.presentCall?.({ videoUrl: 'data:video/mp4;base64,AAAA' })).toEqual({
+      card: 'generic',
+      title: '视频反推',
+      kind: 'other',
+      rawInput: 'data URL',
+    })
+
+    // presentResult: with shots meta
+    expect(tool?.presentResult?.(
+      { videoUrl: 'https://cdn.example/clip.mp4' },
+      { content: [{ type: 'text', text: '拉片正文' }], isError: false, meta: { shots: [{ shot: '1' }, { shot: '2' }] } },
+    )).toEqual({
+      card: 'generic',
+      title: '视频反推结果 · 2 个镜头',
+      content: [{ type: 'text', text: '拉片正文' }],
+    })
+    // presentResult: no shots meta
+    expect(tool?.presentResult?.(
+      { videoUrl: 'https://cdn.example/clip.mp4' },
+      { content: [{ type: 'text', text: '拉片正文' }], isError: false },
+    )).toEqual({
+      card: 'generic',
+      title: '视频反推结果',
+      content: [{ type: 'text', text: '拉片正文' }],
+    })
+    // presentResult: no content text
+    expect(tool?.presentResult?.(
+      { videoUrl: 'https://cdn.example/clip.mp4' },
+      { content: [], isError: false, meta: { shots: [] } },
+    )).toEqual({
+      card: 'generic',
+      title: '视频反推结果',
+    })
   })
 })
 
@@ -495,5 +652,20 @@ describe('parseVideoPrompt bounds', () => {
     const meta = parseVideoPrompt('[CN]\n## 逐镜头拉片\n| 1 | 特写 | 固定 |\n| 2 | 特写 | 固定 | 画面 | 音频 | 1 |\n')
     expect(meta.shots).toHaveLength(1)
     expect(meta.shots[0]?.shot).toBe('2')
+  })
+
+  it('skips an English header row inside the Chinese region', () => {
+    const meta = parseVideoPrompt(
+      '## 逐镜头拉片\n| Shot | Framing | Movement | Visual | Audio | Duration |\n| 1 | close-up | static | x | y | 1.0 |\n',
+    )
+    expect(meta.shots).toHaveLength(1)
+    expect(meta.shots[0]?.shot).toBe('1')
+  })
+
+  it('caps an oversized prose section at MAX_SECTION_CHARS', () => {
+    const long = '字'.repeat(MAX_SECTION_CHARS + 10)
+    const meta = parseVideoPrompt(`[CN]\n## 总结\n${long}\n`)
+    expect(meta.summary.length).toBe(MAX_SECTION_CHARS)
+    expect(meta.summary.endsWith('…')).toBe(true)
   })
 })

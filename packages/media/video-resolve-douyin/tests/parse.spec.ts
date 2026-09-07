@@ -5,14 +5,18 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  DOUYIN_VIDEO_HOST_SUFFIXES,
   buildDouyinPageData,
   collectVideoCandidates,
+  decodeHtmlEntities,
   extractBalancedJson,
   extractDouyinAwemeId,
   hasVideoMagicBytes,
+  isAllowedHost,
   isLikelyDouyinVideoUrl,
   isProbableVideoResponse,
   normalizeEscapedUrl,
+  normalizeRemoteUrl,
   normalizeVideoContentType,
   parseDouyinHtmlJson,
   rankVideoCandidates,
@@ -193,5 +197,127 @@ describe('response sniffing', () => {
     expect(normalizeVideoContentType('application/octet-stream', 'https://x.test/a.webm')).toBe('video/webm')
     expect(normalizeVideoContentType('video/mp4; charset=utf-8', 'https://x.test/a')).toBe('video/mp4')
     expect(normalizeVideoContentType('', 'https://x.test/a')).toBe('video/mp4')
+  })
+
+  it('accepts a body with magic bytes under a generic content type without a matching extension', () => {
+    expect(isProbableVideoResponse('application/octet-stream', 'https://x.test/stream', mp4)).toBe(true)
+  })
+
+  it('accepts a body by URL extension when the content type and bytes are unhelpful', () => {
+    const notMedia = new Uint8Array(Buffer.from('empty response'))
+    expect(isProbableVideoResponse('text/plain', 'https://x.test/clip.mp4', notMedia)).toBe(true)
+    expect(isProbableVideoResponse('text/plain', 'https://x.test/clip.bin', notMedia)).toBe(false)
+  })
+
+  it('rejects a body that is too short to be a container', () => {
+    expect(hasVideoMagicBytes(new Uint8Array([1, 2, 3]))).toBe(false)
+  })
+})
+
+describe('edge coverage for pure helpers', () => {
+  it('matches an exact suffix and a subdomain suffix in isAllowedHost', () => {
+    expect(isAllowedHost('douyin.com', DOUYIN_VIDEO_HOST_SUFFIXES)).toBe(true)
+    expect(isAllowedHost('www.douyin.com', DOUYIN_VIDEO_HOST_SUFFIXES)).toBe(true)
+    expect(isAllowedHost('douyinevil.test', DOUYIN_VIDEO_HOST_SUFFIXES)).toBe(false)
+  })
+
+  it('normalizes empty and non-URL input', () => {
+    expect(normalizeRemoteUrl('')).toBe('')
+    expect(normalizeRemoteUrl(undefined)).toBe('')
+    expect(normalizeRemoteUrl('ftp://douyin.com/a')).toBe('')
+    expect(normalizeRemoteUrl('\n  https://v.douyin.com/x \n')).toBe('https://v.douyin.com/x')
+  })
+
+  it('decodes html entities and empty values', () => {
+    expect(normalizeEscapedUrl(undefined)).toBe('')
+    expect(decodeHtmlEntities(undefined)).toBe('')
+    expect(decodeHtmlEntities('a&#x4E2D;b&#20013;c&session&#39;s')).toBe('a中b中c&session\'s')
+  })
+
+  it('returns empty for a non-URL aweme extraction input', () => {
+    expect(extractDouyinAwemeId(undefined)).toBe('')
+    expect(extractDouyinAwemeId('no id here')).toBe('')
+  })
+
+  it('balances an array literal and rejects an unbalanced object', () => {
+    const text = 'x = [1, {"a": "]"}, 3] tail'
+    expect(extractBalancedJson(text, text.indexOf('['))).toBe('[1, {"a": "]"}, 3]')
+    expect(extractBalancedJson('x = {"a": 1', 4)).toBe('')
+  })
+
+  it('skips a window marker with no assignment or a scalar value', () => {
+    expect(parseDouyinHtmlJson('window._ROUTER_DATA')).toEqual([])
+    expect(parseDouyinHtmlJson('window._ROUTER_DATA = 42;')).toEqual([])
+    expect(parseDouyinHtmlJson('<script id="RENDER_DATA"></script>')).toEqual([])
+    expect(parseDouyinHtmlJson('')).toEqual([])
+  })
+
+  it('tolerates a percent-encoded payload that does not decode', () => {
+    expect(parseDouyinHtmlJson('<script id="RENDER_DATA">%zz</script>')).toEqual([])
+  })
+
+  it('rejects a malformed and a non-http video URL in isLikelyDouyinVideoUrl', () => {
+    expect(isLikelyDouyinVideoUrl('not a url')).toBe(false)
+    expect(isLikelyDouyinVideoUrl('ftp://v.douyinvod.com/x.mp4')).toBe(false)
+  })
+
+  it('accumulates every secondary rank in scoreVideoCandidate', () => {
+    expect(scoreVideoCandidate('http://x.test/a.mp4?mime_type=video&b=1', 'play_addr.bit_rate.download_addr')).toBe(210)
+  })
+
+  it('collects nothing for a null node and ignores empty candidate URLs at ranking', () => {
+    const out: VideoCandidate[] = []
+    collectVideoCandidates(null, out)
+    expect(out).toEqual([])
+    expect(rankVideoCandidates([{ url: '', source: 'html', score: 1 }])).toEqual([])
+  })
+
+  it('walks an array item while searching for the aweme object', () => {
+    const data = buildDouyinPageData({ objects: [[{ video: { cover: 'x' } }]], html: '', awemeId: '' })
+    expect(data.candidates).toEqual([])
+  })
+
+  it('finds the aweme object by any of its identity subfields', () => {
+    const byDesc = buildDouyinPageData({ objects: [{ video: {}, desc: '标题' }], html: '', awemeId: '' })
+    expect(byDesc.title).toBe('标题')
+    const byAuthor = buildDouyinPageData({ objects: [{ video: {}, author: { nickname: '甲' } }], html: '', awemeId: '' })
+    expect(byAuthor.author).toBe('甲')
+    const byShare = buildDouyinPageData({ objects: [{ video: {}, share_info: { share_title: '乙' } }], html: '', awemeId: '' })
+    expect(byShare.title).toBe('乙')
+    const neither = buildDouyinPageData({ objects: [{ video: {} }], html: '', awemeId: '' })
+    expect(neither.candidates).toEqual([])
+  })
+
+  it('infers mov and mkv media types from the URL', () => {
+    expect(normalizeVideoContentType('', 'https://x.test/a.mov')).toBe('video/quicktime')
+    expect(normalizeVideoContentType('', 'https://x.test/a.mkv')).toBe('video/x-matroska')
+  })
+
+  it('skips unusable cover URLs and falls back to the next, or to empty', () => {
+    const usable = buildDouyinPageData({ objects: [{ video: { cover: { url_list: ['not-a-url', PLAY] } }, desc: 't' }], html: '', awemeId: '' })
+    expect(usable.coverUrl).toBe(PLAY)
+    const noList = buildDouyinPageData({ objects: [{ video: { cover: { thumb: 'x' } }, desc: 't' }], html: '', awemeId: '' })
+    expect(noList.coverUrl).toBe('')
+  })
+
+  it('lifts a title found at a nested object depth', () => {
+    const data = buildDouyinPageData({ objects: [{ deep: { desc: '深层标题' } }], html: '', awemeId: '' })
+    expect(data.title).toBe('深层标题')
+  })
+
+  it('uses a plain string video cover directly', () => {
+    const data = buildDouyinPageData({ objects: [{ video: { cover: PLAY }, desc: 't' }], html: '', awemeId: '' })
+    expect(data.coverUrl).toBe(PLAY)
+  })
+
+  it('skips non-object values while scanning for a nested string', () => {
+    const data = buildDouyinPageData({ objects: [null, 42, { video: {}, desc: '最后一段' }], html: '', awemeId: '' })
+    expect(data.title).toBe('最后一段')
+  })
+
+  it('recognizes a Matroska/WebM container signature', () => {
+    const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+    expect(hasVideoMagicBytes(webm)).toBe(true)
+    expect(isProbableVideoResponse('application/octet-stream', 'https://x.test/a', webm)).toBe(true)
   })
 })

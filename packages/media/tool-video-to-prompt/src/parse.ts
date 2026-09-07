@@ -104,7 +104,7 @@ function isSeparatorRow(parts: readonly string[]): boolean {
 
 /** True for the instruction's own header row, in either language. */
 function isHeaderRow(parts: readonly string[]): boolean {
-  const first = parts[0] ?? ''
+  const first = parts[0] as string
   return first === '镜号' || first.toLowerCase() === 'shot'
 }
 
@@ -133,12 +133,12 @@ function parseShots(body: string): VideoShot[] {
     if (parts.length < SHOT_COLUMNS) continue
     if (isSeparatorRow(parts) || isHeaderRow(parts)) continue
     shots.push({
-      shot: boundCell(parts[0] ?? ''),
-      framing: boundCell(parts[1] ?? ''),
-      movement: boundCell(parts[2] ?? ''),
-      visual: boundCell(parts[3] ?? ''),
-      audio: boundCell(parts[4] ?? ''),
-      duration: boundCell(parts[5] ?? ''),
+      shot: boundCell(parts[0] as string),
+      framing: boundCell(parts[1] as string),
+      movement: boundCell(parts[2] as string),
+      visual: boundCell(parts[3] as string),
+      audio: boundCell(parts[4] as string),
+      duration: boundCell(parts[5] as string),
     })
     if (shots.length === MAX_SHOTS) break
   }
