@@ -1404,6 +1404,40 @@ describe('ChatView', () => {
     expect(members.map(member => member.getAttribute('hidden'))).toEqual([null, null, null])
   })
 
+  it('keeps a reverse-prompt Tool row visible and uncounted while the Turn process is folded', () => {
+    const h = makeHarness({
+      nodes: [
+        user(1, 'question'),
+        context(2, 'runtime policy changed', 1),
+        reasoningAssistant(3, 'inspect the repository', 1, 1),
+        toolResult(4, 'p', 'image_to_prompt'),
+        toolResult(5, 'b'),
+        assistant(6, 'final answer', 1, 2),
+      ],
+      turnEnds: new Map([[1, 7]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const toggle = turnProcessControl(view.container)!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    // The ordinary bash call is counted; the reverse-prompt call is not.
+    expect(toggle.getAttribute('data-turn-process-tool-calls')).toBe('1')
+
+    const toolRows = [...view.container.querySelectorAll<HTMLElement>('[data-chat-flow-kind="tool-call"]')]
+    const reverseRow = toolRows.find(row => row.textContent?.includes('image_to_prompt:p'))!
+    const bashRow = toolRows.find(row => row.textContent?.includes('bash:b'))!
+
+    // Reverse-prompt row stays outside the fold: no member marker, visible while closed.
+    expect(reverseRow.hasAttribute('data-turn-process-member')).toBe(false)
+    expect(reverseRow.getAttribute('hidden')).toBeNull()
+    // The ordinary Tool row folds away as a hidden member.
+    expect(bashRow.getAttribute('data-turn-process-member')).toBe('true')
+    expect(bashRow.getAttribute('hidden')).toBe('until-found')
+
+    fireEvent.click(toggle)
+    expect(bashRow.getAttribute('hidden')).toBeNull()
+    expect(reverseRow.getAttribute('hidden')).toBeNull()
+  })
+
   it('keeps the first System prompt above User and outside Process through completion and expansion', () => {
     const builder = new ChatSnapshotBuilder()
     const initial = withSystemPrompt(chatSnapshotFixture({

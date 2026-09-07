@@ -33,6 +33,33 @@ export const TURN_PROCESS_INDEPENDENT_KINDS: ReadonlySet<string> = new Set(
 )
 
 /**
+ * Tool-call wire names whose Chat row carries the Turn's reusable product
+ * output — a copyable prompt plus its "use this to generate" handoff pinned
+ * under the row. The row renders outside the process disclosure and adds no
+ * Tool-call count, so its pinned action bar stays reachable while the process
+ * is folded. Parallels {@link isSubagentDelegationTool}: this layer already
+ * keys a few behaviours off known wire tool names.
+ */
+export const PROCESS_INDEPENDENT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'image_to_prompt',
+  'video_to_prompt',
+])
+
+/**
+ * Whether a Chat Node renders independently of its Turn's process disclosure:
+ * an always-independent kind ({@link TURN_PROCESS_INDEPENDENT_KINDS}), or a
+ * `tool-call` for a tool in {@link PROCESS_INDEPENDENT_TOOL_NAMES}.
+ * @param node - the final Chat Node.
+ * @returns whether the Node stays outside the process fold.
+ */
+export function isTurnProcessIndependent(node: ChatNode): boolean {
+  if (TURN_PROCESS_INDEPENDENT_KINDS.has(node.kind)) return true
+  if (node.kind !== 'tool-call') return false
+  const root = node.data.root
+  return PROCESS_INDEPENDENT_TOOL_NAMES.has('kind' in root ? root.call?.name ?? '' : root.name)
+}
+
+/**
  * Compare immutable Turn-process specifications by their published fields.
  * @param left - previous specification.
  * @param right - next specification.

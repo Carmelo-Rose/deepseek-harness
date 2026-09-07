@@ -16,8 +16,8 @@ import { orderedVisibleChatNodes } from '../src/client/conversation-nodes/chat-s
 import { ChatTurnProcessProjector } from '../src/client/conversation-nodes/turn-process-presentation.ts'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import {
-  isSubagentDelegationTool, sameTurnProcessSpec, TURN_PROCESS_INDEPENDENT_KINDS,
-  type TurnProcessSpec,
+  isSubagentDelegationTool, isTurnProcessIndependent, PROCESS_INDEPENDENT_TOOL_NAMES,
+  sameTurnProcessSpec, type TurnProcessSpec,
 } from '../src/client/contract/turn-process.ts'
 
 const EMPTY: readonly never[] = []
@@ -403,7 +403,7 @@ export function chatSnapshotFixture(input: {
       || candidate.kind === 'tool-call'
       || candidate.kind === 'model-retry')
     if (controlAnchor === undefined) continue
-    const processStart = inTurn.find(candidate => !TURN_PROCESS_INDEPENDENT_KINDS.has(candidate.kind))
+    const processStart = inTurn.find(candidate => !isTurnProcessIndependent(candidate as ChatNode))
       ?? controlAnchor
     const inlineReasoning = answer?.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '') === true
     const candidate: TurnProcessSpec = {
@@ -419,7 +419,8 @@ export function chatSnapshotFixture(input: {
           && hasAssistantReplyContent(candidate.blocks)).length,
       toolCallCount: toolCalls.filter((call) => {
         const name = toolCallName(call)
-        return name === null || !isSubagentDelegationTool(name)
+        return name === null
+          || (!isSubagentDelegationTool(name) && !PROCESS_INDEPENDENT_TOOL_NAMES.has(name))
       }).length,
       subagentCount: toolCalls.filter((call) => {
         const name = toolCallName(call)

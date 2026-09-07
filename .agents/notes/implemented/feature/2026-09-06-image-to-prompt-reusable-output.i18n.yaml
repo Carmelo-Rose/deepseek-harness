@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-06-image-to-prompt-reusable-output.md
-2026-09-06-image-to-prompt-reusable-output.md: 3b64a0ef172f6a5f8975fef16b4115566f3532ab
-2026-09-06-image-to-prompt-reusable-output.zh.md: 2be4e7e14a6c10a5d55119fdffe7cca9b8cfc290
+2026-09-06-image-to-prompt-reusable-output.md: 009c437d397a9180464fcd8d4998c0c671bb68c9
+2026-09-06-image-to-prompt-reusable-output.zh.md: 394959f20736364fb626ac16489318a3cc65ba85

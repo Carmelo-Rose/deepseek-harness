@@ -10,7 +10,8 @@ import type {} from '@deepseek-ai/dsh-tools/types'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { AssistantChatData, ChatNode, FinalAssistantChatData } from '../contract/chat-nodes.ts'
 import {
-  isSubagentDelegationTool, sameTurnProcessSpec, type TurnProcessSpec,
+  isSubagentDelegationTool, PROCESS_INDEPENDENT_TOOL_NAMES, sameTurnProcessSpec,
+  type TurnProcessSpec,
 } from '../contract/turn-process.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
 import { toAssistantBlocks } from './event-projection.ts'
@@ -180,7 +181,7 @@ function updateProcessState(state: TurnProcessState, event: ConversationEvent): 
     messageCountByStep.set(event.data.step, (messageCountByStep.get(event.data.step) ?? 0) + 1)
     current = { ...current, messageCountByStep, messageCount: current.messageCount + 1 }
   }
-  if (event.type === 'tool/call') {
+  if (event.type === 'tool/call' && !PROCESS_INDEPENDENT_TOOL_NAMES.has(event.data.name)) {
     const subagent = isSubagentDelegationTool(event.data.name)
     current = {
       ...current,
