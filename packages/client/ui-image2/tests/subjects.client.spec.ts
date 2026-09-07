@@ -324,16 +324,18 @@ describe('the @subject trigger source', () => {
     const { registry } = makeRegistry()
     const rail = [attachment('d1', 'hat.png')]
     const openCreatePanel = vi.fn()
+    const beginSend = vi.fn()
     const source = createImage2SubjectSource({
       registryOf: () => registry,
       attachmentsOf: () => rail,
       resolve: ref => registry.get(ref),
       blockOf: ref => registry.get(ref) === undefined ? 'missing' : registry.blockedBecause(),
+      beginSend,
       openCreatePanel,
       t,
       ...overrides,
     })
-    return { registry, rail, source, openCreatePanel }
+    return { registry, rail, source, openCreatePanel, beginSend }
   }
 
   const request = (query: string) => ({
@@ -421,7 +423,7 @@ describe('the @subject trigger source', () => {
   })
 
   it('serializes a live subject and refuses one that may not be sent', async () => {
-    const { registry, source } = makeSource()
+    const { registry, source, beginSend } = makeSource()
     const codec = source.codec
     expect(codec).toBeDefined()
     if (codec === undefined) return
@@ -442,8 +444,12 @@ describe('the @subject trigger source', () => {
       .rejects.toThrow('Image2：结构化模板不支持 @主体')
     await expect(codec.serialize('absent', signal))
       .rejects.toThrow('Image2：有主体已被删除')
+    // A refused serialize never marks the subject as being sent.
+    expect(beginSend).not.toHaveBeenCalled()
     registry.setBlock(undefined)
     await expect(codec.serialize(subject.id, signal)).resolves.toBe('@帽子')
+    // The accepted serialize marks it, so the chip's rail-clear teardown skips it.
+    expect(beginSend).toHaveBeenCalledWith(subject.id)
   })
 
   it('registers the source without a group title so its own sections label the rows', () => {

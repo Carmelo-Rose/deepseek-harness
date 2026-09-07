@@ -195,6 +195,7 @@ describe('Image2Chip', () => {
         imageAttachmentIds: (ids: readonly string[]) => ids,
         setSubjectBlock,
         dropSubjectsOfImage: vi.fn(),
+        endSubjectSend: vi.fn(),
         submit,
         t,
       } as unknown as Image2ChipProps} />
@@ -310,6 +311,7 @@ describe('Image2Chip', () => {
       imageAttachmentIds: (ids: readonly string[]) => ids,
       setSubjectBlock,
       dropSubjectsOfImage: vi.fn(),
+      endSubjectSend: vi.fn(),
       submit: vi.fn(),
       t,
     } as unknown as Image2ChipProps} />)
@@ -500,6 +502,7 @@ function chipProps(over: Record<string, unknown>) {
     imageAttachmentIds: (ids: readonly string[]) => ids,
     setSubjectBlock: vi.fn(),
     dropSubjectsOfImage: vi.fn(),
+    endSubjectSend: vi.fn(),
     ...over,
   } as unknown as Image2ChipProps
 }

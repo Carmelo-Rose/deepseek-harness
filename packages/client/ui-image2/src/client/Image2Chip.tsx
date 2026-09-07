@@ -11,7 +11,7 @@ import type {
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_TOOL_ID,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
   IMAGE2_VARIANT_COUNTS,
 } from './constants.ts'
 import { image2SelectModel, image2SelectQuality } from './models.ts'
@@ -50,6 +50,12 @@ export interface Image2ChipInjected {
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
   }) => Promise<{ ok: true } | { ok: false; message: string }>
+  /**
+   * Release the `@subject` send marks the chip codec set for this attempt and
+   * reconcile the rail-image teardowns skipped while they were held. `committed`
+   * is true only when the submission reached the vendor.
+   */
+  endSubjectSend: (refs: readonly string[], committed: boolean) => void
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
@@ -75,7 +81,7 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setSubjectBlock, dropSubjectsOfImage, submit, t,
+  setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -127,21 +133,27 @@ export function Image2Chip({
     return registerSubmitInterceptor(async (request) => {
       const state = stateRef.current
       if (!state.active) return null
-      const requestImageIds = imageAttachmentIds(request.attachmentIds)
-      if (requestImageIds.length !== request.attachmentIds.length) {
-        return { kind: 'error', text: t('submit.error.imagesOnly') }
-      }
-      const selected = image2Template(state.templateId)
-      const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
-      if (prompt.trim() === '') {
-        return { kind: 'error', text: t('submit.error.promptRequired') }
-      }
-      if (selected?.structuredMode !== undefined && requestImageIds.length !== 2) {
-        return { kind: 'error', text: t('submit.error.structuredImages') }
-      }
-      // A blank draft filled from the template carries no chips of its own.
-      const fromTemplate = request.text.trim() === ''
+      // The chip codec marked each of these subjects "being sent" before the
+      // rail-clear; the finally releases the marks whatever this attempt does.
+      const subjectRefs = (request.references ?? [])
+        .filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
+        .map(reference => reference.ref)
+      let committed = false
       try {
+        const requestImageIds = imageAttachmentIds(request.attachmentIds)
+        if (requestImageIds.length !== request.attachmentIds.length) {
+          return { kind: 'error', text: t('submit.error.imagesOnly') }
+        }
+        const selected = image2Template(state.templateId)
+        const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
+        if (prompt.trim() === '') {
+          return { kind: 'error', text: t('submit.error.promptRequired') }
+        }
+        if (selected?.structuredMode !== undefined && requestImageIds.length !== 2) {
+          return { kind: 'error', text: t('submit.error.structuredImages') }
+        }
+        // A blank draft filled from the template carries no chips of its own.
+        const fromTemplate = request.text.trim() === ''
         // The template track is an empty state: a committed submit retires it
         // right away, without waiting for the vendor run to settle. Templates
         // stay reachable from the chip's template menu.
@@ -157,12 +169,15 @@ export function Image2Chip({
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of requestImageIds) releaseDraftAttachment(id)
+        committed = true
         return { kind: 'success' }
       } catch (error: unknown) {
         return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
+      } finally {
+        endSubjectSend(subjectRefs, committed)
       }
     })
-  }, [actions, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
+  }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.

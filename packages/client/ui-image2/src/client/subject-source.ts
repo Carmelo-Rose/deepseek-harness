@@ -36,6 +36,12 @@ export interface Image2SubjectSourceDeps {
   resolve: (ref: string) => Image2Subject | undefined
   /** Why a subject-carrying submit must be refused right now, if it must. */
   blockOf: (ref: string) => 'inactive' | 'structured' | 'missing' | undefined
+  /**
+   * Mark one subject as being compiled by a send. Called from `serialize`,
+   * which the send runs before it clears the composer rail, so the chip's
+   * rail-clear teardown skips a subject the send still needs.
+   */
+  beginSend: (ref: string) => void
   /** Open the subject creation panel for one Session. */
   openCreatePanel: (sessionId: SessionId) => void
   /** The `image2` dictionary. */
@@ -141,6 +147,9 @@ export function createImage2SubjectSource(deps: Image2SubjectSourceDeps): InputT
         if (block === 'missing') return Promise.reject(new Error(deps.t('submit.error.subjectMissing')))
         if (block === 'structured') return Promise.reject(new Error(deps.t('submit.error.subjectStructured')))
         if (block === 'inactive') return Promise.reject(new Error(deps.t('submit.error.subjectInactive')))
+        // The send is committed to this subject now; hold it against the
+        // rail-clear teardown that fires before the interceptor compiles it.
+        deps.beginSend(ref)
         // Image2's own submit interceptor recompiles this occurrence into
         // `参考图N（name）` from the request's reference spans; the value here
         // is only what a reader of the untouched draft would see.

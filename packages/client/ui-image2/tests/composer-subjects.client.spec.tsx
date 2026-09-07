@@ -42,6 +42,7 @@ interface ChipFace {
     aspectRatio: string
     variants: number
   }) => Promise<{ ok: boolean; message?: string }>
+  endSubjectSend: (refs: readonly string[], committed: boolean) => void
 }
 
 interface DockFace {
@@ -288,61 +289,78 @@ describe('composer subject wiring', () => {
     expect(bench.removeReferences).not.toHaveBeenCalled()
   })
 
-  it('keeps a rail-adopted subject through a failed submit so a retry still compiles it', async () => {
-    const railImages = [attachment('d1', 'hat.png')]
-    const bench = harness({ rail: railImages })
-    bench.chip.setSubjectBlock(undefined)
-    bench.dock.createSubject('帽子', { kind: 'reference', attachment: railImages[0]! })
-    const base = {
-      prompt: '让 @帽子 更大',
-      draftText: '让 @帽子 更大',
-      references: [subjectRef(2, 'image2-subject-1', '@帽子')],
-      imageIds: ['d1' as DraftAttachmentId],
-      model: { model: 'gpt-image-2', quality: 'standard' },
-      aspectRatio: '9:16',
-      variants: 1,
+  it('skips a rail-adopted subject a send is compiling, and keeps it when the failed send restores the rail', async () => {
+    vi.useFakeTimers() // the codec's serialize schedules a grace-period safety timer
+    try {
+      const railImages = [attachment('d1', 'hat.png')]
+      const bench = harness({ rail: railImages })
+      bench.chip.setSubjectBlock(undefined)
+      bench.dock.createSubject('帽子', { kind: 'reference', attachment: railImages[0]! })
+      const signal = new AbortController().signal
+      const base = {
+        prompt: '让 @帽子 更大',
+        draftText: '让 @帽子 更大',
+        references: [subjectRef(2, 'image2-subject-1', '@帽子')],
+        imageIds: ['d1' as DraftAttachmentId],
+        model: { model: 'gpt-image-2', quality: 'standard' },
+        aspectRatio: '9:16',
+        variants: 1,
+      }
+      bench.generate.mockResolvedValueOnce({ ok: false, error: { code: 'vendor-down' } } as never)
+      // A real send: the chip codec serializes each @occurrence (marking the
+      // subject) BEFORE the rail-clear; then the chip reacts to the empty rail.
+      await bench.source().codec!.serialize('image2-subject-1', signal)
+      railImages.length = 0
+      bench.chip.dropSubjectsOfImage('d1' as DraftAttachmentId)
+      // Skipped, not torn down — the interceptor still compiles the subject.
+      expect(bench.removeReferences).not.toHaveBeenCalled()
+      await expect(bench.chip.submit(base)).resolves.toEqual({ ok: false, message: 'vendor-down' })
+      railImages.push(attachment('d1', 'hat.png')) // the failed send restores the rail
+      bench.chip.endSubjectSend(['image2-subject-1'], false) // interceptor settles: not committed
+      expect(bench.removeReferences).not.toHaveBeenCalled()
+      bench.generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-2' } } as never)
+      await bench.source().codec!.serialize('image2-subject-1', signal)
+      await expect(bench.chip.submit(base)).resolves.toEqual({ ok: true })
+      bench.chip.endSubjectSend(['image2-subject-1'], true)
+      expect(bench.generate.mock.calls.at(-1)?.[0].generationPrompt).toMatch(/^让 参考图1（帽子） 更大/)
+    } finally {
+      vi.useRealTimers()
     }
-    // The vendor call fails; the input kit clears the rail on send and restores
-    // it on failure, so drive both transitions here around the in-flight submit.
-    bench.generate.mockResolvedValueOnce({ ok: false, error: { code: 'vendor-down' } } as never)
-    railImages.length = 0
-    const inflight = bench.chip.submit(base)
-    bench.chip.dropSubjectsOfImage('d1' as DraftAttachmentId)
-    await expect(inflight).resolves.toEqual({ ok: false, message: 'vendor-down' })
-    railImages.push(attachment('d1', 'hat.png'))
-    // The pin held: no chip was stripped and the library still carries 帽子.
-    expect(bench.removeReferences).not.toHaveBeenCalled()
-    bench.generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-2' } } as never)
-    await expect(bench.chip.submit(base)).resolves.toEqual({ ok: true })
-    expect(bench.generate.mock.calls.at(-1)?.[0].generationPrompt).toMatch(/^让 参考图1（帽子） 更大/)
   })
 
-  it('runs a deferred subject teardown once its submit succeeds with the rail still clear', async () => {
-    const railImages = [attachment('d1', 'hat.png')]
-    const bench = harness({ rail: railImages })
-    bench.chip.setSubjectBlock(undefined)
-    bench.dock.createSubject('帽子', { kind: 'reference', attachment: railImages[0]! })
-    railImages.length = 0
-    const done = bench.chip.submit({
-      prompt: '@帽子',
-      draftText: '@帽子',
-      references: [subjectRef(0, 'image2-subject-1', '@帽子')],
-      imageIds: ['d1' as DraftAttachmentId],
-      model: { model: 'gpt-image-2', quality: 'standard' },
-      aspectRatio: '9:16',
-      variants: 1,
-    })
-    bench.chip.dropSubjectsOfImage('d1' as DraftAttachmentId)
-    await expect(done).resolves.toEqual({ ok: true })
-    // Pin released on success and the image never returned: the subject drops now.
-    expect(bench.removeReferences).toHaveBeenCalled()
-    const rows = await bench.source().candidates({ sessionId: SESSION }, {
-      query: '',
-      position: 'inline',
-      drilled: false,
-      signal: new AbortController().signal,
-    })
-    expect(rows.map(row => row.name)).toEqual(['创建主体'])
+  it('drops the orphan subject once a successful send commits the rail clear', async () => {
+    vi.useFakeTimers()
+    try {
+      const railImages = [attachment('d1', 'hat.png')]
+      const bench = harness({ rail: railImages })
+      bench.chip.setSubjectBlock(undefined)
+      bench.dock.createSubject('帽子', { kind: 'reference', attachment: railImages[0]! })
+      const signal = new AbortController().signal
+      await bench.source().codec!.serialize('image2-subject-1', signal)
+      railImages.length = 0
+      bench.chip.dropSubjectsOfImage('d1' as DraftAttachmentId)
+      expect(bench.removeReferences).not.toHaveBeenCalled() // skipped mid-send
+      await expect(bench.chip.submit({
+        prompt: '@帽子',
+        draftText: '@帽子',
+        references: [subjectRef(0, 'image2-subject-1', '@帽子')],
+        imageIds: ['d1' as DraftAttachmentId],
+        model: { model: 'gpt-image-2', quality: 'standard' },
+        aspectRatio: '9:16',
+        variants: 1,
+      })).resolves.toEqual({ ok: true })
+      bench.chip.endSubjectSend(['image2-subject-1'], true) // committed; rail stayed clear
+      expect(bench.removeReferences).toHaveBeenCalled()
+      const rows = await bench.source().candidates({ sessionId: SESSION }, {
+        query: '',
+        position: 'inline',
+        drilled: false,
+        signal,
+      })
+      expect(rows.map(row => row.name)).toEqual(['创建主体'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('merges rail images with subject pictures and numbers them in the sent prompt', async () => {

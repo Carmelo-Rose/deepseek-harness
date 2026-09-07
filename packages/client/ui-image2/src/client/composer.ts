@@ -97,7 +97,7 @@ export function apply(ctx: Context): void {
     actx.effect(() => () => {
       registry.dispose()
       registries.delete(sessionId)
-      deferredSubjectDrops.delete(sessionId)
+      skippedSubjectDrops.delete(sessionId)
     }, 'ui-image2: subject registry')
     return registry
   }
@@ -120,25 +120,69 @@ export function apply(ctx: Context): void {
     return undefined
   }
 
-  // Subject ids one submit attempt is mid-flight for, ref-counted across
-  // concurrent detached sends. A send optimistically clears the composer rail
-  // before it serializes and restores it on failure; an emptied rail makes the
-  // chip tear down its rail-adopted subjects (see `dropSubjectsOfImage`). A
-  // pinned subject is held back from that teardown so the in-flight plan — and
-  // a retry after a failed send — still resolves it.
-  const submittingSubjects = new Map<string, number>()
-  const pinSubject = (ref: string): void => {
-    submittingSubjects.set(ref, (submittingSubjects.get(ref) ?? 0) + 1)
+  // Subjects a send is compiling right now, by reference id. A send
+  // optimistically clears the composer rail before its interceptor runs, and
+  // the chip reacts to the emptied rail by tearing down its rail-adopted
+  // subjects — synchronously, BEFORE the interceptor. The mark is set from the
+  // reference codec's `serialize`, which the send calls before that rail-clear,
+  // so `dropSubjectsOfImage` sees it in time and skips a subject the send still
+  // has to resolve. It is released by the interceptor when the send settles.
+  const sendingSubjects = new Set<string>()
+  // Rail image ids whose subject teardown was skipped because a send was
+  // compiling it. Reconciled when that send settles: an image back on the rail
+  // keeps its subject (the send failed and the input kit restored it), one
+  // still gone loses it (the send committed the rail clear).
+  const skippedSubjectDrops = new Map<SessionId, Set<DraftAttachmentId>>()
+
+  /** Grace period after which an unsettled send mark self-clears (send died before its interceptor). */
+  const SEND_MARK_TTL_MS = 5000
+
+  /**
+   * Act on the teardowns skipped while a send compiled subjects of `sessionId`.
+   * @param sessionId - session the settled send ran in.
+   * @param committed - true when the send reached the vendor (rail stays clear);
+   *   false when it failed (the input kit is about to restore the rail).
+   */
+  const reconcileSkippedDrops = (sessionId: SessionId, committed: boolean): void => {
+    // A later send may still be compiling a subject; leave the set for its settle.
+    if (sendingSubjects.size > 0) return
+    const ids = skippedSubjectDrops.get(sessionId)
+    if (ids === undefined) return
+    skippedSubjectDrops.delete(sessionId)
+    if (!committed) return
+    const actx = ctx.sessions.scope(sessionId)
+    const railIds = actx === undefined
+      ? []
+      : ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds
+    for (const id of ids) {
+      if (!railIds.includes(id)) dropSubjectsOfImage(sessionId, id)
+    }
   }
-  const unpinSubject = (ref: string): void => {
-    const next = (submittingSubjects.get(ref) ?? 0) - 1
-    if (next > 0) submittingSubjects.set(ref, next)
-    else submittingSubjects.delete(ref)
+
+  /**
+   * Mark one subject as being compiled by the current send. Called from the
+   * chip codec's `serialize`, before the send clears the rail.
+   * @param ref - the subject reference id.
+   */
+  const beginSubjectSend = (ref: string): void => {
+    sendingSubjects.add(ref)
+    // A send that dies before its interceptor (a sibling @chip refused
+    // serialization) never calls `endSubjectSend`; clear the mark long after
+    // any real send would have settled.
+    setTimeout(() => { sendingSubjects.delete(ref) }, SEND_MARK_TTL_MS)
   }
-  // Rail image ids whose subject teardown was deferred because a pin held it;
-  // resolved when the owning submit settles (kept on failure, dropped on
-  // success), never on a timer.
-  const deferredSubjectDrops = new Map<SessionId, Set<DraftAttachmentId>>()
+
+  /**
+   * Release the send marks the interceptor took, then reconcile the teardowns
+   * that were skipped while they were held.
+   * @param sessionId - session the send ran in.
+   * @param refs - subject reference ids the send compiled.
+   * @param committed - whether the send reached the vendor.
+   */
+  const endSubjectSend = (sessionId: SessionId, refs: readonly string[], committed: boolean): void => {
+    for (const ref of refs) sendingSubjects.delete(ref)
+    reconcileSkippedDrops(sessionId, committed)
+  }
 
   ctx.effect(() => (ctx.get('inputTriggers') as InputTriggerServiceContract).registerSource(
     createImage2SubjectSource({
@@ -151,6 +195,7 @@ export function apply(ctx: Context): void {
         const block = found.registry.blockedBecause()
         return block === undefined ? undefined : block
       },
+      beginSend: beginSubjectSend,
       openCreatePanel: (sessionId: SessionId) => { registryOf(sessionId)?.setPanelOpen(true) },
       t,
     }),
@@ -186,13 +231,15 @@ export function apply(ctx: Context): void {
     const registry = registries.get(sessionId)
     if (registry === undefined) return
     const origin = image2DraftOrigin(id)
-    // A submit in flight still needs this subject: the rail going briefly empty
-    // is that submit's own optimistic clear, not a user removal. Defer the
-    // teardown; `settleSubmitSubjects` re-decides once the pins clear.
-    if (registry.getSnapshot().some(subject => subject.originKey === origin && submittingSubjects.has(subject.id))) {
-      const pending = deferredSubjectDrops.get(sessionId) ?? new Set<DraftAttachmentId>()
-      pending.add(id)
-      deferredSubjectDrops.set(sessionId, pending)
+    // A send is compiling this subject right now: the emptied rail is that
+    // send's own optimistic clear, not a user removal, and this teardown fires
+    // before the send's plan resolves the subject. Skip it; `reconcileSkipped-
+    // Drops` re-decides once the send is done (a failed send restores the image
+    // and keeps the subject; a committed send drops the now-orphan subject).
+    if (registry.getSnapshot().some(subject => subject.originKey === origin && sendingSubjects.has(subject.id))) {
+      const skipped = skippedSubjectDrops.get(sessionId) ?? new Set<DraftAttachmentId>()
+      skipped.add(id)
+      skippedSubjectDrops.set(sessionId, skipped)
       return
     }
     const removed = registry.removeByOrigin(origin)
@@ -203,32 +250,6 @@ export function apply(ctx: Context): void {
     ctx.conversation.input.for(actx).removeReferences(
       reference => reference.source === IMAGE2_SUBJECT_SOURCE && ids.has(reference.ref),
     )
-  }
-
-  /**
-   * Release the subject pins one submit attempt held and act on the teardowns
-   * it deferred. A failed send is about to have its rail restored by the input
-   * kit, so the deferred images keep their subjects; a successful send commits
-   * the rail empty, so any image still off the rail loses its subject.
-   * @param sessionId - session the attempt ran in.
-   * @param refs - subject reference ids the attempt pinned.
-   * @param ok - whether the attempt reached the vendor.
-   */
-  const settleSubmitSubjects = (sessionId: SessionId, refs: readonly string[], ok: boolean): void => {
-    for (const ref of refs) unpinSubject(ref)
-    // Another detached send is still in flight; let its own settle drain the set.
-    if (submittingSubjects.size > 0) return
-    const pending = deferredSubjectDrops.get(sessionId)
-    if (pending === undefined) return
-    deferredSubjectDrops.delete(sessionId)
-    if (!ok) return
-    const actx = ctx.sessions.scope(sessionId)
-    const rail = actx === undefined
-      ? []
-      : ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds
-    for (const id of pending) {
-      if (!rail.includes(id)) dropSubjectsOfImage(sessionId, id)
-    }
   }
 
   /** This Session's newest successful generations, for the subject panel. */
@@ -321,76 +342,65 @@ export function apply(ctx: Context): void {
       variants: Image2VariantCount
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
-    // Pin every subject this attempt names before the send clears the rail:
-    // that clear (and the chip's reaction to it) must not delete a subject the
-    // plan below still has to resolve, nor one a retry after a failure needs.
-    const subjectRefs = request.references
-      .filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
-      .map(reference => reference.ref)
-    for (const ref of subjectRefs) pinSubject(ref)
-    let ok = false
-    try {
-      const plan = planImage2Submission({
-        draftText: request.draftText,
-        references: request.references,
-        imageIds: request.imageIds,
-        // Resolve across every live Session library, exactly as the chip codec
-        // does: a plan must never refuse a subject the codec accepted.
-        subjectOf: ref => resolveSubject(ref)?.subject,
-        mention: (index, name) => t('subject.mention', { index, name }),
-        note: count => t('subject.note', { count }),
-      })
-      if (!plan.ok) {
-        return {
-          ok: false,
-          message: plan.reason === 'subject-missing'
-            ? t('submit.error.subjectMissing')
-            : t('submit.error.tooManyImages', { max: IMAGE2_MAX_IMAGES, count: plan.count }),
-        }
+    const plan = planImage2Submission({
+      draftText: request.draftText,
+      references: request.references,
+      imageIds: request.imageIds,
+      // Resolve across every live Session library, exactly as the chip codec
+      // does: a plan must never refuse a subject the codec accepted. The send's
+      // `serialize` already marked these subjects, so the chip's rail-clear
+      // teardown skipped them and they are still here.
+      subjectOf: ref => resolveSubject(ref)?.subject,
+      mention: (index, name) => t('subject.mention', { index, name }),
+      note: count => t('subject.note', { count }),
+    })
+    if (!plan.ok) {
+      return {
+        ok: false,
+        message: plan.reason === 'subject-missing'
+          ? t('submit.error.subjectMissing')
+          : t('submit.error.tooManyImages', { max: IMAGE2_MAX_IMAGES, count: plan.count }),
       }
-      // Serialize only the draft images the plan actually sends: a subject may
-      // add a picture the rail never held.
-      const draftIds = plan.slots.flatMap(slot => slot.kind === 'draft' ? [slot.draftId] : [])
-      const encoded = await ctx.conversation.serializeDraftAttachments(draftIds)
-      const byDraft = new Map<DraftAttachmentId, EncodedImageAttachment>()
-      draftIds.forEach((id, index) => {
-        const payload = encoded.attachments[index]
-        if (payload?.type !== 'image') return
-        const { type: _type, ...image } = payload
-        byDraft.set(id, image)
-      })
-      const images: Image2GenerateImage[] = []
-      for (const slot of plan.slots) {
-        if (slot.kind === 'attachment') {
-          images.push(slot.ref)
-          continue
-        }
-        const payload = byDraft.get(slot.draftId)
-        if (payload === undefined) {
-          return { ok: false, message: t('submit.error.subjectMissing') }
-        }
-        images.push(payload)
-      }
-      // Flip list blank before the vendor wait so New Session during a run
-      // does not reuse this session. Hub also engages on interceptor success.
-      // binding may be absent while the session kit is only partially composed.
-      const sessions = ctx.sessions as Omit<typeof ctx.sessions, 'binding'> & { binding?: typeof ctx.sessions.binding }
-      sessions.binding?.(sessionId)?.session.engage()
-      const result = await ctx.remote.image2.generate({
-        sessionId,
-        prompt: request.prompt,
-        ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
-        model: request.model,
-        aspectRatio: request.aspectRatio,
-        variants: request.variants,
-        ...images.length === 0 ? {} : { images },
-      })
-      if (!result.ok) return { ok: false, message: result.error.code }
-      ok = true
-      return { ok: true }
-    } finally {
-      settleSubmitSubjects(sessionId, subjectRefs, ok)
     }
+    // Serialize only the draft images the plan actually sends: a subject may
+    // add a picture the rail never held.
+    const draftIds = plan.slots.flatMap(slot => slot.kind === 'draft' ? [slot.draftId] : [])
+    const encoded = await ctx.conversation.serializeDraftAttachments(draftIds)
+    const byDraft = new Map<DraftAttachmentId, EncodedImageAttachment>()
+    draftIds.forEach((id, index) => {
+      const payload = encoded.attachments[index]
+      if (payload?.type !== 'image') return
+      const { type: _type, ...image } = payload
+      byDraft.set(id, image)
+    })
+    const images: Image2GenerateImage[] = []
+    for (const slot of plan.slots) {
+      if (slot.kind === 'attachment') {
+        images.push(slot.ref)
+        continue
+      }
+      const payload = byDraft.get(slot.draftId)
+      if (payload === undefined) {
+        return { ok: false, message: t('submit.error.subjectMissing') }
+      }
+      images.push(payload)
+    }
+    // Flip list blank before the vendor wait so New Session during a run
+    // does not reuse this session. Hub also engages on interceptor success.
+    // binding may be absent while the session kit is only partially composed.
+    const sessions = ctx.sessions as Omit<typeof ctx.sessions, 'binding'> & { binding?: typeof ctx.sessions.binding }
+    sessions.binding?.(sessionId)?.session.engage()
+    const result = await ctx.remote.image2.generate({
+      sessionId,
+      prompt: request.prompt,
+      ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
+      model: request.model,
+      aspectRatio: request.aspectRatio,
+      variants: request.variants,
+      ...images.length === 0 ? {} : { images },
+    })
+    if (!result.ok) return { ok: false, message: result.error.code }
+    return { ok: true }
   }
 
   const toolRoster = ctx.conversation.composerToolRoster()
@@ -420,6 +430,7 @@ export function apply(ctx: Context): void {
       setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
       dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
       submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
+      endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
     }),
   }, Image2Chip))
 
