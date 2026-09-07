@@ -16,6 +16,25 @@
   overflow: hidden;
 }
 
+/* A row that carries trailing actions (pinned on the header line's right edge)
+   must not clip them: the shared DisclosureRow fixes the line at 24px plus the
+   body delta, but the copy/CTA controls are taller than the type. Let a trailing
+   row grow to its controls while keeping the 24px line as its floor. */
+.root[data-has-trailing] .row {
+  height: auto;
+  min-height: calc(24px + var(--dsh-content-font-delta, 0px));
+}
+
+/* Tool-owned actions on the trailing edge: pinned right, vertically centered
+   with the title/summary axis, and never clipped by the summary ellipsis. The
+   tool supplies the group (and its spacing); this only owns the rail. */
+.trailing {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
 /* Running sweep (deepsuite ShimmerText pattern): a fixed-width glare band —
    theme background at 60% — glides over the row content from off-left to
    off-right, washing glyphs and icon toward the background as it passes.

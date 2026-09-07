@@ -82,6 +82,13 @@ export interface ToolRowProps {
    * over the expanded body. Absent = no affordance.
    */
   inspect?: (() => void) | undefined
+  /**
+   * Tool-owned actions pinned to the trailing edge of the collapsed row line,
+   * aligned with the title's axis and always reachable (outside the turn fold
+   * and without expanding the row). The tool supplies interactive children; the
+   * row stops their clicks and keyboard activation from toggling the disclosure.
+   */
+  trailing?: ReactNode | undefined
 }
 
 function leadingFor(state: ToolRowState, icon: ReactNode): ReactNode {
@@ -129,6 +136,7 @@ export function ToolRow({
   filePath,
   onOpenFile,
   inspect,
+  trailing,
 }: ToolRowProps) {
   const [expanded, setExpanded] = useState(false)
   const terminalLabels = useMemo(() => terminalBlockLabels(t), [t])
@@ -187,7 +195,7 @@ export function ToolRow({
   // output joins the IN/OUT card; every other variant's input does too.
   const cardBody = variant === 'code' ? null : bodyText
   return (
-    <div className={css.root} data-variant={variant} data-tool={toolName} data-state={state}>
+    <div className={css.root} data-variant={variant} data-tool={toolName} data-state={state} data-has-trailing={trailing !== undefined}>
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}
       <DisclosureRow
         rowClassName={css.row}
@@ -224,6 +232,20 @@ export function ToolRow({
             )}
             {suffix !== null && (
               <span className={clsx(css.summarySuffix, suffix === diffStat && css.diffStat)}>{suffix}</span>
+            )}
+            {trailing !== undefined && (
+              <div
+                className={css.trailing}
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  // Keep Enter/Space on a focused trailing control from bubbling
+                  // to the row's disclosure keydown, which would preventDefault
+                  // the key and toggle expand instead of activating the control.
+                  if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+                }}
+              >
+                {trailing}
+              </div>
             )}
           </>
         )}

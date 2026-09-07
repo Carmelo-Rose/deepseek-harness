@@ -146,17 +146,15 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
 })
 
 describe('image_to_prompt assembly', () => {
-  it('uses the keyed row and pins its copy action without expanding', async () => {
+  it('uses the keyed row without an inline copy action, which lives in the answer code block', async () => {
     const runtime = await bench([imagePromptResult(3)])
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
     const view = runtime.renderRoot()
     const row = view.container.querySelector('[data-tool="image_to_prompt"]')
 
     expect(row).not.toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /^(复制|copy)$/ }))
-
-    await waitFor(() => { expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。') })
+    // The prompt-copy affordance was deduped out of the tool row (the answer's
+    // code block owns copying), so no copy button is pinned on the row.
+    expect(row?.querySelector('button[aria-label="复制"]')).toBeNull()
     await runtime.dispose()
   })
 })

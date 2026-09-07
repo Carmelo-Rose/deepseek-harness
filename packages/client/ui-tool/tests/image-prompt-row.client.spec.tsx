@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -42,18 +42,6 @@ function props(block: ToolResultNode): Parameters<typeof ImagePromptRow>[0] {
 }
 
 describe('ImagePromptRow', () => {
-  it('pins a copy button on a successful prompt, no expand needed', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
-    const view = renderRow(result())
-
-    const copy = view.getByRole('button', { name: '复制' })
-    fireEvent.click(copy)
-
-    expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。')
-    expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
-  })
-
   it('feeds the reverse-prompt handoff slot without expanding', () => {
     const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
     const view = render(<ImagePromptRow {...props(result())} renderSlot={renderSlot} />)
@@ -82,28 +70,13 @@ describe('ImagePromptRow', () => {
         renderSlot={renderSlot}
       />,
     )
-    expect(runningView.queryByRole('button', { name: '复制' })).toBeNull()
+    expect(runningView.queryByRole('button', { name: '用它生图' })).toBeNull()
     runningView.unmount()
 
     const failedView = render(
       <ImagePromptRow {...props(result({ isError: true }))} renderSlot={renderSlot} />,
     )
-    expect(failedView.queryByRole('button', { name: '复制' })).toBeNull()
+    expect(failedView.queryByRole('button', { name: '用它生图' })).toBeNull()
     expect(renderSlot).not.toHaveBeenCalled()
   })
-
-  it('keeps the copy action idle when the host rejects clipboard access', async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
-    const view = renderRow(result())
-
-    fireEvent.click(view.getByRole('button', { name: '复制' }))
-    await vi.waitFor(() => { expect(writeText).toHaveBeenCalledTimes(1) })
-    expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
-    expect(view.queryByRole('button', { name: '复制成功' })).toBeNull()
-  })
 })
-
-function renderRow(block: ToolResultNode) {
-  return render(<ImagePromptRow {...props(block)} />)
-}
