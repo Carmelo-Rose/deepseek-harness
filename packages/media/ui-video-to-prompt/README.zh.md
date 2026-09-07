@@ -1,5 +1,5 @@
 ---
-description: "面向 video_to_prompt 的浏览器 composer chip：在 dsh-web-app 对话输入框里准备一条视频反推请求，由用户粘贴视频链接或本地路径。"
+description: "面向 video_to_prompt 的浏览器 composer chip：在 dsh-web-app 对话输入框里准备一条视频反推请求，并打开文件选择器。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-视频反推 chip 为 Web 用户提供一条通往 `video_to_prompt` 工具的快捷路径。选择 **视频反推** 会把一条可直接发送的请求写进 composer——文案结尾停在「视频地址或本地路径：」，光标正好落在填来源的位置——并保持该工具处于选中状态；用户输入或粘贴链接后照常发送。与图片版不同，这个 chip 从不打开 composer 的文件选择器：附件层只接受图片与纯文本，视频只能以文本形式到达。chip 自身不提交消息，也不调用厂商。请在提供对话工具行的 Web 客户端里，与 `@deepseek-ai/dsh-tool-video-to-prompt` 一起组合使用。不发布运行时不变式伴生入口；该包只拥有一个可释放的浏览器 slot 注册，没有 Host 事件或可变数据关系。
+视频反推 chip 为 Web 用户提供一条从视频通往 `video_to_prompt` 工具的快捷路径。选择 **视频反推** 会把一条可直接发送的请求写进 composer、打开 composer 的文件选择器，并保持该工具处于选中状态；用户选中视频后照常发送。被选中的视频是非图片草稿，composer 在选中时就把它上传，LLM 层再把这个持久引用解析成执行世界里的路径——模型正是把该路径作为 `videoPath` 传入。也可以改为粘贴公开视频直链，因此草稿文案把两条路都点了出来。chip 自身不提交消息，也不调用厂商。请在提供对话工具行的 Web 客户端里，与 `@deepseek-ai/dsh-tool-video-to-prompt` 一起组合使用。不发布运行时不变式伴生入口；该包只拥有一个可释放的浏览器 slot 注册，没有 Host 事件或可变数据关系。
 
 ## 目录
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节——点击展开</summary>
 
-客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段通过 `inputActions.setDraft()` 写入本地化请求文案，并设置共享的 composer 工具焦点。它刻意不调用工具行的 `pickAttachments()` owner prop——composer 收不了视频文件，打开选择器只会把用户带进死路。聚焦态使用共享的 `ModeChip` 切换与退出控件；不持久化任何状态，也不提交消息。
+客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段通过 `inputActions.setDraft()` 写入本地化请求文案、设置共享的 composer 工具焦点，并调用工具行的 `pickAttachments()` owner prop，让 composer 自己的文件选择器在这次点击手势内打开。聚焦态使用共享的 `ModeChip` 切换与退出控件；不持久化任何状态，也不提交消息。
 
 </details>
 
@@ -49,7 +49,7 @@ kind: "package-reference"
 ## 延伸阅读
 
 - [`video_to_prompt` 工具](../tool-video-to-prompt/README.zh.md) —— 面向模型的 schema、omni 请求与内嵌体积上限
-- [`ui-image-to-prompt`](../ui-image-to-prompt/README.zh.md) —— 图片版，它会打开文件选择器
+- [`ui-image-to-prompt`](../ui-image-to-prompt/README.zh.md) —— 本 chip 对标的图片版
 - [Web 客户端 slots](../../../docs/subsystems/slots.zh.md) —— `conversation.input.left` 扩展点
 - [Web 客户端架构](../../../docs/subsystems/web-client.zh.md) —— 浏览器插件组合与数据归属
 
@@ -68,7 +68,8 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **视频来源靠输入，不靠附件**：chip 只负责起草请求，链接或路径必须由用户自己提供，因为 `intake-files.ts` 只接受图片与纯文本。要接受视频意味着同时扩宽附件准入、队列坞与 wire 协议——那是另一次改动。在那之前，本 chip 比图片 chip 少走完一个手势。
+- **选文件仍是用户动作**：chip 只负责打开 composer 的文件选择器，不能替用户选文件；用户仍需在发送前选中视频。拒绝附件的 composer（subagent 席位、锁定的输入栏）不会弹出选择器。
+- **内嵌体积上限依然生效**：只要上传接受，多大的视频都能附上，但 `video_to_prompt` 会把文件内嵌成 base64，超过 `maxInlineBase64Bytes`（编码后 10 MiB，约合 7 MiB 视频）就会失败。更大的视频在上传 seam 落地之前仍需走公网链接——见[工具 README](../tool-video-to-prompt/README.zh.md#known-limitations-and-deferred-work)。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -76,8 +77,8 @@ kind: "package-reference"
 <details>
 <summary>面向维护者的工作上下文——点击展开</summary>
 
-`ctx.conversation.toolFocus` 决定本 chip 是否被选中。请把草稿文案与其他所有用户可见字符串保留在 `src/client/locales.ts` 里；用户可以在提交前编辑本地化草稿。草稿刻意以分隔符结尾，让用户输入的来源读起来是这句话的延续。
+`ctx.conversation.toolFocus` 决定本 chip 是否被选中。请把草稿文案与其他所有用户可见字符串保留在 `src/client/locales.ts` 里；用户可以在提交前编辑本地化草稿。
 
-如果将来 composer 支持视频准入，本 chip 会加上 `pickAttachments()` 调用，届时首先要重新审视的就是测试里那条「从不打开文件选择器」的断言。
+注意 `intake-files.ts` 导出的 `classifyFiles` 会拒绝视频，但它没有任何调用方：真正生效的准入路径是 `ConversationService.createDrafts`，它把每个非图片文件都变成正在上传的 `kind: 'file'` 草稿。判断 composer 到底收什么之前，请读这条实际路径，而不是那个辅助函数。
 
 </details>

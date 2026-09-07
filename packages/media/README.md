@@ -14,6 +14,8 @@ Single-purpose model-facing tools that call an external media API, plus the shar
 | [`ui-image-to-prompt/`](ui-image-to-prompt/README.md) | Web composer chip for `image_to_prompt`: drafts a reverse-prompt request and selects the tool | (browser slot contribution) |
 | [`tool-video-to-prompt/`](tool-video-to-prompt/README.md) | `video_to_prompt`: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through an omni API | (registers on `ctx.tools`) |
 | [`ui-video-to-prompt/`](ui-video-to-prompt/README.md) | Web composer chip for `video_to_prompt`: drafts a reverse-video request and selects the tool | (browser slot contribution) |
+| [`video-resolve/`](video-resolve/README.md) | Video-resolution seam: platform providers turning a share-page URL into downloadable video bytes | `ctx.videoResolve` |
+| [`video-resolve-douyin/`](video-resolve-douyin/README.md) | Douyin provider for `ctx.videoResolve`: reads a public share page and downloads its watermark-free source | (registers on `ctx.videoResolve`) |
 | [`image-generation/`](image-generation/README.md) | Image-generation kernel over the MONO_IMAGE vendor: parallel variants, polling, retries, soft cancel, attachment persistence | `ctx.imageGeneration` |
 | [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/cancel, ignorable `image2/job` events, workspace-level history | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |

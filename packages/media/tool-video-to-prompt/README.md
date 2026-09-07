@@ -32,6 +32,10 @@ The model-facing `video_to_prompt` tool: turns a video into a bilingual three-se
 
 The instruction is fixed and bilingual, migrated verbatim from the Mono Chrome extension's `VIDEO_OMNI_PROMPT`, where it was validated against real short-form video. It asks for exactly three sections under `[CN]` and `[EN]` markers: `逐镜头拉片` (a six-column Markdown table — shot number, framing/angle, movement, visual content, audio, duration), `总结`, and `可复用视频生成提示词`.
 
+### Share pages
+
+A share page is not a video file: handing `https://v.douyin.com/xxx` to the omni endpoint yields HTML, which the model then describes as though it were the video. So when the optional [`ctx.videoResolve`](../video-resolve/README.md) seam is mounted and a provider claims the URL, the tool resolves it to bytes and inlines them; the resolver's byte cap is derived from `maxInlineBase64Bytes` so both paths share one boundary. An unclaimed URL — an ordinary direct link — passes through untouched, and a `data:` URL is never offered to the seam. Without a mounted resolver the URL passes through as before: the vendor's own failure is the honest outcome, and the tool does not pretend a seam exists.
+
 ### Local files and the inline size ceiling
 
 A `videoPath` read goes through the optional filesystem service (`ctx.get('fs')`), so it inherits the sandbox policy and the `FS_TOO_LARGE` cap that `readBytes` enforces at `maxLocalBytes`. Passing `videoPath` into a composition without that service fails loud rather than reaching for `node:fs`.
@@ -104,8 +108,8 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 - **No object-storage upload seam**: a local video whose base64 size exceeds `maxInlineBase64Bytes` cannot be analyzed at all — the tool fails loud and asks the user to host the file themselves. The upstream Mono extension solved this with a veFaaS-signed pre-signed URL plus TOS object storage, which is not migrated here because dsh has no object store. The natural shape is a `ctx.mediaUpload` Service Definition with a provider mounted only where a store exists; `inlineLocalVideo()` is the single seam that would call it.
 - **Omni model required for the audio sections**: the instruction asks for BGM, voiceover, and sound effects per shot. A picture-only vision model registers and returns text, but those cells will be empty or invented. A frame-extraction fallback for such models (ffmpeg keyframes reused through the existing image path) is not implemented.
-- **No share-link resolution**: Douyin, Xiaohongshu, and Bilibili share pages are not video files. Resolving them needs a self-hosted resolver service and is not migrated.
-- **No composer video upload**: the attachment layer admits only images and plain text, so a video reaches this tool as a link or a local path the user types — never as a dragged attachment. The companion chip (`dsh-ui-video-to-prompt`) is shaped around that.
+- **Share-link resolution is Douyin-only and optional**: it requires the `ctx.videoResolve` seam plus a provider. [`dsh-video-resolve-douyin`](../video-resolve-douyin/README.md) ships one; Xiaohongshu and Bilibili have none, and their links reach the vendor unresolved.
+- **A composer-attached video still pays the inline ceiling**: an attached video uploads and reaches the model as an execution-world path, which arrives here as `videoPath` — so the `maxInlineBase64Bytes` limit applies exactly as it does to any other local file.
 - **No segmented analysis for long video**: a video past the model's duration ceiling is not split and merged; the vendor's own limit is the limit.
 - **Tolerant parsing, not guaranteed structure**: `presentationMeta` is parsed out of free-form vendor text. Drifting formatting degrades to `shots: []` rather than failing the call, because the complete answer is already the model-visible result.
 - **Configured credential required**: `apiKey` or the configured `$apiKeyEnv` must be non-empty. The tool fails before contacting the endpoint when neither is available.

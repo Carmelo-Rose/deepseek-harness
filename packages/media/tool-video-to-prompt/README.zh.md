@@ -32,6 +32,10 @@ kind: "package-reference"
 
 指令固定且为双语，逐字迁移自 Mono Chrome 扩展的 `VIDEO_OMNI_PROMPT`——那份措辞是在真实短视频上验证过的。它要求在 `[CN]` 与 `[EN]` 两个标记下各输出恰好三段：`逐镜头拉片`（六列 Markdown 表格：镜号、景别/角度、运动、画面内容、音频、时长）、`总结`、`可复用视频生成提示词`。
 
+### 分享页
+
+分享页不是视频文件：把 `https://v.douyin.com/xxx` 交给 omni 端点，拿回来的是 HTML，模型随后会把它当成视频来描述。因此当可选的 [`ctx.videoResolve`](../video-resolve/README.zh.md) seam 已挂载、且有 provider 认领该 URL 时，工具会先把它解析成字节再内嵌；解析器的字节上限由 `maxInlineBase64Bytes` 推导，因此两条路径共用同一条边界。未被认领的 URL——也就是普通直链——原样透传，`data:` URL 则根本不会送给 seam。没有挂载解析器时，URL 仍按原样透传：厂商自己的失败才是诚实的结果，工具不会假装存在一个并不存在的 seam。
+
 ### 本地文件与内嵌体积上限
 
 `videoPath` 的读取走可选的文件系统服务（`ctx.get('fs')`），因此继承 sandbox 策略，以及 `readBytes` 在 `maxLocalBytes` 上强制的 `FS_TOO_LARGE` 上限。在没有挂载该服务的组合里传 `videoPath` 会直接失败，而不是退回裸 `node:fs`。
@@ -104,8 +108,8 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 - **没有对象存储上传 seam**：base64 后体积超过 `maxInlineBase64Bytes` 的本地视频根本无法分析——工具直接失败，并要求用户自己托管该文件。上游 Mono 扩展用 veFaaS 签发预签名 URL 加 TOS 对象存储解决了这一点，本次没有迁移，因为 dsh 没有对象存储。自然的形态是一个 `ctx.mediaUpload` Service Definition，只在存在对象存储的地方挂载 provider；`inlineLocalVideo()` 是唯一会调用它的 seam。
 - **音频段落依赖 omni 模型**：指令要求逐镜头给出 BGM、旁白与音效。纯画面的视觉模型同样能注册并返回文本，但这些单元格会是空的或编造的。针对这类模型的抽帧降级路径（用 ffmpeg 抽关键帧后复用已有的图片链路）尚未实现。
-- **不解析分享链接**：抖音、小红书、B 站的分享页不是视频文件。解析它们需要一个自建解析服务，未迁移。
-- **composer 不收视频**：附件层只接受图片与纯文本，因此视频只能以用户输入的链接或本地路径进入本工具，无法拖拽为附件。配套 chip（`dsh-ui-video-to-prompt`）就是围绕这一点设计的。
+- **分享链接解析只支持抖音，且是可选的**：它需要 `ctx.videoResolve` seam 加一个 provider。[`dsh-video-resolve-douyin`](../video-resolve-douyin/README.zh.md) 提供了一个；小红书与 B 站没有，它们的链接会未经解析直达厂商。
+- **从 composer 附件进来的视频同样受内嵌上限约束**：附件视频会上传，并以执行世界路径到达模型，也就是以 `videoPath` 进入本工具——因此 `maxInlineBase64Bytes` 上限与其他本地文件完全一样地生效。
 - **长视频不分段**：超过模型时长上限的视频不会被切段再合并；厂商自身的上限就是上限。
 - **容错解析，而非结构保证**：`presentationMeta` 是从自由格式的厂商文本里解析出来的。格式漂移会降级为 `shots: []`，而不是让整次调用失败——因为完整答复本身已经是模型可见的结果。
 - **必须配置凭据**：`apiKey` 或配置的 `$apiKeyEnv` 必须非空。两者都不可用时，工具在联系端点之前就失败。

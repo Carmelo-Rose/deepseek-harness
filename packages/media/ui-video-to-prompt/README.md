@@ -1,5 +1,5 @@
 ---
-description: "Browser composer chip for video_to_prompt: it prepares a reverse-video request in the dsh-web-app conversation input, where the user pastes a video link or local path."
+description: "Browser composer chip for video_to_prompt: it prepares a reverse-video request and opens the composer file picker in the dsh-web-app conversation input."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The video-to-prompt chip gives Web users a quick path to the `video_to_prompt` tool. Selecting **Reverse video** writes a ready-to-send request into the composer — ending at "video link or local path:" so the caret sits where the source goes — and keeps this tool selected; the user types or pastes the link, then sends as usual. Unlike its image twin the chip never opens the composer's file picker: the attachment layer admits only images and plain text, so a video can only arrive as text. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-video-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
+The video-to-prompt chip gives Web users a quick path from a video to the `video_to_prompt` tool. Selecting **Reverse video** writes a ready-to-send request into the composer, opens the composer's file picker, and keeps this tool selected; the user picks the video and sends as usual. A picked video is a non-image draft, so the composer uploads it on pick and the LLM layer resolves the durable reference to an execution-world path — that path is what the model passes as `videoPath`. Pasting a public direct link instead still works, so the draft names both routes. The chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-video-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
 
 ## Table of Contents
 
@@ -39,7 +39,7 @@ Choose this package when a Web composition exposes `video_to_prompt` and should 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment writes its localized request through `inputActions.setDraft()` and sets the shared composer tool focus. It deliberately does not call the tool row's `pickAttachments()` owner prop — the composer cannot admit a video file, so opening a picker would present a dead end. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
+The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment writes its localized request through `inputActions.setDraft()`, sets the shared composer tool focus, and calls the tool row's `pickAttachments()` owner prop so the composer's own file picker opens inside the click gesture. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
 
 </details>
 
@@ -49,7 +49,7 @@ The client entry registers locale dictionaries and one `conversation.input.left`
 ## Further Exploration
 
 - [`video_to_prompt` tool](../tool-video-to-prompt/README.md) — the model-facing schema, the omni request, and the inline size ceiling
-- [`ui-image-to-prompt`](../ui-image-to-prompt/README.md) — the image twin, which does open the file picker
+- [`ui-image-to-prompt`](../ui-image-to-prompt/README.md) — the image twin this chip mirrors
 - [Web client slots](../../../docs/subsystems/slots.md) — the `conversation.input.left` extension point
 - [Web client architecture](../../../docs/subsystems/web-client.md) — browser plugin composition and data ownership
 
@@ -66,7 +66,8 @@ None until the user sends the draft, at which point the ordinary user message ap
 
 ## Known Limitations and Deferred Work
 
-- **The video source is typed, not attached**: the chip drafts the request but the user must supply the link or path themselves, because `intake-files.ts` admits only images and plain text. Admitting video would mean widening attachment intake, the queue dock, and the wire protocol — a separate change. Until then this chip is one gesture shorter than the image chip is.
+- **Attachment remains a user action**: the chip opens the composer's file picker but cannot choose the file; users still pick the video before sending. A composer that refuses attachments (subagent seat, locked bar) opens no picker.
+- **Inline size ceiling still applies**: attaching succeeds for any size the upload accepts, but `video_to_prompt` inlines the file as base64 and fails above its `maxInlineBase64Bytes` (10 MiB encoded, so roughly 7 MiB of video). A larger video needs a public link until an upload seam lands — see the [tool README](../tool-video-to-prompt/README.md#known-limitations-and-deferred-work).
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -74,8 +75,8 @@ None until the user sends the draft, at which point the ordinary user message ap
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-`ctx.conversation.toolFocus` owns whether this chip is selected. Keep the draft and every other user-visible string in `src/client/locales.ts`; users can edit the localized draft before submission. The draft intentionally ends with a trailing separator so the typed source reads as a continuation of the sentence.
+`ctx.conversation.toolFocus` owns whether this chip is selected. Keep the draft and every other user-visible string in `src/client/locales.ts`; users can edit the localized draft before submission.
 
-If composer video intake ever lands, this chip gains a `pickAttachments()` call and its spec's "never opens the file picker" assertion is the one to revisit.
+Note that `intake-files.ts` exports a `classifyFiles` helper that would reject video, but nothing calls it: the live intake is `ConversationService.createDrafts`, which turns every non-image file into an uploading `kind: 'file'` draft. Read the live path, not that helper, before concluding what the composer admits.
 
 </details>

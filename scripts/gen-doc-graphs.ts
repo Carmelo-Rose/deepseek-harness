@@ -606,6 +606,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names.',
   },
   {
+    key: 'videoResolve',
+    pkg: 'video-resolve',
+    title: 'Share-page video resolution registry',
+    mode: 'seam',
+    implementations: ['video-resolve-douyin'],
+    consumers: ['tool-video-to-prompt'],
+    note: 'Platform providers turn a share-page URL into video bytes; selection is by URL through canResolve, not by config.',
+  },
+  {
     key: 'spillStore',
     pkg: 'spill',
     title: 'Spill storage seam',

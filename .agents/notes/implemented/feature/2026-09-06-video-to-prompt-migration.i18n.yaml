@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-06-video-to-prompt-migration.md
-2026-09-06-video-to-prompt-migration.md: 764ea45025c62cc239114a6ba773b4c8da8d12eb
-2026-09-06-video-to-prompt-migration.zh.md: 40f13c2cbe8a17b9162c9af8307dbb7a27d93622
+2026-09-06-video-to-prompt-migration.md: 29fbeb8355941936297fe7eaa8e8f7c5ddbf77ec
+2026-09-06-video-to-prompt-migration.zh.md: eae0b25e6973a0752790b657672000088705f4e6

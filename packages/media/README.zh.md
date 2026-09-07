@@ -14,6 +14,8 @@ kind: "package-group"
 | [`ui-image-to-prompt/`](ui-image-to-prompt/README.zh.md) | `image_to_prompt` 的 Web 输入框 chip：准备反推请求并选中工具 | （浏览器 slot 贡献） |
 | [`tool-video-to-prompt/`](tool-video-to-prompt/README.zh.md) | `video_to_prompt`：通过 omni API 把视频反推为逐镜头拉片、风格总结与可复用视频生成提示词 | （注册到 `ctx.tools`） |
 | [`ui-video-to-prompt/`](ui-video-to-prompt/README.zh.md) | `video_to_prompt` 的 Web 输入框 chip：准备视频反推请求并选中工具 | （浏览器 slot 贡献） |
+| [`video-resolve/`](video-resolve/README.zh.md) | 视频解析 seam：由平台 provider 把分享页 URL 变成可下载的视频字节 | `ctx.videoResolve` |
+| [`video-resolve-douyin/`](video-resolve-douyin/README.zh.md) | `ctx.videoResolve` 的抖音 provider：读取公开分享页并下载无水印源 | （注册到 `ctx.videoResolve`） |
 | [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 厂商的图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/cancel、可忽略的 `image2/job` 事件、工作区级历史 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |

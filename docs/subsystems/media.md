@@ -196,4 +196,39 @@ async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
 Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
+
+<a id="ctxvideoresolve--videoresolveruntime"></a>
+
+### `ctx.videoResolve` — `VideoResolveRuntime`
+
+Registry and URL-based dispatch for share-page video resolution.
+
+The service owns no platform knowledge: it holds providers, asks each whether it claims a URL, and forwards the request to the first that does.
+
+```ts cordis-catalog
+/**
+ * Register one platform provider for the lifetime of the calling fiber.
+ * A duplicate id is rejected so a misconfigured composition fails at load
+ * rather than resolving through whichever registration happened to win.
+ * @param provider - the platform resolver to contribute.
+ * @returns a disposer that removes the registration.
+ */
+registerProvider(provider: VideoResolveProvider): () => void
+
+/**
+ * Whether any registered provider claims `url`.
+ * @param url - candidate share-page URL.
+ * @returns true when {@link resolve} would dispatch rather than fail.
+ */
+canResolve(url: string): boolean
+
+/**
+ * Resolve one share-page URL to video bytes through its owning provider.
+ * @param request - the URL, byte cap, and cancellation signal.
+ * @returns the resolved video content and its metadata.
+ */
+async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>
+```
+
+Source: [`packages/media/video-resolve/src/index.ts`](../../packages/media/video-resolve/src/index.ts)
 <!-- END GENERATED cordis-surface -->

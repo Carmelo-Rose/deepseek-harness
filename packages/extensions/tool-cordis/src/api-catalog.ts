@@ -2848,6 +2848,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'videoResolve',
+    summary: 'Registry and URL-based dispatch for share-page video resolution.',
+    description: 'Registry and URL-based dispatch for share-page video resolution.\n\nThe service owns no platform knowledge: it holds providers, asks each whether it claims a URL, and forwards the request to the first that does.',
+    methods: [
+      {
+        signature: 'registerProvider(provider: VideoResolveProvider): () => void',
+        description: 'Register one platform provider for the lifetime of the calling fiber. A duplicate id is rejected so a misconfigured composition fails at load rather than resolving through whichever registration happened to win.',
+        parameters: [{ name: 'provider', description: 'the platform resolver to contribute.' }],
+        returns: 'a disposer that removes the registration.',
+      },
+      {
+        signature: 'canResolve(url: string): boolean',
+        description: 'Whether any registered provider claims `url`.',
+        parameters: [{ name: 'url', description: 'candidate share-page URL.' }],
+        returns: 'true when {@link resolve} would dispatch rather than fail.',
+      },
+      {
+        signature: 'async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>',
+        description: 'Resolve one share-page URL to video bytes through its owning provider.',
+        parameters: [{ name: 'request', description: 'the URL, byte cap, and cancellation signal.' }],
+        returns: 'the resolved video content and its metadata.',
+      },
+    ],
+  },
+  {
     key: 'web',
     summary: 'The web access service.',
     description: 'The web access service. Registered as `ctx.web` (one instance per context).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
@@ -5292,6 +5317,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedSubagentStartRequest extends SubagentStartRequest {\n    readonly descriptor: SubagentDescriptorData;\n}',
   },
   {
+    name: 'ResolvedVideo',
+    declaration: 'export interface ResolvedVideo {\n    readonly data: Uint8Array;\n    readonly mediaType: string;\n    readonly sourceId: string;\n    readonly title: string;\n    readonly author: string;\n    readonly sourceVideoUrl: string;\n}',
+  },
+  {
     name: 'RestoredSessionOptions',
     declaration: 'export interface RestoredSessionOptions {\n    readonly seed: SessionEvent[];\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly seedSource: \'persistence\';\n}',
   },
@@ -6578,6 +6607,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'VideoResolveProvider',
+    declaration: 'export interface VideoResolveProvider {\n    readonly id: string;\n    canResolve(url: string): boolean;\n    resolve(request: VideoResolveRequest): Promise<ResolvedVideo>;\n}',
+  },
+  {
+    name: 'VideoResolveRequest',
+    declaration: 'export interface VideoResolveRequest {\n    readonly url: string;\n    readonly maxBytes: number;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'WebBootBatch',

@@ -82,6 +82,15 @@
       config:
         apiKeyEnv: ARK_API_KEY
 
+    # Share-page resolution for video_to_prompt. The seam holds no platform
+    # knowledge; the Douyin provider reads only public share pages and needs no
+    # credential, so both mount by default.
+    - id: video-resolve
+      name: '@deepseek-ai/dsh-video-resolve'
+
+    - id: video-resolve-douyin
+      name: '@deepseek-ai/dsh-video-resolve-douyin'
+
     # Video reverse prompting needs an omni model that hears the audio track,
     # so it points at DashScope rather than Ark. The deployment owns
     # DASHSCOPE_API_KEY; calls fail before the vendor request when it is absent.

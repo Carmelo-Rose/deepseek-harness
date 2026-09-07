@@ -178,6 +178,100 @@ describe('video_to_prompt source arguments', () => {
   })
 })
 
+describe('video_to_prompt share-page resolution', () => {
+  const RESOLVED = new Uint8Array([9, 8, 7])
+
+  /** Install a videoResolve seam claiming douyin.com URLs. */
+  function provideResolve(over: Partial<{ canResolve: unknown; resolve: unknown }> = {}): {
+    canResolve: ReturnType<typeof vi.fn>
+    resolve: ReturnType<typeof vi.fn>
+  } {
+    const canResolve = vi.fn((url: string) => url.includes('douyin.com'))
+    const resolve = vi.fn(async () => ({
+      data: RESOLVED,
+      mediaType: 'video/mp4',
+      sourceId: '7382000000000000000',
+      title: '黄昏街头',
+      author: '小明',
+      sourceVideoUrl: 'https://v3-web.douyinvod.com/aweme/v1/play/?video_id=x',
+    }))
+    ctx.provide('videoResolve', { canResolve, resolve, ...over } as never)
+    return { canResolve, resolve }
+  }
+
+  it('resolves a claimed share URL to inlined bytes instead of passing the page through', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+    const seam = provideResolve()
+
+    const out = await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/iRxYzAb/' })
+
+    expect(out.isError).toBeFalsy()
+    expect(seam.resolve).toHaveBeenCalledTimes(1)
+    const block = (requestBody(fetchMock).messages[1]?.content as { video_url: { url: string } }[])[0]
+    expect(block?.video_url.url).toBe(`data:video/mp4;base64,${Buffer.from(RESOLVED).toString('base64')}`)
+  })
+
+  it('derives the resolver byte cap from the inline ceiling and the encoding ratio', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(completion(ANSWER))))
+    const seam = provideResolve()
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideoToPrompt, {
+      apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL, maxInlineBase64Bytes: 1370,
+    })
+
+    await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/iRxYzAb/' })
+
+    // 1370 / 1.37 = 1000 raw bytes may be inlined.
+    expect(seam.resolve.mock.calls[0]?.[0]).toMatchObject({ maxBytes: 1000 })
+  })
+
+  it('passes an unclaimed direct URL straight through', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+    const seam = provideResolve()
+
+    await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+
+    expect(seam.resolve).not.toHaveBeenCalled()
+    const block = (requestBody(fetchMock).messages[1]?.content as { video_url: { url: string } }[])[0]
+    expect(block?.video_url.url).toBe('https://cdn.example/clip.mp4')
+  })
+
+  it('never asks the resolver about a data URL', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(completion(ANSWER))))
+    const seam = provideResolve()
+
+    await call('video_to_prompt', { videoUrl: 'data:video/mp4;base64,AAAA' })
+
+    expect(seam.canResolve).not.toHaveBeenCalled()
+  })
+
+  it('passes a share URL through unchanged when no resolver is mounted', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/iRxYzAb/' })
+
+    const block = (requestBody(fetchMock).messages[1]?.content as { video_url: { url: string } }[])[0]
+    expect(block?.video_url.url).toBe('https://v.douyin.com/iRxYzAb/')
+  })
+
+  it('surfaces a resolver failure as the tool failure', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    provideResolve({
+      resolve: vi.fn(async () => { throw new Error('douyin: the share page carried no downloadable video source') }),
+    })
+
+    const out = await call('video_to_prompt', { videoUrl: 'https://v.douyin.com/iRxYzAb/' })
+
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('no downloadable video source')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('video_to_prompt local files', () => {
   it('inlines a small local video as a data URL with the container media type', async () => {
     const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))

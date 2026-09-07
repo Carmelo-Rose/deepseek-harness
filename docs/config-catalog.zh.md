@@ -3319,7 +3319,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-video-to-prompt/src/index.ts:53`](../packages/media/tool-video-to-prompt/src/index.ts)
+来源：[`packages/media/tool-video-to-prompt/src/index.ts:54`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-web"></a>
 
@@ -3449,6 +3449,22 @@ export type ApprovalPolicy = 'ask' | 'never'
 ```
 
 来源：[`packages/interaction/user-approval/src/index.ts:126`](../packages/interaction/user-approval/src/index.ts)
+
+<a id="deepseek-aidsh-video-resolve-douyin"></a>
+
+## `@deepseek-ai/dsh-video-resolve-douyin`
+
+需要：`videoResolve`
+
+```ts config-catalog
+/** Plugin config for the Douyin resolver. */
+export interface Config {
+  /** Per-request timeout (ms) for each page read and download attempt. Defaults to 30000. */
+  timeoutMs?: number
+}
+```
+
+来源：[`packages/media/video-resolve-douyin/src/index.ts:26`](../packages/media/video-resolve-douyin/src/index.ts)
 
 <a id="deepseek-aidsh-web"></a>
 
@@ -3737,6 +3753,7 @@ export interface Config {
 - `@deepseek-ai/dsh-ui-product-pipeline`（[`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts)）
 - `@deepseek-ai/dsh-ui-video-to-prompt`（[`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts)）
 - `@deepseek-ai/dsh-user-questions`（[`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts)）
+- `@deepseek-ai/dsh-video-resolve`（[`packages/media/video-resolve/src/index.ts`](../packages/media/video-resolve/src/index.ts)）
 - `@deepseek-ai/dsh-webhook` — 需要 `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry`（[`packages/webhook/webhook/src/index.ts`](../packages/webhook/webhook/src/index.ts)）
 - `@deepseek-ai/dsh-workspace` — 需要 `storageDomain` · `sessionPersistence`（[`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts)）
 

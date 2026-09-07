@@ -107,7 +107,7 @@ afterEach(async () => {
 })
 
 describe('VideoToPromptChip', () => {
-  it('writes the stable draft and takes composer focus without submitting', () => {
+  it('writes the stable draft, opens the file picker, and takes composer focus without submitting', () => {
     const setDraft = vi.fn()
     const submit = vi.fn()
     const setFocus = vi.fn()
@@ -134,16 +134,18 @@ describe('VideoToPromptChip', () => {
 
     expect(setDraft).toHaveBeenCalledWith(zh['chip.draft'])
     expect(setFocus).toHaveBeenCalledWith('video-to-prompt')
+    expect(pickAttachments).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '退出视频反推' })).toBeTruthy()
   })
 
-  it('never opens the file picker: the attachment layer admits no video', () => {
+  it('stays inert until the chip is activated', () => {
     const pickAttachments = vi.fn()
+    const setDraft = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       return <VideoToPromptChip {...{
-        inputActions: { setDraft: vi.fn(), submit: vi.fn(), addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
+        inputActions: { setDraft, submit: vi.fn(), addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
         pickAttachments,
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
         useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
@@ -155,9 +157,10 @@ describe('VideoToPromptChip', () => {
     }
     render(<Harness />)
 
-    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
-
+    // Rendering the idle chip must not touch the composer: the picker dialog
+    // needs the click itself as its user gesture.
     expect(pickAttachments).not.toHaveBeenCalled()
+    expect(setDraft).not.toHaveBeenCalled()
   })
 })
 

@@ -13,6 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { instruction } from './prompt.ts'
 import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
@@ -165,6 +166,22 @@ function mib(bytes: number): string {
 }
 
 /**
+ * Largest source size whose base64 encoding still fits under `limit`.
+ *
+ * Plain division lands a byte short of the true boundary whenever the float
+ * quotient is just under an integer (1370 / 1.37 is 999.999…), which would make
+ * the resolver's cap stricter than the check {@link inlineLocalVideo} applies to
+ * the same bytes. Stepping up while the encoded size still fits keeps both
+ * paths on exactly the same boundary.
+ * @param limit - the encoded-size ceiling in bytes.
+ * @returns the inclusive source-byte cap.
+ */
+function maxInlineSourceBytes(limit: number): number {
+  const approx = Math.floor(limit / BASE64_OVERHEAD_RATIO)
+  return Math.ceil((approx + 1) * BASE64_OVERHEAD_RATIO) <= limit ? approx + 1 : approx
+}
+
+/**
  * Read a local video through the filesystem service and inline it as a data
  * URL. The size decision is Mono's: base64 inflates the payload by
  * {@link BASE64_OVERHEAD_RATIO}, and anything that would exceed the gateway
@@ -203,9 +220,42 @@ async function inlineLocalVideo(
 }
 
 /**
- * Resolve the URL the omni request carries: an explicit fetchable URL passed
- * through untouched, or a local path inlined as a data URL. Exactly one source
- * argument is accepted; zero and two both fail before any vendor request.
+ * Turn a platform share page into an inlined data URL through the optional
+ * `ctx.videoResolve` seam.
+ *
+ * A share page is not a video file: handing `https://v.douyin.com/xxx` to the
+ * omni endpoint yields HTML, which the model then describes as if it were the
+ * video. So a claimed URL is resolved to bytes here, and an unclaimed one is
+ * returned untouched for the ordinary direct-link path. When no provider is
+ * mounted the URL is passed through as before — the vendor's own failure is
+ * the honest outcome, and the tool must not pretend a seam exists.
+ * @param ctx - Cordis context carrying the optional `videoResolve` service.
+ * @param config - resolved plugin configuration.
+ * @param url - the model-supplied URL.
+ * @param signal - cooperative cancellation signal.
+ * @returns a `data:` URL, or undefined when the URL is not a share page.
+ */
+async function resolveShareUrl(
+  ctx: Context,
+  config: ResolvedConfig,
+  url: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (url.startsWith('data:')) return undefined
+  const videoResolve = ctx.get('videoResolve')
+  if (videoResolve === undefined || !videoResolve.canResolve(url)) return undefined
+  // The seam downloads bytes rather than returning a link because platform CDN
+  // URLs need the platform's own Referer, which the vendor cannot send.
+  const maxBytes = maxInlineSourceBytes(config.maxInlineBase64Bytes)
+  const resolved = await videoResolve.resolve({ url, maxBytes, signal })
+  return `data:${resolved.mediaType};base64,${Buffer.from(resolved.data).toString('base64')}`
+}
+
+/**
+ * Resolve the URL the omni request carries: a share page turned into inlined
+ * bytes, a direct URL passed through untouched, or a local path inlined as a
+ * data URL. Exactly one source argument is accepted; zero and two both fail
+ * before any vendor request.
  * @param ctx - Cordis context used to read `ctx.fs` when needed.
  * @param config - resolved plugin configuration.
  * @param args - validated tool arguments.
@@ -227,7 +277,8 @@ async function resolveVideoUrl(
     if (!isFetchableVideoUrl(url)) {
       throw new Error('video_to_prompt: videoUrl must be an http(s) or data URL; use videoPath for a local file')
     }
-    return url
+    const resolved = await resolveShareUrl(ctx, config, url, signal)
+    return resolved ?? url
   }
   if (path !== undefined) return inlineLocalVideo(ctx, config, path, signal)
   throw new Error('video_to_prompt: pass videoUrl for a link or videoPath for a local file')

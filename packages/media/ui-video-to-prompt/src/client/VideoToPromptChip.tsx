@@ -23,19 +23,22 @@ export type VideoToPromptChipProps =
   & PropsLocale<'videoToPrompt'>
 
 /**
- * Draft the user request and keep the tool selected. Unlike the image twin
- * this never opens the composer's file picker: the attachment layer admits
- * only images and plain text, so the video reaches the tool as a link or a
- * local path the user types after the drafted prompt.
+ * Draft the user request, keep the tool selected, and open the composer's file
+ * picker so the video the tool reverse-prompts is attached in one gesture.
  */
-export function VideoToPromptChip({ inputActions, useToolFocus, setFocus, t }: VideoToPromptChipProps) {
+export function VideoToPromptChip({
+  inputActions, pickAttachments, useToolFocus, setFocus, t,
+}: VideoToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === VIDEO_TO_PROMPT_TOOL_ID
-  // The draft ends at the "video link or local path" prompt, so the caret sits
-  // where the user types the source; there is no picker to open for video.
+  // A picked video is a non-image draft: the composer uploads it on pick and
+  // the LLM layer resolves the durable ref to an execution-world path, which
+  // is what the model passes as `videoPath`. Pasting a public link instead
+  // still works, so the draft names both routes.
   const activate = (): void => {
     inputActions.setDraft(t('chip.draft'))
     setFocus(VIDEO_TO_PROMPT_TOOL_ID)
+    pickAttachments()
   }
 
   // Another composer tool holds the row: it renders alone, so this entry
