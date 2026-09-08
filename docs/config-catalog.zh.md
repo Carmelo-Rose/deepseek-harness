@@ -812,6 +812,45 @@ Depends on: [`DewuBridgeConfigType`](#deepseek-aidsh-experimental-tool-dewu-brid
 
 Source: [`packages/experimental/tool-dewu-sourcing/src/config.ts:13`](../packages/experimental/tool-dewu-sourcing/src/config.ts)
 
+<a id="deepseek-aidsh-experimental-tool-luopan"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-luopan`
+
+需要：`tools`
+
+```ts config-catalog
+/** Plugin config for the luopan board tools. */
+export interface Config {
+  /** Absolute path of the luopan collector's `compass.db` on this machine. */
+  dbPath?: string
+  /** `scope_key` prefix used when a call names none; `video` excludes the retired `card_order_*` boards. */
+  defaultScopePrefix?: string
+  /** Rounds `luopan_runs` returns when the call names no limit. */
+  runsLimit?: number
+  /** Events `luopan_events` returns when the call names no limit. */
+  eventsLimit?: number
+  /** Products `luopan_product` resolves from a title match when the call names no limit. */
+  productLimit?: number
+  /** Rank observations `luopan_product` keeps per product; the newest are kept. */
+  productPoints?: number
+  /** Product images one `luopan_events` call may attach. */
+  maxImages?: number
+  /** Largest product image accepted, in bytes; the CDN URL states the size before any request. */
+  maxImageBytes?: number
+  /** Per-image download deadline in milliseconds. */
+  imageTimeoutMs?: number
+  /**
+   * Whether attached product images reach the model: `auto` gates on the calling route declaring
+   * image input, `always` forces them, `never` skips downloading and attaching entirely.
+   */
+  attachImages?: string
+  /** How long one statement waits for the collector's write lock, in milliseconds. */
+  busyTimeoutMs?: number
+}
+```
+
+Source: [`packages/experimental/tool-luopan/src/index.ts:53`](../packages/experimental/tool-luopan/src/index.ts)
+
 <a id="deepseek-aidsh-file-reference-local"></a>
 
 ## `@deepseek-ai/dsh-file-reference-local`

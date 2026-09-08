@@ -74,6 +74,7 @@ import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+import * as ToolLuopan from '@deepseek-ai/dsh-experimental-tool-luopan'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { githubSlug } from './verify-md-links.ts'
 
@@ -706,6 +707,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-experimental-tool-luopan',
+    dir: 'tool-luopan',
+    source: 'packages/experimental/tool-luopan/src/index.ts',
+    requires: ['ctx.tools'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      // ctx.tools alone satisfies the inject, and the compass.db connection is
+      // opened on the first tool call, so a schema harvest never touches the
+      // machine-local database path.
+      await ctx.plugin(ToolLuopan)
+    },
+    note:
+      'Experimental luopan board Consumer: three read-only tools over the external luopan collector\'s compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package.',
   },
 ]
 

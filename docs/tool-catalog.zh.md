@@ -50,6 +50,7 @@
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`、`ctx.imageGeneration` | `tool/call`、`a durable attachment per generated image`、`tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`、`dewu_sourcing_run` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
+| `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: three read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2492,3 +2493,101 @@ Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/ex
 Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/experimental/tool-dewu-sourcing/src/index.ts)
 
 Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package.
+
+<a id="deepseek-aidsh-experimental-tool-luopan"></a>
+
+## `@deepseek-ai/dsh-experimental-tool-luopan`
+
+### `luopan_events`
+
+看一轮罗盘榜单的异动明细：新进 TOP200 和排名上升 50/100/150+ 的商品，带标题、店铺、类目、当前与上轮排名、升幅、支付金额、价格和商品链接。不传 runId 就看该榜最新一轮。排名数字越小越好，升幅为正表示排名上升。withImages=true 会额外把前几个商品的主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。返回后把榜单整理成清单输出给用户。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string",
+      "description": "Optional round id from `luopan_runs`. Omit to read the newest round under the scope prefix."
+    },
+    "scopePrefix": {
+      "type": "string",
+      "description": "Optional scope_key prefix restricting the boards read. Defaults to the configured prefix."
+    },
+    "category": {
+      "type": "string",
+      "description": "Optional category substring matched against the first-level, second-level, third-level, and leaf category names."
+    },
+    "eventType": {
+      "type": "string",
+      "description": "Optional exact event type.",
+      "enum": [
+        "RANK_UP_150",
+        "RANK_UP_100",
+        "RANK_UP_50",
+        "NEW_ENTRY"
+      ]
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional number of events to return, highest jump first."
+    },
+    "withImages": {
+      "type": "boolean",
+      "description": "Attach the leading products main images. Off by default because each image costs context."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimental/tool-luopan/src/index.ts)
+
+### `luopan_product`
+
+跟踪单个商品在罗盘快照里的历次排名走势，以及它触发过的异动事件。用户问「这个商品这两个月排名怎么走的」「这款反复上榜吗」时调用。知道商品 ID 就传 productId，只知道名字就传 title 做模糊匹配（两者必须且只能给一个）。快照表没有商品维度索引，一次调用大约要一秒，属正常。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "productId": {
+      "type": "string",
+      "description": "Exact Douyin product id. Mutually exclusive with `title`."
+    },
+    "title": {
+      "type": "string",
+      "description": "Title substring resolved to the most-observed matching products. Mutually exclusive with `productId`."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional number of products a title match may resolve to."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimental/tool-luopan/src/index.ts)
+
+### `luopan_runs`
+
+列出罗盘监控已采集的榜单轮次（最新在前），每轮给出北京时间、异动条数和覆盖的榜单。用户问「最近采了几轮」「最新一轮是什么时候」「有哪些榜单」时调用。拿到 run_id 后可以传给 luopan_events 看那一轮的具体异动。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "scopePrefix": {
+      "type": "string",
+      "description": "Optional scope_key prefix, e.g. `video_order` (overall boards), `video_acc` (apparel-accessory leaf boards), or `card_order` (the retired product-card boards). Defaults to the configured prefix."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional number of rounds to return, newest first."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimental/tool-luopan/src/index.ts)
+
+Experimental luopan board Consumer: three read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package.

@@ -1,0 +1,117 @@
+---
+description: "The model-facing `luopan_runs` / `luopan_events` / `luopan_product` tools: read-only queries over the external luopan collector's `compass.db` (Douyin Compass rank monitor), with product images attached as durable session attachments, for users and maintainers choosing or configuring the deployment that hosts the collector."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-experimental-tool-luopan
+
+English | [中文](README.zh.md)
+
+Three model-facing tools turn the luopan collector's SQLite database into a conversational board: `luopan_runs` lists collection rounds, `luopan_events` renders one round's new entries and rank climbs the way the collector's WeCom push renders them, and `luopan_product` follows one product's rank across rounds. The database is opened directly through `node:sqlite` in `readOnly` mode — the luopan Python project (Playwright + Douyin Compass) owns every write, and this package never issues DDL or DML. Experimental and private: it exists for the deployment machine whose disk also holds the collector checkout.
+
+## Summary
+
+`dsh-experimental-tool-luopan` replaces a Lark Base dashboard that could only show the newest round and had lost its product thumbnails. One `luopan_events` call reads a round's `ranking_event` rows under a `scope_key` prefix, optionally narrowed by category substring or event type, and projects them as Chinese board text grouped exactly like `notify/templates.py` (`🚀 升150+`, `📈 升100+`, `📈 升50+`, `🆕 新进 TOP200`); with `withImages` it also downloads the leading products' CDN images and stores them as durable attachments, so the images reach the tool card and — when the route declares image input — the model itself. `luopan_product` answers the cross-round questions the dashboard never could ("how did this product's rank move over two months"), paying a deliberate full scan because `products_snapshot` is indexed only by `(run_id, scope_key)` and a read-only connection cannot add an index. Choose it only on the deployment machine that hosts the collector's `compass.db`. No runtime invariant companion is published; the package registers three stateless read-only tools whose only side effects are the durable attachment writes owned by their own service, beyond the tool registry's own contracts.
+
+## Table of Contents
+
+- [Tools](#tools)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="tools"></a>
+## Tools
+
+| Tool | Args | Behavior |
+|---|---|---|
+| `luopan_runs` | `scopePrefix` (optional `scope_key` prefix), `limit` (optional round count) | Groups `ranking_event` by `(run_id, scope_key)`, folds the groups into one row per round, and returns the newest rounds with their Beijing-time label, event count, and board list. |
+| `luopan_events` | `runId` (optional; newest round under the prefix by default), `scopePrefix`, `category` (substring matched against all four category columns), `eventType` (`RANK_UP_150` / `RANK_UP_100` / `RANK_UP_50` / `NEW_ENTRY`), `limit`, `withImages` (default off) | Reads one round's events highest-jump-first, counts the round's full match set for the omitted-row note, and — when `withImages` is set and `attachImages` is not `never` — attaches the leading products' main images. |
+| `luopan_product` | `productId` (exact) or `title` (substring), `limit` (products a title match may resolve to) | Scans `products_snapshot` for the product's `(run_id, scope_key, rank)` observations, keeps the newest `productPoints` of them, and returns the trend plus every ranking event the product triggered. |
+
+Rank is a position: a smaller number is better, and `rankDelta = rankPrevious - rankCurrent` is positive when a product climbed — the same invariant the collector's `monitor/diff.py` writes.
+
+-----
+
+<a id="config"></a>
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `dbPath` | `D:\workspace\claude\code\luopan\data\compass.db` | Absolute path of the collector's `compass.db`. |
+| `defaultScopePrefix` | `video` | `scope_key` prefix used when a call names none; `video` excludes the retired `card_order_*` boards. |
+| `runsLimit` | `10` | Rounds `luopan_runs` returns when the call names no limit. |
+| `eventsLimit` | `50` | Events `luopan_events` returns when the call names no limit. |
+| `productLimit` | `5` | Products `luopan_product` resolves from a title match when the call names no limit. |
+| `productPoints` | `60` | Rank observations kept per product; the newest are kept. |
+| `maxImages` | `6` | Product images one `luopan_events` call may attach. |
+| `maxImageBytes` | `2097152` | Largest product image accepted, judged from the CDN URL's `_sx_<bytes>` suffix before any request. |
+| `imageTimeoutMs` | `15000` | Per-image download deadline. |
+| `attachImages` | `auto` | `auto` attaches images to the model only when the calling route declares image input; `always` forces them; `never` skips downloading and attaching entirely. |
+| `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
+
+```yaml
+- id: tool-luopan
+  name: '@deepseek-ai/dsh-experimental-tool-luopan'
+  config:
+    dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db'
+```
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Tool schema
+
+#### What the model sees
+
+The model sees the generated [`luopan_runs`, `luopan_events`, and `luopan_product` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-luopan).
+
+#### Token effect
+
+Fixed schema cost per request while the three tools are registered and unscoped.
+
+#### KV Cache effect
+
+Prefix-stable while the schemas are unchanged. Config-driven enum or description changes and plugin lifecycle may invalidate reuse from the first changed schema token.
+
+### Tool result
+
+#### What the model sees
+
+`luopan_runs` returns a numbered Chinese round list, each line carrying the Beijing-time label, the event count, up to five board names (then a total), and the raw `run_id` to pass back to `luopan_events`. `luopan_events` returns a board heading (round label, active filters, total events, and how many of them this page returned) followed by the push-template groups in their fixed order, one numbered row per product with rank clause, category, shop, payment band, price, and detail URL; unknown event types fall into a trailing `❓ 其他事件类型` group rather than being dropped. When images were attached, a closing line names how many there are and which products they belong to, and — if `attachImages` admits them — image blocks follow; a text-only route receives the same text pointing at the tool card instead. `luopan_product` returns one block per resolved product: its rank observations oldest-first as `label scope_key #rank`, then the ranking events it triggered. Empty result sets return an explicit "nothing matched" sentence rather than a bare list, and argument or round-resolution failures (`productId` and `title` both given, a limit out of range, a scope prefix with no rounds) return `Error: <message>` with `isError` so the model can correct itself. Persisted `tool/result.meta` carries the image attachment metadata, so the UI card shows the images regardless of model visibility.
+
+#### Token effect
+
+Only the retained result or error adds tokens; resent until compaction. `withImages` is off by default because each attached image costs far more context than the row it illustrates.
+
+#### KV Cache effect
+
+Append-only; the result follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Read-only by construction, and the collector is a separate project** — the connection is `readOnly`, so collection, diffing, scheduling, and the WeCom push all stay in the luopan Python project. Nothing here starts Playwright or touches the collector's dedicated Chrome profile.
+- **`busyTimeoutMs` is a lock wait, not a query timeout** — `node:sqlite` is a synchronous API with no `interrupt()`, so the only budget available is `DatabaseSync`'s `timeout`, which bounds how long a statement waits for the collector's write lock. A long scan cannot be cancelled mid-flight.
+- **Per-product queries are full scans** — `products_snapshot` is indexed only by `(run_id, scope_key)`, so one `luopan_product` call costs roughly a second on the production database. A read-only connection cannot create the index that would fix it.
+- **`luopan_runs` reports events, not distinct products** — the round summary folds a single `(run_id, scope_key)` grouping, which cannot also yield a cross-board distinct product count; a second full scan was not worth it for a number the event rows already approximate.
+- **No round-to-round comparison** — the collector persists only the diffs it computed at collection time, so comparing two arbitrary rounds would have to recompute from `products_snapshot`. Deferred to a `luopan_compare` tool.
+- **Images are original-size or skipped** — the CDN rejects `~tplv-*` scaling templates and ignores `?x-oss-process`, so there is no thumbnail to fetch; the budget works by reading the size the URL states and skipping anything over `maxImageBytes`, and a URL without that suffix is only judged after the download.
+- **Deliberate sandbox bypass** — `dbPath` is opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and the collector checkout is outside it; the bypass is limited to that one configured file, opened read-only.
+- **No push, no ingress, no UI package** — the board is pull-only: it answers when asked. A webhook adapter that lets the collector open a session, and a dedicated card UI, stay deferred.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The collector stays an independent repository: DSH reads its schema, never its code, and the two table definitions are copied verbatim into the test fixtures so a schema drift shows up as a failing test. The connection opens lazily on the first tool call, which keeps plugin load — and the `gen-tool-catalog` schema harvest — free of any machine-local file. The production database's newest round is a two-month-old snapshot because collection itself is stopped; that is the collector's state, not a fault in this package.
+
+</details>

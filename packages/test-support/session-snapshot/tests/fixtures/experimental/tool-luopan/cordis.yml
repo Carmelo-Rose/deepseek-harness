@@ -1,0 +1,15 @@
+# Minimal tool-luopan composition: real app boot path, real tool registration,
+# real read-only node:sqlite queries against a seeded fixture database the
+# driver writes; driven by the package's loader.spec.ts.
+- id: system-prompt
+  name: '@deepseek-ai/dsh-system-prompt'
+
+- id: tools
+  name: '@deepseek-ai/dsh-tools'
+
+- id: tool-luopan
+  name: '@deepseek-ai/dsh-experimental-tool-luopan'
+  config:
+    dbPath: !!js process.env.LUOPAN_TEST_DB_PATH
+    defaultScopePrefix: video
+    attachImages: never

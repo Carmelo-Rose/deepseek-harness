@@ -1,0 +1,276 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-luopan'
+import { PRODUCT_CLIMBER, RUN_LATEST, seedCompassDatabase } from './fixture.ts'
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+
+let dir: string
+let dbPath: string
+let ctx: Context
+let fiber: Awaited<ReturnType<Context['plugin']>>
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'tool-luopan-tool-'))
+  dbPath = join(dir, 'compass.db')
+  seedCompassDatabase(dbPath)
+})
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+beforeEach(async () => {
+  ctx = new Context()
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  fiber = await ctx.plugin(ToolPlugin, { dbPath })
+})
+
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await fiber.dispose()
+})
+
+/** Run one registered tool and return its execution-local outcome. */
+async function call(name: string, args: Record<string, unknown>): Promise<ToolExecutionResult> {
+  return ctx.tools.execute({
+    signal: new AbortController().signal,
+    callId: ToolCallId(`spec-${name}`),
+    name,
+    arguments: args,
+  })
+}
+
+/** Concatenate the text blocks of one tool result. */
+function text(result: ToolExecutionResult): string {
+  return result.content.filter(block => block.type === 'text').map(block => block.text).join('')
+}
+
+describe('registration', () => {
+  it('registers the three board tools', () => {
+    expect(ctx.tools.schemas().map(schema => schema.name)).toEqual(
+      expect.arrayContaining(['luopan_runs', 'luopan_events', 'luopan_product']),
+    )
+  })
+
+  it('lets every read-only board tool join a parallel group', () => {
+    for (const name of ['luopan_runs', 'luopan_events', 'luopan_product']) {
+      expect(ctx.tools.get(name)?.isConcurrencySafe?.({})).toBe(true)
+    }
+  })
+
+  it('unregisters them when the owning fiber is disposed', async () => {
+    await fiber.dispose()
+    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('luopan_events')
+    fiber = await ctx.plugin(ToolPlugin, { dbPath })
+  })
+
+  it('closes an opened connection on disposal', async () => {
+    expect((await call('luopan_runs', {})).isError).toBe(false)
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolPlugin, { dbPath })
+    expect((await call('luopan_runs', {})).isError).toBe(false)
+  })
+})
+
+describe('resolveConfig', () => {
+  it('applies every default', () => {
+    expect(ToolPlugin.resolveConfig({})).toMatchObject({
+      defaultScopePrefix: 'video',
+      runsLimit: 10,
+      eventsLimit: 50,
+      productLimit: 5,
+      productPoints: 60,
+      maxImages: 6,
+      maxImageBytes: 2_097_152,
+      imageTimeoutMs: 15_000,
+      attachImages: 'auto',
+      busyTimeoutMs: 10_000,
+    })
+  })
+
+  it('refuses an attachImages value outside the enum', () => {
+    expect(() => ToolPlugin.resolveConfig({ attachImages: 'sometimes' }))
+      .toThrow("attachImages must be 'auto', 'always', or 'never'")
+  })
+})
+
+describe('luopan_runs', () => {
+  it('lists the newest rounds under the configured prefix', async () => {
+    const result = await call('luopan_runs', {})
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('2026-07-08 16:17 北京时间 · 6 条异动')
+    expect(result.value).toMatchObject({ scopePrefix: 'video' })
+  })
+
+  it('reads another prefix when the call names one', async () => {
+    expect(text(await call('luopan_runs', { scopePrefix: 'card_order', limit: 5 }))).toContain('card_order_智能家居')
+  })
+
+  it('refuses a limit outside the fixed result bound', async () => {
+    const result = await call('luopan_runs', { limit: 0 })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('limit must be an integer between 1 and 200')
+  })
+})
+
+describe('luopan_events', () => {
+  it('reads the newest round when the call names none', async () => {
+    const result = await call('luopan_events', {})
+    expect(result.value).toMatchObject({ runId: RUN_LATEST, label: '2026-07-08 16:17', total: 6 })
+    expect(text(result)).toContain('🚀 升150+（1 条）')
+    expect(text(result)).toContain('冰丝防晒面罩')
+  })
+
+  it('filters by category and event type', async () => {
+    const result = await call('luopan_events', { category: '帽子', eventType: 'NEW_ENTRY' })
+    expect(text(result)).toContain('类目含「帽子」，类型 新进榜')
+    expect(text(result)).toContain('空顶遮阳帽')
+  })
+
+  it('reports the events a truncated page left out', async () => {
+    expect(text(await call('luopan_events', { limit: 1 }))).toContain('共 6 条，本次返回前 1 条')
+  })
+
+  it('reads an explicitly named round', async () => {
+    const result = await call('luopan_events', { runId: RUN_LATEST, scopePrefix: 'video_acc_帽子' })
+    expect(result.value).toMatchObject({ total: 2 })
+  })
+
+  it('explains that a prefix has no round at all', async () => {
+    const result = await call('luopan_events', { scopePrefix: 'zzz' })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('没有任何采集轮次')
+  })
+
+  it('attaches product images and makes them visible to an image route', async () => {
+    ctx.provide('attachments', {
+      saveImage: (input: { data: Uint8Array; mediaType: string; name?: string }) => Promise.resolve({
+        attachmentId: `att-${input.name ?? ''}`,
+        mediaType: input.mediaType,
+        bytes: input.data.byteLength,
+        width: 100,
+        height: 100,
+        name: input.name,
+      }),
+    } as never)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JPEG, { status: 200 }))))
+    const result = await ctx.tools.execute({
+      signal: new AbortController().signal,
+      callId: ToolCallId('spec-images'),
+      name: 'luopan_events',
+      arguments: { withImages: true },
+    })
+    expect(result.value).toMatchObject({ imagesVisibleToModel: false })
+    expect(text(result)).toContain('张商品图见工具卡片')
+    expect(result.content.some(block => block.type === 'image')).toBe(false)
+  })
+
+  it('downloads no image when the deployment turned attaching off', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolPlugin, { dbPath, attachImages: 'never' })
+    const fetchStub = vi.fn()
+    vi.stubGlobal('fetch', fetchStub)
+    const result = await call('luopan_events', { withImages: true })
+    expect(result.value).toMatchObject({ images: [], imagesVisibleToModel: false })
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
+  it('emits image blocks when the deployment forces them', async () => {
+    await fiber.dispose()
+    ctx.provide('attachments', {
+      saveImage: (input: { data: Uint8Array; mediaType: string; name?: string }) => Promise.resolve({
+        attachmentId: 'att-1',
+        mediaType: input.mediaType,
+        bytes: input.data.byteLength,
+        width: 100,
+        height: 100,
+        name: input.name,
+      }),
+    } as never)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JPEG, { status: 200 }))))
+    fiber = await ctx.plugin(ToolPlugin, { dbPath, attachImages: 'always', maxImages: 1 })
+    const result = await call('luopan_events', { withImages: true })
+    expect(result.value).toMatchObject({ imagesVisibleToModel: true })
+    expect(text(result)).toContain('张商品图见随后的图片块')
+    expect(result.content.filter(block => block.type === 'image')).toHaveLength(1)
+  })
+})
+
+describe('luopan_product', () => {
+  it('follows one product by id', async () => {
+    const result = await call('luopan_product', { productId: PRODUCT_CLIMBER })
+    expect(text(result)).toContain('冰丝防晒面罩')
+    expect(text(result)).toContain('排名走势（4 条观测，旧→新）')
+  })
+
+  it('resolves a title substring', async () => {
+    expect(text(await call('luopan_product', { title: '面罩' }))).toContain(`商品 ${PRODUCT_CLIMBER}`)
+  })
+
+  it('refuses both selectors at once', async () => {
+    const result = await call('luopan_product', { productId: 'a', title: 'b' })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('只能提供一个')
+  })
+
+  it('refuses neither selector', async () => {
+    const result = await call('luopan_product', {})
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('必须提供 productId 或 title')
+  })
+
+  it('refuses a product limit outside the fixed result bound', async () => {
+    const result = await call('luopan_product', { title: '面罩', limit: 99 })
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('between 1 and 20')
+  })
+})
+
+/** The generic card's content blocks, or undefined for any other card. */
+function genericContent(view: { card: string; content?: unknown } | undefined): unknown {
+  return view !== undefined && view.card === 'generic' ? view.content : undefined
+}
+
+describe('presentation', () => {
+  it('titles the pending call with its salient input', () => {
+    const definitions = ['luopan_runs', 'luopan_events', 'luopan_product']
+      .map(name => ctx.tools.get(name))
+    expect(definitions[0]?.presentCall?.({})).toMatchObject({ card: 'generic', title: '罗盘采集轮次', rawInput: 'video' })
+    expect(definitions[1]?.presentCall?.({})).toMatchObject({ title: '罗盘榜单异动', rawInput: '最新一轮' })
+    expect(definitions[1]?.presentCall?.({ runId: RUN_LATEST })).toMatchObject({ rawInput: RUN_LATEST })
+    expect(definitions[2]?.presentCall?.({ title: '面罩' })).toMatchObject({ title: '罗盘商品走势', rawInput: '面罩' })
+    expect(definitions[2]?.presentCall?.({ productId: 'p1' })).toMatchObject({ rawInput: 'p1' })
+  })
+
+  it('repeats the board text and its images on the completed card', () => {
+    const events = ctx.tools.get('luopan_events')
+    const view = events?.presentResult?.({}, {
+      content: [{ type: 'text', text: '板' }],
+      meta: { images: [{ attachmentId: 'a', mediaType: 'image/jpeg', bytes: 1, width: 2, height: 3, name: 'n', productId: 'p' }] },
+    } as never)
+    expect(view).toMatchObject({ card: 'generic', title: '罗盘榜单异动' })
+    expect(genericContent(view)).toHaveLength(2)
+  })
+
+  it('shows an empty completed card when the result carried no images', () => {
+    const events = ctx.tools.get('luopan_events')
+    const view = events?.presentResult?.({}, { content: [] } as never)
+    expect(genericContent(view)).toEqual([])
+  })
+
+  it('keeps the pending title on the other two completed cards', () => {
+    expect(ctx.tools.get('luopan_runs')?.presentResult?.({}, { content: [] } as never))
+      .toMatchObject({ card: 'generic', title: '罗盘采集轮次' })
+    expect(ctx.tools.get('luopan_product')?.presentResult?.({}, { content: [] } as never))
+      .toMatchObject({ card: 'generic', title: '罗盘商品走势' })
+  })
+})

@@ -227,6 +227,7 @@ flowchart TD
     pkg_experimental_tool_agent_team["experimental-tool-agent-team"]
     pkg_experimental_tool_dewu_bridge["experimental-tool-dewu-bridge"]
     pkg_experimental_tool_dewu_sourcing["experimental-tool-dewu-sourcing"]
+    pkg_experimental_tool_luopan["experimental-tool-luopan"]
     pkg_experimental_webworker_packer["experimental-webworker-packer"]
     pkg_experimental_webworker_runtime["experimental-webworker-runtime"]
   end
@@ -845,6 +846,9 @@ flowchart TD
   pkg_experimental_tool_dewu_bridge --> pkg_llm
   pkg_experimental_tool_dewu_bridge --> pkg_subprocess
   pkg_experimental_tool_dewu_bridge --> pkg_tools
+  pkg_experimental_tool_luopan --> pkg_attachment
+  pkg_experimental_tool_luopan --> pkg_llm
+  pkg_experimental_tool_luopan --> pkg_tools
   pkg_cordis_host_runner --> pkg_agent
   pkg_cordis_host_runner --> pkg_brand
   pkg_cordis_host_runner --> pkg_llm
@@ -1473,6 +1477,7 @@ flowchart TD
 | [`agent-instructions`](../packages/context/agent-instructions) | `context` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`tools`](../packages/core/tools) |
 | [`file-reference-local`](../packages/context/file-reference-local) | `context` | [`agent`](../packages/core/agent), [`file-reference`](../packages/context/file-reference), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`experimental-tool-dewu-bridge`](../packages/experimental/tool-dewu-bridge) | `experimental` | [`attachment`](../packages/attachment/attachment), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`subprocess`](../packages/subprocess/subprocess), [`tools`](../packages/core/tools) |
+| [`experimental-tool-luopan`](../packages/experimental/tool-luopan) | `experimental` | [`attachment`](../packages/attachment/attachment), [`llm`](../packages/llm/llm), [`tools`](../packages/core/tools) |
 | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | `extensions` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
 | [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder) | `guard` | [`agent`](../packages/core/agent), [`tools`](../packages/core/tools) |
 | [`tool-call-timeout-policy`](../packages/guard/timeout-policy) | `guard` | [`llm`](../packages/llm/llm), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |

@@ -70,3 +70,8 @@
         judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
         dewu:
           bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
+    # 罗盘榜单看板：只读采集器的 compass.db，不碰采集、不写库。
+    - id: tool-luopan
+      name: '@deepseek-ai/dsh-experimental-tool-luopan'
+      config:
+        dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db'
