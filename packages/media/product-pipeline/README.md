@@ -91,7 +91,7 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline` and `tool-product-pipeline` packages.
+- **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
 - **Background tool is a separate Consumer** — long-running product-set work enters the agent loop only when `tool-product-pipeline` and `jobs` / `tool-jobs` are composed; `/product-set` remains a non-model Remote/slash path.
 - **No subject library** — paid slots omit `modelPairId` and identity reference images; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.
