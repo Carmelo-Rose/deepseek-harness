@@ -10,7 +10,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过共享的 `dsh-base` bundle 挂载的全局系统提示词策略，使 standard preset 继承同一指导。两段：`policy:user-language`（顺序 25）让面向用户的回复与用户语言一致；`policy:intent-clarification`（顺序 30）在意图不足时要求先澄清再行动。仅软约束：不否决工具、不注册 guard 监听器、不写入 session 事件。两者均位于 `deployment:persona` 之后、`plan:policy` 与 `tool:*` 引导之前。 不发布运行时不变式伴生入口；prompt 段只在加载时注册一次，除共享 system-prompt registry 外不暴露任何包自有的事件或快照。
+通过共享的 `dsh-base` bundle 挂载的全局系统提示词策略，使 standard preset 继承同一指导。两段：`policy:user-language`（顺序 25）让面向用户的回复与用户语言一致；`policy:intent-clarification`（顺序 30）在意图不足时要求先澄清再行动。仅软约束：不否决工具、不注册 guard 监听器、不写入 session 事件。两者均位于 `deployment:persona-prefix` 之后、`plan:policy` 与 `tool:*` 引导之前。 不发布运行时不变式伴生入口；prompt 段只在加载时注册一次，除共享 system-prompt registry 外不暴露任何包自有的事件或快照。
 
 ## 目录
 
@@ -34,7 +34,7 @@ kind: "package-reference"
 | `policy:user-language` | 25 | 面向用户的回复与用户语言一致 |
 | `policy:intent-clarification` | 30 | 意图不足时先澄清再行动 |
 
-均位于 `deployment:persona` 之后、`plan:policy` 与 `tool:*` 引导之前。
+均位于 `deployment:persona-prefix` 之后、`plan:policy` 与 `tool:*` 引导之前。
 
 ## Model Experience
 
@@ -104,6 +104,6 @@ Read-only inspection is allowed when it helps you ask a better question, not to 
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-两段均属软约束：不注册 guard 监听器、不写入 session 事件。段落正文与顺序位于 `deployment:persona` 与 `plan:policy`/`tool:*` 引导之间；这里任何改动都会更新每次组装请求给模型的指导。
+两段均属软约束：不注册 guard 监听器、不写入 session 事件。段落正文与顺序位于 `deployment:persona-prefix` 与 `plan:policy`/`tool:*` 引导之间；这里任何改动都会更新每次组装请求给模型的指导。
 
 </details>

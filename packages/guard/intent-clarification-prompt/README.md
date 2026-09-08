@@ -10,7 +10,7 @@ Global system-prompt policy for user-visible language and for clarifying ambiguo
 
 ## Summary
 
-Global system-prompt policy mounted through the shared `dsh-base` bundle so standard presets inherit the same guidance. Two sections: `policy:user-language` (order 25) matches user-visible replies to the user's language, and `policy:intent-clarification` (order 30) requires clarifying before side effects when intent is insufficient. Soft guidance only: no tool veto, no guard listener, no session event. Both sit between `deployment:persona` and `plan:policy`/`tool:*` guidance. No runtime invariant companion is published; the prompt section is registered once at load and exposes no package-owned event or snapshot beyond the shared system-prompt registry.
+Global system-prompt policy mounted through the shared `dsh-base` bundle so standard presets inherit the same guidance. Two sections: `policy:user-language` (order 25) matches user-visible replies to the user's language, and `policy:intent-clarification` (order 30) requires clarifying before side effects when intent is insufficient. Soft guidance only: no tool veto, no guard listener, no session event. Both sit between `deployment:persona-prefix` and `plan:policy`/`tool:*` guidance. No runtime invariant companion is published; the prompt section is registered once at load and exposes no package-owned event or snapshot beyond the shared system-prompt registry.
 
 ## Table of Contents
 
@@ -34,7 +34,7 @@ No config keys. The plugin registers:
 | `policy:user-language` | 25 | Match user-visible replies to the user's language |
 | `policy:intent-clarification` | 30 | Clarify before side effects when intent is insufficient |
 
-Both sit after `deployment:persona` and before `plan:policy` and `tool:*` guidance.
+Both sit after `deployment:persona-prefix` and before `plan:policy` and `tool:*` guidance.
 
 ## Model Experience
 
@@ -103,6 +103,6 @@ Prefix-stable: the section text is constant, so it participates in the reusable 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Two policy sections, both soft guidance: neither registers a guard listener nor emits a session event. The section bodies and their order sit between `deployment:persona` and `plan:policy`/`tool:*` guidance; any change here updates what every assembled request tells the model.
+Two policy sections, both soft guidance: neither registers a guard listener nor emits a session event. The section bodies and their order sit between `deployment:persona-prefix` and `plan:policy`/`tool:*` guidance; any change here updates what every assembled request tells the model.
 
 </details>

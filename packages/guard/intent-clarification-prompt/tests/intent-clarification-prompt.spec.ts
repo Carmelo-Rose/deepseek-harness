@@ -14,14 +14,14 @@ import {
 describe('intent-clarification-prompt', () => {
   it('registers language and intent policy sections between persona and tool guidance', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, { persona: 'You are helpful.' })
+    await ctx.plugin(SystemPrompt, { personaPrefix: 'You are helpful.' })
     await ctx.plugin(IntentClarificationPrompt)
 
     const assembly = await ctx.systemPrompt.assemble()
     const names = assembly.sections.map(section => section.name)
     expect(names).toContain(USER_LANGUAGE_SECTION)
     expect(names).toContain(INTENT_CLARIFICATION_SECTION)
-    expect(names.indexOf('deployment:persona')).toBeLessThan(names.indexOf(USER_LANGUAGE_SECTION))
+    expect(names.indexOf('deployment:persona-prefix')).toBeLessThan(names.indexOf(USER_LANGUAGE_SECTION))
     expect(names.indexOf(USER_LANGUAGE_SECTION)).toBeLessThan(names.indexOf(INTENT_CLARIFICATION_SECTION))
 
     expect(assembly.sections.find(entry => entry.name === USER_LANGUAGE_SECTION)?.text).toBe(USER_LANGUAGE_TEXT)
@@ -34,7 +34,7 @@ describe('intent-clarification-prompt', () => {
 
   it('orders the sections before plan guidance and tool sections', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, { persona: '' })
+    await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     await ctx.plugin(IntentClarificationPrompt)
     ctx.systemPrompt.section({ name: 'plan:policy', order: 50, text: 'Plan mode.' })
     ctx.systemPrompt.section({ name: 'tool:bash', order: 105, text: 'Use bash.' })
@@ -49,7 +49,7 @@ describe('intent-clarification-prompt', () => {
 
   it('disposes both sections with the plugin fiber', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt, { persona: '' })
+    await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     const fiber = await ctx.plugin(IntentClarificationPrompt)
     const before = await ctx.systemPrompt.assemble()
     expect(before.sections.some(section => section.name === USER_LANGUAGE_SECTION)).toBe(true)
