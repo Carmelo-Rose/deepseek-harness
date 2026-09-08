@@ -160,6 +160,202 @@ function contentText(content: unknown): string {
 }
 
 /**
+ * Attempts spent on one classification. Ark tail latency on a single draw can
+ * exceed the whole budget while a retry answers in seconds, so `timeoutMs` is
+ * the total per-frame budget split evenly across attempts.
+ */
+export const ANGLE_VISION_ATTEMPTS = 2
+
+/** What distinguishes the three Ark classifiers on the wire. */
+interface AngleVisionPrompt {
+  readonly instruction: string
+  readonly userText: string
+  readonly maxTokens: number
+}
+
+/** One classifier round trip: a well-formed body, or a diagnosed failure. */
+type AngleVisionResponse =
+  | { readonly ok: true; readonly parsed: VisionJson | undefined }
+  | { readonly ok: false; readonly retryable: boolean; readonly reason: string }
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500
+}
+
+async function attemptAngleVision(
+  config: AngleVisionConfig,
+  apiKey: string,
+  url: string,
+  body: string,
+  signal: AbortSignal,
+  classifier: string,
+): Promise<AngleVisionResponse> {
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body,
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(Math.max(1, Math.ceil(config.timeoutMs / ANGLE_VISION_ATTEMPTS))),
+      ]),
+    })
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      ok: false,
+      retryable: true,
+      reason: `product-pipeline: ${classifier} request failed: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+
+  if (!response.ok) {
+    let detail = ''
+    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
+    return {
+      ok: false,
+      retryable: isRetryableStatus(response.status),
+      reason: `product-pipeline: ${classifier} API ${response.status}: ${detail}`,
+    }
+  }
+
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      ok: false,
+      retryable: true,
+      reason: `product-pipeline: ${classifier} API returned an unprocessable body`,
+    }
+  }
+
+  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
+  return { ok: true, parsed: parseVisionJson(contentText(choices?.[0]?.message?.content)) }
+}
+
+/**
+ * Call one Ark classifier, retrying transport failures within the frame budget.
+ * A per-attempt timeout or a 408/429/5xx is retried; a 4xx, a parsed body, and
+ * caller cancellation are not.
+ * @param config - Ark endpoint, model, and total per-frame budget.
+ * @param apiKey - Bearer token.
+ * @param imageBytes - original `原图` bytes.
+ * @param mimeType - image/jpeg or image/png.
+ * @param signal - cooperative cancellation.
+ * @param prompt - classifier instruction, user turn, and token ceiling.
+ * @param classifier - diagnostic name used in fallback reasons.
+ * @returns the last attempt's response.
+ */
+async function requestAngleVision(
+  config: AngleVisionConfig,
+  apiKey: string,
+  imageBytes: Buffer,
+  mimeType: string,
+  signal: AbortSignal,
+  prompt: AngleVisionPrompt,
+  classifier: string,
+): Promise<AngleVisionResponse> {
+  const encoded = await encodeVisionImage(imageBytes, mimeType)
+  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
+  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
+  const body = JSON.stringify({
+    model: config.model,
+    max_tokens: prompt.maxTokens,
+    messages: [
+      { role: 'system', content: prompt.instruction },
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: dataUrl } },
+          { type: 'text', text: prompt.userText },
+        ],
+      },
+    ],
+  })
+
+  let last = await attemptAngleVision(config, apiKey, url, body, signal, classifier)
+  for (
+    let attempt = 2;
+    attempt <= ANGLE_VISION_ATTEMPTS && !last.ok && last.retryable && !signal.aborted;
+    attempt += 1
+  ) {
+    last = await attemptAngleVision(config, apiKey, url, body, signal, classifier)
+  }
+  return last
+}
+
+/**
+ * Read the shared confidence and label fields off one classifier body.
+ * @param parsed - parsed classifier JSON, when the body carried any.
+ * @returns normalized confidence and label.
+ */
+function visionFields(parsed: VisionJson | undefined): {
+  readonly confidence: number | undefined
+  readonly label: string | undefined
+} {
+  return {
+    confidence: typeof parsed?.confidence === 'number' && Number.isFinite(parsed.confidence)
+      ? Math.min(1, Math.max(0, parsed.confidence))
+      : undefined,
+    label: typeof parsed?.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined,
+  }
+}
+
+/**
+ * Turn one binary classifier response into a resolved angle.
+ * @param config - confidence threshold.
+ * @param response - transport outcome for the pair.
+ * @param slots - the only two slots this classifier may return.
+ * @param classifier - diagnostic name used in fallback reasons.
+ * @returns one of `slots` when confident; otherwise a diagnostic fallback.
+ */
+function binaryVisionAngle(
+  config: AngleVisionConfig,
+  response: AngleVisionResponse,
+  slots: readonly [number, number],
+  classifier: string,
+): ResolvedProductAngle {
+  if (!response.ok) return { source: 'vision', fallbackReason: response.reason }
+  const parsed = response.parsed
+  const slot = parsed?.slot === null ? undefined : parsed?.slot
+  const { confidence, label } = visionFields(parsed)
+
+  if (slot !== slots[0] && slot !== slots[1]) {
+    return {
+      source: 'vision',
+      ...label === undefined ? {} : { label },
+      ...confidence === undefined ? {} : { confidence },
+      fallbackReason: `product-pipeline: ${classifier} did not return slot ${slots[0]} or ${slots[1]}`,
+    }
+  }
+
+  const resolvedLabel: string = label ?? SLOT_LABELS[slot] ?? ''
+
+  if (confidence !== undefined && confidence < config.minConfidence) {
+    return {
+      source: 'vision',
+      label: resolvedLabel,
+      confidence,
+      fallbackReason: `product-pipeline: ${classifier} confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
+    }
+  }
+
+  return {
+    angleSlot: slot,
+    source: 'vision',
+    label: resolvedLabel,
+    confidence: confidence ?? 1,
+  }
+}
+
+/**
  * Classify one article frame into slot 1–6 via Ark chat/completions vision.
  * @param config - Ark endpoint and confidence threshold.
  * @param apiKey - Bearer token.
@@ -175,65 +371,14 @@ export async function classifyProductAngleVision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const encoded = await encodeVisionImage(imageBytes, mimeType)
-  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
-  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 128,
-        messages: [
-          { role: 'system', content: CLASSIFIER_INSTRUCTION },
-          {
-            role: 'user',
-            content: [
-              { type: 'image_url', image_url: { url: dataUrl } },
-              { type: 'text', text: '分类这张帽子主图的角度。' },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: angle vision request failed: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
+    instruction: CLASSIFIER_INSTRUCTION,
+    userText: '分类这张帽子主图的角度。',
+    maxTokens: 128,
+  }, 'angle vision')
+  if (!response.ok) return { source: 'vision', fallbackReason: response.reason }
 
-  if (!response.ok) {
-    let detail = ''
-    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: angle vision API ${response.status}: ${detail}`,
-    }
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: 'product-pipeline: angle vision API returned an unprocessable body',
-    }
-  }
-
-  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  const text = contentText(choices?.[0]?.message?.content)
-  const parsed = parseVisionJson(text)
+  const parsed = response.parsed
   if (parsed === undefined) {
     return {
       source: 'vision',
@@ -241,10 +386,7 @@ export async function classifyProductAngleVision(
     }
   }
 
-  const confidence = typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
-    ? Math.min(1, Math.max(0, parsed.confidence))
-    : undefined
-  const label = typeof parsed.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined
+  const { confidence, label } = visionFields(parsed)
   const slot = parsed.slot === null ? undefined : parsed.slot
 
   if (slot === undefined || !Number.isInteger(slot) || slot < 1 || slot > 6) {
@@ -291,97 +433,12 @@ export async function classifyProductAngleSlot12Vision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const encoded = await encodeVisionImage(imageBytes, mimeType)
-  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
-  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 64,
-        messages: [
-          { role: 'system', content: SLOT12_CLASSIFIER_INSTRUCTION },
-          {
-            role: 'user',
-            content: [
-              { type: 'image_url', image_url: { url: dataUrl } },
-              { type: 'text', text: '这是 slot 1 还是 slot 2？' },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: slot 1/2 vision request failed: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
-
-  if (!response.ok) {
-    let detail = ''
-    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: slot 1/2 vision API ${response.status}: ${detail}`,
-    }
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: 'product-pipeline: slot 1/2 vision API returned an unprocessable body',
-    }
-  }
-
-  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  const text = contentText(choices?.[0]?.message?.content)
-  const parsed = parseVisionJson(text)
-  const slot = parsed?.slot === null ? undefined : parsed?.slot
-  const confidence = typeof parsed?.confidence === 'number' && Number.isFinite(parsed.confidence)
-    ? Math.min(1, Math.max(0, parsed.confidence))
-    : undefined
-  const label = typeof parsed?.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined
-
-  if (slot !== 1 && slot !== 2) {
-    return {
-      source: 'vision',
-      ...label === undefined ? {} : { label },
-      ...confidence === undefined ? {} : { confidence },
-      fallbackReason: 'product-pipeline: slot 1/2 vision did not return slot 1 or 2',
-    }
-  }
-
-  const resolvedLabel: string = label ?? SLOT_LABELS[slot] ?? ''
-
-  if (confidence !== undefined && confidence < config.minConfidence) {
-    return {
-      source: 'vision',
-      label: resolvedLabel,
-      confidence,
-      fallbackReason: `product-pipeline: slot 1/2 vision confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
-    }
-  }
-
-  return {
-    angleSlot: slot,
-    source: 'vision',
-    label: resolvedLabel,
-    confidence: confidence ?? 1,
-  }
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
+    instruction: SLOT12_CLASSIFIER_INSTRUCTION,
+    userText: '这是 slot 1 还是 slot 2？',
+    maxTokens: 64,
+  }, 'slot 1/2 vision')
+  return binaryVisionAngle(config, response, [1, 2], 'slot 1/2 vision')
 }
 
 /**
@@ -400,97 +457,12 @@ export async function classifyProductAngleSlot56Vision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const encoded = await encodeVisionImage(imageBytes, mimeType)
-  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
-  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: 64,
-        messages: [
-          { role: 'system', content: SLOT56_CLASSIFIER_INSTRUCTION },
-          {
-            role: 'user',
-            content: [
-              { type: 'image_url', image_url: { url: dataUrl } },
-              { type: 'text', text: '这是 slot 5 还是 slot 6？' },
-            ],
-          },
-        ],
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: slot 5/6 vision request failed: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
-
-  if (!response.ok) {
-    let detail = ''
-    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
-    return {
-      source: 'vision',
-      fallbackReason: `product-pipeline: slot 5/6 vision API ${response.status}: ${detail}`,
-    }
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    return {
-      source: 'vision',
-      fallbackReason: 'product-pipeline: slot 5/6 vision API returned an unprocessable body',
-    }
-  }
-
-  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  const text = contentText(choices?.[0]?.message?.content)
-  const parsed = parseVisionJson(text)
-  const slot = parsed?.slot === null ? undefined : parsed?.slot
-  const confidence = typeof parsed?.confidence === 'number' && Number.isFinite(parsed.confidence)
-    ? Math.min(1, Math.max(0, parsed.confidence))
-    : undefined
-  const label = typeof parsed?.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined
-
-  if (slot !== 5 && slot !== 6) {
-    return {
-      source: 'vision',
-      ...label === undefined ? {} : { label },
-      ...confidence === undefined ? {} : { confidence },
-      fallbackReason: 'product-pipeline: slot 5/6 vision did not return slot 5 or 6',
-    }
-  }
-
-  const resolvedLabel: string = label ?? SLOT_LABELS[slot] ?? ''
-
-  if (confidence !== undefined && confidence < config.minConfidence) {
-    return {
-      source: 'vision',
-      label: resolvedLabel,
-      confidence,
-      fallbackReason: `product-pipeline: slot 5/6 vision confidence ${confidence.toFixed(2)} below ${config.minConfidence}`,
-    }
-  }
-
-  return {
-    angleSlot: slot,
-    source: 'vision',
-    label: resolvedLabel,
-    confidence: confidence ?? 1,
-  }
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
+    instruction: SLOT56_CLASSIFIER_INSTRUCTION,
+    userText: '这是 slot 5 还是 slot 6？',
+    maxTokens: 64,
+  }, 'slot 5/6 vision')
+  return binaryVisionAngle(config, response, [5, 6], 'slot 5/6 vision')
 }
 
 const DEFAULT_ANGLE_VISION_MIN_CONFIDENCE = 0.7

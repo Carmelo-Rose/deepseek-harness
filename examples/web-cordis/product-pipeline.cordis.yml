@@ -8,12 +8,15 @@
   name: '@deepseek-ai/dsh-tool-jobs'
   disabled: false
 
+# Reverse-prompting wants the strongest reasoning model and tolerates its
+# latency. Angle classification is a six-way label under a per-frame budget, so
+# it reads its own variable below; the two must not share one override.
 - id: tool-image-to-prompt
   name: '@deepseek-ai/dsh-tool-image-to-prompt'
   config:
     apiKeyEnv: ARK_API_KEY
     baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-    model: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-evolving'
+    model: !!js process.env.PRODUCT_PROMPT_VISION_MODEL || 'doubao-seed-evolving'
 
 - insert:
     - id: product-pipeline
@@ -28,7 +31,7 @@
         testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
         angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
         angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-evolving'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
         angleVisionApiKeyEnv: ARK_API_KEY
         angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
         angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
