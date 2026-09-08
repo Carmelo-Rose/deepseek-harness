@@ -19,8 +19,9 @@ import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import { DeepSeekOnboardingDialog } from './DeepSeekOnboardingDialog.tsx'
 import type { DeepSeekOnboardingInjected } from './DeepSeekOnboardingDialog.tsx'
-import { WelcomeNotice } from './WelcomeNotice.tsx'
-import type { WelcomeNoticeInjected } from './WelcomeNotice.tsx'
+// LOCAL PATCH: internal-testing welcome notice disabled for this deployment.
+// import { WelcomeNotice } from './WelcomeNotice.tsx'
+// import type { WelcomeNoticeInjected } from './WelcomeNotice.tsx'
 import { decodeWelcomeSection, WelcomeNoticeStore } from './welcome-store.ts'
 import { ModelsSettingsStore } from './store.ts'
 import { createModelsOperations } from './operations.ts'
@@ -103,11 +104,12 @@ export function apply(ctx: ClientContext): void {
     namespace: WELCOME_NOTICE_SETTINGS_NAMESPACE,
     decode: decodeWelcomeSection,
   }))
-  const welcomeInjected = (): WelcomeNoticeInjected => ({
-    controller: welcomeController,
-    hooks: { welcome: welcomeController.store },
-    t,
-  })
+  // LOCAL PATCH: internal-testing welcome notice disabled for this deployment.
+  // const welcomeInjected = (): WelcomeNoticeInjected => ({
+  //   controller: welcomeController,
+  //   hooks: { welcome: welcomeController.store },
+  //   t,
+  // })
 
   // Pushed invalidations converge every open surface without polling. The
   // settingsScope injection makes ui-settings activate first, and remote
@@ -139,12 +141,14 @@ export function apply(ctx: ClientContext): void {
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
   }, ModelsSection))
-  ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
-    name: 'settings.onboarding',
-    id: 'welcome-notice',
-    order: -100,
-    inject: welcomeInjected,
-  }, WelcomeNotice))
+  // LOCAL PATCH: internal-testing welcome notice disabled for this deployment.
+  // Re-apply after every upstream merge — grep for "LOCAL PATCH: internal-testing".
+  // ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+  //   name: 'settings.onboarding',
+  //   id: 'welcome-notice',
+  //   order: -100,
+  //   inject: welcomeInjected,
+  // }, WelcomeNotice))
   ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'deepseek-official',
