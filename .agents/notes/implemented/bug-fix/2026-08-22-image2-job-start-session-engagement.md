@@ -12,7 +12,7 @@ The Image2 composer records `image2/job-*` events without entering the agent loo
 
 `image2/job-start` starts a conversation for session-list purposes. The Host fold in `packages/host/apiproxy/src/api-proxy.ts` clears `blank` and records the event time as `lastPromptAt`. The client does not wait for that fold: `Session.engage()` lowers the live blank bit and the list row (same path as an accepted first prompt), Image2 `generate` calls it before the vendor wait, and a successful composer interceptor also calls it. Mux `image2/job-start` still mirrors engagement and activity. `notifyNow` publishes the list store in the same turn so New Session does not reuse the row.
 
-The event remains an ignorable Image2 event. The host does not synthesize `user/message` or `turn/start`, and the session event format remains unchanged. The Workspace reuse rule in the related [membership decision](2026-08-05-workspace-blank-session-reuse-membership.md) continues to rely on the authoritative `blank` bit rather than adding an Image2-specific branch.
+The event remains an ignorable Image2 event. The host does not synthesize `user/message` or `turn/start`, and the session event format remains unchanged. The Workspace reuse rule in the related [membership decision](../../archived/bug-fix/2026-08-05-workspace-blank-session-reuse-membership.md) continues to rely on the authoritative `blank` bit rather than adding an Image2-specific branch.
 
 ## Alternatives considered
 

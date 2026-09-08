@@ -6,7 +6,7 @@ English | [中文](2026-09-04-official-client-build-verification.zh.md)
 
 ## Problem
 
-The official deployment profile is a build-time choice: `ui-brand-official` returns early on `DSH_CLIENT_BUILD_PROFILE` in the first line of `apply()`, so a default-profile artifact tree leaves every brand slot on its built-in fallback. The browser loads each package's `lib/client.js` and `apps/web/dist`, not the source, so a checkout can hold correct source and still serve a default-profile tree, and no single command told a deployment operator whether the tree on disk was actually the official build — the distinction was only visible by inspecting the rendered marks by eye. The [client build environment](../../implemented/architecture/2026-08-18-client-build-environment.md) note already owns the record and artifact digest; the missing piece was a consumption gate.
+The official deployment profile is a build-time choice: `ui-brand-official` returns early on `DSH_CLIENT_BUILD_PROFILE` in the first line of `apply()`, so a default-profile artifact tree leaves every brand slot on its built-in fallback. The browser loads each package's `lib/client.js` and `apps/web/dist`, not the source, so a checkout can hold correct source and still serve a default-profile tree, and no single command told a deployment operator whether the tree on disk was actually the official build — the distinction was only visible by inspecting the rendered marks by eye. The [client build environment](../../archived/architecture/2026-08-18-client-build-environment.md) note already owns the record and artifact digest; the missing piece was a consumption gate.
 
 ## Decision
 

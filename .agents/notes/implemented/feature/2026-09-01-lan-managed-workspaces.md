@@ -20,7 +20,7 @@ The browser can create a directory from a display name, adopt a provider-issued 
 
 Deleting a managed Workspace first rejects if one of its Sessions has a running Agent. It then writes a pending manifest, renames the directory to `retired-workspaces/<workspaceId>/workspace`, and calls `WorkspaceRegistry.retire()` to archive the accounted Sessions and remove the record. A completed manifest closes the operation. Startup resumes pending manifests idempotently; an ordinary pre-registry failure attempts to move the directory back. The retained manifest is the administrator's recovery record. Managed mode exposes no user restore or automatic cleanup.
 
-The existing local deletion and native-picker decisions remain valid for ordinary single-user compositions. This decision partially specializes [Workspace registration deletion](2026-07-27-workspace-registration-deletion.md) and [native workspace directory picker](2026-07-27-native-workspace-directory-picker.md) only for the LAN managed composition.
+The existing local deletion and native-picker decisions remain valid for ordinary single-user compositions. This decision partially specializes [Workspace registration deletion](2026-07-27-workspace-registration-deletion.md) and [native workspace directory picker](../../archived/feature/2026-07-27-native-workspace-directory-picker.md) only for the LAN managed composition.
 
 ## Security limits
 

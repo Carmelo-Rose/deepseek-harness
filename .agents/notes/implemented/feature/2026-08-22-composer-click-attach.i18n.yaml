@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-composer-click-attach.md
-2026-08-22-composer-click-attach.md: abbd3d31a6e8b6357332e21626870a7a0106c140
-2026-08-22-composer-click-attach.zh.md: 612eed78ec8bfa16bcb6713bf47e566055278a8f
+2026-08-22-composer-click-attach.md: 5b1e224dcd23dd019878c11a539fb18ce08ba8d8
+2026-08-22-composer-click-attach.zh.md: a2968faa39b75ee2bb89829370f489eb7ba3f764

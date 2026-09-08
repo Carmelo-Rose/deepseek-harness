@@ -42,4 +42,4 @@ The picker, drop target, and clipboard classify the same image and text allowlis
 
 ## Related work
 
-This implementation supersedes the file-picking follow-up in [the web multimodal image-input note](2026-07-22-web-multimodal-image-input-and-durable-attachments.md). That note continues to defer PDF, generic binary files, audio, and video.
+This implementation supersedes the file-picking follow-up in [the web multimodal image-input note](../../archived/feature/2026-07-22-web-multimodal-image-input-and-durable-attachments.md). That note continues to defer PDF, generic binary files, audio, and video.
