@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-官方部署 profile 是构建期选择：`ui-brand-official` 在 `apply()` 首行按 `DSH_CLIENT_BUILD_PROFILE` 提前返回，因此默认 profile 的产物树会让所有品牌槽位回落为内置占位。浏览器加载的是各包的 `lib/client.js` 与 `apps/web/dist`，不是源码，所以 checkout 可能持有正确源码却仍在提供默认 profile 的产物树，而没有任何单一命令能告诉部署运维磁盘上的树是否真的是官方构建——区别只能靠肉眼检查渲染出的标记。[客户端构建环境](../../implemented/architecture/2026-08-18-client-build-environment.zh.md) note 已经拥有记录与产物摘要；缺失的是消费门禁。
+官方部署 profile 是构建期选择：`ui-brand-official` 在 `apply()` 首行按 `DSH_CLIENT_BUILD_PROFILE` 提前返回，因此默认 profile 的产物树会让所有品牌槽位回落为内置占位。浏览器加载的是各包的 `lib/client.js` 与 `apps/web/dist`，不是源码，所以 checkout 可能持有正确源码却仍在提供默认 profile 的产物树，而没有任何单一命令能告诉部署运维磁盘上的树是否真的是官方构建——区别只能靠肉眼检查渲染出的标记。[客户端构建环境](../../archived/architecture/2026-08-18-client-build-environment.md) note 已经拥有记录与产物摘要；缺失的是消费门禁。
 
 ## Decision
 
