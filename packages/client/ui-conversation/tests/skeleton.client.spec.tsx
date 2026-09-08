@@ -128,6 +128,8 @@ function mount(
     summaryBlank?: boolean
     /** Drop the session's summary row entirely (a session the list has not caught up with). */
     omitSummaryRow?: boolean
+    /** Drop the summary row's cwd (a Session the Host has not seated in a directory yet). */
+    omitCwd?: boolean
     /** Classify the selected child as a subagent instead of an ordinary fork. */
     summaryOrigin?: 'subagent'
     /** Insert a first-level subagent between the root and selected child. */
@@ -147,7 +149,8 @@ function mount(
   }
   const childRow = {
     id: SID, displayTitle: 'Child', parentId: options.nestedSubagent === true ? parent : root,
-    cwd: '/projects/one', running: false, blank: options.summaryBlank ?? false, updatedAt: 3,
+    ...(options.omitCwd === true ? {} : { cwd: '/projects/one' }),
+    running: false, blank: options.summaryBlank ?? false, updatedAt: 3,
     ...(options.summaryOrigin === undefined ? {} : { origin: options.summaryOrigin }),
   }
   const listed = options.omitSummaryRow !== true
@@ -388,11 +391,29 @@ describe('ConversationRoot resident composer', () => {
     expect(seat('conversation.input.plan')).toEqual({ locked: true })
   })
 
-  it('keeps an ungrouped Session reachable through the workspace picker instead of requiring membership', () => {
+  it('keeps an ungrouped Session typable: its Host-seated cwd is where the work happens', () => {
+    // Managed scratch ("Continue without a workspace") lands here: a blank
+    // Session in no Workspace at all, holding the directory the Host allocated.
+    // Membership is not a prerequisite for typing — the chip stays a switcher.
     const b = mount(sessionSnapshotOf({ blank: true }), [], undefined, { summaryBlank: true })
     const box = b.view.getByRole('textbox')
     expect(box.getAttribute('aria-disabled')).not.toBe('true')
-    // The resident editable acts as the no-session Workspace picker trigger:
+    expect(box.getAttribute('contenteditable')).toBe('true')
+    expect(box.getAttribute('aria-haspopup')).toBeNull()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(b.sink).toHaveBeenCalledWith('ordinary draft', [], 'queue', expect.any(AbortSignal), anySinkProjection)
+  })
+
+  it('keeps the Workspace-trigger composer for a Session with nowhere to work', () => {
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [],
+      undefined,
+      { summaryBlank: true, omitCwd: true },
+    )
+    const box = b.view.getByRole('textbox')
+    expect(box.getAttribute('aria-disabled')).not.toBe('true')
+    // The resident editable acts as the no-workspace Workspace picker trigger:
     // Enter opens the picker, never a submit.
     expect(box.getAttribute('aria-haspopup')).toBe('menu')
     expect(box.getAttribute('aria-expanded')).toBe('false')

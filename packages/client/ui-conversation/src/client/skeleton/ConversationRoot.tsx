@@ -317,11 +317,16 @@ export function ConversationRoot({
   )
 
   // The placeholder chip ("Choose workspace") and the Workspace-trigger input travel
-  // together: no workspace picked yet (cold start, no session at all), or a
-  // blank session whose workspace vanished (deleted from the sidebar). The
-  // bar is ONE session-maybe slot rendered unconditionally — inert is a prop,
-  // not a different tree, so the textarea DOM survives the transition.
-  const inert = sessionId === undefined || (hero && chipTitle === undefined)
+  // together only while there is nowhere to work: no session at all (cold start),
+  // or a session the list has not placed anywhere yet (no cwd). A Session the Host
+  // already seated in a directory is workable as it stands — managed scratch
+  // ("Continue without a workspace") and a blank session whose workspace vanished
+  // (deleted from the sidebar) both keep a live composer, with the chip still
+  // offering a Workspace to switch into. The bar is ONE session-maybe slot rendered
+  // unconditionally — inert is a prop, not a different tree, so the textarea DOM
+  // survives the transition.
+  const ungrounded = cwd === undefined || cwd === ''
+  const inert = sessionId === undefined || (hero && chipTitle === undefined && ungrounded)
   // A raised block is the same inert posture with the blocker's own reason:
   // one disabled textarea, never a second tree. The no-workspace state wins
   // when both hold — picking a workspace is the earlier prerequisite.
