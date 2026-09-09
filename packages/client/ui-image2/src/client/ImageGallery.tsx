@@ -37,7 +37,7 @@ function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongF
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the action. */
   onUseAsReference?: (image: GeneratedImage) => void
-  /** Live job tiles scroll long-form results; the 96px tool row never does. */
+  /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
 }) {
   const [src, setSrc] = useState<string | null>(null)
@@ -72,58 +72,66 @@ function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongF
             control in the action row below. */}
         {longForm
           ? (
-            <div className={css.tileScroll}>
+            <div className={css.tileScroll} tabIndex={0} role="region" aria-label={t('gallery.number', { index: index + 1 })}>
               {src === null
                 ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-                : <img className={css.tileLongImage} src={src} alt={name} />}
+                : <img className={css.tileLongImage} src={src} alt={name} onError={() => { setError(true) }} />}
             </div>
           )
           : (
             <button
               type="button"
               className={css.tileButton}
+              disabled={src === null}
               title={t('gallery.open')}
               aria-label={t('gallery.openNamed', { name })}
               onClick={() => { if (src !== null) setOpen(true) }}
             >
               {src === null
                 ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-                : <img className={css.tileImage} src={src} alt={name} />}
+                : <img className={css.tileImage} src={src} alt={name} onError={() => { setError(true) }} />}
             </button>
           )}
         {src !== null && (
-          <div className={css.tileActions}>
-            {longForm && (
+          <div className={css.tileFooter}>
+            <div className={css.tileCaption}>
+              <span>{t('gallery.number', { index: index + 1 })}</span>
+              <span>{t('gallery.dimensions', { width: image.width, height: image.height })}</span>
+            </div>
+            <div className={css.tileActions}>
               <button
                 type="button"
                 className={css.tileAction}
                 title={t('gallery.open')}
-                aria-label={t('gallery.openNamed', { name })}
+                aria-label={longForm ? t('gallery.openNamed', { name }) : t('gallery.open')}
                 onClick={() => { setOpen(true) }}
               >
                 <IconFullscreenOutline16 size={14} />
+                {t('gallery.open')}
               </button>
-            )}
-            {onUseAsReference !== undefined && (
+              {onUseAsReference !== undefined && (
+                <button
+                  type="button"
+                  className={css.tileAction}
+                  title={t('gallery.useAsReference')}
+                  aria-label={t('gallery.useAsReferenceNamed', { name })}
+                  onClick={() => { onUseAsReference(image) }}
+                >
+                  <IconPaperclipOutline16 size={14} />
+                  {t('gallery.continue')}
+                </button>
+              )}
               <button
                 type="button"
                 className={css.tileAction}
-                title={t('gallery.useAsReference')}
-                aria-label={t('gallery.useAsReferenceNamed', { name })}
-                onClick={() => { onUseAsReference(image) }}
+                title={t('gallery.download')}
+                aria-label={t('gallery.downloadNamed', { name })}
+                onClick={() => { downloadImage(src, filename) }}
               >
-                <IconPaperclipOutline16 size={14} />
+                <IconDownloadOutline16 size={14} />
+                {t('gallery.download')}
               </button>
-            )}
-            <button
-              type="button"
-              className={css.tileAction}
-              title={t('gallery.download')}
-              aria-label={t('gallery.downloadNamed', { name })}
-              onClick={() => { downloadImage(src, filename) }}
-            >
-              <IconDownloadOutline16 size={14} />
-            </button>
+            </div>
           </div>
         )}
       </div>
@@ -151,9 +159,12 @@ export function ImageGallery({ gallery, loadImage, t }: {
   return (
     <div className={css.body}>
       {gallery.images.length > 0 && (
-        <div className={css.tiles}>
+        <div className={css.tiles} data-single={gallery.images.length === 1 || undefined} style={{
+          '--image2-tile-width': tileSize(gallery.aspectRatio).width,
+          '--image2-tile-height': tileSize(gallery.aspectRatio).height,
+        } as CSSProperties}>
           {gallery.images.map((image, index) => (
-            <GalleryImage key={`${image.attachmentId}:${String(index)}`} image={image} index={index} loadImage={loadImage} t={t} />
+            <GalleryImage key={`${image.attachmentId}:${String(index)}`} image={image} index={index} loadImage={loadImage} allowLongForm t={t} />
           ))}
         </div>
       )}
@@ -172,7 +183,7 @@ export function ImageGallery({ gallery, loadImage, t }: {
   )
 }
 
-/** Largest tile box a live job draws into, before the run's ratio shapes it. */
+/** Reference dimensions used to derive the gallery aspect ratio. */
 const TILE_BOX = { width: 200, height: 240 } as const
 
 /** Width:height pairs of the aspect ratios a run can be started with. */
@@ -258,12 +269,12 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
 }) {
   const { width, height } = tileSize(aspectRatio)
   const sizing = {
-    '--image2-tile-width': `${String(width)}px`,
-    '--image2-tile-height': `${String(height)}px`,
+    '--image2-tile-width': width,
+    '--image2-tile-height': height,
   } as CSSProperties
   return (
     <div className={css.body}>
-      <div className={css.tiles} style={sizing}>
+      <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined
           ? (
             <GalleryImage

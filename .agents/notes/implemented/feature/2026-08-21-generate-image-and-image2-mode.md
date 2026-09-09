@@ -35,6 +35,8 @@ Design decisions:
 
 Out of scope for Image2 (still not shipped there): product-set generation (a separate Host kernel, see the [product-pipeline kernel note](2026-08-22-product-pipeline-kernel.md)), subject library / `@主体`, seed/negative, `templateId` on the tool schema, forged `tool/call`, a new `card: 'image'`.
 
+The gallery uses a large single-image preview or a responsive two-column layout, with uncropped images, pixel dimensions, and persistent labeled actions. Compact first-use template entries keep the composer prominent instead of enlarging low-resolution examples. Long-form images scroll in both consumers. This gives composition review and touch interaction priority over compact 96px thumbnails and hover-only controls. The toolview reports waiting without a percentage because it has no intermediate checkpoints; only the job Node reports live slot counts. Native prompt disclosure keeps long instructions available without filling the conversation. The first-use template track offers visual examples and a direct history entry while preserving its existing retirement after generation.
+
 ## Alternatives considered
 
 - **Vendor calls inside the tool (the `image_to_prompt` shape)**: rejected — the Image2 mode needs the same vendor face without the tool registry, so the kernel is a service both consumers share; the reverse-promotion tool keeps its own inline vendor call because it has exactly one consumer today.

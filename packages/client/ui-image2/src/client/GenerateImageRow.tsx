@@ -14,13 +14,12 @@ export type GenerateImageRowProps = ToolCallViewProps
   & InjectFace<GenerateImageFace>
   & PropsLocale<'image2'>
 
-/** First line of the call's `prompt` argument for the collapsed summary. */
-function promptSummary(argsRaw: string): string {
+/** Prompt text from complete arguments; partial JSON remains inspectable. */
+function promptText(argsRaw: string): string {
   try {
     const parsed = JSON.parse(argsRaw) as { prompt?: unknown }
     if (typeof parsed.prompt === 'string' && parsed.prompt !== '') {
-      const newline = parsed.prompt.indexOf('\n')
-      return newline === -1 ? parsed.prompt : parsed.prompt.slice(0, newline)
+      return parsed.prompt
     }
   } catch {
     // Non-JSON args (mid-stream truncation): fall through to the raw string.
@@ -50,16 +49,19 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
             : gallery.failedSlots.length > 0 ? 'partial'
               : 'ok'
   const argsRaw = running ? block.argsRaw : (block.call?.argsRaw ?? '')
+  const prompt = promptText(argsRaw)
   const status = reading === 'running' ? t('row.running')
-    : reading === 'failed' ? t('row.failed')
-      : reading === 'partial' ? t('row.partial')
-        : reading === 'ok' && gallery !== null
-          ? t('row.summary', {
-            succeeded: gallery.images.length,
-            variants: gallery.variants,
-            ratio: gallery.aspectRatio,
-          })
-          : ''
+    : reading === 'stopped' ? t('row.stopped')
+      : reading === 'error' ? t('row.error')
+        : reading === 'failed' ? t('row.failed')
+          : reading === 'partial' ? t('row.partial')
+            : gallery !== null
+              ? t('row.summary', {
+                succeeded: gallery.images.length,
+                variants: gallery.variants,
+                ratio: gallery.aspectRatio,
+              })
+              : ''
   return (
     <div className={css.card} data-tool={toolName} data-state={reading}>
       <div className={css.row}>
@@ -71,15 +73,28 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
               : <IconSparkle16 size={14} />}
         </span>
         <span className={css.title}>{t('row.title')}</span>
-        <span className={css.separator} aria-hidden />
-        <span className={reading === 'error' ? css.error : css.summary}>{promptSummary(argsRaw)}</span>
-        {status !== '' && <span className={css.status}>{status}</span>}
+        {status !== '' && <span className={css.status} role="status">{status}</span>}
         {inspect !== undefined && (
           <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
             <IconInspectOutline12 />
           </button>
         )}
       </div>
+      {prompt !== '' && (
+        <details className={css.promptDetails}>
+          <summary>{prompt.split('\n')[0]}</summary>
+          <p>{prompt}</p>
+        </details>
+      )}
+      {running && (
+        <div className={css.waiting}>
+          <span className={css.tileSpinner} aria-hidden />
+          <span>{t('row.waiting')}</span>
+        </div>
+      )}
+      {(reading === 'error' || reading === 'stopped') && (
+        <p className={css.feedback}>{t(reading === 'stopped' ? 'row.stoppedHint' : 'row.errorHint')}</p>
+      )}
       {gallery !== null && <ImageGallery gallery={gallery} loadImage={loadImage} t={t} />}
     </div>
   )

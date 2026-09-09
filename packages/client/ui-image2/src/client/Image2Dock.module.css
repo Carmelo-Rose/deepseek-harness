@@ -1,8 +1,9 @@
 .dock {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 0 0;
+  padding: 0;
 }
 
 /* Track retired: the dock stays mounted for the history dialog, which portals
@@ -18,19 +19,22 @@
 .track {
   display: flex;
   gap: 8px;
-  padding-bottom: 2px;
+  padding: 4px 2px 8px;
   overflow-x: auto;
+  scroll-snap-type: x proximity;
 }
 
 .card {
   display: flex;
+  scroll-snap-align: start;
   flex: none;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   width: 168px;
   padding: 6px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   text-align: left;
@@ -57,8 +61,8 @@
 
 .thumb {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   object-fit: cover;
 }
@@ -83,8 +87,8 @@
 
 .desc {
   margin-top: 2px;
-  color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -126,7 +130,7 @@
 .meta,
 .empty,
 .error {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
@@ -144,4 +148,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}
+
+.dock > section {
+  min-width: 0;
 }

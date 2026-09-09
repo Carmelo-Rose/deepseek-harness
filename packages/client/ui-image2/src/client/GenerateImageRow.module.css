@@ -1,4 +1,5 @@
 .card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -8,6 +9,8 @@
   display: flex;
   align-items: center;
   min-height: 32px;
+  flex-wrap: wrap;
+  gap: 4px 0;
 }
 
 .icon {
@@ -53,8 +56,9 @@
 
 .status {
   flex: none;
-  margin-left: 8px;
-  color: var(--dsw-alias-label-caption);
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 24px;
 }
@@ -64,7 +68,7 @@
 }
 
 .card[data-state='running'] .status {
-  color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .card[data-state='failed'] .status,
@@ -77,23 +81,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   margin-left: 4px;
   padding: 0;
   border: none;
   border-radius: 999px;
   corner-shape: round;
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.card:hover .inspect,
-.inspect:focus-visible {
-  opacity: 1;
 }
 
 .inspect:hover {
@@ -104,34 +101,42 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-base);
+  padding: 4px 0;
 }
 
 .tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+  width: 100%;
+  max-width: 960px;
+}
+
+.tiles[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
 }
 
 .tile {
   position: relative;
+  max-width: 100%;
+  width: 100%;
 }
 
-/* Tile size: the settled tool row keeps the 96px square, while a live job
-   sets --image2-tile-* from its own aspect ratio so pending and committed
-   tiles share one shape and nothing reflows when an image lands. */
+/* Pending and committed previews share the requested aspect ratio. */
 .tileButton {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   cursor: pointer;
   transition: border-color 100ms ease;
@@ -142,29 +147,33 @@
 }
 
 .tileImage {
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .tileLoading {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
 
 /* Long-form results (marketing detail pages) are read, not glanced at: the
    tile becomes a scroll frame at the box's full width instead of a crop. */
 .tile[data-long] {
-  --image2-tile-width: 200px;
-  --image2-tile-height: 320px;
+  --image2-tile-width: 1;
+  --image2-tile-height: 1.4;
 }
 
 .tileScroll {
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   overflow: hidden auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   /* Elevated surface: the thumb takes the l2 elevation tokens (see ui-theme
      styles/scrollbar.css for the rebinding contract). */
@@ -179,45 +188,61 @@
   height: auto;
 }
 
-.tileActions {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  z-index: 1;
+.tileFooter {
+  padding: 12px 0 4px;
+}
+
+.tileCaption {
   display: flex;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 100ms ease;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tileActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tileAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-specific-input-major);
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 12px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
-.tile:hover .tileActions,
-.tileActions:focus-within {
-  opacity: 1;
+.tileAction:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tileButton:disabled {
+  cursor: wait;
 }
 
 .tileError {
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   cursor: pointer;
 }
@@ -232,11 +257,13 @@
   gap: 10px;
   align-items: center;
   justify-content: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -268,7 +295,7 @@
 .tilePendingLabel {
   position: relative;
   z-index: 1;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
@@ -298,11 +325,13 @@
   gap: 4px;
   align-items: center;
   justify-content: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   text-align: center;
 }
@@ -380,4 +409,86 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-state-error-primary);
+}
+.promptDetails {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.promptDetails summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.promptDetails p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 112px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.waiting .tileSpinner {
+  flex: none;
+}
+
+.feedback {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.card :is(button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 3px;
+}
+
+.tileButton,
+.tileScroll,
+.tilePending,
+.tileFailed,
+.tileError {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+@media (pointer: coarse) {
+  .tileAction,
+  .inspect,
+  .tileRetry {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.tileAction:last-child {
+  margin-left: auto;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.tileAction svg { flex: none; }
+
+@media (max-width: 600px) {
+  .tiles { grid-template-columns: minmax(0, 1fr); }
+  .tileAction { padding-inline: 10px; }
 }

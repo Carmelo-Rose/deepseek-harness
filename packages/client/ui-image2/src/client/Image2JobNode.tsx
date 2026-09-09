@@ -43,13 +43,14 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
             : 'ok'
   const summary = status === 'running'
     ? t('row.progress', { done: snapshot.succeeded, total: variants })
-    : reading === 'failed' ? t('row.failed')
-      : reading === 'partial' ? t('row.partial')
-        : t('row.summary', {
-          succeeded: snapshot.succeeded,
-          variants,
-          ratio: aspectRatio,
-        })
+    : reading === 'stopped' ? t('row.stopped')
+      : reading === 'failed' ? t('row.failed')
+        : reading === 'partial' ? t('row.partial')
+          : t('row.summary', {
+            succeeded: snapshot.succeeded,
+            variants,
+            ratio: aspectRatio,
+          })
   // A run the reader just started must be watchable. The Chat scrollport reads
   // an unrecorded scroll as reader input, so landing at the floor hands follow
   // ownership back — which is exactly what someone who just pressed Send wants.
@@ -60,7 +61,7 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
   }, [status])
 
   return (
-    <div ref={cardRef} className={css.card} data-image2-job={jobId} data-state={reading}>
+    <div ref={cardRef} className={`${css.card} ${jobCss.job}`} data-single={variants === 1 || undefined} data-image2-job={jobId} data-state={reading}>
       <div className={css.row}>
         <span className={css.icon}>
           {reading === 'failed'
@@ -70,9 +71,7 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
               : <IconSparkle16 size={14} />}
         </span>
         <span className={css.title}>{t('job.title')}</span>
-        <span className={css.separator} aria-hidden />
-        <span className={css.summary}>{prompt}</span>
-        <span className={css.status}>{summary}</span>
+        <span className={css.status} role="status">{summary}</span>
         {status === 'running' && (
           <button
             type="button"
@@ -83,6 +82,10 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
           </button>
         )}
       </div>
+      <details className={css.promptDetails}>
+        <summary>{prompt.split('\n')[0]}</summary>
+        <p>{prompt}</p>
+      </details>
       {snapshot.slots.length > 0 && (
         <Image2SlotGallery
           slots={snapshot.slots}

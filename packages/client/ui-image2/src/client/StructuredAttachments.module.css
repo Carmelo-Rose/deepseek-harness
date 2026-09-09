@@ -6,7 +6,9 @@
 
 .slot {
   display: flex;
-  flex: none;
+  flex: 1;
+  min-width: 0;
+  max-width: 180px;
   flex-direction: column;
   gap: 4px;
 }
@@ -17,15 +19,13 @@
   line-height: 18px;
 }
 
-/* Square wells: a reference image is judged by its crop, and a square keeps
-   both slots the same weight whatever the source aspect ratio is. */
 .empty,
 .filled {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
+  width: 100%;
+  height: 112px;
   overflow: hidden;
   border: 1px dashed var(--dsw-alias-border-l3);
   border-radius: 10px;
@@ -35,7 +35,7 @@
 .empty {
   gap: 2px;
   padding: 0;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition: border-color 100ms ease, color 100ms ease;
 }
@@ -46,7 +46,8 @@
 }
 
 .empty:focus-visible {
-  outline: none;
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
   border-color: var(--dsw-alias-state-business-primary);
 }
 
@@ -69,35 +70,40 @@
 .thumb {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
-/* The remove control is chrome over the image, so it stays out of the way
-   until the slot is hovered or the button itself takes keyboard focus. */
 .remove {
   position: absolute;
   top: 4px;
   right: 4px;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-alias-bg-mask-1);
   color: var(--dsw-alias-label-primary-foreground);
-  opacity: 0;
   cursor: pointer;
-  transition: opacity 100ms ease;
-}
-
-.filled:hover .remove,
-.remove:focus-visible {
-  opacity: 1;
 }
 
 .remove:disabled {
   cursor: default;
+}
+
+@media (pointer: coarse) {
+  .remove { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty,
+  .remove { transition: none; }
+}
+
+.remove:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
 }

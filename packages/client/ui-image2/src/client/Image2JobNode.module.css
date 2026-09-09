@@ -11,3 +11,12 @@
   line-height: 20px;
   cursor: pointer;
 }
+
+.job {
+  width: 100%;
+  max-width: 960px;
+}
+
+.job[data-single] {
+  max-width: 560px;
+}

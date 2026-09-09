@@ -377,7 +377,7 @@ describe('Image2Dock', () => {
       attachImages,
       t,
     } as unknown as Image2DockProps} />)
-    fireEvent.click(screen.getByRole('listitem', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
     await waitFor(() => { expect(screen.getByText('历史提示')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
@@ -412,7 +412,7 @@ describe('Image2Dock template track lifecycle', () => {
       attachImages: vi.fn(),
       t,
     } as unknown as Image2DockProps} />)
-    expect(screen.queryByRole('listitem', { name: '电商详情页' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
 
@@ -438,7 +438,7 @@ describe('Image2Dock template track lifecycle', () => {
       attachImages: vi.fn(),
       t,
     } as unknown as Image2DockProps} />)
-    expect(screen.queryByRole('listitem', { name: '电商详情页' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
     // The retired track reserves no row above the composer either.
     expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
   })
@@ -677,7 +677,7 @@ describe('Image2Dock controls and history actions', () => {
       attachImages: vi.fn(),
       t,
     } as unknown as Image2DockProps} />)
-    fireEvent.click(screen.getByRole('listitem', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
     store.actions.setHistoryOpen(true)
     await waitFor(() => { expect(screen.getByText('history down')).toBeTruthy() })
