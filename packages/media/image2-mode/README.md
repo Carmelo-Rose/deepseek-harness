@@ -37,23 +37,26 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 
 `generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
 
-`prompt` is what the user wrote and what the task card and history show; `generationPrompt` is what the vendor receives (the Image2 UI compiles `@subject` chips into `参考图N（name）` before calling). Omit it when the two are identical. `model` is the UI-facing model + quality pair, not a vendor model id:
+`prompt` is what the user wrote and what the task card and history show; `generationPrompt` is what the vendor receives (the Image2 UI compiles `@subject` chips into `参考图N（name）` before calling). Omit it when the two are identical. `model` is the UI-facing model + quality pair, not a vendor model id; each model takes only the quality tiers its capability table exposes:
 
 | UI model | Quality | Vendor `model` | `imageSize` |
 |---|---|---|---|
 | GPT Image 2 | standard | `gpt-image-2` | omitted |
 | GPT Image 2 | hd 4K | `gpt-image-2-vip` | `4K` (the kernel sends it as pixel dimensions in `aspectRatio`) |
+| GPT Image 2.5 | standard | `gpt-image-2.5` | omitted |
+| GPT Image 2.5 Flare | hd 2K / 4K | `gpt-image-2.5-flare` | `2K` / `4K` |
+| GPT Image 2.5 Sunburst | hd 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
 | Nano Banana 2 | standard | `nano-banana-fast` | omitted |
 | Nano Banana 2 | hd 4K | `nano-banana-2` | `4K` |
 
-There are four legal routes: two models, each at standard or HD, and HD is 4K only. The HD arm still names `size` so a history row records the resolution it ran at. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
+`gpt-image-2.5` is standard-only, `gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` are HD-only (2K/4K), and the other two take both. The HD arm names `size` so a history row records the resolution it ran at. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes) and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
+The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface keeps version 2 — every version-2 row is still legal under the widened per-model schema, so old media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
 
 <a id="session-events"></a>
 ## Session events

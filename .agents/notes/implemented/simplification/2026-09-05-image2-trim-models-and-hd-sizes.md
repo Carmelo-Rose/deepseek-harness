@@ -62,3 +62,4 @@ A product-user-visible GUI change: the PR must carry a GIF recorded from its rea
 ## Related
 
 - [Image2 subject references and model selection](../feature/2026-09-04-image2-subject-references-and-model-selection.md) — introduced the three-model / three-HD-size surface this trims, and the version-1 pre-release stance this reuses.
+- [Add the gpt-image-2.5 family to Image2](../feature/2026-09-09-image2-add-gpt-2-5-models.md) — partially supersedes the clean two-by-two / 4K-only surface here by widening to five models with per-model quality tiers, while keeping the Pro removal and this `-vip` pixel encoding.

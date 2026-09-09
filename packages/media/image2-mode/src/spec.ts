@@ -9,8 +9,9 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2JobId, Image2JobSlot,
-  Image2JobSnapshot, Image2ModelSelection, Image2VariantCount,
+  Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
 } from './types.ts'
+import { IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES } from './types.ts'
 
 const nonNegativeSafeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 
@@ -43,7 +44,8 @@ const slotSchema = z.object({
   error: z.string().optional(),
 }) as unknown as z.ZodType<Image2JobSlot>
 
-const hdSizeSchema = z.literal('4K') satisfies z.ZodType<Image2HdSize>
+/** One accepted HD output size, from the HD sizes Image2 exposes. */
+const hdSizeSchema = z.union(IMAGE2_HD_SIZES.map(size => z.literal(size))) satisfies z.ZodType<Image2HdSize>
 
 const snapshotSchema = z.object({
   slots: z.array(slotSchema),
@@ -55,21 +57,29 @@ const snapshotSchema = z.object({
 }) as unknown as z.ZodType<Image2JobSnapshot>
 
 /**
- * The four legal model routes: two models, each at standard or HD-4K. The HD
- * arm still names `size` so a row records the resolution it ran at, even though
- * `4K` is the only value.
+ * Enumerate one legal model+quality route per capability-table entry: a model
+ * gets a standard arm when it supports standard, and one HD arm per accepted
+ * size. Building the union from `IMAGE2_MODEL_CAPABILITIES` keeps the schema
+ * and the wire check on the same route set, so a row that pairs a standard-only
+ * model with HD — or vice versa — is rejected on write and on reopen. The HD
+ * arm still names `size` so a row records the resolution it ran at.
  */
-const modelSelectionSchema = z.union([
-  z.object({
-    model: z.union([z.literal('gpt-image-2'), z.literal('nano-banana-2')]),
-    quality: z.literal('standard'),
-  }),
-  z.object({
-    model: z.union([z.literal('gpt-image-2'), z.literal('nano-banana-2')]),
-    quality: z.literal('hd'),
-    size: hdSizeSchema,
-  }),
-]) as unknown as z.ZodType<Image2ModelSelection>
+function modelSelectionArm(model: Image2ModelChoice): z.ZodTypeAny[] {
+  const capability = IMAGE2_MODEL_CAPABILITIES[model]
+  const arms: z.ZodTypeAny[] = []
+  if (capability.supportsStandard) {
+    arms.push(z.object({ model: z.literal(model), quality: z.literal('standard') }))
+  }
+  for (const size of capability.hdSizes) {
+    arms.push(z.object({ model: z.literal(model), quality: z.literal('hd'), size: z.literal(size) }))
+  }
+  return arms
+}
+
+/** The model+quality routes any one history row may hold. */
+const modelSelectionSchema = z.union(
+  IMAGE2_MODEL_CHOICES.flatMap(modelSelectionArm),
+) as unknown as z.ZodType<Image2ModelSelection>
 
 const aspectRatioSchema = z.union([
   z.literal('1:1'),
@@ -107,8 +117,11 @@ export const image2HistoryDomainSpec = defineDomain({
   // v1 adds sessionId, the compiled generation prompt, and the model
   // selection. v2 drops Nano Banana Pro and the 1K/2K HD sizes, so a v1 row
   // that used either no longer satisfies the model or size schemas.
+  // The v2 -> current widening (five models, 2K/4K HD, per-model capability)
+  // keeps version here: every v2 row's model/quality/size is still legal under
+  // the new schema, so old media reopen unchanged instead of being rejected.
   // Pre-release stance: no compatibleVersions, so an older medium is rejected
-  // instead of migrated.
+  // rather than migrated.
   version: 2,
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),

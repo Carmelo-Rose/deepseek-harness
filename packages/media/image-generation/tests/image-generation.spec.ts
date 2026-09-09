@@ -554,6 +554,40 @@ describe('imageGeneration high-definition sizing', () => {
     expect(snapshot.imageSize).toBe('4K')
   })
 
+  it('encodes gpt-image-2.5-flare size as pixel dimensions in aspectRatio with no imageSize field', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      aspectRatio: '3:4',
+      model: 'gpt-image-2.5-flare',
+      imageSize: '2K',
+    }).result
+    const body = requestBody(fetchMock)
+    expect(body).toMatchObject({ model: 'gpt-image-2.5-flare', aspectRatio: '1728x2304' })
+    expect(body).not.toHaveProperty('imageSize')
+    expect(snapshot.model).toBe('gpt-image-2.5-flare')
+    expect(snapshot.imageSize).toBe('2K')
+  })
+
+  it('encodes gpt-image-2.5-sunburst 4K as pixel dimensions in aspectRatio', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      aspectRatio: '3:4',
+      model: 'gpt-image-2.5-sunburst',
+      imageSize: '4K',
+    }).result
+    const body = requestBody(fetchMock)
+    expect(body).toMatchObject({ model: 'gpt-image-2.5-sunburst', aspectRatio: '2448x3264' })
+    expect(body).not.toHaveProperty('imageSize')
+    expect(snapshot.model).toBe('gpt-image-2.5-sunburst')
+    expect(snapshot.imageSize).toBe('4K')
+  })
+
   it('rejects gpt-image-2-vip without an imageSize before any fetch', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

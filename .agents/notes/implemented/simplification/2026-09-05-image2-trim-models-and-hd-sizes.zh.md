@@ -62,3 +62,4 @@ Image2 的模型面成了干净的二乘二：两个模型，标准或高清 4K�
 ## Related
 
 - [Image2 subject references and model selection](../feature/2026-09-04-image2-subject-references-and-model-selection.zh.md) — 引入了本次精简的三模型 / 三高清尺寸面，以及本次复用的版本 1 预发布立场。
+- [在 Image2 中新增 gpt-image-2.5 家族模型](../feature/2026-09-09-image2-add-gpt-2-5-models.zh.md) — 部分超驰了本文 2×2 / 仅 4K 的表面，扩宽为按模型能力表排布的五个模型，同时保留 Pro 移除与本文的 `-vip` 像素编码修正。

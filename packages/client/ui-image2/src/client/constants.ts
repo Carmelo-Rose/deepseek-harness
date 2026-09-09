@@ -1,5 +1,5 @@
 import type {
-  Image2AspectRatio, Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2HdSize, Image2ModelCapability, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 
 /** Aspect ratios accepted by Image2 UI controls; mirrors `IMAGE2_ASPECT_RATIOS` in image2-mode. */
@@ -9,14 +9,29 @@ export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as con
 export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const satisfies readonly Image2VariantCount[]
 
 /**
- * The two model names the Image2 UI shows, in menu order. Vendor variant ids
+ * The five model names the Image2 UI shows, in menu order. Vendor variant ids
  * (`-vip`, `-fast`) never appear here: the Host resolves them from the model +
  * quality pair.
  */
-export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2'] as const satisfies readonly Image2ModelChoice[]
+export const IMAGE2_MODEL_CHOICES = [
+  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'nano-banana-2',
+] as const satisfies readonly Image2ModelChoice[]
 
-/** The high-definition size offered beside the standard option; the HD tier is 4K only. */
-export const IMAGE2_HD_SIZES = ['4K'] as const satisfies readonly Image2HdSize[]
+/** The high-definition sizes offered beside the standard option, in menu order. */
+export const IMAGE2_HD_SIZES = ['2K', '4K'] as const satisfies readonly Image2HdSize[]
+
+/**
+ * Per-model quality tiers the Image2 UI shows; mirrors `IMAGE2_MODEL_CAPABILITIES`
+ * in image2-mode. The quality menu and the model-switch rules read from this,
+ * so an HD-only model never shows a standard row and vice versa.
+ */
+export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
+  'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
+  'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
+  'gpt-image-2.5-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'nano-banana-2': { supportsStandard: true, hdSizes: ['4K'] },
+}
 
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-09-05-image2-trim-models-and-hd-sizes.md
-2026-09-05-image2-trim-models-and-hd-sizes.md: ba4872108194f4c93394f39f0224e2ccab83c848
-2026-09-05-image2-trim-models-and-hd-sizes.zh.md: 0b3e4f08d9ed5ef2ba519d97256ecbf89ed5422a
+2026-09-05-image2-trim-models-and-hd-sizes.md: ca7f98d2e91bf43e32df4342f9c6fcd0091870aa
+2026-09-05-image2-trim-models-and-hd-sizes.zh.md: 1f0013361957b152758572217e7592dd3bd53f6b

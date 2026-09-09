@@ -11,7 +11,7 @@ import type {
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
   IMAGE2_VARIANT_COUNTS,
 } from './constants.ts'
 import { image2SelectModel, image2SelectQuality } from './models.ts'
@@ -267,8 +267,10 @@ export function Image2Chip({
         icon={<IconFullscreenOutline16 />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
-          { id: 'standard', label: t('quality.standard') },
-          ...IMAGE2_HD_SIZES.map(size => ({ id: size, label: t('quality.hd', { size }) })),
+          ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
+            ? [{ id: 'standard' as const, label: t('quality.standard') }]
+            : []),
+          ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.map(size => ({ id: size, label: t('quality.hd', { size }) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
         onSelect={(id) => {

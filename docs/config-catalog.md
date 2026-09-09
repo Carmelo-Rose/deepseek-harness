@@ -1127,7 +1127,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:89`](../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:95`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 

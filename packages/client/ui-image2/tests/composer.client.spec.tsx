@@ -214,13 +214,13 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
     expect(store.getState().variants).toBe(6)
-    // Two model names, never a vendor variant id.
+    // Five model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'Nano Banana 2'])
+      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
-    // The quality control offers exactly standard and HD 4K.
+    // The quality control offers exactly standard and HD 4K for a two-tier model.
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
       .toEqual(['标准', '高清 4K'])
@@ -233,6 +233,21 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    // A standard-only model drops the HD tier and the menu shows just standard.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
+    // An HD-only model shows no standard row and only its two sizes; picking one
+    // clamps the selection onto the 2K/4K pair.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
@@ -250,7 +265,7 @@ describe('Image2Chip', () => {
       draftText: '一只猫',
       references: [],
       imageIds: [],
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' },
       aspectRatio: '4:3',
       variants: 6,
     })

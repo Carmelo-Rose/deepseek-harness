@@ -76,6 +76,39 @@ describe('model selection rules', () => {
     expect(image2SelectQuality({ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'standard'))
       .toEqual({ model: 'nano-banana-2', quality: 'standard' })
   })
+
+  it('clamps to standard when the target model has no HD tier', () => {
+    const hd = { model: 'gpt-image-2', quality: 'hd', size: '4K' } as const
+    expect(image2SelectModel(hd, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.5', quality: 'standard' }, '2K'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+  })
+
+  it('clamps to the first HD size when the target model has no standard tier', () => {
+    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
+    expect(image2SelectModel(standard, 'gpt-image-2.5-flare'))
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+    expect(image2SelectModel(standard, 'gpt-image-2.5-sunburst'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'standard'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' })
+  })
+
+  it('carries an HD size the target offers, and falls back to default otherwise', () => {
+    const flare4k = { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' } as const
+    expect(image2SelectModel(flare4k, 'gpt-image-2.5-sunburst'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' })
+    // Switching a 4K HD selection to another model that offers 4K keeps it.
+    expect(image2SelectModel(flare4k, 'gpt-image-2'))
+      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    // A 2K selection switches to a model that does not offer 2K, so it clamps
+    // to that model's default rather than a guessed size.
+    expect(image2SelectModel({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2'))
+      .toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(image2SelectQuality(flare4k, '2K'))
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+  })
 })
 
 describe('Image2SubjectRegistry', () => {

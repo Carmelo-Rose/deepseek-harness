@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { image2HistoryDomainSpec } from './spec.ts'
-import { IMAGE2_DEFAULT_MODEL, isImage2ModelSelection, resolveImage2Model } from './types.ts'
+import { IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, isImage2ModelSelection, resolveImage2Model } from './types.ts'
 import type {
   Image2CancelRequest,
   Image2CancelResult,
@@ -28,6 +28,7 @@ import type {
   Image2GenerateRequest,
   Image2GenerateResult,
   Image2GenerateValue,
+  Image2HdSize,
   Image2HistoryItem,
   Image2JobEventData,
   Image2JobId,
@@ -75,9 +76,11 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
     failed: source.failed,
     stopped: source.stopped,
     model: source.model,
-    // Image2 only ever asks the kernel for 4K (see resolveImage2Model), so a
-    // present kernel imageSize is always the one HD size this checkpoint holds.
-    ...source.imageSize === '4K' ? { imageSize: source.imageSize } : {},
+    // Image2 only requests the HD sizes it exposes (2K/4K), so a present kernel
+    // imageSize within that set is the one HD size this checkpoint holds.
+    ...(IMAGE2_HD_SIZES as readonly string[]).includes(String(source.imageSize))
+      ? { imageSize: source.imageSize as Image2HdSize }
+      : {},
   })
 }
 
@@ -121,8 +124,8 @@ function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
 
 /**
  * Resolve the request's model selection, defaulting an omitted one and
- * rejecting anything outside the four legal routes (an unknown model, or an HD
- * size other than 4K) loudly.
+ * rejecting anything outside the per-model legal routes (an unknown model, or a
+ * quality/size pair the model cannot take) loudly.
  * @param selection - the wire selection, possibly absent.
  * @returns the validated selection.
  */

@@ -27,25 +27,52 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
 /**
- * The two models Image2 shows, in display order. These are UI identities, not
+ * The five models Image2 shows, in display order. These are UI identities, not
  * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
  * model (`-fast` / `-vip` variants included), so the UI never has to name a
  * variant the user did not ask for.
  */
-export const IMAGE2_MODEL_CHOICES = ['gpt-image-2', 'nano-banana-2'] as const
+export const IMAGE2_MODEL_CHOICES = [
+  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'nano-banana-2',
+] as const
 
 /** One model the Image2 UI offers. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
-/** The Image2 high-definition tier, which is 4K only. */
-export const IMAGE2_HD_SIZES = ['4K'] as const
+/** High-definition output sizes the Image2 HD tier accepts, in display order. */
+export const IMAGE2_HD_SIZES = ['2K', '4K'] as const
 
 /** One accepted high-definition output size. */
 export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
 
 /**
- * One model + quality selection. Both models accept either quality; an HD
- * selection also names its size, which is always `4K`.
+ * The quality tiers one model can take. Models differ: `gpt-image-2.5` is
+ * standard-only, `gpt-image-2.5-flare` / `-sunburst` are HD-only, and the other
+ * two take both. `IMAGE2_MODEL_CAPABILITIES` keys this per model; every
+ * validator and the vendor resolver read from it, so a capability cannot drift
+ * from the routes a wire or history row may carry.
+ */
+export interface Image2ModelCapability {
+  /** True when standard quality is legal for this model. */
+  readonly supportsStandard: boolean
+  /** The HD sizes this model accepts; empty when it has no HD tier. */
+  readonly hdSizes: readonly Image2HdSize[]
+}
+
+/** Per-model quality capabilities, mirroring {@link IMAGE2_MODEL_CHOICES} order. */
+export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
+  'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
+  'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
+  'gpt-image-2.5-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'nano-banana-2': { supportsStandard: true, hdSizes: ['4K'] },
+}
+
+/**
+ * One model + quality selection, restricted to routes that exist by the
+ * discriminated union here only in shape — legality by model is enforced by
+ * {@link isImage2ModelSelection} at every wire boundary, so this broad union
+ * is not itself an allowance.
  */
 export type Image2ModelSelection =
   | { readonly model: Image2ModelChoice; readonly quality: 'standard' }
@@ -65,32 +92,62 @@ export interface Image2ResolvedModel {
   readonly imageSize?: Image2HdSize
 }
 
+/** Vendor model id for one UI model at standard quality; absent when it has none. */
+const IMAGE2_STANDARD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
+  'gpt-image-2': 'gpt-image-2',
+  'gpt-image-2.5': 'gpt-image-2.5',
+  'gpt-image-2.5-flare': undefined,
+  'gpt-image-2.5-sunburst': undefined,
+  'nano-banana-2': 'nano-banana-fast',
+}
+
+/** Vendor model id for one UI model at HD quality; absent when it has none. */
+const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
+  'gpt-image-2': 'gpt-image-2-vip',
+  'gpt-image-2.5': undefined,
+  'gpt-image-2.5-flare': 'gpt-image-2.5-flare',
+  'gpt-image-2.5-sunburst': 'gpt-image-2.5-sunburst',
+  'nano-banana-2': 'nano-banana-2',
+}
+
 /**
  * Resolve one UI selection to the vendor model and optional output size.
+ * The selection is already known legal — {@link isImage2ModelSelection} runs at
+ * every wire boundary — so a quality the model cannot take is a programmer
+ * error here and fails loud instead of silently picking a fallback vendor.
  * @param selection - the UI model + quality pair.
  * @returns the vendor model id and, for HD selections, the output size.
  */
 export function resolveImage2Model(selection: Image2ModelSelection): Image2ResolvedModel {
   if (selection.quality === 'standard') {
-    return Object.freeze({ model: selection.model === 'gpt-image-2' ? 'gpt-image-2' : 'nano-banana-fast' })
+    const model = IMAGE2_STANDARD_VENDOR[selection.model]
+    if (model === undefined) {
+      throw new Error(`image2: model ${selection.model} has no standard vendor model`)
+    }
+    return Object.freeze({ model })
   }
-  const model = selection.model === 'gpt-image-2' ? 'gpt-image-2-vip' : 'nano-banana-2'
+  const model = IMAGE2_HD_VENDOR[selection.model]
+  if (model === undefined) {
+    throw new Error(`image2: model ${selection.model} has no HD vendor model`)
+  }
   return Object.freeze({ model, imageSize: selection.size })
 }
 
 /**
  * Validate one selection arriving over the wire; the discriminated union is a
- * compile-time guarantee only, so the Remote boundary re-checks it.
+ * compile-time guarantee only, so the Remote boundary re-checks it against the
+ * per-model capability table.
  * @param selection - candidate selection.
- * @returns whether the pair is one of the four legal routes (two models × standard/HD-4K).
+ * @returns whether the pair is one of the legal model/quality/size routes.
  */
 export function isImage2ModelSelection(selection: unknown): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size } = selection as Record<string, unknown>
   if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
-  if (quality === 'standard') return size === undefined
+  const capability = IMAGE2_MODEL_CAPABILITIES[model as Image2ModelChoice]
+  if (quality === 'standard') return capability.supportsStandard && size === undefined
   if (quality !== 'hd') return false
-  return typeof size === 'string' && (IMAGE2_HD_SIZES as readonly string[]).includes(size)
+  return typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size)
 }
 
 /** Live state of one variant slot, identical to the kernel snapshot field. */

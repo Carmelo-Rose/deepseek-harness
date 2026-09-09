@@ -36,11 +36,17 @@ export const IMAGE_SIZES = ['1K', '2K', '4K'] as const
 export type ImageSize = (typeof IMAGE_SIZES)[number]
 
 /**
- * The vendor model that carries output size as pixel dimensions inside
- * `aspectRatio` instead of a ratio tag plus `imageSize`: `gpt-image-2-vip`
- * rejects ratio tags and has no `imageSize` field.
+ * Vendor models that carry output size as pixel dimensions inside `aspectRatio`
+ * instead of a ratio tag: they reject ratio tags like `3:4` / `9:16` and want a
+ * `WIDTHxHEIGHT` string. `gpt-image-2-vip` has no `imageSize` field;
+ * `gpt-image-2.5-flare` / `-sunburst` ignore it. The kernel drops `imageSize`
+ * for all three. Verified against the live MONO_IMAGE vendor on 2026-09-09.
  */
-const PIXEL_DIMENSION_MODEL = 'gpt-image-2-vip'
+const PIXEL_DIMENSION_MODELS: ReadonlySet<string> = new Set([
+  'gpt-image-2-vip',
+  'gpt-image-2.5-flare',
+  'gpt-image-2.5-sunburst',
+])
 
 /**
  * `gpt-image-2-vip` output dimensions per accepted aspect ratio and size, from
@@ -249,8 +255,9 @@ interface SlotRun {
 
 /**
  * Vendor `aspectRatio` and `imageSize` body fields for one model. Most models
- * take the ratio tag as-is with `imageSize` beside it; `gpt-image-2-vip` takes
- * the pixel-dimension string in `aspectRatio` and no `imageSize`.
+ * take the ratio tag as-is with `imageSize` beside it; a pixel-dimension model
+ * (see {@link PIXEL_DIMENSION_MODELS}) takes the `WIDTHxHEIGHT` string in
+ * `aspectRatio` and no `imageSize`.
  * @param model - vendor model id being called.
  * @param aspectRatio - the requested ratio tag.
  * @param imageSize - the requested HD size, if any.
@@ -261,9 +268,9 @@ function vendorSizing(
   aspectRatio: AspectRatio,
   imageSize: ImageSize | undefined,
 ): { readonly aspectRatio: string; readonly imageSize: ImageSize | undefined } {
-  if (model !== PIXEL_DIMENSION_MODEL) return { aspectRatio, imageSize }
-  /* v8 ignore next -- validateRequest already rejects gpt-image-2-vip without imageSize */
-  if (imageSize === undefined) throw new Error(`image-generation: model ${PIXEL_DIMENSION_MODEL} requires imageSize`)
+  if (!PIXEL_DIMENSION_MODELS.has(model)) return { aspectRatio, imageSize }
+  /* v8 ignore next -- validateRequest already rejects a pixel-dimension model without imageSize */
+  if (imageSize === undefined) throw new Error(`image-generation: model ${model} requires imageSize`)
   return { aspectRatio: PIXEL_DIMENSIONS[aspectRatio][imageSize], imageSize: undefined }
 }
 
@@ -397,8 +404,8 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (request.imageSize !== undefined && !(IMAGE_SIZES as readonly string[]).includes(request.imageSize)) {
     throw new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
   }
-  if (request.model === PIXEL_DIMENSION_MODEL && request.imageSize === undefined) {
-    throw new Error(`image-generation: model ${PIXEL_DIMENSION_MODEL} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
+  if (request.model !== undefined && PIXEL_DIMENSION_MODELS.has(request.model) && request.imageSize === undefined) {
+    throw new Error(`image-generation: model ${request.model} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
   }
   return request
 }

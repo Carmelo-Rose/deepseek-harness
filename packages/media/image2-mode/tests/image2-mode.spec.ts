@@ -478,6 +478,11 @@ describe('Image2 model routing', () => {
   const ROUTES = [
     [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined],
     [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K'],
+    [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined],
+    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.5-flare', '2K'],
+    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.5-flare', '4K'],
+    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K'],
+    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K'],
     [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined],
     [{ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'nano-banana-2', '4K'],
   ] as const
@@ -489,15 +494,45 @@ describe('Image2 model routing', () => {
       )
       expect(isImage2ModelSelection(selection)).toBe(true)
     }
-    // Nano Banana Pro is gone, HD is 4K-only, a standard arm carries no size,
-    // and a high-definition selection needs one.
+    // Nano Banana Pro and 1K HD are gone and each model keeps only its own
+    // capability: a standard-only model takes no HD, an HD-only model takes no
+    // standard, an HD model rejects a size it does not offer, and a standard arm
+    // carries no size.
     expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '2K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-flare', quality: 'standard' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'sdxl', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'ultra' })).toBe(false)
     expect(isImage2ModelSelection(null)).toBe(false)
+  })
+
+  it('records a 2K HD run on the snapshot and encodes it as pixel dimensions on the body', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-hd-2k'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // The flare is a pixel-dimension model, so the vendor body carries the size
+    // inside aspectRatio and no imageSize; the Image2 snapshot keeps the HD size.
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-flare', aspectRatio: '1152x2048' })
+    expect(bodies[0]).not.toHaveProperty('imageSize')
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-flare', imageSize: '2K' })
   })
 
   it('sends the resolved model and size, and records both on the snapshot', async () => {
