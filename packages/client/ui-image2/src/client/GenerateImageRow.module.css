@@ -21,11 +21,15 @@
 }
 
 .title {
-  flex: none;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--dsw-alias-state-business-primary);
   font-size: 14px;
   font-weight: 500;
   line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .separator {
@@ -205,10 +209,13 @@
 .tileActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.tileAction {
+.tileAction,
+.tileActionPrimary,
+.tileActionMore {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -225,8 +232,100 @@
   cursor: pointer;
 }
 
-.tileAction:hover {
+.tileActionPrimary {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.tileActionMore {
+  margin-left: auto;
+  min-width: 36px;
+  padding-inline: 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tileAction:hover,
+.tileActionPrimary:hover,
+.tileActionMore:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tileActionPrimary:hover {
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.tileSelect {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  cursor: pointer;
+}
+
+.tileSelect input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.tile[data-selected] .tileButton,
+.tile[data-selected] .tileScroll {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.selectionCount {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.selectionAction,
+.selectionActionPrimary,
+.selectionClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selectionActionPrimary {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.selectionClear {
+  margin-left: auto;
+  border: none;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tileButton:disabled {
@@ -473,22 +572,25 @@
 
 @media (pointer: coarse) {
   .tileAction,
+  .tileActionPrimary,
+  .tileActionMore,
   .inspect,
-  .tileRetry {
+  .tileRetry,
+  .selectionAction,
+  .selectionActionPrimary,
+  .selectionClear {
     min-height: 44px;
     min-width: 44px;
   }
 }
 
-.tileAction:last-child {
-  margin-left: auto;
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.tileAction svg { flex: none; }
+.tileActionPrimary svg,
+.tileActionMore svg,
+.selectionAction svg,
+.selectionActionPrimary svg { flex: none; }
 
 @media (max-width: 600px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }
-  .tileAction { padding-inline: 10px; }
+  .tileAction,
+  .tileActionPrimary { padding-inline: 10px; }
 }

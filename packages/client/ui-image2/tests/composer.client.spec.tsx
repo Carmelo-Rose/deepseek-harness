@@ -1020,7 +1020,7 @@ describe('Image2JobNode actions', () => {
     }, { useAsReference })
     const button = await screen.findByRole('button', { name: '作为参考图继续生成：生成图片' })
     fireEvent.click(button)
-    expect(useAsReference).toHaveBeenCalledWith(snapshot.slots[0]?.image)
+    expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
   })
 
   it('scrolls a long-form result instead of cropping it to a tile', async () => {
@@ -1042,8 +1042,66 @@ describe('Image2JobNode actions', () => {
     // The picture is a scroll frame here, so opening the original is its own
     // control rather than a click on the image.
     expect(image.closest('button')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('titles the batch from the prompt and keeps album history off the card', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '夜间直闪\n第二行', aspectRatio: '9:16', variants: 1,
+      snapshot, status: 'completed',
+    })
+    expect(screen.getByText('夜间直闪')).toBeTruthy()
+    expect(screen.queryByText('← 相册')).toBeNull()
+    expect(screen.queryByRole('button', { name: '组图' })).toBeNull()
+    await screen.findByAltText('生成图片')
+    expect(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '下载：生成图片' })).toBeNull()
+  })
+
+  it('selects tiles and downloads or continues with the selection', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      renderJob({
+        jobId: 'job-1', prompt: '多选', aspectRatio: '1:1', variants: 2,
+        snapshot: {
+          slots: [
+            {
+              index: 0, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'a.png',
+              },
+            },
+            {
+              index: 1, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'b.png',
+              },
+            },
+          ],
+          succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+        },
+        status: 'completed',
+      }, { useAsReference })
+      await screen.findByAltText('a.png')
+      await screen.findByAltText('b.png')
+      fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
+      fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
+      expect(screen.getByText('已选 2 张')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '下载已选' }))
+      await waitFor(() => { expect(click).toHaveBeenCalledTimes(2) })
+      fireEvent.click(screen.getByRole('button', { name: '用已选继续创作' }))
+      expect(useAsReference).toHaveBeenCalledWith([
+        expect.objectContaining({ attachmentId: 'sha256:a' }),
+        expect.objectContaining({ attachmentId: 'sha256:b' }),
+      ])
+    } finally {
+      click.mockRestore()
+    }
   })
 })
 
@@ -1194,7 +1252,7 @@ describe('composer inject closures', () => {
       loadImage: (attachment: ImageAttachmentRef) => Promise<string>
       cancel: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number) => Promise<void>
-      useAsReference: (image: ImageAttachmentRef) => Promise<void>
+      useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
     const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')
     left.setPresentation({ kind: 'rail', maxImages: 6 })
@@ -1297,7 +1355,7 @@ describe('composer inject closures', () => {
     retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
-    await face.useAsReference(ref)
+    await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
   })
 })

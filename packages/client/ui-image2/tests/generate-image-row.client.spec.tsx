@@ -60,7 +60,7 @@ const okMeta = (images: readonly ImageAttachmentRef[], failedSlots: readonly unk
 describe('GenerateImageRow', () => {
   it('running call shows the generating status without a gallery', () => {
     const view = render(<GenerateImageRow {...rowProps(runningCall(ARGS))} />)
-    expect(screen.getByText('生成图片')).toBeTruthy()
+    expect(screen.getByText('一只坐在窗台上的橘猫')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('生成中')
     expect(screen.getByText('图片正在生成，完成后会显示在这里。')).toBeTruthy()
     expect(view.container.querySelector('[data-state="running"]')).not.toBeNull()
@@ -74,7 +74,8 @@ describe('GenerateImageRow', () => {
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
     await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
     expect(screen.getAllByText('下载', { selector: 'button' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: '查看原图', exact: true })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '更多操作：生成图片' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
     expect(screen.getByText('作品 1')).toBeTruthy()
     expect(screen.getByText('作品 2')).toBeTruthy()
     expect(screen.getAllByText('64 × 64')).toHaveLength(2)
@@ -180,12 +181,12 @@ describe('GenerateImageRow', () => {
     const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, meta))} />)
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
     expect(view.container.querySelector('img')).toBeNull()
-    expect(screen.getByText('一只坐在窗台上的橘猫', { selector: 'summary' })).toBeTruthy()
+    expect(screen.getByText('一只坐在窗台上的橘猫')).toBeTruthy()
   })
 
   it('a non-JSON running summary falls back to the raw args head', () => {
     render(<GenerateImageRow {...rowProps(runningCall('partial json'))} />)
-    expect(screen.getByText('partial json', { selector: 'summary' })).toBeTruthy()
+    expect(screen.getByText('partial json')).toBeTruthy()
   })
 
   it('uses the first line of a multiline prompt and the inspect control', () => {
@@ -193,9 +194,10 @@ describe('GenerateImageRow', () => {
     render(<GenerateImageRow {...rowProps(
       resultNode(JSON.stringify({ prompt: '第一行\n第二行' }), okMeta([image('sha256:a')])),
     )} />)
-    const disclosure = screen.getByText('第一行', { selector: 'summary' }).closest('details')!
+    expect(screen.getByText('第一行')).toBeTruthy()
+    const disclosure = screen.getByText('生成图片', { selector: 'summary' }).closest('details')!
     expect(disclosure.open).toBe(false)
-    fireEvent.click(screen.getByText('第一行', { selector: 'summary' }))
+    fireEvent.click(screen.getByText('生成图片', { selector: 'summary' }))
     expect(disclosure.open).toBe(true)
     expect(disclosure.querySelector('p')?.textContent).toBe('第一行\n第二行')
     cleanup()
@@ -203,12 +205,12 @@ describe('GenerateImageRow', () => {
       ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
       inspect,
     }} />)
-    expect(screen.getByText('{"prompt":""}', { selector: 'summary' })).toBeTruthy()
+    expect(screen.getByText('{"prompt":""}')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '检查' }))
     expect(inspect).toHaveBeenCalledOnce()
     cleanup()
     render(<GenerateImageRow {...rowProps(runningCall('line one\nline two'))} />)
-    expect(screen.getByText('line one', { selector: 'summary' })).toBeTruthy()
+    expect(screen.getByText('line one')).toBeTruthy()
   })
 
   it('a settled call without argsRaw still renders the row', () => {
