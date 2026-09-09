@@ -41,7 +41,7 @@ interface LuopanLoaderReport {
 }
 
 describe('tool-luopan through a real Loader composition', () => {
-  it('registers the three board tools and renders a real compass.db result', async () => {
+  it('registers the four board tools and renders a real compass.db result', async () => {
     let report: LuopanLoaderReport | undefined
     const { stderr } = await runLoaderSmoke({
       label: 'tool-luopan loader smoke',
@@ -56,8 +56,8 @@ describe('tool-luopan through a real Loader composition', () => {
     })
     expect(stderr).not.toContain('UNHANDLED')
     expect(report).toBeDefined()
-    expect(report?.toolNames).toEqual(['luopan_events', 'luopan_product', 'luopan_runs'])
-    expect(report?.toolsInAssembly).toEqual(['luopan_events', 'luopan_product', 'luopan_runs'])
+    expect(report?.toolNames).toEqual(['luopan_board', 'luopan_events', 'luopan_product', 'luopan_runs'])
+    expect(report?.toolsInAssembly).toEqual(['luopan_board', 'luopan_events', 'luopan_product', 'luopan_runs'])
     expect(report).toMatchObject({
       schemaHasWithImages: true,
       isError: false,

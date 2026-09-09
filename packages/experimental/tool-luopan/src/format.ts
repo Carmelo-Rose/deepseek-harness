@@ -1,5 +1,5 @@
 /**
- * Chinese text projections of the three luopan results.
+ * Chinese text projections of the four luopan results.
  *
  * The event board keeps the wording and the group order of the luopan WeCom
  * push templates (`notify/templates.py`), so the same round reads the same way
@@ -9,7 +9,15 @@
  * @module @deepseek-ai/dsh-experimental-tool-luopan/format
  */
 
-import type { LuopanEvent, LuopanProductTrend, LuopanRun } from './db.ts'
+import type {
+  BoardRange,
+  LuopanBoardRow,
+  LuopanBoardSlice,
+  LuopanEvent,
+  LuopanMetrics,
+  LuopanProductTrend,
+  LuopanRun,
+} from './db.ts'
 
 /** Push-template group headings in the luopan display order, highest jump first. */
 export const EVENT_GROUPS: ReadonlyArray<{ eventType: string; heading: string }> = [
@@ -52,9 +60,48 @@ export interface EventBoard {
   imagesVisibleToModel: boolean
 }
 
+/** One `luopan_board` result, with the round and filter context its heading names. */
+export interface BoardResult {
+  /** Round the boards belong to. */
+  runId: string
+  /** `runId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
+  label: string
+  /** `scope_key` prefix the caller asked for. */
+  scopePrefix: string
+  /** Category substring the caller filtered on, when any. */
+  category?: string
+  /** The rank slice the caller asked for. */
+  range: BoardRange
+  /** One entry per board that contributed a row, in `scope_key` order. */
+  boards: LuopanBoardSlice[]
+  /** Rows the slice holds across every board, including the ones omitted. */
+  total: number
+  /** Product images stored for this result, in row order. */
+  imageProductIds: string[]
+  /** Whether the images also reach the model as image blocks. */
+  imagesVisibleToModel: boolean
+}
+
 /** Join the detail fields of one event row, dropping the ones the row left empty. */
 function joinFields(fields: readonly string[]): string {
   return fields.filter(field => field.length > 0).join('｜')
+}
+
+/** Render the footnote pairing the stored images with the rows they came from. */
+function imageFootnote(productIds: readonly string[], visibleToModel: boolean): string[] {
+  if (productIds.length === 0) return []
+  const where = visibleToModel ? '见随后的图片块' : '见工具卡片'
+  return ['', `${productIds.length} 张商品图${where}，依次对应商品 ${productIds.join('、')}。`]
+}
+
+/** Render the business bands a snapshot row carries, in board-reading order. */
+function metricFields(metrics: LuopanMetrics): string[] {
+  return [
+    metrics.priceRange,
+    metrics.payAmount.length > 0 ? `支付 ${metrics.payAmount}` : '',
+    metrics.clicks.length > 0 ? `点击 ${metrics.clicks}` : '',
+    metrics.cardOrderCount.length > 0 ? `商品卡 ${metrics.cardOrderCount}` : '',
+  ]
 }
 
 /** Render the rank clause of one event: a new entry, or a climb with its previous rank. */
@@ -138,10 +185,68 @@ export function formatEvents(board: EventBoard): string {
     lines.push('', `❓ 其他事件类型（${others.length} 条）`)
     for (const [index, other] of others.entries()) lines.push(`${formatEventRow(other, index)}（${other.eventType}）`)
   }
-  if (board.imageProductIds.length > 0) {
-    const where = board.imagesVisibleToModel ? '见随后的图片块' : '见工具卡片'
-    lines.push('', `${board.imageProductIds.length} 张商品图${where}，依次对应商品 ${board.imageProductIds.join('、')}。`)
+  lines.push(...imageFootnote(board.imageProductIds, board.imagesVisibleToModel))
+  return lines.join('\n')
+}
+
+/**
+ * Describe the rank slice one board call asked for, for its heading line.
+ * @param range - the slice the caller named.
+ * @returns the Chinese phrase naming that slice.
+ */
+export function rangeText(range: BoardRange): string {
+  if (range.kind === 'tail') return `榜尾 ${range.tail} 名`
+  if (range.rankFrom === undefined && range.rankTo === undefined) return '从榜首起'
+  return `第 ${range.rankFrom ?? 1}-${range.rankTo ?? '末'} 名`
+}
+
+/** Describe the filters and slice one board result was read under, for its heading line. */
+function boardFilterText(result: BoardResult): string {
+  const parts = [`scope 前缀 ${result.scopePrefix}`]
+  if (result.category !== undefined) parts.push(`类目含「${result.category}」`)
+  parts.push(rangeText(result.range))
+  return parts.join('，')
+}
+
+/**
+ * Render one board row: its rank, what it is, and the business bands behind it.
+ * @param row - the ranked row to render.
+ * @returns one or two output lines.
+ */
+export function formatBoardRow(row: LuopanBoardRow): string {
+  const category = row.leafCategory.length > 0 ? row.leafCategory : row.category
+  const head = `#${row.rank} ${row.title.length > 0 ? row.title : `（无标题）${row.productId}`}`
+  const detail = joinFields([category, row.shop, ...metricFields(row)])
+  const line = detail.length > 0 ? `${head}｜${detail}` : head
+  return row.url.length > 0 ? `${line}\n   ${row.url}` : line
+}
+
+/**
+ * Render one round's boards, each headed by how large it actually is.
+ *
+ * The size and highest rank lead every board, because a caller that asked for
+ * the tail cannot otherwise tell what it is the tail of: the production boards
+ * hold anywhere from 130 to 200 ranks, and a board's row count and its highest
+ * rank do not always agree.
+ * @param result - the board slices plus the round, filter, and image context.
+ * @returns the model-facing text block.
+ */
+export function formatBoard(result: BoardResult): string {
+  if (result.boards.length === 0) {
+    return `📋 罗盘榜单 ${result.label}（${boardFilterText(result)}）：没有匹配的榜单或名次段。\nrun_id=${result.runId}`
   }
+  const shown = result.boards.reduce((sum, slice) => sum + slice.rows.length, 0)
+  const omitted = result.total - shown
+  const lines = [
+    `📋 罗盘榜单 ${result.label} 北京时间（${boardFilterText(result)}）`
+    + `：${result.boards.length} 个榜单，共 ${result.total} 行${omitted > 0 ? `，本次返回前 ${shown} 行` : ''}`,
+    `run_id=${result.runId}`,
+  ]
+  for (const slice of result.boards) {
+    lines.push('', `${slice.scopeKey}（本轮 ${slice.size} 个名次，最高 #${slice.maxRank}）`)
+    for (const row of slice.rows) lines.push(formatBoardRow(row))
+  }
+  lines.push(...imageFootnote(result.imageProductIds, result.imagesVisibleToModel))
   return lines.join('\n')
 }
 
@@ -151,7 +256,10 @@ function formatTrend(trend: LuopanProductTrend): string[] {
   if (trend.points.length === 0) lines.push('  快照里没有这个商品的排名记录。')
   else {
     lines.push(`  排名走势（${trend.points.length} 条观测，旧→新）：`)
-    for (const point of trend.points) lines.push(`    ${point.label} ${point.scopeKey} #${point.rank}`)
+    for (const point of trend.points) {
+      const detail = joinFields(metricFields(point))
+      lines.push(`    ${point.label} ${point.scopeKey} #${point.rank}${detail.length > 0 ? `｜${detail}` : ''}`)
+    }
   }
   if (trend.events.length > 0) {
     lines.push(`  异动事件（${trend.events.length} 条）：`)

@@ -19,6 +19,11 @@ export const RUN_WIDE = '2026-07-07T08:00:00+00:00'
 export const RUN_OLDEST = '2026-07-06T00:30:00+00:00'
 /** A round on the retired `card_order` boards, excluded by the `video` prefix. */
 export const RUN_CARD = '2026-07-05T00:00:00+00:00'
+/**
+ * The newest round overall, holding a board snapshot but no ranking event, so
+ * the board tool's newest-round resolution cannot read `ranking_event`.
+ */
+export const RUN_SNAPSHOT_ONLY = '2026-07-09T00:00:00+00:00'
 
 /** Product with a full rank trend across every round. */
 export const PRODUCT_CLIMBER = '3829057741566116251'
@@ -89,8 +94,9 @@ const EVENT_INSERT = 'INSERT INTO ranking_event (run_id, scope_key, event_type, 
 
 /** Column order of the `products_snapshot` inserts below. */
 const SNAPSHOT_INSERT = 'INSERT INTO products_snapshot (run_id, scope_key, rank, product_id, product_title,'
+  + ' shop_info, product_url, image, price_range, pay_amount, clicks, card_order_count,'
   + ' captured_at, industry_name, category_name, category_l3_name, leaf_category_name)'
-  + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 
 type Value = string | number | null
 
@@ -130,13 +136,35 @@ const EVENTS: Value[][] = [
     RUN_CARD, '智能家居', '五金/工具', '', ''],
 ]
 
+// The latest round's `video_acc_面罩` board holds ranks 10, 55 and 199, so its
+// row count (3) and its highest rank (199) disagree the way the production
+// boards do: nothing may derive the tail of a board from its highest rank.
 const SNAPSHOTS: Value[][] = [
-  [RUN_OLDEST, 'video_acc_面罩', 120, PRODUCT_CLIMBER, '冰丝防晒面罩', RUN_OLDEST, '服饰内衣', '服装', '服装配饰', '面罩'],
-  [RUN_WIDE, 'video_acc_面罩', 60, PRODUCT_CLIMBER, '冰丝防晒面罩', RUN_WIDE, '服饰内衣', '服装', '服装配饰', '面罩'],
-  [RUN_LATEST, 'video_acc_面罩', 10, PRODUCT_CLIMBER, '冰丝防晒面罩', RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
-  // A snapshot row the collector wrote without a title.
-  [RUN_LATEST, 'video_acc_帽子', 88, PRODUCT_CLIMBER, null, RUN_LATEST, '服饰内衣', '服装', '服装配饰', '帽子'],
-  [RUN_LATEST, 'video_acc_面罩', 199, PRODUCT_NEWCOMER, '民族风流苏披肩', RUN_LATEST, '服饰内衣', '服装', '服装配饰', '丝巾/披肩/头巾'],
+  [RUN_OLDEST, 'video_acc_面罩', 120, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
+    'https://haohuo.example/p/1', IMAGE_SMALL, '¥89-¥99', '750~1000', '500~750', '50~75',
+    RUN_OLDEST, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_WIDE, 'video_acc_面罩', 60, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
+    'https://haohuo.example/p/1', IMAGE_SMALL, '¥89-¥99', '1000~2500', '750~1000', '75~100',
+    RUN_WIDE, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_LATEST, 'video_acc_面罩', 10, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
+    'https://haohuo.example/p/1', IMAGE_SMALL, '¥44.9-¥110', '2500~5000', '500~750', '75~100',
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
+  // A snapshot row the collector wrote with every optional column NULL.
+  [RUN_LATEST, 'video_acc_帽子', 88, PRODUCT_CLIMBER, null, null,
+    null, null, null, null, null, null,
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '帽子'],
+  // Mid-board row whose image is over any sensible budget, so a board that
+  // attaches pictures has one candidate to skip before it finds a usable one.
+  [RUN_LATEST, 'video_acc_面罩', 55, '3822222222222222222', '护颈冰丝袖套', '',
+    'https://haohuo.example/p/3', IMAGE_HUGE, '¥19-¥29', '750~1000', '', '50~75',
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
+  // The board's last row, and the one whose business columns are all blank.
+  [RUN_LATEST, 'video_acc_面罩', 199, PRODUCT_NEWCOMER, '民族风流苏披肩', '',
+    'https://haohuo.example/p/4', IMAGE_SMALL, '', '', '', '',
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '丝巾/披肩/头巾'],
+  [RUN_SNAPSHOT_ONLY, 'video_acc_面罩', 1, '3866666666666666666', '快照独有商品', '',
+    'https://haohuo.example/s', '', '¥9.9-¥19.9', '250~500', '100~250', '25~50',
+    RUN_SNAPSHOT_ONLY, '服饰内衣', '服装', '服装配饰', '面罩'],
 ]
 
 /**
@@ -152,9 +180,12 @@ export function seedCompassDatabase(path: string): void {
     const snapshots = db.prepare(SNAPSHOT_INSERT)
     for (const row of SNAPSHOTS) snapshots.run(...row)
     // SQLite's INTEGER affinity keeps a non-numeric rank as text, which the
-    // trend reader must drop rather than turn into a position.
+    // trend reader must drop rather than turn into a position, and which the
+    // board reads must exclude before taking `max(rank)`. It is the only row
+    // of its board, so that board disappears from a board read entirely.
     db.prepare(SNAPSHOT_INSERT).run(
-      RUN_WIDE, 'video_acc_帽子', 'unranked', PRODUCT_NEWCOMER, '民族风流苏披肩',
+      RUN_WIDE, 'video_acc_帽子', 'unranked', PRODUCT_NEWCOMER, '民族风流苏披肩', '',
+      'https://haohuo.example/p/4', '', '', '', '', '',
       RUN_WIDE, '服饰内衣', '服装', '服装配饰', '丝巾/披肩/头巾',
     )
   } finally {

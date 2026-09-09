@@ -721,7 +721,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolLuopan)
     },
     note:
-      'Experimental luopan board Consumer: three read-only tools over the external luopan collector\'s compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package.',
+      'Experimental luopan board Consumer: four read-only tools over the external luopan collector\'s compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package.',
   },
 ]
 

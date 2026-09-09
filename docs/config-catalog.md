@@ -827,6 +827,8 @@ export interface Config {
   runsLimit?: number
   /** Events `luopan_events` returns when the call names no limit. */
   eventsLimit?: number
+  /** Board rows `luopan_board` returns when the call names no limit. */
+  boardLimit?: number
   /** Products `luopan_product` resolves from a title match when the call names no limit. */
   productLimit?: number
   /** Rank observations `luopan_product` keeps per product; the newest are kept. */
@@ -847,7 +849,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-luopan/src/index.ts:53`](../packages/experimental/tool-luopan/src/index.ts)
+Source: [`packages/experimental/tool-luopan/src/index.ts:68`](../packages/experimental/tool-luopan/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 

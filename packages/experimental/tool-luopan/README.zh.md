@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-三个面向模型的工具把 luopan 采集器的 SQLite 库变成对话里的看板：`luopan_runs` 列出采集轮次，`luopan_events` 按采集器企微推送的口径渲染某一轮的新进榜与排名上升，`luopan_product` 跟踪单个商品跨轮次的排名走势。数据库经 `node:sqlite` 以 `readOnly` 方式直接打开——写入全部归 luopan Python 项目（Playwright + 抖音罗盘）所有，本包从不发出任何 DDL 或 DML。实验性且私有：它服务于磁盘上同时存有采集器检出目录的那台部署机器。
+四个面向模型的工具把 luopan 采集器的 SQLite 库变成对话里的看板：`luopan_runs` 列出采集轮次，`luopan_events` 按采集器企微推送的口径渲染某一轮的新进榜与排名上升，`luopan_board` 读取某一轮榜单的任意名次段——整榜、固定名次窗口或榜尾——，`luopan_product` 跟踪单个商品跨轮次的排名走势。数据库经 `node:sqlite` 以 `readOnly` 方式直接打开——写入全部归 luopan Python 项目（Playwright + 抖音罗盘）所有，本包从不发出任何 DDL 或 DML。实验性且私有：它服务于磁盘上同时存有采集器检出目录的那台部署机器。
 
 ## 概述
 
@@ -30,6 +30,7 @@ kind: "package-reference"
 |---|---|---|
 | `luopan_runs` | `scopePrefix`（可选的 `scope_key` 前缀）、`limit`（可选轮次数） | 按 `(run_id, scope_key)` 分组读取 `ranking_event`，在 JS 侧折叠成每轮一行，返回最新若干轮的北京时间标签、异动条数与覆盖的榜单。 |
 | `luopan_events` | `runId`（可选，缺省为该前缀下最新一轮）、`scopePrefix`、`category`（对四列类目名做子串匹配）、`eventType`（`RANK_UP_150` / `RANK_UP_100` / `RANK_UP_50` / `NEW_ENTRY`）、`limit`、`withImages`（默认关闭） | 按升幅从大到小读取某一轮的异动，另外统计同一筛选下该轮的总条数以生成截断提示；当 `withImages` 打开且 `attachImages` 不为 `never` 时，挂上靠前商品的主图。 |
+| `luopan_board` | `runId`（可选，缺省为该前缀下最新捕获过榜单的快照轮）、`scopePrefix`、`category`（对 `scope_key` 及四列类目名做子串匹配）、`tail`、`rankFrom`、`rankTo`（`tail` 与 `rankFrom`/`rankTo` 互斥）、`limit`、`withImages`（默认关闭） | 按 scope 前缀读取一轮中每个榜单的 `products_snapshot` 行，返回各自请求的名次段——整榜、固定名次窗口或按名次顺序取末尾几行——每段抬头给出该榜本轮的真实名次数与最高名次（榜单有 130–200 个名次且名次段不一定连续，所以榜尾按行读取而非算术推算）。行内带标题、店铺、价格区间与支付金额、点击、商品卡订单数等；榜单读取走 `(run_id, scope_key)` 索引。 |
 | `luopan_product` | `productId`（精确）或 `title`（模糊）、`limit`（模糊匹配可解析到的商品数） | 扫描 `products_snapshot` 取该商品的 `(run_id, scope_key, rank)` 观测，保留最新的 `productPoints` 条，返回走势与该商品触发过的全部异动事件。 |
 
 排名是名次：数字越小越好，`rankDelta = rankPrevious - rankCurrent`，为正表示排名上升——与采集器 `monitor/diff.py` 写入时的口径一致。
@@ -73,7 +74,7 @@ kind: "package-reference"
 
 #### Token 影响
 
-三个工具已注册且未被限定范围时，每次请求产生固定的 schema 开销。
+四个工具已注册且未被限定范围时，每次请求产生固定的 schema 开销。
 
 #### KV 缓存影响
 
@@ -83,7 +84,7 @@ schema 不变时前缀稳定。配置驱动的枚举或描述变更以及插件�
 
 #### 模型看到的内容
 
-`luopan_runs` 返回带编号的中文轮次列表，每行给出北京时间标签、异动条数、最多五个榜单名（随后是总数），以及可直接传回 `luopan_events` 的原始 `run_id`。`luopan_events` 返回看板抬头（轮次标签、生效的筛选、总条数与本次返回条数），随后是固定顺序的推送模板分组，每个商品一行编号，带名次子句、类目、店铺、支付金额段、价格与商品链接；未知事件类型落入末尾的 `❓ 其他事件类型` 分组而不是被丢弃。挂了图时，末尾一行说明有几张图、分别对应哪些商品；若 `attachImages` 允许，图片块紧随其后——纯文本路由收到同样的文本，只是指向工具卡片。`luopan_product` 每个解析出的商品一段：先是从旧到新的排名观测 `标签 scope_key #名次`，再是它触发过的异动事件。空结果集返回一句明确的「没有匹配」而不是空列表；参数或轮次解析失败（`productId` 与 `title` 同时给出、limit 越界、该前缀下没有任何轮次）返回 `Error: <消息>` 且 `isError`，模型可据此自行纠正。持久化的 `tool/result.meta` 携带图片附件元数据，因此无论模型是否可见，UI 卡片始终显示图片。
+`luopan_runs` 返回带编号的中文轮次列表，每行给出北京时间标签、异动条数、最多五个榜单名（随后是总数），以及可直接传回 `luopan_events` 的原始 `run_id`。`luopan_events` 返回看板抬头（轮次标签、生效的筛选、总条数与本次返回条数），随后是固定顺序的推送模板分组，每个商品一行编号，带名次子句、类目、店铺、支付金额段、价格与商品链接；未知事件类型落入末尾的 `❓ 其他事件类型` 分组而不是被丢弃。`luopan_board` 每个命中的榜单一段：抬头给出 scope key 与该榜本轮的真实名次数、最高名次（名次数与最高名次打头，因为榜单不一定是 200 名、名次也不一定连续，榜尾没法自己推算），随后是请求的名次段，按名次排列，每行带名次、标题、类目、店铺、价格区间、支付金额、点击与商品卡订单数及商品链接；结尾一行报告该段共多少行、本次省略了几行。`luopan_product` 每个解析出的商品一段：先是从旧到新的排名观测 `标签 scope_key #名次`，快照行带有的业务带会追加在后面，再是它触发过的异动事件。挂了图时，末尾一行说明有几张图、分别对应哪些商品；若 `attachImages` 允许，图片块紧随其后——纯文本路由收到同样的文本，只是指向工具卡片（只有 `luopan_events` 与 `luopan_board` 会挂图）。空结果集返回一句明确的「没有匹配」而不是空列表；参数或轮次解析失败（`productId` 与 `title` 同时给出、limit 越界、该前缀下没有任何轮次）返回 `Error: <消息>` 且 `isError`，模型可据此自行纠正。持久化的 `tool/result.meta` 携带图片附件元数据，因此无论模型是否可见，UI 卡片始终显示图片。
 
 #### Token 影响
 

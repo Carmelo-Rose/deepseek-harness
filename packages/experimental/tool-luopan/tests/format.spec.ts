@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatBoard,
   formatEvents,
   formatProducts,
   formatRuns,
+  rangeText,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/src/format.ts'
-import type { EventBoard } from '@deepseek-ai/dsh-experimental-tool-luopan/src/format.ts'
-import type { LuopanEvent, LuopanProductTrend, LuopanRun } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
+import type { BoardResult, EventBoard } from '@deepseek-ai/dsh-experimental-tool-luopan/src/format.ts'
+import type {
+  LuopanBoardRow,
+  LuopanEvent,
+  LuopanMetrics,
+  LuopanProductTrend,
+  LuopanRun,
+} from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
+
+/** The business bands of one snapshot row, so a case adds them without naming each. */
+const METRICS: LuopanMetrics = {
+  priceRange: '¥44.9-¥110',
+  payAmount: '2500~5000',
+  clicks: '500~750',
+  cardOrderCount: '75~100',
+}
+
+/** The same four bands, all left blank the way the collector sometimes writes them. */
+const NO_METRICS: LuopanMetrics = { priceRange: '', payAmount: '', clicks: '', cardOrderCount: '' }
 
 /** Rank fields of one climb, so a case adds them without naming the whole row. */
 const CLIMB = { rankCurrent: 10, rankPrevious: 200, rankDelta: 190 }
@@ -58,8 +77,48 @@ function trend(patch: Partial<LuopanProductTrend> = {}): LuopanProductTrend {
   return {
     productId: 'p1',
     title: '冰丝防晒面罩',
-    points: [{ runId: '2026-07-06T00:30:00+00:00', label: '2026-07-06 08:30', scopeKey: 'video_acc_面罩', rank: 120 }],
+    points: [{
+      runId: '2026-07-06T00:30:00+00:00',
+      label: '2026-07-06 08:30',
+      scopeKey: 'video_acc_面罩',
+      rank: 120,
+      ...METRICS,
+    }],
     events: [],
+    ...patch,
+  }
+}
+
+/** One board row, overridden per case. */
+function boardRow(patch: Partial<LuopanBoardRow> = {}): LuopanBoardRow {
+  return {
+    scopeKey: 'video_acc_面罩',
+    rank: 199,
+    productId: 'p2',
+    title: '民族风流苏披肩',
+    shop: '型麦旗舰店',
+    url: 'https://haohuo.example/p/4',
+    image: '',
+    ...METRICS,
+    leafCategory: '丝巾/披肩/头巾',
+    categoryL3: '服装配饰',
+    category: '服装',
+    industry: '服饰内衣',
+    ...patch,
+  }
+}
+
+/** One board result holding a single board and no images, overridden per case. */
+function boardResult(patch: Partial<BoardResult> = {}): BoardResult {
+  return {
+    runId: '2026-07-08T08:17:41+00:00',
+    label: '2026-07-08 16:17',
+    scopePrefix: 'video',
+    range: { kind: 'tail', tail: 2 },
+    boards: [{ scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [boardRow()] }],
+    total: 1,
+    imageProductIds: [],
+    imagesVisibleToModel: false,
     ...patch,
   }
 }
@@ -147,15 +206,118 @@ describe('formatEvents', () => {
   })
 })
 
+describe('rangeText', () => {
+  it('names each slice a board call can ask for', () => {
+    expect(rangeText({ kind: 'tail', tail: 2 })).toBe('榜尾 2 名')
+    expect(rangeText({ kind: 'range' })).toBe('从榜首起')
+    expect(rangeText({ kind: 'range', rankFrom: 50, rankTo: 100 })).toBe('第 50-100 名')
+    expect(rangeText({ kind: 'range', rankFrom: 100 })).toBe('第 100-末 名')
+    expect(rangeText({ kind: 'range', rankTo: 20 })).toBe('第 1-20 名')
+  })
+})
+
+describe('formatBoard', () => {
+  it('heads each board with its real size before listing the rows', () => {
+    const text = formatBoard(boardResult())
+    expect(text).toContain('📋 罗盘榜单 2026-07-08 16:17 北京时间（scope 前缀 video，榜尾 2 名）：1 个榜单，共 1 行')
+    expect(text).toContain('run_id=2026-07-08T08:17:41+00:00')
+    expect(text).toContain('video_acc_面罩（本轮 3 个名次，最高 #199）')
+    expect(text).toContain(
+      '#199 民族风流苏披肩｜丝巾/披肩/头巾｜型麦旗舰店｜¥44.9-¥110｜支付 2500~5000｜点击 500~750｜商品卡 75~100',
+    )
+    expect(text).toContain('   https://haohuo.example/p/4')
+  })
+
+  it('echoes the category a call filtered on', () => {
+    expect(formatBoard(boardResult({ category: '防晒口罩' }))).toContain('类目含「防晒口罩」')
+  })
+
+  it('reports how many rows the page left out', () => {
+    expect(formatBoard(boardResult({ total: 78 }))).toContain('共 78 行，本次返回前 1 行')
+  })
+
+  it('drops the fields a row left empty', () => {
+    const bare = boardRow({ shop: '', url: '', leafCategory: '', ...NO_METRICS })
+    const text = formatBoard(boardResult({
+      boards: [{ scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [bare] }],
+    }))
+    expect(text).toContain('#199 民族风流苏披肩｜服装')
+    expect(text).not.toContain('https://')
+  })
+
+  it('renders a row that carried nothing but a rank and a title', () => {
+    const bare = boardRow({ shop: '', url: '', leafCategory: '', category: '', ...NO_METRICS })
+    const text = formatBoard(boardResult({
+      boards: [{ scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [bare] }],
+    }))
+    expect(text).toContain('#199 民族风流苏披肩')
+    expect(text).not.toContain('｜')
+  })
+
+  it('names a row the collector captured without a title', () => {
+    const text = formatBoard(boardResult({
+      boards: [{ scopeKey: 'video_acc_帽子', size: 1, maxRank: 88, rows: [boardRow({ title: '', rank: 88 })] }],
+    }))
+    expect(text).toContain('#88 （无标题）p2｜')
+  })
+
+  it('lists several boards in one result', () => {
+    const text = formatBoard(boardResult({
+      range: { kind: 'range' },
+      boards: [
+        { scopeKey: 'video_acc_帽子', size: 1, maxRank: 88, rows: [boardRow({ rank: 88 })] },
+        { scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [boardRow()] },
+      ],
+      total: 2,
+    }))
+    expect(text).toContain('2 个榜单，共 2 行')
+    expect(text).toContain('video_acc_帽子（本轮 1 个名次，最高 #88）')
+    expect(text).toContain('video_acc_面罩（本轮 3 个名次，最高 #199）')
+  })
+
+  it('says so when nothing matched the round and slice', () => {
+    const text = formatBoard(boardResult({ boards: [], total: 0, category: '不存在' }))
+    expect(text).toContain('没有匹配的榜单或名次段')
+    expect(text).toContain('类目含「不存在」')
+  })
+
+  it('points at the image blocks the model can see', () => {
+    expect(formatBoard(boardResult({ imageProductIds: ['p2'], imagesVisibleToModel: true })))
+      .toContain('1 张商品图见随后的图片块，依次对应商品 p2。')
+  })
+
+  it('points at the tool card when the route takes no images', () => {
+    expect(formatBoard(boardResult({ imageProductIds: ['p2'], imagesVisibleToModel: false })))
+      .toContain('1 张商品图见工具卡片')
+  })
+})
+
 describe('formatProducts', () => {
   it('renders the rank trend and the events it triggered', () => {
     const text = formatProducts([trend({
       events: [event(CLIMB), event({ ...CLIMB, eventType: 'RANK_DOWN_50' })],
     })], 'productId=p1')
     expect(text).toContain('商品 p1 冰丝防晒面罩')
-    expect(text).toContain('    2026-07-06 08:30 video_acc_面罩 #120')
+    expect(text).toContain(
+      '    2026-07-06 08:30 video_acc_面罩 #120｜¥44.9-¥110｜支付 2500~5000｜点击 500~750｜商品卡 75~100',
+    )
     expect(text).toContain('    video_acc_面罩 升150+ #10（↑190，上轮#200）')
     expect(text).toContain('    video_acc_面罩 RANK_DOWN_50 #10（↑190，上轮#200）')
+  })
+
+  it('drops the bands an observation left blank', () => {
+    const bare = trend({
+      points: [{
+        runId: '2026-07-06T00:30:00+00:00',
+        label: '2026-07-06 08:30',
+        scopeKey: 'video_acc_帽子',
+        rank: 88,
+        ...NO_METRICS,
+      }],
+    })
+    const text = formatProducts([bare], 'productId=p1')
+    expect(text).toContain('    2026-07-06 08:30 video_acc_帽子 #88')
+    expect(text.endsWith('#88')).toBe(true)
   })
 
   it('says so when a product has no snapshot rows', () => {

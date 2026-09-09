@@ -14,13 +14,15 @@ luopan（`D:\workspace\claude\code\luopan`，部署在 `D:\hyk_sort\apps\luopan`
 
 - **永远只读。** `openCompassDatabase` 用 `node:sqlite` 的 `new DatabaseSync(path, { readOnly: true, timeout })` 打开文件——这个模块已经通过 `storage-sqlite` 与 `session-query-sqlite` 成为运行时的一部分，不引入任何新依赖。不发 DDL、不发 DML、不起子进程。采集、比对、调度与企微推送全部留在 Python 项目里。
 - **三个工具。** `luopan_runs` 列轮次（北京时间标签、异动条数、覆盖榜单）。`luopan_events` 是看板本体：按 scope 前缀、类目子串与事件类型筛选某一轮的异动，用采集器 `notify/templates.py` 的分组标题与顺序投影，让同一轮在 DSH 里和在群里读起来完全一致。`luopan_product` 跟踪单商品的 `(run_id, scope_key, rank)` 观测与它触发过的事件——飞书表永远答不了的那个跨轮次问题。
+- **名次段按行读，不靠算术。** 生产榜单有 130–200 个名次、名次范围不一定连续，所以 `luopan_board` 给每段配上该榜本轮的真实名次数与最高名次，榜尾按名次顺序取最后几行（`ROW_NUMBER() ... ORDER BY rank DESC PARTITION BY scope_key`），同时拒绝一次调用同时给 tail 和名次窗口——不做「按优先级裁决」的隐式处理；一轮没任何异动也照样有榜单，所以「缺省读最新一轮」经由 `latestSnapshotRunId` 查 `products_snapshot` 而不是 `ranking_event`。
+- **业务带原样透传。** 每行快照带 `price_range` 与被掩饰的 `pay_amount` / `clicks` / `card_order_count` 带——抖音除了价格全给带，把带折成一个数等于编造榜单没给出的精度。`conversion_rate` 有意不投影：列存在但生产行上全是空的。同样的带也搭在 `luopan_product` 的走势点上。
 - **数据库文件绕开 `ctx.fs` 打开。** 检出目录在租户沙箱根之外，因此直接按路径打开，与 `tool-dewu-bridge` 读它的 `bridgeRoot` 是同一处理。旁路仅限这一个配置声明的文件，且只读。
 - **连接懒开。** `apply` 装一个 `database()` 闭包在首次调用时才打开，并挂一个 `ctx.effect` 负责关闭。于是加载插件本身不要求那个文件存在，`gen-tool-catalog` 的 schema 采集——以及任何没装采集器的机器——照常可用。
 - **飞书就地退役。** 不做迁移：Python 侧 `LARK_BASE_APP_TOKEN` 留空，`notify/lark.py` 自己就会跳过。企微 webhook 在 Python 侧原样保留。
 
 ## 商品图
 
-一轮有 60–78 条事件，而图只有原图可拿，全挂上去会把上下文打爆。实测商品图 p50 = 327 KB，p90 = 1.5 MB，最大 4.7 MB，16% 超过 1 MB。CDN 给不了缩略图：`~tplv-*` 缩放模板返回 404，`?x-oss-process` 被忽略、照样返回原图。它能给的是 URL 自带的元数据——尾部 `_sx_<bytes>_www<w>-<h>`，抽样 400 条全部可解析。于是预算就读 URL 自称的体积，**在花掉一次 HTTP 请求之前**跳过超预算的图；`maxImages` 卡张数；每一种失败（非 200、超时、字节格式不认、附件库的 admission 拒绝）都只丢这一张继续往下走——文本结果始终完整。媒体类型靠 magic bytes 嗅探而不信 CDN 的 `content-type`，因为实测同一个 `jpeg_m_` 前缀的 URL 里混着真 PNG，而附件库校验的是字节本身。`withImages` 默认关闭，`attachImages`（`auto | always | never`）依据当前路由的 `inputModalities` 决定模型是否看得见图，语义与 `tool-dewu-bridge` 相同。
+一轮有 60–78 条事件，而图只有原图可拿，全挂上去会把上下文打爆。实测商品图 p50 = 327 KB，p90 = 1.5 MB，最大 4.7 MB，16% 超过 1 MB。CDN 给不了缩略图：`~tplv-*` 缩放模板返回 404，`?x-oss-process` 被忽略、照样返回原图。它能给的是 URL 自带的元数据——尾部 `_sx_<bytes>_www<w>-<h>`，抽样 400 条全部可解析。于是预算就读 URL 自称的体积，**在花掉一次 HTTP 请求之前**跳过超预算的图；`maxImages` 卡张数；每一种失败（非 200、超时、字节格式不认、附件库的 admission 拒绝）都只丢这一张继续往下走——文本结果始终完整。媒体类型靠 magic bytes 嗅探而不信 CDN 的 `content-type`，因为实测同一个 `jpeg_m_` 前缀的 URL 里混着真 PNG，而附件库校验的是字节本身。`withImages` 默认关闭，`attachImages`（`auto | always | never`）依据当前路由的 `inputModalities` 决定模型是否看得见图，语义与 `tool-dewu-bridge` 相同。`luopan_events` 与 `luopan_board` 通过一个 `resolveImages` 共享这段逻辑，因此 board 调用会对它实际返回的行用同一个预算决策。
 
 ## Alternatives considered
 
@@ -35,4 +37,4 @@ luopan（`D:\workspace\claude\code\luopan`，部署在 `D:\hyk_sort\apps\luopan`
 
 ## Consequences
 
-看板现在是一段对话：`luopan_runs` / `luopan_events` / `luopan_product` 注册在 `ctx.tools` 上，出现在 `docs/tool-catalog.md` 里，并可通过 `LUOPAN_DB_PATH` 从 `examples/web-cordis/product-pipeline.cordis.yml` overlay 接入（部署路径是 `D:\hyk_sort\apps\luopan\data\compass.db`，`Config` 默认值是本机开发检出）。飞书写入链路在 Python 侧以配置方式退役，DSH 这边不做替代实现。每一项部署事实——数据库路径、默认 scope 前缀、三个行数上限、图片预算、锁等待时长——都是 `Config` 字段，符合 `AGENTS.md` 的「No hardcoded tunables in plugins」；两个防止模型传出离谱参数、保护结果大小的固定边界（`MAX_ROWS = 200`、`MAX_PRODUCTS = 20`）留作模块常量，因为它们不是部署旋钮。`tests/db.spec.ts`、`images.spec.ts`、`format.spec.ts`、`tool.spec.ts` 把 `src/**` 的每文件覆盖率做到 100%，`tests/loader.spec.ts` 走真实的 `app/boot` 路径把组合启起来打一个种子库，断言三个 schema、它们在 assembled prompt 里的可见性，以及渲染出的看板与走势文本。有一件事这几个工具修不了：采集本身在 2026-07-08 就停了（`data/cron_multi.log` 最后写入是那天，计划任务里也查不到 luopan），所以在有人重启采集之前，这些工具能返回的最新一轮就是 `2026-07-08T08:17:41Z`。
+看板现在是一段对话：`luopan_runs` / `luopan_events` / `luopan_board` / `luopan_product` 注册在 `ctx.tools` 上，出现在 `docs/tool-catalog.md` 里，并可通过 `LUOPAN_DB_PATH` 从 `examples/web-cordis/product-pipeline.cordis.yml` overlay 接入（部署路径是 `D:\hyk_sort\apps\luopan\data\compass.db`，`Config` 默认值是本机开发检出）。飞书写入链路在 Python 侧以配置方式退役，DSH 这边不做替代实现。每一项部署事实——数据库路径、默认 scope 前缀、四个行数上限、图片预算、锁等待时长——都是 `Config` 字段，符合 `AGENTS.md` 的「No hardcoded tunables in plugins」；两个防止模型传出离谱参数、保护结果大小的固定边界（`MAX_ROWS = 200`、`MAX_PRODUCTS = 20`）留作模块常量，因为它们不是部署旋钮。`tests/db.spec.ts`、`images.spec.ts`、`format.spec.ts`、`tool.spec.ts` 把 `src/**` 的每文件覆盖率做到 100%，`tests/loader.spec.ts` 走真实的 `app/boot` 路径把组合启起来打一个种子库，断言四个 schema、它们在 assembled prompt 里的可见性，以及渲染出的看板、名次段与走势文本。有一件事这几个工具修不了：采集本身在 2026-07-08 就停了（`data/cron_multi.log` 最后写入是那天，计划任务里也查不到 luopan），所以在有人重启采集之前，这些工具能返回的最新一轮就是 `2026-07-08T08:17:41Z`。

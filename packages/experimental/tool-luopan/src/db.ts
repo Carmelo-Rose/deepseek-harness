@@ -1,6 +1,7 @@
 /**
  * Read-only queries over the external luopan `compass.db`: collection rounds,
- * one round's ranking events, and one product's rank trend.
+ * one round's ranking events, one round's ranked board, and one product's
+ * rank trend.
  *
  * The database belongs to the luopan Python collector (Playwright + Douyin
  * Compass), which owns every write. This module opens it `readOnly` and never
@@ -11,7 +12,14 @@
  * per-product queries are deliberate full scans (about a second on the
  * production database). They read the whole id set in one pass and the caller
  * bounds the returned rows, rather than adding an index this read-only
- * connection could not create anyway.
+ * connection could not create anyway. The board reads select on that index and
+ * are correspondingly fast.
+ *
+ * A board holds whatever ranks the collector captured, which on the production
+ * database is 130 to 200 rows over a rank range that is not always contiguous.
+ * Nothing here assumes 200, assumes the row count equals the highest rank, or
+ * derives the tail of a board arithmetically; the tail is read as the last
+ * rows in rank order instead.
  * @module @deepseek-ai/dsh-experimental-tool-luopan/db
  */
 
@@ -71,8 +79,30 @@ export interface LuopanEvent {
   image: string
 }
 
+/**
+ * The business columns every `products_snapshot` row carries beside its rank.
+ *
+ * Douyin masks all but the price into bands, so each is text (`750~1000`)
+ * rather than a number, and is passed through as captured: turning a band into
+ * one figure would invent precision the board never stated.
+ *
+ * `conversion_rate` is deliberately absent. The column exists in the
+ * collector's schema but is empty on every one of the production rows, so
+ * projecting it would only add a field that is always blank.
+ */
+export interface LuopanMetrics {
+  /** Price range as the board stated it, e.g. `¥44.9-¥110`; the one unmasked figure. */
+  priceRange: string
+  /** Masked payment-amount band, e.g. `2500~5000`. */
+  payAmount: string
+  /** Masked click-count band, e.g. `500~750`; empty on the rows the collector left blank. */
+  clicks: string
+  /** Masked product-card order-count band, e.g. `50~75`. */
+  cardOrderCount: string
+}
+
 /** One `(round, scope, rank)` observation of a product in `products_snapshot`. */
-export interface LuopanRankPoint {
+export interface LuopanRankPoint extends LuopanMetrics {
   /** Round identifier the observation belongs to. */
   runId: string
   /** `runId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
@@ -81,6 +111,44 @@ export interface LuopanRankPoint {
   scopeKey: string
   /** Rank in that board; 1 is best. */
   rank: number
+}
+
+/** One ranked row of a board, as `products_snapshot` captured it. */
+export interface LuopanBoardRow extends LuopanMetrics {
+  /** Board dimension plus category, e.g. `video_acc_防晒口罩`. */
+  scopeKey: string
+  /** Rank in that board; 1 is best. */
+  rank: number
+  /** Douyin product id. */
+  productId: string
+  /** Product title as captured; empty when the row carried none. */
+  title: string
+  /** Shop name; empty for boards that do not expose one. */
+  shop: string
+  /** Product detail-page URL; empty when the row carried none. */
+  url: string
+  /** Main product image URL; empty when the row carried none. */
+  image: string
+  /** Leaf category name, the sharpest category the row carried. */
+  leafCategory: string
+  /** Third-level category name. */
+  categoryL3: string
+  /** Second-level category name. */
+  category: string
+  /** First-level category name. */
+  industry: string
+}
+
+/** One board's requested slice, plus how large the whole board is this round. */
+export interface LuopanBoardSlice {
+  /** Board dimension plus category. */
+  scopeKey: string
+  /** Ranked rows the board holds this round, which is not always 200. */
+  size: number
+  /** Highest rank present this round, which is not always equal to {@link size}. */
+  maxRank: number
+  /** The requested rows, in rank order. */
+  rows: LuopanBoardRow[]
 }
 
 /** One product's rank trend plus the ranking events it triggered. */
@@ -121,6 +189,40 @@ export interface EventQuery extends EventFilter {
   limit: number
 }
 
+/** Round, scope, and optional category shared by every board read. */
+export interface BoardFilter {
+  /** Round to read. */
+  runId: string
+  /** `scope_key` prefix restricting the boards read. */
+  scopePrefix: string
+  /**
+   * Substring matched against `scope_key` itself as well as the four
+   * category-name columns, because a board names its own category
+   * (`video_acc_防晒口罩`) and that is how a caller refers to it.
+   */
+  category?: string
+}
+
+/**
+ * Which slice of each matching board to read: an absolute rank window, or the
+ * last rows in rank order.
+ *
+ * The tail is a row count rather than a rank window because a board's ranks
+ * are neither guaranteed to reach 200 nor to be contiguous, so `maxRank - n`
+ * would silently return fewer rows than asked for, or none.
+ */
+export type BoardRange =
+  | { kind: 'range'; rankFrom?: number; rankTo?: number }
+  | { kind: 'tail'; tail: number }
+
+/** Selection for {@link readBoards} and {@link countBoardRows}. */
+export interface BoardQuery extends BoardFilter {
+  /** Which slice of each matching board to read. */
+  range: BoardRange
+  /** Maximum rows to return across every matching board. */
+  limit: number
+}
+
 /** Which products a {@link ProductQuery} names. */
 export type ProductSelector =
   | { kind: 'id'; productId: string }
@@ -155,6 +257,18 @@ const EVENT_ORDER = "ORDER BY CASE event_type WHEN 'RANK_UP_150' THEN 0 WHEN 'RA
   + " WHEN 'RANK_UP_50' THEN 2 WHEN 'NEW_ENTRY' THEN 3 ELSE 4 END,"
   + ` CASE WHEN event_type = 'NEW_ENTRY' THEN COALESCE(rank_current, ${UNRANKED_SORT_KEY})`
   + ' ELSE -COALESCE(rank_delta, 0) END, product_id'
+
+/** Columns every board projection selects, in {@link readBoardRow} order. */
+const BOARD_COLUMNS = 'scope_key, rank, product_id, product_title, shop_info, product_url, image,'
+  + ' price_range, pay_amount, clicks, card_order_count,'
+  + ' leaf_category_name, category_l3_name, category_name, industry_name'
+
+/**
+ * SQLite's column affinity lets a non-numeric rank survive `INTEGER NOT NULL`,
+ * and `max()` over a mixed column would then return that text rather than a
+ * position. Every board read filters such rows out first.
+ */
+const RANKED_ONLY = "typeof(rank) = 'integer'"
 
 /**
  * Escape the SQL `LIKE` wildcards in a caller-supplied fragment so a model
@@ -221,6 +335,34 @@ function readEvent(row: Record<string, unknown>): LuopanEvent {
     category: textOf(row.category_name),
     industry: textOf(row.industry_name),
     image: textOf(row.image),
+  }
+}
+
+/** Project the business columns a `products_snapshot` row carries. */
+function readMetrics(row: Record<string, unknown>): LuopanMetrics {
+  return {
+    priceRange: textOf(row.price_range),
+    payAmount: textOf(row.pay_amount),
+    clicks: textOf(row.clicks),
+    cardOrderCount: textOf(row.card_order_count),
+  }
+}
+
+/** Project one `products_snapshot` row into its board row. */
+function readBoardRow(row: Record<string, unknown>): LuopanBoardRow {
+  return {
+    scopeKey: textOf(row.scope_key),
+    rank: Number(row.rank),
+    productId: textOf(row.product_id),
+    title: textOf(row.product_title),
+    shop: textOf(row.shop_info),
+    url: textOf(row.product_url),
+    image: textOf(row.image),
+    ...readMetrics(row),
+    leafCategory: textOf(row.leaf_category_name),
+    categoryL3: textOf(row.category_l3_name),
+    category: textOf(row.category_name),
+    industry: textOf(row.industry_name),
   }
 }
 
@@ -326,6 +468,118 @@ export function countEvents(db: DatabaseSync, filter: EventFilter): number {
   return Number(row.total)
 }
 
+/** Render the shared `products_snapshot` selection for one round and its filters. */
+function boardClause(filter: BoardFilter): Clause {
+  const conditions = ['run_id = ?', "scope_key LIKE ? ESCAPE '\\'", RANKED_ONLY]
+  const params: Array<string | number> = [filter.runId, `${escapeLike(filter.scopePrefix)}%`]
+  if (filter.category !== undefined) {
+    conditions.push(
+      "(scope_key LIKE ? ESCAPE '\\' OR industry_name LIKE ? ESCAPE '\\'"
+      + " OR category_name LIKE ? ESCAPE '\\' OR category_l3_name LIKE ? ESCAPE '\\'"
+      + " OR leaf_category_name LIKE ? ESCAPE '\\')",
+    )
+    const pattern = `%${escapeLike(filter.category)}%`
+    params.push(pattern, pattern, pattern, pattern, pattern)
+  }
+  return { sql: conditions.join(' AND '), params }
+}
+
+/**
+ * Render the unlimited row selection one board query names, without ordering.
+ *
+ * The tail is numbered per board rather than over the whole result, so asking
+ * for the last two rows of three boards returns two from each.
+ */
+function boardRowsClause(query: BoardQuery): Clause {
+  const clause = boardClause(query)
+  const params = [...clause.params]
+  if (query.range.kind === 'tail') {
+    params.push(query.range.tail)
+    return {
+      sql: `SELECT ${BOARD_COLUMNS} FROM (SELECT ${BOARD_COLUMNS},`
+        + ' ROW_NUMBER() OVER (PARTITION BY scope_key ORDER BY rank DESC) AS from_end'
+        + ` FROM products_snapshot WHERE ${clause.sql}) WHERE from_end <= ?`,
+      params,
+    }
+  }
+  const conditions = [clause.sql]
+  if (query.range.rankFrom !== undefined) {
+    conditions.push('rank >= ?')
+    params.push(query.range.rankFrom)
+  }
+  if (query.range.rankTo !== undefined) {
+    conditions.push('rank <= ?')
+    params.push(query.range.rankTo)
+  }
+  return {
+    sql: `SELECT ${BOARD_COLUMNS} FROM products_snapshot WHERE ${conditions.join(' AND ')}`,
+    params,
+  }
+}
+
+/**
+ * Resolve the newest round holding a board snapshot under a scope prefix.
+ *
+ * This reads `products_snapshot` rather than `ranking_event`, because a round
+ * that moved nothing still captured a board, and that board is what the caller
+ * asked for.
+ * @param db - open read-only connection.
+ * @param scopePrefix - `scope_key` prefix restricting the boards considered.
+ * @returns the newest `run_id`, or undefined when the prefix matched nothing.
+ */
+export function latestSnapshotRunId(db: DatabaseSync, scopePrefix: string): string | undefined {
+  const row = db.prepare(
+    "SELECT run_id FROM products_snapshot WHERE scope_key LIKE ? ESCAPE '\\'"
+    + ' ORDER BY run_id DESC LIMIT 1',
+  ).get(`${escapeLike(scopePrefix)}%`) as Record<string, unknown> | undefined
+  return row === undefined ? undefined : textOf(row.run_id)
+}
+
+/**
+ * Read one round's boards with the requested slice of each.
+ *
+ * Board sizes are read first and reported alongside the rows, so a caller that
+ * asked for the tail can tell what it is the tail of; a board whose slice came
+ * back empty is dropped rather than reported as an empty board.
+ * @param db - open read-only connection.
+ * @param query - round, scope, optional category, rank slice, and row limit.
+ * @returns one slice per board that contributed a row, in `scope_key` order.
+ */
+export function readBoards(db: DatabaseSync, query: BoardQuery): LuopanBoardSlice[] {
+  const clause = boardClause(query)
+  const sizes = db.prepare(
+    'SELECT scope_key, count(*) AS size, max(rank) AS max_rank FROM products_snapshot'
+    + ` WHERE ${clause.sql} GROUP BY scope_key ORDER BY scope_key`,
+  ).all(...clause.params) as Array<Record<string, unknown>>
+  if (sizes.length === 0) return []
+  const rows = boardRowsClause(query)
+  const selected = db.prepare(
+    `${rows.sql} ORDER BY scope_key, rank LIMIT ?`,
+  ).all(...rows.params, query.limit) as Array<Record<string, unknown>>
+  const slices = new Map<string, LuopanBoardSlice>()
+  for (const size of sizes) {
+    const scopeKey = textOf(size.scope_key)
+    slices.set(scopeKey, { scopeKey, size: Number(size.size), maxRank: Number(size.max_rank), rows: [] })
+  }
+  for (const row of selected) slices.get(textOf(row.scope_key))?.rows.push(readBoardRow(row))
+  return [...slices.values()].filter(slice => slice.rows.length > 0)
+}
+
+/**
+ * Count every row the same slice holds, so a truncated page can report how
+ * much it left out.
+ * @param db - open read-only connection.
+ * @param query - the query {@link readBoards} received; its `limit` is ignored.
+ * @returns the unlimited match count.
+ */
+export function countBoardRows(db: DatabaseSync, query: BoardQuery): number {
+  const clause = boardRowsClause(query)
+  const row = db.prepare(
+    `SELECT count(*) AS total FROM (${clause.sql})`,
+  ).get(...clause.params) as Record<string, unknown>
+  return Number(row.total)
+}
+
 /** Resolve the product ids a {@link ProductQuery} names, most-observed first for a title match. */
 function resolveProductIds(db: DatabaseSync, query: ProductQuery): string[] {
   if (query.selector.kind === 'id') return [query.selector.productId]
@@ -354,7 +608,8 @@ export function findProductTrends(db: DatabaseSync, query: ProductQuery): Luopan
   if (ids.length === 0) return []
   const placeholders = ids.map(() => '?').join(', ')
   const snapshotRows = db.prepare(
-    'SELECT product_id, run_id, scope_key, rank, product_title FROM products_snapshot'
+    'SELECT product_id, run_id, scope_key, rank, product_title,'
+    + ' price_range, pay_amount, clicks, card_order_count FROM products_snapshot'
     + ` WHERE product_id IN (${placeholders}) ORDER BY run_id, scope_key`,
   ).all(...ids) as Array<Record<string, unknown>>
   const eventRows = db.prepare(
@@ -372,7 +627,13 @@ export function findProductTrends(db: DatabaseSync, query: ProductQuery): Luopan
     // such a row carries no position, so the trend drops it rather than inventing one.
     if (rank === undefined) continue
     const runId = textOf(row.run_id)
-    append(points, productId, { runId, label: roundLabel(runId), scopeKey: textOf(row.scope_key), rank })
+    append(points, productId, {
+      runId,
+      label: roundLabel(runId),
+      scopeKey: textOf(row.scope_key),
+      rank,
+      ...readMetrics(row),
+    })
   }
   const events = new Map<string, LuopanEvent[]>()
   for (const row of eventRows) append(events, textOf(row.product_id), readEvent(row))

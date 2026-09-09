@@ -4,21 +4,27 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  countBoardRows,
   countEvents,
   escapeLike,
   findProductTrends,
   latestRunId,
+  latestSnapshotRunId,
   listEvents,
   listRuns,
   openCompassDatabase,
+  readBoards,
   roundLabel,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
+import type { BoardQuery } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
 import {
+  IMAGE_SMALL,
   PRODUCT_CLIMBER,
   PRODUCT_NEWCOMER,
   RUN_CARD,
   RUN_LATEST,
   RUN_OLDEST,
+  RUN_SNAPSHOT_ONLY,
   RUN_WIDE,
   seedCompassDatabase,
 } from './fixture.ts'
@@ -96,6 +102,114 @@ describe('latestRunId', () => {
   })
 })
 
+describe('latestSnapshotRunId', () => {
+  it('resolves a round that captured a board but moved nothing', () => {
+    expect(latestSnapshotRunId(db, 'video')).toBe(RUN_SNAPSHOT_ONLY)
+    expect(latestRunId(db, 'video')).toBe(RUN_LATEST)
+  })
+
+  it('resolves nothing when the prefix matches no board', () => {
+    expect(latestSnapshotRunId(db, 'zzz')).toBeUndefined()
+  })
+})
+
+/** One board query with the latest round and no slice, overridden per case. */
+function boardQuery(patch: Partial<BoardQuery> = {}): BoardQuery {
+  return { runId: RUN_LATEST, scopePrefix: 'video', range: { kind: 'range' }, limit: 50, ...patch }
+}
+
+/** The `#rank` of every row one board read returned, board by board. */
+function ranks(slices: ReturnType<typeof readBoards>): Array<[string, number[]]> {
+  return slices.map((slice): [string, number[]] => [slice.scopeKey, slice.rows.map(row => row.rank)])
+}
+
+describe('readBoards', () => {
+  it('reports how large each board is beside the rows it returned', () => {
+    const slices = readBoards(db, boardQuery())
+    expect(slices.map(slice => [slice.scopeKey, slice.size, slice.maxRank])).toEqual([
+      ['video_acc_帽子', 1, 88],
+      ['video_acc_面罩', 3, 199],
+    ])
+    expect(ranks(slices)).toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [10, 55, 199]]])
+  })
+
+  it('takes the tail of each board by row order, not by subtracting from the highest rank', () => {
+    expect(ranks(readBoards(db, boardQuery({ range: { kind: 'tail', tail: 2 } })))).toEqual([
+      ['video_acc_帽子', [88]],
+      ['video_acc_面罩', [55, 199]],
+    ])
+  })
+
+  it('reads one board when a category names it, matching the scope key itself', () => {
+    const slices = readBoards(db, boardQuery({ category: '面罩', range: { kind: 'tail', tail: 2 } }))
+    expect(ranks(slices)).toEqual([['video_acc_面罩', [55, 199]]])
+    expect(slices[0]?.rows.map(row => row.leafCategory)).toEqual(['面罩', '丝巾/披肩/头巾'])
+  })
+
+  it('honors an open-ended rank window and drops a board it emptied', () => {
+    expect(ranks(readBoards(db, boardQuery({ range: { kind: 'range', rankFrom: 100 } }))))
+      .toEqual([['video_acc_面罩', [199]]])
+    expect(ranks(readBoards(db, boardQuery({ range: { kind: 'range', rankTo: 20 } }))))
+      .toEqual([['video_acc_面罩', [10]]])
+    expect(ranks(readBoards(db, boardQuery({ range: { kind: 'range', rankFrom: 50, rankTo: 100 } }))))
+      .toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [55]]])
+  })
+
+  it('projects a full board row', () => {
+    const [slice] = readBoards(db, boardQuery({ range: { kind: 'range', rankFrom: 10, rankTo: 10 } }))
+    expect(slice?.rows[0]).toEqual({
+      scopeKey: 'video_acc_面罩',
+      rank: 10,
+      productId: PRODUCT_CLIMBER,
+      title: '冰丝防晒面罩',
+      shop: '型麦旗舰店',
+      url: 'https://haohuo.example/p/1',
+      image: IMAGE_SMALL,
+      priceRange: '¥44.9-¥110',
+      payAmount: '2500~5000',
+      clicks: '500~750',
+      cardOrderCount: '75~100',
+      leafCategory: '面罩',
+      categoryL3: '服装配饰',
+      category: '服装',
+      industry: '服饰内衣',
+    })
+  })
+
+  it('maps every NULL column of a board row to an empty string', () => {
+    const [slice] = readBoards(db, boardQuery({ category: '帽子' }))
+    expect(slice?.rows[0]).toMatchObject({
+      rank: 88, title: '', shop: '', url: '', image: '',
+      priceRange: '', payAmount: '', clicks: '', cardOrderCount: '',
+    })
+  })
+
+  it('excludes a row whose rank is not a number, and the board it was alone on', () => {
+    expect(ranks(readBoards(db, boardQuery({ runId: RUN_WIDE })))).toEqual([['video_acc_面罩', [60]]])
+  })
+
+  it('truncates to the row limit across boards', () => {
+    expect(ranks(readBoards(db, boardQuery({ limit: 2 }))))
+      .toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [10]]])
+  })
+
+  it('escapes the LIKE wildcards a category argument may contain', () => {
+    expect(readBoards(db, boardQuery({ category: '面_罩' }))).toEqual([])
+  })
+
+  it('returns nothing for a round it does not hold', () => {
+    expect(readBoards(db, boardQuery({ runId: 'absent' }))).toEqual([])
+  })
+})
+
+describe('countBoardRows', () => {
+  it('counts every row the slice holds, past the row limit', () => {
+    expect(countBoardRows(db, boardQuery({ limit: 2 }))).toBe(4)
+    expect(countBoardRows(db, boardQuery({ range: { kind: 'tail', tail: 1 }, limit: 1 }))).toBe(2)
+    expect(countBoardRows(db, boardQuery({ category: '面罩' }))).toBe(3)
+  })
+})
+
 describe('listEvents', () => {
   it('orders the board by push-template group, then by jump size', () => {
     const events = listEvents(db, { runId: RUN_LATEST, scopePrefix: 'video', limit: 50 })
@@ -164,6 +278,20 @@ describe('findProductTrends', () => {
     expect(trend?.points.map(point => point.rank)).toEqual([120, 60, 88, 10])
     expect(trend?.points[0]).toMatchObject({ runId: RUN_OLDEST, label: '2026-07-06 08:30', scopeKey: 'video_acc_面罩' })
     expect(trend?.events.map(event => event.eventType)).toEqual(['RANK_UP_50', 'RANK_UP_150'])
+  })
+
+  it('carries the business bands of every observation', () => {
+    const [trend] = findProductTrends(db, {
+      selector: { kind: 'id', productId: PRODUCT_CLIMBER },
+      limit: 5,
+      maxPoints: 60,
+    })
+    expect(trend?.points[3]).toMatchObject({
+      rank: 10, priceRange: '¥44.9-¥110', payAmount: '2500~5000', clicks: '500~750', cardOrderCount: '75~100',
+    })
+    expect(trend?.points[2]).toMatchObject({
+      rank: 88, priceRange: '', payAmount: '', clicks: '', cardOrderCount: '',
+    })
   })
 
   it('drops a snapshot row whose rank is not a number', () => {

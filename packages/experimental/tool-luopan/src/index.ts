@@ -1,8 +1,13 @@
 /**
- * Three model-facing tools reading the external luopan rank-monitor database:
+ * Four model-facing tools reading the external luopan rank-monitor database:
  * `luopan_runs` lists collection rounds, `luopan_events` shows one round's
- * board of new entries and rank climbs, and `luopan_product` follows one
- * product's rank across rounds.
+ * new entries and rank climbs, `luopan_board` reads a rank slice of one
+ * round's board, and `luopan_product` follows one product's rank across
+ * rounds.
+ *
+ * `luopan_events` and `luopan_board` answer different questions and neither
+ * substitutes for the other: the event feed only holds products that moved, so
+ * a board position nothing happened to appears only in `luopan_board`.
  *
  * The database belongs to the luopan Python collector and lives outside the
  * tenant sandbox root, so it is opened through `node:sqlite` directly rather
@@ -26,18 +31,28 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import {
   EVENT_TYPES,
+  countBoardRows,
   countEvents,
   findProductTrends,
   latestRunId,
+  latestSnapshotRunId,
   listEvents,
   listRuns,
   openCompassDatabase,
+  readBoards,
   roundLabel,
 } from './db.ts'
-import type { LuopanEvent, LuopanProductTrend, LuopanRun, ProductSelector } from './db.ts'
+import type {
+  BoardRange,
+  LuopanBoardSlice,
+  LuopanEvent,
+  LuopanProductTrend,
+  LuopanRun,
+  ProductSelector,
+} from './db.ts'
 import { attachProductImages, imageRef, routeAcceptsImages, selectImageCandidates } from './images.ts'
-import type { ImageBudget, LuopanImageMeta } from './images.ts'
-import { formatEvents, formatProducts, formatRuns } from './format.ts'
+import type { ImageBudget, ImageSource, LuopanImageMeta } from './images.ts'
+import { formatBoard, formatEvents, formatProducts, formatRuns } from './format.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-luopan'
@@ -59,6 +74,8 @@ export interface Config {
   runsLimit?: number
   /** Events `luopan_events` returns when the call names no limit. */
   eventsLimit?: number
+  /** Board rows `luopan_board` returns when the call names no limit. */
+  boardLimit?: number
   /** Products `luopan_product` resolves from a title match when the call names no limit. */
   productLimit?: number
   /** Rank observations `luopan_product` keeps per product; the newest are kept. */
@@ -84,6 +101,7 @@ export const Config: Schema<Config> = z.object({
   defaultScopePrefix: z.string().default('video').description('scope_key prefix used when a call names none (video excludes the retired card_order_* boards).'),
   runsLimit: z.number().default(10).description('Rounds luopan_runs returns when the call names no limit.'),
   eventsLimit: z.number().default(50).description('Events luopan_events returns when the call names no limit.'),
+  boardLimit: z.number().default(30).description('Board rows luopan_board returns when the call names no limit.'),
   productLimit: z.number().default(5).description('Products luopan_product resolves from a title match when the call names no limit.'),
   productPoints: z.number().default(60).description('Rank observations luopan_product keeps per product (newest kept).'),
   maxImages: z.number().default(6).description('Product images one luopan_events call may attach.'),
@@ -114,6 +132,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     defaultScopePrefix: config.defaultScopePrefix ?? 'video',
     runsLimit: config.runsLimit ?? 10,
     eventsLimit: config.eventsLimit ?? 50,
+    boardLimit: config.boardLimit ?? 30,
     productLimit: config.productLimit ?? 5,
     productPoints: config.productPoints ?? 60,
     maxImages: config.maxImages ?? 6,
@@ -132,8 +151,16 @@ export interface LuopanRunsValue {
   runs: LuopanRun[]
 }
 
+/** The image fields a result carries once the attachment budget has been spent. */
+export interface LuopanImageResult {
+  /** Product images durably stored for this result; empty when images were not requested or not available. */
+  images: LuopanImageMeta[]
+  /** Whether `render` also emits the images as model-visible image blocks. */
+  imagesVisibleToModel: boolean
+}
+
 /** `luopan_events` output value. */
-export interface LuopanEventsValue {
+export interface LuopanEventsValue extends LuopanImageResult {
   /** Round the events belong to. */
   runId: string
   /** `runId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
@@ -144,10 +171,20 @@ export interface LuopanEventsValue {
   events: LuopanEvent[]
   /** Events the round holds under the same filters, including the ones this page omitted. */
   total: number
-  /** Product images durably stored for this result; empty when images were not requested or not available. */
-  images: LuopanImageMeta[]
-  /** Whether `render` also emits the images as model-visible image blocks. */
-  imagesVisibleToModel: boolean
+}
+
+/** `luopan_board` output value. */
+export interface LuopanBoardValue extends LuopanImageResult {
+  /** Round the boards belong to. */
+  runId: string
+  /** `runId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
+  label: string
+  /** `scope_key` prefix the boards were read under. */
+  scopePrefix: string
+  /** One entry per board that contributed a row, in `scope_key` order. */
+  boards: LuopanBoardSlice[]
+  /** Rows the slice holds across every board, including the ones this page omitted. */
+  total: number
 }
 
 /** `luopan_product` output value. */
@@ -194,6 +231,46 @@ const EVENT_SCHEMA = {
   },
 } as const
 
+/** JSON schema fragment for the business bands every snapshot row carries. */
+const METRIC_PROPERTIES = {
+  priceRange: { type: 'string', required: true },
+  payAmount: { type: 'string', required: true },
+  clicks: { type: 'string', required: true },
+  cardOrderCount: { type: 'string', required: true },
+} as const
+
+/** JSON schema fragment for one ranked board row. */
+const BOARD_ROW_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    scopeKey: { type: 'string', required: true },
+    rank: { type: 'integer', required: true },
+    productId: { type: 'string', required: true },
+    title: { type: 'string', required: true },
+    shop: { type: 'string', required: true },
+    url: { type: 'string', required: true },
+    image: { type: 'string', required: true },
+    ...METRIC_PROPERTIES,
+    leafCategory: { type: 'string', required: true },
+    categoryL3: { type: 'string', required: true },
+    category: { type: 'string', required: true },
+    industry: { type: 'string', required: true },
+  },
+} as const
+
+/** JSON schema fragment for one board's requested slice. */
+const BOARD_SLICE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    scopeKey: { type: 'string', required: true },
+    size: { type: 'integer', required: true },
+    maxRank: { type: 'integer', required: true },
+    rows: { type: 'array', items: BOARD_ROW_SCHEMA, required: true },
+  },
+} as const
+
 /* jscpd:ignore-start -- every tool that attaches images describes the same durable
    attachment metadata; each package owns its own output schema rather than sharing
    a fragment across two private packages that need not depend on each other. */
@@ -213,6 +290,12 @@ const IMAGE_SCHEMA = {
 } as const
 /* jscpd:ignore-end */
 
+/** JSON Schema fragment for the image fields every image-carrying result emits. */
+const IMAGE_RESULT_PROPERTIES = {
+  images: { type: 'array', items: IMAGE_SCHEMA, required: true },
+  imagesVisibleToModel: { type: 'boolean', required: true },
+} as const
+
 /** JSON schema fragment for one product trend. */
 const TREND_SCHEMA = {
   type: 'object',
@@ -231,6 +314,7 @@ const TREND_SCHEMA = {
           label: { type: 'string', required: true },
           scopeKey: { type: 'string', required: true },
           rank: { type: 'integer', required: true },
+          ...METRIC_PROPERTIES,
         },
       },
     },
@@ -252,6 +336,41 @@ function checkLimit(tool: string, limit: number, max: number): number {
   return limit
 }
 
+/**
+ * Resolve the rank slice one `luopan_board` call named.
+ *
+ * A tail and an absolute window are two different questions, and answering the
+ * wrong one silently would be worse than refusing: a call that names both is
+ * rejected rather than resolved by precedence.
+ * @param args - the slice arguments the call supplied, any of them absent.
+ * @returns the resolved slice.
+ */
+export function resolveBoardRange(args: { tail?: number; rankFrom?: number; rankTo?: number }): BoardRange {
+  const { tail, rankFrom, rankTo } = args
+  if (tail !== undefined) {
+    if (rankFrom !== undefined || rankTo !== undefined) {
+      throw new Error('luopan_board: tail 与 rankFrom/rankTo 只能提供一种')
+    }
+    if (!Number.isInteger(tail) || tail < 1 || tail > MAX_ROWS) {
+      throw new Error(`luopan_board: tail must be an integer between 1 and ${MAX_ROWS}, got ${JSON.stringify(tail)}`)
+    }
+    return { kind: 'tail', tail }
+  }
+  for (const [name, value] of [['rankFrom', rankFrom], ['rankTo', rankTo]] as const) {
+    if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
+      throw new Error(`luopan_board: ${name} must be a positive integer, got ${JSON.stringify(value)}`)
+    }
+  }
+  if (rankFrom !== undefined && rankTo !== undefined && rankFrom > rankTo) {
+    throw new Error(`luopan_board: rankFrom ${rankFrom} 大于 rankTo ${rankTo}`)
+  }
+  return {
+    kind: 'range',
+    ...rankFrom === undefined ? {} : { rankFrom },
+    ...rankTo === undefined ? {} : { rankTo },
+  }
+}
+
 /** Text blocks a result renders when it has nothing else to add. */
 function textBlocks(text: string): ContentBlock[] {
   return [{ type: 'text', text }]
@@ -262,8 +381,41 @@ interface ResultMeta {
   images?: LuopanImageMeta[]
 }
 
+/** One completed result as `presentResult` receives it. */
+interface PresentedResult {
+  content: ContentBlock[]
+  meta?: unknown
+}
+
 /**
- * Register `luopan_runs`, `luopan_events`, and `luopan_product` into `ctx.tools`.
+ * Content blocks for a completed tool card: the result text, then whatever
+ * images the result stored, so the card shows them whether or not the model's
+ * own route accepted image input.
+ * @param result - the completed result the registry hands to `presentResult`.
+ * @returns the card's content blocks.
+ */
+function cardContent(result: PresentedResult): ContentBlock[] {
+  const images = (result.meta as ResultMeta | undefined)?.images ?? []
+  const content: ContentBlock[] = result.content.filter(block => block.type === 'text')
+  for (const image of images) content.push({ type: 'image', attachment: imageRef(image) })
+  return content
+}
+
+/**
+ * Emit a result's stored images as model-visible blocks after its text.
+ * @param content - the text blocks the render already produced.
+ * @param value - the image fields every image-carrying result carries.
+ * @returns the same array, with image blocks appended when the route admits them.
+ */
+function appendVisibleImages(content: ContentBlock[], value: LuopanImageResult): ContentBlock[] {
+  if (value.imagesVisibleToModel) {
+    for (const image of value.images) content.push({ type: 'image', attachment: imageRef(image) })
+  }
+  return content
+}
+
+/**
+ * Register `luopan_runs`, `luopan_events`, `luopan_board`, and `luopan_product` into `ctx.tools`.
  * @param ctx - Cordis context carrying the tool registry.
  * @param config - plugin configuration; schemastery has already applied every default.
  */
@@ -278,6 +430,31 @@ export function apply(ctx: Context, config: Config): void {
     connection?.close()
     connection = undefined
   }, 'tool-luopan: compass.db connection')
+
+  /**
+   * Spend the image budget on the rows one result carries and decide whether
+   * the stored pictures also reach the model. Shared by the two tools that
+   * attach images so a board and an event feed spend the same budget the same
+   * way; both take their candidates in result order, so the rows the caller
+   * asked for are the rows that get pictures.
+   */
+  const resolveImages = async (
+    rows: readonly ImageSource[],
+    wanted: boolean,
+    exec: ToolRunContext,
+  ): Promise<LuopanImageResult> => {
+    const budget: ImageBudget = {
+      maxImages: resolved.maxImages,
+      maxImageBytes: resolved.maxImageBytes,
+      imageTimeoutMs: resolved.imageTimeoutMs,
+    }
+    const images = wanted && resolved.attachImages !== 'never'
+      ? await attachProductImages(ctx, selectImageCandidates(rows, budget), budget, exec.signal)
+      : []
+    const imagesVisibleToModel = images.length > 0
+      && (resolved.attachImages === 'always' || await routeAcceptsImages(ctx, exec))
+    return { images, imagesVisibleToModel }
+  }
 
   ctx.tools.register(defineTool({
     name: 'luopan_runs',
@@ -337,12 +514,10 @@ export function apply(ctx: Context, config: Config): void {
           scopePrefix: { type: 'string', required: true },
           events: { type: 'array', items: EVENT_SCHEMA, required: true },
           total: { type: 'integer', required: true },
-          images: { type: 'array', items: IMAGE_SCHEMA, required: true },
-          imagesVisibleToModel: { type: 'boolean', required: true },
+          ...IMAGE_RESULT_PROPERTIES,
         },
       },
-      render: (args, value) => {
-        const blocks = textBlocks(formatEvents({
+      render: (args, value) => appendVisibleImages(textBlocks(formatEvents({
           runId: value.runId,
           label: value.label,
           scopePrefix: value.scopePrefix,
@@ -352,22 +527,12 @@ export function apply(ctx: Context, config: Config): void {
           total: value.total,
           imageProductIds: value.images.map(image => image.productId),
           imagesVisibleToModel: value.imagesVisibleToModel,
-        }))
-        if (value.imagesVisibleToModel) {
-          for (const image of value.images) blocks.push({ type: 'image', attachment: imageRef(image) })
-        }
-        return blocks
-      },
+        })), value),
       presentationMeta: (_args, value) => ({ images: value.images }),
     },
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘榜单异动', kind: 'other', rawInput: args.runId ?? '最新一轮' }),
-    presentResult: (_args, result) => {
-      const images = (result.meta as ResultMeta | undefined)?.images ?? []
-      const content: ContentBlock[] = result.content.filter(block => block.type === 'text')
-      for (const image of images) content.push({ type: 'image', attachment: imageRef(image) })
-      return { card: 'generic', title: '罗盘榜单异动', content }
-    },
+    presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单异动', content: cardContent(result) }),
     async execute(args, exec: ToolRunContext): Promise<LuopanEventsValue> {
       const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
       const limit = checkLimit('luopan_events', args.limit ?? resolved.eventsLimit, MAX_ROWS)
@@ -384,18 +549,84 @@ export function apply(ctx: Context, config: Config): void {
       }
       const events = listEvents(db, { ...filter, limit })
       const total = countEvents(db, filter)
-      const budget: ImageBudget = {
-        maxImages: resolved.maxImages,
-        maxImageBytes: resolved.maxImageBytes,
-        imageTimeoutMs: resolved.imageTimeoutMs,
+      const attached = await resolveImages(events, args.withImages === true, exec)
+      return { runId, label: roundLabel(runId), scopePrefix, events, total, ...attached }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'luopan_board',
+    description: '读一轮罗盘榜单的名次段：按名次列出榜上的商品，带标题、店铺、类目、价格区间、支付金额、点击和商品卡订单数。'
+      + 'luopan_events 只给「动了的」商品，问「完整榜单」「第几名是谁」「榜尾几个」必须用这个工具。'
+      + '不传 runId 就读该榜最新一轮；用 category 定位榜单（如「防晒口罩」）。'
+      + '要榜尾传 tail（tail=2 就是最后 2 名），要固定名次段传 rankFrom/rankTo，两者只能选一种。'
+      + '各榜大小不一定是 200、名次也可能不连续，所以「第 199 名」不等于榜尾——'
+      + '返回里每个榜的 size（本轮名次数）和 maxRank（最高名次）才是准的，别自己推算。'
+      + 'withImages=true 会把返回行的商品主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。',
+    parameters: {
+      runId: { type: 'string', description: 'Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix.' },
+      scopePrefix: { type: 'string', description: 'Optional scope_key prefix restricting the boards read. Defaults to the configured prefix.' },
+      category: { type: 'string', description: 'Optional category substring matched against the scope_key itself and the four category-name columns, e.g. `防晒口罩`.' },
+      rankFrom: { type: 'integer', description: 'Optional first rank to return, inclusive. Mutually exclusive with `tail`.' },
+      rankTo: { type: 'integer', description: 'Optional last rank to return, inclusive. Mutually exclusive with `tail`.' },
+      tail: { type: 'integer', description: 'Optional number of rows to take from the end of each board in rank order. Mutually exclusive with `rankFrom`/`rankTo`.' },
+      limit: { type: 'integer', description: 'Optional number of rows to return across every matching board.' },
+      withImages: { type: 'boolean', description: 'Attach the returned rows product main images. Off by default because each image costs context.' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          label: { type: 'string', required: true },
+          scopePrefix: { type: 'string', required: true },
+          boards: { type: 'array', items: BOARD_SLICE_SCHEMA, required: true },
+          total: { type: 'integer', required: true },
+          ...IMAGE_RESULT_PROPERTIES,
+        },
+      },
+      render: (args, value) => appendVisibleImages(textBlocks(formatBoard({
+          runId: value.runId,
+          label: value.label,
+          scopePrefix: value.scopePrefix,
+          ...args.category === undefined ? {} : { category: args.category },
+          range: resolveBoardRange(args),
+          boards: value.boards,
+          total: value.total,
+          imageProductIds: value.images.map(image => image.productId),
+          imagesVisibleToModel: value.imagesVisibleToModel,
+        })), value),
+      /* jscpd:ignore-start -- every tool that attaches images presents the same completed
+   card (its text plus the stored pictures) through the shared cardContent helper;
+   only the title and the salient-input expression differ per tool. */
+      presentationMeta: (_args, value) => ({ images: value.images }),
+    },
+    isConcurrencySafe: () => true,
+    presentCall: args => ({ card: 'generic', title: '罗盘榜单名次', kind: 'other', rawInput: args.category ?? args.runId ?? '最新一轮' }),
+    presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单名次', content: cardContent(result) }),
+/* jscpd:ignore-end */
+    async execute(args, exec: ToolRunContext): Promise<LuopanBoardValue> {
+      const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
+      const limit = checkLimit('luopan_board', args.limit ?? resolved.boardLimit, MAX_ROWS)
+      const range = resolveBoardRange(args)
+      const db = database()
+      const runId = args.runId ?? latestSnapshotRunId(db, scopePrefix)
+      if (runId === undefined) {
+        throw new Error(`luopan_board: scope 前缀 ${scopePrefix} 下没有任何榜单快照；先用 luopan_runs 确认有哪些榜单和轮次`)
       }
-      const wantImages = args.withImages === true && resolved.attachImages !== 'never'
-      const images = wantImages
-        ? await attachProductImages(ctx, selectImageCandidates(events, budget), budget, exec.signal)
-        : []
-      const visible = images.length > 0
-        && (resolved.attachImages === 'always' || await routeAcceptsImages(ctx, exec))
-      return { runId, label: roundLabel(runId), scopePrefix, events, total, images, imagesVisibleToModel: visible }
+      const query = {
+        runId,
+        scopePrefix,
+        range,
+        limit,
+        ...args.category === undefined ? {} : { category: args.category },
+      }
+      const boards = readBoards(db, query)
+      const total = countBoardRows(db, query)
+      const rows = boards.flatMap(slice => slice.rows)
+      const attached = await resolveImages(rows, args.withImages === true, exec)
+      return { runId, label: roundLabel(runId), scopePrefix, boards, total, ...attached }
     },
   }))
 

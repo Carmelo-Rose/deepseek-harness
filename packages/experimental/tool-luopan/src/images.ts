@@ -16,7 +16,17 @@ import type { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { LuopanEvent } from './db.ts'
+
+/**
+ * What a result row has to carry to contribute an image: a ranking event and a
+ * board row both do, and the selection needs nothing else from either.
+ */
+export interface ImageSource {
+  /** Main product image URL; empty when the row carried none. */
+  image: string
+  /** Product the image belongs to. */
+  productId: string
+}
 
 /** Encoded size and dimensions a Douyin CDN image URL states in its own path. */
 export interface ImageUrlMeta {
@@ -102,11 +112,11 @@ export function parseImageUrlMeta(url: string): ImageUrlMeta | undefined {
  * A URL that states a size over `maxImageBytes` is dropped without a request;
  * a URL that states none is admitted and re-checked against the same limit
  * after download.
- * @param events - the events the result already carries, in output order.
+ * @param events - the rows the result already carries, in output order.
  * @param budget - image count and size limits.
  * @returns the admitted candidates, at most `budget.maxImages` of them.
  */
-export function selectImageCandidates(events: readonly LuopanEvent[], budget: ImageBudget): ImageCandidate[] {
+export function selectImageCandidates(events: readonly ImageSource[], budget: ImageBudget): ImageCandidate[] {
   const candidates: ImageCandidate[] = []
   for (const event of events) {
     if (candidates.length >= budget.maxImages) break

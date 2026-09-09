@@ -50,7 +50,7 @@
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`、`ctx.imageGeneration` | `tool/call`、`a durable attachment per generated image`、`tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`、`dewu_sourcing_run` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
-| `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: three read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
+| `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`、`luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
 
 <a id="deepseek-aidsh-tool-ask-user"></a>
 
@@ -2497,6 +2497,52 @@ Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier 
 <a id="deepseek-aidsh-experimental-tool-luopan"></a>
 
 ## `@deepseek-ai/dsh-experimental-tool-luopan`
+
+### `luopan_board`
+
+读一轮罗盘榜单的名次段：按名次列出榜上的商品，带标题、店铺、类目、价格区间、支付金额、点击和商品卡订单数。luopan_events 只给「动了的」商品，问「完整榜单」「第几名是谁」「榜尾几个」必须用这个工具。不传 runId 就读该榜最新一轮；用 category 定位榜单（如「防晒口罩」）。要榜尾传 tail（tail=2 就是最后 2 名），要固定名次段传 rankFrom/rankTo，两者只能选一种。各榜大小不一定是 200、名次也可能不连续，所以「第 199 名」不等于榜尾——返回里每个榜的 size（本轮名次数）和 maxRank（最高名次）才是准的，别自己推算。withImages=true 会把返回行的商品主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string",
+      "description": "Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix."
+    },
+    "scopePrefix": {
+      "type": "string",
+      "description": "Optional scope_key prefix restricting the boards read. Defaults to the configured prefix."
+    },
+    "category": {
+      "type": "string",
+      "description": "Optional category substring matched against the scope_key itself and the four category-name columns, e.g. `防晒口罩`."
+    },
+    "rankFrom": {
+      "type": "integer",
+      "description": "Optional first rank to return, inclusive. Mutually exclusive with `tail`."
+    },
+    "rankTo": {
+      "type": "integer",
+      "description": "Optional last rank to return, inclusive. Mutually exclusive with `tail`."
+    },
+    "tail": {
+      "type": "integer",
+      "description": "Optional number of rows to take from the end of each board in rank order. Mutually exclusive with `rankFrom`/`rankTo`."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Optional number of rows to return across every matching board."
+    },
+    "withImages": {
+      "type": "boolean",
+      "description": "Attach the returned rows product main images. Off by default because each image costs context."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimental/tool-luopan/src/index.ts)
 
 ### `luopan_events`
 
