@@ -62,3 +62,4 @@ gateway/.secret
 gateway/tenants/
 ._gateway.stdout.log
 ._gateway.stderr.log
+native/system/test/bin/

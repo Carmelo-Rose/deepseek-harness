@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/tool-catalog.md
-tool-catalog.md: 62f43b620b69bfab39f29a6c42d657725e398fb2
-tool-catalog.zh.md: 4a4adb7519b21a16bd81c855e9cdfa0592b9536e
+tool-catalog.md: b06bb82913c838db6c1d5963f817c3ac64278ef7
+tool-catalog.zh.md: 2c9ad6c8e5fe341b2e74351ff413f612ef136c69

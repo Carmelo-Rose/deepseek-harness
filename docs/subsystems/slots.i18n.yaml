@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/slots.md
-slots.md: 8fd2767c997574f33c818f3c7b48dca008f6fa4f
-slots.zh.md: fdb5e70fdd2e81e9d4776dfba99e3af340e5a13d
+slots.md: 46c7dc9385bd3878069afb6575ef4454dde99cbf
+slots.zh.md: 82f4e1063a61fa2fc54651ff3e9715c8519c179c

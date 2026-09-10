@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-directory-picker-browse/README.md
 README.md: ddc33fd3a61752c5fab11c838c243bef862a061c
-README.zh.md: a7897cdcedf539dbfe4b9ffc7fd01939a905e5a6
+README.zh.md: 14276815717958d38d7d7cf02d931d352b277e31
