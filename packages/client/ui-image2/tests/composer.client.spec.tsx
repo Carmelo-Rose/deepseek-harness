@@ -1068,6 +1068,63 @@ describe('Image2JobNode actions', () => {
     expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
   })
 
+  it('puts continue / download / info in the overflow menu for touch reachability', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const view = renderJob({
+        jobId: 'job-1', prompt: '溢出', aspectRatio: '9:16', variants: 1,
+        snapshot, status: 'completed',
+      }, { useAsReference })
+      await screen.findByAltText('生成图片')
+      expect(view.container.querySelector('[data-image2-tile-chrome]')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
+      expect(screen.getByRole('menuitem', { name: '继续创作' })).toBeTruthy()
+      expect(screen.getByRole('menuitem', { name: '下载' })).toBeTruthy()
+      expect(screen.getByRole('menuitem', { name: '图片信息' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('menuitem', { name: '继续创作' }))
+      expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
+    } finally {
+      click.mockRestore()
+    }
+  })
+
+  it('keeps every checkbox visible once any tile is selected', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '多选可见', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'a.png',
+            },
+          },
+          {
+            index: 1, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'b.png',
+            },
+          },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    await screen.findByAltText('a.png')
+    await screen.findByAltText('b.png')
+    const tiles = document.querySelectorAll('[data-image2-tile="committed"]')
+    expect(tiles).toHaveLength(2)
+    expect([...tiles].every(tile => tile.getAttribute('data-selecting') === null)).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
+    await waitFor(() => {
+      const next = document.querySelectorAll('[data-image2-tile="committed"]')
+      expect([...next].every(tile => tile.hasAttribute('data-selecting'))).toBe(true)
+    })
+  })
+
   it('scrolls a long-form result instead of cropping it to a tile', async () => {
     renderJob({
       jobId: 'job-1', prompt: '详情页', aspectRatio: '9:16', variants: 1,

@@ -192,19 +192,32 @@
   height: auto;
 }
 
-.tileFooter {
-  padding: 12px 0 4px;
+/* Overlay along the image bottom — not a permanent under-tile footer bar. */
+.tileChrome {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  padding: 36px 10px 10px;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--dsw-alias-bg-primary) 78%, transparent) 0%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
 }
 
-.tileCaption {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 18px;
-  margin-bottom: 10px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+.tile:hover .tileChrome,
+.tile:focus-within .tileChrome,
+.tile[data-menu] .tileChrome,
+.tile[data-info] .tileChrome {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .tileActions {
@@ -212,6 +225,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: 100%;
 }
 
 .tileAction,
@@ -226,7 +240,8 @@
   white-space: nowrap;
   border: none;
   border-radius: 6px;
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
@@ -236,6 +251,7 @@
 .tileActionPrimary {
   background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
+  box-shadow: none;
 }
 
 .tileActionMore {
@@ -269,6 +285,15 @@
   background: var(--dsw-alias-bg-primary);
   box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.tile:hover .tileSelect,
+.tile:focus-within .tileSelect,
+.tile[data-selected] .tileSelect,
+.tile[data-selecting] .tileSelect {
+  opacity: 1;
 }
 
 .tileSelect input {
@@ -287,6 +312,13 @@
 }
 
 .tileDimensions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-primary) 88%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
@@ -688,6 +720,39 @@
 }
 
 @media (pointer: coarse) {
+  /* Touch: no hover bar — only a corner ⋯; continue/download/info live in the menu. */
+  .tileChrome {
+    inset: auto 8px 8px auto;
+    bottom: 8px;
+    width: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    opacity: 1;
+    pointer-events: none;
+  }
+
+  .tileActionPrimary {
+    display: none;
+  }
+
+  .tileActionMore {
+    margin-left: 0;
+    pointer-events: auto;
+    background: var(--dsw-alias-bg-primary);
+    box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  }
+
+  /* No hover on coarse pointers — keep a faint select affordance. */
+  .tileSelect {
+    opacity: 0.72;
+  }
+
+  .tile[data-selected] .tileSelect,
+  .tile[data-selecting] .tileSelect {
+    opacity: 1;
+  }
+
   .tileAction,
   .tileActionPrimary,
   .tileActionMore,

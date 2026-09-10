@@ -54,10 +54,10 @@ interface OpenedImage {
   src: string
 }
 
-/** One committed tile: primary iterate/download CTA; open/download in overflow. */
+/** One committed tile: image-first; overlay CTAs on hover/focus, corner ⋯ on touch. */
 function GalleryImage({
   image, index, loadImage, t, onUseAsReference, allowLongForm = false,
-  selected = false, onSelectedChange, onOpen,
+  selected = false, selectionActive = false, onSelectedChange, onOpen,
 }: {
   image: GeneratedImage
   index: number
@@ -69,6 +69,8 @@ function GalleryImage({
   allowLongForm?: boolean
   /** Whether this tile is in the gallery selection. */
   selected?: boolean
+  /** True while any feed tile is selected — keeps every checkbox visible. */
+  selectionActive?: boolean
   /** Toggle selection; absent hides the select control. */
   onSelectedChange?: (selected: boolean) => void
   /** Open this tile in the gallery-owned lightbox. */
@@ -94,14 +96,18 @@ function GalleryImage({
   const longForm = allowLongForm && image.height >= image.width * LONG_FORM_RATIO
   const canIterate = onUseAsReference !== undefined
   const dimensions = t('gallery.dimensions', { width: image.width, height: image.height })
+  // Touch has no hover bar: continue / download / info must stay in the ⋯ menu.
   const overflowItems = useMemo(() => {
     const items = [
       { id: 'open', label: t('gallery.open'), icon: <IconFullscreenOutline16 size={14} /> },
     ]
     if (canIterate) {
-      items.push({ id: 'download', label: t('gallery.download'), icon: <IconDownloadOutline16 size={14} /> })
+      items.push({ id: 'continue', label: t('gallery.continue'), icon: <IconPaperclipOutline16 size={14} /> })
     }
-    items.push({ id: 'info', label: t('gallery.info'), icon: <IconSettingsOutline16 size={14} /> })
+    items.push(
+      { id: 'download', label: t('gallery.download'), icon: <IconDownloadOutline16 size={14} /> },
+      { id: 'info', label: t('gallery.info'), icon: <IconSettingsOutline16 size={14} /> },
+    )
     return items
   }, [canIterate, t])
 
@@ -121,7 +127,9 @@ function GalleryImage({
       className={css.tile}
       data-long={longForm || undefined}
       data-selected={selected || undefined}
+      data-selecting={selectionActive || undefined}
       data-info={infoOpen || undefined}
+      data-menu={menuOpen || undefined}
       data-image2-tile="committed"
     >
       {onSelectedChange !== undefined && src !== null && (
@@ -167,67 +175,68 @@ function GalleryImage({
           </button>
         )}
       {src !== null && (
-        <div className={css.tileFooter}>
-          <div className={css.tileCaption}>
-            {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
-            <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
+        <>
+          {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
+          <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
+          <div className={css.tileChrome} data-image2-tile-chrome>
+            <div className={css.tileActions}>
+              {canIterate
+                ? (
+                  <button
+                    type="button"
+                    className={css.tileActionPrimary}
+                    title={t('gallery.useAsReference')}
+                    aria-label={t('gallery.useAsReferenceNamed', { name })}
+                    onClick={() => { onUseAsReference(image) }}
+                  >
+                    <IconPaperclipOutline16 size={14} />
+                    {t('gallery.continue')}
+                  </button>
+                )
+                : (
+                  <button
+                    type="button"
+                    className={css.tileActionPrimary}
+                    title={t('gallery.download')}
+                    aria-label={t('gallery.downloadNamed', { name })}
+                    onClick={() => { downloadImage(src, filename) }}
+                  >
+                    <IconDownloadOutline16 size={14} />
+                    {t('gallery.download')}
+                  </button>
+                )}
+              <Menu
+                open={menuOpen}
+                onClose={closeMenu}
+                items={overflowItems}
+                onSelect={(id) => {
+                  closeMenu()
+                  if (id === 'open') openLightbox()
+                  else if (id === 'continue' && canIterate) onUseAsReference(image)
+                  else if (id === 'download') downloadImage(src, filename)
+                  else if (id === 'info') setInfoOpen(value => !value)
+                }}
+                align="end"
+                portal
+                dense
+                selection="fill"
+                anchor={(
+                  <button
+                    type="button"
+                    className={css.tileActionMore}
+                    title={t('gallery.more')}
+                    aria-label={t('gallery.moreNamed', { name })}
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    onClick={() => { setMenuOpen(value => !value) }}
+                  >
+                    <IconEllipsisOutline16 size={14} />
+                  </button>
+                )}
+              />
+            </div>
           </div>
-          <div className={css.tileActions}>
-            {canIterate
-              ? (
-                <button
-                  type="button"
-                  className={css.tileActionPrimary}
-                  title={t('gallery.useAsReference')}
-                  aria-label={t('gallery.useAsReferenceNamed', { name })}
-                  onClick={() => { onUseAsReference(image) }}
-                >
-                  <IconPaperclipOutline16 size={14} />
-                  {t('gallery.continue')}
-                </button>
-              )
-              : (
-                <button
-                  type="button"
-                  className={css.tileActionPrimary}
-                  title={t('gallery.download')}
-                  aria-label={t('gallery.downloadNamed', { name })}
-                  onClick={() => { downloadImage(src, filename) }}
-                >
-                  <IconDownloadOutline16 size={14} />
-                  {t('gallery.download')}
-                </button>
-              )}
-            <Menu
-              open={menuOpen}
-              onClose={closeMenu}
-              items={overflowItems}
-              onSelect={(id) => {
-                closeMenu()
-                if (id === 'open') openLightbox()
-                else if (id === 'download') downloadImage(src, filename)
-                else if (id === 'info') setInfoOpen(value => !value)
-              }}
-              align="end"
-              portal
-              dense
-              selection="fill"
-              anchor={(
-                <button
-                  type="button"
-                  className={css.tileActionMore}
-                  title={t('gallery.more')}
-                  aria-label={t('gallery.moreNamed', { name })}
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  onClick={() => { setMenuOpen(value => !value) }}
-                >
-                  <IconEllipsisOutline16 size={14} />
-                </button>
-              )}
-            />
-          </div>
-        </div>
+        </>
       )}
     </div>
   )
@@ -454,6 +463,7 @@ export function ImageGallery({ gallery, loadImage, t }: {
                 loadImage={loadImage}
                 allowLongForm
                 selected={localKeys.has(entry.key)}
+                selectionActive={selectedKeys.size > 0}
                 onSelectedChange={(next) => {
                   setLocalKeys((prev) => {
                     const copy = new Set(prev)
@@ -630,6 +640,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
               allowLongForm
               onUseAsReference={(image) => { onUseAsReference([image]) }}
               selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
+              selectionActive={selectedKeys.size > 0}
               onSelectedChange={(next) => {
                 const key = `${selectionScope}:${String(slot.index)}`
                 setLocalKeys((prev) => {
