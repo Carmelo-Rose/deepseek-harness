@@ -6,7 +6,6 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
-import { Image2ParamsToolbar } from './Image2ParamsToolbar.tsx'
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
@@ -28,8 +27,6 @@ export interface Image2DockInjected {
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
   closeSubjectPanel: () => void
-  /** Release composer tool focus and leave Image2 mode. */
-  setFocus: (id: string | null) => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -46,16 +43,18 @@ export type Image2DockProps =
   & PropsLocale<'image2'>
 
 /**
- * Generate-parameter toolbar, optional template card track, and history
- * dialog. Present while Image2 holds the composer tool focus. Parameters and
- * mode exit sit on this independent row above the composer card; the track
- * itself is a fresh-session empty state that only shows on a blank Session and
- * retires once this session ran one generation.
+ * Template card track and history dialog. Present only while Image2 holds the
+ * composer tool focus; aspect and variant pickers live on the chip instead.
+ * The track itself is a fresh-session empty state: it only shows on a blank
+ * Session (no turns yet, same moment as the home hero), and retires for good
+ * once this session ran one generation. An already-ongoing Session never
+ * shows it — the chip's own template menu is the way to pick or switch
+ * templates there.
  */
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   listHistory, setFavorite, deleteJob, attachImages,
-  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, setFocus, t,
+  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -130,17 +129,12 @@ export function Image2Dock({
 
   // The track shows only on a blank Session's first Image2 use; once it
   // retires (a generation ran, or the Session has already moved on) the dock
-  // still shows the parameter toolbar and history dialog.
+  // reserves no row of its own, though it stays mounted for the history dialog.
   const trackVisible = session.blank && !generated
   return (
-    <div className={css.dock} data-session={sessionId}>
-      <Image2ParamsToolbar
-        useStore={useStore}
-        actions={actions}
-        setDraft={prompt => { inputActions?.setDraft(prompt) }}
-        onExit={() => { setFocus(null) }}
-        t={t}
-      />
+    // History is opened from the chip's menu, so the dock stays mounted for the
+    // dialog after the track folds away; collapsed it contributes no box.
+    <div className={css.dock} data-session={sessionId} data-collapsed={!trackVisible || undefined}>
       {trackVisible && (
         <section aria-label={t('dock.title')}>
           <div className={css.heading}>

@@ -363,8 +363,8 @@
 }
 
 /* Fixed dock: one feed-wide portal; opaque so count/actions stay readable.
-   Sits clear of the composer card and Image2 parameter toolbar so the 「已选 N」
-   bar never merges into the bottom chrome. */
+   Sits clear of the composer card so the 「已选 N」 bar never merges into the
+   bottom chrome. */
 .selectionDock {
   position: fixed;
   left: 50%;
@@ -381,12 +381,6 @@
   background: var(--dsw-alias-bg-primary);
   box-shadow: var(--dsw-shadow-lv3);
   transform: translateX(-50%);
-}
-
-/* When the Image2 parameter toolbar is mounted above the composer, lift the
-   selection dock further so the two chrome bands stay visually separate. */
-:global(body:has([data-image2-params-toolbar])) .selectionDock {
-  bottom: 220px;
 }
 
 .selectionCount {

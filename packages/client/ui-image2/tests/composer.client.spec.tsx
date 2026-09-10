@@ -168,7 +168,7 @@ describe('composer nested plugin', () => {
 })
 
 describe('Image2Chip', () => {
-  it('enters mode from the outline chip, publishes generate placeholder, and leaves the tool row', async () => {
+  it('toggles focus, drives params, publishes generate placeholder, and intercepts Send', async () => {
     const store = makeStore('chip-toggle')
     const setPresentation = vi.fn()
     const setPlaceholder = vi.fn()
@@ -181,79 +181,103 @@ describe('Image2Chip', () => {
     const submit = vi.fn(async () => ({ ok: true as const }))
     const releaseDraftAttachment = vi.fn()
     const setSubjectBlock = vi.fn()
+    const setDraft = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
-      return (
-        <>
-          <Image2Chip {...{
-            useStore: store.useStore,
-            actions: store.actions,
-            useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-            useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-              select(TOOLS),
-            useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
-              select({ attachmentIds: [] as readonly string[] }),
-            focusedId,
-            setFocus: setFocusedId,
-            setPlaceholder,
-            setPresentation,
-            registerSubmitInterceptor: (fn: typeof interceptor) => {
-              interceptor = fn
-              return () => { interceptor = undefined }
-            },
-            releaseDraftAttachment,
-            imageAttachmentIds: (ids: readonly string[]) => ids,
-            setSubjectBlock,
-            dropSubjectsOfImage: vi.fn(),
-            endSubjectSend: vi.fn(),
-            submit,
-            t,
-          } as unknown as Image2ChipProps} />
-          {focusedId === 'image2' && (
-            <Image2Dock {...{
-              sessionId: 's1',
-              session: { blank: false },
-              useStore: store.useStore,
-              actions: store.actions,
-              useToolFocus: (select: (id: string | null) => boolean): boolean => select(focusedId) === 'image2',
-              inputActions: { setDraft: vi.fn() },
-              useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-              listReferences: () => [],
-              listSubjectHistory: async () => [],
-              loadImage: async () => 'blob:x',
-              createSubject: vi.fn(),
-              closeSubjectPanel: vi.fn(),
-              setFocus: setFocusedId,
-              listHistory: async () => [],
-              setFavorite: vi.fn(),
-              deleteJob: vi.fn(),
-              attachImages: vi.fn(),
-              t,
-            } as unknown as Image2DockProps} />
-          )}
-        </>
-      )
+      return <Image2Chip {...{
+        useStore: store.useStore,
+        actions: store.actions,
+        inputActions: { setDraft },
+        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+          select(TOOLS),
+        useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
+          select({ attachmentIds: [] as readonly string[] }),
+        focusedId,
+        setFocus: setFocusedId,
+        setPlaceholder,
+        setPresentation,
+        registerSubmitInterceptor: (fn: typeof interceptor) => {
+          interceptor = fn
+          return () => { interceptor = undefined }
+        },
+        releaseDraftAttachment,
+        imageAttachmentIds: (ids: readonly string[]) => ids,
+        setSubjectBlock,
+        dropSubjectsOfImage: vi.fn(),
+        endSubjectSend: vi.fn(),
+        submit,
+        t,
+      } as unknown as Image2ChipProps} />
     }
     render(<Harness />)
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
     fireEvent.click(chip)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByLabelText('画面比例')).toBeTruthy() })
     expect(setPlaceholder).toHaveBeenCalledWith('描述下一张图…')
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
-    // Focused ModeChip (params + exit) is on the dock toolbar; the tool row
-    // keeps no blue identity+× pill.
-    expect(screen.queryByRole('button', { name: '打开生成图片模式' })).toBeNull()
-    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '画面比例' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '生成模板' })).toBeTruthy()
     expect(interceptor).toBeDefined()
+    // Focused ModeChip keeps template / model / quality / ratio / count / exit
+    // on the composer tool row — no independent params toolbar above the input.
+    expect(screen.queryByRole('toolbar', { name: '生成参数' })).toBeNull()
+    expect(screen.getByRole('button', { name: '生成模板' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
+    expect(store.getState().aspectRatio).toBe('4:3')
+    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
+    expect(store.getState().variants).toBe(6)
+    // Five model names, never a vendor variant id.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    // The quality control offers exactly standard and HD 4K for a two-tier model.
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['标准', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    // Switching models carries the HD size across.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    // A standard-only model drops the HD tier and the menu shows just standard.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
+    // An HD-only model shows no standard row and only its two sizes; picking one
+    // clamps the selection onto the 2K/4K pair.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
+    expect(store.getState().historyOpen).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     expect(setPlaceholder).toHaveBeenCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
-    store.actions.setAspectRatio('4:3')
-    store.actions.setVariants(6)
-    store.actions.setModel({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
     await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] }))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith({
@@ -265,8 +289,38 @@ describe('Image2Chip', () => {
       aspectRatio: '4:3',
       variants: 6,
     })
+    // Subjects follow the chip's own focus and template.
     expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
+    // One accepted run retires the template track for the rest of the session.
     expect(store.getState().generated).toBe(true)
+  })
+
+  it('closes each segment menu on Escape and on a second click of its own segment', () => {
+    const store = makeStore('chip-menus')
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: () => () => undefined,
+      releaseDraftAttachment: vi.fn(),
+      submit: vi.fn(),
+      t,
+    })} />)
+
+    const template = screen.getByRole('button', { name: '生成模板' })
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(template)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+
+    const variants = screen.getByRole('button', { name: '生成张数' })
+    fireEvent.click(variants)
+    expect(variants.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(variants.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('declines Send while inactive', async () => {
@@ -300,139 +354,6 @@ describe('Image2Chip', () => {
     await expect(interceptor?.({ text: 'x', attachmentIds: [] })).resolves.toBeNull()
     // Out of Image2, subjects have nobody to compile them.
     expect(setSubjectBlock).toHaveBeenCalledWith('inactive')
-  })
-})
-
-describe('Image2ParamsToolbar', () => {
-  it('drives template, model, quality, ratio, and variants from the dock toolbar', async () => {
-    const store = makeStore('params-toolbar')
-    const setDraft = vi.fn()
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: false },
-      useStore: store.useStore,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      inputActions: { setDraft },
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      t,
-    } as unknown as Image2DockProps} />)
-    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
-    expect(store.getState().aspectRatio).toBe('4:3')
-    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
-    expect(store.getState().variants).toBe(6)
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['标准', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
-    expect(store.getState().templateId).toBe('tpl-ecommerce')
-    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
-    expect(store.getState().historyOpen).toBe(true)
-  })
-
-  it('exits Image2 mode from the parameter toolbar ModeChip', () => {
-    const store = makeStore('params-exit')
-    const setFocus = vi.fn()
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: false },
-      useStore: store.useStore,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      setFocus,
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      t,
-    } as unknown as Image2DockProps} />)
-    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
-    expect(setFocus).toHaveBeenCalledWith(null)
-  })
-
-  it('closes each segment menu on Escape and on a second click of its own segment', () => {
-    const store = makeStore('params-menus')
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: false },
-      useStore: store.useStore,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      t,
-    } as unknown as Image2DockProps} />)
-
-    const template = screen.getByRole('button', { name: '生成模板' })
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(template)
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(template.getAttribute('aria-expanded')).toBe('false')
-
-    const variants = screen.getByRole('button', { name: '生成张数' })
-    fireEvent.click(variants)
-    expect(variants.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(variants.getAttribute('aria-expanded')).toBe('false')
   })
 })
 
@@ -471,7 +392,6 @@ describe('Image2Dock', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [item],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -507,7 +427,6 @@ describe('Image2Dock template track lifecycle', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -519,7 +438,7 @@ describe('Image2Dock template track lifecycle', () => {
   })
 
   it('never shows the track in an already-ongoing session, even on the first Image2 use', () => {
-    // An ongoing Session already offers templates from the parameter toolbar;
+    // An ongoing Session already offers templates from the chip's own menu;
     // the dock's onboarding track is reserved for a blank Session's first message.
     const store = makeStore('dock-ongoing')
     const { container } = render(<Image2Dock {...{
@@ -534,7 +453,6 @@ describe('Image2Dock template track lifecycle', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -542,9 +460,8 @@ describe('Image2Dock template track lifecycle', () => {
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
-    // Parameter toolbar stays; only the onboarding track is gone.
-    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
-    expect(container.querySelector('[data-session="s1"]')?.hasAttribute('data-collapsed')).toBe(false)
+    // The retired track reserves no row above the composer either.
+    expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
   })
 })
 
@@ -757,7 +674,6 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -777,7 +693,6 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => { throw new Error('history down') },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -821,7 +736,6 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [item],
       setFavorite,
       deleteJob,
@@ -864,7 +778,6 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => { throw 'offline' },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -886,7 +799,6 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
-      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),

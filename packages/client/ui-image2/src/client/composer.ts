@@ -465,7 +465,6 @@ export function apply(ctx: Context): void {
       loadImage: (ref: ImageAttachmentRef) => ctx.conversation.resolveImage(sessionId, ref),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
-      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
     }),
   }, Image2Dock))
 

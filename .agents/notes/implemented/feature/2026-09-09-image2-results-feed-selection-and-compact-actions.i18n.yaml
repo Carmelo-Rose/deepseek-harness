@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-09-image2-results-feed-selection-and-compact-actions.md
-2026-09-09-image2-results-feed-selection-and-compact-actions.md: 54a69f5b05baec7f1c15ac6b886182088a54e482
-2026-09-09-image2-results-feed-selection-and-compact-actions.zh.md: 62cdaefd84eaa67a625984ec9ad5aaccf2ed8330
+2026-09-09-image2-results-feed-selection-and-compact-actions.md: 416db1b285d40ff809ed5b9c938a21537ca3a073
+2026-09-09-image2-results-feed-selection-and-compact-actions.zh.md: 83c907bb769d5fc38f928ac7ceecda4c1f8818df

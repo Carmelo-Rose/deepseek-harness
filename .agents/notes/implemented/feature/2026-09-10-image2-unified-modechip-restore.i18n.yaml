@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-unified-modechip-restore.md
+2026-09-10-image2-unified-modechip-restore.md: c64323c690533ecf2f2fa03c9f23f5dfe944aec4
+2026-09-10-image2-unified-modechip-restore.zh.md: 1471be49da80e6ea98829067658db61d47be770f

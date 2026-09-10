@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-tool-row-chip-restore.md
-2026-09-10-image2-tool-row-chip-restore.md: bca25990aa91018d979c330d7bc5bac0e462d4d6
-2026-09-10-image2-tool-row-chip-restore.zh.md: 3a918cd9484b89cb72286da9a9b4b3a51bbbb48d
