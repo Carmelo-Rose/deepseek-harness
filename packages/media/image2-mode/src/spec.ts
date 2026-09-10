@@ -64,14 +64,26 @@ const snapshotSchema = z.object({
  * model with HD — or vice versa — is rejected on write and on reopen. The HD
  * arm still names `size` so a row records the resolution it ran at.
  */
+/**
+ * The optional axes every arm carries: `background` and the vendor `effort`
+ * tier, validated by value only (support is model-dependent and provisional).
+ */
+const modelAxes = {
+  background: z.literal('transparent').optional(),
+  effort: z.union([
+    z.literal('auto'), z.literal('low'), z.literal('medium'),
+    z.literal('high'), z.literal('xhigh'), z.literal('max'),
+  ]).optional(),
+}
+
 function modelSelectionArm(model: Image2ModelChoice): z.ZodTypeAny[] {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
   const arms: z.ZodTypeAny[] = []
   if (capability.supportsStandard) {
-    arms.push(z.object({ model: z.literal(model), quality: z.literal('standard') }))
+    arms.push(z.object({ model: z.literal(model), quality: z.literal('standard'), ...modelAxes }))
   }
   for (const size of capability.hdSizes) {
-    arms.push(z.object({ model: z.literal(model), quality: z.literal('hd'), size: z.literal(size) }))
+    arms.push(z.object({ model: z.literal(model), quality: z.literal('hd'), size: z.literal(size), ...modelAxes }))
   }
   return arms
 }
@@ -117,11 +129,12 @@ export const image2HistoryDomainSpec = defineDomain({
   // v1 adds sessionId, the compiled generation prompt, and the model
   // selection. v2 drops Nano Banana Pro and the 1K/2K HD sizes, so a v1 row
   // that used either no longer satisfies the model or size schemas.
-  // The v2 -> current widening (five models, 2K/4K HD, per-model capability)
-  // keeps version here: every v2 row's model/quality/size is still legal under
-  // the new schema, so old media reopen unchanged instead of being rejected.
-  // Pre-release stance: no compatibleVersions, so an older medium is rejected
-  // rather than migrated.
+  // The v2 -> current widening (five models, 2K/4K HD, per-model capability,
+  // plus the optional `background` / `effort` axes) keeps version here: every
+  // v2 row's model/quality/size is still legal under the new schema and old
+  // rows simply lack the new optional fields, so media reopen unchanged instead
+  // of being rejected. Pre-release stance: no compatibleVersions, so an older
+  // medium is rejected rather than migrated.
   version: 2,
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),

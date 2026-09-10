@@ -48,8 +48,9 @@ import type {
 
 export type * from './types.ts'
 export {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS, image2SupportsBackground,
+  image2SupportsEffort, isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
 
@@ -137,6 +138,22 @@ function resolveSelection(selection: Image2ModelSelection | undefined): Image2Mo
   return selection
 }
 
+/**
+ * The kernel-call fields a resolved selection contributes beyond `model`:
+ * `imageSize` for a high-definition route, and the vendor `quality` / `background`
+ * fields when the selection carried an effort tier or a transparent background.
+ * Spread into the `imageGeneration.generate` request.
+ * @param resolved - the output of `resolveImage2Model`.
+ * @returns an object with only the fields that are actually present.
+ */
+function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
+  return {
+    ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+    ...resolved.quality === undefined ? {} : { quality: resolved.quality },
+    ...resolved.background === undefined ? {} : { background: resolved.background },
+  }
+}
+
 /** True when the value is an already-admitted attachment reference. */
 function isAttachmentRef(image: Image2GenerateImage): image is ImageAttachmentRef {
   return 'attachmentId' in image
@@ -207,7 +224,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       model: resolved.model,
-      ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+      ...kernelModelFields(resolved),
       ...references.length === 0 ? {} : { referenceImages: references },
     }, {
       onUpdate: (kernelSnapshot) => {
@@ -283,7 +300,7 @@ export class Image2ModeService extends TypertRemoteService {
         aspectRatio: row.aspectRatio,
         variants: 1,
         model: resolved.model,
-        ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+        ...kernelModelFields(resolved),
         ...row.references.length === 0 ? {} : { referenceImages: row.references },
       }, {
         onUpdate: (kernelSnapshot) => {

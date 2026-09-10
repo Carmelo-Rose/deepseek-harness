@@ -13,7 +13,7 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
 import { zh } from '../src/client/locales.ts'
-import { image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
+import { image2SelectEffort, image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
 import { planImage2Submission } from '../src/client/prompt.ts'
 import { createImage2SubjectSource } from '../src/client/subject-source.ts'
 import {
@@ -108,6 +108,31 @@ describe('model selection rules', () => {
       .toEqual({ model: 'gpt-image-2', quality: 'standard' })
     expect(image2SelectQuality(flare4k, '2K'))
       .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+  })
+
+  it('sets the effort tier, and treats auto as clearing it', () => {
+    const bare = { model: 'gpt-image-2.5', quality: 'standard' } as const
+    expect(image2SelectEffort(bare, 'max')).toEqual({ model: 'gpt-image-2.5', quality: 'standard', effort: 'max' })
+    expect(image2SelectEffort({ model: 'gpt-image-2.5', quality: 'standard', effort: 'max' }, 'auto'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+  })
+
+  it('carries the effort tier across a switch only to another effort-capable model', () => {
+    const withEffort = { model: 'gpt-image-2.5', quality: 'standard', effort: 'high' } as const
+    // gpt-image-2.5-flare also takes effort: the tier survives (clamped to its route).
+    expect(image2SelectModel(withEffort, 'gpt-image-2.5-flare'))
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'high' })
+    // nano-banana-2 does not: the tier is dropped.
+    expect(image2SelectModel(withEffort, 'nano-banana-2'))
+      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
+  })
+
+  it('carries a transparent background across every switch and quality change', () => {
+    const transparent = { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' } as const
+    expect(image2SelectModel(transparent, 'gpt-image-2.5-flare'))
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', background: 'transparent' })
+    expect(image2SelectQuality(transparent, 'standard'))
+      .toEqual({ model: 'gpt-image-2', quality: 'standard', background: 'transparent' })
   })
 })
 

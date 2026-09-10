@@ -1,4 +1,4 @@
-import type { Image2AspectRatio } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2AspectRatio, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set. */
@@ -9,6 +9,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-night-flash',
   'tpl-mid-century',
   'tpl-triptych',
+  'tpl-transparent',
 ] as const
 
 /** One Image2 template id. */
@@ -27,6 +28,11 @@ export interface Image2Template {
   readonly aspectRatio?: Image2AspectRatio
   readonly structuredMode?: Image2StructuredMode
   readonly slotKeys?: readonly [string, string]
+  /**
+   * A complete model selection this template forces when applied — a VIP route
+   * for a transparent background, say. Overrides the composer's current model.
+   */
+  readonly model?: Image2ModelSelection
 }
 
 /** Six Workbench templates. Thumbnails are UI chrome only; generate references stay user-attached. */
@@ -78,6 +84,17 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     aspectRatio: '16:9',
     prompt: '把上传的图片转成电影感的三联连续剧照（横向画幅纵向堆叠），全出血铺满边缘。每一帧都呈现同一场景中的不同时刻，并有清晰推进。通过变化构图、机位和景别来营造运动感与叙事感。采用电影感、偏冷调、高对比、黑位深邃的胶片质感，并保持自然调色。加入细微胶片颗粒、轻微动态模糊和自然瑕疵，模拟胶片摄影。保持抓拍式、情绪真实的构图，带有运动感和安静叙事。整体美学：电影感、怀旧、自然，像未经修饰的原始胶片剧照。',
   },
+  {
+    id: 'tpl-transparent',
+    titleKey: 'template.tpl-transparent.title',
+    descriptionKey: 'template.tpl-transparent.description',
+    // Chrome only; reuses the product thumbnail until a dedicated asset exists.
+    thumbnail: IMAGE2_THUMBNAILS['tpl-replace-product'],
+    // Transparent output is VIP-tier only: GPT Image 2 at HD 4K resolves to
+    // `gpt-image-2-vip`, which the vendor confirmed accepts `background`.
+    model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' },
+    prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
+  },
 ]
 
 /**
@@ -90,7 +107,8 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply a compiled template to the composer mode: id, optional aspect override, and draft prompt.
+ * Apply a compiled template to the composer mode: id, optional aspect override,
+ * optional forced model selection, and draft prompt.
  * @param template - selected template.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
@@ -100,10 +118,12 @@ export function applyImage2Template(
   write: {
     setTemplateId: (id: Image2TemplateId) => void
     setAspectRatio: (ratio: Image2AspectRatio) => void
+    setModel?: (model: Image2ModelSelection) => void
     setDraft?: (prompt: string) => void
   },
 ): void {
   write.setTemplateId(template.id)
   if (template.aspectRatio !== undefined) write.setAspectRatio(template.aspectRatio)
+  if (template.model !== undefined) write.setModel?.(template.model)
   write.setDraft?.(template.prompt)
 }

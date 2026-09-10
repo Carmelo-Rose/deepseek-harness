@@ -4514,6 +4514,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number];',
   },
   {
+    name: 'Image2Background',
+    declaration: 'export type Image2Background = \'transparent\';',
+  },
+  {
     name: 'Image2CancelRequest',
     declaration: 'export interface Image2CancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
   },
@@ -4536,6 +4540,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2DeleteValue',
     declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
+  },
+  {
+    name: 'Image2Effort',
+    declaration: 'export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number];',
   },
   {
     name: 'Image2Failure',
@@ -4594,12 +4602,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
   },
   {
+    name: 'Image2ModelAxes',
+    declaration: 'export interface Image2ModelAxes {\n    readonly background?: Image2Background;\n    readonly effort?: Image2Effort;\n}',
+  },
+  {
     name: 'Image2ModelChoice',
     declaration: 'export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number];',
   },
   {
     name: 'Image2ModelSelection',
-    declaration: 'export type Image2ModelSelection = {\n    readonly model: Image2ModelChoice;\n    readonly quality: \'standard\';\n} | {\n    readonly model: Image2ModelChoice;\n    readonly quality: \'hd\';\n    readonly size: Image2HdSize;\n};',
+    declaration: 'export type Image2ModelSelection = ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'standard\';\n} & Image2ModelAxes) | ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'hd\';\n    readonly size: Image2HdSize;\n} & Image2ModelAxes);',
   },
   {
     name: 'Image2Rejected',
@@ -4646,12 +4658,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: {\n        width: number;\n        height: number;\n    };\n}',
   },
   {
+    name: 'ImageBackground',
+    declaration: 'export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];',
+  },
+  {
     name: 'ImageBlock',
     declaration: 'export interface ImageBlock {\n    type: \'image\';\n    attachment: ImageAttachmentRef;\n}',
   },
   {
     name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n}',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageGenerationRun',
@@ -4667,11 +4683,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationSnapshot',
-    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: ImageSize;\n}',
+    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageMediaType',
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
+  },
+  {
+    name: 'ImageQuality',
+    declaration: 'export type ImageQuality = (typeof IMAGE_QUALITIES)[number];',
   },
   {
     name: 'ImageRequestPolicy',

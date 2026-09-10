@@ -48,6 +48,13 @@ export const zh = {
   'model.nano-banana-2': 'Nano Banana 2',
   'quality.standard': '标准',
   'quality.hd': '高清 {size}',
+  'control.effort': '精细度',
+  'effort.auto': '自动',
+  'effort.low': '低',
+  'effort.medium': '中',
+  'effort.high': '高',
+  'effort.xhigh': '超高',
+  'effort.max': '极致',
   'subject.section.library': '会话主体',
   'subject.section.references': '当前参考图',
   'subject.create': '创建主体',
@@ -95,6 +102,8 @@ export const zh = {
   'template.tpl-mid-century.description': '电影感自然光家居',
   'template.tpl-triptych.title': '电影感三联剧照',
   'template.tpl-triptych.description': '胶片质感连续剧照',
+  'template.tpl-transparent.title': '透明底图',
+  'template.tpl-transparent.description': '抠图/贴纸/商品 PNG，透明背景',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -155,6 +164,13 @@ export const en = {
   'model.nano-banana-2': 'Nano Banana 2',
   'quality.standard': 'Standard',
   'quality.hd': 'HD {size}',
+  'control.effort': 'Detail',
+  'effort.auto': 'Auto',
+  'effort.low': 'Low',
+  'effort.medium': 'Medium',
+  'effort.high': 'High',
+  'effort.xhigh': 'Extra high',
+  'effort.max': 'Max',
   'subject.section.library': 'Session subjects',
   'subject.section.references': 'Current references',
   'subject.create': 'Create subject',
@@ -202,4 +218,6 @@ export const en = {
   'template.tpl-mid-century.description': 'Cinematic natural-light home',
   'template.tpl-triptych.title': 'Cinematic triptych',
   'template.tpl-triptych.description': 'Film-still sequence',
+  'template.tpl-transparent.title': 'Transparent background',
+  'template.tpl-transparent.description': 'Cutout / sticker / product PNG, alpha background',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>

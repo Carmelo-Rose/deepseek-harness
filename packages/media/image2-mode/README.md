@@ -49,14 +49,14 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | Nano Banana 2 | standard | `nano-banana-fast` | omitted |
 | Nano Banana 2 | hd 4K | `nano-banana-2` | `4K` |
 
-`gpt-image-2.5` is standard-only, `gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` are HD-only (2K/4K), and the other two take both. The HD arm names `size` so a history row records the resolution it ran at. An omitted `model` defaults to GPT Image 2 standard. `retrySlot` replays the history row — its `generationPrompt`, `model`, aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
+`gpt-image-2.5` is standard-only, `gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` are HD-only (2K/4K), and the other two take both. The HD arm names `size` so a history row records the resolution it ran at. Every arm also carries two optional axes (`Image2ModelAxes`): `background: 'transparent'` for an alpha canvas (VIP routes only — `gpt-image-2-vip`, flare, sunburst), and `effort` (`auto` / `low` / `medium` / `high` / `xhigh` / `max`), the vendor's compute-quality field, forwarded only for a non-`auto` value. Support for either is model-dependent and the boundary validates them by value, not by pairing. An omitted `model` defaults to GPT Image 2 standard, opaque, vendor-default effort. `retrySlot` replays the history row — its `generationPrompt`, `model` (axes included), aspect ratio, and references — never the composer's current settings, so a re-run fills the hole with the same recipe that produced the grid.
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface keeps version 2 — every version-2 row is still legal under the widened per-model schema, so old media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
+The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface plus the optional `background` / `effort` axes keeps version 2 — every version-2 row is still legal under the widened schema and old rows simply lack the new optional fields, so media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
 
 <a id="session-events"></a>
 ## Session events

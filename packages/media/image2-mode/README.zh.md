@@ -49,14 +49,14 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | Nano Banana 2 | 标准 | `nano-banana-fast` | 省略 |
 | Nano Banana 2 | 高清 4K | `nano-banana-2` | `4K` |
 
-`gpt-image-2.5` 只有标准档，`gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` 只有高清档（2K/4K），其余两个模型两者皆可。高清分支仍带 `size`，好让历史行记录它跑的分辨率。省略 `model` 时默认 GPT Image 2 标准。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口。
+`gpt-image-2.5` 只有标准档，`gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` 只有高清档（2K/4K），其余两个模型两者皆可。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（仅 VIP 路由——`gpt-image-2-vip`、flare、sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口。
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面保持版本 2——每条版本 2 行在扩宽后的按模型 schema 下仍合法，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面加上可选的 `background` / `effort` 轴保持版本 2——每条版本 2 行在扩宽后的 schema 下仍合法、旧行只是缺少新的可选字段，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
 
 <a id="session-events"></a>
 ## 会话事件

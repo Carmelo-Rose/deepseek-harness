@@ -102,6 +102,8 @@ interface BenchOptions {
   overlay?: React.ReactNode
   leftItems?: React.ReactNode
   rightItems?: React.ReactNode
+  /** A focused composer tool that hides the model + reasoning seats. */
+  modelSeatHidden?: boolean
   footer?: React.ReactNode
   attachments?: readonly ComposerAttachment[]
   addFiles?: (files: readonly File[]) => string | null
@@ -196,6 +198,7 @@ function bench(over?: BenchOptions) {
     keyboard: shell,
     addFiles: over?.addFiles ?? (() => null),
     useFileUploads: bindSnapshotSelector(createSnapshotStore({})),
+    useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(over?.modelSeatHidden ?? false)),
     retryFileUpload: undefined,
     removeAttachment,
     resolveDraftAttachments: ids => ids.flatMap((id) => {
@@ -1347,6 +1350,23 @@ describe('strips and variants', () => {
     expect(view.getByTestId('li')).toBeTruthy()
     expect(view.getByTestId('ri')).toBeTruthy()
     expect(view.getByTestId('foot')).toBeTruthy()
+  })
+
+  it('hides the right and model seats while a focused tool declares its own generation path', () => {
+    const { view, slotCalls } = bench({
+      leftItems: <i data-testid="li" />,
+      rightItems: <i data-testid="ri" />,
+      modelEntry: <i data-testid="me" />,
+      modelSeatHidden: true,
+    })
+    // The tool row still renders; the model + reasoning seats do not dispatch.
+    expect(view.getByTestId('li')).toBeTruthy()
+    expect(view.queryByTestId('ri')).toBeNull()
+    expect(view.queryByTestId('me')).toBeNull()
+    const keys = new Set(slotCalls.map(c => c.key))
+    expect(keys.has('conversation.input.left')).toBe(true)
+    expect(keys.has('conversation.input.right')).toBe(false)
+    expect(keys.has('conversation.input.model')).toBe(false)
   })
 })
 

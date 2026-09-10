@@ -403,6 +403,13 @@ export function apply(ctx: Context): void {
     return { ok: true }
   }
 
+  // Image2 generates through its own Remote, not an LLM turn: taking focus
+  // also asks the composer to hide the model + reasoning seats, which that
+  // turn never reaches. Releasing focus (id null) restores them.
+  const focusImage2 = (sessionId: SessionId, id: string | null): void => {
+    ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: true })
+  }
+
   const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
@@ -417,7 +424,7 @@ export function apply(ctx: Context): void {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         toolRoster,
       },
-      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+      setFocus: (id: string | null) => { focusImage2(sessionId, id) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
         ctx.conversation.attachmentPresentation.set(sessionId, presentation)
       },
@@ -490,7 +497,7 @@ export function apply(ctx: Context): void {
         await attachImages(sessionId, [image])
         // Continue-from-this-image only reads as one gesture if the composer
         // comes back in Image2 mode with the reference already staged.
-        ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID)
+        focusImage2(sessionId, IMAGE2_TOOL_ID)
       },
     }),
   }, Image2JobNode))
@@ -501,7 +508,7 @@ export function apply(ctx: Context): void {
     locale: NS,
     store: image2Store,
     inject: (sessionId: SessionId) => ({
-      setFocus: () => { ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID) },
+      setFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
     }),
   }, Image2UsePrompt))
 }

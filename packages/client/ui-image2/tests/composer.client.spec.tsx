@@ -149,13 +149,15 @@ describe('composer nested plugin', () => {
     } as never)
     const calls = register.mock.calls as unknown as RegisterCall[]
     const chip = calls[0]?.[0].inject?.('s1') as { setFocus: (id: string | null) => void }
+    // Image2 generates through its own Remote, so every focus request also asks
+    // the composer to hide the model + reasoning seats.
     chip.setFocus('image2')
-    expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2')
+    expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true })
     chip.setFocus(null)
-    expect(setToolFocus).toHaveBeenCalledWith('s1', null)
+    expect(setToolFocus).toHaveBeenCalledWith('s1', null, { hidesModelSeat: true })
     const handoff = calls[4]?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
-    expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2')
+    expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true })
   })
 })
 
@@ -248,6 +250,22 @@ describe('Image2Chip', () => {
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
+    // A 2.5 model exposes the effort segment; picking a tier layers it on the
+    // route, `自动` clears it, and switching to a non-2.5 model drops it.
+    fireEvent.click(screen.getByRole('button', { name: '精细度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['自动', '低', '中', '高', '超高', '极致'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    expect(screen.queryByRole('button', { name: '精细度' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
@@ -1319,6 +1337,12 @@ describe('stores and templates', () => {
     applyImage2Template(image2Template('tpl-triptych')!, { setTemplateId, setAspectRatio, setDraft })
     expect(setAspectRatio).toHaveBeenCalledWith('16:9')
     expect(setDraft).toHaveBeenCalled()
+    // The transparent-background template forces a VIP route with the background flag.
+    const setModel = vi.fn()
+    applyImage2Template(image2Template('tpl-transparent')!, { setTemplateId, setAspectRatio, setModel, setDraft })
+    expect(setModel).toHaveBeenCalledWith({
+      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent',
+    })
   })
 })
 

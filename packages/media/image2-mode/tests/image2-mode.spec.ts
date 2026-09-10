@@ -472,6 +472,28 @@ describe('Image2ModeService', () => {
     expect(parsed.snapshot.imageSize).toBe('4K')
     expect(parsed.model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
   })
+
+  it('parses a history row carrying the optional background and effort axes', () => {
+    const parsed = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000002',
+      createdAt: 2,
+      sessionId: 'session-1',
+      prompt: 'schema',
+      generationPrompt: 'schema',
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'high' },
+      aspectRatio: '9:16',
+      variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'succeeded', attempt: 1 }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2-vip', imageSize: '4K',
+      },
+      references: [],
+      favorite: false,
+    })
+    expect(parsed.model).toEqual({
+      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
+    })
+  })
 })
 
 describe('Image2 model routing', () => {
@@ -509,6 +531,24 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'sdxl', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'ultra' })).toBe(false)
     expect(isImage2ModelSelection(null)).toBe(false)
+  })
+
+  it('layers the optional background and effort axes onto any route', () => {
+    // `resolveImage2Model` forwards them as the vendor `background` / `quality`
+    // fields; `auto` and absence both send no `quality`.
+    expect(resolveImage2Model({ model: 'gpt-image-2.5', quality: 'standard', effort: 'high' }))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'high' })
+    expect(resolveImage2Model({ model: 'gpt-image-2.5', quality: 'standard', effort: 'auto' }))
+      .toEqual({ model: 'gpt-image-2.5' })
+    expect(resolveImage2Model({
+      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'max',
+    })).toEqual({ model: 'gpt-image-2-vip', imageSize: '4K', quality: 'max', background: 'transparent' })
+
+    // The wire check validates the axes by value, not by model capability.
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', effort: 'high' })).toBe(true)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', background: 'transparent' })).toBe(true)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', effort: 'ultra' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', background: 'blur' })).toBe(false)
   })
 
   it('records a 2K HD run on the snapshot and encodes it as pixel dimensions on the body', async () => {

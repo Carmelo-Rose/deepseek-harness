@@ -344,6 +344,12 @@ export interface ComposerBarInjected {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
+    /**
+     * True while the focused composer tool drives its own generation without
+     * an LLM turn: the model + reasoning seats are hidden because that turn
+     * would not consult them. Always false with no session or no focus.
+     */
+    modelSeatHidden: ObservableSnapshot<boolean>
   }
 }
 

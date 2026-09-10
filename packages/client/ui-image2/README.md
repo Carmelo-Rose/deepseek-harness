@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments, Session `@subject` references, structured dual slots, and the job history dialog."
+description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/effort/aspect/count segments, Session `@subject` references, structured dual slots, and the job history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, the two-model / standard-or-HD selector, the Session `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
+The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, the five-model / per-model-quality selector, the Session `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ Mount the client plugin in the Web composition. The `generate_image` toolview re
 
 ### When to choose it
 
-Choose Image2 when a conversation must produce and review generated images with template, model, quality, aspect, and count controls, named `@subject` references, and a persisted job history. The focused chip replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.
+Choose Image2 when a conversation must produce and review generated images with template, model, quality, effort, aspect, and count controls, named `@subject` references, and a persisted job history. The focused chip replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.
 
 -----
 
@@ -41,7 +41,7 @@ Choose Image2 when a conversation must produce and review generated images with 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model, quality, aspect, and count parameter segments, and the shared tool-switch and exit controls. Absent when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model and quality segments, an effort segment for the models that take one, the aspect and count segments, and the shared tool-switch and exit controls. Absent when this nested plugin is not composed (Host `image2` missing). |
 | `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
@@ -49,9 +49,9 @@ Choose Image2 when a conversation must produce and review generated images with 
 
 The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode.v3` store persists only the settings the mode runs with (template, model selection, aspect, count); the key carries a version suffix because the store persists whole-value with no merge-on-load, so a shape change retires the old key instead of patching around a rehydrated gap. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
 
-### Models and quality
+### Models, quality, effort, and background
 
-The chip shows two names — GPT Image 2, Nano Banana 2 — and one quality control with two entries, standard and HD 4K. Vendor variant ids (`-vip`, `-fast`) never appear: the Host resolves them from the model + quality pair the chip sends. Switching between the two models carries the current standard/HD state across as-is. Reusing a history row restores the model selection that row ran with, and a per-slot retry replays the row on the Host, never the chip's current settings.
+The chip shows five model names — GPT Image 2, GPT Image 2.5, GPT Image 2.5 Flare, GPT Image 2.5 Sunburst, Nano Banana 2 — and a per-model quality control (standard and/or HD 2K/4K, whichever the model's capability table exposes). Vendor variant ids (`-vip`, `-fast`) never appear: the Host resolves them from the model + quality route the chip sends. A model switch carries the current quality/size across when the target accepts it, else clamps to that model's default. For the models that take one (the 2.5 family), a **Detail** segment appears with the vendor compute tiers `auto` / `low` / `medium` / `high` / `xhigh` / `max`; `auto` sends no tier, and a switch to a model without effort support drops it. A transparent background is not a chip control — the **透明底图** template forces a VIP route (`GPT Image 2` at HD 4K) with `background: transparent` in one pick. Reusing a history row restores the model selection that row ran with (axes included), and a per-slot retry replays the row on the Host, never the chip's current settings.
 
 ### `@subject` references
 
@@ -88,7 +88,7 @@ None.
 - **Meta is authoritative for the toolview**: images missing from a settled result's meta (window truncation, malformed entries) simply do not render; the row never falls back to guessing attachment ids.
 - **No streaming progress on the tool call**: the chat tool is one settled result; live slot states belong to the Image2 job Node.
 - **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
-- **No product-set / seed / negative / `templateId` on the tool schema**: templates compile only in this client, and the model-facing `generate_image` tool is unchanged by the composer's model, quality, and subject controls.
+- **No product-set / seed / negative / `templateId` on the tool schema**: templates compile only in this client, and the model-facing `generate_image` tool is unchanged by the composer's model, quality, effort, and subject controls.
 - **Subjects do not survive a reload**: the library is Session-scoped browser state, so a restored draft keeps the literal `@name` text without the picture it stood for; nothing fabricates the lost association.
 - **A subject built from a rail image dies with that image**: a committed send clears the rail, which removes the subjects derived from it — an upload or a history image stays reusable.
 

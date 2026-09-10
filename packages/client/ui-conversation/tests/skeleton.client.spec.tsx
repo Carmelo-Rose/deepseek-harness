@@ -280,6 +280,7 @@ function mount(
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
           stop={stop}
           command={() => Promise.resolve(true)}
           t={t}

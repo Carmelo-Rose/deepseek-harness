@@ -112,6 +112,18 @@ describe('imageGeneration request validation', () => {
       .rejects.toThrow('variants')
   })
 
+  it('rejects an unsupported quality tier', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, quality: 'ultra' as never }).result)
+      .rejects.toThrow('quality')
+  })
+
+  it('rejects an unsupported background value', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, background: 'blurred' as never }).result)
+      .rejects.toThrow('background')
+  })
+
   it('rejects more than six reference images', async () => {
     vi.stubGlobal('fetch', vi.fn())
     const referenceImages = Array.from({ length: 7 }, (_, i) => `https://img.example/${String(i)}.png`)
@@ -191,6 +203,39 @@ describe('imageGeneration vendor flow', () => {
     expect(snapshot.slots[0]?.image).toMatchObject({ mediaType: 'image/png', width: 64, height: 64 })
     expect(savedImages).toHaveLength(1)
     expect(Array.from(savedImages[0]!.data)).toEqual([1, 2, 3])
+  })
+
+  it('forwards quality, background and the configured replyType, echoing quality/background on the snapshot', async () => {
+    await fiber.dispose()
+    fiber = await mount({ replyType: 'async' })
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/v1/api/generate')
+        ? jsonResponse(directResult('https://cdn.example/out.png'))
+        : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST, model: 'gpt-image-2.5', quality: 'high', background: 'transparent',
+    }).result
+
+    expect(requestBody(fetchMock)).toMatchObject({
+      model: 'gpt-image-2.5', quality: 'high', background: 'transparent', replyType: 'async',
+    })
+    expect(snapshot).toMatchObject({ model: 'gpt-image-2.5', quality: 'high', background: 'transparent' })
+  })
+
+  it('omits quality and background from the body when the request carries neither', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/v1/api/generate')
+        ? jsonResponse(directResult('https://cdn.example/out.png'))
+        : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+
+    expect(requestBody(fetchMock)).not.toHaveProperty('quality')
+    expect(requestBody(fetchMock)).not.toHaveProperty('background')
+    expect(snapshot).not.toHaveProperty('quality')
+    expect(snapshot).not.toHaveProperty('background')
   })
 
   it('extracts direct URLs across the documented field spellings', async () => {

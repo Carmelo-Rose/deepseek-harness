@@ -69,16 +69,57 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
 }
 
 /**
- * One model + quality selection, restricted to routes that exist by the
- * discriminated union here only in shape — legality by model is enforced by
- * {@link isImage2ModelSelection} at every wire boundary, so this broad union
- * is not itself an allowance.
+ * Vendor compute-effort tiers, in menu order. This is the vendor's `quality`
+ * request field — orthogonal to the `standard`/`hd` resolution tier above.
+ * `auto` is the menu's name for "send nothing, let the vendor decide"; the
+ * other tiers spend more model effort for more fidelity.
+ */
+export const IMAGE2_EFFORT_TIERS = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+/** One compute-effort tier. */
+export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number]
+
+/** The only `background` treatment the vendor takes: a transparent alpha canvas. */
+export type Image2Background = 'transparent'
+
+/**
+ * Models whose vendor accepts an `effort` tier; the chip hides the effort
+ * segment for every other model. Provisional — confirm against the vendor and
+ * adjust this one list. (`gpt-image-2.5*` is the "思考模式" family.)
+ */
+export const IMAGE2_EFFORT_MODELS: readonly Image2ModelChoice[] = [
+  'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+]
+
+/**
+ * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
+ * `gpt-image-2-vip` is confirmed; the two 2.5 entries are provisional pending a
+ * vendor check. `image2SupportsBackground` resolves a selection and tests this.
+ */
+const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
+  'gpt-image-2-vip', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+])
+
+/**
+ * Optional axes layered on any model + quality route. `background` omitted means
+ * an opaque scene; `effort` omitted (or `auto`) sends no vendor `quality` field.
+ */
+export interface Image2ModelAxes {
+  readonly background?: Image2Background
+  readonly effort?: Image2Effort
+}
+
+/**
+ * One model + quality selection plus the optional {@link Image2ModelAxes}.
+ * Legality of the model/quality/size route is enforced by
+ * {@link isImage2ModelSelection} at every wire boundary; the axes are validated
+ * there by value only (support is model-dependent and provisional).
  */
 export type Image2ModelSelection =
-  | { readonly model: Image2ModelChoice; readonly quality: 'standard' }
-  | { readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize }
+  | ({ readonly model: Image2ModelChoice; readonly quality: 'standard' } & Image2ModelAxes)
+  | ({ readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
 
-/** The Image2 default: GPT Image 2 at standard quality. */
+/** The Image2 default: GPT Image 2 at standard quality, opaque, vendor-default effort. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
   model: 'gpt-image-2',
   quality: 'standard',
@@ -90,6 +131,10 @@ export interface Image2ResolvedModel {
   readonly model: string
   /** Vendor `imageSize`, present only for a high-definition selection. */
   readonly imageSize?: Image2HdSize
+  /** Vendor `quality` field, present only when the selection named a non-`auto` effort tier. */
+  readonly quality?: Image2Effort
+  /** Vendor `background` field, present only when the selection asked for a transparent canvas. */
+  readonly background?: Image2Background
 }
 
 /** Vendor model id for one UI model at standard quality; absent when it has none. */
@@ -119,18 +164,47 @@ const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> 
  * @returns the vendor model id and, for HD selections, the output size.
  */
 export function resolveImage2Model(selection: Image2ModelSelection): Image2ResolvedModel {
+  const axes = {
+    ...selection.effort === undefined || selection.effort === 'auto' ? {} : { quality: selection.effort },
+    ...selection.background === undefined ? {} : { background: selection.background },
+  }
   if (selection.quality === 'standard') {
     const model = IMAGE2_STANDARD_VENDOR[selection.model]
     if (model === undefined) {
       throw new Error(`image2: model ${selection.model} has no standard vendor model`)
     }
-    return Object.freeze({ model })
+    return Object.freeze({ model, ...axes })
   }
   const model = IMAGE2_HD_VENDOR[selection.model]
   if (model === undefined) {
     throw new Error(`image2: model ${selection.model} has no HD vendor model`)
   }
-  return Object.freeze({ model, imageSize: selection.size })
+  return Object.freeze({ model, imageSize: selection.size, ...axes })
+}
+
+/**
+ * Whether the vendor model this selection resolves to accepts an `effort`
+ * tier. The chip shows the effort segment only when true.
+ * @param selection - the current model selection.
+ * @returns true for a model in {@link IMAGE2_EFFORT_MODELS}.
+ */
+export function image2SupportsEffort(selection: Image2ModelSelection): boolean {
+  return (IMAGE2_EFFORT_MODELS as readonly string[]).includes(selection.model)
+}
+
+/**
+ * Whether the vendor model this selection resolves to accepts
+ * `background: 'transparent'`. The transparent-background template targets a
+ * route that satisfies this.
+ * @param selection - the current model selection.
+ * @returns true when the resolved vendor model is background-capable.
+ */
+export function image2SupportsBackground(selection: Image2ModelSelection): boolean {
+  try {
+    return IMAGE2_BACKGROUND_VENDOR_MODELS.has(resolveImage2Model(selection).model)
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -142,8 +216,13 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
  */
 export function isImage2ModelSelection(selection: unknown): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
-  const { model, quality, size } = selection as Record<string, unknown>
+  const { model, quality, size, background, effort } = selection as Record<string, unknown>
   if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
+  // The optional axes are validated by value only — support is model-dependent
+  // and the capability lists are provisional, so the wire stays permissive.
+  if (background !== undefined && background !== 'transparent') return false
+  if (effort !== undefined
+    && (typeof effort !== 'string' || !(IMAGE2_EFFORT_TIERS as readonly string[]).includes(effort))) return false
   const capability = IMAGE2_MODEL_CAPABILITIES[model as Image2ModelChoice]
   if (quality === 'standard') return capability.supportsStandard && size === undefined
   if (quality !== 'hd') return false

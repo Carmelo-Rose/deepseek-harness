@@ -1118,6 +1118,12 @@ export interface Config {
   apiKeyEnv?: string
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
   model?: string
+  /**
+   * Vendor `replyType` for the generate call: `json` (synchronous, the
+   * default) or `async` (task id + kernel-driven polling). Set `async` when a
+   * proxy read timeout is shorter than a slow render.
+   */
+  replyType?: ReplyType
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -1125,9 +1131,12 @@ export interface Config {
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
 }
+
+/** One accepted vendor `replyType`. */
+export type ReplyType = (typeof REPLY_TYPES)[number]
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:95`](../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:131`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 

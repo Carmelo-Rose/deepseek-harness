@@ -36,6 +36,27 @@ export const IMAGE_SIZES = ['1K', '2K', '4K'] as const
 export type ImageSize = (typeof IMAGE_SIZES)[number]
 
 /**
+ * Vendor compute-quality tiers, in ascending order. Higher tiers spend more
+ * model effort for more fidelity, at more latency and cost; `auto` lets the
+ * vendor choose. Which tiers a model honors is model-dependent, so the kernel
+ * forwards the value as-is and never infers one.
+ */
+export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+/** One accepted compute-quality tier. */
+export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
+
+/**
+ * The only `background` value the vendor accepts: render the subject on a
+ * transparent alpha background instead of an opaque scene. VIP-tier models
+ * only; the kernel forwards it as-is and does not check the model.
+ */
+export const IMAGE_BACKGROUNDS = ['transparent'] as const
+
+/** One accepted background treatment. */
+export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
+
+/**
  * Vendor models that carry output size as pixel dimensions inside `aspectRatio`
  * instead of a ratio tag: they reject ratio tags like `3:4` / `9:16` and want a
  * `WIDTHxHEIGHT` string. `gpt-image-2-vip` has no `imageSize` field;
@@ -82,6 +103,21 @@ const DEFAULT_GENERATE_PATH = '/v1/api/generate'
 const DEFAULT_RESULT_PATH = '/v1/api/result'
 /** Default environment variable holding the vendor API key. */
 const DEFAULT_API_KEY_ENV = 'MONO_IMAGE_API_KEY'
+/**
+ * Vendor `replyType` for the generate call. `json` holds the HTTP connection
+ * until the image is ready — simplest, but a slow high-quality render can
+ * outlast a proxy's read timeout. `async` returns a task id at once and the
+ * kernel polls {@link DEFAULT_RESULT_PATH} on its own clock (that poll loop
+ * already runs for any response without a direct URL). The vendor also has a
+ * `stream` SSE mode, not offered here because this kernel reads the response
+ * as one JSON body. Default `json` keeps the historical behavior; a
+ * deployment behind a tight proxy sets `async`.
+ */
+const REPLY_TYPES = ['json', 'async'] as const
+/** One accepted vendor `replyType`. */
+export type ReplyType = (typeof REPLY_TYPES)[number]
+/** Vendor `replyType` used when config omits it. */
+const DEFAULT_REPLY_TYPE: ReplyType = 'json'
 /** Default vendor model. */
 export const DEFAULT_MODEL = 'gpt-image-2'
 /** Default whole-run budget in milliseconds. */
@@ -112,6 +148,12 @@ export interface Config {
   apiKeyEnv?: string
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
   model?: string
+  /**
+   * Vendor `replyType` for the generate call: `json` (synchronous, the
+   * default) or `async` (task id + kernel-driven polling). Set `async` when a
+   * proxy read timeout is shorter than a slow render.
+   */
+  replyType?: ReplyType
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -128,6 +170,7 @@ export const Config: Schema<Config> = z.object({
   apiKey: z.string().description('Literal vendor API key. Non-empty wins over apiKeyEnv. No built-in fallback key.'),
   apiKeyEnv: z.string().default(DEFAULT_API_KEY_ENV).description('Environment variable holding the vendor API key.'),
   model: z.string().default(DEFAULT_MODEL).description('Vendor model used when a request omits model.'),
+  replyType: z.union([...REPLY_TYPES]).default(DEFAULT_REPLY_TYPE).description('Vendor replyType: json (synchronous, default) or async (task id + polling).'),
   timeoutMs: z.number().default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds.'),
   pollIntervalMs: z.number().default(DEFAULT_POLL_INTERVAL_MS).description('Interval between vendor result polls in milliseconds.'),
   maxAttempts: z.number().step(1).min(1).max(10).default(DEFAULT_MAX_ATTEMPTS).description('Vendor attempts per slot.'),
@@ -141,6 +184,7 @@ export interface ResolvedConfig {
   readonly apiKey: string | undefined
   readonly apiKeyEnv: string
   readonly model: string
+  readonly replyType: ReplyType
   readonly timeoutMs: number
   readonly pollIntervalMs: number
   readonly maxAttempts: number
@@ -169,6 +213,17 @@ export interface ImageGenerationRequest {
    * `imageSize` in the body directly.
    */
   readonly imageSize?: ImageSize
+  /**
+   * Vendor compute-quality tier. Omit to send no `quality` at all, which is
+   * what selects the vendor's own default. Support is model-dependent; the
+   * kernel forwards the value without checking the model.
+   */
+  readonly quality?: ImageQuality
+  /**
+   * Background treatment. Omit for an ordinary opaque scene; `transparent`
+   * asks for an alpha background and is VIP-model only. Forwarded as-is.
+   */
+  readonly background?: ImageBackground
 }
 
 /** Live state of one variant slot. */
@@ -203,6 +258,10 @@ export interface ImageGenerationSnapshot {
    * sends pixel dimensions in `aspectRatio` and no `imageSize`.
    */
   readonly imageSize?: ImageSize
+  /** Compute-quality tier sent to the vendor, echoed when the request carried one. */
+  readonly quality?: ImageQuality
+  /** Background treatment sent to the vendor, echoed when the request carried one. */
+  readonly background?: ImageBackground
 }
 
 /** Options for one run. */
@@ -245,6 +304,10 @@ interface SlotRun {
   readonly model: string
   /** Vendor `imageSize` body value; `undefined` when the size is encoded in `aspectRatio` or the run is standard. */
   readonly imageSize: ImageSize | undefined
+  /** Vendor `quality` body value; `undefined` sends no `quality` field. */
+  readonly quality: ImageQuality | undefined
+  /** Vendor `background` body value; `undefined` sends no `background` field. */
+  readonly background: ImageBackground | undefined
   readonly apiKey: string
   readonly baseUrl: string
   readonly deadline: number
@@ -407,6 +470,12 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (request.model !== undefined && PIXEL_DIMENSION_MODELS.has(request.model) && request.imageSize === undefined) {
     throw new Error(`image-generation: model ${request.model} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
   }
+  if (request.quality !== undefined && !(IMAGE_QUALITIES as readonly string[]).includes(request.quality)) {
+    throw new Error(`image-generation: quality must be one of ${IMAGE_QUALITIES.join(' / ')}`)
+  }
+  if (request.background !== undefined && !(IMAGE_BACKGROUNDS as readonly string[]).includes(request.background)) {
+    throw new Error(`image-generation: background must be one of ${IMAGE_BACKGROUNDS.join(' / ')}`)
+  }
   return request
 }
 
@@ -419,6 +488,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     apiKey: config.apiKey,
     apiKeyEnv: config.apiKeyEnv ?? DEFAULT_API_KEY_ENV,
     model: config.model ?? DEFAULT_MODEL,
+    replyType: config.replyType ?? DEFAULT_REPLY_TYPE,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     pollIntervalMs: config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
     maxAttempts: config.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
@@ -476,6 +546,8 @@ export class ImageGenerationService extends Service {
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
     const imageSize = request.imageSize
+    const quality = request.quality
+    const background = request.background
     const sizing = vendorSizing(model, request.aspectRatio, imageSize)
     const referenceImages = await this.resolveReferenceImages(request.referenceImages, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
@@ -492,6 +564,8 @@ export class ImageGenerationService extends Service {
         stopped: cancelRequested(),
         model,
         ...imageSize === undefined ? {} : { imageSize },
+        ...quality === undefined ? {} : { quality },
+        ...background === undefined ? {} : { background },
       })
     }
     const notify = (): void => {
@@ -503,6 +577,8 @@ export class ImageGenerationService extends Service {
       referenceImages,
       model,
       imageSize: sizing.imageSize,
+      quality,
+      background,
       apiKey,
       baseUrl,
       deadline: Date.now() + this.resolved.timeoutMs,
@@ -588,7 +664,9 @@ export class ImageGenerationService extends Service {
           images: run.referenceImages,
           aspectRatio: run.aspectRatio,
           ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
-          replyType: 'json',
+          ...run.quality === undefined ? {} : { quality: run.quality },
+          ...run.background === undefined ? {} : { background: run.background },
+          replyType: this.resolved.replyType,
         }),
         ...run.signal === undefined ? {} : { signal: run.signal },
       })

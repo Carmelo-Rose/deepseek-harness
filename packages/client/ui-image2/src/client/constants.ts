@@ -1,5 +1,6 @@
 import type {
-  Image2AspectRatio, Image2HdSize, Image2ModelCapability, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2Effort, Image2HdSize, Image2ModelCapability, Image2ModelChoice,
+  Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 
 /** Aspect ratios accepted by Image2 UI controls; mirrors `IMAGE2_ASPECT_RATIOS` in image2-mode. */
@@ -19,6 +20,11 @@ export const IMAGE2_MODEL_CHOICES = [
 
 /** The high-definition sizes offered beside the standard option, in menu order. */
 export const IMAGE2_HD_SIZES = ['2K', '4K'] as const satisfies readonly Image2HdSize[]
+
+/** Compute-effort tiers, in menu order; mirrors `IMAGE2_EFFORT_TIERS` in image2-mode. */
+export const IMAGE2_EFFORT_TIERS = [
+  'auto', 'low', 'medium', 'high', 'xhigh', 'max',
+] as const satisfies readonly Image2Effort[]
 
 /**
  * Per-model quality tiers the Image2 UI shows; mirrors `IMAGE2_MODEL_CAPABILITIES`

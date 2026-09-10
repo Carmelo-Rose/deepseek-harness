@@ -72,7 +72,7 @@ export type {
   SubmitOutcome, TokenSpan,
 } from './contract/input.ts'
 export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.ts'
-export type { ComposerToolFocus } from './composer/tool-focus.ts'
+export type { ComposerToolFocus, ComposerToolFocusOptions } from './composer/tool-focus.ts'
 export type { ComposerTool } from './composer/tool-roster.ts'
 // Export discipline: packages/client/AGENTS.md.
 

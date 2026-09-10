@@ -102,6 +102,7 @@ export function Image2Dock({
     applyImage2Template(template, {
       setTemplateId: actions.setTemplateId,
       setAspectRatio: actions.setAspectRatio,
+      setModel: actions.setModel,
       setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
     })
   }

@@ -82,6 +82,10 @@ const ABSENT_FILE_UPLOADS = {
   getSnapshot: () => EMPTY_FILE_UPLOADS,
   subscribe: () => () => {},
 }
+const ABSENT_MODEL_SEAT_HIDDEN = {
+  getSnapshot: (): boolean => false,
+  subscribe: () => () => {},
+}
 
 interface WorkspaceNavigation {
   connectWorkspace(
@@ -322,6 +326,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
+            modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
           },
         }
       }
@@ -381,6 +386,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           notices: shell.notices,
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
+          modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
         },
       }
     },

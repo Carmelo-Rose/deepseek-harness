@@ -1,34 +1,52 @@
 /**
  * Image2 model-switch rules. The UI shows five model names and, per model, the
- * quality tiers its capability table exposes; these pure functions own what the
- * selection becomes when the model or quality changes, clamping to a legal
- * route so the chip menus stay declarative.
+ * quality tiers its capability table exposes, plus an optional effort segment
+ * for the models that take one; these pure functions own what the selection
+ * becomes when the model, quality, or effort changes, clamping to a legal route
+ * and carrying the optional `background` / `effort` axes across.
  */
-import type { Image2HdSize, Image2ModelCapability, Image2ModelChoice, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
+import type {
+  Image2Effort, Image2HdSize, Image2ModelAxes, Image2ModelCapability, Image2ModelChoice,
+  Image2ModelSelection,
+} from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_EFFORT_MODELS } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_MODEL_CAPABILITIES } from './constants.ts'
+
+/** The optional axes to carry across a route change, dropping each where the target cannot take it. */
+function axesFor(model: Image2ModelChoice, current: Image2ModelSelection): Image2ModelAxes {
+  const keepsEffort = current.effort !== undefined && (IMAGE2_EFFORT_MODELS as readonly string[]).includes(model)
+  return {
+    ...current.background === undefined ? {} : { background: current.background },
+    ...keepsEffort ? { effort: current.effort } : {},
+  }
+}
 
 /**
  * The default selection for a model: standard when it supports standard, else
- * its first HD size.
+ * its first HD size. `current`'s optional axes ride across where legal.
  * @param model - the target model.
  * @param capability - its quality capability.
+ * @param current - the live selection whose axes carry across.
  * @returns a legal selection for it.
  */
 function defaultSelectionFor(
   model: Image2ModelChoice,
   capability: Image2ModelCapability,
+  current: Image2ModelSelection,
 ): Image2ModelSelection {
-  if (capability.supportsStandard) return { model, quality: 'standard' }
+  const axes = axesFor(model, current)
+  if (capability.supportsStandard) return { model, quality: 'standard', ...axes }
   const size = capability.hdSizes[0]
   /* v8 ignore next -- every HD-only model lists a non-empty hdSizes in the capability table */
   if (size === undefined) throw new Error(`image2: model ${model} has no standard or HD size`)
-  return { model, quality: 'hd', size }
+  return { model, quality: 'hd', size, ...axes }
 }
 
 /**
  * Switch to another model, carrying the current quality across when the target
  * accepts it; otherwise clamp to the target's default. An HD size the target
- * does not offer falls back to that model's default, not a guessed size.
+ * does not offer falls back to that model's default, not a guessed size. The
+ * optional `background` / `effort` axes carry across where the target takes them.
  * @param current - the live selection.
  * @param model - the model the user picked.
  * @returns a legal selection for `model`.
@@ -39,15 +57,16 @@ export function image2SelectModel(
 ): Image2ModelSelection {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
   if (current.quality === 'hd' && (capability.hdSizes as readonly Image2HdSize[]).includes(current.size)) {
-    return { model, quality: 'hd', size: current.size }
+    return { model, quality: 'hd', size: current.size, ...axesFor(model, current) }
   }
-  return defaultSelectionFor(model, capability)
+  return defaultSelectionFor(model, capability, current)
 }
 
 /**
  * Switch the quality of the current model, clamping a quality the model cannot
  * take to a legal one (a hidden row cannot be selected, so this defends the
- * carry across a model that only keeps the current size).
+ * carry across a model that only keeps the current size). The optional axes are
+ * preserved.
  * @param current - the live selection.
  * @param quality - `standard`, or the HD size.
  * @returns a legal selection for the current model.
@@ -57,12 +76,28 @@ export function image2SelectQuality(
   quality: 'standard' | Image2HdSize,
 ): Image2ModelSelection {
   const capability = IMAGE2_MODEL_CAPABILITIES[current.model]
+  const axes = axesFor(current.model, current)
   if (quality === 'standard') {
-    if (!capability.supportsStandard) return defaultSelectionFor(current.model, capability)
-    return { model: current.model, quality: 'standard' }
+    if (!capability.supportsStandard) return defaultSelectionFor(current.model, capability, current)
+    return { model: current.model, quality: 'standard', ...axes }
   }
   if ((capability.hdSizes as readonly Image2HdSize[]).includes(quality)) {
-    return { model: current.model, quality: 'hd', size: quality }
+    return { model: current.model, quality: 'hd', size: quality, ...axes }
   }
-  return defaultSelectionFor(current.model, capability)
+  return defaultSelectionFor(current.model, capability, current)
+}
+
+/**
+ * Set the compute-effort tier of the current model. `auto` is the menu's name
+ * for "let the vendor decide", so it clears the field rather than storing it.
+ * @param current - the live selection.
+ * @param tier - the tier the user picked.
+ * @returns the same route with its `effort` axis updated.
+ */
+export function image2SelectEffort(
+  current: Image2ModelSelection,
+  tier: Image2Effort,
+): Image2ModelSelection {
+  const { effort: _drop, ...rest } = current
+  return tier === 'auto' ? rest : { ...rest, effort: tier }
 }

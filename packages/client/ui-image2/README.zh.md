@@ -1,5 +1,5 @@
 ---
-description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/比例/张数分段的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
+description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/精细度/比例/张数分段的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、两模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行、已落盘画廊、灯箱、下载），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、五模型与按模型清晰度选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
 
 ## 目录
 
@@ -28,7 +28,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 
 ### 何时选用
 
-当会话需要带模板、模型、清晰度、比例、张数控制，带命名的 `@主体` 引用，并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
+当会话需要带模板、模型、清晰度、精细度、比例、张数控制，带命名的 `@主体` 引用，并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
 
 -----
 
@@ -41,7 +41,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段，模型、清晰度、比例与张数参数段，以及共享的切换工具与退出控件。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
+| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段，模型段、清晰度段、支持的模型才有的精细度段，以及比例与张数段，以及共享的切换工具与退出控件。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
 | `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：画廊、灯箱、下载、软停止。 |
@@ -49,9 +49,9 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（摘要行�
 
 工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v3` 只保存模式运行所需的设置（模板、模型选择、比例、张数）；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并，形状一变就得让旧键退役，而不是在读出来缺字段之后再打补丁。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
 
-### 模型与清晰度
+### 模型、清晰度、精细度与背景
 
-chip 上只出现两个名字——GPT Image 2、Nano Banana 2——以及一个清晰度控件，只有标准和高清 4K 两项。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度组合解析它们。在两个模型之间切换会原样保留当前的标准/高清状态。复用历史行会恢复该行运行时的模型选择，单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+chip 上出现五个模型名——GPT Image 2、GPT Image 2.5、GPT Image 2.5 Flare、GPT Image 2.5 Sunburst、Nano Banana 2——以及一个按模型的清晰度控件（标准 和/或 高清 2K/4K，取决于该模型能力表开放的档位）。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度路由解析它们。切换模型时，新模型接受就带上当前清晰度/尺寸，否则回落到该模型默认值。对支持的模型（2.5 系），会出现一个**精细度**分段，含厂商算力档 `auto` / `low` / `medium` / `high` / `xhigh` / `max`；`auto` 不发档位，切到不支持的模型会丢掉它。透明背景不是 chip 控件——**透明底图**模板一键强制一个 VIP 路由（`GPT Image 2` 高清 4K）并设 `background: transparent`。复用历史行会恢复该行运行时的模型选择（含这些轴），单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
 
 ### `@主体` 引用
 
@@ -89,7 +89,7 @@ Send 时，拦截器基于 composer 自己看到的这次提交来规划整份�
 - **工具卡以 meta 为唯一事实源**：已落盘结果的 meta 中缺失的图片（窗口截断、畸形条目）不渲染；工具卡绝不回退去猜测附件 id。
 - **工具调用没有流式进度**：聊天工具是一次性结算结果；实时槽位状态属于 Image2 job Node。
 - **历史是工作区级的**：删除 Session 不会级联清理 Image2 历史行。
-- **不做商品套图 / seed / negative / 工具 schema 里的 `templateId`**：模板只在本客户端编译，模型可见的 `generate_image` 工具也不受 composer 的模型、清晰度与主体控件影响。
+- **不做商品套图 / seed / negative / 工具 schema 里的 `templateId`**：模板只在本客户端编译，模型可见的 `generate_image` 工具也不受 composer 的模型、清晰度、精细度与主体控件影响。
 - **主体不跨刷新存活**：主体库是会话级的浏览器状态，恢复出来的草稿只保留字面的 `@名称` 文本，不保留它曾经代表的图片；不会伪造已经丢失的关联。
 - **由参考图派生的主体随该图片消失**：一次已提交的发送会清空参考图栏位，从而删除由它派生的主体——上传或历史图片则仍可复用。
 
