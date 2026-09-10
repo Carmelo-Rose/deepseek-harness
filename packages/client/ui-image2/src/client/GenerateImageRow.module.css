@@ -198,8 +198,9 @@
 
 .tileCaption {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
+  min-height: 18px;
   margin-bottom: 10px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -285,6 +286,27 @@
   box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
 }
 
+.tileDimensions {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.tile:hover .tileDimensions,
+.tile:focus-within .tileDimensions,
+.tile[data-info] .tileDimensions {
+  opacity: 1;
+}
+
+.tileLongOpen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+}
+
 .tileFrame {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -299,34 +321,29 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.selectionBar,
-.selectionDock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0 8px;
-}
-
-/* Fixed dock: the conversation scrollport would hide an inline bar above the
-   tiles once the reader scrolls into the selected batch. */
+/* Fixed dock: one feed-wide portal; opaque so count/actions stay readable. */
 .selectionDock {
   position: fixed;
   left: 50%;
   bottom: 112px;
   z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   width: min(720px, calc(100vw - 32px));
   padding: 10px 14px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
   background: var(--dsw-alias-bg-primary);
-  box-shadow: var(--dsw-shadow-lv2);
+  box-shadow: var(--dsw-shadow-lv3);
   transform: translateX(-50%);
 }
 
 .selectionCount {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary);
   font-size: 12px;
+  font-weight: 600;
   line-height: 18px;
 }
 
@@ -588,6 +605,11 @@
 
 .batchChromeButton:hover:enabled {
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] {
+  background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
 }
 

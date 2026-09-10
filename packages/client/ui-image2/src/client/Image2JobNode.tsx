@@ -96,6 +96,7 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
+          selectionScope={jobId}
           t={t}
         />
       )}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  IconChevronDownOutline14, IconChevronUpOutline14, IconCopyOutline16,
+  IconCheckOutline16, IconChevronDownOutline14, IconChevronUpOutline14, IconCopyOutline16,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ReactNode } from 'react'
@@ -61,12 +61,13 @@ export function BatchPromptHeader({
           <button
             type="button"
             className={css.batchChromeButton}
+            data-copied={copied || undefined}
             disabled={!copyable}
             aria-label={copied ? t('batch.copied') : t('batch.copy')}
             title={copied ? t('batch.copied') : t('batch.copy')}
             onClick={() => { void copyPrompt() }}
           >
-            <IconCopyOutline16 size={14} />
+            {copied ? <IconCheckOutline16 size={14} /> : <IconCopyOutline16 size={14} />}
           </button>
         </span>
         {status !== undefined && status !== '' && <span className={css.status} role="status">{status}</span>}

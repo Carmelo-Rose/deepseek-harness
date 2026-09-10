@@ -76,8 +76,9 @@ describe('GenerateImageRow', () => {
     expect(screen.getAllByText('下载', { selector: 'button' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: '更多操作：生成图片' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
-    expect(screen.getByText('作品 1')).toBeTruthy()
-    expect(screen.getByText('作品 2')).toBeTruthy()
+    expect(screen.queryByText('作品 1')).toBeNull()
+    expect(screen.queryByText('作品 2')).toBeNull()
+    // Size stays in the DOM for hover / 「图片信息」, but is not a permanent label.
     expect(screen.getAllByText('64 × 64')).toHaveLength(2)
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
@@ -92,11 +93,22 @@ describe('GenerateImageRow', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('does not expose a clickable image open control labeled 查看原图', async () => {
+  it('opens the lightbox from a direct click on the image', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
-    expect(screen.queryByRole('button', { name: '查看原图：生成图片' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
+    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('reveals dimensions from the overflow image-info control', async () => {
+    const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: '更多操作：生成图片' })).toBeTruthy() })
+    const tile = view.container.querySelector('[data-info]')
+    expect(tile).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '图片信息' }))
+    expect(view.container.querySelector('[data-info]')).not.toBeNull()
+    expect(screen.getByText('64 × 64')).toBeTruthy()
   })
 
   it('offers reload when the browser cannot display resolved image bytes', async () => {
@@ -219,7 +231,7 @@ describe('GenerateImageRow', () => {
     expect(screen.getByText('line one')).toBeTruthy()
   })
 
-  it('copies the full prompt from the batch header', async () => {
+  it('copies the full prompt from the batch header and shows a checkmark', async () => {
     const writeText = vi.fn(async () => undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -228,8 +240,11 @@ describe('GenerateImageRow', () => {
     render(<GenerateImageRow {...rowProps(
       resultNode(JSON.stringify({ prompt: '可复制提示\n第二行' }), okMeta([image('sha256:a')])),
     )} />)
-    fireEvent.click(screen.getByRole('button', { name: '复制提示词' }))
+    const copy = screen.getByRole('button', { name: '复制提示词' })
+    fireEvent.click(copy)
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith('可复制提示\n第二行') })
+    await waitFor(() => { expect(screen.getByRole('button', { name: '已复制' })).toBeTruthy() })
+    expect(screen.getByRole('button', { name: '已复制' }).getAttribute('data-copied')).toBe('')
   })
 
   it('a settled call without argsRaw still renders the row', () => {

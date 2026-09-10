@@ -1039,11 +1039,9 @@ describe('Image2JobNode actions', () => {
       status: 'completed',
     })
     const image = await screen.findByAltText('生成图片')
-    // The picture is a scroll frame here, so opening the original is its own
-    // control rather than a click on the image.
-    expect(image.closest('button')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
+    // Long-form tiles keep a scroll frame; the image itself is still the open control.
+    expect(image.closest('[class*="tileScroll"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
@@ -1089,11 +1087,12 @@ describe('Image2JobNode actions', () => {
       }, { useAsReference })
       await screen.findByAltText('a.png')
       await screen.findByAltText('b.png')
+      expect(screen.queryByText('作品 1')).toBeNull()
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
-      const dock = document.querySelector('[data-image2-selection-dock]')
-      expect(dock).not.toBeNull()
-      expect(dock?.textContent).toContain('已选 2 张')
+      const docks = document.querySelectorAll('[data-image2-selection-dock]')
+      expect(docks).toHaveLength(1)
+      expect(docks[0]?.textContent).toContain('已选 2 张')
       fireEvent.click(screen.getByRole('button', { name: '下载已选' }))
       await waitFor(() => { expect(click).toHaveBeenCalledTimes(2) })
       fireEvent.click(screen.getByRole('button', { name: '用已选继续创作' }))
@@ -1104,6 +1103,58 @@ describe('Image2JobNode actions', () => {
     } finally {
       click.mockRestore()
     }
+  })
+
+  it('keeps one selection dock across job cards with a total count', async () => {
+    const jobProps = (jobId: string, name: string, attachmentId: string) => ({
+      node: {
+        key: jobId, kind: 'image2-job', id: jobId, target: 'chat',
+        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+        data: {
+          jobId, prompt: jobId, aspectRatio: '1:1', variants: 1,
+          snapshot: {
+            slots: [{
+              index: 0, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: attachmentId as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name,
+              },
+            }],
+            succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+          },
+          status: 'completed',
+        },
+      },
+      loadImage: vi.fn(async () => `blob:${jobId}`),
+      cancel: vi.fn(async () => undefined),
+      retrySlot: vi.fn(async () => undefined),
+      useAsReference: vi.fn(async () => undefined),
+      t,
+    } as unknown as Image2JobNodeProps)
+    render(
+      <>
+        <Image2JobNode {...jobProps('job-a', 'a.png', 'sha256:a')} />
+        <Image2JobNode {...jobProps('job-b', 'b.png', 'sha256:b')} />
+      </>,
+    )
+    await screen.findByAltText('a.png')
+    await screen.findByAltText('b.png')
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
+    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+    expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 1 张')
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
+    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+    expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 2 张')
+  })
+
+  it('opens the lightbox from a direct image click', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '点图', aspectRatio: '1:1', variants: 1,
+      snapshot, status: 'completed',
+    })
+    await screen.findByAltText('生成图片')
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
   it('navigates the lightbox across committed images with arrow keys', async () => {

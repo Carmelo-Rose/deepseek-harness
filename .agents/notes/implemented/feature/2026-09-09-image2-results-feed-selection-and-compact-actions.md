@@ -6,24 +6,28 @@ English | [中文](2026-09-09-image2-results-feed-selection-and-compact-actions.
 
 ## Problem
 
-The Image2 results feed repeated three equal tile actions (open / continue / download) under every committed image, titled each job card with a generic 「组图」 label that read like a nested album subpage, and offered no multi-select path for download or continue-create. Critiquito and the product owner locked those three UX fixes for the desktop workbench results feed (not product-pipeline).
+The Image2 results feed repeated three equal tile actions (open / continue / download) under every committed image, titled each job card with a generic 「组图」 label that read like a nested album subpage, and offered no multi-select path for download or continue-create. Critiquito and the product owner locked those UX fixes for the desktop workbench results feed (not product-pipeline). Live review then required clearer copy feedback, click-to-open originals, one feed-wide selection dock, and quieter per-tile meta.
 
 ## Decision
 
 In `packages/client/ui-image2`:
 
-- **One primary tile CTA.** When continue-create is available (job Node), that verb is the only loud action; open and download move into an ellipsis `Menu`. The toolview has no iterate path, so download stays primary and open stays in the menu. The image surface is not an open-original control — 「查看原图」 is menu-only (plus the lightbox itself). Overflow uses the shared `Menu` primitive rather than hover-only chrome, so touch still reaches every action.
-- **Batch title from the prompt.** `Image2JobNode` and `GenerateImageRow` put the prompt's first line in the card title (truncated) and keep status on the right. Expand/collapse reveals the full prompt; one-click copy writes it to the clipboard. There is no per-batch album back link; history/album entry remains the global composer history control.
-- **Selectable tiles and selection bar.** Committed tiles expose a checkbox. A non-empty selection portals a fixed `selectionDock` with 「下载已选」 and, on the job Node, 「用已选继续创作」, both wired through the existing download helper and `attachImages` / `useAsReference(images[])` inject face. The dock is body-ported so conversation scroll cannot hide it.
-- **Lightbox gallery navigation.** Opening an original from the overflow menu walks the committed images in that gallery with ArrowLeft/ArrowRight and on-screen prev/next controls on `ImageLightbox`.
+- **One primary tile CTA.** When continue-create is available (job Node), that verb is the only loud action; open, download (when iterate exists), and 「图片信息」 live in an ellipsis `Menu`. The toolview has no iterate path, so download stays primary and open stays in the menu. Overflow uses the shared `Menu` primitive rather than hover-only chrome, so touch still reaches every action.
+- **Click image opens the same lightbox.** A direct click on the tile image (including long-form scroll frames) opens the gallery-owned `ImageLightbox`. 「查看原图」 in the overflow menu remains and shares that lightbox, including prev/next and arrow keys.
+- **Batch title from the prompt.** `Image2JobNode` and `GenerateImageRow` put the prompt's first line in the card title (truncated) and keep status on the right. Expand/collapse reveals the full prompt; successful copy switches the copy control to a checkmark for about 1.5s (`data-copied`). There is no per-batch album back link; history/album entry remains the global composer history control.
+- **One global selection dock.** Committed tiles expose a checkbox. Selection is registered in a module-level map keyed by job/`selectionScope`, so cross-batch picks share one body-ported `selectionDock` with total 「已选 N 张」, opaque background, 「下载已选」, and on the job Node 「用已选继续创作」. Exactly one gallery host claims the portal.
+- **Quiet meta.** Per-image 「作品 N」 numbering is removed. Size stays in the caption but is opacity-hidden until tile hover, `:focus-within`, or 「图片信息」 toggles `data-info` (touch/no-hover fallback).
 
 ## Alternatives considered
 
 - **Keep three persistent labeled buttons (the prior gallery note):** rejected — the product lock preferred one primary CTA and overflow for the rest; touch still works through the click Menu.
 - **Hover-only secondary actions:** rejected — fails coarse pointers; the ellipsis Menu is the equivalent that stays reachable.
-- **Download as the only loud primary on the job Node:** rejected — Image2 copy already treats continue-create (`gallery.continue` / `gallery.useAsReference*`) as the iterate path; download stays available in overflow and in the selection bar.
+- **Download as the only loud primary on the job Node:** rejected — Image2 copy already treats continue-create (`gallery.continue` / `gallery.useAsReference*`) as the iterate path; download stays available in overflow and in the selection dock.
 - **Per-batch 「← 相册」 or keeping 「组图」 as the title:** rejected — album/history stays global; the batch title is the prompt summary.
+- **Menu-only open original (no image click):** rejected after live review — readers expect the thumbnail itself to open the same lightbox.
+- **One selection bar per batch card:** rejected — cross-batch selection looked duplicated and translucent bars covered bottom chrome; one opaque feed-wide dock owns the total count.
+- **Always-visible size / 「作品 N」 labels:** rejected — cluttered the tile; hover/focus plus 「图片信息」 keep size reachable without permanent numbering.
 
 ## Consequences
 
-`useAsReference` now takes `readonly ImageAttachmentRef[]` so one gesture can stage several references. Component specs cover the collapsed actions, prompt batch title, and selection bar. Favorites, A/B compare, composer chip separation, and broader prompt redesign stay out of this change.
+`useAsReference` takes `readonly ImageAttachmentRef[]` so one gesture can stage several references. `gallery-selection.ts` owns ephemeral cross-card selection for the feed. Component specs cover collapsed actions, prompt batch title, copy checkmark, click-to-open lightbox, global dock, and quiet meta. Favorites, A/B compare, composer chip separation, and broader prompt redesign stay out of this change.
