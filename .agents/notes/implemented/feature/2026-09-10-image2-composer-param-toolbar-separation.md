@@ -10,7 +10,7 @@ On the Image2 workbench, Critiquito locked that the page bottom bar must separat
 
 ## Decision
 
-- **Parameter toolbar on the input dock.** While Image2 holds tool focus, template / model / quality / aspect / count render in `Image2ParamsToolbar` inside `conversation.input.dock` above the composer card (`data-image2-params-toolbar`). The `conversation.input.left` chip stays mode identity + exit only.
+- **Parameter toolbar on the input dock.** While Image2 holds tool focus, template / model / quality / aspect / count render in `Image2ParamsToolbar` inside `conversation.input.dock` above the composer card (`data-image2-params-toolbar`). Tool-row chrome while focused is owned by [tool-row chip restore](2026-09-10-image2-tool-row-chip-restore.md) (no lone identity+× pill; exit rides the toolbar ModeChip).
 - **Mode-owned placeholder.** `ctx.conversation.toolPlaceholder` is a per-session registry parallel to `toolFocus`. Image2 publishes 「描述下一张图…」 while focused; InputBar prefers that string after steer/plan, otherwise keeps 「发消息或做任务…」.
 - **Selection dock clearance.** Raise the fixed 「已选 N」 bar (`bottom: 176px`, `220px` when the params toolbar is present) so it does not merge into the bottom chrome. Favorites / compare stay out of scope.
 

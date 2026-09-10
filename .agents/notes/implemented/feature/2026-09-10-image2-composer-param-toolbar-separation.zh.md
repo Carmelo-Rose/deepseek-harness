@@ -10,7 +10,7 @@ Image2 工作台上，Critiquito 锁定了页面底栏必须把打字区与生�
 
 ## Decision
 
-- **参数工具栏挂在 input dock。** Image2 持有工具焦点时，模板 / 模型 / 清晰度 / 比例 / 张数由 `Image2ParamsToolbar` 渲染在 `conversation.input.dock`、composer 卡片上方（`data-image2-params-toolbar`）。`conversation.input.left` 芯片只保留模式身份与退出。
+- **参数工具栏挂在 input dock。** Image2 持有工具焦点时，模板 / 模型 / 清晰度 / 比例 / 张数由 `Image2ParamsToolbar` 渲染在 `conversation.input.dock`、composer 卡片上方（`data-image2-params-toolbar`）。聚焦时的工具行 chrome 见[工具行芯片还原](2026-09-10-image2-tool-row-chip-restore.zh.md)（无单独身份+× 胶囊；退出挂在工具栏 ModeChip 上）。
 - **模式自有占位。** `ctx.conversation.toolPlaceholder` 是与 `toolFocus` 平行的按会话注册表。Image2 在焦点期间发布「描述下一张图…」；InputBar 在插话/计划之后优先用该字符串，否则保留「发消息或做任务…」。
 - **选择条净空。** 抬高固定「已选 N」条（`bottom: 176px`，有参数工具栏时 `220px`），避免与底栏糊成一团。收藏 / 对比仍不在范围。
 

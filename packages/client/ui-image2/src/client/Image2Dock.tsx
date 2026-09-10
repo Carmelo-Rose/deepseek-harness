@@ -28,6 +28,8 @@ export interface Image2DockInjected {
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
   closeSubjectPanel: () => void
+  /** Release composer tool focus and leave Image2 mode. */
+  setFocus: (id: string | null) => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -45,15 +47,15 @@ export type Image2DockProps =
 
 /**
  * Generate-parameter toolbar, optional template card track, and history
- * dialog. Present while Image2 holds the composer tool focus. Parameters sit
- * on this independent row above the composer card; the track itself is a
- * fresh-session empty state that only shows on a blank Session and retires
- * once this session ran one generation.
+ * dialog. Present while Image2 holds the composer tool focus. Parameters and
+ * mode exit sit on this independent row above the composer card; the track
+ * itself is a fresh-session empty state that only shows on a blank Session and
+ * retires once this session ran one generation.
  */
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   listHistory, setFavorite, deleteJob, attachImages,
-  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
+  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, setFocus, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -136,6 +138,7 @@ export function Image2Dock({
         useStore={useStore}
         actions={actions}
         setDraft={prompt => { inputActions?.setDraft(prompt) }}
+        onExit={() => { setFocus(null) }}
         t={t}
       />
       {trackVisible && (

@@ -168,7 +168,7 @@ describe('composer nested plugin', () => {
 })
 
 describe('Image2Chip', () => {
-  it('toggles mode, publishes generate placeholder, and intercepts Send', async () => {
+  it('enters mode from the outline chip, publishes generate placeholder, and leaves the tool row', async () => {
     const store = makeStore('chip-toggle')
     const setPresentation = vi.fn()
     const setPlaceholder = vi.fn()
@@ -183,30 +183,56 @@ describe('Image2Chip', () => {
     const setSubjectBlock = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
-      return <Image2Chip {...{
-        useStore: store.useStore,
-        actions: store.actions,
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select(TOOLS),
-        useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
-          select({ attachmentIds: [] as readonly string[] }),
-        focusedId,
-        setFocus: setFocusedId,
-        setPlaceholder,
-        setPresentation,
-        registerSubmitInterceptor: (fn: typeof interceptor) => {
-          interceptor = fn
-          return () => { interceptor = undefined }
-        },
-        releaseDraftAttachment,
-        imageAttachmentIds: (ids: readonly string[]) => ids,
-        setSubjectBlock,
-        dropSubjectsOfImage: vi.fn(),
-        endSubjectSend: vi.fn(),
-        submit,
-        t,
-      } as unknown as Image2ChipProps} />
+      return (
+        <>
+          <Image2Chip {...{
+            useStore: store.useStore,
+            actions: store.actions,
+            useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+            useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
+              select(TOOLS),
+            useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
+              select({ attachmentIds: [] as readonly string[] }),
+            focusedId,
+            setFocus: setFocusedId,
+            setPlaceholder,
+            setPresentation,
+            registerSubmitInterceptor: (fn: typeof interceptor) => {
+              interceptor = fn
+              return () => { interceptor = undefined }
+            },
+            releaseDraftAttachment,
+            imageAttachmentIds: (ids: readonly string[]) => ids,
+            setSubjectBlock,
+            dropSubjectsOfImage: vi.fn(),
+            endSubjectSend: vi.fn(),
+            submit,
+            t,
+          } as unknown as Image2ChipProps} />
+          {focusedId === 'image2' && (
+            <Image2Dock {...{
+              sessionId: 's1',
+              session: { blank: false },
+              useStore: store.useStore,
+              actions: store.actions,
+              useToolFocus: (select: (id: string | null) => boolean): boolean => select(focusedId) === 'image2',
+              inputActions: { setDraft: vi.fn() },
+              useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+              listReferences: () => [],
+              listSubjectHistory: async () => [],
+              loadImage: async () => 'blob:x',
+              createSubject: vi.fn(),
+              closeSubjectPanel: vi.fn(),
+              setFocus: setFocusedId,
+              listHistory: async () => [],
+              setFavorite: vi.fn(),
+              deleteJob: vi.fn(),
+              attachImages: vi.fn(),
+              t,
+            } as unknown as Image2DockProps} />
+          )}
+        </>
+      )
     }
     render(<Harness />)
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
@@ -214,9 +240,12 @@ describe('Image2Chip', () => {
     await waitFor(() => { expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy() })
     expect(setPlaceholder).toHaveBeenCalledWith('描述下一张图…')
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
-    // Param chips live on the dock toolbar, not the composer tool row.
-    expect(screen.queryByRole('button', { name: '画面比例' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '生成模板' })).toBeNull()
+    // Focused ModeChip (params + exit) is on the dock toolbar; the tool row
+    // keeps no blue identity+× pill.
+    expect(screen.queryByRole('button', { name: '打开生成图片模式' })).toBeNull()
+    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '画面比例' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '生成模板' })).toBeTruthy()
     expect(interceptor).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
@@ -291,6 +320,7 @@ describe('Image2ParamsToolbar', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -341,6 +371,32 @@ describe('Image2ParamsToolbar', () => {
     expect(store.getState().historyOpen).toBe(true)
   })
 
+  it('exits Image2 mode from the parameter toolbar ModeChip', () => {
+    const store = makeStore('params-exit')
+    const setFocus = vi.fn()
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      session: { blank: false },
+      useStore: store.useStore,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      setFocus,
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
+    expect(setFocus).toHaveBeenCalledWith(null)
+  })
+
   it('closes each segment menu on Escape and on a second click of its own segment', () => {
     const store = makeStore('params-menus')
     render(<Image2Dock {...{
@@ -355,6 +411,7 @@ describe('Image2ParamsToolbar', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -414,6 +471,7 @@ describe('Image2Dock', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [item],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -449,6 +507,7 @@ describe('Image2Dock template track lifecycle', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -475,6 +534,7 @@ describe('Image2Dock template track lifecycle', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -697,6 +757,7 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -716,6 +777,7 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => { throw new Error('history down') },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -759,6 +821,7 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [item],
       setFavorite,
       deleteJob,
@@ -801,6 +864,7 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => { throw 'offline' },
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
@@ -822,6 +886,7 @@ describe('Image2Dock controls and history actions', () => {
       loadImage: async () => 'blob:x',
       createSubject: vi.fn(),
       closeSubjectPanel: vi.fn(),
+      setFocus: vi.fn(),
       listHistory: async () => [],
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),

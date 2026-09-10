@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-composer-param-toolbar-separation.md
-2026-09-10-image2-composer-param-toolbar-separation.md: e2de0148e24c5a5c4d252fe40d0df5e7fdabc91c
-2026-09-10-image2-composer-param-toolbar-separation.zh.md: 7ff3b0e274df7125d55d5fb7248d18ee975bffef
+2026-09-10-image2-composer-param-toolbar-separation.md: 4b95dfb5c85df763ab95b0a2e4027928e911c7fa
+2026-09-10-image2-composer-param-toolbar-separation.zh.md: bf8d73928d37e7c89d270cd4911e033138754ac6

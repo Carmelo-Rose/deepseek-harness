@@ -68,10 +68,10 @@ export type Image2ChipProps =
   & PropsLocale<'image2'>
 
 /**
- * The Image2 composer tool chip. Idle it is one segment naming the mode;
- * focused it keeps only the mode identity and exit on the composer tool row —
- * template / model / aspect / count live on the dock parameter toolbar so they
- * never read as one control with the draft placeholder.
+ * The Image2 composer tool chip. Idle it is one outline segment naming the
+ * mode. While focused, the tool row contributes nothing — template / model /
+ * aspect / count and exit live on the dock parameter toolbar's ModeChip so
+ * the row never shows a lone blue 「生成图片」+× pill.
  */
 export function Image2Chip({
   useStore, actions, useInput, useToolFocus,
@@ -175,39 +175,21 @@ export function Image2Chip({
     })
   }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
 
-  // Another composer tool holds the row: it renders alone, so this entry
+  // Another composer tool holds the row, or this mode is already focused: the
+  // focused ModeChip (params + exit) lives on the dock toolbar, so this entry
   // contributes nothing until focus returns to null.
-  if (focusedId !== null && !active) return null
-
-  if (!active) {
-    return (
-      <ModeChip>
-        <ModeChip.Segment
-          kind="identity"
-          label={t('chip.off.aria')}
-          icon={<IconSparkle16 size={14} />}
-          onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
-        >
-          {t('chip.label')}
-        </ModeChip.Segment>
-      </ModeChip>
-    )
-  }
+  if (focusedId !== null) return null
 
   return (
-    <ModeChip focused>
+    <ModeChip>
       <ModeChip.Segment
         kind="identity"
-        label={t('chip.label')}
+        label={t('chip.off.aria')}
         icon={<IconSparkle16 size={14} />}
         onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
       >
         {t('chip.label')}
       </ModeChip.Segment>
-      <ModeChip.Exit
-        label={t('chip.on.aria')}
-        onClick={() => { setFocus(null) }}
-      />
     </ModeChip>
   )
 }

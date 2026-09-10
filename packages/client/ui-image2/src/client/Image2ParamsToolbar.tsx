@@ -1,7 +1,8 @@
 /**
- * Image2 generate-parameter toolbar: template, model, quality, aspect, and
- * count. Lives in the input dock above the composer card so those chips never
- * read as one control with the draft placeholder.
+ * Image2 generate-parameter toolbar: template, model, quality, aspect, count,
+ * and mode exit. Lives in the input dock above the composer card so those
+ * chips never read as one control with the draft placeholder; exit rides this
+ * focused ModeChip so the composer tool row never shows a lone identity+× pill.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -29,15 +30,17 @@ export type Image2ParamsToolbarProps =
   & {
     /** Write a chosen template prompt into the composer draft. */
     setDraft: ((prompt: string) => void) | undefined
+    /** Release composer tool focus and leave Image2 mode. */
+    onExit: () => void
   }
 
 /**
  * Render the Image2 generate-parameter toolbar.
- * @param props - store, draft writer, and locale.
+ * @param props - store, draft writer, exit handler, and locale.
  * @returns the toolbar element.
  */
 export function Image2ParamsToolbar({
-  useStore, actions, setDraft, t,
+  useStore, actions, setDraft, onExit, t,
 }: Image2ParamsToolbarProps): ReactNode {
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
@@ -159,6 +162,13 @@ export function Image2ParamsToolbar({
           onSelect={(id) => {
             actions.setVariants(Number(id) as Image2ModeState['variants'])
             setOpen(null)
+          }}
+        />
+        <ModeChip.Exit
+          label={t('chip.on.aria')}
+          onClick={() => {
+            setOpen(null)
+            onExit()
           }}
         />
       </ModeChip>

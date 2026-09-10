@@ -41,8 +41,8 @@ Choose Image2 when a conversation must produce and review generated images with 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it keeps only the mode identity and exit on the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
-| `conversation.input.dock` | list | Independent generate-parameter toolbar (template / model / quality / aspect / count), optional template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
+| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one outline segment; while Image2 holds focus the entry yields the tool row so the dock parameter toolbar owns the focused ModeChip (params + exit). Absent when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.dock` | list | Independent generate-parameter toolbar (template / model / quality / aspect / count + exit), optional template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, image-overlay continue CTA with overflow, soft stop. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |

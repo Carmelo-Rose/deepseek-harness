@@ -41,8 +41,8 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词�
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时只在 composer 工具行保留模式身份与退出。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
-| `conversation.input.dock` | list | 独立生成参数工具栏（模板 / 模型 / 清晰度 / 比例 / 张数）、可选模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
+| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是描边单段；Image2 持有焦点时该条目让出工具行，由 dock 参数工具栏上的聚焦 ModeChip（参数 + 退出）接管。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
+| `conversation.input.dock` | list | 独立生成参数工具栏（模板 / 模型 / 清晰度 / 比例 / 张数 + 退出）、可选模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：提示词批次标题、可选中画廊、图上叠放的继续创作与溢出菜单、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
