@@ -1,0 +1,78 @@
+import { useState } from 'react'
+import {
+  IconChevronDownOutline14, IconChevronUpOutline14, IconCopyOutline16,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode } from 'react'
+import css from './GenerateImageRow.module.css'
+
+/**
+ * Prompt-titled batch chrome: first-line title, expand/collapse for the full
+ * prompt, and one-click copy. Status and trailing controls stay on the right.
+ */
+export function BatchPromptHeader({
+  prompt, fallbackTitle, status, icon, trailing, t,
+}: {
+  /** Full generation prompt for this batch. */
+  prompt: string
+  /** Title when the prompt is empty. */
+  fallbackTitle: string
+  /** Right-side status reading. */
+  status?: string
+  /** Leading state icon. */
+  icon: ReactNode
+  /** Optional trailing control (stop / inspect). */
+  trailing?: ReactNode
+  t: TranslateNS<'image2'>
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const title = prompt.split('\n')[0] || fallbackTitle
+  const copyable = prompt !== ''
+
+  const copyPrompt = async (): Promise<void> => {
+    if (!copyable) return
+    try {
+      await navigator.clipboard.writeText(prompt)
+    } catch {
+      // Clipboard may be denied in restricted embeds; ignore and keep chrome quiet.
+      return
+    }
+    setCopied(true)
+    window.setTimeout(() => { setCopied(false) }, 1500)
+  }
+
+  return (
+    <>
+      <div className={css.row}>
+        <span className={css.icon}>{icon}</span>
+        <span className={css.title} title={title}>{title}</span>
+        <span className={css.batchChrome}>
+          <button
+            type="button"
+            className={css.batchChromeButton}
+            aria-expanded={expanded}
+            aria-label={expanded ? t('batch.collapse') : t('batch.expand')}
+            title={expanded ? t('batch.collapse') : t('batch.expand')}
+            onClick={() => { setExpanded(value => !value) }}
+          >
+            {expanded ? <IconChevronUpOutline14 /> : <IconChevronDownOutline14 />}
+          </button>
+          <button
+            type="button"
+            className={css.batchChromeButton}
+            disabled={!copyable}
+            aria-label={copied ? t('batch.copied') : t('batch.copy')}
+            title={copied ? t('batch.copied') : t('batch.copy')}
+            onClick={() => { void copyPrompt() }}
+          >
+            <IconCopyOutline16 size={14} />
+          </button>
+        </span>
+        {status !== undefined && status !== '' && <span className={css.status} role="status">{status}</span>}
+        {trailing}
+      </div>
+      {expanded && copyable && <p className={css.promptFull}>{prompt}</p>}
+    </>
+  )
+}

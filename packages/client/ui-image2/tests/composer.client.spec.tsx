@@ -1091,7 +1091,9 @@ describe('Image2JobNode actions', () => {
       await screen.findByAltText('b.png')
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
-      expect(screen.getByText('已选 2 张')).toBeTruthy()
+      const dock = document.querySelector('[data-image2-selection-dock]')
+      expect(dock).not.toBeNull()
+      expect(dock?.textContent).toContain('已选 2 张')
       fireEvent.click(screen.getByRole('button', { name: '下载已选' }))
       await waitFor(() => { expect(click).toHaveBeenCalledTimes(2) })
       fireEvent.click(screen.getByRole('button', { name: '用已选继续创作' }))
@@ -1102,6 +1104,41 @@ describe('Image2JobNode actions', () => {
     } finally {
       click.mockRestore()
     }
+  })
+
+  it('navigates the lightbox across committed images with arrow keys', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '灯箱', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'a.png',
+            },
+          },
+          {
+            index: 1, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'b.png',
+            },
+          },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    await screen.findByAltText('a.png')
+    fireEvent.click(screen.getAllByRole('button', { name: /更多操作/ })[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    await waitFor(() => { expect(screen.getByRole('img', { name: 'b.png' })).toBeTruthy() })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    await waitFor(() => { expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy() })
   })
 })
 

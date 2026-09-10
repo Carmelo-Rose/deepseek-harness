@@ -279,17 +279,49 @@
 }
 
 .tile[data-selected] .tileButton,
+.tile[data-selected] .tileFrame,
 .tile[data-selected] .tileScroll {
   border-color: var(--dsw-alias-state-business-primary);
   box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
 }
 
-.selectionBar {
+.tileFrame {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.selectionBar,
+.selectionDock {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 0 8px;
+}
+
+/* Fixed dock: the conversation scrollport would hide an inline bar above the
+   tiles once the reader scrolls into the selected batch. */
+.selectionDock {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  z-index: 40;
+  width: min(720px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: var(--dsw-shadow-lv2);
+  transform: translateX(-50%);
 }
 
 .selectionCount {
@@ -531,6 +563,50 @@
   overflow-y: auto;
 }
 
+.batchChrome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.batchChromeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.batchChromeButton:hover:enabled {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.promptFull {
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .waiting {
   display: flex;
   align-items: center;
@@ -562,6 +638,7 @@
 }
 
 .tileButton,
+.tileFrame,
 .tileScroll,
 .tilePending,
 .tileFailed,

@@ -12,9 +12,10 @@ The Image2 results feed repeated three equal tile actions (open / continue / dow
 
 In `packages/client/ui-image2`:
 
-- **One primary tile CTA.** When continue-create is available (job Node), that verb is the only loud action; open and download move into an ellipsis `Menu`. The toolview has no iterate path, so download stays primary and open stays in the menu (non-long-form tiles still open from the image click). Overflow uses the shared `Menu` primitive rather than hover-only chrome, so touch still reaches every action.
-- **Batch title from the prompt.** `Image2JobNode` and `GenerateImageRow` put the prompt's first line in the card title (truncated) and keep status on the right. There is no per-batch album back link; history/album entry remains the global composer history control. Multiline prompts keep a disclosure for the full text.
-- **Selectable tiles and selection bar.** Committed tiles expose a checkbox. A non-empty selection shows 「下载已选」 and, on the job Node, 「用已选继续创作」, both wired through the existing download helper and `attachImages` / `useAsReference(images[])` inject face.
+- **One primary tile CTA.** When continue-create is available (job Node), that verb is the only loud action; open and download move into an ellipsis `Menu`. The toolview has no iterate path, so download stays primary and open stays in the menu. The image surface is not an open-original control — 「查看原图」 is menu-only (plus the lightbox itself). Overflow uses the shared `Menu` primitive rather than hover-only chrome, so touch still reaches every action.
+- **Batch title from the prompt.** `Image2JobNode` and `GenerateImageRow` put the prompt's first line in the card title (truncated) and keep status on the right. Expand/collapse reveals the full prompt; one-click copy writes it to the clipboard. There is no per-batch album back link; history/album entry remains the global composer history control.
+- **Selectable tiles and selection bar.** Committed tiles expose a checkbox. A non-empty selection portals a fixed `selectionDock` with 「下载已选」 and, on the job Node, 「用已选继续创作」, both wired through the existing download helper and `attachImages` / `useAsReference(images[])` inject face. The dock is body-ported so conversation scroll cannot hide it.
+- **Lightbox gallery navigation.** Opening an original from the overflow menu walks the committed images in that gallery with ArrowLeft/ArrowRight and on-screen prev/next controls on `ImageLightbox`.
 
 ## Alternatives considered
 

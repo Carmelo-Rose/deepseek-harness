@@ -82,13 +82,21 @@ describe('GenerateImageRow', () => {
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
 
-  it('clicking a tile opens the lightbox and Escape closes it', async () => {
+  it('opens the lightbox from the overflow menu and Escape closes it', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '更多操作：生成图片' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('does not expose a clickable image open control labeled 查看原图', async () => {
+    render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
+    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    expect(screen.queryByRole('button', { name: '查看原图：生成图片' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
   })
 
   it('offers reload when the browser cannot display resolved image bytes', async () => {
@@ -195,11 +203,9 @@ describe('GenerateImageRow', () => {
       resultNode(JSON.stringify({ prompt: '第一行\n第二行' }), okMeta([image('sha256:a')])),
     )} />)
     expect(screen.getByText('第一行')).toBeTruthy()
-    const disclosure = screen.getByText('生成图片', { selector: 'summary' }).closest('details')!
-    expect(disclosure.open).toBe(false)
-    fireEvent.click(screen.getByText('生成图片', { selector: 'summary' }))
-    expect(disclosure.open).toBe(true)
-    expect(disclosure.querySelector('p')?.textContent).toBe('第一行\n第二行')
+    expect(screen.queryByText('第一行\n第二行')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开提示词' }))
+    expect(screen.getByText('第一行\n第二行')).toBeTruthy()
     cleanup()
     render(<GenerateImageRow {...{
       ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
@@ -211,6 +217,19 @@ describe('GenerateImageRow', () => {
     cleanup()
     render(<GenerateImageRow {...rowProps(runningCall('line one\nline two'))} />)
     expect(screen.getByText('line one')).toBeTruthy()
+  })
+
+  it('copies the full prompt from the batch header', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    render(<GenerateImageRow {...rowProps(
+      resultNode(JSON.stringify({ prompt: '可复制提示\n第二行' }), okMeta([image('sha256:a')])),
+    )} />)
+    fireEvent.click(screen.getByRole('button', { name: '复制提示词' }))
+    await waitFor(() => { expect(writeText).toHaveBeenCalledWith('可复制提示\n第二行') })
   })
 
   it('a settled call without argsRaw still renders the row', () => {
@@ -229,7 +248,7 @@ describe('GenerateImageRow', () => {
     await Promise.resolve()
   })
 
-  it('downloads a jpeg with the jpg extension and ignores a click before the tile loads', async () => {
+  it('downloads a jpeg with the jpg extension and ignores overflow open before the tile loads', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const loadImage = vi.fn(async () => {
       await new Promise((resolve) => { setTimeout(resolve, 20) })
@@ -239,8 +258,7 @@ describe('GenerateImageRow', () => {
       render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([
         image('sha256:j', { mediaType: 'image/jpeg' }),
       ])), loadImage)} />)
-      fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
-      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
       await waitFor(() => { expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy() })
       fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
       const anchor = click.mock.instances.at(-1) as HTMLAnchorElement

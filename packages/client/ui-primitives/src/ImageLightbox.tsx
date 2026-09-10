@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCloseOutline16 } from './icons/index.tsx'
+import { IconChevronLeftOutline14, IconChevronRightOutline14, IconCloseOutline16 } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -9,6 +9,10 @@ export interface ImageLightboxLabels {
   dialog: string
   /** Accessible label of the close control. */
   close: string
+  /** Accessible label of the previous-image control when navigation is enabled. */
+  prev?: string
+  /** Accessible label of the next-image control when navigation is enabled. */
+  next?: string
 }
 
 /**
@@ -18,26 +22,41 @@ export interface ImageLightboxLabels {
  * a transformed or filtered ancestor would otherwise trap the fixed backdrop
  * in that ancestor's box instead of covering the viewport.
  *
+ * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
+ *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
  * @param props.labels - dialog and close-control strings.
  * @param props.onClose - dismiss callback owned by the opener.
+ * @param props.onPrev - go to the previous image in the owning gallery.
+ * @param props.onNext - go to the next image in the owning gallery.
  * @returns the modal preview dialog.
  */
-export function ImageLightbox({ src, alt, labels, onClose }: {
+export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
   src: string
   alt: string
   labels: ImageLightboxLabels
   onClose: () => void
+  onPrev?: () => void
+  onNext?: () => void
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
+  const onPrevRef = useRef(onPrev)
+  const onNextRef = useRef(onNext)
+  onPrevRef.current = onPrev
+  onNextRef.current = onNext
 
   useEffect(() => {
     restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (event.key === 'ArrowLeft') onPrevRef.current?.()
+      else if (event.key === 'ArrowRight') onNextRef.current?.()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {
@@ -54,7 +73,17 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
       aria-label={labels.dialog}
     >
       <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
+      {onPrev !== undefined && labels.prev !== undefined && (
+        <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
+          <IconChevronLeftOutline14 size={16} />
+        </button>
+      )}
       <img className={css.image} src={src} alt={alt} />
+      {onNext !== undefined && labels.next !== undefined && (
+        <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
+          <IconChevronRightOutline14 size={16} />
+        </button>
+      )}
       <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
         <IconCloseOutline16 size={16} />
       </button>

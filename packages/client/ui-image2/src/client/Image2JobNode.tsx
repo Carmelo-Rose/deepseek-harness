@@ -3,6 +3,7 @@ import { IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import { galleryFromSnapshot } from './meta.ts'
@@ -60,35 +61,30 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
     cardRef.current?.scrollIntoView({ block: 'nearest' })
   }, [status])
 
-  const batchTitle = prompt.split('\n')[0] || t('job.title')
   return (
     <div ref={cardRef} className={`${css.card} ${jobCss.job}`} data-single={variants === 1 || undefined} data-image2-job={jobId} data-state={reading}>
-      <div className={css.row}>
-        <span className={css.icon}>
-          {reading === 'failed'
-            ? <StateDot state="error" />
-            : reading === 'stopped'
-              ? <StateDot state="warning" />
-              : <IconSparkle16 size={14} />}
-        </span>
-        <span className={css.title} title={batchTitle}>{batchTitle}</span>
-        <span className={css.status} role="status">{summary}</span>
-        {status === 'running' && (
-          <button
-            type="button"
-            className={jobCss.stop}
-            onClick={() => { void cancel(jobId) }}
-          >
-            {t('job.stop')}
-          </button>
-        )}
-      </div>
-      {prompt.includes('\n') && (
-        <details className={css.promptDetails}>
-          <summary>{t('job.title')}</summary>
-          <p>{prompt}</p>
-        </details>
-      )}
+      <BatchPromptHeader
+        prompt={prompt}
+        fallbackTitle={t('job.title')}
+        status={summary}
+        icon={reading === 'failed'
+          ? <StateDot state="error" />
+          : reading === 'stopped'
+            ? <StateDot state="warning" />
+            : <IconSparkle16 size={14} />}
+        trailing={status === 'running'
+          ? (
+            <button
+              type="button"
+              className={jobCss.stop}
+              onClick={() => { void cancel(jobId) }}
+            >
+              {t('job.stop')}
+            </button>
+          )
+          : undefined}
+        t={t}
+      />
       {snapshot.slots.length > 0 && (
         <Image2SlotGallery
           slots={snapshot.slots}

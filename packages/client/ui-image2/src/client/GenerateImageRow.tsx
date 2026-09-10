@@ -4,6 +4,7 @@
 import { IconInspectOutline12, IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'
 import { galleryOf } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
@@ -50,7 +51,6 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
               : 'ok'
   const argsRaw = running ? block.argsRaw : (block.call?.argsRaw ?? '')
   const prompt = promptText(argsRaw)
-  const batchTitle = prompt.split('\n')[0] || t('row.title')
   const status = reading === 'running' ? t('row.running')
     : reading === 'stopped' ? t('row.stopped')
       : reading === 'error' ? t('row.error')
@@ -65,28 +65,24 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
               : ''
   return (
     <div className={css.card} data-tool={toolName} data-state={reading}>
-      <div className={css.row}>
-        <span className={css.icon}>
-          {reading === 'error' || reading === 'failed'
-            ? <StateDot state="error" />
-            : reading === 'stopped'
-              ? <StateDot state="warning" />
-              : <IconSparkle16 size={14} />}
-        </span>
-        <span className={css.title} title={batchTitle}>{batchTitle}</span>
-        {status !== '' && <span className={css.status} role="status">{status}</span>}
-        {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
-            <IconInspectOutline12 />
-          </button>
-        )}
-      </div>
-      {prompt.includes('\n') && (
-        <details className={css.promptDetails}>
-          <summary>{t('row.title')}</summary>
-          <p>{prompt}</p>
-        </details>
-      )}
+      <BatchPromptHeader
+        prompt={prompt}
+        fallbackTitle={t('row.title')}
+        status={status}
+        icon={reading === 'error' || reading === 'failed'
+          ? <StateDot state="error" />
+          : reading === 'stopped'
+            ? <StateDot state="warning" />
+            : <IconSparkle16 size={14} />}
+        trailing={inspect !== undefined
+          ? (
+            <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
+              <IconInspectOutline12 />
+            </button>
+          )
+          : undefined}
+        t={t}
+      />
       {running && (
         <div className={css.waiting}>
           <span className={css.tileSpinner} aria-hidden />
