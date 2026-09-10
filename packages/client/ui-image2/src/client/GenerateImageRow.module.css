@@ -228,12 +228,12 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border: none;
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-elevation-panel);
+  box-shadow: var(--dsw-elevation-panel), 0 0 0 0.5px var(--dsw-alias-border-l2-darkmode-thin);
   cursor: pointer;
 }
 
