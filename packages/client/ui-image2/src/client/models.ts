@@ -9,8 +9,7 @@ import type {
   Image2Effort, Image2HdSize, Image2ModelAxes, Image2ModelCapability, Image2ModelChoice,
   Image2ModelSelection,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_EFFORT_MODELS } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_MODEL_CAPABILITIES } from './constants.ts'
+import { IMAGE2_EFFORT_MODELS, IMAGE2_MODEL_CAPABILITIES } from './constants.ts'
 
 /** The optional axes to carry across a route change, dropping each where the target cannot take it. */
 function axesFor(model: Image2ModelChoice, current: Image2ModelSelection): Image2ModelAxes {

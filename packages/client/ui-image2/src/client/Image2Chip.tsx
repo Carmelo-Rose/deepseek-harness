@@ -6,14 +6,13 @@ import {
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
-import { image2SupportsEffort } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   IMAGE2_ASPECT_RATIOS, IMAGE2_EFFORT_TIERS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS,
+  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS, image2SupportsEffort,
 } from './constants.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import type { Image2SubjectBlock } from './subjects.ts'

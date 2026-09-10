@@ -73,28 +73,17 @@ describe('GenerateImageRow', () => {
     expect(screen.getByText('已生成 2/2 张 · 16:9')).toBeTruthy()
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
     await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
-    // Actions stay in the DOM for hover / focus / ⋯; idle chrome is overlay, and
-    // ⋯ sits outside the hover gate so idle taps reach it.
+    // Direct actions stay in the DOM for hover, focus, and coarse pointers.
     expect(view.container.querySelectorAll('[data-image2-tile-chrome]')).toHaveLength(2)
-    expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(2)
-    expect(screen.getAllByText('下载', { selector: 'button' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: '更多操作：生成图片' })).toHaveLength(2)
+    expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(0)
+    expect(screen.getAllByRole('button', { name: '下载：生成图片' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
     expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
     expect(screen.queryByText('作品 1')).toBeNull()
     expect(screen.queryByText('作品 2')).toBeNull()
-    // Size stays in the DOM for hover / 「图片信息」, but is not a permanent label.
+    // Size stays in the DOM for hover/focus, but is not a permanent label.
     expect(screen.getAllByText('64 × 64')).toHaveLength(2)
     expect(loadImage).toHaveBeenCalledTimes(2)
-  })
-
-  it('opens the lightbox from the overflow menu and Escape closes it', async () => {
-    render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '更多操作：生成图片' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
-    expect(screen.getByRole('dialog')).toBeTruthy()
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('opens the lightbox from a direct click on the image', async () => {
@@ -104,17 +93,6 @@ describe('GenerateImageRow', () => {
     expect(open.getAttribute('data-image2-open')).toBe('thumbnail')
     fireEvent.click(open)
     expect(screen.getByRole('dialog')).toBeTruthy()
-  })
-
-  it('reveals dimensions from the overflow image-info control', async () => {
-    const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '更多操作：生成图片' })).toBeTruthy() })
-    expect(view.container.querySelector('[data-info]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '图片信息' }))
-    expect(view.container.querySelector('[data-info]')).not.toBeNull()
-    expect(view.container.querySelector('[data-image2-meta="dimensions"]')).not.toBeNull()
-    expect(screen.getByText('64 × 64')).toBeTruthy()
   })
 
   it('offers reload when the browser cannot display resolved image bytes', async () => {
@@ -223,7 +201,9 @@ describe('GenerateImageRow', () => {
     expect(screen.getByText('第一行')).toBeTruthy()
     expect(screen.queryByText('第一行\n第二行')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '展开提示词' }))
-    expect(screen.getByText('第一行\n第二行')).toBeTruthy()
+    expect(screen.getByText((_content, element) => (
+      element?.tagName === 'P' && element.textContent === '第一行\n第二行'
+    ))).toBeTruthy()
     cleanup()
     render(<GenerateImageRow {...{
       ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
@@ -251,7 +231,7 @@ describe('GenerateImageRow', () => {
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith('可复制提示\n第二行') })
     await waitFor(() => { expect(screen.getByRole('button', { name: '已复制' })).toBeTruthy() })
     const done = screen.getByRole('button', { name: '已复制' })
-    expect(done.getAttribute('data-copied')).toBe('')
+    expect(done.getAttribute('data-copied')).toBe('true')
     expect(done.getAttribute('data-image2-copy')).toBe('done')
   })
 
@@ -271,7 +251,7 @@ describe('GenerateImageRow', () => {
     await Promise.resolve()
   })
 
-  it('downloads a jpeg with the jpg extension and ignores overflow open before the tile loads', async () => {
+  it('downloads a jpeg with the jpg extension after the tile loads', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const loadImage = vi.fn(async () => {
       await new Promise((resolve) => { setTimeout(resolve, 20) })
@@ -281,7 +261,6 @@ describe('GenerateImageRow', () => {
       render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([
         image('sha256:j', { mediaType: 'image/jpeg' }),
       ])), loadImage)} />)
-      expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
       await waitFor(() => { expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy() })
       fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
       const anchor = click.mock.instances.at(-1) as HTMLAnchorElement

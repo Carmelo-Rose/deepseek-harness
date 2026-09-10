@@ -26,6 +26,16 @@ export const IMAGE2_EFFORT_TIERS = [
   'auto', 'low', 'medium', 'high', 'xhigh', 'max',
 ] as const satisfies readonly Image2Effort[]
 
+/** Models whose vendor route accepts the optional effort tier. */
+export const IMAGE2_EFFORT_MODELS = [
+  'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+] as const satisfies readonly Image2ModelChoice[]
+
+/** Whether the selected model accepts the optional effort tier. */
+export function image2SupportsEffort(selection: Image2ModelSelection): boolean {
+  return (IMAGE2_EFFORT_MODELS as readonly string[]).includes(selection.model)
+}
+
 /**
  * Per-model quality tiers the Image2 UI shows; mirrors `IMAGE2_MODEL_CAPABILITIES`
  * in image2-mode. The quality menu and the model-switch rules read from this,

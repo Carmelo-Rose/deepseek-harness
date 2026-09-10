@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  IconDownloadOutline16, IconEllipsisOutline16, IconFullscreenOutline16, IconPaperclipOutline16,
-  IconRefreshOutline14, IconSettingsOutline16, ImageLightbox, Menu,
+  IconCloseOutline16, IconDownloadOutline16, IconPaperclipOutline16,
+  IconRefreshOutline14, ImageLightbox,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
@@ -54,7 +54,7 @@ interface OpenedImage {
   src: string
 }
 
-/** One committed tile: image-first; overlay CTAs on hover/focus, corner ⋯ on touch. */
+/** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, loadImage, t, onUseAsReference, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange, onOpen,
@@ -63,7 +63,7 @@ function GalleryImage({
   index: number
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
-  /** Attach this image to the composer as a reference; absent hides the iterate CTA. */
+  /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
   onUseAsReference?: (image: GeneratedImage) => void
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
@@ -78,10 +78,7 @@ function GalleryImage({
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [infoOpen, setInfoOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
 
   useEffect(() => {
     let live = true
@@ -96,20 +93,6 @@ function GalleryImage({
   const longForm = allowLongForm && image.height >= image.width * LONG_FORM_RATIO
   const canIterate = onUseAsReference !== undefined
   const dimensions = t('gallery.dimensions', { width: image.width, height: image.height })
-  // Touch has no hover bar: continue / download / info must stay in the ⋯ menu.
-  const overflowItems = useMemo(() => {
-    const items = [
-      { id: 'open', label: t('gallery.open'), icon: <IconFullscreenOutline16 size={14} /> },
-    ]
-    if (canIterate) {
-      items.push({ id: 'continue', label: t('gallery.continue'), icon: <IconPaperclipOutline16 size={14} /> })
-    }
-    items.push(
-      { id: 'download', label: t('gallery.download'), icon: <IconDownloadOutline16 size={14} /> },
-      { id: 'info', label: t('gallery.info'), icon: <IconSettingsOutline16 size={14} /> },
-    )
-    return items
-  }, [canIterate, t])
 
   const openLightbox = (): void => {
     if (src !== null) onOpen({ image, index, src })
@@ -128,8 +111,6 @@ function GalleryImage({
       data-long={longForm || undefined}
       data-selected={selected || undefined}
       data-selecting={selectionActive || undefined}
-      data-info={infoOpen || undefined}
-      data-menu={menuOpen || undefined}
       data-image2-tile="committed"
     >
       {onSelectedChange !== undefined && src !== null && (
@@ -176,67 +157,30 @@ function GalleryImage({
         )}
       {src !== null && (
         <>
-          {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
+          {/* Size only — no 「作品 N」. Hidden until hover/focus. */}
           <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
-          {/* Outside hover-gated chrome so idle / touch taps reach ⋯ (Menu wraps the
-              anchor in a span; pointer-events:none on an ancestor ate those hits). */}
-          <div className={css.tileOverflow} data-image2-tile-overflow>
-            <Menu
-              open={menuOpen}
-              onClose={closeMenu}
-              items={overflowItems}
-              onSelect={(id) => {
-                closeMenu()
-                if (id === 'open') openLightbox()
-                else if (id === 'continue' && canIterate) onUseAsReference(image)
-                else if (id === 'download') downloadImage(src, filename)
-                else if (id === 'info') setInfoOpen(value => !value)
-              }}
-              align="end"
-              portal
-              dense
-              selection="fill"
-              anchor={(
-                <button
-                  type="button"
-                  className={css.tileActionMore}
-                  title={t('gallery.more')}
-                  aria-label={t('gallery.moreNamed', { name })}
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  onClick={() => { setMenuOpen(value => !value) }}
-                >
-                  <IconEllipsisOutline16 size={14} />
-                </button>
-              )}
-            />
-          </div>
+          {/* Fine pointers reveal direct actions; coarse pointers keep them visible. */}
           <div className={css.tileChrome} data-image2-tile-chrome>
-            {canIterate
-              ? (
-                <button
-                  type="button"
-                  className={css.tileActionPrimary}
-                  title={t('gallery.useAsReference')}
-                  aria-label={t('gallery.useAsReferenceNamed', { name })}
-                  onClick={() => { onUseAsReference(image) }}
-                >
-                  <IconPaperclipOutline16 size={14} />
-                  {t('gallery.continue')}
-                </button>
-              )
-              : (
-                <button
-                  type="button"
-                  className={css.tileActionPrimary}
-                  title={t('gallery.download')}
-                  aria-label={t('gallery.downloadNamed', { name })}
-                  onClick={() => { downloadImage(src, filename) }}
-                >
-                  <IconDownloadOutline16 size={14} />
-                  {t('gallery.download')}
-                </button>
-              )}
+            {canIterate && (
+              <button
+                type="button"
+                className={css.tileAction}
+                title={t('gallery.useAsReference')}
+                aria-label={t('gallery.useAsReferenceNamed', { name })}
+                onClick={() => { onUseAsReference(image) }}
+              >
+                <IconPaperclipOutline16 size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={css.tileAction}
+              title={t('gallery.download')}
+              aria-label={t('gallery.downloadNamed', { name })}
+              onClick={() => { downloadImage(src, filename) }}
+            >
+              <IconDownloadOutline16 size={14} />
+            </button>
           </div>
         </>
       )}
@@ -285,23 +229,32 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
       <button
         type="button"
         className={css.selectionAction}
+        title={t('gallery.downloadSelected')}
+        aria-label={t('gallery.downloadSelected')}
         onClick={() => { void downloadSelected(selected, t) }}
       >
         <IconDownloadOutline16 size={14} />
-        {t('gallery.downloadSelected')}
       </button>
       {canContinue && (
         <button
           type="button"
           className={css.selectionActionPrimary}
+          title={t('gallery.continueSelected')}
+          aria-label={t('gallery.continueSelected')}
           onClick={() => { continueGallerySelection() }}
         >
           <IconPaperclipOutline16 size={14} />
-          {t('gallery.continueSelected')}
+          <span className={css.selectionActionLabel}>{t('gallery.continueSelected')}</span>
         </button>
       )}
-      <button type="button" className={css.selectionClear} onClick={() => { clearGallerySelection() }}>
-        {t('gallery.clearSelection')}
+      <button
+        type="button"
+        className={css.selectionClear}
+        title={t('gallery.clearSelection')}
+        aria-label={t('gallery.clearSelection')}
+        onClick={() => { clearGallerySelection() }}
+      >
+        <IconCloseOutline16 size={14} />
       </button>
     </div>,
     selectionDockHost(),
@@ -398,8 +351,8 @@ function useGalleryLightbox(
           next: t('lightbox.next'),
         }}
         onClose={close}
-        onPrev={cursor !== null && cursor > 0 ? () => { setCursor(cursor - 1) } : undefined}
-        onNext={cursor !== null && cursor < images.length - 1 ? () => { setCursor(cursor + 1) } : undefined}
+        {...(cursor !== null && cursor > 0 ? { onPrev: () => { setCursor(cursor - 1) } } : {})}
+        {...(cursor !== null && cursor < images.length - 1 ? { onNext: () => { setCursor(cursor + 1) } } : {})}
       />
     )
     : null

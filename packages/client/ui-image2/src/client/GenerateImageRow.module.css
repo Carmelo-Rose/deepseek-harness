@@ -192,8 +192,7 @@
   height: auto;
 }
 
-/* Overlay along the image bottom — not a permanent under-tile footer bar.
-   Holds only the primary CTA; ⋯ lives in .tileOverflow so idle taps reach it. */
+/* Direct actions stay off the image until a fine pointer engages the tile. */
 .tileChrome {
   position: absolute;
   inset-inline: 0;
@@ -201,11 +200,13 @@
   z-index: 2;
   display: flex;
   align-items: flex-end;
-  padding: 36px 52px 10px 10px;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 36px 8px 8px;
   border-radius: 0 0 12px 12px;
   background: linear-gradient(
     to top,
-    color-mix(in srgb, var(--dsw-alias-bg-primary) 78%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-specific-input-major) 78%, transparent) 0%,
     transparent 100%
   );
   opacity: 0;
@@ -214,64 +215,30 @@
 }
 
 .tile:hover .tileChrome,
-.tile:focus-within .tileChrome,
-.tile[data-menu] .tileChrome,
-.tile[data-info] .tileChrome {
+.tile:focus-within .tileChrome {
   opacity: 1;
   pointer-events: auto;
 }
 
-/* Always-on corner ⋯ — outside .tileChrome so pointer-events:none / opacity:0
-   on the hover bar cannot swallow idle or touch hits (Menu also wraps the
-   anchor in a span). */
-.tileOverflow {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 3;
-  pointer-events: auto;
-}
-
-.tileAction,
-.tileActionPrimary,
-.tileActionMore {
+/* Circular icon FAB on the hover chrome (paperclip / download). */
+.tileAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 6px 12px;
-  white-space: nowrap;
-  border: none;
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-primary);
-  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
+  box-shadow: var(--dsw-elevation-panel);
   cursor: pointer;
 }
 
-.tileActionPrimary {
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-  box-shadow: none;
-}
-
-.tileActionMore {
-  min-width: 36px;
-  padding-inline: 8px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.tileAction:hover,
-.tileActionPrimary:hover,
-.tileActionMore:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.tileActionPrimary:hover {
-  background: var(--dsw-alias-state-business-tertiary);
+.tileAction:hover {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
 }
 
 .tileSelect {
@@ -285,7 +252,7 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--dsw-alias-bg-primary);
+  background: var(--dsw-specific-input-major);
   box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
   cursor: pointer;
   opacity: 0;
@@ -321,7 +288,7 @@
   z-index: 2;
   padding: 2px 8px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-primary) 88%, transparent);
+  background: color-mix(in srgb, var(--dsw-specific-input-major) 88%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
@@ -332,8 +299,7 @@
 }
 
 .tile:hover .tileDimensions,
-.tile:focus-within .tileDimensions,
-.tile[data-info] .tileDimensions {
+.tile:focus-within .tileDimensions {
   opacity: 1;
   visibility: visible;
 }
@@ -362,28 +328,26 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Fixed dock: one feed-wide portal; opaque so count/actions stay readable.
-   Sits clear of the composer card so the 「已选 N」 bar never merges into the
-   bottom chrome. */
+/* Compact feed-wide dock: fixed above the composer without spanning the feed. */
 .selectionDock {
   position: fixed;
-  left: 50%;
+  right: 20px;
   bottom: 176px;
   z-index: 40;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  width: min(720px, calc(100vw - 32px));
-  padding: 10px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 8px;
   border-radius: 12px;
-  background: var(--dsw-alias-bg-primary);
+  background: var(--dsw-specific-input-major);
   box-shadow: var(--dsw-shadow-lv3);
-  transform: translateX(-50%);
 }
 
 .selectionCount {
+  padding-inline: 4px;
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
   font-weight: 600;
@@ -408,14 +372,20 @@
   cursor: pointer;
 }
 
+.selectionAction,
+.selectionClear {
+  width: 32px;
+  padding: 0;
+}
+
 .selectionActionPrimary {
   border-color: var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
+  white-space: nowrap;
 }
 
 .selectionClear {
-  margin-left: auto;
   border: none;
   color: var(--dsw-alias-label-secondary);
 }
@@ -717,9 +687,10 @@
 }
 
 @media (pointer: coarse) {
-  /* Touch: primary CTA only via ⋯ menu; corner overflow already receives taps. */
+  /* Touch has no hover, so direct actions remain visible. */
   .tileChrome {
-    display: none;
+    opacity: 1;
+    pointer-events: auto;
   }
 
   /* No hover on coarse pointers — keep a faint select affordance. */
@@ -733,8 +704,6 @@
   }
 
   .tileAction,
-  .tileActionPrimary,
-  .tileActionMore,
   .inspect,
   .tileRetry,
   .selectionAction,
@@ -745,13 +714,19 @@
   }
 }
 
-.tileActionPrimary svg,
-.tileActionMore svg,
+.tileAction svg,
 .selectionAction svg,
 .selectionActionPrimary svg { flex: none; }
 
 @media (max-width: 600px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }
-  .tileAction,
-  .tileActionPrimary { padding-inline: 10px; }
+}
+
+@media (max-width: 420px) {
+  .selectionActionPrimary {
+    width: 32px;
+    padding: 0;
+  }
+
+  .selectionActionLabel { display: none; }
 }

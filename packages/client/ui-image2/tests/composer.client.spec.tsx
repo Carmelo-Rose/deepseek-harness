@@ -4,7 +4,7 @@
  * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
  */
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -32,7 +32,11 @@ type RegisterCall = [{
 }, unknown]
 type StructuredAttachmentsProps = Parameters<typeof StructuredAttachments>[0]
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  delete (globalThis as { __dshImage2GallerySelection__?: unknown }).__dshImage2GallerySelection__
+  document.getElementById('image2-selection-dock-host')?.remove()
+})
 
 // jsdom implements no layout, so Element.scrollIntoView is absent; the job
 // node's reveal effect calls it on every run it opens.
@@ -777,7 +781,7 @@ describe('Image2Dock controls and history actions', () => {
     await waitFor(() => {
       expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     })
-    fireEvent.click(screen.getByRole('listitem', { name: '电影感三联剧照' }))
+    fireEvent.click(screen.getByRole('button', { name: '电影感三联剧照' }))
     expect(store.getState().aspectRatio).toBe('16:9')
   })
 
@@ -1063,7 +1067,7 @@ describe('Image2JobNode actions', () => {
     expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
   })
 
-  it('puts continue / download / info in the overflow menu for touch reachability', async () => {
+  it('keeps direct continue and download actions without a persistent overflow control', async () => {
     const useAsReference = vi.fn(async () => undefined)
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     try {
@@ -1073,12 +1077,10 @@ describe('Image2JobNode actions', () => {
       }, { useAsReference })
       await screen.findByAltText('生成图片')
       expect(view.container.querySelector('[data-image2-tile-chrome]')).not.toBeNull()
-      expect(view.container.querySelector('[data-image2-tile-overflow]')).not.toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
-      expect(screen.getByRole('menuitem', { name: '继续创作' })).toBeTruthy()
-      expect(screen.getByRole('menuitem', { name: '下载' })).toBeTruthy()
-      expect(screen.getByRole('menuitem', { name: '图片信息' })).toBeTruthy()
-      fireEvent.click(screen.getByRole('menuitem', { name: '继续创作' }))
+      expect(view.container.querySelector('[data-image2-tile-overflow]')).toBeNull()
+      expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
+      expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' }))
       expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     } finally {
       click.mockRestore()
@@ -1153,7 +1155,7 @@ describe('Image2JobNode actions', () => {
     expect(screen.queryByRole('button', { name: '组图' })).toBeNull()
     await screen.findByAltText('生成图片')
     expect(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '下载：生成图片' })).toBeNull()
+    expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy()
   })
 
   it('selects tiles and downloads or continues with the selection', async () => {
@@ -1238,11 +1240,15 @@ describe('Image2JobNode actions', () => {
     await screen.findByAltText('a.png')
     await screen.findByAltText('b.png')
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
-    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
-    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+      expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
+    })
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
-    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
-    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('2')
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+      expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('2')
+    })
     expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 2 张')
   })
 
@@ -1281,14 +1287,17 @@ describe('Image2JobNode actions', () => {
       status: 'completed',
     })
     await screen.findByAltText('a.png')
-    fireEvent.click(screen.getAllByRole('button', { name: /更多操作/ })[0]!)
-    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
+    fireEvent.click(screen.getAllByRole('button', { name: /查看原图/ })[0]!)
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy()
+    expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' })).toBeTruthy()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
-    await waitFor(() => { expect(screen.getByRole('img', { name: 'b.png' })).toBeTruthy() })
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'b.png' })).toBeTruthy()
+    })
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
-    await waitFor(() => { expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy() })
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' })).toBeTruthy()
+    })
   })
 })
 

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-tile-overlay-chrome.md
-2026-09-10-image2-tile-overlay-chrome.md: 63d8cbd9066628f2712a31ecbf5755bdb5c3e87d
-2026-09-10-image2-tile-overlay-chrome.zh.md: f1d8a47967954165131aaab605d6a1089f53efdf
+2026-09-10-image2-tile-overlay-chrome.md: d7dd7b104404932cd298adb6564574ea48f86302
+2026-09-10-image2-tile-overlay-chrome.zh.md: f5286f56ccc3d28bd431f826958092b9bcbcce30
