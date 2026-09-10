@@ -48,4 +48,25 @@ describe('ImageLightbox', () => {
     fireEvent.mouseDown(mask)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('navigates with arrow keys and on-screen controls when provided', () => {
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    const view = render(<ImageLightbox
+      src="blob:original"
+      alt="原图"
+      labels={{ ...labels, prev: '上一张', next: '下一张' }}
+      onClose={vi.fn()}
+      onPrev={onPrev}
+      onNext={onNext}
+    />)
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(onPrev).toHaveBeenCalledTimes(1)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    fireEvent.click(view.getByRole('button', { name: '上一张' }))
+    fireEvent.click(view.getByRole('button', { name: '下一张' }))
+    expect(onPrev).toHaveBeenCalledTimes(2)
+    expect(onNext).toHaveBeenCalledTimes(2)
+  })
 })

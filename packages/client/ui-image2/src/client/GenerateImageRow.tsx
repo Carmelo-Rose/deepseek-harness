@@ -1,9 +1,10 @@
-// generate_image toolview: a self-owned row (icon + title + prompt summary +
-// slot-count status) whose settled body is the result gallery.
+// generate_image toolview: a prompt-titled batch row (icon + status) whose
+// settled body is the selectable result gallery.
 
 import { IconInspectOutline12, IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'
 import { galleryOf } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
@@ -14,13 +15,12 @@ export type GenerateImageRowProps = ToolCallViewProps
   & InjectFace<GenerateImageFace>
   & PropsLocale<'image2'>
 
-/** First line of the call's `prompt` argument for the collapsed summary. */
-function promptSummary(argsRaw: string): string {
+/** Prompt text from complete arguments; partial JSON remains inspectable. */
+function promptText(argsRaw: string): string {
   try {
     const parsed = JSON.parse(argsRaw) as { prompt?: unknown }
     if (typeof parsed.prompt === 'string' && parsed.prompt !== '') {
-      const newline = parsed.prompt.indexOf('\n')
-      return newline === -1 ? parsed.prompt : parsed.prompt.slice(0, newline)
+      return parsed.prompt
     }
   } catch {
     // Non-JSON args (mid-stream truncation): fall through to the raw string.
@@ -50,36 +50,48 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
             : gallery.failedSlots.length > 0 ? 'partial'
               : 'ok'
   const argsRaw = running ? block.argsRaw : (block.call?.argsRaw ?? '')
+  const prompt = promptText(argsRaw)
   const status = reading === 'running' ? t('row.running')
-    : reading === 'failed' ? t('row.failed')
-      : reading === 'partial' ? t('row.partial')
-        : reading === 'ok' && gallery !== null
-          ? t('row.summary', {
-            succeeded: gallery.images.length,
-            variants: gallery.variants,
-            ratio: gallery.aspectRatio,
-          })
-          : ''
+    : reading === 'stopped' ? t('row.stopped')
+      : reading === 'error' ? t('row.error')
+        : reading === 'failed' ? t('row.failed')
+          : reading === 'partial' ? t('row.partial')
+            : gallery !== null
+              ? t('row.summary', {
+                succeeded: gallery.images.length,
+                variants: gallery.variants,
+                ratio: gallery.aspectRatio,
+              })
+              : ''
   return (
     <div className={css.card} data-tool={toolName} data-state={reading}>
-      <div className={css.row}>
-        <span className={css.icon}>
-          {reading === 'error' || reading === 'failed'
-            ? <StateDot state="error" />
-            : reading === 'stopped'
-              ? <StateDot state="warning" />
-              : <IconSparkle16 size={14} />}
-        </span>
-        <span className={css.title}>{t('row.title')}</span>
-        <span className={css.separator} aria-hidden />
-        <span className={reading === 'error' ? css.error : css.summary}>{promptSummary(argsRaw)}</span>
-        {status !== '' && <span className={css.status}>{status}</span>}
-        {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
-            <IconInspectOutline12 />
-          </button>
-        )}
-      </div>
+      <BatchPromptHeader
+        prompt={prompt}
+        fallbackTitle={t('row.title')}
+        status={status}
+        icon={reading === 'error' || reading === 'failed'
+          ? <StateDot state="error" />
+          : reading === 'stopped'
+            ? <StateDot state="warning" />
+            : <IconSparkle16 size={14} />}
+        trailing={inspect !== undefined
+          ? (
+            <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
+              <IconInspectOutline12 />
+            </button>
+          )
+          : undefined}
+        t={t}
+      />
+      {running && (
+        <div className={css.waiting}>
+          <span className={css.tileSpinner} aria-hidden />
+          <span>{t('row.waiting')}</span>
+        </div>
+      )}
+      {(reading === 'error' || reading === 'stopped') && (
+        <p className={css.feedback}>{t(reading === 'stopped' ? 'row.stoppedHint' : 'row.errorHint')}</p>
+      )}
       {gallery !== null && <ImageGallery gallery={gallery} loadImage={loadImage} t={t} />}
     </div>
   )

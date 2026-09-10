@@ -77,6 +77,10 @@ const ABSENT_MENU_LAUNCHER = {
   getSnapshot: (): string | null => null,
   subscribe: () => () => {},
 }
+const ABSENT_TOOL_PLACEHOLDER = {
+  getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
 const EMPTY_FILE_UPLOADS: DraftFileUploads = {}
 const ABSENT_FILE_UPLOADS = {
   getSnapshot: () => EMPTY_FILE_UPLOADS,
@@ -327,6 +331,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
+            toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
           },
         }
       }
@@ -387,6 +392,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
+          toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
         },
       }
     },

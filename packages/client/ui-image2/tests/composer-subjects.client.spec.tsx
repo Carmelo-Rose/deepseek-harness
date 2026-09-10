@@ -103,6 +103,7 @@ function harness(options: {
     conversation: {
       attachmentPresentation: { set: vi.fn() },
       toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+      toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
       composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
       registerSubmitInterceptor: vi.fn(),
       serializeDraftAttachments,

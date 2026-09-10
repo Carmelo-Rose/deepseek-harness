@@ -1,4 +1,5 @@
 .card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -8,6 +9,8 @@
   display: flex;
   align-items: center;
   min-height: 32px;
+  flex-wrap: wrap;
+  gap: 4px 0;
 }
 
 .icon {
@@ -18,11 +21,15 @@
 }
 
 .title {
-  flex: none;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--dsw-alias-state-business-primary);
   font-size: 14px;
   font-weight: 500;
   line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .separator {
@@ -53,8 +60,9 @@
 
 .status {
   flex: none;
-  margin-left: 8px;
-  color: var(--dsw-alias-label-caption);
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 24px;
 }
@@ -64,7 +72,7 @@
 }
 
 .card[data-state='running'] .status {
-  color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .card[data-state='failed'] .status,
@@ -77,23 +85,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   margin-left: 4px;
   padding: 0;
   border: none;
   border-radius: 999px;
   corner-shape: round;
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.card:hover .inspect,
-.inspect:focus-visible {
-  opacity: 1;
 }
 
 .inspect:hover {
@@ -104,34 +105,42 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-base);
+  padding: 4px 0;
 }
 
 .tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+  width: 100%;
+  max-width: 960px;
+}
+
+.tiles[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
 }
 
 .tile {
   position: relative;
+  max-width: 100%;
+  width: 100%;
 }
 
-/* Tile size: the settled tool row keeps the 96px square, while a live job
-   sets --image2-tile-* from its own aspect ratio so pending and committed
-   tiles share one shape and nothing reflows when an image lands. */
+/* Pending and committed previews share the requested aspect ratio. */
 .tileButton {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   cursor: pointer;
   transition: border-color 100ms ease;
@@ -142,29 +151,33 @@
 }
 
 .tileImage {
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .tileLoading {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
 }
 
 /* Long-form results (marketing detail pages) are read, not glanced at: the
    tile becomes a scroll frame at the box's full width instead of a crop. */
 .tile[data-long] {
-  --image2-tile-width: 200px;
-  --image2-tile-height: 320px;
+  --image2-tile-width: 1;
+  --image2-tile-height: 1.4;
 }
 
 .tileScroll {
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   overflow: hidden auto;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   /* Elevated surface: the thumb takes the l2 elevation tokens (see ui-theme
      styles/scrollbar.css for the rebinding contract). */
@@ -179,45 +192,248 @@
   height: auto;
 }
 
-.tileActions {
+/* Overlay along the image bottom — not a permanent under-tile footer bar.
+   Holds only the primary CTA; ⋯ lives in .tileOverflow so idle taps reach it. */
+.tileChrome {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  z-index: 1;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2;
   display: flex;
+  align-items: flex-end;
+  padding: 36px 52px 10px 10px;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--dsw-alias-bg-primary) 78%, transparent) 0%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
+}
+
+.tile:hover .tileChrome,
+.tile:focus-within .tileChrome,
+.tile[data-menu] .tileChrome,
+.tile[data-info] .tileChrome {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Always-on corner ⋯ — outside .tileChrome so pointer-events:none / opacity:0
+   on the hover bar cannot swallow idle or touch hits (Menu also wraps the
+   anchor in a span). */
+.tileOverflow {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.tileAction,
+.tileActionPrimary,
+.tileActionMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-height: 36px;
+  padding: 6px 12px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tileActionPrimary {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+  box-shadow: none;
+}
+
+.tileActionMore {
+  min-width: 36px;
+  padding-inline: 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tileAction:hover,
+.tileActionPrimary:hover,
+.tileActionMore:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tileActionPrimary:hover {
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.tileSelect {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  cursor: pointer;
   opacity: 0;
   transition: opacity 100ms ease;
 }
 
-.tileAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
-.tile:hover .tileActions,
-.tileActions:focus-within {
+.tile:hover .tileSelect,
+.tile:focus-within .tileSelect,
+.tile[data-selected] .tileSelect,
+.tile[data-selecting] .tileSelect {
   opacity: 1;
 }
 
+.tileSelect input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.tile[data-selected] .tileButton,
+.tile[data-selected] .tileFrame,
+.tile[data-selected] .tileScroll {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+
+.tileDimensions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-primary) 88%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 100ms ease;
+}
+
+.tile:hover .tileDimensions,
+.tile:focus-within .tileDimensions,
+.tile[data-info] .tileDimensions {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tileLongOpen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+}
+
+.tileFrame {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* Fixed dock: one feed-wide portal; opaque so count/actions stay readable.
+   Sits clear of the composer card so the 「已选 N」 bar never merges into the
+   bottom chrome. */
+.selectionDock {
+  position: fixed;
+  left: 50%;
+  bottom: 176px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(720px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: var(--dsw-shadow-lv3);
+  transform: translateX(-50%);
+}
+
+.selectionCount {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.selectionAction,
+.selectionActionPrimary,
+.selectionClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selectionActionPrimary {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.selectionClear {
+  margin-left: auto;
+  border: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tileButton:disabled {
+  cursor: wait;
+}
+
 .tileError {
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   cursor: pointer;
 }
@@ -232,11 +448,13 @@
   gap: 10px;
   align-items: center;
   justify-content: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -268,7 +486,7 @@
 .tilePendingLabel {
   position: relative;
   z-index: 1;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
@@ -298,11 +516,13 @@
   gap: 4px;
   align-items: center;
   justify-content: center;
-  width: var(--image2-tile-width, 96px);
-  height: var(--image2-tile-height, 96px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
   text-align: center;
 }
@@ -380,4 +600,158 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-state-error-primary);
+}
+.promptDetails {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.promptDetails summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.promptDetails p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.batchChrome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.batchChromeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.batchChromeButton:hover:enabled {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] svg {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.promptFull {
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 112px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.waiting .tileSpinner {
+  flex: none;
+}
+
+.feedback {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.card :is(button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 3px;
+}
+
+.tileButton,
+.tileFrame,
+.tileScroll,
+.tilePending,
+.tileFailed,
+.tileError {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+@media (pointer: coarse) {
+  /* Touch: primary CTA only via ⋯ menu; corner overflow already receives taps. */
+  .tileChrome {
+    display: none;
+  }
+
+  /* No hover on coarse pointers — keep a faint select affordance. */
+  .tileSelect {
+    opacity: 0.72;
+  }
+
+  .tile[data-selected] .tileSelect,
+  .tile[data-selecting] .tileSelect {
+    opacity: 1;
+  }
+
+  .tileAction,
+  .tileActionPrimary,
+  .tileActionMore,
+  .inspect,
+  .tileRetry,
+  .selectionAction,
+  .selectionActionPrimary,
+  .selectionClear {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.tileActionPrimary svg,
+.tileActionMore svg,
+.selectionAction svg,
+.selectionActionPrimary svg { flex: none; }
+
+@media (max-width: 600px) {
+  .tiles { grid-template-columns: minmax(0, 1fr); }
+  .tileAction,
+  .tileActionPrimary { padding-inline: 10px; }
 }

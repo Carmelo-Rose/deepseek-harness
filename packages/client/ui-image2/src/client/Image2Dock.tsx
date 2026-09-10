@@ -137,27 +137,34 @@ export function Image2Dock({
     // dialog after the track folds away; collapsed it contributes no box.
     <div className={css.dock} data-session={sessionId} data-collapsed={!trackVisible || undefined}>
       {trackVisible && (
-        <div className={css.track} role="list">
-          {IMAGE2_TEMPLATES.map(template => (
-            <button
-              key={template.id}
-              type="button"
-              role="listitem"
-              className={css.card}
-              data-active={templateId === template.id || undefined}
-              aria-pressed={templateId === template.id}
-              aria-label={t(template.titleKey)}
-              title={t(template.descriptionKey)}
-              onClick={() => { applyTemplate(template.id) }}
-            >
-              <img src={template.thumbnail} alt="" className={css.thumb} />
-              <span className={css.copy}>
-                <strong className={css.title}>{t(template.titleKey)}</strong>
-                <span className={css.desc}>{t(template.descriptionKey)}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <section aria-label={t('dock.title')}>
+          <div className={css.heading}>
+            <strong>{t('dock.title')}</strong>
+            <Button size="sm" variant="ghost" onClick={() => { actions.setHistoryOpen(true) }}>
+              {t('history.title')}
+            </Button>
+          </div>
+          <div className={css.track} role="group" aria-label={t('control.template')}>
+            {IMAGE2_TEMPLATES.map(template => (
+              <button
+                key={template.id}
+                type="button"
+                className={css.card}
+                data-active={templateId === template.id || undefined}
+                aria-pressed={templateId === template.id}
+                aria-label={t(template.titleKey)}
+                title={t(template.descriptionKey)}
+                onClick={() => { applyTemplate(template.id) }}
+              >
+                <img src={template.thumbnail} alt="" className={css.thumb} />
+                <span className={css.copy}>
+                  <strong className={css.title}>{t(template.titleKey)}</strong>
+                  <span className={css.desc}>{t(template.descriptionKey)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
       <Modal
         open={historyOpen}

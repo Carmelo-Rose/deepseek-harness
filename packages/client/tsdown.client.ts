@@ -77,7 +77,19 @@ const GENERATED_REMOTE = /^@deepseek-ai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
  */
 const SKIP_WORKSPACE_BUILD: UserConfig = { entry: '' }
 
-const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const REPOSITORY_ROOT = (() => {
+  const fromMeta = fileURLToPath(new URL('../..', import.meta.url))
+  if (existsSync(resolvePath(fromMeta, 'pnpm-workspace.yaml'))) return fromMeta
+  // unrun relocates the evaluated config under node_modules/.unrun, so
+  // import.meta.url no longer sits at packages/client/; walk from cwd.
+  let dir = process.cwd()
+  for (;;) {
+    if (existsSync(resolvePath(dir, 'pnpm-workspace.yaml'))) return dir
+    const parent = dirname(dir)
+    if (parent === dir) return process.cwd()
+    dir = parent
+  }
+})()
 
 /** Rebase a physical lib-relative source onto a browser URL that mirrors the repository directories. */
 function browserSourcePath(source: string, sourcemapPath: string): string {

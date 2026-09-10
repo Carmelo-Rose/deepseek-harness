@@ -45,7 +45,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload,
   resolveSubmitMode, toggleCommandMenu, stop, command, t,
   renderSlot, useFileUploads, useNotices, useLexicon, useMenuLauncher, useModelSeatHidden,
-  useProjection, sessionId, variant, disabled: inert = false, blocked,
+  useToolPlaceholder, useProjection, sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
 }: InputBarProps) {
@@ -57,6 +57,7 @@ export const InputBar = memo(function InputBar({
   // direct-vendor route) hides the model + reasoning seats: the turn it
   // submits never consults them, and the chip carries its own model control.
   const modelSeatHidden = useModelSeatHidden(hidden => hidden)
+  const toolPlaceholder = useToolPlaceholder(text => text)
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
   const subagent = useSession(s => s.subagent) ?? null
@@ -403,7 +404,11 @@ export const InputBar = memo(function InputBar({
       // (the gate never consults plan mode), so the actionable hint wins.
       : canSteerQueue
         ? t('placeholder.steerQueue')
-        : planActive ? t('placeholder.plan') : t('placeholder.default'))
+        : planActive
+          ? t('placeholder.plan')
+          // A focused composer tool (Image2 generate mode, …) owns the next
+          // draft hint so chat and that mode never share one muddy string.
+          : toolPlaceholder ?? t('placeholder.default'))
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>

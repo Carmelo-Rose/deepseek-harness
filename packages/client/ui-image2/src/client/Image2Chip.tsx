@@ -31,6 +31,11 @@ export interface Image2ChipInjected {
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
   /**
+   * Publish generate-mode draft placeholder while this chip holds focus, or
+   * clear it when the mode releases so chat copy returns.
+   */
+  setPlaceholder: (text: string | null) => void
+  /**
    * Publish whether `@subject` may be offered and sent right now. The chip
    * owns that fact: it is the one holding the composer focus and the template.
    */
@@ -76,13 +81,14 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'effort' | 'ratio' | 'variant
 
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
- * focused it exposes the template target and the aspect/count parameters,
- * alongside the shared exit control.
+ * focused it exposes the template target and the model/quality/aspect/count
+ * parameters, alongside the shared exit control, all on one ModeChip in the
+ * composer tool row.
  */
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, t,
+  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -103,6 +109,11 @@ export function Image2Chip({
   stateRef.current = { active, templateId, model, aspectRatio, variants }
   const template = image2Template(templateId)
   const structured = template?.structuredMode !== undefined
+
+  useEffect(() => {
+    setPlaceholder(active ? t('placeholder.generate') : null)
+    return () => { setPlaceholder(null) }
+  }, [active, setPlaceholder, t])
 
   // Subjects are live only while this chip owns a free-form composer: a
   // structured template has two named slots and no third implicit reference,
