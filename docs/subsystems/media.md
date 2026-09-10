@@ -31,6 +31,17 @@ interface ImageGenerationRequest {
    * `imageSize` in the body directly.
    */
   readonly imageSize?: ImageSize
+  /**
+   * Vendor compute-quality tier. Omit to send no `quality` at all, which is
+   * what selects the vendor's own default. Support is model-dependent; the
+   * kernel forwards the value without checking the model.
+   */
+  readonly quality?: ImageQuality
+  /**
+   * Background treatment. Omit for an ordinary opaque scene; `transparent`
+   * asks for an alpha background and is VIP-model only. Forwarded as-is.
+   */
+  readonly background?: ImageBackground
 }
 ```
 
