@@ -98,7 +98,7 @@ export function releaseGallerySelectionDock(ownerId: string): void {
   const state = store()
   if (state.dockOwner !== ownerId) return
   state.dockOwner = null
-  const next = state.owners.keys().next().value
+  const next = [...state.owners.keys()].find(owner => owner !== ownerId)
   if (next !== undefined) state.dockOwner = next
 }
 
