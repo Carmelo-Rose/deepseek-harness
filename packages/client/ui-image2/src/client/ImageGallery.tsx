@@ -178,63 +178,65 @@ function GalleryImage({
         <>
           {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
           <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
+          {/* Outside hover-gated chrome so idle / touch taps reach ⋯ (Menu wraps the
+              anchor in a span; pointer-events:none on an ancestor ate those hits). */}
+          <div className={css.tileOverflow} data-image2-tile-overflow>
+            <Menu
+              open={menuOpen}
+              onClose={closeMenu}
+              items={overflowItems}
+              onSelect={(id) => {
+                closeMenu()
+                if (id === 'open') openLightbox()
+                else if (id === 'continue' && canIterate) onUseAsReference(image)
+                else if (id === 'download') downloadImage(src, filename)
+                else if (id === 'info') setInfoOpen(value => !value)
+              }}
+              align="end"
+              portal
+              dense
+              selection="fill"
+              anchor={(
+                <button
+                  type="button"
+                  className={css.tileActionMore}
+                  title={t('gallery.more')}
+                  aria-label={t('gallery.moreNamed', { name })}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => { setMenuOpen(value => !value) }}
+                >
+                  <IconEllipsisOutline16 size={14} />
+                </button>
+              )}
+            />
+          </div>
           <div className={css.tileChrome} data-image2-tile-chrome>
-            <div className={css.tileActions}>
-              {canIterate
-                ? (
-                  <button
-                    type="button"
-                    className={css.tileActionPrimary}
-                    title={t('gallery.useAsReference')}
-                    aria-label={t('gallery.useAsReferenceNamed', { name })}
-                    onClick={() => { onUseAsReference(image) }}
-                  >
-                    <IconPaperclipOutline16 size={14} />
-                    {t('gallery.continue')}
-                  </button>
-                )
-                : (
-                  <button
-                    type="button"
-                    className={css.tileActionPrimary}
-                    title={t('gallery.download')}
-                    aria-label={t('gallery.downloadNamed', { name })}
-                    onClick={() => { downloadImage(src, filename) }}
-                  >
-                    <IconDownloadOutline16 size={14} />
-                    {t('gallery.download')}
-                  </button>
-                )}
-              <Menu
-                open={menuOpen}
-                onClose={closeMenu}
-                items={overflowItems}
-                onSelect={(id) => {
-                  closeMenu()
-                  if (id === 'open') openLightbox()
-                  else if (id === 'continue' && canIterate) onUseAsReference(image)
-                  else if (id === 'download') downloadImage(src, filename)
-                  else if (id === 'info') setInfoOpen(value => !value)
-                }}
-                align="end"
-                portal
-                dense
-                selection="fill"
-                anchor={(
-                  <button
-                    type="button"
-                    className={css.tileActionMore}
-                    title={t('gallery.more')}
-                    aria-label={t('gallery.moreNamed', { name })}
-                    aria-haspopup="menu"
-                    aria-expanded={menuOpen}
-                    onClick={() => { setMenuOpen(value => !value) }}
-                  >
-                    <IconEllipsisOutline16 size={14} />
-                  </button>
-                )}
-              />
-            </div>
+            {canIterate
+              ? (
+                <button
+                  type="button"
+                  className={css.tileActionPrimary}
+                  title={t('gallery.useAsReference')}
+                  aria-label={t('gallery.useAsReferenceNamed', { name })}
+                  onClick={() => { onUseAsReference(image) }}
+                >
+                  <IconPaperclipOutline16 size={14} />
+                  {t('gallery.continue')}
+                </button>
+              )
+              : (
+                <button
+                  type="button"
+                  className={css.tileActionPrimary}
+                  title={t('gallery.download')}
+                  aria-label={t('gallery.downloadNamed', { name })}
+                  onClick={() => { downloadImage(src, filename) }}
+                >
+                  <IconDownloadOutline16 size={14} />
+                  {t('gallery.download')}
+                </button>
+              )}
           </div>
         </>
       )}

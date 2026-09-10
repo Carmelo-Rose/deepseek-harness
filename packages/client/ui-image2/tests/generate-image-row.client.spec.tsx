@@ -73,8 +73,10 @@ describe('GenerateImageRow', () => {
     expect(screen.getByText('已生成 2/2 张 · 16:9')).toBeTruthy()
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
     await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
-    // Actions stay in the DOM for hover / focus / ⋯, but idle chrome is overlay — not a under-tile bar.
+    // Actions stay in the DOM for hover / focus / ⋯; idle chrome is overlay, and
+    // ⋯ sits outside the hover gate so idle taps reach it.
     expect(view.container.querySelectorAll('[data-image2-tile-chrome]')).toHaveLength(2)
+    expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(2)
     expect(screen.getAllByText('下载', { selector: 'button' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: '更多操作：生成图片' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()

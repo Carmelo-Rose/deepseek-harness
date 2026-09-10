@@ -12,9 +12,9 @@ Status: implemented
 
 在 `packages/client/ui-image2`（`ImageGallery` / `GenerateImageRow.module.css`）中：
 
-- **空闲只见图片。** 去掉带内边距的图下 footer。操作落在绝对定位于图框上的 `data-image2-tile-chrome`。
-- **桌面（精细指针）。** 图块 `:hover` / `:focus-within`（以及菜单或「图片信息」打开时）沿**图片底边**叠放「继续创作」（任务节点）或「下载」（工具卡）与「⋯」。
-- **触屏（粗指针）。** 角上常驻小「⋯」。「继续创作」/「图片信息」/「下载」（及「查看原图」）进该菜单——不依赖悬停，也不要长按。
+- **空闲只见图片（外加角上可点的 ⋯）。** 去掉带内边距的图下 footer。主 CTA 落在悬停/焦点叠放的 `data-image2-tile-chrome`。「⋯」落在常驻的 `data-image2-tile-overflow`，避免被 chrome 的 `pointer-events: none` / `opacity: 0` 吞掉空闲与触屏点击（共享 `Menu` 还会在该祖先内再包一层 span）。
+- **桌面（精细指针）。** 图块 `:hover` / `:focus-within`（以及菜单或「图片信息」打开时）沿**图片底边**叠放「继续创作」（任务节点）或「下载」（工具卡），与角上「⋯」并列。
+- **触屏（粗指针）。** 隐藏主 CTA chrome；「继续创作」/「图片信息」/「下载」（及「查看原图」）进始终可点的角上「⋯」菜单——不依赖悬停，也不要长按。
 - **选择复选框。** 悬停/焦点时出现；一旦结果流有任意图块被选中（`data-selecting`），所有复选框保持可见。粗指针保留淡显常驻复选框。
 - **尺寸。** 契约不变：悬停/焦点或「图片信息」（`data-info`）时显示，现叠在图上而非 caption 行。
 

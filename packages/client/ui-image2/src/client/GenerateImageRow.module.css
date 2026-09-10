@@ -192,7 +192,8 @@
   height: auto;
 }
 
-/* Overlay along the image bottom — not a permanent under-tile footer bar. */
+/* Overlay along the image bottom — not a permanent under-tile footer bar.
+   Holds only the primary CTA; ⋯ lives in .tileOverflow so idle taps reach it. */
 .tileChrome {
   position: absolute;
   inset-inline: 0;
@@ -200,7 +201,7 @@
   z-index: 2;
   display: flex;
   align-items: flex-end;
-  padding: 36px 10px 10px;
+  padding: 36px 52px 10px 10px;
   border-radius: 0 0 12px 12px;
   background: linear-gradient(
     to top,
@@ -220,12 +221,15 @@
   pointer-events: auto;
 }
 
-.tileActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
+/* Always-on corner ⋯ — outside .tileChrome so pointer-events:none / opacity:0
+   on the hover bar cannot swallow idle or touch hits (Menu also wraps the
+   anchor in a span). */
+.tileOverflow {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  pointer-events: auto;
 }
 
 .tileAction,
@@ -255,7 +259,6 @@
 }
 
 .tileActionMore {
-  margin-left: auto;
   min-width: 36px;
   padding-inline: 8px;
   color: var(--dsw-alias-label-secondary);
@@ -720,26 +723,9 @@
 }
 
 @media (pointer: coarse) {
-  /* Touch: no hover bar — only a corner ⋯; continue/download/info live in the menu. */
+  /* Touch: primary CTA only via ⋯ menu; corner overflow already receives taps. */
   .tileChrome {
-    inset: auto 8px 8px auto;
-    width: auto;
-    padding: 0;
-    border-radius: 0;
-    background: none;
-    opacity: 1;
-    pointer-events: none;
-  }
-
-  .tileActionPrimary {
     display: none;
-  }
-
-  .tileActionMore {
-    margin-left: 0;
-    pointer-events: auto;
-    background: var(--dsw-alias-bg-primary);
-    box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
   }
 
   /* No hover on coarse pointers — keep a faint select affordance. */

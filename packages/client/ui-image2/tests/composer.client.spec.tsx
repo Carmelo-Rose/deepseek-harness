@@ -1078,6 +1078,7 @@ describe('Image2JobNode actions', () => {
       }, { useAsReference })
       await screen.findByAltText('生成图片')
       expect(view.container.querySelector('[data-image2-tile-chrome]')).not.toBeNull()
+      expect(view.container.querySelector('[data-image2-tile-overflow]')).not.toBeNull()
       fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
       expect(screen.getByRole('menuitem', { name: '继续创作' })).toBeTruthy()
       expect(screen.getByRole('menuitem', { name: '下载' })).toBeTruthy()

@@ -12,9 +12,9 @@ After the compact-actions cut, every committed Image2 result still carried a per
 
 In `packages/client/ui-image2` (`ImageGallery` / `GenerateImageRow.module.css`):
 
-- **Idle = image only.** Remove the padded under-tile footer. Actions live in `data-image2-tile-chrome` absolutely positioned on the image frame.
-- **Desktop (fine pointer).** On tile `:hover` / `:focus-within` (and while the menu or 「图片信息」 is open), overlay 「继续创作」 (job Node) or 「下载」 (toolview) plus 「⋯」 along the **bottom edge of the image**.
-- **Touch (coarse pointer).** Keep a small always-available corner 「⋯」. 「继续创作」 / 「图片信息」 / 「下载」 (and 「查看原图」) live in that menu — no hover dependency and no long-press.
+- **Idle = image only (plus a corner ⋯ hit target).** Remove the padded under-tile footer. The primary CTA lives in `data-image2-tile-chrome` (hover/focus overlay). 「⋯」 lives in always-on `data-image2-tile-overflow` so idle and touch taps are not swallowed by the chrome's `pointer-events: none` / `opacity: 0` (the shared `Menu` also wraps the anchor in a span inside that ancestor).
+- **Desktop (fine pointer).** On tile `:hover` / `:focus-within` (and while the menu or 「图片信息」 is open), overlay 「继续创作」 (job Node) or 「下载」 (toolview) along the **bottom edge of the image** beside the corner 「⋯」.
+- **Touch (coarse pointer).** Hide the primary chrome; 「继续创作」 / 「图片信息」 / 「下载」 (and 「查看原图」) live in the always-tappable corner 「⋯」 menu — no hover dependency and no long-press.
 - **Selection checkbox.** Hover/focus reveals it; once any feed tile is selected (`data-selecting`), every checkbox stays visible. Coarse pointers keep a faint always-visible checkbox.
 - **Dimensions.** Unchanged contract: show on hover/focus or via 「图片信息」 (`data-info`), now overlaid on the image rather than in a caption row.
 
