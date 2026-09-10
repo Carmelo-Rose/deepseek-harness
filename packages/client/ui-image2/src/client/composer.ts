@@ -418,6 +418,7 @@ export function apply(ctx: Context): void {
         toolRoster,
       },
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
         ctx.conversation.attachmentPresentation.set(sessionId, presentation)
       },
@@ -486,8 +487,8 @@ export function apply(ctx: Context): void {
         ctx.remote.image2.retrySlot({ sessionId, jobId, index }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)
         }),
-      useAsReference: async (image: ImageAttachmentRef) => {
-        await attachImages(sessionId, [image])
+      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
+        await attachImages(sessionId, images)
         // Continue-from-this-image only reads as one gesture if the composer
         // comes back in Image2 mode with the reference already staged.
         ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID)

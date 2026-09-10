@@ -21,11 +21,15 @@
 }
 
 .title {
-  flex: none;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--dsw-alias-state-business-primary);
   font-size: 14px;
   font-weight: 500;
   line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .separator {
@@ -194,8 +198,9 @@
 
 .tileCaption {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
+  min-height: 18px;
   margin-bottom: 10px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -205,10 +210,13 @@
 .tileActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.tileAction {
+.tileAction,
+.tileActionPrimary,
+.tileActionMore {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -225,8 +233,162 @@
   cursor: pointer;
 }
 
-.tileAction:hover {
+.tileActionPrimary {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.tileActionMore {
+  margin-left: auto;
+  min-width: 36px;
+  padding-inline: 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tileAction:hover,
+.tileActionPrimary:hover,
+.tileActionMore:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tileActionPrimary:hover {
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.tileSelect {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  cursor: pointer;
+}
+
+.tileSelect input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.tile[data-selected] .tileButton,
+.tile[data-selected] .tileFrame,
+.tile[data-selected] .tileScroll {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+
+.tileDimensions {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 100ms ease;
+}
+
+.tile:hover .tileDimensions,
+.tile:focus-within .tileDimensions,
+.tile[data-info] .tileDimensions {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tileLongOpen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+}
+
+.tileFrame {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
+  max-height: 680px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* Fixed dock: one feed-wide portal; opaque so count/actions stay readable.
+   Sits clear of the composer card and Image2 parameter toolbar so the 「已选 N」
+   bar never merges into the bottom chrome. */
+.selectionDock {
+  position: fixed;
+  left: 50%;
+  bottom: 176px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(720px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-primary);
+  box-shadow: var(--dsw-shadow-lv3);
+  transform: translateX(-50%);
+}
+
+/* When the Image2 parameter toolbar is mounted above the composer, lift the
+   selection dock further so the two chrome bands stay visually separate. */
+:global(body:has([data-image2-params-toolbar])) .selectionDock {
+  bottom: 220px;
+}
+
+.selectionCount {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.selectionAction,
+.selectionActionPrimary,
+.selectionClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selectionActionPrimary {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.selectionClear {
+  margin-left: auto;
+  border: none;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tileButton:disabled {
@@ -432,6 +594,59 @@
   overflow-y: auto;
 }
 
+.batchChrome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.batchChromeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.batchChromeButton:hover:enabled {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] svg {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.promptFull {
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .waiting {
   display: flex;
   align-items: center;
@@ -463,6 +678,7 @@
 }
 
 .tileButton,
+.tileFrame,
 .tileScroll,
 .tilePending,
 .tileFailed,
@@ -473,22 +689,25 @@
 
 @media (pointer: coarse) {
   .tileAction,
+  .tileActionPrimary,
+  .tileActionMore,
   .inspect,
-  .tileRetry {
+  .tileRetry,
+  .selectionAction,
+  .selectionActionPrimary,
+  .selectionClear {
     min-height: 44px;
     min-width: 44px;
   }
 }
 
-.tileAction:last-child {
-  margin-left: auto;
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.tileAction svg { flex: none; }
+.tileActionPrimary svg,
+.tileActionMore svg,
+.selectionAction svg,
+.selectionActionPrimary svg { flex: none; }
 
 @media (max-width: 600px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }
-  .tileAction { padding-inline: 10px; }
+  .tileAction,
+  .tileActionPrimary { padding-inline: 10px; }
 }

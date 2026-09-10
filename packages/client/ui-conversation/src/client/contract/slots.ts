@@ -344,6 +344,11 @@ export interface ComposerBarInjected {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
+    /**
+     * Focused composer-tool draft placeholder, or null while no tool owns
+     * the hint (ordinary chat / task copy applies).
+     */
+    toolPlaceholder: ObservableSnapshot<string | null>
   }
 }
 

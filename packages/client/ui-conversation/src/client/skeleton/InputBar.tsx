@@ -45,7 +45,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload,
   resolveSubmitMode, toggleCommandMenu, stop, command, t,
   renderSlot, useFileUploads, useNotices, useLexicon, useMenuLauncher,
-  useProjection, sessionId, variant, disabled: inert = false, blocked,
+  useToolPlaceholder, useProjection, sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
 }: InputBarProps) {
@@ -53,6 +53,7 @@ export const InputBar = memo(function InputBar({
   const notice = useNotices(s => s)
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
+  const toolPlaceholder = useToolPlaceholder(text => text)
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
   const subagent = useSession(s => s.subagent) ?? null
@@ -399,7 +400,11 @@ export const InputBar = memo(function InputBar({
       // (the gate never consults plan mode), so the actionable hint wins.
       : canSteerQueue
         ? t('placeholder.steerQueue')
-        : planActive ? t('placeholder.plan') : t('placeholder.default'))
+        : planActive
+          ? t('placeholder.plan')
+          // A focused composer tool (Image2 generate mode, …) owns the next
+          // draft hint so chat and that mode never share one muddy string.
+          : toolPlaceholder ?? t('placeholder.default'))
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>

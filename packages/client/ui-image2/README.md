@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments, Session `@subject` references, structured dual slots, and the job history dialog."
+description: "Browser-half Image2 surface: the generate_image toolview, a compact composer mode chip, an independent generate-parameter toolbar, Session `@subject` references, structured dual slots, and the job history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (summary row, committed-image gallery, lightbox, download) plus, when the Host mounts `image2`, the composer tool chip, template card track, the two-model / standard-or-HD selector, the Session `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
+The Image2 surface, browser half: the keyed `generate_image` toolview (prompt-titled batch row, selectable gallery, primary continue/download CTA with overflow, lightbox) plus, when the Host mounts `image2`, the composer tool chip, generate-parameter toolbar, template card track, the two-model / standard-or-HD selector, the Session `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
 
 ## Table of Contents
 
@@ -41,10 +41,10 @@ Choose Image2 when a conversation must produce and review generated images with 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model, quality, aspect, and count parameter segments, and the shared tool-switch and exit controls. Absent when this nested plugin is not composed (Host `image2` missing). |
-| `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
+| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it keeps only the mode identity and exit on the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.dock` | list | Independent generate-parameter toolbar (template / model / quality / aspect / count), optional template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
-| `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: gallery, lightbox, download, soft stop. |
+| `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, primary continue CTA with overflow, soft stop. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
 The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode.v3` store persists only the settings the mode runs with (template, model selection, aspect, count); the key carries a version suffix because the store persists whole-value with no merge-on-load, so a shape change retires the old key instead of patching around a rehydrated gap. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.

@@ -33,6 +33,9 @@ import type {
 import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import { ComposerToolFocusRegistry, type ComposerToolFocus } from './composer/tool-focus.ts'
+import {
+  ComposerToolPlaceholderRegistry, type ComposerToolPlaceholder,
+} from './composer/tool-placeholder.ts'
 import { composerToolRoster, type ComposerTool } from './composer/tool-roster.ts'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
@@ -62,6 +65,12 @@ export interface IConversation {
    * tool row for its own chip, and how it gives the row back.
    */
   readonly toolFocus: ComposerToolFocus
+  /**
+   * Per-session draft placeholder owned by the focused composer tool. Image2
+   * (and similar modes) publish mode copy here; InputBar reads it without
+   * importing those plugins.
+   */
+  readonly toolPlaceholder: ComposerToolPlaceholder
   /**
    * Live {id,label} roster of the registered `conversation.input.left`
    * entries, for a composer-tool chip's own mode switcher. The InputBar no
@@ -233,6 +242,8 @@ export class ConversationController extends Service implements IConversation {
   readonly attachmentPresentation: AttachmentPresentationRegistry
   /** Per-session composer tool focus. */
   readonly toolFocus: ComposerToolFocus
+  /** Per-session composer tool draft placeholder. */
+  readonly toolPlaceholder: ComposerToolPlaceholder
   private readonly submitInterceptors: SubmitInterceptorRegistry
   /**
    * Built once on first read; the slot registry is a root singleton. Callers
@@ -268,6 +279,7 @@ export class ConversationController extends Service implements IConversation {
     attachmentPresentation?: AttachmentPresentationRegistry
     submitInterceptors?: SubmitInterceptorRegistry
     toolFocus?: ComposerToolFocus
+    toolPlaceholder?: ComposerToolPlaceholder
     maxConcurrentFileUploads: number
   }) {
     super(ctx, 'conversation')
@@ -278,6 +290,7 @@ export class ConversationController extends Service implements IConversation {
     this.submitInterceptors = config.submitInterceptors
       ?? new ComposerSubmitInterceptorRegistry()
     this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
+    this.toolPlaceholder = config.toolPlaceholder ?? new ComposerToolPlaceholderRegistry()
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
     ctx.effect(() => async () => {
       const operations = [...this.fileUploadOperations.values()]

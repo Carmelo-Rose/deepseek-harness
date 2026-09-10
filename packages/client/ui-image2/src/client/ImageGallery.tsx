@@ -1,10 +1,22 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
-  IconDownloadOutline16, IconFullscreenOutline16, IconPaperclipOutline16, IconRefreshOutline14,
-  ImageLightbox,
+  IconDownloadOutline16, IconEllipsisOutline16, IconFullscreenOutline16, IconPaperclipOutline16,
+  IconRefreshOutline14, IconSettingsOutline16, ImageLightbox, Menu,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  claimGallerySelectionDock,
+  clearGallerySelection,
+  continueGallerySelection,
+  gallerySelectionCanContinue,
+  listGallerySelection,
+  setGallerySelection,
+  subscribeGallerySelection,
+  unregisterGallerySelectionOwner,
+  type GallerySelectionItem,
+} from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -23,6 +35,11 @@ function downloadImage(src: string, filename: string): void {
   anchor.click()
 }
 
+/** Stable download filename for one gallery image. */
+function filenameOf(image: GeneratedImage, index: number, t: TranslateNS<'image2'>): string {
+  return image.name ?? `${t('gallery.image')}-${String(index + 1)}.${extensionOf(image.mediaType)}`
+}
+
 /**
  * Height:width ratio past which an image is read as long-form (a marketing
  * detail page rather than a picture): cropping one to a tile hides the whole
@@ -30,21 +47,39 @@ function downloadImage(src: string, filename: string): void {
  */
 const LONG_FORM_RATIO = 1.9
 
-function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongForm = false }: {
+/** One committed image with a resolved preview URL for the shared lightbox. */
+interface OpenedImage {
+  image: GeneratedImage
+  index: number
+  src: string
+}
+
+/** One committed tile: primary iterate/download CTA; open/download in overflow. */
+function GalleryImage({
+  image, index, loadImage, t, onUseAsReference, allowLongForm = false,
+  selected = false, onSelectedChange, onOpen,
+}: {
   image: GeneratedImage
   index: number
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
-  /** Attach this image to the composer as a reference; absent hides the action. */
+  /** Attach this image to the composer as a reference; absent hides the iterate CTA. */
   onUseAsReference?: (image: GeneratedImage) => void
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
+  /** Whether this tile is in the gallery selection. */
+  selected?: boolean
+  /** Toggle selection; absent hides the select control. */
+  onSelectedChange?: (selected: boolean) => void
+  /** Open this tile in the gallery-owned lightbox. */
+  onOpen: (opened: OpenedImage) => void
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
-  const [open, setOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const close = useCallback(() => { setOpen(false) }, [])
+  const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
 
   useEffect(() => {
     let live = true
@@ -55,8 +90,25 @@ function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongF
   }, [image, loadImage, attempt])
 
   const name = image.name ?? t('gallery.image')
-  const filename = image.name ?? `${t('gallery.image')}-${String(index + 1)}.${extensionOf(image.mediaType)}`
+  const filename = filenameOf(image, index, t)
   const longForm = allowLongForm && image.height >= image.width * LONG_FORM_RATIO
+  const canIterate = onUseAsReference !== undefined
+  const dimensions = t('gallery.dimensions', { width: image.width, height: image.height })
+  const overflowItems = useMemo(() => {
+    const items = [
+      { id: 'open', label: t('gallery.open'), icon: <IconFullscreenOutline16 size={14} /> },
+    ]
+    if (canIterate) {
+      items.push({ id: 'download', label: t('gallery.download'), icon: <IconDownloadOutline16 size={14} /> })
+    }
+    items.push({ id: 'info', label: t('gallery.info'), icon: <IconSettingsOutline16 size={14} /> })
+    return items
+  }, [canIterate, t])
+
+  const openLightbox = (): void => {
+    if (src !== null) onOpen({ image, index, src })
+  }
+
   if (error) {
     return (
       <button type="button" className={css.tileError} onClick={() => { setAttempt(attempt + 1) }}>
@@ -65,54 +117,67 @@ function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongF
     )
   }
   return (
-    <>
-      <div className={css.tile} data-long={longForm || undefined}>
-        {/* Long-form: a scroll frame rather than a button, because reading the
-            page is the gesture here — opening the original gets its own
-            control in the action row below. */}
-        {longForm
-          ? (
-            <div className={css.tileScroll} tabIndex={0} role="region" aria-label={t('gallery.number', { index: index + 1 })}>
-              {src === null
-                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-                : <img className={css.tileLongImage} src={src} alt={name} onError={() => { setError(true) }} />}
-            </div>
-          )
-          : (
-            <button
-              type="button"
-              className={css.tileButton}
-              disabled={src === null}
-              title={t('gallery.open')}
-              aria-label={t('gallery.openNamed', { name })}
-              onClick={() => { if (src !== null) setOpen(true) }}
-            >
-              {src === null
-                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-                : <img className={css.tileImage} src={src} alt={name} onError={() => { setError(true) }} />}
-            </button>
-          )}
-        {src !== null && (
-          <div className={css.tileFooter}>
-            <div className={css.tileCaption}>
-              <span>{t('gallery.number', { index: index + 1 })}</span>
-              <span>{t('gallery.dimensions', { width: image.width, height: image.height })}</span>
-            </div>
-            <div className={css.tileActions}>
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('gallery.open')}
-                aria-label={longForm ? t('gallery.openNamed', { name }) : t('gallery.open')}
-                onClick={() => { setOpen(true) }}
-              >
-                <IconFullscreenOutline16 size={14} />
-                {t('gallery.open')}
-              </button>
-              {onUseAsReference !== undefined && (
+    <div
+      className={css.tile}
+      data-long={longForm || undefined}
+      data-selected={selected || undefined}
+      data-info={infoOpen || undefined}
+      data-image2-tile="committed"
+    >
+      {onSelectedChange !== undefined && src !== null && (
+        <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
+          <input
+            type="checkbox"
+            checked={selected}
+            aria-label={t('gallery.selectNamed', { name })}
+            onChange={(event) => { onSelectedChange(event.target.checked) }}
+          />
+        </label>
+      )}
+      {longForm
+        ? (
+          <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
+            {src === null
+              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+              : (
                 <button
                   type="button"
-                  className={css.tileAction}
+                  className={css.tileLongOpen}
+                  data-image2-open="thumbnail"
+                  onClick={openLightbox}
+                  aria-label={t('gallery.openNamed', { name })}
+                >
+                  <img className={css.tileLongImage} src={src} alt={name} onError={() => { setError(true) }} />
+                </button>
+              )}
+          </div>
+        )
+        : (
+          <button
+            type="button"
+            className={css.tileButton}
+            data-image2-open="thumbnail"
+            disabled={src === null}
+            aria-label={t('gallery.openNamed', { name })}
+            onClick={openLightbox}
+          >
+            {src === null
+              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+              : <img className={css.tileImage} src={src} alt={name} draggable={false} onError={() => { setError(true) }} />}
+          </button>
+        )}
+      {src !== null && (
+        <div className={css.tileFooter}>
+          <div className={css.tileCaption}>
+            {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
+            <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
+          </div>
+          <div className={css.tileActions}>
+            {canIterate
+              ? (
+                <button
+                  type="button"
+                  className={css.tileActionPrimary}
                   title={t('gallery.useAsReference')}
                   aria-label={t('gallery.useAsReferenceNamed', { name })}
                   onClick={() => { onUseAsReference(image) }}
@@ -120,31 +185,215 @@ function GalleryImage({ image, index, loadImage, t, onUseAsReference, allowLongF
                   <IconPaperclipOutline16 size={14} />
                   {t('gallery.continue')}
                 </button>
+              )
+              : (
+                <button
+                  type="button"
+                  className={css.tileActionPrimary}
+                  title={t('gallery.download')}
+                  aria-label={t('gallery.downloadNamed', { name })}
+                  onClick={() => { downloadImage(src, filename) }}
+                >
+                  <IconDownloadOutline16 size={14} />
+                  {t('gallery.download')}
+                </button>
               )}
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('gallery.download')}
-                aria-label={t('gallery.downloadNamed', { name })}
-                onClick={() => { downloadImage(src, filename) }}
-              >
-                <IconDownloadOutline16 size={14} />
-                {t('gallery.download')}
-              </button>
-            </div>
+            <Menu
+              open={menuOpen}
+              onClose={closeMenu}
+              items={overflowItems}
+              onSelect={(id) => {
+                closeMenu()
+                if (id === 'open') openLightbox()
+                else if (id === 'download') downloadImage(src, filename)
+                else if (id === 'info') setInfoOpen(value => !value)
+              }}
+              align="end"
+              portal
+              dense
+              selection="fill"
+              anchor={(
+                <button
+                  type="button"
+                  className={css.tileActionMore}
+                  title={t('gallery.more')}
+                  aria-label={t('gallery.moreNamed', { name })}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => { setMenuOpen(value => !value) }}
+                >
+                  <IconEllipsisOutline16 size={14} />
+                </button>
+              )}
+            />
           </div>
-        )}
-      </div>
-      {open && src !== null && (
-        <ImageLightbox
-          src={src}
-          alt={name}
-          labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
-          onClose={close}
-        />
+        </div>
       )}
-    </>
+    </div>
   )
+}
+
+/** Download every selected image through the session-authorized loader. */
+async function downloadSelected(
+  images: readonly { image: GeneratedImage; index: number; loadImage: GenerateImageFace['loadImage'] }[],
+  t: TranslateNS<'image2'>,
+): Promise<void> {
+  for (const entry of images) {
+    const src = await entry.loadImage(entry.image)
+    downloadImage(src, filenameOf(entry.image, entry.index, t))
+  }
+}
+
+/** Single body host for the feed-wide selection dock (avoids duplicate portals). */
+function selectionDockHost(): HTMLElement {
+  const existing = document.getElementById('image2-selection-dock-host')
+  if (existing !== null) return existing
+  const host = document.createElement('div')
+  host.id = 'image2-selection-dock-host'
+  document.body.appendChild(host)
+  return host
+}
+
+/** Single feed-wide selection dock (one portal, total count). */
+function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => subscribeGallerySelection(() => { setTick(value => value + 1) }), [])
+  void tick
+  const selected = listGallerySelection()
+  if (selected.length === 0) return null
+  const canContinue = gallerySelectionCanContinue()
+  return createPortal(
+    <div
+      className={css.selectionDock}
+      role="toolbar"
+      aria-label={t('gallery.selected', { count: selected.length })}
+      data-image2-selection-dock
+      data-image2-selection-count={String(selected.length)}
+    >
+      <span className={css.selectionCount}>{t('gallery.selected', { count: selected.length })}</span>
+      <button
+        type="button"
+        className={css.selectionAction}
+        onClick={() => { void downloadSelected(selected, t) }}
+      >
+        <IconDownloadOutline16 size={14} />
+        {t('gallery.downloadSelected')}
+      </button>
+      {canContinue && (
+        <button
+          type="button"
+          className={css.selectionActionPrimary}
+          onClick={() => { continueGallerySelection() }}
+        >
+          <IconPaperclipOutline16 size={14} />
+          {t('gallery.continueSelected')}
+        </button>
+      )}
+      <button type="button" className={css.selectionClear} onClick={() => { clearGallerySelection() }}>
+        {t('gallery.clearSelection')}
+      </button>
+    </div>,
+    selectionDockHost(),
+  )
+}
+
+/** Bind one gallery host to the global selection map and optionally host the dock. */
+function useGallerySelectionHost(
+  ownerId: string,
+  localSelected: readonly GallerySelectionItem[],
+  canContinue: boolean,
+  continueWith: ((images: readonly GeneratedImage[]) => void) | undefined,
+  t: TranslateNS<'image2'>,
+): { dock: ReactNode; selectedKeys: ReadonlySet<string> } {
+  const [globalKeys, setGlobalKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [isDockHost, setIsDockHost] = useState(false)
+
+  useEffect(() => {
+    setIsDockHost(claimGallerySelectionDock(ownerId))
+    return () => { unregisterGallerySelectionOwner(ownerId) }
+  }, [ownerId])
+
+  useEffect(() => {
+    setGallerySelection(ownerId, localSelected, canContinue, continueWith)
+  }, [ownerId, localSelected, canContinue, continueWith])
+
+  useEffect(() => subscribeGallerySelection(() => {
+    setGlobalKeys(new Set(listGallerySelection().map(item => item.key)))
+    setIsDockHost(claimGallerySelectionDock(ownerId))
+  }), [ownerId])
+
+  useEffect(() => {
+    setGlobalKeys(new Set(listGallerySelection().map(item => item.key)))
+  }, [])
+
+  return {
+    dock: isDockHost ? <GlobalSelectionDock t={t} /> : null,
+    selectedKeys: globalKeys,
+  }
+}
+
+/** Gallery-owned lightbox that walks the committed image list. */
+function useGalleryLightbox(
+  images: readonly { image: GeneratedImage; index: number }[],
+  loadImage: GenerateImageFace['loadImage'],
+  t: TranslateNS<'image2'>,
+) {
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [srcs, setSrcs] = useState<ReadonlyMap<number, string>>(() => new Map())
+
+  const openAt = useCallback((opened: OpenedImage) => {
+    setSrcs((prev) => {
+      const next = new Map(prev)
+      next.set(opened.index, opened.src)
+      return next
+    })
+    const position = images.findIndex(entry => entry.index === opened.index)
+    setCursor(position >= 0 ? position : 0)
+  }, [images])
+
+  const close = useCallback(() => { setCursor(null) }, [])
+
+  useEffect(() => {
+    if (cursor === null) return
+    const target = images[cursor]
+    if (target === undefined) {
+      setCursor(null)
+      return
+    }
+    if (srcs.has(target.index)) return
+    let live = true
+    void loadImage(target.image).then((src) => {
+      if (!live) return
+      setSrcs((prev) => {
+        const next = new Map(prev)
+        next.set(target.index, src)
+        return next
+      })
+    })
+    return () => { live = false }
+  }, [cursor, images, loadImage, srcs])
+
+  const current = cursor === null ? undefined : images[cursor]
+  const src = current === undefined ? undefined : srcs.get(current.index)
+  const lightbox = current !== undefined && src !== undefined
+    ? (
+      <ImageLightbox
+        src={src}
+        alt={current.image.name ?? t('gallery.image')}
+        labels={{
+          dialog: t('lightbox.dialog'),
+          close: t('lightbox.close'),
+          prev: t('lightbox.prev'),
+          next: t('lightbox.next'),
+        }}
+        onClose={close}
+        onPrev={cursor !== null && cursor > 0 ? () => { setCursor(cursor - 1) } : undefined}
+        onNext={cursor !== null && cursor < images.length - 1 ? () => { setCursor(cursor + 1) } : undefined}
+      />
+    )
+    : null
+
+  return { openAt, lightbox }
 }
 
 /**
@@ -156,17 +405,70 @@ export function ImageGallery({ gallery, loadImage, t }: {
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
 }) {
+  const ownerId = useId()
+  const [localKeys, setLocalKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const keyed = useMemo(() => gallery.images.map((image, index) => ({
+    key: `${ownerId}:${image.attachmentId}:${String(index)}`,
+    image,
+    index,
+  })), [gallery.images, ownerId])
+  const navigable = useMemo(() => keyed.map(entry => ({ image: entry.image, index: entry.index })), [keyed])
+  const { openAt, lightbox } = useGalleryLightbox(navigable, loadImage, t)
+  const localSelected = useMemo((): GallerySelectionItem[] => keyed
+    .filter(entry => localKeys.has(entry.key))
+    .map(entry => ({
+      key: entry.key,
+      image: entry.image,
+      index: entry.index,
+      loadImage,
+    })), [keyed, loadImage, localKeys])
+  const { dock, selectedKeys } = useGallerySelectionHost(ownerId, localSelected, false, undefined, t)
+
+  // Clear clears the global map; drop local keys that disappeared.
+  useEffect(() => {
+    setLocalKeys((prev) => {
+      let changed = false
+      const next = new Set<string>()
+      for (const key of prev) {
+        if (selectedKeys.has(key)) next.add(key)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [selectedKeys])
+
   return (
     <div className={css.body}>
+      {dock}
       {gallery.images.length > 0 && (
-        <div className={css.tiles} data-single={gallery.images.length === 1 || undefined} style={{
-          '--image2-tile-width': tileSize(gallery.aspectRatio).width,
-          '--image2-tile-height': tileSize(gallery.aspectRatio).height,
-        } as CSSProperties}>
-          {gallery.images.map((image, index) => (
-            <GalleryImage key={`${image.attachmentId}:${String(index)}`} image={image} index={index} loadImage={loadImage} allowLongForm t={t} />
-          ))}
-        </div>
+        <>
+          <div className={css.tiles} data-single={gallery.images.length === 1 || undefined} style={{
+            '--image2-tile-width': tileSize(gallery.aspectRatio).width,
+            '--image2-tile-height': tileSize(gallery.aspectRatio).height,
+          } as CSSProperties}>
+            {keyed.map(entry => (
+              <GalleryImage
+                key={entry.key}
+                image={entry.image}
+                index={entry.index}
+                loadImage={loadImage}
+                allowLongForm
+                selected={localKeys.has(entry.key)}
+                onSelectedChange={(next) => {
+                  setLocalKeys((prev) => {
+                    const copy = new Set(prev)
+                    if (next) copy.add(entry.key)
+                    else copy.delete(entry.key)
+                    return copy
+                  })
+                }}
+                onOpen={openAt}
+                t={t}
+              />
+            ))}
+          </div>
+          {lightbox}
+        </>
       )}
       {gallery.failedSlots.length > 0 && (
         <div className={css.failures}>
@@ -257,14 +559,16 @@ function FailedTile({ slot, onRetry, t }: {
  * pending tile as it lands.
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
-export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUseAsReference, t }: {
+export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUseAsReference, selectionScope, t }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
   /** Re-run one failed slot; absent while the job is still working. */
   onRetry: ((index: number) => void) | undefined
-  /** Attach one committed image to the composer as a reference. */
-  onUseAsReference: (image: GeneratedImage) => void
+  /** Attach one or more committed images to the composer as references. */
+  onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Stable id for this job card in the feed-wide selection map. */
+  selectionScope: string
   t: TranslateNS<'image2'>
 }) {
   const { width, height } = tileSize(aspectRatio)
@@ -272,8 +576,49 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
     '--image2-tile-width': width,
     '--image2-tile-height': height,
   } as CSSProperties
+  const [localKeys, setLocalKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const committed = useMemo(() => slots.flatMap(slot => slot.image === undefined
+    ? []
+    : [{
+      key: `${selectionScope}:${String(slot.index)}`,
+      index: slot.index,
+      image: slot.image,
+    }]), [selectionScope, slots])
+  const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
+  const localSelected = useMemo((): GallerySelectionItem[] => committed
+    .filter(entry => localKeys.has(entry.key))
+    .map(entry => ({
+      key: entry.key,
+      image: entry.image,
+      index: entry.index,
+      loadImage,
+    })), [committed, loadImage, localKeys])
+  const continueWith = useCallback((images: readonly GeneratedImage[]) => {
+    onUseAsReference(images)
+  }, [onUseAsReference])
+  const { dock, selectedKeys } = useGallerySelectionHost(
+    selectionScope,
+    localSelected,
+    true,
+    continueWith,
+    t,
+  )
+
+  useEffect(() => {
+    setLocalKeys((prev) => {
+      let changed = false
+      const next = new Set<string>()
+      for (const key of prev) {
+        if (selectedKeys.has(key)) next.add(key)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [selectedKeys])
+
   return (
     <div className={css.body}>
+      {dock}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined
           ? (
@@ -283,7 +628,18 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
               index={slot.index}
               loadImage={loadImage}
               allowLongForm
-              onUseAsReference={onUseAsReference}
+              onUseAsReference={(image) => { onUseAsReference([image]) }}
+              selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
+              onSelectedChange={(next) => {
+                const key = `${selectionScope}:${String(slot.index)}`
+                setLocalKeys((prev) => {
+                  const copy = new Set(prev)
+                  if (next) copy.add(key)
+                  else copy.delete(key)
+                  return copy
+                })
+              }}
+              onOpen={openAt}
               t={t}
             />
           )
@@ -296,6 +652,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
               />
             ))}
       </div>
+      {lightbox}
     </div>
   )
 }

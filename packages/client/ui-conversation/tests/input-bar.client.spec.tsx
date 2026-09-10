@@ -108,6 +108,7 @@ interface BenchOptions {
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
+  toolPlaceholder?: string | null
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -211,6 +212,9 @@ function bench(over?: BenchOptions) {
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(menuLauncher),
+    useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
+      over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
+    )),
     stop,
     command: over?.command ?? (() => Promise.resolve(true)),
     // Mirrors the real lookup chain (conversation namespace, then common).
@@ -1084,6 +1088,17 @@ describe('running and lock semantics', () => {
     // Owner placeholder outranks the plan swap.
     const custom = bench({ plan: { active: true, pending: false }, placeholder: 'Custom placeholder' })
     expect(custom.placeholder).toBe('Custom placeholder')
+  })
+
+  it('a focused composer tool replaces the ordinary draft placeholder', () => {
+    expect(bench({ toolPlaceholder: '描述下一张图…' }).placeholder).toBe('描述下一张图…')
+    // Steer and plan still outrank the tool hint while those gestures apply.
+    expect(bench({
+      running: true, queue: [row('q-1')], steerQueue: vi.fn(), toolPlaceholder: '描述下一张图…',
+    }).placeholder).toBe('Cmd/Ctrl+Enter 插话发送全部排队消息')
+    expect(bench({
+      plan: { active: true, pending: false }, toolPlaceholder: '描述下一张图…',
+    }).placeholder).toBe('描述你的任务以生成计划')
   })
 })
 

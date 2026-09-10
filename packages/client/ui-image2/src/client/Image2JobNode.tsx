@@ -3,6 +3,7 @@ import { IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import { galleryFromSnapshot } from './meta.ts'
@@ -15,8 +16,8 @@ export interface Image2JobInjected extends GenerateImageFace {
   cancel: (jobId: Image2JobId) => Promise<void>
   /** Re-run one settled slot of this job, in place. */
   retrySlot: (jobId: Image2JobId, index: number) => Promise<void>
-  /** Attach one result to the composer as a reference and re-enter the mode. */
-  useAsReference: (image: ImageAttachmentRef) => Promise<void>
+  /** Attach one or more results to the composer as references and re-enter the mode. */
+  useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
 }
 
 /** Full Image2 job node props. */
@@ -26,9 +27,9 @@ export type Image2JobNodeProps =
   & PropsLocale<'image2'>
 
 /**
- * Conversation Node for one Image2 job: running status, soft-stop, and the
- * live slot gallery — every requested slot holds its place from the first
- * frame, so the run is watched here instead of appearing only at the end.
+ * Conversation Node for one Image2 job: prompt-titled batch header, soft-stop,
+ * and the live slot gallery — every requested slot holds its place from the
+ * first frame, so the run is watched here instead of appearing only at the end.
  */
 export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReference, t }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status } = node.data
@@ -62,30 +63,28 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
 
   return (
     <div ref={cardRef} className={`${css.card} ${jobCss.job}`} data-single={variants === 1 || undefined} data-image2-job={jobId} data-state={reading}>
-      <div className={css.row}>
-        <span className={css.icon}>
-          {reading === 'failed'
-            ? <StateDot state="error" />
-            : reading === 'stopped'
-              ? <StateDot state="warning" />
-              : <IconSparkle16 size={14} />}
-        </span>
-        <span className={css.title}>{t('job.title')}</span>
-        <span className={css.status} role="status">{summary}</span>
-        {status === 'running' && (
-          <button
-            type="button"
-            className={jobCss.stop}
-            onClick={() => { void cancel(jobId) }}
-          >
-            {t('job.stop')}
-          </button>
-        )}
-      </div>
-      <details className={css.promptDetails}>
-        <summary>{prompt.split('\n')[0]}</summary>
-        <p>{prompt}</p>
-      </details>
+      <BatchPromptHeader
+        prompt={prompt}
+        fallbackTitle={t('job.title')}
+        status={summary}
+        icon={reading === 'failed'
+          ? <StateDot state="error" />
+          : reading === 'stopped'
+            ? <StateDot state="warning" />
+            : <IconSparkle16 size={14} />}
+        trailing={status === 'running'
+          ? (
+            <button
+              type="button"
+              className={jobCss.stop}
+              onClick={() => { void cancel(jobId) }}
+            >
+              {t('job.stop')}
+            </button>
+          )
+          : undefined}
+        t={t}
+      />
       {snapshot.slots.length > 0 && (
         <Image2SlotGallery
           slots={snapshot.slots}
@@ -96,7 +95,8 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
           onRetry={status === 'completed'
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
-          onUseAsReference={(image) => { void useAsReference(image) }}
+          onUseAsReference={(images) => { void useAsReference(images) }}
+          selectionScope={jobId}
           t={t}
         />
       )}

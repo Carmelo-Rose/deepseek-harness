@@ -93,6 +93,7 @@ describe('composer nested plugin', () => {
       conversation: {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -126,12 +127,14 @@ describe('composer nested plugin', () => {
     const register = vi.fn(() => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const setToolFocus = vi.fn()
+    const setToolPlaceholder = vi.fn()
     applyComposer({
       slots,
       uiConversation: { events: { register: vi.fn() } },
       conversation: {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: setToolFocus, storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: setToolPlaceholder, storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -148,11 +151,16 @@ describe('composer nested plugin', () => {
       locale: { bind: () => t },
     } as never)
     const calls = register.mock.calls as unknown as RegisterCall[]
-    const chip = calls[0]?.[0].inject?.('s1') as { setFocus: (id: string | null) => void }
+    const chip = calls[0]?.[0].inject?.('s1') as {
+      setFocus: (id: string | null) => void
+      setPlaceholder: (text: string | null) => void
+    }
     chip.setFocus('image2')
     expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2')
     chip.setFocus(null)
     expect(setToolFocus).toHaveBeenCalledWith('s1', null)
+    chip.setPlaceholder('描述下一张图…')
+    expect(setToolPlaceholder).toHaveBeenCalledWith('s1', '描述下一张图…')
     const handoff = calls[4]?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
     expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2')
@@ -160,9 +168,10 @@ describe('composer nested plugin', () => {
 })
 
 describe('Image2Chip', () => {
-  it('toggles mode, switches presentation, and intercepts Send', async () => {
+  it('toggles mode, publishes generate placeholder, and intercepts Send', async () => {
     const store = makeStore('chip-toggle')
     const setPresentation = vi.fn()
+    const setPlaceholder = vi.fn()
     let interceptor: ((request: {
       text: string
       draftText: string
@@ -172,13 +181,11 @@ describe('Image2Chip', () => {
     const submit = vi.fn(async () => ({ ok: true as const }))
     const releaseDraftAttachment = vi.fn()
     const setSubjectBlock = vi.fn()
-    const setDraft = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       return <Image2Chip {...{
         useStore: store.useStore,
         actions: store.actions,
-        inputActions: { setDraft },
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
         useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
           select(TOOLS),
@@ -186,6 +193,7 @@ describe('Image2Chip', () => {
           select({ attachmentIds: [] as readonly string[] }),
         focusedId,
         setFocus: setFocusedId,
+        setPlaceholder,
         setPresentation,
         registerSubmitInterceptor: (fn: typeof interceptor) => {
           interceptor = fn
@@ -203,61 +211,20 @@ describe('Image2Chip', () => {
     render(<Harness />)
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
     fireEvent.click(chip)
-    await waitFor(() => { expect(screen.getByLabelText('画面比例')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy() })
+    expect(setPlaceholder).toHaveBeenCalledWith('描述下一张图…')
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
+    // Param chips live on the dock toolbar, not the composer tool row.
+    expect(screen.queryByRole('button', { name: '画面比例' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '生成模板' })).toBeNull()
     expect(interceptor).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
-    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
-    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
-    expect(store.getState().aspectRatio).toBe('4:3')
-    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
-    expect(store.getState().variants).toBe(6)
-    // Five model names, never a vendor variant id.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
-    // The quality control offers exactly standard and HD 4K for a two-tier model.
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['标准', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // Switching models carries the HD size across.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // A standard-only model drops the HD tier and the menu shows just standard.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
-    // An HD-only model shows no standard row and only its two sizes; picking one
-    // clamps the selection onto the 2K/4K pair.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
-    expect(store.getState().templateId).toBe('tpl-ecommerce')
-    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
-    expect(store.getState().historyOpen).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
+    expect(setPlaceholder).toHaveBeenCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
+    store.actions.setAspectRatio('4:3')
+    store.actions.setVariants(6)
+    store.actions.setModel({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
     await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] }))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith({
@@ -269,38 +236,8 @@ describe('Image2Chip', () => {
       aspectRatio: '4:3',
       variants: 6,
     })
-    // Subjects follow the chip's own focus and template.
     expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
-    // One accepted run retires the template track for the rest of the session.
     expect(store.getState().generated).toBe(true)
-  })
-
-  it('closes each segment menu on Escape and on a second click of its own segment', () => {
-    const store = makeStore('chip-menus')
-    render(<Image2Chip {...chipProps({
-      useStore: store.useStore,
-      actions: store.actions,
-      setPresentation: vi.fn(),
-      registerSubmitInterceptor: () => () => undefined,
-      releaseDraftAttachment: vi.fn(),
-      submit: vi.fn(),
-      t,
-    })} />)
-
-    const template = screen.getByRole('button', { name: '生成模板' })
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(template)
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(template.getAttribute('aria-expanded')).toBe('false')
-
-    const variants = screen.getByRole('button', { name: '生成张数' })
-    fireEvent.click(variants)
-    expect(variants.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(variants.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('declines Send while inactive', async () => {
@@ -317,6 +254,7 @@ describe('Image2Chip', () => {
         select({ attachmentIds: [] as readonly string[] }),
       focusedId: null,
       setFocus: vi.fn(),
+      setPlaceholder: vi.fn(),
       setPresentation: vi.fn(),
       registerSubmitInterceptor: (fn: typeof interceptor) => {
         interceptor = fn
@@ -333,6 +271,111 @@ describe('Image2Chip', () => {
     await expect(interceptor?.({ text: 'x', attachmentIds: [] })).resolves.toBeNull()
     // Out of Image2, subjects have nobody to compile them.
     expect(setSubjectBlock).toHaveBeenCalledWith('inactive')
+  })
+})
+
+describe('Image2ParamsToolbar', () => {
+  it('drives template, model, quality, ratio, and variants from the dock toolbar', async () => {
+    const store = makeStore('params-toolbar')
+    const setDraft = vi.fn()
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      session: { blank: false },
+      useStore: store.useStore,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      inputActions: { setDraft },
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
+    expect(store.getState().aspectRatio).toBe('4:3')
+    fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
+    expect(store.getState().variants).toBe(6)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['标准', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
+    expect(store.getState().templateId).toBe('tpl-ecommerce')
+    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
+    expect(store.getState().historyOpen).toBe(true)
+  })
+
+  it('closes each segment menu on Escape and on a second click of its own segment', () => {
+    const store = makeStore('params-menus')
+    render(<Image2Dock {...{
+      sessionId: 's1',
+      session: { blank: false },
+      useStore: store.useStore,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      t,
+    } as unknown as Image2DockProps} />)
+
+    const template = screen.getByRole('button', { name: '生成模板' })
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(template)
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(template)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(template.getAttribute('aria-expanded')).toBe('false')
+
+    const variants = screen.getByRole('button', { name: '生成张数' })
+    fireEvent.click(variants)
+    expect(variants.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(variants.getAttribute('aria-expanded')).toBe('false')
   })
 })
 
@@ -417,7 +460,7 @@ describe('Image2Dock template track lifecycle', () => {
   })
 
   it('never shows the track in an already-ongoing session, even on the first Image2 use', () => {
-    // An ongoing Session already offers templates from the chip's own menu;
+    // An ongoing Session already offers templates from the parameter toolbar;
     // the dock's onboarding track is reserved for a blank Session's first message.
     const store = makeStore('dock-ongoing')
     const { container } = render(<Image2Dock {...{
@@ -439,8 +482,9 @@ describe('Image2Dock template track lifecycle', () => {
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
-    // The retired track reserves no row above the composer either.
-    expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
+    // Parameter toolbar stays; only the onboarding track is gone.
+    expect(screen.getByRole('toolbar', { name: '生成参数' })).toBeTruthy()
+    expect(container.querySelector('[data-session="s1"]')?.hasAttribute('data-collapsed')).toBe(false)
   })
 })
 
@@ -514,6 +558,7 @@ function chipProps(over: Record<string, unknown>) {
     useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
       select({ attachmentIds: [] as readonly string[] }),
     setFocus: vi.fn(),
+    setPlaceholder: vi.fn(),
     imageAttachmentIds: (ids: readonly string[]) => ids,
     setSubjectBlock: vi.fn(),
     dropSubjectsOfImage: vi.fn(),
@@ -1020,7 +1065,7 @@ describe('Image2JobNode actions', () => {
     }, { useAsReference })
     const button = await screen.findByRole('button', { name: '作为参考图继续生成：生成图片' })
     fireEvent.click(button)
-    expect(useAsReference).toHaveBeenCalledWith(snapshot.slots[0]?.image)
+    expect(useAsReference).toHaveBeenCalledWith([snapshot.slots[0]?.image])
   })
 
   it('scrolls a long-form result instead of cropping it to a tile', async () => {
@@ -1039,11 +1084,158 @@ describe('Image2JobNode actions', () => {
       status: 'completed',
     })
     const image = await screen.findByAltText('生成图片')
-    // The picture is a scroll frame here, so opening the original is its own
-    // control rather than a click on the image.
-    expect(image.closest('button')).toBeNull()
+    // Long-form tiles keep a scroll frame; the image itself is still the open control.
+    expect(image.closest('[class*="tileScroll"]')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('titles the batch from the prompt and keeps album history off the card', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '夜间直闪\n第二行', aspectRatio: '9:16', variants: 1,
+      snapshot, status: 'completed',
+    })
+    expect(screen.getByText('夜间直闪')).toBeTruthy()
+    expect(screen.queryByText('← 相册')).toBeNull()
+    expect(screen.queryByRole('button', { name: '组图' })).toBeNull()
+    await screen.findByAltText('生成图片')
+    expect(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '下载：生成图片' })).toBeNull()
+  })
+
+  it('selects tiles and downloads or continues with the selection', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      renderJob({
+        jobId: 'job-1', prompt: '多选', aspectRatio: '1:1', variants: 2,
+        snapshot: {
+          slots: [
+            {
+              index: 0, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'a.png',
+              },
+            },
+            {
+              index: 1, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'b.png',
+              },
+            },
+          ],
+          succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+        },
+        status: 'completed',
+      }, { useAsReference })
+      await screen.findByAltText('a.png')
+      await screen.findByAltText('b.png')
+      expect(screen.queryByText('作品 1')).toBeNull()
+      fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
+      fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
+      const docks = document.querySelectorAll('[data-image2-selection-dock]')
+      expect(docks).toHaveLength(1)
+      expect(docks[0]?.textContent).toContain('已选 2 张')
+      fireEvent.click(screen.getByRole('button', { name: '下载已选' }))
+      await waitFor(() => { expect(click).toHaveBeenCalledTimes(2) })
+      fireEvent.click(screen.getByRole('button', { name: '用已选继续创作' }))
+      expect(useAsReference).toHaveBeenCalledWith([
+        expect.objectContaining({ attachmentId: 'sha256:a' }),
+        expect.objectContaining({ attachmentId: 'sha256:b' }),
+      ])
+    } finally {
+      click.mockRestore()
+    }
+  })
+
+  it('keeps one selection dock across job cards with a total count', async () => {
+    const jobProps = (jobId: string, name: string, attachmentId: string) => ({
+      node: {
+        key: jobId, kind: 'image2-job', id: jobId, target: 'chat',
+        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+        data: {
+          jobId, prompt: jobId, aspectRatio: '1:1', variants: 1,
+          snapshot: {
+            slots: [{
+              index: 0, status: 'succeeded', attempt: 1,
+              image: {
+                attachmentId: attachmentId as ImageAttachmentRef['attachmentId'],
+                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name,
+              },
+            }],
+            succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+          },
+          status: 'completed',
+        },
+      },
+      loadImage: vi.fn(async () => `blob:${jobId}`),
+      cancel: vi.fn(async () => undefined),
+      retrySlot: vi.fn(async () => undefined),
+      useAsReference: vi.fn(async () => undefined),
+      t,
+    } as unknown as Image2JobNodeProps)
+    render(
+      <>
+        <Image2JobNode {...jobProps('job-a', 'a.png', 'sha256:a')} />
+        <Image2JobNode {...jobProps('job-b', 'b.png', 'sha256:b')} />
+      </>,
+    )
+    await screen.findByAltText('a.png')
+    await screen.findByAltText('b.png')
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
+    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
+    expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('2')
+    expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 2 张')
+  })
+
+  it('opens the lightbox from a direct image click', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '点图', aspectRatio: '1:1', variants: 1,
+      snapshot, status: 'completed',
+    })
+    await screen.findByAltText('生成图片')
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('navigates the lightbox across committed images with arrow keys', async () => {
+    renderJob({
+      jobId: 'job-1', prompt: '灯箱', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'a.png',
+            },
+          },
+          {
+            index: 1, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64, name: 'b.png',
+            },
+          },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    await screen.findByAltText('a.png')
+    fireEvent.click(screen.getAllByRole('button', { name: /更多操作/ })[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看原图' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    await waitFor(() => { expect(screen.getByRole('img', { name: 'b.png' })).toBeTruthy() })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    await waitFor(() => { expect(screen.getByRole('img', { name: 'a.png' })).toBeTruthy() })
   })
 })
 
@@ -1167,6 +1359,7 @@ describe('composer inject closures', () => {
       conversation: {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftAttachments,
@@ -1194,7 +1387,7 @@ describe('composer inject closures', () => {
       loadImage: (attachment: ImageAttachmentRef) => Promise<string>
       cancel: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number) => Promise<void>
-      useAsReference: (image: ImageAttachmentRef) => Promise<void>
+      useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
     const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')
     left.setPresentation({ kind: 'rail', maxImages: 6 })
@@ -1261,6 +1454,7 @@ describe('composer inject closures', () => {
       conversation: {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftAttachments,
@@ -1297,7 +1491,7 @@ describe('composer inject closures', () => {
     retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
-    await face.useAsReference(ref)
+    await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
   })
 })
