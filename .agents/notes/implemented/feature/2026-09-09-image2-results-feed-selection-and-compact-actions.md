@@ -32,4 +32,4 @@ In `packages/client/ui-image2`:
 
 ## Consequences
 
-`useAsReference` takes `readonly ImageAttachmentRef[]` so one gesture can stage several references. `gallery-selection.ts` owns ephemeral cross-card selection for the feed. Component specs cover collapsed actions, prompt batch title, copy checkmark, click-to-open lightbox, global dock, and quiet meta. Favorites, A/B compare, composer chip separation, and broader prompt redesign stay out of this change.
+`useAsReference` takes `readonly ImageAttachmentRef[]` so one gesture can stage several references. `gallery-selection.ts` owns ephemeral cross-card selection for the feed. Component specs cover collapsed actions, prompt batch title, copy checkmark, click-to-open lightbox, global dock, and quiet meta. Favorites and A/B compare stay out of this change. Composer chip separation (param toolbar vs chat placeholder) lands in [Image2 bottom bar separation](2026-09-10-image2-composer-param-toolbar-separation.md).

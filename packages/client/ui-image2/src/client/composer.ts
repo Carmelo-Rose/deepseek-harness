@@ -418,6 +418,7 @@ export function apply(ctx: Context): void {
         toolRoster,
       },
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
         ctx.conversation.attachmentPresentation.set(sessionId, presentation)
       },

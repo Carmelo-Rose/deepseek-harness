@@ -1,5 +1,5 @@
 ---
-description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/比例/张数分段的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
+description: "浏览器半边 Image2 表面：generate_image 工具卡、精简组图模式 chip、独立生成参数工具栏、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词批次标题、可选中画廊、继续创作/下载主 CTA 与溢出菜单、灯箱），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、两模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
+Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词批次标题、可选中画廊、继续创作/下载主 CTA 与溢出菜单、灯箱），以及在 Host 挂载 `image2` 时的组图工具 chip、生成参数工具栏、模板卡片轨、两模型与标准/高清选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
 
 ## 目录
 
@@ -41,8 +41,8 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词�
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段，模型、清晰度、比例与张数参数段，以及共享的切换工具与退出控件。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
-| `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
+| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时只在 composer 工具行保留模式身份与退出。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
+| `conversation.input.dock` | list | 独立生成参数工具栏（模板 / 模型 / 清晰度 / 比例 / 张数）、可选模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：提示词批次标题、可选中画廊、继续创作主 CTA 与溢出菜单、软停止。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |

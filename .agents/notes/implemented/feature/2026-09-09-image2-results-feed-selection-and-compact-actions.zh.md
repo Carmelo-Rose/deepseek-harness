@@ -32,4 +32,4 @@ Image2 结果流在每张已提交图片下重复三个等权操作（查看原�
 
 ## 结果
 
-`useAsReference` 接收 `readonly ImageAttachmentRef[]`，一次手势可挂上多张参考图。`gallery-selection.ts` 持有结果流跨卡片的短暂选中态。组件规格覆盖压缩操作、提示词批次标题、复制对勾、点击打开灯箱、全局选择条与安静元信息。收藏、A/B 对比、composer chip 拆分与更广的提示词改版不在本次范围。
+`useAsReference` 接收 `readonly ImageAttachmentRef[]`，一次手势可挂上多张参考图。`gallery-selection.ts` 持有结果流跨卡片的短暂选中态。组件规格覆盖压缩操作、提示词批次标题、复制对勾、点击打开灯箱、全局选择条与安静元信息。收藏与 A/B 对比仍不在本次范围。Composer chip 分离（参数工具栏 vs 聊天占位）见 [Image2 底栏分离](2026-09-10-image2-composer-param-toolbar-separation.zh.md)。
