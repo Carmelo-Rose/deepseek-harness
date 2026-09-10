@@ -15,8 +15,10 @@ In `packages/client/ui-image2`:
 - **One primary tile CTA.** When continue-create is available (job Node), that verb is the only loud action; open, download (when iterate exists), and 「图片信息」 live in an ellipsis `Menu`. The toolview has no iterate path, so download stays primary and open stays in the menu. Overflow uses the shared `Menu` primitive rather than hover-only chrome, so touch still reaches every action.
 - **Click image opens the same lightbox.** A direct click on the tile image (including long-form scroll frames) opens the gallery-owned `ImageLightbox`. 「查看原图」 in the overflow menu remains and shares that lightbox, including prev/next and arrow keys.
 - **Batch title from the prompt.** `Image2JobNode` and `GenerateImageRow` put the prompt's first line in the card title (truncated) and keep status on the right. Expand/collapse reveals the full prompt; successful copy switches the copy control to a checkmark for about 1.5s (`data-copied`). There is no per-batch album back link; history/album entry remains the global composer history control.
-- **One global selection dock.** Committed tiles expose a checkbox. Selection is registered in a module-level map keyed by job/`selectionScope`, so cross-batch picks share one body-ported `selectionDock` with total 「已选 N 张」, opaque background, 「下载已选」, and on the job Node 「用已选继续创作」. Exactly one gallery host claims the portal.
-- **Quiet meta.** Per-image 「作品 N」 numbering is removed. Size stays in the caption but is opacity-hidden until tile hover, `:focus-within`, or 「图片信息」 toggles `data-info` (touch/no-hover fallback).
+- **One global selection dock.** Committed tiles expose a checkbox. Selection is registered in a `globalThis`-backed map keyed by job/`selectionScope`, so cross-batch picks and duplicate module evaluations share one portal host (`#image2-selection-dock-host`) with total 「已选 N 张」, opaque background, 「下载已选」, and on the job Node 「用已选继续创作」. Exactly one gallery host claims the portal.
+- **Quiet meta.** Per-image 「作品 N」 numbering is removed. Size stays in the caption but is `visibility`/`opacity`-hidden until tile hover, `:focus-within`, or 「图片信息」 toggles `data-info` (touch/no-hover fallback).
+- **Copy feedback on the control.** Successful copy (clipboard API or textarea fallback) switches the batch copy control to a checkmark for about 1.5s (`data-copied` / `data-image2-copy="done"`).
+- **Click thumbnail opens the lightbox.** The image preview is a `data-image2-open="thumbnail"` button that calls the same `openLightbox` path as 「查看原图」.
 
 ## Alternatives considered
 

@@ -1,5 +1,5 @@
 /**
- * Module-level Image2 feed selection map: cross-card keys, one dock host, and
+ * Process-wide Image2 feed selection map: cross-card keys, one dock host, and
  * continue/download helpers used by the results gallery.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +32,8 @@ afterEach(() => {
   clearGallerySelection()
   releaseGallerySelectionDock('a')
   releaseGallerySelectionDock('b')
+  // Drop the process-wide store so the next file starts clean.
+  delete (globalThis as { __dshImage2GallerySelection__?: unknown }).__dshImage2GallerySelection__
 })
 
 describe('gallery-selection', () => {
@@ -88,5 +90,17 @@ describe('gallery-selection', () => {
     unregisterGallerySelectionOwner('a')
     expect(listGallerySelection().map(item => item.key)).toEqual(['b:0'])
     expect(gallerySelectionDockOwner()).toBe('b')
+  })
+
+  it('shares one store across duplicate module evaluations via globalThis', async () => {
+    const loadImage = vi.fn(async () => 'blob:x')
+    setGallerySelection('a', [{
+      key: 'a:0', image: image('sha256:a'), index: 0, loadImage,
+    }], false, undefined)
+    claimGallerySelectionDock('a')
+    const again = await import('../src/client/gallery-selection.ts')
+    expect(again.listGallerySelection().map(item => item.key)).toEqual(['a:0'])
+    expect(again.claimGallerySelectionDock('b')).toBe(false)
+    expect(again.gallerySelectionDockOwner()).toBe('a')
   })
 })

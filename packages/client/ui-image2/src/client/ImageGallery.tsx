@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, t
 import { createPortal } from 'react-dom'
 import {
   IconDownloadOutline16, IconEllipsisOutline16, IconFullscreenOutline16, IconPaperclipOutline16,
-  IconRefreshOutline14, ImageLightbox, Menu,
+  IconRefreshOutline14, IconSettingsOutline16, ImageLightbox, Menu,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
@@ -101,7 +101,7 @@ function GalleryImage({
     if (canIterate) {
       items.push({ id: 'download', label: t('gallery.download'), icon: <IconDownloadOutline16 size={14} /> })
     }
-    items.push({ id: 'info', label: t('gallery.info') })
+    items.push({ id: 'info', label: t('gallery.info'), icon: <IconSettingsOutline16 size={14} /> })
     return items
   }, [canIterate, t])
 
@@ -122,9 +122,10 @@ function GalleryImage({
       data-long={longForm || undefined}
       data-selected={selected || undefined}
       data-info={infoOpen || undefined}
+      data-image2-tile="committed"
     >
       {onSelectedChange !== undefined && src !== null && (
-        <label className={css.tileSelect}>
+        <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
           <input
             type="checkbox"
             checked={selected}
@@ -139,7 +140,13 @@ function GalleryImage({
             {src === null
               ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
               : (
-                <button type="button" className={css.tileLongOpen} onClick={openLightbox} aria-label={t('gallery.openNamed', { name })}>
+                <button
+                  type="button"
+                  className={css.tileLongOpen}
+                  data-image2-open="thumbnail"
+                  onClick={openLightbox}
+                  aria-label={t('gallery.openNamed', { name })}
+                >
                   <img className={css.tileLongImage} src={src} alt={name} onError={() => { setError(true) }} />
                 </button>
               )}
@@ -149,19 +156,21 @@ function GalleryImage({
           <button
             type="button"
             className={css.tileButton}
+            data-image2-open="thumbnail"
             disabled={src === null}
             aria-label={t('gallery.openNamed', { name })}
             onClick={openLightbox}
           >
             {src === null
               ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : <img className={css.tileImage} src={src} alt={name} onError={() => { setError(true) }} />}
+              : <img className={css.tileImage} src={src} alt={name} draggable={false} onError={() => { setError(true) }} />}
           </button>
         )}
       {src !== null && (
         <div className={css.tileFooter}>
           <div className={css.tileCaption}>
-            <span className={css.tileDimensions}>{dimensions}</span>
+            {/* Size only — no 「作品 N」. Hidden until hover/focus/图片信息. */}
+            <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
           </div>
           <div className={css.tileActions}>
             {canIterate
@@ -235,6 +244,16 @@ async function downloadSelected(
   }
 }
 
+/** Single body host for the feed-wide selection dock (avoids duplicate portals). */
+function selectionDockHost(): HTMLElement {
+  const existing = document.getElementById('image2-selection-dock-host')
+  if (existing !== null) return existing
+  const host = document.createElement('div')
+  host.id = 'image2-selection-dock-host'
+  document.body.appendChild(host)
+  return host
+}
+
 /** Single feed-wide selection dock (one portal, total count). */
 function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
   const [tick, setTick] = useState(0)
@@ -244,7 +263,13 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
   if (selected.length === 0) return null
   const canContinue = gallerySelectionCanContinue()
   return createPortal(
-    <div className={css.selectionDock} role="toolbar" aria-label={t('gallery.selected', { count: selected.length })} data-image2-selection-dock>
+    <div
+      className={css.selectionDock}
+      role="toolbar"
+      aria-label={t('gallery.selected', { count: selected.length })}
+      data-image2-selection-dock
+      data-image2-selection-count={String(selected.length)}
+    >
       <span className={css.selectionCount}>{t('gallery.selected', { count: selected.length })}</span>
       <button
         type="button"
@@ -268,7 +293,7 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
         {t('gallery.clearSelection')}
       </button>
     </div>,
-    document.body,
+    selectionDockHost(),
   )
 }
 

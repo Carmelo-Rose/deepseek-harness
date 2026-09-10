@@ -287,14 +287,20 @@
 }
 
 .tileDimensions {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
   opacity: 0;
-  transition: opacity 100ms ease;
+  visibility: hidden;
+  transition: opacity 100ms ease, visibility 100ms ease;
 }
 
 .tile:hover .tileDimensions,
 .tile:focus-within .tileDimensions,
 .tile[data-info] .tileDimensions {
   opacity: 1;
+  visibility: visible;
 }
 
 .tileLongOpen {
@@ -610,6 +616,10 @@
 
 .batchChromeButton[data-copied] {
   background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.batchChromeButton[data-copied] svg {
   color: var(--dsw-alias-state-business-primary);
 }
 

@@ -2,6 +2,10 @@
  * Ephemeral cross-gallery selection for the Image2 results feed. Job cards do
  * not share a React parent, so selected tiles register here and exactly one
  * dock host renders the portal.
+ *
+ * State lives on `globalThis` so duplicate module instances (dev HMR / split
+ * bundles) still share one map and one dock owner — otherwise each batch card
+ * mounts its own 「已选 1 张」 bar.
  */
 import type { GeneratedImage } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
@@ -22,13 +26,36 @@ type Owner = {
 
 type Listener = () => void
 
-const items = new Map<string, GallerySelectionItem>()
-const owners = new Map<string, Owner>()
-const listeners = new Set<Listener>()
-let dockOwner: string | null = null
+interface GallerySelectionStore {
+  items: Map<string, GallerySelectionItem>
+  owners: Map<string, Owner>
+  listeners: Set<Listener>
+  dockOwner: string | null
+}
+
+const STORE_KEY = '__dshImage2GallerySelection__' as const
+
+type GlobalWithStore = typeof globalThis & {
+  [STORE_KEY]?: GallerySelectionStore
+}
+
+/** Process-wide store (survives duplicate ESM evaluations of this module). */
+function store(): GallerySelectionStore {
+  const global = globalThis as GlobalWithStore
+  const existing = global[STORE_KEY]
+  if (existing !== undefined) return existing
+  const created: GallerySelectionStore = {
+    items: new Map(),
+    owners: new Map(),
+    listeners: new Set(),
+    dockOwner: null,
+  }
+  global[STORE_KEY] = created
+  return created
+}
 
 function notify(): void {
-  for (const listener of listeners) listener()
+  for (const listener of store().listeners) listener()
 }
 
 /**
@@ -37,18 +64,19 @@ function notify(): void {
  * @returns disposer.
  */
 export function subscribeGallerySelection(listener: Listener): () => void {
+  const { listeners } = store()
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
 /** Snapshot of every selected item in insertion order. */
 export function listGallerySelection(): readonly GallerySelectionItem[] {
-  return [...items.values()]
+  return [...store().items.values()]
 }
 
 /** Which gallery host currently owns the single portal dock. */
 export function gallerySelectionDockOwner(): string | null {
-  return dockOwner
+  return store().dockOwner
 }
 
 /**
@@ -57,8 +85,9 @@ export function gallerySelectionDockOwner(): string | null {
  * @returns true when this owner should render the dock.
  */
 export function claimGallerySelectionDock(ownerId: string): boolean {
-  if (dockOwner === null) dockOwner = ownerId
-  return dockOwner === ownerId
+  const state = store()
+  if (state.dockOwner === null) state.dockOwner = ownerId
+  return state.dockOwner === ownerId
 }
 
 /**
@@ -66,10 +95,11 @@ export function claimGallerySelectionDock(ownerId: string): boolean {
  * @param ownerId - gallery host id.
  */
 export function releaseGallerySelectionDock(ownerId: string): void {
-  if (dockOwner !== ownerId) return
-  dockOwner = null
-  const next = owners.keys().next().value
-  if (next !== undefined) dockOwner = next
+  const state = store()
+  if (state.dockOwner !== ownerId) return
+  state.dockOwner = null
+  const next = state.owners.keys().next().value
+  if (next !== undefined) state.dockOwner = next
 }
 
 /**
@@ -85,23 +115,24 @@ export function setGallerySelection(
   canContinue: boolean,
   continueWith: ((images: readonly GeneratedImage[]) => void) | undefined,
 ): void {
-  owners.set(ownerId, { canContinue, continueWith })
-  for (const key of [...items.keys()]) {
-    if (key.startsWith(`${ownerId}:`)) items.delete(key)
+  const state = store()
+  state.owners.set(ownerId, { canContinue, continueWith })
+  for (const key of [...state.items.keys()]) {
+    if (key.startsWith(`${ownerId}:`)) state.items.delete(key)
   }
-  for (const item of next) items.set(item.key, item)
+  for (const item of next) state.items.set(item.key, item)
   notify()
 }
 
 /** Drop every selected item. */
 export function clearGallerySelection(): void {
-  items.clear()
+  store().items.clear()
   notify()
 }
 
 /** True when any registered owner can continue-create. */
 export function gallerySelectionCanContinue(): boolean {
-  for (const owner of owners.values()) {
+  for (const owner of store().owners.values()) {
     if (owner.canContinue && owner.continueWith !== undefined) return true
   }
   return false
@@ -114,7 +145,7 @@ export function gallerySelectionCanContinue(): boolean {
 export function continueGallerySelection(): boolean {
   const selected = listGallerySelection()
   if (selected.length === 0) return false
-  for (const owner of owners.values()) {
+  for (const owner of store().owners.values()) {
     if (!owner.canContinue || owner.continueWith === undefined) continue
     owner.continueWith(selected.map(item => item.image))
     clearGallerySelection()
@@ -128,10 +159,11 @@ export function continueGallerySelection(): boolean {
  * @param ownerId - gallery host id.
  */
 export function unregisterGallerySelectionOwner(ownerId: string): void {
-  for (const key of [...items.keys()]) {
-    if (key.startsWith(`${ownerId}:`)) items.delete(key)
+  const state = store()
+  for (const key of [...state.items.keys()]) {
+    if (key.startsWith(`${ownerId}:`)) state.items.delete(key)
   }
-  owners.delete(ownerId)
+  state.owners.delete(ownerId)
   releaseGallerySelectionDock(ownerId)
   notify()
 }

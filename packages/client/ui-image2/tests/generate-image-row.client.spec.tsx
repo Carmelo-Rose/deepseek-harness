@@ -96,18 +96,20 @@ describe('GenerateImageRow', () => {
   it('opens the lightbox from a direct click on the image', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
     await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    const open = screen.getByRole('button', { name: '查看原图：生成图片' })
+    expect(open.getAttribute('data-image2-open')).toBe('thumbnail')
+    fireEvent.click(open)
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
   it('reveals dimensions from the overflow image-info control', async () => {
     const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
     await waitFor(() => { expect(screen.getByRole('button', { name: '更多操作：生成图片' })).toBeTruthy() })
-    const tile = view.container.querySelector('[data-info]')
-    expect(tile).toBeNull()
+    expect(view.container.querySelector('[data-info]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '更多操作：生成图片' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '图片信息' }))
     expect(view.container.querySelector('[data-info]')).not.toBeNull()
+    expect(view.container.querySelector('[data-image2-meta="dimensions"]')).not.toBeNull()
     expect(screen.getByText('64 × 64')).toBeTruthy()
   })
 
@@ -244,7 +246,9 @@ describe('GenerateImageRow', () => {
     fireEvent.click(copy)
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith('可复制提示\n第二行') })
     await waitFor(() => { expect(screen.getByRole('button', { name: '已复制' })).toBeTruthy() })
-    expect(screen.getByRole('button', { name: '已复制' }).getAttribute('data-copied')).toBe('')
+    const done = screen.getByRole('button', { name: '已复制' })
+    expect(done.getAttribute('data-copied')).toBe('')
+    expect(done.getAttribute('data-image2-copy')).toBe('done')
   })
 
   it('a settled call without argsRaw still renders the row', () => {

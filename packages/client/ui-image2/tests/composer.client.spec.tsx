@@ -1141,9 +1141,10 @@ describe('Image2JobNode actions', () => {
     await screen.findByAltText('b.png')
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
     expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
-    expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 1 张')
+    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
     expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+    expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('2')
     expect(document.querySelector('[data-image2-selection-dock]')?.textContent).toContain('已选 2 张')
   })
 
