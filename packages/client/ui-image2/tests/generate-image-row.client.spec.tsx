@@ -78,7 +78,7 @@ describe('GenerateImageRow', () => {
     expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(0)
     expect(screen.getAllByRole('button', { name: '下载：生成图片' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '查看原图', exact: true })).toBeNull()
+    expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
     expect(screen.queryByText('作品 1')).toBeNull()
     expect(screen.queryByText('作品 2')).toBeNull()
     // Size stays in the DOM for hover/focus, but is not a permanent label.

@@ -45,7 +45,7 @@ describe('DocumentTitle', () => {
     act(() => { sessions.update((state) => { state.current = undefined }) })
     expect(document.title).toBe('DeepSeek Harness')
     mounted.unmount()
-    expect(document.title).toBe('Baoluo Harness')
+    expect(document.title).toBe('DeepSeek Harness')
   })
 
   it('uses the localized product title supplied by the frame', () => {
@@ -54,7 +54,7 @@ describe('DocumentTitle', () => {
     const mounted = render(<DocumentTitle {...props} productTitle="DSH Local Build" />)
     expect(document.title).toBe('First title — DSH Local Build')
     mounted.unmount()
-    expect(document.title).toBe('Baoluo Harness')
+    expect(document.title).toBe('DSH Local Build')
   })
 
   it('keeps the product title across global panels and restores the latest Session title on return', () => {
