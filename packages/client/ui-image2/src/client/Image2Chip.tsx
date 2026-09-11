@@ -11,8 +11,8 @@ import type {
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_EFFORT_TIERS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS, image2SupportsEffort,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS, IMAGE2_MODEL_CAPABILITIES,
+  IMAGE2_MODEL_CHOICES, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS,
 } from './constants.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import type { Image2SubjectBlock } from './subjects.ts'
@@ -76,7 +76,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'effort' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
@@ -265,10 +265,26 @@ export function Image2Chip({
         value={t(`model.${model.model}`)}
         icon={<IconSparkle16 size={14} />}
         selectedId={model.model}
-        items={IMAGE2_MODEL_CHOICES.map(choice => ({ id: choice, label: t(`model.${choice}`) }))}
+        items={IMAGE2_MODEL_CHOICES.map(choice => ({
+          id: choice,
+          label: t(`model.${choice}`),
+          ...((IMAGE2_EFFORT_MODELS as readonly Image2ModelChoice[]).includes(choice) ? {
+            submenu: IMAGE2_EFFORT_TIERS.map(tier => ({
+              id: `${choice}:${tier}`,
+              label: t(`effort.${tier}`),
+            })),
+          } : {}),
+        }))}
         onOpenChange={(next) => { setOpen(next ? 'model' : null) }}
         onSelect={(id) => {
-          actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+          const sep = id.indexOf(':')
+          if (sep === -1) {
+            actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+          } else {
+            const choice = id.slice(0, sep) as Image2ModelChoice
+            const tier = id.slice(sep + 1) as Image2Effort
+            actions.setModel(image2SelectEffort(image2SelectModel(model, choice), tier))
+          }
           setOpen(null)
         }}
       />
@@ -290,21 +306,6 @@ export function Image2Chip({
           setOpen(null)
         }}
       />
-      {image2SupportsEffort(model) && (
-        <QuickMenu
-          open={open === 'effort'}
-          label={t('control.effort')}
-          value={t(`effort.${model.effort ?? 'auto'}`)}
-          icon={<IconSparkle16 size={14} />}
-          selectedId={model.effort ?? 'auto'}
-          items={IMAGE2_EFFORT_TIERS.map(tier => ({ id: tier, label: t(`effort.${tier}`) }))}
-          onOpenChange={(next) => { setOpen(next ? 'effort' : null) }}
-          onSelect={(id) => {
-            actions.setModel(image2SelectEffort(model, id as Image2Effort))
-            setOpen(null)
-          }}
-        />
-      )}
       <QuickMenu
         open={open === 'ratio'}
         label={t('control.ratio')}

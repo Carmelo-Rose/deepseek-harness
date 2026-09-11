@@ -54,6 +54,17 @@ function makeStore(scopeKey: string) {
   }
 }
 
+/**
+ * Hover an effort-capable model row in the (already open) model menu to
+ * reveal its tier flyout, then click one tier — the row itself is a submenu
+ * parent and never selectable by a direct click.
+ */
+function selectModelTier(view: typeof screen, modelLabel: string, tierLabel: string) {
+  const row = view.getByRole('menuitem', { name: modelLabel })
+  fireEvent.mouseEnter(row.parentElement as HTMLElement)
+  fireEvent.click(view.getByRole('menuitem', { name: tierLabel }))
+}
+
 const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
 
 /** Root-context members the composer plugin needs beyond the faked services. */
@@ -259,36 +270,43 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
     // A standard-only model drops the HD tier and the menu shows just standard.
+    // It also takes the effort axis, so it is a submenu parent: the row itself
+    // only opens the flyout on hover, a tier in it both switches the model and
+    // sets the effort in one click.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    selectModelTier(screen, 'GPT Image 2.5', '自动')
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
     // An HD-only model shows no standard row and only its two sizes; picking one
     // clamps the selection onto the 2K/4K pair.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    selectModelTier(screen, 'GPT Image 2.5 Flare', '自动')
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
-    // A 2.5 model exposes the effort segment; picking a tier layers it on the
-    // route, `自动` clears it, and switching to a non-2.5 model drops it.
-    fireEvent.click(screen.getByRole('button', { name: '精细度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+    // Hovering a 2.5 model's row opens its effort flyout in place — no
+    // standalone segment in the toolbar. Picking a tier there sets it; `自动`
+    // clears it.
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const flareRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' })
+    fireEvent.mouseEnter(flareRow.parentElement as HTMLElement)
+    expect(screen.getAllByRole('menuitem', { name: /^(自动|低|中|高|超高|极致)$/ }).map(item => item.textContent))
       .toEqual(['自动', '低', '中', '高', '超高', '极致'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'high' })
+    // Switching to another effort-capable model picks its route and effort
+    // together — there is no longer a separate axis to carry across.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    selectModelTier(screen, 'GPT Image 2.5 Sunburst', '高')
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    expect(screen.queryByRole('button', { name: '精细度' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    selectModelTier(screen, 'GPT Image 2.5 Flare', '自动')
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
