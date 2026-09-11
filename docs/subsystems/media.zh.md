@@ -113,8 +113,12 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * Re-run one slot of a job in place: same prompt, ratio, and references,
  * merged back into that job's own snapshot, session events, and history row,
  * so a hole in the grid fills instead of a second card appearing. Serialized
- * per job id, so two retries of one job never interleave checkpoints.
- * @param request - live Session, job identity, and slot position.
+ * per job id, so two retries of one job never interleave checkpoints. An
+ * optional `model` override runs this one slot on a different model+quality
+ * than the job's own (a downgrade retry away from an unstable model); the
+ * merged slot then carries that override so the grid can show which model
+ * actually produced it.
+ * @param request - live Session, job identity, slot position, and optional model override.
  * @returns the merged terminal snapshot, or the addressed miss.
  */
 @Remote('retrySlot') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>

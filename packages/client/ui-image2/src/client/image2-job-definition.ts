@@ -3,7 +3,9 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
-import type { Image2JobEventData, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
+import type {
+  Image2JobEventData, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
+} from '@deepseek-ai/dsh-image2-mode/types'
 
 /** Keyed Chat payload for one Image2 job. */
 export interface Image2JobChatData {
@@ -13,6 +15,8 @@ export interface Image2JobChatData {
   readonly variants: number
   readonly snapshot: Image2JobSnapshot
   readonly status: 'running' | 'completed'
+  /** The model + quality selection this job ran with; absent on events written before model choice existed. */
+  readonly model?: Image2ModelSelection
 }
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
@@ -28,6 +32,7 @@ interface Image2JobState {
   readonly variants: number
   readonly snapshot: Image2JobSnapshot
   readonly ended: boolean
+  readonly model?: Image2ModelSelection
 }
 
 function payloadOf(event: { readonly type: string; readonly data: unknown }): Image2JobEventData | undefined {
@@ -46,6 +51,7 @@ function stateOf(data: Image2JobEventData, ended: boolean): Image2JobState {
     variants: data.variants,
     snapshot: data.snapshot,
     ended,
+    ...data.model === undefined ? {} : { model: data.model },
   }
 }
 
@@ -69,6 +75,7 @@ function viewData(jobId: Image2JobId, state: Image2JobState): Image2JobChatData 
     variants: state.variants,
     snapshot: state.snapshot,
     status: state.ended ? 'completed' : 'running',
+    ...state.model === undefined ? {} : { model: state.model },
   }
 }
 

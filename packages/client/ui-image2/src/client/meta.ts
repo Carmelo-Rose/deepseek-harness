@@ -16,6 +16,10 @@ export interface GeneratedSlotFailure {
   index: number
   /** Last failure reason of the slot. */
   error: string
+  /** Whether `error` traces to the vendor's own response or to this service's own code/config/I-O. */
+  errorSource?: 'vendor' | 'local'
+  /** The vendor's own raw rejection text, present only when its response body carried one. */
+  errorDetail?: string
 }
 
 /** Narrowed gallery view of a settled result's meta. */
@@ -57,9 +61,14 @@ function readImage(value: unknown): GeneratedImage | undefined {
 /** Narrow one meta failed-slot entry; an invalid entry drops out. */
 function readFailure(value: unknown): GeneratedSlotFailure | undefined {
   if (!isRecord(value)) return undefined
-  const { index, error } = value
+  const { index, error, errorSource, errorDetail } = value
   if (typeof index !== 'number' || typeof error !== 'string') return undefined
-  return { index, error }
+  return {
+    index,
+    error,
+    ...errorSource === 'vendor' || errorSource === 'local' ? { errorSource } : {},
+    ...typeof errorDetail === 'string' ? { errorDetail } : {},
+  }
 }
 
 /**
@@ -102,7 +111,12 @@ export function galleryFromSnapshot(
   for (const slot of snapshot.slots) {
     if (slot.image !== undefined) images.push(slot.image)
     else if (slot.status === 'failed' && slot.error !== undefined) {
-      failedSlots.push({ index: slot.index, error: slot.error })
+      failedSlots.push({
+        index: slot.index,
+        error: slot.error,
+        ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
+        ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
+      })
     }
   }
   if (images.length === 0 && failedSlots.length === 0) return null

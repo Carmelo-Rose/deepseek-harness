@@ -273,6 +273,72 @@ describe('Image2ModeService', () => {
     expect(listed.ok && listed.value.items[0]?.snapshot.slots[1]?.status).toBe('succeeded')
   })
 
+  it('retries one slot on an overriding model (a downgrade retry), tagging only that slot', async () => {
+    let generateCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      generateCalls += 1
+      if (generateCalls <= 3) return new Response('blocked', { status: 400 })
+      const body = JSON.parse((init?.body as string) ?? '{}') as { model?: string }
+      expect(body.model).toBe('gpt-image-2')
+      return jsonResponse({ results: [{ url: 'https://cdn.example/downgraded.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-downgrade'))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '降级',
+      aspectRatio: '9:16',
+      variants: 1,
+      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' },
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.snapshot.failed).toBe(1)
+    expect(generated.value.snapshot.model).toBe('gpt-image-2.5-flare')
+
+    const retried = await ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId: generated.value.jobId,
+      index: 0,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+    })
+    expect(retried.ok).toBe(true)
+    if (!retried.ok) return
+    // The job's own model/size identity never changes from a single-slot retry.
+    expect(retried.value.snapshot.model).toBe('gpt-image-2.5-flare')
+    expect(retried.value.snapshot.imageSize).toBe('2K')
+    // Only the retried slot carries the override it actually ran on.
+    expect(retried.value.snapshot.slots[0]?.status).toBe('succeeded')
+    expect(retried.value.snapshot.slots[0]?.model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.snapshot.slots[0]?.model).toEqual({
+      model: 'gpt-image-2', quality: 'standard',
+    })
+  })
+
+  it('rejects a retry model override outside the legal model/quality routes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-downgrade-invalid'))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '非法降级',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    // gpt-image-2.5 has no HD tier in its capability table.
+    await expect(ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId: generated.value.jobId,
+      index: 0,
+      model: { model: 'gpt-image-2.5', quality: 'hd', size: '2K' } as never,
+    })).rejects.toThrow('model must be a supported model/quality pair')
+  })
+
   it('rejects a retry addressed at an unknown session, job, or slot', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
       String(input).endsWith('/generate')

@@ -1121,8 +1121,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'retrySlot\') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>',
-        description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints.',
-        parameters: [{ name: 'request', description: 'live Session, job identity, and slot position.' }],
+        description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints. An optional `model` override runs this one slot on a different model+quality than the job\'s own (a downgrade retry away from an unstable model); the merged slot then carries that override so the grid can show which model actually produced it.',
+        parameters: [{ name: 'request', description: 'live Session, job identity, slot position, and optional model override.' }],
         returns: 'the merged terminal snapshot, or the addressed miss.',
       },
       {
@@ -4654,7 +4654,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSlot',
-    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n}',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n}',
   },
   {
     name: 'Image2JobSnapshot',
@@ -4694,7 +4694,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2RetrySlotRequest',
-    declaration: 'export interface Image2RetrySlotRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
+    declaration: 'export interface Image2RetrySlotRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n    readonly index: number;\n    readonly model?: Image2ModelSelection;\n}',
   },
   {
     name: 'Image2RetrySlotResult',
@@ -4761,6 +4761,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageDisplayVariant = \'original\' | \'display\';',
   },
   {
+    name: 'ImageGenerationErrorSource',
+    declaration: 'export type ImageGenerationErrorSource = \'vendor\' | \'local\';',
+  },
+  {
     name: 'ImageGenerationRequest',
     declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
@@ -4774,7 +4778,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationSlot',
-    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n}',
+    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n}',
   },
   {
     name: 'ImageGenerationSnapshot',

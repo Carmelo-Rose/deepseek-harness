@@ -100,6 +100,8 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
       attempt: slot.attempt,
       ...slot.image === undefined ? {} : { image: slot.image },
       ...slot.error === undefined ? {} : { error: slot.error },
+      ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
+      ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
     }))),
     succeeded: source.succeeded,
     failed: source.failed,
@@ -120,24 +122,35 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
  * @param base - the job's last checkpoint.
  * @param index - slot position the re-run owns.
  * @param run - the single-slot re-run checkpoint; its slot carries index 0.
+ * @param slotModel - the model + quality selection this re-run actually used,
+ * when the caller overrode the job's own model (a downgrade retry); tagged
+ * onto the merged slot so a mixed-model job can tell its slots apart. Omit for
+ * an ordinary retry that replayed the job's own model.
  * @returns the merged checkpoint with recounted terminal totals.
  */
-function mergeSlot(base: Image2JobSnapshot, index: number, run: Image2JobSnapshot): Image2JobSnapshot {
+function mergeSlot(
+  base: Image2JobSnapshot,
+  index: number,
+  run: Image2JobSnapshot,
+  slotModel: Image2ModelSelection | undefined,
+): Image2JobSnapshot {
   const replacement = run.slots[0]
   /* v8 ignore next -- a variants:1 run always checkpoints exactly one slot */
   if (replacement === undefined) return base
   const slots = base.slots.map(existing => existing.index === index
-    ? Object.freeze({ ...replacement, index })
+    ? Object.freeze({ ...replacement, index, ...slotModel === undefined ? {} : { model: slotModel } })
     : existing)
   return Object.freeze({
     slots: Object.freeze(slots),
     succeeded: slots.filter(entry => entry.status === 'succeeded').length,
     failed: slots.filter(entry => entry.status === 'failed').length,
-    // The re-run owns the live facts of this checkpoint: a stop requested
-    // against the retry is what the reader is watching now.
+    // The re-run owns the live "still working" fact: a stop requested against
+    // the retry is what the reader is watching now. The job's own model and
+    // size stay put — a single slot's model override (see `slotModel` above)
+    // must never flip what the whole batch is labeled as.
     stopped: run.stopped,
-    model: run.model,
-    ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
+    model: base.model,
+    ...base.imageSize === undefined ? {} : { imageSize: base.imageSize },
   })
 }
 
@@ -164,6 +177,20 @@ function resolveSelection(selection: Image2ModelSelection | undefined): Image2Mo
     throw new Error('image2: model must be a supported model/quality pair')
   }
   return selection
+}
+
+/**
+ * Validate an optional `retrySlot` model override, rejecting an out-of-route
+ * pair loudly. Absence is legal: it means "replay the job's own model".
+ * @param model - the wire override, possibly absent.
+ * @returns the validated override, or `undefined` when the request carried none.
+ */
+function resolveOverride(model: Image2ModelSelection | undefined): Image2ModelSelection | undefined {
+  if (model === undefined) return undefined
+  if (!isImage2ModelSelection(model)) {
+    throw new Error('image2: model must be a supported model/quality pair')
+  }
+  return model
 }
 
 /**
@@ -335,14 +362,19 @@ export class Image2ModeService extends TypertRemoteService {
    * Re-run one slot of a job in place: same prompt, ratio, and references,
    * merged back into that job's own snapshot, session events, and history row,
    * so a hole in the grid fills instead of a second card appearing. Serialized
-   * per job id, so two retries of one job never interleave checkpoints.
-   * @param request - live Session, job identity, and slot position.
+   * per job id, so two retries of one job never interleave checkpoints. An
+   * optional `model` override runs this one slot on a different model+quality
+   * than the job's own (a downgrade retry away from an unstable model); the
+   * merged slot then carries that override so the grid can show which model
+   * actually produced it.
+   * @param request - live Session, job identity, slot position, and optional model override.
    * @returns the merged terminal snapshot, or the addressed miss.
    */
   @Remote('retrySlot')
   async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const override = resolveOverride(request.model)
     return this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
       const table = this.requireTable()
       const row = table.get(request.jobId)
@@ -350,7 +382,8 @@ export class Image2ModeService extends TypertRemoteService {
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
       }
-      const resolved = resolveImage2Model(row.model)
+      const selection = override ?? row.model
+      const resolved = resolveImage2Model(selection)
       const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
         jobId: request.jobId,
         prompt: row.prompt,
@@ -360,9 +393,10 @@ export class Image2ModeService extends TypertRemoteService {
         variants: row.variants,
         snapshot,
       })
-      // The retry replays the row, never the composer: the prompt, model,
-      // resolution, and references it re-runs with are the ones that produced
-      // the hole in this grid.
+      // The retry replays the row, never the composer: the prompt, resolution,
+      // and references it re-runs with are the ones that produced the hole in
+      // this grid. The model is the row's own, unless `override` names a
+      // downgrade target for this one slot.
       const run = this.ctx.imageGeneration.generate({
         prompt: row.generationPrompt,
         aspectRatio: row.aspectRatio,
@@ -372,7 +406,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...row.references.length === 0 ? {} : { referenceImages: row.references },
       }, {
         onUpdate: (kernelSnapshot) => {
-          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot))
+          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), override)
           // Progress only: the job already opened with its own start event, and
           // a second start would fork the Conversation Node.
           session.append('image2/job-progress', payload(checkpoint))
@@ -380,7 +414,7 @@ export class Image2ModeService extends TypertRemoteService {
       })
       this.liveJobs.set(request.jobId, run)
       try {
-        const merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result))
+        const merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result), override)
         session.append('image2/job-end', payload(merged))
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))

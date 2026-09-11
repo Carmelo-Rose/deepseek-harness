@@ -267,6 +267,17 @@ export interface Image2JobSlot {
   readonly image?: ImageAttachmentRef
   /** Last failure reason of this slot. */
   readonly error?: string
+  /** Whether {@link error} traces to the vendor's own response or to this service's own code/config/I-O. */
+  readonly errorSource?: 'vendor' | 'local'
+  /** The vendor's own raw rejection text, present only when its response body carried one. */
+  readonly errorDetail?: string
+  /**
+   * The model + quality selection that produced this slot, present only when
+   * it differs from the job's own {@link Image2JobSnapshot.model} — i.e. after
+   * a `retrySlot` call that overrode the model (a downgrade retry). Absent
+   * slots are understood to have used the job's own model.
+   */
+  readonly model?: Image2ModelSelection
 }
 
 /** Whole-run checkpoint carried on every `image2/job-*` event. */
@@ -399,6 +410,12 @@ export interface Image2RetrySlotRequest {
   readonly jobId: Image2JobId
   /** Zero-based slot position to re-run. */
   readonly index: number
+  /**
+   * Model + quality override for this one re-run (a downgrade retry away from
+   * an unstable model). Omit to replay the job's own `model`, unchanged —
+   * today's default behavior.
+   */
+  readonly model?: Image2ModelSelection
 }
 
 /** Soft-cancel one in-flight Image2 job. */

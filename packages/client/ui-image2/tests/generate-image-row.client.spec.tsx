@@ -258,6 +258,31 @@ describe('GenerateImageRow', () => {
     expect(screen.getByText('图片生成任务超时')).toBeTruthy()
   })
 
+  it('a failed slot shows its vendor/local source tag and an expandable raw detail', async () => {
+    render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta(
+      [image('sha256:a')],
+      [
+        {
+          index: 1,
+          error: '内容被供应商安全策略拦截，请调整描述后重试',
+          errorSource: 'vendor',
+          errorDetail: 'Your request has been blocked for safety reasons.',
+        },
+        { index: 2, error: '图片下载失败：内容为空', errorSource: 'local' },
+      ],
+    )))} />)
+    expect(screen.getByText('供应商问题')).toBeTruthy()
+    expect(screen.getByText('项目问题')).toBeTruthy()
+    // Raw vendor text stays collapsed until asked for.
+    expect(screen.queryByText('Your request has been blocked for safety reasons.')).toBeNull()
+    // Only the vendor failure carries a detail to expand.
+    expect(screen.getAllByRole('button', { name: '查看原始报错' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '查看原始报错' }))
+    expect(screen.getByText('Your request has been blocked for safety reasons.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '收起' }))
+    expect(screen.queryByText('Your request has been blocked for safety reasons.')).toBeNull()
+  })
+
   it('zero committed images reads as all-failed', () => {
     const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([], [
       { index: 0, error: '已停止，未再重试' },
