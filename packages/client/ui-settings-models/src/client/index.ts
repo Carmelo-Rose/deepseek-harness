@@ -19,14 +19,16 @@ import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import { DeepSeekOnboardingDialog } from './DeepSeekOnboardingDialog.tsx'
 import type { DeepSeekOnboardingInjected } from './DeepSeekOnboardingDialog.tsx'
-import { WelcomeNotice } from './WelcomeNotice.tsx'
-import type { WelcomeNoticeInjected } from './WelcomeNotice.tsx'
-import { decodeWelcomeSection, WelcomeNoticeStore } from './welcome-store.ts'
+// Welcome notice disabled: restore these imports together with the
+// welcomeController block and the 'welcome-notice' registration below.
+// import { WelcomeNotice } from './WelcomeNotice.tsx'
+// import type { WelcomeNoticeInjected } from './WelcomeNotice.tsx'
+// import { decodeWelcomeSection, WelcomeNoticeStore } from './welcome-store.ts'
 import { ModelsSettingsStore } from './store.ts'
 import { createModelsOperations } from './operations.ts'
 import { createSettingsSchemaOperations } from './schema-operations.ts'
 import { en, zh, type ModelsKey } from './locales.ts'
-import { WELCOME_NOTICE_SETTINGS_NAMESPACE } from '../onboarding-copy.ts'
+// import { WELCOME_NOTICE_SETTINGS_NAMESPACE } from '../onboarding-copy.ts'
 
 export type { ModelsSectionInjected, ModelsSectionProps } from './ModelsSection.tsx'
 export type { ModelsFooterOwnerProps, ProviderCardExtrasOwnerProps } from './slot-contract.ts'
@@ -99,15 +101,15 @@ export function apply(ctx: ClientContext): void {
   })
   // The scope's own memory mode is what keeps a remote browser process-local,
   // so the store needs no isLoopback branch of its own.
-  const welcomeController = new WelcomeNoticeStore(ctx.settingsScope.bind({
-    namespace: WELCOME_NOTICE_SETTINGS_NAMESPACE,
-    decode: decodeWelcomeSection,
-  }))
-  const welcomeInjected = (): WelcomeNoticeInjected => ({
-    controller: welcomeController,
-    hooks: { welcome: welcomeController.store },
-    t,
-  })
+  // const welcomeController = new WelcomeNoticeStore(ctx.settingsScope.bind({
+  //   namespace: WELCOME_NOTICE_SETTINGS_NAMESPACE,
+  //   decode: decodeWelcomeSection,
+  // }))
+  // const welcomeInjected = (): WelcomeNoticeInjected => ({
+  //   controller: welcomeController,
+  //   hooks: { welcome: welcomeController.store },
+  //   t,
+  // })
 
   // Pushed invalidations converge every open surface without polling. The
   // settingsScope injection makes ui-settings activate first, and remote
@@ -123,7 +125,7 @@ export function apply(ctx: ClientContext): void {
       ctx.on('connection/reset', refreshModels),
     ]
     return () => {
-      welcomeController.dispose()
+      // welcomeController.dispose()
       for (const dispose of disposers) dispose()
     }
   }, 'ui-settings-models: pushed invalidations')
@@ -139,12 +141,16 @@ export function apply(ctx: ClientContext): void {
       'settings.models.footer': { kind: 'list', scope: 'root' },
     },
   }, ModelsSection))
-  ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
-    name: 'settings.onboarding',
-    id: 'welcome-notice',
-    order: -100,
-    inject: welcomeInjected,
-  }, WelcomeNotice))
+  // The internal-testing notice opens onboarding: its negative order mounts it
+  // before every other step, including the DeepSeek dialog below.
+  // Disabled by request (2026-09-11): restore this registration together with
+  // the welcomeController block and the welcome imports to bring it back.
+  // ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+  //   name: 'settings.onboarding',
+  //   id: 'welcome-notice',
+  //   order: -100,
+  //   inject: welcomeInjected,
+  // }, WelcomeNotice))
   ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'deepseek-official',

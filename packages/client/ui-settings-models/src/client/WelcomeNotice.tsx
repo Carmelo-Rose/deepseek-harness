@@ -34,6 +34,9 @@ export type WelcomeNoticeProps =
 export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
   const { complete, controller, useWelcome, t } = props
   const state = useWelcome(snapshot => snapshot)
+  // complete() hands the onboarding coordinator to the next ordered step and
+  // must run at most once per mount: a successful acknowledge and the
+  // acknowledgement effect below can both reach it.
   const finished = useRef(false)
   const finish = useCallback((): void => {
     if (finished.current) return
@@ -41,16 +44,25 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
     complete()
   }, [complete])
 
+  // One idempotent load from idle; later scope pushes arrive through the
+  // controller's own subscription.
   useEffect(() => {
     if (state.status === 'idle') void controller.load()
   }, [controller, state.status])
 
+  // Rendering null cannot advance the coordinator: an already acknowledged
+  // copy version still owes one complete() so the next step can take
+  // ownership (returning users pass straight through).
   useEffect(() => {
     if (state.acknowledged) finish()
   }, [finish, state.acknowledged])
 
+  // Nothing to show while the scope answer is pending or this copy version is
+  // already acknowledged; ready, saving, and error all render the modal.
   if (state.status === 'idle' || state.status === 'loading' || state.acknowledged) return null
 
+  // Continue advances only when the acknowledgement actually persisted; a
+  // refused write keeps the modal open on the error alert.
   const acknowledge = async (): Promise<void> => {
     if (await controller.acknowledge()) finish()
   }
