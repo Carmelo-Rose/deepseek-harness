@@ -69,12 +69,18 @@ export function subscribeGallerySelection(listener: Listener): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** Snapshot of every selected item in insertion order. */
+/**
+ * Snapshot of every selected item in insertion order.
+ * @returns the selected items in insertion order.
+ */
 export function listGallerySelection(): readonly GallerySelectionItem[] {
   return [...store().items.values()]
 }
 
-/** Which gallery host currently owns the single portal dock. */
+/**
+ * Which gallery host currently owns the single portal dock.
+ * @returns the owning gallery host id, or null when no host has claimed it.
+ */
 export function gallerySelectionDockOwner(): string | null {
   return store().dockOwner
 }
@@ -130,7 +136,10 @@ export function clearGallerySelection(): void {
   notify()
 }
 
-/** True when any registered owner can continue-create. */
+/**
+ * True when any registered owner can continue-create.
+ * @returns whether at least one registered owner has `canContinue` and a defined `continueWith`.
+ */
 export function gallerySelectionCanContinue(): boolean {
   for (const owner of store().owners.values()) {
     if (owner.canContinue && owner.continueWith !== undefined) return true
