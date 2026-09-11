@@ -103,6 +103,11 @@ export type WorkspaceBrowserInjected = {
    * Workspace, then the recent Workspace, or clear into the New Session view.
    */
   startSession: (workspaceId?: WorkspaceId) => void
+  /**
+   * Create and open a Session explicitly outside every Workspace
+   * (the Ungrouped group's ＋ action).
+   */
+  startScratchSession: () => void
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
   /**

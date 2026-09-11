@@ -240,6 +240,26 @@ describe('UiWorkspaceService', () => {
     expect(b.selectPanel).not.toHaveBeenCalled()
   })
 
+  it('creates and opens a Session outside every Workspace for the scratch action', async () => {
+    const b = bench({
+      sessions: sessionState([summary('current')], sid('current')),
+      workspaces: workspaceState([workspace('alpha')]),
+    })
+    b.uiWorkspace.startScratchSession()
+    await vi.waitFor(() => {
+      expect(b.sessions.open).toHaveBeenCalledWith(sid('created-none'))
+    })
+    expect(b.sessions.create).toHaveBeenCalledWith({})
+  })
+
+  it('keeps the current selection when scratch creation fails', async () => {
+    const b = bench()
+    b.sessions.create.mockRejectedValueOnce(new Error('scratch failed'))
+    b.uiWorkspace.startScratchSession()
+    await flush()
+    expect(b.sessions.open).not.toHaveBeenCalled()
+  })
+
   it('leaves a later panel selection in place when New Session finishes', async () => {
     const b = bench({
       sessions: sessionState([summary('current')], sid('current')),
@@ -602,5 +622,20 @@ describe('UiWorkspaceService', () => {
     ctx.provide('remote.directoryPicker', directoryPicker.remote as never)
 
     await expect(uiWorkspace.pickDirectory()).resolves.toBe('/late')
+  })
+
+  it('rejects directory operations when no picker exists in the composition', async () => {
+    const ctx = new Context()
+    const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
+    const sessions = new FakeSessions(sessionState([], undefined, 'pending'))
+    const uiWorkspace = new UiWorkspaceService(
+      ctx,
+      undefined,
+      workspaces,
+      sessions as unknown as ISessions,
+    )
+
+    await expect(uiWorkspace.pickDirectory())
+      .rejects.toThrow('directory picker is unavailable in this composition')
   })
 })

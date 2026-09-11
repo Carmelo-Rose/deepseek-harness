@@ -234,7 +234,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
-  'useSessions' | 'useSessionPendingInteraction' | 'startSession' | 'open' | 'forkSession'
+  'useSessions' | 'useSessionPendingInteraction' | 'startSession' | 'startScratchSession' | 'open' | 'forkSession'
   | 'insertWorkspaceBefore' | 'insertSessionBefore' | 't' | 'usePanelInfo'
 > & {
   /** Host account home for POSIX hover-path abbreviation. */
@@ -274,7 +274,7 @@ type SessionTreeProps = Pick<
 
 /** The scrolling session tree; unmounting drops the sessions subscription and expand-all state. */
 function SessionTree({
-  useSessions, useSessionPendingInteraction, startSession, open, forkSession, workspaces, archivedSessionIds,
+  useSessions, useSessionPendingInteraction, startSession, startScratchSession, open, forkSession, workspaces, archivedSessionIds,
   workspaceReady, usePanelInfo,
   onRenameRequest, onDeleteRequest, onSessionRename, onSessionArchive,
   insertWorkspaceBefore, insertSessionBefore, orderBy,
@@ -530,9 +530,14 @@ function SessionTree({
                   setGroupExpanded(group.key, !group.expanded)
                 }}
                 onCreate={() => {
+                  setGroupExpanded(group.key, true)
                   if (group.workspaceId !== undefined) {
-                    setGroupExpanded(group.key, true)
                     startSession(group.workspaceId)
+                  } else {
+                    // The Ungrouped bucket has no Workspace to target: a
+                    // scratch Session keeps its no-Workspace meaning, which
+                    // the Workspace-inheriting startSession would lose.
+                    startScratchSession()
                   }
                 }}
                 drag={workspaceDragProps}
@@ -846,6 +851,7 @@ export function WorkspaceBrowser({
   useStore,
   actions,
   startSession,
+  startScratchSession,
   open,
   renameSession,
   forkSession,
@@ -1305,6 +1311,7 @@ export function WorkspaceBrowser({
                 setSessionOrder={actions.setSessionOrder}
                 archivedSessionIds={archivedSessionIds}
                 startSession={startSession}
+                startScratchSession={startScratchSession}
                 open={open}
                 insertWorkspaceBefore={insertWorkspaceBefore}
                 insertSessionBefore={insertSessionBefore}

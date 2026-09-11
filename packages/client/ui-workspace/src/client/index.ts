@@ -103,6 +103,7 @@ export function apply(ctx: Context): void {
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId) => { uiWorkspace.startSession(workspaceId) },
+    startScratchSession: () => { uiWorkspace.startScratchSession() },
     open: openSession,
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
