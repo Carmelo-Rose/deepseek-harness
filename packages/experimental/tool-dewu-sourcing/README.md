@@ -11,7 +11,8 @@ Two model-facing tools screen a 1688 supplier catalog for products nobody sells 
 
 ## Summary
 
-`dsh-experimental-tool-dewu-sourcing` orchestrates two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask the user which one to screen; with a `category` it returns the collected offers and the main-image paths `catalog.mjs` downloaded. `dewu_sourcing_run` then screens those offers strictly one at a time: each main image goes through `runBridgeSearch` from `dsh-experimental-tool-dewu-bridge` with `--post-count 0`, the Top5 crops plus the supplier image go to Ark in one request, and the verdict is binary — a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed rather than counted as qualified. The report is rewritten after every offer, and a rerun of the same URL and category resumes from `state.json`. Risk control on either side stops the whole batch with the screenshot path; nothing here bypasses a captcha. Choose it only on the machine that hosts both bridges. No runtime invariant companion is published; the tools' side effects — two external CLI subprocesses, the Ark HTTP judgement, and report files under one run directory — are each owned by their own service or by the external tree, beyond the tool and job registries' own contracts.
+
+Orchestrate two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask which to screen; with one it returns the collected offers and their downloaded main-image paths. `dewu_sourcing_run` screens those offers strictly one at a time, judging each through the Dewu bridge and Ark: a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed. The report is rewritten after every offer; a rerun resumes from `state.json`. Mount it only where both bridges live.
 
 ## Table of Contents
 
@@ -130,5 +131,7 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 <summary>Working context for maintainers — click to expand</summary>
 
 Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs (one as `catalog.mjs`, one as a `.py` name executed by node) and stub `fetch` for Ark, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
+
+No runtime invariant companion is published; the tools' side effects — two external CLI subprocesses, the Ark HTTP judgement, and report files under one run directory — are each owned by their own service or by the external tree, beyond the tool and job registries' own contracts.
 
 </details>

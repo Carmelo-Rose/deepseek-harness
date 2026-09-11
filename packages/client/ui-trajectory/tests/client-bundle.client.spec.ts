@@ -85,7 +85,7 @@ describe('tsdown client artifact', () => {
     // handle and the Host-facing settings/remote seams).
     const sessions = { binding: () => undefined }
     ctx.provide('sessions', sessions)
-    const uiConversation = new UiConversation(ctx, sessions as never)
+    const uiConversation = new UiConversation(ctx, sessions as never, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 })
     const { events, views } = uiConversation
     ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
     ctx.provide('remote', { $on: () => () => {} } as never)

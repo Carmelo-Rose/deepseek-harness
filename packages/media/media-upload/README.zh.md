@@ -11,7 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
-推理厂商读不到本进程的内存，也读不到本网络的文件系统。把字节内嵌成 base64 data URL 是绕开这一点的办法，但**只对小负载成立**：厂商对编码后请求体的上限，远低于它们通过 URL 能接受的体积——同一个模型，DashScope 内嵌只给 10MB，走 URL 却给到 2GB——所以再大一点的东西必须先落到某个可拉取的地方。`dsh-media-upload` 就是这条 seam。这个"某个地方"到底在哪（哪个云、哪个桶、公读还是预签名、活多久），是部署自己的决定，正是这一点让它成为 seam 而不是一个工具函数。该服务不掌握任何存储知识，自身也不做任何 I/O。请挂载它并配上一个 provider，例如 [`dsh-media-upload-tos`](../media-upload-tos/README.zh.md)；今天唯一的消费方是 [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.zh.md)。不发布运行时不变式伴生入口；该注册表只持有 provider 注册，没有独立的事件序列或持久数据关系。
+
+推理厂商读不到本进程的内存，也读不到本网络的文件系统，而内嵌 base64 能撑的余地很有限：厂商对编码后请求体的上限，远低于它们通过 URL 能接受的体积——同一个模型，DashScope 内嵌只给 10MB，走 URL 却给到 2GB——所以再大一点的东西必须先落到某个可拉取的地方。这条 seam 把消费方手里的字节变成那个 URL。字节最终落在哪（哪个云、哪个桶、公读还是预签名、活多久）是部署自己的决定。请挂载它并配上一个 provider，例如 [`media-upload-tos`](../media-upload-tos/README.zh.md)。
 
 ## 目录
 
@@ -73,5 +74,7 @@ kind: "package-reference"
 `available` 之所以存在，是因为消费方那个决定是**分叉**而不是兜底：`video_to_prompt` 要根据这个答案先定下自己的字节上限，而两种情况下的上限差了一个数量级，这一切发生在它读第一个字节之前。如果只能靠调 `upload()` 才知道答案，它就得先把文件读完，再发现自己根本没被允许这么做。
 
 这里不涉及 `data/users` 那类隐私分区问题：seam 存的是消费方交给它的东西，返回的是它去了哪里。那个对象是不是全世界可读，属于 provider 的契约——而 `dsh-media-upload-tos` 刻意让它的桶保持私有。
+
+不发布运行时不变式伴生入口；该注册表只持有 provider 注册，没有独立的事件序列或持久数据关系。
 
 </details>

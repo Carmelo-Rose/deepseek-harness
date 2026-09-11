@@ -11,7 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-video-to-prompt` 把 `video_to_prompt` 工具交给模型：一次调用把一个视频——公网链接或本地文件——反推为逐镜头拉片、同时覆盖画面与声音的风格总结，以及一段可复用的视频生成提示词，中英双语输出。默认模型是 **omni** 模型（DashScope 的 `qwen3.5-omni-plus`），因为指令里问的是 BGM、旁白与音效，纯画面的视觉模型答不了这部分。本地 `videoPath` 经可选的 `ctx.fs` 服务读取并内嵌为 base64 data URI；体积超过内嵌上限的视频会带着数值与替代做法直接失败，而不是悄悄降级。除纯文本答复外，工具还输出结构化的 `presentationMeta`（`shots`、`storyboard`、`summary`、`reusablePrompt`），驱动 Web 客户端的两个输出模块。当模型需要描述一段既有视频以便重新生成时使用它。不发布运行时不变式伴生入口；该包只注册一个无状态工具，除工具 registry 自身的契约外没有独立的事件序列或可变数据关系。
+
+把 `video_to_prompt` 工具交给模型：一次调用把一段视频——公网链接或本地文件——反推为逐镜头拉片、同时覆盖画面与声音的风格总结，以及一段可复用的视频生成提示词，中英双语输出。默认使用 omni 模型，因为指令里问的是 BGM、旁白与音效，纯画面的视觉模型答不了。本地 `videoPath` 经 `ctx.fs` 读取并内嵌为 base64；体积超过内嵌上限的视频会带着数值与替代做法直接失败。结构化 `presentationMeta` 驱动 Web 客户端的输出模块。
 
 ## 目录
 
@@ -125,5 +126,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 请求刻意使用裸 `fetch`。`@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 内容块，把这条链路接进共享 LLM 栈就意味着为一个工具扩展那个模型——因此内容块直接走线上协议。
 
 `src/prompt.ts` 里的 `VIDEO_OMNI_PROMPT` 是逐字迁移自 Mono 的、被钉住的模型可见文本。不要改写它；正是这份措辞在生产使用中产出了可用的拉片结果。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走，与那套 UI 的呈现一致。
+
+不发布运行时不变式伴生入口；该包只注册一个无状态工具，除工具 registry 自身的契约外没有独立的事件序列或可变数据关系。
 
 </details>

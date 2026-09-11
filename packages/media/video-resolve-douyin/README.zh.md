@@ -11,7 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-video-resolve-douyin` 把 `https://v.douyin.com/xxx` 变成视频字节，好让 [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.zh.md) 这类消费方去分析它。它用真实浏览器打开分享 URL，读取页面为自己抓取的那些载荷，再给这些载荷暴露出的视频源打分排序，下载排名最高、且确实返回真实视频字节的那一个。浏览器不是图省事：抖音对未签名的 HTTP 客户端根本不给任何视频源，而它详情接口要的签名是页面自己的 JS 算出来的——所以这个请求必须由页面来发。**不做任何请求签名，也没有复刻签名算法。** 该 provider 不需要凭据，但需要一个已安装的浏览器渠道和一个超时。旧的页面读取路径作为无浏览器时的兜底保留。移植自 Mono 扩展，而 Mono 在用的那套抖音模块正是同样的做法。
+
+把 `https://v.douyin.com/xxx` 分享链接变成视频字节，供 [`tool-video-to-prompt`](../tool-video-to-prompt/README.zh.md) 之类的消费方分析。它用真实浏览器打开分享页，读取页面自己发起的那些请求载荷，对其中暴露的视频源排序，并下载排序最高且确实返回真实视频字节的那一个。浏览器不是图方便：抖音对未签名的 HTTP 客户端根本不提供视频源，而详情接口索要的签名由页面自己的 JavaScript 算出。**本包不执行也不重新实现任何请求签名。** provider 需要的是浏览器通道，不是凭据。
 
 ## 目录
 
@@ -117,5 +118,7 @@ kind: "package-reference"
 `src/parse.ts` 是纯函数、零依赖，因此整个页面形状契约都能用 fixture HTML 在无网络下测试；`src/provider.ts` 拥有全部 fetch，`src/browser.ts` 拥有浏览器。请保持这条切分——正是它让页面改版可诊断，也正因如此 `src/browser.ts` 接收一个注入的 `BrowserLauncher`，好让 `tests/browser.spec.ts` 不需要真浏览器就能跑通整条流程。
 
 移植自 Mono 部署的 veFaaS `video/resolve` 函数，随后对着线上平台做了纠正：那个服务端爬虫正是被抖音风控干掉的那一半，而 Mono **在用**的那套抖音模块（`douyin/README.md`）是通过真实浏览器标签页解析的——页面内部发出的 fetch 自带合法签名。这里的浏览器路径就是同一个机制，只是不依赖扩展。Mono 那版最后还会上传到对象存储并返回预签名 URL，因为它的消费方是把 URL 交给厂商的。本移植目前仍止步于字节：`video_to_prompt` 会把它们内嵌成 base64，因此还不涉及对象存储。
+
+不发布运行时不变式伴生入口；该包只注册一个由浏览器驱动的 provider，没有独立的事件序列或可变数据关系。
 
 </details>

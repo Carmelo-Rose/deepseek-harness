@@ -11,7 +11,8 @@ The Douyin `VideoResolveProvider`: drives a real browser to the share page, rank
 
 ## Summary
 
-`dsh-video-resolve-douyin` turns `https://v.douyin.com/xxx` into video bytes so a consumer such as [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.md) can analyze it. It opens the share URL in a real browser and reads the payloads the page fetches for itself, then ranks the video sources those payloads expose and downloads the highest-ranked one that answers with real video bytes. The browser is not a convenience: Douyin serves an unsigned HTTP client no video source at all, and the signature its detail endpoint demands is computed by the page's own JavaScript — so the page has to make that request. **No request signing is performed and none is reimplemented.** The provider needs no credential; it needs an installed browser channel and a timeout. The older page-read path is kept as the no-browser fallback. Ported from the Mono extension, whose shipping Douyin module works the same way.
+
+Turn a `https://v.douyin.com/xxx` share link into video bytes so a consumer such as [`tool-video-to-prompt`](../tool-video-to-prompt/README.md) can analyze it. It opens the share URL in a real browser, reads the payloads the page fetches for itself, ranks the video sources they expose, and downloads the highest-ranked one that answers with real video bytes. The browser is not a convenience: Douyin serves an unsigned HTTP client no video source at all, and the signature its detail endpoint demands is computed by the page's own JavaScript. **No request signing is performed or reimplemented.** The provider needs a browser channel, not a credential.
 
 ## Table of Contents
 
@@ -117,5 +118,7 @@ None. The provider performs no request assembly.
 `src/parse.ts` is pure and dependency-free so the whole page-shape contract is testable from fixture HTML with no network; `src/provider.ts` owns every fetch and `src/browser.ts` owns the browser. Keep that split — it is what makes a page-shape change diagnosable, and it is why `src/browser.ts` takes an injected `BrowserLauncher` so `tests/browser.spec.ts` exercises the whole flow without one.
 
 Ported from the Mono deployment's veFaaS `video/resolve` function, then corrected against the live platform: that server-side scraper is the half Douyin's risk control defeats, while Mono's *shipping* Douyin module (`douyin/README.md`) resolves through a real browser tab whose in-page fetches carry valid signatures. The browser path here is that mechanism without the extension. Mono's version also ends by uploading to object storage and returning a presigned URL, because its consumer passed a URL to the vendor. This port still stops at bytes: `video_to_prompt` inlines them as base64, so no object storage is involved yet.
+
+No runtime invariant companion is published; the package registers one browser-driven provider with no independent event sequence or mutable data relation.
 
 </details>

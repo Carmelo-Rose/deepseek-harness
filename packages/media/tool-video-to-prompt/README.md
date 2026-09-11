@@ -11,7 +11,8 @@ The model-facing `video_to_prompt` tool: turns a video into a bilingual three-se
 
 ## Summary
 
-`dsh-tool-video-to-prompt` gives the model the `video_to_prompt` tool: one call turns a video — a public link or a local file — into a shot-by-shot breakdown, a style summary covering both picture and sound, and one reusable video-generation prompt, in Chinese and English. The default model is an **omni** model (`qwen3.5-omni-plus` on DashScope) because the instruction asks about BGM, voiceover, and sound effects, which a picture-only vision model cannot answer. A local `videoPath` is read through the optional `ctx.fs` service and inlined as a base64 data URL; a video too large to inline fails loud with the numbers and the workaround rather than silently degrading. Beyond the plain-text answer the tool ships a structured `presentationMeta` (`shots`, `storyboard`, `summary`, `reusablePrompt`) that drives the Web client's two output modules. Choose it when the model must describe an existing video for re-generation. No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
+
+Give the model the `video_to_prompt` tool: one call turns a video — a public link or a local file — into a shot-by-shot breakdown, a style summary covering picture and sound, and one reusable video-generation prompt, in Chinese and English. The default is an omni model, because the instruction asks about BGM, voiceover, and sound effects, which a picture-only model cannot answer. A local `videoPath` is read through `ctx.fs` and inlined as base64; a video too large to inline fails loud with the numbers and the workaround. A structured `presentationMeta` drives the Web client's output modules.
 
 ## Table of Contents
 
@@ -125,5 +126,7 @@ A standalone single-purpose tool (no capability seam): the vendor call lives dir
 The request is a bare `fetch` on purpose. `@ai-sdk/openai-compatible` has no `video_url` content block in its message model, so routing this through the shared LLM stack would mean extending that model for one tool — the block goes on the wire directly instead.
 
 `VIDEO_OMNI_PROMPT` in `src/prompt.ts` is pinned model-facing text migrated verbatim from Mono. Do not paraphrase it; its wording is what produced usable breakdowns in production use. `src/parse.ts` owns every bound applied to the parsed meta (`MAX_SHOTS`, `MAX_CELL_CHARS`, `MAX_SECTION_CHARS`, `MAX_STORYBOARD_CHARS`) because that value is persisted into the session log and crosses the WebSocket mux. Where it splits the answer into `storyboard` and `summary` is migrated from Mono's `splitVideoBlock` (`src/popup/workflow-video.js`) — the first summary heading, so the reusable prompt travels with the summary the way that UI presents it.
+
+No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
 
 </details>

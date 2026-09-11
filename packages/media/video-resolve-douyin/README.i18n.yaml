@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/video-resolve-douyin/README.md
-README.md: a190155f6c29311c45a79f855b010e7cf87a3ac2
-README.zh.md: 7538a8423f01c985cf601aabe90f4c9b0221c5a4
+README.md: 6e5c0f5f9c39204df8e06cb1a19516b4c1da7d70
+README.zh.md: 545935c2a9e51ccf97d8aa9349e85c4e0f99e540

@@ -14,9 +14,20 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateImageRow } from '../src/client/GenerateImageRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+/** Stands in for a viewport that never reaches the observed tile. */
+class OffscreenObserver {
+  observe(): void {}
+  disconnect(): void {}
+}
 
 const t = makeTranslate(zh)
+
+type ImageLoader = (attachment: ImageAttachmentRef, variant: string) => Promise<string>
 
 const ARGS = JSON.stringify({ prompt: '一只坐在窗台上的橘猫' })
 
@@ -40,7 +51,7 @@ const runningCall = (argsRaw: string) =>
 
 function rowProps(
   block: unknown,
-  loadImage: (attachment: ImageAttachmentRef) => Promise<string> = vi.fn(async () => 'blob:image'),
+  loadImage: ImageLoader = vi.fn(async () => 'blob:image'),
 ): Parameters<typeof GenerateImageRow>[0] {
   return {
     callId: 'c1', toolName: 'generate_image', block, t, loadImage,
@@ -86,6 +97,105 @@ describe('GenerateImageRow', () => {
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
 
+  it('holds a tile read until the tile reaches the viewport', () => {
+    vi.stubGlobal('IntersectionObserver', OffscreenObserver)
+    const loadImage = vi.fn(async () => 'blob:never-asked')
+    const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
+    expect(loadImage).not.toHaveBeenCalled()
+    expect(view.container.textContent).toContain('加载中')
+  })
+
+  it('leaves the tile alone when the stored image cannot be saved', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const loadImage = vi.fn(async (_ref: ImageAttachmentRef, variant: string) => {
+        if (variant === 'original') throw new Error('stored bytes gone')
+        return 'blob:thumbnail'
+      })
+      render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
+      await waitFor(() => { expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy() })
+      fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
+      await waitFor(() => { expect(loadImage).toHaveBeenCalledWith(expect.anything(), 'original') })
+      expect(click).not.toHaveBeenCalled()
+      expect(screen.getByAltText('生成图片')).toBeTruthy()
+    } finally {
+      click.mockRestore()
+    }
+  })
+
+  it('shows the tile version in the lightbox when the stored image cannot be read', async () => {
+    const loadImage = vi.fn(async (_ref: ImageAttachmentRef, variant: string) => {
+      if (variant === 'original') throw new Error('stored bytes gone')
+      return 'blob:thumbnail'
+    })
+    render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => { expect(loadImage).toHaveBeenCalledWith(expect.anything(), 'original') })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:thumbnail')
+  })
+
+  it('a long tile surfaces its own retry control when its bytes cannot be shown', async () => {
+    const loadImage = vi.fn(async () => 'blob:long')
+    const view = render(<GenerateImageRow {...rowProps(
+      resultNode(ARGS, okMeta([image('sha256:long', { width: 100, height: 200 })])), loadImage,
+    )} />)
+    const tile = await screen.findByAltText('生成图片')
+    expect(view.container.querySelector('[data-long]')).not.toBeNull()
+    fireEvent.error(tile)
+    expect(await screen.findByText('加载失败，点击重试')).toBeTruthy()
+  })
+
+  it('closes the lightbox from its close control', async () => {
+    render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')]))) } />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '关闭原图预览' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('drops the lightbox when its frame leaves the gallery', async () => {
+    const loadImage = vi.fn(async () => 'blob:image')
+    const view = render(<GenerateImageRow {...rowProps(
+      resultNode(ARGS, okMeta([image('sha256:a'), image('sha256:b')])), loadImage,
+    )} />)
+    await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
+    const opens = screen.getAllByRole('button', { name: '查看原图：生成图片' })
+    expect(opens).toHaveLength(2)
+    fireEvent.click(opens[1]!)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    // The open frame's index no longer exists: the cursor resets instead of
+    // pointing past the shrunken gallery.
+    view.rerender(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps the open frame when a move-time tile read fails', async () => {
+    let displays = 0
+    const loadImage = vi.fn(async (_ref: ImageAttachmentRef, variant: string) => {
+      if (variant === 'original') return 'blob:full'
+      displays += 1
+      if (displays > 3) throw new Error('move-time tile read gone')
+      return 'blob:thumb'
+    })
+    render(<GenerateImageRow {...rowProps(
+      resultNode(ARGS, okMeta([image('sha256:a'), image('sha256:b')])), loadImage,
+    )} />)
+    await waitFor(() => { expect(screen.getAllByRole('button', { name: '查看原图：生成图片' })).toHaveLength(2) })
+    fireEvent.click(screen.getAllByRole('button', { name: '查看原图：生成图片' })[0]!)
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => { expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:full') })
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }))
+    // The failed tile re-read leaves no frame until the stored read lands;
+    // the dialog returns once it does, so the frame is never stuck.
+    await waitFor(() => {
+      expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe('blob:full')
+    })
+    expect(loadImage.mock.calls.filter(([_ref, variant]) => variant === 'display')).toHaveLength(4)
+  })
+
   it('opens the lightbox from a direct click on the image', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
     await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
@@ -104,13 +214,14 @@ describe('GenerateImageRow', () => {
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
 
-  it('the per-tile download triggers one anchor download of the loaded URL', async () => {
+  it('the per-tile download triggers one anchor download of the stored image', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     try {
       render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a', { name: 'cat.png' })])))} />)
       await waitFor(() => { expect(screen.getByRole('button', { name: '下载：cat.png' })).toBeTruthy() })
       fireEvent.click(screen.getByRole('button', { name: '下载：cat.png' }))
-      expect(click).toHaveBeenCalledTimes(1)
+      // Saving resolves the stored version first, so the anchor fires a tick later.
+      await waitFor(() => { expect(click).toHaveBeenCalledTimes(1) })
       const anchor = click.mock.instances[0] as HTMLAnchorElement
       expect(anchor.href).toBe('blob:image')
       expect(anchor.download).toBe('cat.png')
@@ -263,6 +374,7 @@ describe('GenerateImageRow', () => {
       ])), loadImage)} />)
       await waitFor(() => { expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy() })
       fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
+      await waitFor(() => { expect(click).toHaveBeenCalled() })
       const anchor = click.mock.instances.at(-1) as HTMLAnchorElement
       expect(anchor.download).toBe('生成图片-1.jpg')
     } finally {

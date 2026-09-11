@@ -9,7 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Host kernel for product-set generation (`ctx.productPipeline`). It validates one folder run, then cutouts, WhiteField main and SKU images, paid detail slots through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`. The [product-pipeline kernel Agent Note](../../../.agents/notes/implemented/feature/2026-08-22-product-pipeline-kernel.md) owns the migration boundary; the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) records why the release bundle mounts this kernel through the product-pipeline overlay rather than its default roster. Compose it only where ComfyUI, the Toolbox gateway, and the product filesystem roots are configured. No runtime invariant companion is published; the in-process scheduler is instance-local and is not a session-log event sequence, and each run keeps staging inside that call.
+
+Host kernel for product-set generation: give it one product folder and it validates the run, produces cutouts, WhiteField main and SKU images, and paid detail slots through `ctx.imageGeneration`, lays them out, and publishes atomically into `detailRoot`. Compose it only where ComfyUI, the Toolbox gateway, and the product filesystem roots are configured. The release bundle mounts this kernel through the product-pipeline overlay rather than its default roster — the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) records why.
 
 ## Table of Contents
 
@@ -105,5 +106,7 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 <summary>Working context for maintainers — click to expand</summary>
 
 The migration-boundary kernel Agent Note (linked in Summary) owns the planned host-service direction; re-verify the stage timing log lines described here when you change publish or request semantics.
+
+No runtime invariant companion is published; the in-process scheduler is instance-local and is not a session-log event sequence, and each run keeps staging inside that call.
 
 </details>

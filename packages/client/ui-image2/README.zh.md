@@ -8,7 +8,8 @@ kind: "package-reference"
 
 ## 概述
 
-Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词批次标题、可选中画廊、图上叠放的继续创作/下载直接操作、灯箱），以及在 Host 挂载 `image2` 时的组图工具 chip、模板卡片轨、五模型与按模型清晰度选择器、会话级 `@主体` 引用库、结构化双槽、Send 拦截、job Conversation Node、历史弹窗与反推交接。客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用 Remote。工具卡只读持久化的 `tool/result.meta`，绝不回退去猜测附件 id。 不发布运行时不变式伴生入口；该插件拥有的槽位注册与按会话视图状态由同一批 effect 释放器回收，画廊读取的仍是 Host 已持有的、耐久的工具结果元数据或 Image2 任务快照。
+
+Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提示词命名的批次行、可选择的画廊、直接叠层的继续与下载操作、灯箱——以及当 Host 挂载 `image2` 时的输入框工具 chip、模板轨道、模型与按模型的质量选择器、`@subject` 引用库、结构化双槽位、Send 拦截器、job 会话节点、历史对话框与反推交接。它只读取 Host 已经拥有的持久工具结果元数据或 Image2 job 快照，绝不猜附件 id。
 
 ## 目录
 
@@ -106,5 +107,7 @@ Send 时，拦截器基于 composer 自己看到的这次提交来规划整份�
 <summary>维护者工作上下文 — 点击展开</summary>
 
 模板应用、草稿序列化与反推交接位于 `src/client` 的 store 与 composer 胶水层，而开启模式是一次输入框工具焦点申请（`setFocus`）；keyed 工具卡与画廊是基于持久化结果元数据的纯展示。locale 键从 `image2` 命名空间解析；保持 `zh` 词典为键集事实来源，`en` 词典为完整镜像。
+
+不发布运行时不变式伴生入口；该插件拥有槽位注册与会话级视图状态，二者由同一批 effect disposer 释放；画廊读取的是 Host 已拥有的持久工具结果元数据或 Image2 job 快照。
 
 </details>

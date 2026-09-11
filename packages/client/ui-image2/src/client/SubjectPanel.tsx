@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IMAGE2_SUBJECT_NAME_MAX } from './constants.ts'
 import type { Image2Key } from './locales.ts'
@@ -27,8 +27,8 @@ export interface SubjectPanelProps {
   readonly references: readonly ComposerImageAttachment[]
   /** This Session's most recent successful generations. */
   readonly history: readonly Image2HistoryPick[]
-  /** Session-authorized loader for a durable image. */
-  readonly loadImage: (ref: ImageAttachmentRef) => Promise<string>
+  /** Session-authorized loader for a durable image version. */
+  readonly loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   readonly onCreate: (name: string, pick: Image2SubjectPick) => void
   readonly onClose: () => void
   readonly t: (key: Image2Key, params?: Record<string, unknown>) => string
@@ -79,7 +79,7 @@ export function SubjectPanel({
     let live = true
     void Promise.all(history.map(async item => [
       String(item.ref.attachmentId),
-      await loadImage(item.ref),
+      await loadImage(item.ref, 'display'),
     ] as const)).then((entries) => {
       if (live) setHistoryUrls(new Map(entries))
     }, () => {

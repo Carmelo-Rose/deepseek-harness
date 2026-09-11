@@ -46,7 +46,7 @@ export function apply(ctx: Context): void {
       key: 'generate_image',
       locale: NS,
       inject: (sessionId: SessionId): GenerateImageFace => ({
-        loadImage: attachment => conversation.resolveImage(sessionId, attachment),
+        loadImage: (attachment, variant) => conversation.resolveImage(sessionId, attachment, variant),
       }),
     }, GenerateImageRow)
   })

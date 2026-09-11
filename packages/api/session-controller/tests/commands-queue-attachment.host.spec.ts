@@ -2,7 +2,7 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, Inbox, ModelSelectionRef } from '@deepseek-ai/dsh-agent'
 import { AttachmentError, AttachmentId } from '@deepseek-ai/dsh-attachment'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageRequestPolicy } from '@deepseek-ai/dsh-attachment'
 import { createAssistantMessage, createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq,
@@ -13,6 +13,7 @@ import { subagentIdentityProjectionDefinition } from '@deepseek-ai/dsh-subagent/
 import { describe, expect, it, vi } from 'vitest'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
+import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
 import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
 
@@ -100,7 +101,7 @@ async function commandHarness(
   } as unknown as ApiSessionAgentController
   return {
     ctx,
-    controller: new SessionCommandController(ctx, agents, '/workspace'),
+    controller: new SessionCommandController(ctx, agents, '/workspace', DEFAULT_DISPLAY_IMAGE_POLICY),
     agent,
     inbox,
     steer,
@@ -294,6 +295,7 @@ function event(type: string, seq: SessionSeq, data: unknown): SessionEvent {
 async function persistedController(
   events: SessionEvent[],
   readImage: (ref: ImageAttachmentRef) => Promise<{ ref: ImageAttachmentRef; data: Uint8Array }>,
+  readImageRequest?: (ref: ImageAttachmentRef, policy: ImageRequestPolicy) => Promise<unknown>,
 ): Promise<{ ctx: Context; controller: SessionCommandController; sessionId: SessionId }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
@@ -314,9 +316,9 @@ async function persistedController(
     }),
   }) as never)
   installSessionReadTestServices(ctx)
-  ctx.provide('attachments', { readImage } as never)
+  ctx.provide('attachments', { readImage, readImageRequest } as never)
   const agents = { resolveAgent: vi.fn() } as unknown as ApiSessionAgentController
-  return { ctx, controller: new SessionCommandController(ctx, agents, '/workspace'), sessionId }
+  return { ctx, controller: new SessionCommandController(ctx, agents, '/workspace', DEFAULT_DISPLAY_IMAGE_POLICY), sessionId }
 }
 
 describe('Session attachment authorization', () => {
@@ -381,10 +383,64 @@ describe('Session attachment authorization', () => {
     const { ctx, controller, sessionId } = await persistedController(events, readImage)
 
     for (const ref of [nested, message, inserted, streamed]) {
-      await expect(controller.attachment({ sessionId, attachmentId: ref.attachmentId }))
-        .resolves.toEqual({ attachment: ref, data: 'AQ==' })
+      await expect(controller.attachment({ sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
+        .resolves.toEqual({ attachment: ref, mediaType: 'image/png', data: 'AQ==' })
     }
     expect(readImage).toHaveBeenCalledTimes(4)
+    await ctx.fiber.dispose()
+  })
+
+  it('derives the display version under the deployment policy and reports its own media type', async () => {
+    const ref: ImageAttachmentRef = {
+      attachmentId: AttachmentId('display-source'),
+      mediaType: 'image/png',
+      bytes: 90_000,
+      width: 4096,
+      height: 4096,
+    }
+    const readImageRequest = vi.fn(() => Promise.resolve({
+      variantId: 'sha256:variant',
+      attachment: ref,
+      data: Uint8Array.of(9, 9),
+      mediaType: 'image/webp',
+      bytes: 2,
+      width: 512,
+      height: 512,
+      depth: 'uchar',
+      space: 'srgb',
+      hasAlpha: false,
+    }))
+    const readImage = vi.fn(() => Promise.reject(new Error('the display read must not touch the stored bytes')))
+    const { ctx, controller, sessionId } = await persistedController(
+      [event('fixture/content', SessionSeq(0), { content: [{ type: 'image', attachment: ref }] })],
+      readImage,
+      readImageRequest,
+    )
+
+    await expect(controller.attachment({ sessionId, attachmentId: ref.attachmentId, variant: 'display' }))
+      .resolves.toEqual({ attachment: ref, mediaType: 'image/webp', data: 'CQk=' })
+    expect(readImageRequest).toHaveBeenCalledWith(ref, {
+      maxPixels: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge ** 2,
+      maxBytes: DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes,
+    })
+    expect(readImage).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it('rejects an unknown attachment variant without touching the backends', async () => {
+    const ref = imageRef('variant-bogus')
+    const readImage = vi.fn(() => Promise.reject(new Error('the variant check must run before any backend read')))
+    const readImageRequest = vi.fn(() => Promise.reject(new Error('the variant check must run before any backend read')))
+    const { ctx, controller, sessionId } = await persistedController(
+      [event('fixture/content', SessionSeq(0), { content: [{ type: 'image', attachment: ref }] })],
+      readImage,
+      readImageRequest,
+    )
+    await expectFailure(controller.attachment({
+      sessionId, attachmentId: ref.attachmentId, variant: 'bogus' as never,
+    }), 'gateway/internal')
+    expect(readImage).not.toHaveBeenCalled()
+    expect(readImageRequest).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })
 
@@ -396,9 +452,10 @@ describe('Session attachment authorization', () => {
       noPersistence,
       { resolveAgent: vi.fn() } as unknown as ApiSessionAgentController,
       '/workspace',
+      DEFAULT_DISPLAY_IMAGE_POLICY,
     )
     await expectFailure(noPersistenceController.attachment({
-      sessionId: SessionId('missing'), attachmentId: AttachmentId('att'),
+      sessionId: SessionId('missing'), attachmentId: AttachmentId('att'), variant: 'original',
     }), 'session/not-found')
 
     const missing = new Context()
@@ -412,9 +469,10 @@ describe('Session attachment authorization', () => {
       missing,
       { resolveAgent: vi.fn() } as unknown as ApiSessionAgentController,
       '/workspace',
+      DEFAULT_DISPLAY_IMAGE_POLICY,
     )
     await expectFailure(missingController.attachment({
-      sessionId: SessionId('missing'), attachmentId: 'att' as never,
+      sessionId: SessionId('missing'), attachmentId: 'att' as never, variant: 'original',
     }), 'session/not-found')
 
     for (const thrown of [
@@ -429,6 +487,7 @@ describe('Session attachment authorization', () => {
       await expectFailure(fixture.controller.attachment({
         sessionId: fixture.sessionId,
         attachmentId: ref.attachmentId,
+        variant: 'original',
       }), thrown instanceof AttachmentError ? 'session/attachment-invalid' : 'gateway/internal')
       await fixture.ctx.fiber.dispose()
     }
@@ -443,10 +502,11 @@ describe('Session attachment authorization', () => {
       ctx,
       { resolveAgent: vi.fn() } as unknown as ApiSessionAgentController,
       '/workspace',
+      DEFAULT_DISPLAY_IMAGE_POLICY,
     )
 
     await expectFailure(controller.attachment({
-      sessionId: SessionId('unreadable'), attachmentId: AttachmentId('att'),
+      sessionId: SessionId('unreadable'), attachmentId: AttachmentId('att'), variant: 'original',
     }), 'gateway/internal')
     await ctx.fiber.dispose()
   })

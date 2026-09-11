@@ -1,6 +1,8 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type {
+  FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant,
+} from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -100,9 +102,16 @@ export type MessageImageSource =
     }
   }
 
-/** Durable image loader with an optional synchronous cache read. */
-export type MessageImageLoader = ((attachment: ImageAttachmentRef) => Promise<string>) & {
-  peek?: (attachment: ImageAttachmentRef) => string | undefined
+/**
+ * Durable image loader with an optional synchronous cache read. Every caller
+ * names the version it needs: `display` for what sits in the transcript,
+ * `original` for what opening, downloading, or reusing a picture must hand over.
+ */
+export type MessageImageLoader = ((
+  attachment: ImageAttachmentRef,
+  variant: ImageDisplayVariant,
+) => Promise<string>) & {
+  peek?: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => string | undefined
 }
 
 /** Message image group handed to the optional attachment presentation plugin. */

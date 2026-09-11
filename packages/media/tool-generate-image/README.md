@@ -11,7 +11,8 @@ The model-facing `generate_image` tool: generates images through the shared [`ct
 
 ## Summary
 
-`dsh-tool-generate-image` gives the model the `generate_image` tool: one call turns the model's prompt, aspect ratio, variant count, and optional reference images into a single request against the shared `image-generation` kernel over the MONO_IMAGE vendor. The tool resolves its arguments plus recent session attachments, waits in the foreground until every variant slot ends, and returns a compact canonical value that refers to committed images by attachment rather than embedding content. It reports each slot's committed image (attachment id, media type, width, height) or its failure; when the model omits reference images, it reads the latest up-to-6 user-attached session images through `ctx.attachments` and sends them as data URLs. Vendor endpoint configuration (base URL and API key) lives on the `image-generation` service, so this package itself carries none. No runtime invariant companion is published; the package registers one stateless tool whose outputs are the tool-call events the registry owns plus attachments the store owns.
+
+Give the model the `generate_image` tool: one call turns its prompt, aspect ratio, variant count, and optional reference images into one request against the shared [`image-generation`](../image-generation/README.md) kernel. It resolves recent session attachments alongside its arguments, waits in the foreground until every variant slot ends, and answers with a compact value that names committed images by attachment instead of embedding them, reporting each slot's image or its failure. When the model omits reference images, it sends the latest up-to-6 user-attached session images. Vendor endpoints are configured on the kernel, not here.
 
 ## Table of Contents
 
@@ -98,5 +99,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <summary>Working context for maintainers — click to expand</summary>
 
 A thin tool over the shared `image-generation` kernel; base URL and API key config live on that service, not here. Revisit the foreground slot wait and the newest-first attachment resolution if the kernel ever gains a streaming or background surface.
+
+No runtime invariant companion is published; the package registers one stateless tool whose outputs are the tool-call events the registry owns plus attachments the store owns.
 
 </details>

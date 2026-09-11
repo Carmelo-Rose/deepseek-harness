@@ -210,10 +210,16 @@ Requires: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `
 export interface Config {
   /** Override platform desktop-opener detection. */
   readonly nativeOpen?: boolean
+  /** Short-edge pixel target for `session.attachment` display reads. */
+  readonly displayImageShortEdge?: number
+  /** Total-pixel ceiling for `session.attachment` display reads. */
+  readonly displayImageMaxPixels?: number
+  /** Encoded-byte target for `session.attachment` display reads. */
+  readonly displayImageMaxBytes?: number
 }
 ```
 
-Source: [`packages/api/session-controller/src/index.ts:71`](../packages/api/session-controller/src/index.ts)
+Source: [`packages/api/session-controller/src/index.ts:84`](../packages/api/session-controller/src/index.ts)
 
 <a id="deepseek-aidsh-api-settings-controller"></a>
 

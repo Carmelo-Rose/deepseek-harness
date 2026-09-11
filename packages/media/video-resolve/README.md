@@ -11,7 +11,8 @@ Service Definition for `ctx.videoResolve`: a registry of platform providers that
 
 ## Summary
 
-A share page is not a video file. Handing `https://v.douyin.com/xxx` to an inference vendor yields HTML, which a model will then describe as though it were the video, so the failure is silent and the output is fabricated. `dsh-video-resolve` is the seam that closes that gap: providers register platform knowledge, and consumers ask for bytes. Selection is by URL rather than by config — a provider claims a URL through `canResolve`, so registering several platforms side by side never becomes a question of ordering or of which id was configured. The service owns no platform knowledge and performs no I/O of its own. Mount it with at least one provider, such as [`dsh-video-resolve-douyin`](../video-resolve-douyin/README.md); its only consumer today is [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.md). No runtime invariant companion is published; the registry holds provider registrations with no independent event sequence or durable data relation.
+
+A share page is not a video file. Handing `https://v.douyin.com/xxx` to an inference vendor yields HTML, which a model will describe as though it were the video — a silent failure with fabricated output. This seam closes that gap: providers register platform knowledge, consumers ask for bytes. Selection is by URL rather than by config — a provider claims a URL through `canResolve` — so registering several platforms side by side never becomes a question of ordering. Mount it with at least one provider, such as [`video-resolve-douyin`](../video-resolve-douyin/README.md).
 
 ## Table of Contents
 
@@ -69,5 +70,7 @@ None. The seam performs no request assembly.
 <summary>Working context for maintainers — click to expand</summary>
 
 Keep platform knowledge out of this package: it holds providers and dispatches, nothing else. If a second consumer appears with a different need (a URL rather than bytes, or streaming), extend the result type rather than letting either consumer's shape dictate the contract.
+
+No runtime invariant companion is published; the registry holds provider registrations with no independent event sequence or durable data relation.
 
 </details>

@@ -212,10 +212,16 @@ export interface Config {
 export interface Config {
   /** Override platform desktop-opener detection. */
   readonly nativeOpen?: boolean
+  /** Short-edge pixel target for `session.attachment` display reads. */
+  readonly displayImageShortEdge?: number
+  /** Total-pixel ceiling for `session.attachment` display reads. */
+  readonly displayImageMaxPixels?: number
+  /** Encoded-byte target for `session.attachment` display reads. */
+  readonly displayImageMaxBytes?: number
 }
 ```
 
-来源：[`packages/api/session-controller/src/index.ts:69`](../packages/api/session-controller/src/index.ts)
+来源：[`packages/api/session-controller/src/index.ts:84`](../packages/api/session-controller/src/index.ts)
 
 <a id="deepseek-aidsh-api-settings-controller"></a>
 

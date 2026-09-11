@@ -1,6 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { useEffect, useId, useMemo, useState } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type {
+  FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant,
+} from '@deepseek-ai/dsh-attachment'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
@@ -17,7 +19,7 @@ export interface QueueDockInjected {
   updateQueue: (itemId: QueueItemId, action: QueueAction) => Promise<void>
   notify: (level: 'info' | 'error', text: string) => void
   /** Resolve one durable queued image into a session-scoped browser URL. */
-  loadImage: (attachment: ImageAttachmentRef) => Promise<string>
+  loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
 }
 
 /**
@@ -68,7 +70,7 @@ function QueueThumb({ attachment, loadImage, label }: {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    loadImage(attachment).then(
+    loadImage(attachment, 'display').then(
       (resolved) => { if (alive) setUrl(resolved) },
       () => { /* placeholder retained; the durable transcript surfaces read errors */ },
     )
@@ -385,7 +387,7 @@ export const queueDockEntry = {
         return {
           updateQueue: (itemId, action) => conversation.updateQueue(itemId, action),
           notify: (level, text) => { conversation.input.for(actx).notify(level, text) },
-          loadImage: attachment => ctx.uiConversation.imageUrl(sessionId, attachment),
+          loadImage: (attachment, variant) => ctx.uiConversation.imageUrl(sessionId, attachment, variant),
         }
       },
     }, QueueDock))

@@ -14,7 +14,16 @@ import { MessageImages } from '../src/client/MessageImages.tsx'
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
 const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+/** Stands in for a viewport that never reaches the observed element. */
+class OffscreenObserver {
+  observe(): void {}
+  disconnect(): void {}
+}
 
 const labels: MessageImageLabels = {
   image: '图片',
@@ -59,20 +68,27 @@ describe('MessageImage', () => {
     const view = render(<MessageImage image={{ attachment }} load={load} variant="single" labels={labels} />)
     expect(view.queryByText('图片加载中…')).toBeNull()
     expect((view.getByAltText('history.png') as HTMLImageElement).src).toContain('blob:seeded')
-    expect(load).toHaveBeenCalledWith(attachment)
+    expect(load).toHaveBeenCalledWith(attachment, 'display')
   })
 
   it('loads a session-authorized URL, bounds the thumbnail, and clicks into the original', async () => {
-    const load = vi.fn().mockResolvedValue('blob:history')
+    const load = vi.fn((_attachment: unknown, variant: unknown) =>
+      Promise.resolve(variant === 'original' ? 'blob:history-full' : 'blob:history'))
     const view = render(<MessageImage image={{ attachment }} load={load} variant="single" labels={labels} />)
     const frame = view.getByRole('button', { name: 'history.png，点击查看原图' })
     expect(frame.getAttribute('style')).toContain('width: 240px')
     expect(frame.getAttribute('style')).toContain('height: 120px')
     expect(frame.getAttribute('title')).toBe('查看原图')
     await waitFor(() => { expect(view.getByAltText('history.png')).toBeTruthy() })
-    expect(load).toHaveBeenCalledWith(attachment)
+    expect(load).toHaveBeenCalledWith(attachment, 'display')
     fireEvent.click(frame)
-    expect(view.getByRole('dialog', { name: '原图预览' })).toBeTruthy()
+    const dialog = view.getByRole('dialog', { name: '原图预览' })
+    // Opening asks for the stored image; the thumbnail fills the frame meanwhile.
+    expect(load).toHaveBeenCalledWith(attachment, 'original')
+    // The frame sharpens once the full-resolution read lands while it is open.
+    await waitFor(() => {
+      expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:history-full')
+    })
     fireEvent.click(view.getByRole('button', { name: '关闭原图预览' }))
     expect(view.queryByRole('dialog', { name: '原图预览' })).toBeNull()
   })
@@ -151,6 +167,26 @@ describe('MessageImage', () => {
     expect(retry.getAttribute('data-variant')).toBe('tile')
   })
 
+  it('holds the read until the thumbnail reaches the viewport', () => {
+    vi.stubGlobal('IntersectionObserver', OffscreenObserver)
+    const load = vi.fn(() => Promise.resolve('blob:never-asked'))
+    const view = render(<MessageImage image={{ attachment }} load={load} variant="tile" labels={labels} />)
+    expect(load).not.toHaveBeenCalled()
+    expect(view.getByText('图片加载中…')).toBeTruthy()
+  })
+
+  it('keeps the thumbnail in the preview when the stored image cannot be read', async () => {
+    const load = vi.fn((_attachment: unknown, variant: unknown) => variant === 'original'
+      ? Promise.reject(new Error('stored bytes gone'))
+      : Promise.resolve('blob:thumbnail'))
+    const view = render(<MessageImage image={{ attachment }} load={load} variant="single" labels={labels} />)
+    await waitFor(() => { expect(view.getByAltText('history.png')).toBeTruthy() })
+    fireEvent.click(view.getByRole('button', { name: 'history.png，点击查看原图' }))
+    const dialog = view.getByRole('dialog', { name: '原图预览' })
+    await waitFor(() => { expect(load).toHaveBeenCalledWith(attachment, 'original') })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:thumbnail')
+  })
+
   it('ignores a load settling after unmount', async () => {
     let resolve: ((url: string) => void) | undefined
     const load = vi.fn(() => new Promise<string>((r) => { resolve = r }))
@@ -163,6 +199,21 @@ describe('MessageImage', () => {
     const second = render(<MessageImage image={{ attachment }} load={failing} variant="single" labels={labels} />)
     second.unmount()
     reject?.(new Error('late failure'))
+    await Promise.resolve()
+  })
+
+  it('ignores an original settling after the lightbox is gone', async () => {
+    let resolveOriginal: ((url: string) => void) | undefined
+    const load = vi.fn((_attachment: unknown, variant: unknown) => {
+      if (variant === 'original') return new Promise<string>((r) => { resolveOriginal = r })
+      return Promise.resolve('blob:thumbnail')
+    })
+    const view = render(<MessageImage image={{ attachment }} load={load} variant="single" labels={labels} />)
+    await waitFor(() => { expect(view.getByAltText('history.png')).toBeTruthy() })
+    fireEvent.click(view.getByRole('button', { name: 'history.png，点击查看原图' }))
+    expect(view.getByRole('dialog', { name: '原图预览' })).toBeTruthy()
+    view.unmount()
+    resolveOriginal?.('blob:late-full')
     await Promise.resolve()
   })
 })

@@ -7,6 +7,10 @@ export interface GenerateImageFace {
    * Resolve one committed image to a session-authorized browser URL
    * (cached by the conversation service across the rendered session).
    * @param attachment - durable image reference from the result meta.
+   * @param variant - `display` for tiles, `original` for opening, downloading, and reuse.
    */
-  loadImage: (attachment: import('@deepseek-ai/dsh-attachment').ImageAttachmentRef) => Promise<string>
+  loadImage: (
+    attachment: import('@deepseek-ai/dsh-attachment').ImageAttachmentRef,
+    variant: import('@deepseek-ai/dsh-attachment').ImageDisplayVariant,
+  ) => Promise<string>
 }

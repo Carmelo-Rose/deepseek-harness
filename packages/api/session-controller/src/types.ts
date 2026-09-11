@@ -1,7 +1,7 @@
 /** Browser-safe request, result, and lifecycle vocabulary for the Session Remote service. */
 
 import type {
-  AttachmentIdType, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
+  AttachmentIdType, ImageAttachmentLimits, ImageAttachmentRef, ImageDisplayVariant, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand'
@@ -327,11 +327,20 @@ export interface SessionPromptValue {
 export interface SessionAttachmentRequest {
   readonly sessionId: SessionId
   readonly attachmentId: AttachmentIdType
+  /** Which version to return; `display` costs a derivation the Host caches on first read. */
+  readonly variant: ImageDisplayVariant
 }
 
 /** Durable image read response value. */
 export interface SessionAttachmentValue {
+  /**
+   * Durable reference proven reachable from the Session log; its dimensions and
+   * media type describe the stored original, not necessarily the returned bytes.
+   */
   readonly attachment: ImageAttachmentRef
+  /** Media type of the returned bytes; a derived version re-encodes and so may not carry the reference's media type. */
+  readonly mediaType: ImageMediaType
+  /** Base64-encoded bytes of the requested version. */
   readonly data: string
 }
 

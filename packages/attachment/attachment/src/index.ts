@@ -23,6 +23,8 @@ export { AttachmentError, isAttachmentError, isImageAdmissionError } from './err
 export type { AttachmentErrorCode, ImageAdmissionErrorCode } from './error.ts'
 export { admitEncodedFile, admitEncodedImages } from './admission.ts'
 export { requestImageDimensions } from './request-projection.ts'
+export { displayImagePolicy } from './display-projection.ts'
+export type { ImageDisplayPolicy } from './display-projection.ts'
 export type {
   AttachmentId as AttachmentIdType,
   AdmittedPromptContentPart,
@@ -32,6 +34,7 @@ export type {
   FileAttachmentRef,
   ImageAttachmentLimits,
   ImageAttachmentRef,
+  ImageDisplayVariant,
   ImageRequestPolicy,
   ImageMediaType,
   PromptContentPart,

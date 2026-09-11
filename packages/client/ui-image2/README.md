@@ -8,7 +8,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Image2 surface, browser half: the keyed `generate_image` toolview (prompt-titled batch row, selectable gallery, direct image-overlay continue/download actions, lightbox) plus, when the Host mounts `image2`, the composer tool chip, template card track, the five-model / per-model-quality selector, the Session `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. Client code talks to the Remote only through `@deepseek-ai/dsh-api-remotes/client`. The toolview reads only durable `tool/result.meta` and never falls back to guessing attachment ids. No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
+
+The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, template track, model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id.
 
 ## Table of Contents
 
@@ -105,5 +106,7 @@ None.
 <summary>Working context for maintainers — click to expand</summary>
 
 Template application, draft serialization, and reverse-prompt handoff live in `src/client` stores and composer glue, while engaging the mode is a composer tool focus request (`setFocus`); the keyed toolview and gallery are pure presentation over persisted result metadata. Locale keys resolve from the `image2` namespace; keep the `zh` dictionary as the key-set source of truth and the `en` dictionary a complete mirror.
+
+No runtime invariant companion is published; the plugin owns slot registrations and per-session view state released by the same effect disposers, and galleries read durable tool-result metadata or Image2 job snapshots the Host already owns.
 
 </details>

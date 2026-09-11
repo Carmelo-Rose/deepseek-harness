@@ -9,7 +9,8 @@ kind: "package-reference"
 
 ## 概述
 
-商品套图 Host 内核（`ctx.productPipeline`）。它校验一次文件夹运行，然后抠图、WhiteField 主图与 SKU、经 `ctx.imageGeneration` 的付费详情槽、拼版，并原子发布到 `detailRoot`。[商品套图内核 Agent Note](../../../.agents/notes/implemented/feature/2026-08-22-product-pipeline-kernel.zh.md)负责迁移边界；[Web 转正 Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.zh.md)记录了为什么 release bundle 通过 overlay 而非默认 roster 挂载本内核。只在已配置 ComfyUI、Toolbox 网关和商品文件系统根目录的部署中组合它。 不发布运行时不变式伴生入口；进程内调度器是实例局部的，不构成会话日志事件序列，每次运行都把暂存数据保留在该次调用内。
+
+商品套图生成的 Host 内核：给它一个商品文件夹，它会校验这次运行，产出抠图、WhiteField 主图与 SKU、经 `ctx.imageGeneration` 的付费详情槽，完成拼版并原子发布到 `detailRoot`。只在已配置 ComfyUI、Toolbox 网关与商品文件系统根目录的部署中组合它。release bundle 通过 product-pipeline overlay 而非默认 roster 挂载本内核——[Web 转正 Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.zh.md)记录了原因。
 
 ## 目录
 
@@ -104,5 +105,7 @@ kind: "package-reference"
 <summary>维护者的工作上下文——点击展开</summary>
 
 迁移边界内核 Agent Note（见概述中的链接）负责计划中的主机服务方向；改动此处描述的发布或请求语义时，请重新核对阶段计时日志行。
+
+不发布运行时不变式伴生入口；进程内调度器是实例局部的，不构成会话日志事件序列，每次运行都把暂存数据保留在该次调用内。
 
 </details>

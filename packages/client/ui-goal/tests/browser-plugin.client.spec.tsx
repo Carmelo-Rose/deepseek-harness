@@ -27,6 +27,9 @@ import { GoalDock } from '../src/client/GoalBar.tsx'
 import { zh } from '../src/client/locales.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
+/** Image read budget for a fixture Conversation; no test exercises either limit. */
+const IMAGE_LIMITS = { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 }
+
 afterEach(cleanup)
 
 const sid = (k: string): SessionId => k as SessionId
@@ -70,7 +73,7 @@ async function bench(options: {
     }),
   }
   ctx.provide('sessions', sessions)
-  const conversationEvents = new UiConversation(ctx, sessions as never).events
+  const conversationEvents = new UiConversation(ctx, sessions as never, IMAGE_LIMITS).events
   function answer<T>(method: string, value: T) {
     return (...args: unknown[]) => {
       calls.push({ method, args })

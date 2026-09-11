@@ -9,7 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-workspace` gives a host a persistent set of workspaces: named user directories, each with the sessions that ran in it, kept in a stable order across restarts. With it, a UI can show a sidebar of projects, attach sessions to the right project, hide a session from grouping without losing it, remove a registration into Ungrouped, or retire a provider-owned registration into the archive set. Neither removal method deletes a folder or Session history. Use it in GUI or host compositions that need durable project grouping; headless and minimal runs can omit it entirely. The package is host-side only: the model, tools, and agent loop never see it, so it adds no tokens, prompts, or request context. It needs a session store and a persistence backend mounted alongside it; setup is a few composition rows.
+
+Give a host a persistent set of workspaces: named user directories, each holding the sessions that ran in it, kept in a stable order across restarts. A UI can then show a sidebar of projects, attach sessions to the right project, hide a session from grouping without losing it, move a registration into Ungrouped, or retire a provider-owned registration into the archive set — both removal paths keep the folder and the Session history. Use it in GUI or host compositions that need durable project grouping; headless and minimal runs can omit it.
 
 ## Table of Contents
 

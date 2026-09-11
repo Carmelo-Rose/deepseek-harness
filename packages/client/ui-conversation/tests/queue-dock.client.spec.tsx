@@ -370,7 +370,7 @@ describe('QueueDock', () => {
     await waitFor(() => {
       expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:thumb-1')
     })
-    expect(loadImage).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: 'att-9' }))
+    expect(loadImage).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: 'att-9' }), 'display')
     expect(container.querySelector('img')?.getAttribute('alt')).toBe('排队消息图片')
     expect(container.querySelector('li')?.textContent).toBe('带图消息')
   })

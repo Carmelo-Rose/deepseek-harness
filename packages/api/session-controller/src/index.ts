@@ -3,6 +3,7 @@
 import { hostname } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type { ImageDisplayPolicy } from '@deepseek-ai/dsh-attachment'
 import { errorChain } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import { canOpenNativePath, nativeFileManager, openNativePath, revealNativePath } from '@deepseek-ai/dsh-native-command'
@@ -67,10 +68,28 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/**
+ * Display-variant budget used when a deployment names no display-image policy:
+ * a short edge that covers the widest tile at two device pixels per CSS pixel,
+ * a pixel ceiling for panoramas that edge cannot bound, and a byte target that
+ * keeps a gallery's worth of thumbnails to a few megabytes.
+ */
+export const DEFAULT_DISPLAY_IMAGE_POLICY: ImageDisplayPolicy = {
+  shortEdge: 512,
+  maxPixels: 1_600_000,
+  maxBytes: 256 * 1024,
+}
+
 /** Session Controller deployment policy. */
 export interface Config {
   /** Override platform desktop-opener detection. */
   readonly nativeOpen?: boolean
+  /** Short-edge pixel target for `session.attachment` display reads. */
+  readonly displayImageShortEdge?: number
+  /** Total-pixel ceiling for `session.attachment` display reads. */
+  readonly displayImageMaxPixels?: number
+  /** Encoded-byte target for `session.attachment` display reads. */
+  readonly displayImageMaxBytes?: number
 }
 
 /** Host integrations replaceable by direct unit tests. */
@@ -100,6 +119,9 @@ export class SessionController extends TypertRemoteService {
 
   static Config: z<Config> = z.object({
     nativeOpen: z.boolean(),
+    displayImageShortEdge: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge),
+    displayImageMaxPixels: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.maxPixels),
+    displayImageMaxBytes: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes),
   })
 
   private readonly agents: ApiSessionAgentController
@@ -114,14 +136,18 @@ export class SessionController extends TypertRemoteService {
 
   /**
    * @param ctx - Host context containing the Session capability assembly.
-   * @param config - native-opener deployment policy.
+   * @param config - native-opener and display-image deployment policy.
    * @param internals - host integrations replaceable by direct unit tests.
    */
   constructor(ctx: Context, config: Config, internals: SessionControllerInternals = {}) {
     super(ctx, 'sessionController', { namespace: 'session' })
     installModelSelectionProjection(ctx)
     this.agents = new ApiSessionAgentController(ctx)
-    this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
+    this.commands = new SessionCommandController(ctx, this.agents, process.cwd(), {
+      shortEdge: config.displayImageShortEdge ?? DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge,
+      maxPixels: config.displayImageMaxPixels ?? DEFAULT_DISPLAY_IMAGE_POLICY.maxPixels,
+      maxBytes: config.displayImageMaxBytes ?? DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes,
+    })
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
       const result = await this.agents.resolveAgent(sessionId)
       if ('error' in result) throw result.error
@@ -350,8 +376,8 @@ export class SessionController extends TypertRemoteService {
 
   /**
    * Read one image proven reachable from the addressed Session log.
-   * @param request - Session and attachment identities used for authorization.
-   * @returns the durable attachment reference and base64-encoded bytes.
+   * @param request - Session and attachment identities used for authorization, and the requested version.
+   * @returns the durable attachment reference, the returned bytes' media type, and those bytes base64-encoded.
    */
   @Remote('attachment')
   attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue> {

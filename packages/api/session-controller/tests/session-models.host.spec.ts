@@ -334,11 +334,11 @@ describe('Web session model selection', () => {
     } as never)
 
     const allowed = await remote.attachment(request({
-      sessionId, attachmentId: 'att-authorized' as never,
+      sessionId, attachmentId: 'att-authorized' as never, variant: 'original',
     }))
     expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
     const denied = await remote.attachment(request({
-      sessionId, attachmentId: 'att-other' as never,
+      sessionId, attachmentId: 'att-other' as never, variant: 'original',
     }))
     expect(denied).toMatchObject({
       ok: false,
@@ -374,7 +374,7 @@ describe('Web session model selection', () => {
     } as never)
 
     const allowed = await remote.attachment(request({
-      sessionId, attachmentId: 'att-image2' as never,
+      sessionId, attachmentId: 'att-image2' as never, variant: 'original',
     }))
     expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
     expect(readImage).toHaveBeenCalledOnce()
@@ -410,7 +410,7 @@ describe('Web session model selection', () => {
     } as never, { surfaceOp: 'append' })
 
     const allowed = await remote.attachment(request({
-      sessionId, attachmentId: 'att-generated' as never,
+      sessionId, attachmentId: 'att-generated' as never, variant: 'original',
     }))
     expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
     expect(readImage).toHaveBeenCalledOnce()

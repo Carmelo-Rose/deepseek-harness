@@ -1,8 +1,10 @@
 // Sessions remain resident after creation so their open Remote sources keep running off-screen.
 
 import type { Context } from '@deepseek-ai/cordis'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { base64ToBytes, randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import type {
+  AttachmentIdType, FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageMediaType,
+} from '@deepseek-ai/dsh-attachment'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import { SessionLogOffset, SessionSeq, type SessionId } from '@deepseek-ai/dsh-session/types'
@@ -302,19 +304,31 @@ export class Session implements SessionFace {
   /**
    * Resolve one image referenced by this session into browser-consumable bytes.
    * @param attachmentId - opaque id found in the folded session log.
-   * @returns the authenticated reference and decoded bytes.
+   * @param variant - which version to read; `display` is the small derived version tiles show.
+   * @returns the authenticated reference, the decoded bytes, and those bytes' media type.
    */
   async readAttachment(
     attachmentId: AttachmentIdType,
-  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array }>> {
+    variant: ImageDisplayVariant,
+  ): Promise<RemoteResult<{
+    attachment: ImageAttachmentRef
+    mediaType: ImageMediaType
+    data: Uint8Array<ArrayBuffer>
+  }>> {
     const result = await this.remote.session.attachment({
       sessionId: this.sessionId,
       attachmentId,
+      variant,
     })
     if (!result.ok) return result
-    const binary = atob(result.value.data)
-    const data = Uint8Array.from(binary, char => char.charCodeAt(0))
-    return { ok: true, value: { attachment: result.value.attachment, data } }
+    return {
+      ok: true,
+      value: {
+        attachment: result.value.attachment,
+        mediaType: result.value.mediaType,
+        data: base64ToBytes(result.value.data),
+      },
+    }
   }
 
   /** Apply one operation to a still-pending queue occurrence. */

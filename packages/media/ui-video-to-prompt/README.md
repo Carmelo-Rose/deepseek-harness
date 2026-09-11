@@ -9,7 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The video-to-prompt chip gives Web users a quick path from a video to the `video_to_prompt` tool. Selecting **Reverse video** takes the tool row and opens a two-row source menu, because the tool reads either a public link or an attached file and only the user knows which they have. **Choose a local file** opens the composer's own picker inside that click; a picked video is a non-image draft, so the composer uploads it on pick and the LLM layer resolves the durable reference to an execution-world path — that path is what the model passes as `videoPath`. **Paste a share link** swaps the menu for a paste field, keeps only the address out of platform share text, and writes it into the request as `videoUrl`. Either way the user sends as usual; the chip does not submit a message or call a vendor itself. Compose it with `@deepseek-ai/dsh-tool-video-to-prompt` in a Web client that provides the conversation tool row. No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
+
+Give Web users a one-click path from a video to `video_to_prompt`. Selecting **Reverse video** takes the tool row and opens a two-row source menu, because the tool reads either a public link or an attached file and only the user knows which. **Choose a local file** opens the composer's own picker inside that click and uploads the video on pick, so the model receives an execution-world path. **Paste a share link** keeps only the address out of platform share text and writes it as `videoUrl`. Either way the user sends as usual; the chip never calls a vendor.
 
 ## Table of Contents
 
@@ -79,5 +80,7 @@ None until the user sends the draft, at which point the ordinary user message ap
 `ctx.conversation.toolFocus` owns whether this chip is selected. Keep the draft and every other user-visible string in `src/client/locales.ts`; users can edit the localized draft before submission.
 
 Note that `intake-files.ts` exports a `classifyFiles` helper that would reject video, but nothing calls it: the live intake is `ConversationService.createDrafts`, which turns every non-image file into an uploading `kind: 'file'` draft. Read the live path, not that helper, before concluding what the composer admits.
+
+No runtime invariant companion is published; the package owns one disposable browser slot registration and no Host event or mutable data relation.
 
 </details>

@@ -1,6 +1,6 @@
 /** Test-owned Session Controller faces over declarative fixtures. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { AttachmentIdType } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentIdType, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import {
   createScope, MutableSessionEventSource, scopeOf, SESSION_SEARCH_RESULT_LIMIT,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -114,9 +114,10 @@ export class FixtureSession implements SessionFace {
   /**
    * Fail-loud stub; supply `readAttachment` on the fixture's session face to exercise it.
    * @param _attachmentId - opaque durable attachment id.
+   * @param _variant - requested image version.
    * @returns never — always throws.
    */
-  readAttachment(_attachmentId: AttachmentIdType): never {
+  readAttachment(_attachmentId: AttachmentIdType, _variant: ImageDisplayVariant): never {
     throw new Error(`test session "${this.sessionId}": readAttachment is not stubbed — supply it on the fixture's session face`)
   }
 

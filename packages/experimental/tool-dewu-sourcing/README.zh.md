@@ -11,7 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-experimental-tool-dewu-sourcing` 把两个外部命令行与一个视觉模型编排成一次筛款。`alibaba_catalog` 不传 `category` 时返回页面的品类清单，让模型把清单交给用户去选而不是自己猜；传了 `category` 时返回抓到的商品与 `catalog.mjs` 已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛：每张主图经 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch` 以 `--post-count 0` 推出，Top5 裁图连同供应商主图一次请求交给 Ark，判定是二元的——给出 rank 表示得物已有同款，`null` 表示该商品合格，任何答不出来的情况记为失败而不计入合格。每筛完一个商品报告就重写一次，重跑同一个 URL 与品类会从 `state.json` 续跑。任一侧被风控拦下时整批立刻停并回报截图路径；这里不做任何绕过验证码的事。只应在同时承载两个桥接仓库的机器上启用。 不发布运行时不变式伴生入口；两个工具的副作用（两个外部 CLI 子进程、Ark HTTP 判定、单个运行目录下的报告文件）分别由各自的服务或外部文件树所有，超出工具与任务 registry 自身的契约。
+
+把两个外部 CLI 与一个视觉模型编排成一次筛选流程。不带 `category` 的 `alibaba_catalog` 返回该页的类目列表，便于模型询问要筛哪个类目；带上类目时返回采集到的报价及其已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛选这些报价，经得物桥接与 Ark 逐个判定：有排名说明该商品已在得物在售，`null` 说明这条报价合格，答不上来的记为失败而不是算作合格。报告在每条报价后重写，同一 URL 与类目重跑会从 `state.json` 续跑。只在同时托管两套桥接的机器上挂载它。
 
 ## 目录
 
@@ -130,5 +131,7 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 <summary>维护者的工作上下文 — 点击展开</summary>
 
 两个命令行都保持独立目录树：本包只以 `--json` 调用它们，从不解析其人读输出，并且复用 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch`、`readManifest`、`parseBridgeJsonLine` 与 `BridgeCliError`，不重新实现退出码契约。`bridge.py` 必须把 Top5 裁到 `top5/rank<N>.jpg` 并在 manifest 里写出这些裁图路径，因为判定比的是图而不是标题。测试为两个命令行各起一个 JavaScript 替身（一个叫 `catalog.mjs`，一个是由 node 执行的 `.py` 名字）并打桩 `fetch` 顶掉 Ark，因此整个循环无需手机、浏览器与 key 即可复现；端到端验证需要部署机器。
+
+不发布运行时不变式伴生入口；这些工具的副作用——两个外部 CLI 子进程、Ark HTTP 判定，以及单次运行目录下的报告文件——各自由对应的服务或外部代码树拥有，工具与 job registry 自身的契约除外。
 
 </details>

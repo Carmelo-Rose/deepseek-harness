@@ -265,7 +265,7 @@ async function bench(snapshot = historySnapshot(NODES)) {
   })
   const trajectoryStore = createSnapshotStore(snapshot)
   const conversationStore = createSnapshotStore<ConversationSnapshot>(conversationSnapshot(snapshot))
-  const uiConversation = new UiConversation(ctx, runtime.sessions)
+  const uiConversation = new UiConversation(ctx, runtime.sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 })
   const { events, views } = uiConversation
   const targetSources: ConversationTargetSources = {
     chat: createSnapshotStore<ChatSnapshot | undefined>(undefined),

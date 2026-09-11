@@ -1,6 +1,6 @@
 /** Per-Session target-neutral Conversation assembly. */
 import { Service, type Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type {
   ISessions, SessionBinding, SessionEventSource, SessionEventWindow,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -21,6 +21,7 @@ import { inspectSystemPrompt, type SystemPromptState } from '../contract/system-
 import { ConversationNodeAssembler } from './assembler.ts'
 import { ConversationEventRegistry } from './event-registry.ts'
 import { HistoricalImageCache } from './historical-images.ts'
+import type { HistoricalImageLimits } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
 
 /** Observable faces published for one Session's Conversation assembly. */
@@ -183,12 +184,17 @@ export class UiConversation extends Service {
   /**
    * @param ctx - owning Client context.
    * @param sessions - Session Controller object layer.
+   * @param imageLimits - durable image read concurrency and full-resolution retention budget.
    */
-  constructor(ctx: Context, private readonly sessions: ISessions) {
+  constructor(
+    ctx: Context,
+    private readonly sessions: ISessions,
+    imageLimits: HistoricalImageLimits,
+  ) {
     super(ctx, 'uiConversation')
     this.events = new ConversationEventRegistry(ctx)
     this.views = new ConversationViewRegistry(ctx)
-    this.images = new HistoricalImageCache(ctx, sessions)
+    this.images = new HistoricalImageCache(ctx, sessions, imageLimits)
     const rebuild = (): void => {
       for (const record of this.bindings.values()) record.binding.rebuild()
     }
@@ -239,24 +245,34 @@ export class UiConversation extends Service {
   }
 
   /**
-   * Resolve one session-authorized durable image URL, cached per Session so
-   * every Conversation target shares one read and one browser URL.
+   * Resolve one session-authorized durable image URL, cached per Session and
+   * version so every Conversation target shares one read and one browser URL.
    * @param sessionId - Session authorization and lifetime scope.
    * @param attachment - Durable image reference from a session event.
+   * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until the Session binding is released.
    */
-  imageUrl(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string> {
-    return this.images.resolve(sessionId, attachment)
+  imageUrl(
+    sessionId: SessionId,
+    attachment: ImageAttachmentRef,
+    variant: ImageDisplayVariant,
+  ): Promise<string> {
+    return this.images.resolve(sessionId, attachment, variant)
   }
 
   /**
    * Read a cached durable image URL synchronously when one is available.
    * @param sessionId - Session authorization and lifetime scope.
    * @param attachment - Durable image reference from a session event.
+   * @param variant - which version to read.
    * @returns current preview or canonical URL, if cached.
    */
-  peekImageUrl(sessionId: SessionId, attachment: ImageAttachmentRef): string | undefined {
-    return this.images.peek(sessionId, attachment)
+  peekImageUrl(
+    sessionId: SessionId,
+    attachment: ImageAttachmentRef,
+    variant: ImageDisplayVariant,
+  ): string | undefined {
+    return this.images.peek(sessionId, attachment, variant)
   }
 
   /**

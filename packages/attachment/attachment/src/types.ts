@@ -132,6 +132,13 @@ export interface StoredImageAttachment {
   data: Uint8Array
 }
 
+/**
+ * Which version of one durable image a reader asks for. `original` returns the
+ * stored normalized bytes; `display` returns the small derived version a
+ * browser puts in a tile, thumbnail, or gallery cell.
+ */
+export type ImageDisplayVariant = 'original' | 'display'
+
 /** Deterministic request-image policy selected by one exact model route. */
 export interface ImageRequestPolicy {
   /** Maximum width multiplied by height after aspect-preserving projection. */

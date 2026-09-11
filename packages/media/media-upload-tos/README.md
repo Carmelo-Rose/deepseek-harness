@@ -11,7 +11,8 @@ The Volcengine TOS `MediaUploadProvider`: a signed PUT into a private bucket, an
 
 ## Summary
 
-`dsh-media-upload-tos` stores bytes in a Volcengine TOS bucket and hands back a URL an inference vendor can fetch for a bounded window. The bucket stays **private**: a public-read object is readable by anyone who ever saw the URL, forever, while a presigned GET is readable for as long as the request needs and then stops. Signing is implemented here directly — around sixty lines against `node:crypto`, no vendor SDK — because TOS's scheme is a small, stable V4 variant and a dependency would be larger than the thing it wraps. Mount it with the seam; its only consumer today is [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.md). No runtime invariant companion is published; the package registers one provider with no independent event sequence or mutable data relation.
+
+Store bytes in a Volcengine TOS bucket and hand back a URL an inference vendor can fetch for a bounded window. The bucket stays **private**: a public-read object is readable by anyone who ever saw the URL, forever, while a presigned GET is readable only for as long as the request needs. Signing is implemented here — around sixty lines against `node:crypto`, no vendor SDK — because TOS's scheme is a small, stable V4 variant and a dependency would outweigh the thing it wraps. Mount it with [`media-upload`](../media-upload/README.md).
 
 ## Table of Contents
 
@@ -115,5 +116,7 @@ None. The provider performs no request assembly.
 The four signature facts in the table above were established against the live `cn-shanghai` endpoint rather than from documentation, because the published signing page did not render its body. `tests/sign.spec.ts` pins each of them individually, so a future edit that quietly drifts toward AWS conventions fails a named test instead of a 403 in production.
 
 The presigned URL is signed from the **same instant** as the upload, not from when TOS answered: the lifetime the consumer asked for is measured from when it asked.
+
+No runtime invariant companion is published; the package registers one provider with no independent event sequence or mutable data relation.
 
 </details>

@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useId, useMemo, useState,
+  type CSSProperties, type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import {
   IconCloseOutline16, IconDownloadOutline16, IconPaperclipOutline16,
-  IconRefreshOutline14, ImageLightbox,
+  IconRefreshOutline14, ImageLightbox, useNearViewport,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
@@ -48,11 +51,24 @@ function filenameOf(image: GeneratedImage, index: number, t: TranslateNS<'image2
  */
 const LONG_FORM_RATIO = 1.9
 
-/** One committed image with a resolved preview URL for the shared lightbox. */
+/**
+ * How far outside the viewport a tile starts loading. One screen of lead time
+ * keeps ordinary scrolling ahead of the reader without asking a long gallery
+ * for every picture at once.
+ */
+const PRELOAD_MARGIN = '600px'
+
+/** One committed image with the tile's own URL, which opens the lightbox at once. */
 interface OpenedImage {
   image: GeneratedImage
   index: number
   src: string
+}
+
+/** One lightbox frame: the version on screen, and whether it is full-resolution yet. */
+interface LightboxFrame {
+  url: string
+  original: boolean
 }
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
@@ -80,17 +96,29 @@ function GalleryImage({
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const { attach, reached } = useNearViewport(PRELOAD_MARGIN)
 
   useEffect(() => {
+    if (!reached) return
     let live = true
     setError(false)
     setSrc(null)
-    void loadImage(image).then((url) => { if (live) setSrc(url) }).catch(() => { if (live) setError(true) })
+    void loadImage(image, 'display')
+      .then((url) => { if (live) setSrc(url) })
+      .catch(() => { if (live) setError(true) })
     return () => { live = false }
-  }, [image, loadImage, attempt])
+  }, [attempt, image, loadImage, reached])
 
   const name = image.name ?? t('gallery.image')
   const filename = filenameOf(image, index, t)
+
+  // Saving a picture must hand over the stored image, not the version sized for
+  // this tile, so the download resolves its own full-resolution read.
+  const download = (): void => {
+    void loadImage(image, 'original').then((url) => { downloadImage(url, filename) }).catch(() => {
+      // A failed read leaves the tile as it is; the durable transcript reports it.
+    })
+  }
   const longForm = allowLongForm && image.height >= image.width * LONG_FORM_RATIO
   const canIterate = onUseAsReference !== undefined
   const dimensions = t('gallery.dimensions', { width: image.width, height: image.height })
@@ -108,6 +136,7 @@ function GalleryImage({
   }
   return (
     <div
+      ref={attach}
       className={css.tile}
       data-long={longForm || undefined}
       data-selected={selected || undefined}
@@ -137,7 +166,13 @@ function GalleryImage({
                   onClick={openLightbox}
                   aria-label={t('gallery.openNamed', { name })}
                 >
-                  <img className={css.tileLongImage} src={src} alt={name} onError={() => { setError(true) }} />
+                  <img
+                    className={css.tileLongImage}
+                    src={src}
+                    alt={name}
+                    decoding="async"
+                    onError={() => { setError(true) }}
+                  />
                 </button>
               )}
           </div>
@@ -153,7 +188,16 @@ function GalleryImage({
           >
             {src === null
               ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : <img className={css.tileImage} src={src} alt={name} draggable={false} onError={() => { setError(true) }} />}
+              : (
+                <img
+                  className={css.tileImage}
+                  src={src}
+                  alt={name}
+                  draggable={false}
+                  decoding="async"
+                  onError={() => { setError(true) }}
+                />
+              )}
           </button>
         )}
       {src !== null && (
@@ -178,7 +222,7 @@ function GalleryImage({
               className={css.tileAction}
               title={t('gallery.download')}
               aria-label={t('gallery.downloadNamed', { name })}
-              onClick={() => { downloadImage(src, filename) }}
+              onClick={download}
             >
               <IconDownloadOutline16 size={14} />
             </button>
@@ -195,7 +239,7 @@ async function downloadSelected(
   t: TranslateNS<'image2'>,
 ): Promise<void> {
   for (const entry of images) {
-    const src = await entry.loadImage(entry.image)
+    const src = await entry.loadImage(entry.image, 'original')
     downloadImage(src, filenameOf(entry.image, entry.index, t))
   }
 }
@@ -297,24 +341,37 @@ function useGallerySelectionHost(
   }
 }
 
-/** Gallery-owned lightbox that walks the committed image list. */
+/**
+ * Gallery-owned lightbox that walks the committed image list.
+ *
+ * A frame opens on the version the tile already holds and is replaced by the
+ * stored image when that read lands, so opening a picture is immediate and what
+ * ends up on screen is the picture itself rather than its thumbnail.
+ */
 function useGalleryLightbox(
   images: readonly { image: GeneratedImage; index: number }[],
   loadImage: GenerateImageFace['loadImage'],
   t: TranslateNS<'image2'>,
 ) {
   const [cursor, setCursor] = useState<number | null>(null)
-  const [srcs, setSrcs] = useState<ReadonlyMap<number, string>>(() => new Map())
+  const [frames, setFrames] = useState<ReadonlyMap<number, LightboxFrame>>(() => new Map())
 
-  const openAt = useCallback((opened: OpenedImage) => {
-    setSrcs((prev) => {
+  const show = useCallback((index: number, url: string, original: boolean) => {
+    setFrames((prev) => {
+      const current = prev.get(index)
+      if (current !== undefined && (current.original || current.url === url) && !original) return prev
       const next = new Map(prev)
-      next.set(opened.index, opened.src)
+      next.set(index, { url, original })
       return next
     })
+  }, [])
+
+  const openAt = useCallback((opened: OpenedImage) => {
+    show(opened.index, opened.src, false)
     const position = images.findIndex(entry => entry.index === opened.index)
+    /* v8 ignore next -- tiles open only their own rendered index, so the lookup cannot miss; the fallback keeps a valid frame */
     setCursor(position >= 0 ? position : 0)
-  }, [images])
+  }, [images, show])
 
   const close = useCallback(() => { setCursor(null) }, [])
 
@@ -325,21 +382,24 @@ function useGalleryLightbox(
       setCursor(null)
       return
     }
-    if (srcs.has(target.index)) return
+    // Resolved again on every move rather than remembered: a cache hit costs a
+    // microtask, and it re-reads a stored version the cache has since released.
     let live = true
-    void loadImage(target.image).then((src) => {
-      if (!live) return
-      setSrcs((prev) => {
-        const next = new Map(prev)
-        next.set(target.index, src)
-        return next
+    void loadImage(target.image, 'display')
+      .then((src) => { if (live) show(target.index, src, false) })
+      .catch(() => {
+        // The stored read below decides whether this frame can be shown at all.
       })
-    })
+    void loadImage(target.image, 'original')
+      .then((src) => { if (live) show(target.index, src, true) })
+      .catch(() => {
+        // The displayed version stays on screen when the stored read fails.
+      })
     return () => { live = false }
-  }, [cursor, images, loadImage, srcs])
+  }, [cursor, images, loadImage, show])
 
   const current = cursor === null ? undefined : images[cursor]
-  const src = current === undefined ? undefined : srcs.get(current.index)
+  const src = current === undefined ? undefined : frames.get(current.index)?.url
   const lightbox = current !== undefined && src !== undefined
     ? (
       <ImageLightbox

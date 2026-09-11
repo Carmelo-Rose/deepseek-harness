@@ -7,7 +7,9 @@
  * must stub); implementation-internal entry points (history staging, wire-frame
  * dispatch) stay on the class, invisible out here.
  */
-import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type {
+  AttachmentIdType, FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageMediaType,
+} from '@deepseek-ai/dsh-attachment'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -99,11 +101,17 @@ export interface ISession {
   /**
    * Resolve one durable image referenced by this session.
    * @param attachmentId - opaque id found in the folded session log.
-   * @returns the authenticated reference and decoded bytes.
+   * @param variant - which version to read; `display` is the small derived version tiles show.
+   * @returns the authenticated reference, the decoded bytes, and those bytes' media type.
    */
   readAttachment(
     attachmentId: AttachmentIdType,
-  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array }>>
+    variant: ImageDisplayVariant,
+  ): Promise<RemoteResult<{
+    attachment: ImageAttachmentRef
+    mediaType: ImageMediaType
+    data: Uint8Array<ArrayBuffer>
+  }>>
   /**
    * Apply one edit, remove, or Steer action to a still-pending queue occurrence.
    * @param itemId - agent-owned inbox occurrence identity.

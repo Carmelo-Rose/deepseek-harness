@@ -16,6 +16,7 @@ import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/ty
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
+import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
 import type { SessionRequestId } from '../src/types.ts'
 
 const SESSION = SessionId('upload-session')
@@ -99,7 +100,7 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
   if (uploadRoute === undefined) throw new Error('file upload route was not registered')
   return {
     ctx,
-    controller: new SessionCommandController(ctx, agents, '/workspace'),
+    controller: new SessionCommandController(ctx, agents, '/workspace', DEFAULT_DISPLAY_IMAGE_POLICY),
     uploads,
     agent,
     followup,

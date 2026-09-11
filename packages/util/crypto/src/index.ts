@@ -27,6 +27,23 @@ export function bytesToBase64(data: Uint8Array): string {
 }
 
 /**
+ * Decode canonical base64 into bytes on the caller's thread.
+ *
+ * `atob` yields a binary string; copying it out one character at a time with a
+ * mapping callback costs one call per byte, which a multi-megabyte image makes
+ * visible as a main-thread stall. Writing into a preallocated buffer keeps the
+ * copy in a single monomorphic loop.
+ * @param text - canonical base64 text.
+ * @returns the decoded bytes in a buffer of their own, which browser byte APIs require.
+ */
+export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(text)
+  const data = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) data[index] = binary.charCodeAt(index)
+  return data
+}
+
+/**
  * Random v4 UUID, minted from `crypto.getRandomValues`.
  * @returns the UUID string.
  */

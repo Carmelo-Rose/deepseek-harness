@@ -11,7 +11,8 @@ The model-facing `dewu_image_search` tool drives the external dewu-bridge CLI (`
 
 ## Summary
 
-`dsh-experimental-tool-dewu-bridge` gives the model the `dewu_image_search` tool: one call pushes a query image (an explicit host path, or the latest user-attached session image materialized into `inboxDir`) through `bridge.py search --auto --json`, waits for the Dewu result grid, and returns the Top5 and post-Top cards as Chinese text plus the result screenshot and product crops as durable image attachments. The phone is one physical resource shared by every tenant Host process, so bridge.py owns a cross-process lock file; the tool retries exit 3 (busy) within `lockWaitMs` and maps exit 2 (risk control, selector staleness, device offline) to a tool error that carries the reason and the blocked-screenshot path. Choose it only on the deployment machine that hosts both the bridge checkout and the USB phone. No runtime invariant companion is published; the package registers one stateless tool whose only side effects are the bridge subprocess and durable attachment writes owned by their own services, beyond the tool registry's own contracts.
+
+Give the model `dewu_image_search`: one call pushes a query image, either an explicit host path or the latest session attachment, through `bridge.py search --auto --json`, waits for the Dewu result grid, and returns the Top5 and post-Top cards as Chinese text plus the screenshot and product crops as durable attachments. The USB phone is one resource shared by every Host process, so `bridge.py` holds a cross-process lock; busy exits retry within `lockWaitMs`, and risk control, a stale selector, or an offline device fail with the reason and screenshot path. Mount it only where the checkout and phone live.
 
 ## Table of Contents
 
@@ -104,5 +105,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <summary>Working context for maintainers — click to expand</summary>
 
 The bridge stays an independent repository: DSH only calls `bridge.py` with `--auto --json` and never parses its human output. Tests spawn a JavaScript fixture through `node` under a `.py` name so the exit-code contract replays without Python or a phone; end-to-end verification requires the real phone on the deployment machine.
+
+No runtime invariant companion is published; the package registers one stateless tool whose only side effects are the bridge subprocess and durable attachment writes owned by their own services, beyond the tool registry's own contracts.
 
 </details>

@@ -9,7 +9,8 @@ kind: "package-reference"
 
 ## 概述
 
-本包向侧栏品牌槽位——`sidebar.brand.mark` 与 `sidebar.brand.name`——填充官方 DeepSeek Harness 标志与名称。它只在客户端以 `official` profile 构建时注册这些填充；其余构建同样加载插件但不注册任何内容，因此外壳回退保持可见。会话首屏槽位（`conversation.hero.brand.mark`）在 `official` profile 下同样接受官方标志；其余构建显示其声明包的回退，而该回退是部署自有的标志文件，并非官方标志。当部署身份就是 DeepSeek 自身时选择本包；自有品牌的部署改为在相同槽位中组合另一个包。它不保留任何运行时状态，也不向模型请求贡献任何内容。
+
+用官方 DeepSeek Harness 标识填充侧边栏品牌槽位——`sidebar.brand.mark` 与 `sidebar.brand.name`——以及对话首屏的品牌标识。只有在以 `official` profile 构建的产物中才会注册；其他构建会加载该插件但不注册任何内容，因此外壳的回退显示保持可见。当部署身份就是 DeepSeek 自己时选择它——自带品牌的部署应在同样的槽位组合另一个包。它不保留运行状态，也不对模型请求产生任何贡献。
 
 ## 目录
 
@@ -86,6 +87,8 @@ kind: "package-reference"
 <summary>维护者的工作上下文——点击展开</summary>
 
 无。
+
+undefined
 
 </details>
 

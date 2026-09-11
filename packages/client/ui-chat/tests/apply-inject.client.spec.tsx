@@ -39,7 +39,7 @@ function sessionFakeFor() {
     loadThrough: vi.fn<ISession['loadThrough']>(() => Promise.resolve()),
     readAttachment: vi.fn<ISession['readAttachment']>(() => Promise.resolve({
       ok: true,
-      value: { attachment: ATTACHMENT, data: Uint8Array.of(1) },
+      value: { attachment: ATTACHMENT, mediaType: 'image/png' as const, data: Uint8Array.of(1) },
     })),
     prompt: vi.fn<ISession['prompt']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
     cancel: vi.fn<ISession['cancel']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
@@ -191,10 +191,10 @@ describe('Chat inject API', () => {
     injected.chatScroll.save(null)
     expect(injected.chatScroll.read()).toBeNull()
 
-    const loaded = await injected.loadImage(ATTACHMENT)
+    const loaded = await injected.loadImage(ATTACHMENT, 'display')
     expect(loaded).toEqual(expect.any(String))
-    expect(b.session.readAttachment).toHaveBeenCalledWith(ATTACHMENT.attachmentId)
-    expect(injected.loadImage.peek?.(ATTACHMENT)).toBe(loaded)
+    expect(b.session.readAttachment).toHaveBeenCalledWith(ATTACHMENT.attachmentId, 'display')
+    expect(injected.loadImage.peek?.(ATTACHMENT, 'display')).toBe(loaded)
     await b.runtime.dispose()
   })
 })

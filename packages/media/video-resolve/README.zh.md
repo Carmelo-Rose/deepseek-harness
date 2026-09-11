@@ -11,7 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
-分享页不是视频文件。把 `https://v.douyin.com/xxx` 交给推理厂商，拿回来的是 HTML，模型随后会把它当成视频来描述——失败是静默的，产出是编造的。`dsh-video-resolve` 就是补上这道缺口的 seam：provider 注册平台知识，消费方只管要字节。选择依据是 URL 而不是配置——provider 通过 `canResolve` 认领 URL，因此并排注册多个平台永远不会变成注册顺序或配置了哪个 id 的问题。该服务不持有任何平台知识，自身也不做 I/O。请与至少一个 provider 一起挂载，例如 [`dsh-video-resolve-douyin`](../video-resolve-douyin/README.zh.md)；目前唯一的消费方是 [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.zh.md)。不发布运行时不变式伴生入口；该注册表只持有 provider 注册，没有独立的事件序列或持久数据关系。
+
+分享页不是视频文件。把 `https://v.douyin.com/xxx` 直接交给推理厂商只会得到 HTML，模型会把它当成视频来描述——失败是静默的，产出是编造的。这条 seam 用来堵住这个缺口：provider 注册平台知识，消费方索要字节。选择按 URL 而非按配置进行——provider 通过 `canResolve` 认领 URL——因此并排注册多个平台永远不会变成排序问题或"配了哪个 id"的问题。请至少配上一个 provider，例如 [`video-resolve-douyin`](../video-resolve-douyin/README.zh.md)。
 
 ## 目录
 
@@ -69,5 +70,7 @@ kind: "package-reference"
 <summary>面向维护者的工作上下文——点击展开</summary>
 
 请把平台知识挡在本包之外：它只负责持有 provider 并做派发，别的都不做。如果出现第二个需求不同的消费方（要 URL 而不是字节，或者要流式），请扩展结果类型，而不要让任何一方的形状去规定契约。
+
+不发布运行时不变式伴生入口；该注册表只持有 provider 注册，没有独立的事件序列或持久数据关系。
 
 </details>

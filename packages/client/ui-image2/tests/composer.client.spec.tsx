@@ -128,6 +128,45 @@ describe('composer nested plugin', () => {
     expect(calls[0]?.[0].label?.()).toBe('生成图片')
   })
 
+  it('resolves dock image reads through the conversation image seam', async () => {
+    const register = vi.fn(() => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const resolveImage = vi.fn(async () => 'blob:dock')
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
+        resolveImage,
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
+        input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      locale: { bind: () => t },
+      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      sessions: { scope: vi.fn() },
+    } as never)
+    const calls = register.mock.calls as unknown as RegisterCall[]
+    const dock = calls[1]?.[0].inject?.('s1') as {
+      loadImage: (ref: ImageAttachmentRef, variant: 'display' | 'original') => Promise<string>
+    }
+    const ref = {
+      attachmentId: 'sha256:dock', mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+    } as ImageAttachmentRef
+    // The dock asks for tiles, never the stored bytes: opening and downloads
+    // resolve their own full-resolution reads through the same seam.
+    await expect(dock.loadImage(ref, 'display')).resolves.toBe('blob:dock')
+    expect(resolveImage).toHaveBeenCalledWith('s1', ref, 'display')
+  })
+
   it('routes chip and prompt-handoff focus requests to the conversation registry', () => {
     const register = vi.fn(() => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
@@ -1502,7 +1541,7 @@ describe('composer inject closures', () => {
       setFavorite: (jobId: string, favorite: boolean) => Promise<void>
       deleteJob: (jobId: string) => Promise<void>
       attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
-      loadImage: (attachment: ImageAttachmentRef) => Promise<string>
+      loadImage: (attachment: ImageAttachmentRef, variant: string) => Promise<string>
       cancel: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
@@ -1599,7 +1638,7 @@ describe('composer inject closures', () => {
     const node = (register.mock.calls as RegisterCall[]).find(([options]) =>
       options.name === 'conversation.chat.node')?.[0] as unknown as { inject: Inject }
     const face = node.inject('s1')
-    await face.loadImage(ref)
+    await face.loadImage(ref, 'display')
     cancel.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(face.cancel('job-1')).rejects.toThrow('session-not-found')
     cancel.mockResolvedValueOnce({ ok: true, value: { cancelled: true } })

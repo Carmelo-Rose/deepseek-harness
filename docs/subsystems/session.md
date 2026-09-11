@@ -793,8 +793,8 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 
 /**
  * Read one image proven reachable from the addressed Session log.
- * @param request - Session and attachment identities used for authorization.
- * @returns the durable attachment reference and base64-encoded bytes.
+ * @param request - Session and attachment identities used for authorization, and the requested version.
+ * @returns the durable attachment reference, the returned bytes' media type, and those bytes base64-encoded.
  */
 @Remote('attachment') attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue>
 

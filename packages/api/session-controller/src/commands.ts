@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
-import { AttachmentError } from '@deepseek-ai/dsh-attachment'
+import { AttachmentError, displayImagePolicy } from '@deepseek-ai/dsh-attachment'
 import type {
-  AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
+  AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef, ImageDisplayPolicy,
 } from '@deepseek-ai/dsh-attachment'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
@@ -75,11 +75,13 @@ export class SessionCommandController {
    * @param ctx - Host context carrying Agent, model, attachment, title, and Workspace services.
    * @param agents - sole owner of create, resume, and Session-local model selection.
    * @param defaultCwd - project directory used when create names neither a Workspace nor a cwd.
+   * @param displayImage - deployment budget for the derived version browsers display.
    */
   constructor(
     private readonly ctx: Context,
     private readonly agents: ApiSessionAgentController,
     private readonly defaultCwd: string,
+    private readonly displayImage: ImageDisplayPolicy,
   ) {}
 
   /**
@@ -388,8 +390,12 @@ export class SessionCommandController {
 
   /**
    * Read one durable image after proving the Session log references it.
-   * @param request - Session and attachment identities used for authorization.
-   * @returns the durable attachment reference and base64-encoded bytes.
+   *
+   * The `display` version is derived under the deployment display policy and
+   * cached by the attachment store, so the first read of one attachment pays
+   * the encode and every later read is a cache hit.
+   * @param request - Session and attachment identities used for authorization, and the requested version.
+   * @returns the durable attachment reference, the returned bytes' media type, and those bytes base64-encoded.
    */
   async attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue> {
     let source: SessionReadState
@@ -414,10 +420,26 @@ export class SessionCommandController {
       )
     }
     try {
-      const stored = await this.ctx.attachments.readImage(ref)
-      return {
-        attachment: stored.ref,
-        data: Buffer.from(stored.data).toString('base64'),
+      switch (request.variant) {
+        case 'original': {
+          const stored = await this.ctx.attachments.readImage(ref)
+          return {
+            attachment: stored.ref,
+            mediaType: stored.ref.mediaType,
+            data: Buffer.from(stored.data).toString('base64'),
+          }
+        }
+        case 'display': {
+          const derived = await this.ctx.attachments
+            .readImageRequest(ref, displayImagePolicy(ref, this.displayImage))
+          return {
+            attachment: derived.attachment,
+            mediaType: derived.mediaType,
+            data: Buffer.from(derived.data).toString('base64'),
+          }
+        }
+        default:
+          return assertNever(request.variant, 'session.attachment variant')
       }
     } catch (error) {
       if (error instanceof AttachmentError) {

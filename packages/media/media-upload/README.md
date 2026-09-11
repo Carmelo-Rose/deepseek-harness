@@ -11,7 +11,8 @@ Service Definition for `ctx.mediaUpload`: a registry of storage providers that t
 
 ## Summary
 
-An inference vendor cannot read this process's memory or this network's filesystem. Inlining bytes as a base64 data URL is the way around that for small payloads and **only** for small payloads: vendors cap the encoded request body far below what they accept behind a URL — DashScope allows 10MB inline against 2GB by URL for the same model — so anything larger has to be somewhere fetchable first. `dsh-media-upload` is that seam. Where "somewhere" is (which cloud, which bucket, public or presigned, how long it lives) is a deployment's decision, which is what makes this a seam rather than a helper. The service owns no storage knowledge and performs no I/O of its own. Mount it with one provider, such as [`dsh-media-upload-tos`](../media-upload-tos/README.md); its only consumer today is [`dsh-tool-video-to-prompt`](../tool-video-to-prompt/README.md). No runtime invariant companion is published; the registry holds provider registrations with no independent event sequence or durable data relation.
+
+An inference vendor cannot read this process's memory or this network's filesystem, and inlining base64 only stretches so far: vendors cap the encoded body far below what they accept behind a URL — DashScope allows 10MB inline against 2GB by URL for the same model — so anything larger must be fetchable first. This seam turns bytes a consumer holds into that URL. Where the bytes land (which cloud, which bucket, public or presigned, how long they live) is the deployment's decision. Mount it with one provider, such as [`media-upload-tos`](../media-upload-tos/README.md).
 
 ## Table of Contents
 
@@ -73,5 +74,7 @@ None. The seam performs no request assembly.
 `available` exists because the consumer's decision is a *fork*, not a fallback: `video_to_prompt` sets its own byte ceiling from the answer, an order of magnitude apart in the two cases, before it reads a single byte. A consumer that could only find out by calling `upload()` would have to read the file first and then discover it was never allowed to.
 
 The `data/users`-style privacy question does not arise here: the seam stores what a consumer hands it and returns where it went. Whether that object is world-readable is the provider's contract, and `dsh-media-upload-tos` deliberately keeps its bucket private.
+
+No runtime invariant companion is published; the registry holds provider registrations with no independent event sequence or durable data relation.
 
 </details>

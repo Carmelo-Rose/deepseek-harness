@@ -9,15 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browser conversation entry for `@deepseek-ai/dsh-product-pipeline`. It mounts the kernel's generated `./remote` contribution and registers one **商品套图** entry in the composer tool row (`conversation.input.left`). Taking the composer tool focus turns the chip into its focused form, whose target segment opens a searchable picker over the network-drive product folders from Remote `listCandidates`. Choosing a folder fills the composer with `请制作商品套图：{relativePath}` without sending, and leaves the code on the chip so it can be changed without leaving the mode; the operator sends when ready.
 
-It ships in the release family but is mounted through the product-pipeline overlay, not the default `dsh-web-app` roster — the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) records why. Compose it through [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml):
-
-```sh
-pnpm dsh web --patch examples/web-cordis/product-pipeline.cordis.yml
-```
-
-Click **商品套图**, then open its picker segment, filter or pick a folder that contains `原图/`, and the prompt lands in the input box. The browser caches the listing for fast reopen; use the picker's refresh control after the network drive changes. Progress and results come from the model-visible `product_set` tool and `job_output`, not from a dedicated Job Conversation Node. `/product-set` remains available on the Host for headless recovery. No runtime invariant companion is published; browser slot registrations are effects owned by the browser client, and this package contributes no Host event or data relation.
+Give Web users a composer entry for product-set generation. Choosing **商品套图** in the tool row turns the chip into its focused form; its target segment opens a searchable picker over the network-drive product folders, and picking one fills the input with `请制作商品套图：{relativePath}` without sending, leaving the code on the chip so it can be changed without leaving the mode. The browser caches the listing for fast reopen. Progress and results arrive through the model-visible `product_set` tool and `job_output`; `/product-set` stays available on the Host for headless recovery.
 
 ## Table of Contents
 
@@ -50,5 +43,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 <summary>Working context for maintainers — click to expand</summary>
 
 The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers only the selected product code. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes.
+
+No runtime invariant companion is published; browser slot registrations are effects owned by the browser client, and this package contributes no Host event or data relation.
 
 </details>

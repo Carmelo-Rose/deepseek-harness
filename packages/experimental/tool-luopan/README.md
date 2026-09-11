@@ -11,7 +11,8 @@ Four model-facing tools turn the luopan collector's SQLite database into a conve
 
 ## Summary
 
-`dsh-experimental-tool-luopan` replaces a Lark Base dashboard that could only show the newest round and had lost its product thumbnails. One `luopan_events` call reads a round's `ranking_event` rows under a `scope_key` prefix, optionally narrowed by category substring or event type, and projects them as Chinese board text grouped exactly like `notify/templates.py` (`🚀 升150+`, `📈 升100+`, `📈 升50+`, `🆕 新进 TOP200`); with `withImages` it also downloads the leading products' CDN images and stores them as durable attachments, so the images reach the tool card and — when the route declares image input — the model itself. `luopan_product` answers the cross-round questions the dashboard never could ("how did this product's rank move over two months"), paying a deliberate full scan because `products_snapshot` is indexed only by `(run_id, scope_key)` and a read-only connection cannot add an index. Choose it only on the deployment machine that hosts the collector's `compass.db`. No runtime invariant companion is published; the package registers three stateless read-only tools whose only side effects are the durable attachment writes owned by their own service, beyond the tool registry's own contracts.
+
+Give the model the product-board readings the old dashboard could not produce. `luopan_events` reads one round's `ranking_event` rows under a `scope_key` prefix, optionally narrowed by category substring or event type, and renders them as Chinese board text grouped exactly like `notify/templates.py`; `withImages` also downloads the leading products' CDN images into durable attachments, so they reach the tool card and, where the route allows image input, the model. `luopan_product` follows one product's rank across rounds, paying a deliberate full scan. Mount it only where the collector's `compass.db` lives.
 
 ## Table of Contents
 
@@ -114,5 +115,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <summary>Working context for maintainers — click to expand</summary>
 
 The collector stays an independent repository: DSH reads its schema, never its code, and the two table definitions are copied verbatim into the test fixtures so a schema drift shows up as a failing test. The connection opens lazily on the first tool call, which keeps plugin load — and the `gen-tool-catalog` schema harvest — free of any machine-local file. The production database's newest round is a two-month-old snapshot because collection itself is stopped; that is the collector's state, not a fault in this package.
+
+No runtime invariant companion is published; the package registers three stateless read-only tools whose only side effects are the durable attachment writes owned by their own service, beyond the tool registry's own contracts.
 
 </details>

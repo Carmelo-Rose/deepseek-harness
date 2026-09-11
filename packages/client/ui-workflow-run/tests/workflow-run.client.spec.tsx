@@ -32,6 +32,9 @@ import {
 import { apply as applyNode } from '../src/index.ts'
 import type {} from '../src/client/index.ts'
 
+/** Image read budget for a fixture Conversation; no test exercises either limit. */
+const IMAGE_LIMITS = { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 }
+
 // Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
 const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
@@ -888,7 +891,7 @@ describe('plugin lifecycle', () => {
     ctx.provide('remote', { $on: () => () => {} } as never)
     ctx.provide('settingsScope', { bind: () => stubSettingsScope().scope } as never)
     await ctx.plugin(TestSessions).await()
-    const conversationEvents = new UiConversation(ctx, ctx.sessions).events
+    const conversationEvents = new UiConversation(ctx, ctx.sessions, IMAGE_LIMITS).events
     ctx.slots.register({
       name: 'root',
       children: { 'conversation.chat.node': { kind: 'keyed', scope: 'session' } },

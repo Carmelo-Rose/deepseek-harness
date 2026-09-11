@@ -12,7 +12,9 @@
 
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type {
+  EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant,
+} from '@deepseek-ai/dsh-attachment'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -213,7 +215,9 @@ export function apply(ctx: Context): void {
   ): Promise<void> => {
     const files: File[] = []
     for (const ref of refs) {
-      const url = await ctx.conversation.resolveImage(sessionId, ref)
+      // A reference image feeds a new generation, so it must carry the
+      // full-resolution bytes rather than the version tiles display.
+      const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
       const blob = await (await fetch(url)).blob()
       files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
     }
@@ -308,7 +312,7 @@ export function apply(ctx: Context): void {
       })
       return
     }
-    void ctx.conversation.resolveImage(sessionId, pick.item.ref).then((url) => {
+    void ctx.conversation.resolveImage(sessionId, pick.item.ref, 'display').then((url) => {
       registry.create({
         name,
         fallbackName: pick.item.prompt,
@@ -469,7 +473,8 @@ export function apply(ctx: Context): void {
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
       listReferences: () => attachmentsOf(sessionId),
       listSubjectHistory: () => sessionHistory(sessionId),
-      loadImage: (ref: ImageAttachmentRef) => ctx.conversation.resolveImage(sessionId, ref),
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, ref, variant),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
     }),
@@ -485,7 +490,8 @@ export function apply(ctx: Context): void {
     key: 'image2-job',
     locale: NS,
     inject: (sessionId: SessionId) => ({
-      loadImage: (attachment: ImageAttachmentRef) => ctx.conversation.resolveImage(sessionId, attachment),
+      loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, attachment, variant),
       cancel: (jobId: Parameters<typeof ctx.remote.image2.cancel>[0]['jobId']) =>
         ctx.remote.image2.cancel({ sessionId, jobId }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)

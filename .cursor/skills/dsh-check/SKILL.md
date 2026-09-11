@@ -37,6 +37,8 @@ If no mode is supplied, use `all`. `/dsh-check` and `/dsh-check all` have the sa
 
 Report the selected mode, commands actually run, pass/fail status, and any failure that is outside the changed scope. In `closure`, list each required source test, documentation/pairing update, and Agent Note as present or missing, and state that no artifacts were written. When in-scope failures exist, classify each one as host-fixed or prompt-generated (see Repair dispatch) in the report. Do not claim delivery readiness when a required check is pending or failed. Do not include secrets or dump unbounded command output.
 
+End every run with a final block titled "Repair routing", even when checks were skipped or the run was cut short. List every in-scope failure under exactly two headings, "Host-fixed (this session)" and "Prompt-generated (external model)", each row naming the failed command, the file path, and the line. List every check that was selected but not run under "Not run" in the same block. Print this block before making any repair, and print it again after repairs with what still remains. A session that cannot fix its own host-fixed rows — because the user directed it to report only, or because a row needs a decision it was not asked to make — leaves them listed and says so; it never reclassifies a host-fixed row as prompt-generated to empty the list.
+
 ## Repair dispatch
 
 After reporting, dispatch each in-scope failure by difficulty. Classify from the failing command and error kind, not from a model judgment of difficulty.

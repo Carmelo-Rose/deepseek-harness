@@ -23,7 +23,7 @@ import {
   expandAssistantStream,
   type AssistantStreamRecord,
 } from '@deepseek-ai/dsh-llm/assistant-stream'
-import type { AttachmentIdType, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentIdType, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type {
   SessionEvent,
   SessionId,
@@ -321,6 +321,7 @@ interface FixtureSessionApi {
   attachment(request: {
     readonly sessionId: SessionId
     readonly attachmentId: AttachmentIdType
+    readonly variant: ImageDisplayVariant
   }): Promise<ConnectionRpcResult<unknown>>
   updateQueue(request: {
     readonly sessionId: SessionId
@@ -3412,7 +3413,9 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           details: { reason: 'ATTACHMENT_NOT_REFERENCED' },
         })
       }
-      return sessionOk(stored)
+      // One fixture image serves both versions: the scaffold proves the read
+      // path and authorization, not the Host's derivation.
+      return sessionOk({ ...stored, mediaType: stored.attachment.mediaType })
     },
     updateQueue: request => sessionErr({
       code: 'session/queue-item-not-found',

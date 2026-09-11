@@ -11,7 +11,8 @@ The image-generation kernel (`ctx.imageGeneration`): one shared vendor face over
 
 ## Summary
 
-Use `ctx.imageGeneration` as the single shared image-generation entry for the generate-image chat tool and the Image2 mode, backed by the MONO_IMAGE HTTP vendor. A `generate` call expands into parallel variant slots, each retried under its attempt budget with soft cancellation. Generated images resolve to a direct URL or a polled result and are committed through the attachment store. Configure the vendor base URL, generate and result paths, API key, default model, and timing budgets from `cordis.yml`. The kernel registers no prompt or schema, so the consuming tool owns every model-visible surface. No runtime invariant companion is published; every run keeps its mutable state inside the handle it returns, so the service owns no cross-call event sequence or shared mutable data beyond the tool registry's and attachment store's own contracts.
+
+One shared image-generation path for the `generate_image` chat tool and the Image2 mode, backed by the MONO_IMAGE HTTP vendor. A `generate` call fans out into parallel variant slots, each retried inside its attempt budget and softly cancellable, and every produced image is committed through the attachment store so it survives as a durable reference. Point it at the vendor from `cordis.yml`: base URL, generate and result paths, API key, default model, and timing budgets. The kernel registers no prompt or schema, so consuming tools own every model-visible surface.
 
 ## Table of Contents
 
@@ -82,5 +83,7 @@ The kernel contributes no model context; only the registered tool schema and its
 <summary>Working context for maintainers — click to expand</summary>
 
 The vendor contract (generate/result paths and the 120s per-attempt budget) must stay aligned with the MONO_IMAGE service and the `cordis.yml` config defaults. Keep the indirect Model Experience short form at exactly three non-empty lines for the package-readme gate.
+
+No runtime invariant companion is published; every run keeps its mutable state inside the handle it returns, so the service owns no cross-call event sequence or shared mutable data beyond the tool registry's and attachment store's own contracts.
 
 </details>

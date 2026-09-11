@@ -6,7 +6,20 @@ kind: "package-group"
 
 English | [中文](README.zh.md)
 
-Single-purpose model-facing tools that call an external media API, plus the shared image-generation vendor kernel they and the Image2 mode compose over, and the product-set pipeline (a Host kernel plus its model tool and Web chip). Each tool package owns one tool; vendor endpoint configuration for generation lives once on the kernel service, not per consumer.
+## Summary
+
+Use the media packages to give a model eyes and a drawing hand: reverse-engineer an image or video into a reusable prompt, generate images from a prompt, or run a whole product-set job over one folder. Single-purpose tool packages each call one external media API; generation shares one vendor kernel that the Image2 mode composes over too; the product-set pipeline adds its own Host kernel, model tool, and Web chip. Vendor endpoints are configured once on the kernel, never per consumer.
+
+## Table of Contents
+
+- [Packages](#packages)
+- [Related documentation](#related-documentation)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="packages"></a>
+## Packages
 
 | Package | Role | ctx key |
 |---|---|---|
@@ -27,4 +40,21 @@ Single-purpose model-facing tools that call an external media API, plus the shar
 
 A future second provider for the same capability promotes it to a Service Definition / Service Provider / Consumer split, following [capability seams](../../docs/architecture.md#capability-seams).
 
+-----
+
+<a id="related-documentation"></a>
+## Related documentation
+
 - [Media generation subsystem](../../docs/subsystems/media.md) — the shared `ctx.imageGeneration` kernel face and the Image2 Host Remote contract.
+
+-----
+
+<a id="dev-note"></a>
+## Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

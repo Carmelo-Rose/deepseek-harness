@@ -6,7 +6,7 @@
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
@@ -75,7 +75,7 @@ describe('ui-image2 client plugin', () => {
       name: string
       key: string
       locale: string
-      inject: (sessionId: string) => { loadImage: (attachment: ImageAttachmentRef) => Promise<string> }
+      inject: (sessionId: string) => { loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string> }
     }
     const options = register.mock.calls[0]?.[0] as RegisterOptions
     const component = register.mock.calls[0]?.[1] as typeof GenerateImageRow
@@ -93,8 +93,8 @@ describe('ui-image2 client plugin', () => {
       width: 64,
       height: 64,
     }
-    await expect(face.loadImage(attachment)).resolves.toBe('blob:resolved')
-    expect(resolveImage).toHaveBeenCalledWith('s1', attachment)
+    await expect(face.loadImage(attachment, 'display')).resolves.toBe('blob:resolved')
+    expect(resolveImage).toHaveBeenCalledWith('s1', attachment, 'display')
 
     // The registered component renders a settled gallery through the face.
     const t = makeTranslate(zh)

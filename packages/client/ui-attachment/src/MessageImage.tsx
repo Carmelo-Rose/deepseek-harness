@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
+import { ImageLightbox, useNearViewport } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './MessageImage.module.css'
 
 /** Loads a session-authorized durable image URL and may expose a cached URL synchronously. */
-export type ImageLoader = ((attachment: ImageAttachmentRef) => Promise<string>) & {
-  peek?: (attachment: ImageAttachmentRef) => string | undefined
+export type ImageLoader = ((
+  attachment: ImageAttachmentRef,
+  variant: ImageDisplayVariant,
+) => Promise<string>) & {
+  peek?: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => string | undefined
 }
+
+/**
+ * How far outside the viewport a thumbnail starts loading. One screen of lead
+ * time keeps ordinary scrolling ahead of the reader without asking for the
+ * whole transcript's pictures at once.
+ */
+const PRELOAD_MARGIN = '600px'
 
 /** One gallery entry: a durable admitted reference, or a submission echo's local preview. */
 export type MessageImageSpec =
@@ -85,14 +95,21 @@ export function MessageImage({ image, load, variant, labels }: {
   const preview = 'preview' in image ? image.preview : undefined
   const attachment = 'attachment' in image ? image.attachment : undefined
   const [loaded, setLoaded] = useState<string | null>(() =>
-    attachment === undefined ? null : (load.peek?.(attachment) ?? null))
+    attachment === undefined ? null : (load.peek?.(attachment, 'display') ?? null))
+  const [full, setFull] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [open, setOpen] = useState(false)
+  const { attach, reached } = useNearViewport(PRELOAD_MARGIN)
   // Retry re-arms the one load effect below, so every attempt — first load or
   // retry — runs under the same liveness guard and the same reset.
   const [attempt, setAttempt] = useState(0)
   const request = useCallback(() => { setAttempt(a => a + 1) }, [])
-  const close = useCallback(() => { setOpen(false) }, [])
+  // Dropping the full-resolution URL on close keeps this component from holding
+  // one the cache may release; reopening resolves it again, from cache if kept.
+  const close = useCallback(() => {
+    setOpen(false)
+    setFull(null)
+  }, [])
   const dimensions = useMemo(() => dimensionsOf(image), [image])
   const fit = useMemo(
     () => {
@@ -107,13 +124,26 @@ export function MessageImage({ image, load, variant, labels }: {
   )
 
   useEffect(() => {
-    if (attachment === undefined) return
+    if (attachment === undefined || !reached) return
     let live = true
     setError(false)
-    setLoaded(load.peek?.(attachment) ?? null)
-    void load(attachment).then((url) => { if (live) setLoaded(url) }).catch(() => { if (live) setError(true) })
+    setLoaded(load.peek?.(attachment, 'display') ?? null)
+    void load(attachment, 'display')
+      .then((url) => { if (live) setLoaded(url) })
+      .catch(() => { if (live) setError(true) })
     return () => { live = false }
-  }, [attachment, load, attempt])
+  }, [attachment, attempt, load, reached])
+
+  // The preview opens on the thumbnail already on screen and sharpens when the
+  // full-resolution read lands, so opening one never waits on a megabyte read.
+  useEffect(() => {
+    if (!open || attachment === undefined) return
+    let live = true
+    void load(attachment, 'original').then((url) => { if (live) setFull(url) }).catch(() => {
+      // The thumbnail stays on screen; the transcript surfaces durable read errors.
+    })
+    return () => { live = false }
+  }, [attachment, load, open])
 
   const src = preview?.url ?? loaded
   const label = (preview?.name ?? attachment?.name) ?? labels.image
@@ -121,6 +151,7 @@ export function MessageImage({ image, load, variant, labels }: {
   return (
     <>
       <button
+        ref={attach}
         type="button"
         className={css.frame}
         data-variant={variant}
@@ -131,9 +162,23 @@ export function MessageImage({ image, load, variant, labels }: {
       >
         {src === null
           ? <span className={css.loading}>{labels.loading}</span>
-          : <img src={src} alt={label} style={fit === undefined ? undefined : { objectPosition: fit.objectPosition }} />}
+          : (
+            <img
+              src={src}
+              alt={label}
+              decoding="async"
+              style={fit === undefined ? undefined : { objectPosition: fit.objectPosition }}
+            />
+          )}
       </button>
-      {open && src !== null && <ImageLightbox src={src} alt={label} labels={labels.lightbox} onClose={close} />}
+      {open && src !== null && (
+        <ImageLightbox
+          src={preview?.url ?? full ?? src}
+          alt={label}
+          labels={labels.lightbox}
+          onClose={close}
+        />
+      )}
     </>
   )
 }

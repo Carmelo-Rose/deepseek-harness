@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -21,8 +21,8 @@ export interface Image2DockInjected {
   listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
   listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
-  /** Session-authorized loader for a durable image. */
-  loadImage: (ref: ImageAttachmentRef) => Promise<string>
+  /** Session-authorized loader for a durable image version. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   /** Create one Session subject from the panel's pick. */
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */

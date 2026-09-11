@@ -610,16 +610,25 @@ describe('prompt and cancel errors', () => {
 
   it('reads session-authorized attachment bytes and keeps the opaque id on the wire', async () => {
     const { api, session } = makeSession()
-    const result = await session.readAttachment('attachment-1' as never)
+    const result = await session.readAttachment('attachment-1' as never, 'display')
     expect(result).toEqual({
       ok: true,
       value: {
         attachment: { attachmentId: 'a', mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+        mediaType: 'image/png',
         data: Uint8Array.of(0),
       },
     })
     expect(api.callsOf('session.attachment')).toEqual([{
-      sessionId: SID, attachmentId: 'attachment-1',
+      sessionId: SID, attachmentId: 'attachment-1', variant: 'display',
+    }])
+  })
+
+  it('asks for the stored version when the caller names it', async () => {
+    const { api, session } = makeSession()
+    await session.readAttachment('attachment-1' as never, 'original')
+    expect(api.callsOf('session.attachment')).toEqual([{
+      sessionId: SID, attachmentId: 'attachment-1', variant: 'original',
     }])
   })
 })

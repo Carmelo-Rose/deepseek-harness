@@ -18,7 +18,7 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
@@ -148,9 +148,14 @@ export interface IConversation {
    * outside the message-images slot (tool-owned galleries).
    * @param sessionId - owning session authorization scope.
    * @param attachment - durable image reference.
+   * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until its rendered session is released.
    */
-  resolveImage(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string>
+  resolveImage(
+    sessionId: SessionId,
+    attachment: ImageAttachmentRef,
+    variant: ImageDisplayVariant,
+  ): Promise<string>
 }
 
 /** Create one browser-only image draft descriptor; only its id enters input state. */
@@ -654,14 +659,19 @@ export class ConversationController extends Service implements IConversation {
    * lifetime.
    * @param sessionId - owning session authorization scope.
    * @param attachment - durable image reference.
+   * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until its rendered session is released.
    */
-  resolveImage(sessionId: SessionId, attachment: ImageAttachmentRef): Promise<string> {
+  resolveImage(
+    sessionId: SessionId,
+    attachment: ImageAttachmentRef,
+    variant: ImageDisplayVariant,
+  ): Promise<string> {
     const uiConversation = this.ctx.get('uiConversation')
     if (uiConversation === undefined) {
       return Promise.reject(new Error('conversation.resolveImage: uiConversation service unavailable'))
     }
-    return uiConversation.imageUrl(sessionId, attachment)
+    return uiConversation.imageUrl(sessionId, attachment, variant)
   }
 
   /** Resolve the caller scope's session face or throw on root contexts. */

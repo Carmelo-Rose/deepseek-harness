@@ -130,7 +130,7 @@ async function bootRegistries(): Promise<{
 }> {
   const ctx = new Context()
   const { sessions, binding } = fakeSessions(ctx)
-  const uiConversation = new UiConversation(ctx, sessions)
+  const uiConversation = new UiConversation(ctx, sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 })
   return {
     ctx,
     uiConversation,

@@ -6,7 +6,20 @@ kind: "package-group"
 
 [English](README.md) | 中文
 
-单一职责的面向模型工具，各自调用一个外部媒体 API；生图相关包共享一个厂商内核（Image2 模式也复用它）；此外还有商品套图流水线（一个 Host 内核加它的模型工具与 Web chip）。每个工具包拥有自己的工具；生图的厂商端点配置只放在内核服务上，不随消费方重复。
+## 概述
+
+用 media 这组包给模型装上眼睛和画笔：把一张图片或一段视频反推成可复用的提示词、按提示词生成图片，或对一整个商品文件夹跑一次套图任务。单一职责的工具包各自调用一个外部媒体 API；生图相关包共享一个厂商内核，Image2 模式也复用它；商品套图流水线另外带来自己的 Host 内核、模型工具与 Web chip。厂商端点只在内核上配置一次，绝不随消费方重复。
+
+## 目录
+
+- [包](#packages)
+- [相关文档](#related-documentation)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="packages"></a>
+## 包
 
 | 包 | 职责 | ctx 键 |
 |---|---|---|
@@ -27,4 +40,21 @@ kind: "package-group"
 
 当同一能力出现第二个提供方时，按[能力 seam](../../docs/architecture.zh.md#capability-seams) 拆分为 Service Definition / Service Provider / Consumer。
 
+-----
+
+<a id="related-documentation"></a>
+## 相关文档
+
 - [媒体生成子系统](../../docs/subsystems/media.zh.md) — 共享的 `ctx.imageGeneration` 内核入口与 Image2 Host Remote 契约。
+
+-----
+
+<a id="dev-note"></a>
+## 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+无。
+
+</details>

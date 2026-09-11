@@ -48,15 +48,26 @@ export const inject = [
   'slots', 'sessions', 'fileUpload', 'uiSession', 'uiWorkspace', 'locale', 'settingsScope',
 ]
 
+/** Durable image reads allowed in flight at once. */
+const DEFAULT_MAX_CONCURRENT_IMAGE_READS = 4
+/** Retained full-resolution image bytes before the least recently used are released. */
+const DEFAULT_ORIGINAL_IMAGE_BUDGET_BYTES = 64 * 1024 * 1024
+
 /** Conversation runtime configuration. */
 export interface Config {
   /** Maximum generic-file uploads allowed to run concurrently in browser Workers. */
   maxConcurrentFileUploads?: number
+  /** Maximum durable image reads allowed to run concurrently; the rest queue. */
+  maxConcurrentImageReads?: number
+  /** Retained full-resolution image bytes per Client before least-recently-used release. */
+  originalImageBudgetBytes?: number
 }
 
 /** Validated Conversation runtime configuration. */
 export const Config: z<Config> = z.object({
   maxConcurrentFileUploads: z.natural().min(1).default(2),
+  maxConcurrentImageReads: z.natural().min(1).default(DEFAULT_MAX_CONCURRENT_IMAGE_READS),
+  originalImageBudgetBytes: z.natural().min(1).default(DEFAULT_ORIGINAL_IMAGE_BUDGET_BYTES),
 })
 
 // Stable no-session sources keep the renderer's observable-hook cache and
@@ -128,7 +139,10 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   // Schemastery's field default is materialized before Cordis calls apply.
   const maxConcurrentFileUploads = config.maxConcurrentFileUploads as number
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
-  const uiConversation = new UiConversation(ctx, sessions)
+  const uiConversation = new UiConversation(ctx, sessions, {
+    maxConcurrentReads: config.maxConcurrentImageReads ?? DEFAULT_MAX_CONCURRENT_IMAGE_READS,
+    originalBudgetBytes: config.originalImageBudgetBytes ?? DEFAULT_ORIGINAL_IMAGE_BUDGET_BYTES,
+  })
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
   const t = ctx.locale.bind(NS)
