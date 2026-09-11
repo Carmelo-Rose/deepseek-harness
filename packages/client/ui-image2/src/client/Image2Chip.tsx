@@ -11,10 +11,11 @@ import type {
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS, IMAGE2_MODEL_CAPABILITIES,
-  IMAGE2_MODEL_CHOICES, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS,
+  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS,
 } from './constants.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
+import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
@@ -264,12 +265,17 @@ export function Image2Chip({
         label={t('control.model')}
         value={t(`model.${model.model}`)}
         icon={<IconSparkle16 size={14} />}
-        selectedId={model.model}
+        selectedIds={model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]}
         items={IMAGE2_MODEL_CHOICES.map(choice => ({
           id: choice,
           label: t(`model.${choice}`),
-          ...((IMAGE2_EFFORT_MODELS as readonly Image2ModelChoice[]).includes(choice) ? {
-            submenu: IMAGE2_EFFORT_TIERS.map(tier => ({
+          // A plain click always selects the model on its own (carrying the
+          // current effort across when the target's own tier list still takes
+          // it, per `image2SelectModel`/`axesFor`) — hovering a model with
+          // tiers of its own additionally opens a flyout to set one explicitly.
+          ...(IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
+            selectableWithSubmenu: true,
+            submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
               id: `${choice}:${tier}`,
               label: t(`effort.${tier}`),
             })),
@@ -310,9 +316,13 @@ export function Image2Chip({
         open={open === 'ratio'}
         label={t('control.ratio')}
         value={aspectRatio}
-        icon={<IconFullscreenOutline16 />}
+        icon={<RatioGlyph ratio={aspectRatio} />}
         selectedId={aspectRatio}
-        items={IMAGE2_ASPECT_RATIOS.map(ratio => ({ id: ratio, label: ratio }))}
+        items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
+          id: ratio,
+          label: ratio,
+          icon: <RatioGlyph ratio={ratio} />,
+        }))}
         onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
         onSelect={(id) => {
           actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
@@ -347,13 +357,15 @@ export function Image2Chip({
 }
 
 function QuickMenu({
-  open, label, value, icon, selectedId, items, onOpenChange, onSelect,
+  open, label, value, icon, selectedId, selectedIds, items, onOpenChange, onSelect,
 }: {
   open: boolean
   label: string
   value: string
   icon: ReactNode
-  selectedId: string
+  selectedId?: string
+  /** Independent option groups (e.g. a model row plus its own tier) — checked alongside `selectedId`. */
+  selectedIds?: readonly string[]
   items: readonly MenuEntry[]
   onOpenChange: (open: boolean) => void
   onSelect: (id: string) => void
@@ -365,6 +377,7 @@ function QuickMenu({
       side="top"
       compact
       selectedId={selectedId}
+      selectedIds={selectedIds}
       items={items}
       onSelect={onSelect}
       onClose={() => { onOpenChange(false) }}

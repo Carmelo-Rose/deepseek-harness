@@ -51,8 +51,8 @@ import type {
 export type * from './types.ts'
 export {
   IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
-  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS, image2SupportsBackground,
-  image2SupportsEffort, isImage2ModelSelection, resolveImage2Model,
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_VARIANT_COUNTS,
+  image2SupportsBackground, image2SupportsEffort, isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
 

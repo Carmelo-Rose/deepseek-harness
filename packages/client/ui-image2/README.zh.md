@@ -1,5 +1,5 @@
 ---
-description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/精细度/比例/张数分段的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
+description: "浏览器半边 Image2 表面：generate_image 工具卡、带模板/模型/清晰度/比例/张数分段（精细度嵌在模型悬停菜单里）的组图工具 chip、会话级 `@主体` 引用、结构化双槽，以及任务历史弹窗。"
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -28,7 +28,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词�
 
 ### 何时选用
 
-当会话需要带模板、模型、清晰度、精细度、比例、张数控制，带命名的 `@主体` 引用，并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
+当会话需要带模板、模型、清晰度、比例、张数控制（精细度嵌在模型菜单里），带命名的 `@主体` 引用，并持久化任务历史地生成和查看图片时，选择 Image2。聚焦态 chip 在为 Image2 会话取代普通附件 Rail 组合；未组合嵌套插件时，web shell 仍通过工具卡渲染已结算的 `generate_image` 结果。
 
 -----
 
@@ -41,7 +41,7 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词�
 | 槽位 | 种类 | 职责 |
 |---|---|---|
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、已落盘附件画廊、失败槽位列表。 |
-| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段，模型段、清晰度段、支持的模型才有的精细度段，以及比例与张数段，与共享退出控件，全部在 composer 工具行内。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
+| `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段、模型段、清晰度段，以及比例与张数段，与共享退出控件，全部在 composer 工具行内。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
 | `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）、历史弹窗与主体创建面板，在本工具持有输入框焦点期间显示。 |
 | `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：提示词批次标题、可选中画廊、图上叠放的圆形直接操作 FAB、软停止。 |
@@ -53,7 +53,11 @@ Image2 表面，浏览器半边：keyed `generate_image` 工具卡（提示词�
 
 ### 模型、清晰度、精细度与背景
 
-chip 上出现五个模型名——GPT Image 2、GPT Image 2.5、GPT Image 2.5 Flare、GPT Image 2.5 Sunburst、Nano Banana 2——以及一个按模型的清晰度控件（标准 和/或 高清 2K/4K，取决于该模型能力表开放的档位）。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度路由解析它们。切换模型时，新模型接受就带上当前清晰度/尺寸，否则回落到该模型默认值。对支持的模型（2.5 系），会出现一个**精细度**分段，含厂商算力档 `auto` / `low` / `medium` / `high` / `xhigh` / `max`；`auto` 不发档位，切到不支持的模型会丢掉它。透明背景不是 chip 控件——**透明底图**模板一键强制一个 VIP 路由（`GPT Image 2` 高清 4K）并设 `background: transparent`。复用历史行会恢复该行运行时的模型选择（含这些轴），单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+chip 上出现五个模型名——GPT Image 2、GPT Image 2.5、GPT Image 2.5 Flare、GPT Image 2.5 Sunburst、Nano Banana 2——以及一个按模型的清晰度控件（标准 和/或 高清 2K/4K，取决于该模型能力表开放的档位）。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度路由解析它们。切换模型时，新模型接受就带上当前清晰度/尺寸，否则回落到该模型默认值。没有独立的精细度控件：鼠标悬停（或键盘聚焦）到接受算力档位的模型行——Flare（`low`/`medium`/`high`）或 Sunburst（`low`/`medium`/`high`/`xhigh`/`max`；厂商已确认，两者都不接受 `auto`）——会在该行上展开一个二级菜单（勾选同时标在模型行和当前生效的档位上），直接点击该行本身仍然直接选中这个模型：目标模型自己的档位列表里还有当前精细度就带过去，否则落到该模型自己的默认档（Flare 默认 `medium`、Sunburst 默认 `high`——这是产品侧的默认值，不是厂商要求），而不是留空。普通的 `gpt-image-2` / `gpt-image-2.5` 全程只用 `auto`（没有可选项），HD 版 `gpt-image-2`（即 VIP 路由）则总是发送 `quality: 'medium'`，因为这是它的厂商路由唯一接受的值。透明背景不是 chip 控件——**透明底图**模板一键强制一个 VIP 路由（`GPT Image 2` 高清 4K）并设 `background: transparent`。复用历史行会恢复该行运行时的模型选择（含这些轴），单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+
+### 比例、张数与它们的图形
+
+比例分段列出本表面与 Host 都接受的五个比例——`1:1`、`3:4`、`9:16`、`4:3`、`16:9`。每一行都以它自己那个标签所指的形状打头：一个按该宽高比绘制的圆角矩形，取自画廊图块尺寸所用的同一张表，所以这份列表在读成文字之前先能被看成图形。分段自身的引导图形用的是当前比例的形状，而不是一个通用图标；窄输入框行把分段文字收起来时，剩下的也正是它。张数分段提供 1、2、4、6、8 张并行生成。
 
 ### `@主体` 引用
 

@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-Workbench 的 Image2 组图器跑在 MONO_IMAGE 厂商上（`POST /v1/api/generate`、轮询 `/v1/api/result`、模型 `gpt-image-2`、变体 1/2/4/6、最多 6 张参考图、每槽重试加软停止）。dsh 需要同样的能力，但不 fork Web ChatView：一个模型可调用的聊天工具，加上一个完全绕过 agent loop 的专用组图模式。迁移必须逐字复用厂商契约，并落在 dsh 的组合规则上——可选插件、不在无密钥默认组合里广告、厂商调用在 Host、Web 用 slot 组合而不是 fork。
+Workbench 的 Image2 组图器跑在 MONO_IMAGE 厂商上（`POST /v1/api/generate`、轮询 `/v1/api/result`、模型 `gpt-image-2`、变体 1/2/4/6/8、最多 6 张参考图、每槽重试加软停止）。dsh 需要同样的能力，但不 fork Web ChatView：一个模型可调用的聊天工具，加上一个完全绕过 agent loop 的专用组图模式。迁移必须逐字复用厂商契约，并落在 dsh 的组合规则上——可选插件、不在无密钥默认组合里广告、厂商调用在 Host、Web 用 slot 组合而不是 fork。
 
 两个消费方需要同一个厂商入口：模型可见的 `generate_image` 工具与 Image2 UI 模式。每个消费方复制一份厂商调用会重复端点配置，并在重试/取消语义上漂移。
 

@@ -2396,7 +2396,7 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；variants 可选（1/2/4/6，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
 
 ```json
 {
@@ -2424,7 +2424,8 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
         1,
         2,
         4,
-        6
+        6,
+        8
       ]
     },
     "referenceImageUrls": {

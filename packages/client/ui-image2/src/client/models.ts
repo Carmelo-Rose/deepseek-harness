@@ -9,14 +9,22 @@ import type {
   Image2Effort, Image2HdSize, Image2ModelAxes, Image2ModelCapability, Image2ModelChoice,
   Image2ModelSelection,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_EFFORT_MODELS, IMAGE2_MODEL_CAPABILITIES } from './constants.ts'
+import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
 
-/** The optional axes to carry across a route change, dropping each where the target cannot take it. */
+/**
+ * The optional axes to carry across a route change: `background` rides across
+ * unconditionally, dropped only where the target cannot take it; `effort`
+ * carries across when the target's own tier list still legalizes the current
+ * value, otherwise falls back to the target's default tier (if it has one) —
+ * a model with tiers of its own is never left without an effort to show.
+ */
 function axesFor(model: Image2ModelChoice, current: Image2ModelSelection): Image2ModelAxes {
-  const keepsEffort = current.effort !== undefined && (IMAGE2_EFFORT_MODELS as readonly string[]).includes(model)
+  const tiers = IMAGE2_MODEL_EFFORT_TIERS[model]
+  const carried = current.effort !== undefined && tiers.includes(current.effort) ? current.effort : undefined
+  const effort = carried ?? IMAGE2_MODEL_DEFAULT_EFFORT[model]
   return {
     ...current.background === undefined ? {} : { background: current.background },
-    ...keepsEffort ? { effort: current.effort } : {},
+    ...effort === undefined ? {} : { effort },
   }
 }
 

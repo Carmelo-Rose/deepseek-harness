@@ -17,6 +17,7 @@ import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
 import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
 import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2UsePrompt.tsx'
 import { tileSize } from '../src/client/ImageGallery.tsx'
+import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
 import { zh } from '../src/client/locales.ts'
@@ -52,17 +53,6 @@ function makeStore(scopeKey: string) {
     actions: inst.actions,
     getState: () => inst.getSnapshot(),
   }
-}
-
-/**
- * Hover an effort-capable model row in the (already open) model menu to
- * reveal its tier flyout, then click one tier — the row itself is a submenu
- * parent and never selectable by a direct click.
- */
-function selectModelTier(view: typeof screen, modelLabel: string, tierLabel: string) {
-  const row = view.getByRole('menuitem', { name: modelLabel })
-  fireEvent.mouseEnter(row.parentElement as HTMLElement)
-  fireEvent.click(view.getByRole('menuitem', { name: tierLabel }))
 }
 
 const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
@@ -245,11 +235,24 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
+    // Every row leads with the shape its own tag names — width:height pairs
+    // fitted to a 13-unit long edge — so the choice reads as a picture, not
+    // only as a label.
+    const ratioRows = screen.getAllByRole('menuitem')
+    expect(ratioRows.map(item => item.textContent)).toEqual(['1:1', '3:4', '9:16', '4:3', '16:9'])
+    expect(ratioRows.map(item => [
+      item.querySelector('rect')?.getAttribute('width'),
+      item.querySelector('rect')?.getAttribute('height'),
+    ])).toEqual([
+      ['13', '13'], ['9.75', '13'], ['7.3125', '13'], ['13', '9.75'], ['13', '7.3125'],
+    ])
     fireEvent.click(screen.getByRole('menuitem', { name: '4:3' }))
     expect(store.getState().aspectRatio).toBe('4:3')
     fireEvent.click(screen.getByRole('button', { name: '生成张数' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '6 张' }))
-    expect(store.getState().variants).toBe(6)
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '8 张' }))
+    expect(store.getState().variants).toBe(8)
     // Five model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
@@ -270,43 +273,47 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
     // A standard-only model drops the HD tier and the menu shows just standard.
-    // It also takes the effort axis, so it is a submenu parent: the row itself
-    // only opens the flyout on hover, a tier in it both switches the model and
-    // sets the effort in one click.
+    // gpt-image-2.5's vendor route only ever takes `auto`, so it has no tier
+    // flyout of its own — a plain click selects it like any other model.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    selectModelTier(screen, 'GPT Image 2.5', '自动')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
     // An HD-only model shows no standard row and only its two sizes; picking one
-    // clamps the selection onto the 2K/4K pair.
+    // clamps the selection onto the 2K/4K pair. Flare does take an effort tier,
+    // but a plain click on its row still selects it outright — landing on
+    // Flare's own default tier (`medium`) since nothing carries into it.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    selectModelTier(screen, 'GPT Image 2.5 Flare', '自动')
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
-    // Hovering a 2.5 model's row opens its effort flyout in place — no
-    // standalone segment in the toolbar. Picking a tier there sets it; `自动`
-    // clears it.
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' })
+    // Hovering the model's own row opens its effort flyout in place — no
+    // standalone segment in the toolbar. Flare's vendor route never takes
+    // `auto`, so its flyout offers only low/medium/high.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const flareRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' })
     fireEvent.mouseEnter(flareRow.parentElement as HTMLElement)
-    expect(screen.getAllByRole('menuitem', { name: /^(自动|低|中|高|超高|极致)$/ }).map(item => item.textContent))
-      .toEqual(['自动', '低', '中', '高', '超高', '极致'])
+    expect(screen.getAllByRole('menuitem', { name: /^(低|中|高)$/ }).map(item => item.textContent))
+      .toEqual(['低', '中', '高'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'high' })
-    // Switching to another effort-capable model picks its route and effort
-    // together — there is no longer a separate axis to carry across.
+    // Switching models with a plain click still carries the effort tier across
+    // automatically, as long as the target's own flyout still offers it.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    selectModelTier(screen, 'GPT Image 2.5 Sunburst', '高')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    // ...and drops it once the target has no tier of its own to carry it onto.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    // Landing on Flare fresh again (nothing to carry) takes its own default tier.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    selectModelTier(screen, 'GPT Image 2.5 Flare', '自动')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' })
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
@@ -325,9 +332,9 @@ describe('Image2Chip', () => {
       draftText: '一只猫',
       references: [],
       imageIds: [],
-      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' },
       aspectRatio: '4:3',
-      variants: 6,
+      variants: 8,
     })
     // Subjects follow the chip's own focus and template.
     expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
@@ -1325,6 +1332,37 @@ describe('tileSize', () => {
     expect(tileSize('16:9')).toEqual({ width: 200, height: 113 })
     expect(tileSize('1:1')).toEqual({ width: 200, height: 200 })
     expect(tileSize('portrait')).toEqual({ width: 200, height: 200 })
+  })
+})
+
+describe('RatioGlyph', () => {
+  const shapeOf = (ratio: string): { width: number; height: number; x: number; y: number; rx: number } => {
+    const { container } = render(<RatioGlyph ratio={ratio} />)
+    const rect = container.querySelector('rect')!
+    const read = (name: string) => Number(rect.getAttribute(name))
+    return { width: read('width'), height: read('height'), x: read('x'), y: read('y'), rx: read('rx') }
+  }
+
+  it('draws a wide ratio at its own proportion, centered and stroked in the inherited color', () => {
+    const { container } = render(<RatioGlyph ratio="16:9" />)
+    const rect = container.querySelector('rect')!
+    // Long edge fills the 13-unit drawing box; the short edge follows the ratio.
+    expect(Number(rect.getAttribute('width'))).toBeCloseTo(13)
+    expect(Number(rect.getAttribute('height'))).toBeCloseTo(13 * 9 / 16)
+    expect(Number(rect.getAttribute('x'))).toBeCloseTo(1.5)
+    expect(Number(rect.getAttribute('y'))).toBeCloseTo((16 - 13 * 9 / 16) / 2)
+    expect(rect.getAttribute('fill')).toBe('none')
+    expect(rect.getAttribute('stroke')).toBe('currentColor')
+  })
+
+  it('caps a square corner radius and keeps a narrow shape on its own', () => {
+    // 1:1's quarter-side radius (3.25) exceeds the cap; 9:16's (1.83) does not.
+    expect(shapeOf('1:1').rx).toBe(2.5)
+    expect(shapeOf('9:16')).toEqual({ width: 13 * 9 / 16, height: 13, x: (16 - 13 * 9 / 16) / 2, y: 1.5, rx: 13 * 9 / 16 / 4 })
+  })
+
+  it('reads a tag the current ratio list does not carry as square', () => {
+    expect(shapeOf('2:3')).toEqual(shapeOf('1:1'))
   })
 })
 

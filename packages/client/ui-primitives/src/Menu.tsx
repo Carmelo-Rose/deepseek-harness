@@ -17,6 +17,14 @@ export interface MenuItem {
   danger?: boolean
   /** Nested card opened to the right on hover/focus. */
   submenu?: readonly MenuItem[]
+  /**
+   * With a `submenu`, a click still calls `onSelect(id)` for this row (the
+   * submenu keeps opening on hover/focus independently) instead of the
+   * default cascading-menu behavior where a parent row only ever opens its
+   * children. Use for a row that is itself a legal choice — e.g. a model row
+   * whose flyout merely refines it — as opposed to a bare category header.
+   */
+  selectableWithSubmenu?: boolean
 }
 
 /** Hairline between item groups (not selectable). */
@@ -53,8 +61,11 @@ const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
  * @param props.anchor - the trigger element (rendered in place).
  * @param props.items - selectable rows and optional separators.
  * @param props.selectedId - row shown as selected.
- * @param props.selectedIds - rows shown as selected when a menu contains independent option groups.
- * @param props.onSelect - row click callback (not called for disabled rows or submenu parents that only open children).
+ * @param props.selectedIds - rows shown as selected when a menu contains
+ * independent option groups; matched against submenu leaf ids too, so a
+ * parent row and one of its own tiers can both show a check at once.
+ * @param props.onSelect - row click callback (not called for disabled rows,
+ * nor for a submenu parent unless it sets `selectableWithSubmenu`).
  * @param props.onClose - invoked on outside click, Escape, or a window blur
  * that moved focus into an iframe (the only signal a pointerdown inside a
  * cross-origin iframe leaves).
@@ -260,7 +271,7 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
           aria-expanded={hasSub ? subOpen : undefined}
           onFocus={() => { setOpenSubmenuId(hasSub ? entry.id : null) }}
           onClick={() => {
-            if (hasSub) {
+            if (hasSub && entry.selectableWithSubmenu !== true) {
               setOpenSubmenuId(entry.id)
               return
             }
@@ -274,19 +285,23 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
         </button>
         {subOpen && entry.submenu !== undefined && (
           <div className={clsx(css.submenu, compact && css.compactList)} role="menu">
-            {entry.submenu.map(sub => (
-              <button
-                key={sub.id}
-                type="button"
-                role="menuitem"
-                className={css.item}
-                disabled={sub.disabled}
-                onClick={() => { onSelect(sub.id) }}
-              >
-                {sub.icon !== undefined && <span className={css.itemIcon}>{sub.icon}</span>}
-                <span className={css.itemLabel}>{sub.label}</span>
-              </button>
-            ))}
+            {entry.submenu.map((sub) => {
+              const subSelected = sub.id === selectedId || selectedIds?.includes(sub.id) === true
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  role="menuitem"
+                  className={clsx(css.item, subSelected && (selection === 'fill' ? css.selectedFill : css.selected))}
+                  disabled={sub.disabled}
+                  onClick={() => { onSelect(sub.id) }}
+                >
+                  {sub.icon !== undefined && <span className={css.itemIcon}>{sub.icon}</span>}
+                  <span className={css.itemLabel}>{sub.label}</span>
+                  {subSelected && selection === 'check' && <IconCheckOutline16 className={css.check} />}
+                </button>
+              )
+            })}
           </div>
         )}
       </div>

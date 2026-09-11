@@ -7,7 +7,34 @@ import type {
 export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const satisfies readonly Image2AspectRatio[]
 
 /** Variant counts accepted by Image2 UI controls; mirrors `IMAGE2_VARIANT_COUNTS` in image2-mode. */
-export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const satisfies readonly Image2VariantCount[]
+export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const satisfies readonly Image2VariantCount[]
+
+/**
+ * Width:height pair behind every accepted ratio tag. `satisfies` holds it to
+ * exactly {@link IMAGE2_ASPECT_RATIOS}, so a new ratio cannot ship without a
+ * shape; the two shape consumers (the gallery's tile sizing and the composer
+ * menu's proportional glyph) read it through {@link image2RatioShape}.
+ */
+const RATIO_SHAPES = {
+  '1:1': [1, 1],
+  '3:4': [3, 4],
+  '9:16': [9, 16],
+  '4:3': [4, 3],
+  '16:9': [16, 9],
+} as const satisfies Record<Image2AspectRatio, readonly [number, number]>
+
+/** The shape a tag with no entry reads as. */
+const SQUARE = [1, 1] as const
+
+/**
+ * Width:height pair for one ratio tag.
+ * @param ratio - a tag from {@link IMAGE2_ASPECT_RATIOS}; an unknown tag (a run
+ * recorded by a build that offered a ratio since dropped) reads as square.
+ * @returns the pair as `[width, height]`.
+ */
+export function image2RatioShape(ratio: string): readonly [number, number] {
+  return (RATIO_SHAPES as Readonly<Record<string, readonly [number, number]>>)[ratio] ?? SQUARE
+}
 
 /**
  * The five model names the Image2 UI shows, in menu order. Vendor variant ids
@@ -21,19 +48,39 @@ export const IMAGE2_MODEL_CHOICES = [
 /** The high-definition sizes offered beside the standard option, in menu order. */
 export const IMAGE2_HD_SIZES = ['2K', '4K'] as const satisfies readonly Image2HdSize[]
 
-/** Compute-effort tiers, in menu order; mirrors `IMAGE2_EFFORT_TIERS` in image2-mode. */
-export const IMAGE2_EFFORT_TIERS = [
-  'auto', 'low', 'medium', 'high', 'xhigh', 'max',
-] as const satisfies readonly Image2Effort[]
-
-/** Models whose vendor route accepts the optional effort tier. */
+/**
+ * Models whose vendor route takes a user-chosen effort tier; mirrors
+ * `IMAGE2_EFFORT_MODELS` in image2-mode. Plain `gpt-image-2` / `gpt-image-2.5`
+ * only ever take `auto` (nothing to pick), and HD `gpt-image-2` (`-vip`) takes
+ * only `medium` — the Host defaults both without a menu.
+ */
 export const IMAGE2_EFFORT_MODELS = [
-  'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+  'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
 ] as const satisfies readonly Image2ModelChoice[]
 
-/** Whether the selected model accepts the optional effort tier. */
-export function image2SupportsEffort(selection: Image2ModelSelection): boolean {
-  return (IMAGE2_EFFORT_MODELS as readonly string[]).includes(selection.model)
+/**
+ * Per-model legal effort tiers for the two in {@link IMAGE2_EFFORT_MODELS}, in
+ * menu order; mirrors `IMAGE2_MODEL_EFFORT_TIERS` in image2-mode. Neither
+ * model's vendor route takes `auto`; a model not listed here takes no tier at
+ * all and shows no flyout.
+ */
+export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
+  'gpt-image-2': [],
+  'gpt-image-2.5': [],
+  'gpt-image-2.5-flare': ['low', 'medium', 'high'],
+  'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'nano-banana-2': [],
+}
+
+/**
+ * The effort tier a model starts on when nothing carries across from the
+ * previous selection — a product default, not a vendor requirement (the
+ * vendor tolerates the field being absent for either model). A model absent
+ * here starts with no effort at all.
+ */
+export const IMAGE2_MODEL_DEFAULT_EFFORT: Readonly<Partial<Record<Image2ModelChoice, Image2Effort>>> = {
+  'gpt-image-2.5-flare': 'medium',
+  'gpt-image-2.5-sunburst': 'high',
 }
 
 /**
