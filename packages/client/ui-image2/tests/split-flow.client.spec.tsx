@@ -83,7 +83,7 @@ function renderGallery(over: {
     split: { detectPanels, splitPanels },
     selectionScope: 'job-1',
     t,
-  } as unknown as Parameters<typeof Image2SlotGallery>[0]} />)
+  }} />)
   return { view, ref, detectPanels, splitPanels, loadImage }
 }
 
@@ -182,7 +182,7 @@ describe('panel split confirmation', () => {
   })
 
   it('says the cut is running, and reports one that failed', async () => {
-    const cut = deferred<void>()
+    const cut = deferred<undefined>()
     renderGallery({ splitPanels: vi.fn(() => cut.promise) })
     await openSplit()
     await waitFor(() => { expect(confirmButton().disabled).toBe(false) })
@@ -253,7 +253,7 @@ describe('panel split confirmation', () => {
   })
 
   it('ignores a cut that lands after the reader closed the confirmation', async () => {
-    const cut = deferred<void>()
+    const cut = deferred<undefined>()
     renderGallery({ splitPanels: vi.fn(() => cut.promise) })
     await openSplit()
     await waitFor(() => { expect(confirmButton().disabled).toBe(false) })
@@ -261,14 +261,14 @@ describe('panel split confirmation', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 
-    cut.resolve()
+    cut.resolve(undefined)
     await Promise.resolve()
 
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('ignores a cut that fails after the reader closed the confirmation', async () => {
-    const cut = deferred<void>()
+    const cut = deferred<undefined>()
     renderGallery({ splitPanels: vi.fn(() => cut.promise) })
     await openSplit()
     await waitFor(() => { expect(confirmButton().disabled).toBe(false) })

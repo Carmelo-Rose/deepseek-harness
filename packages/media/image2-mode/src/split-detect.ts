@@ -281,10 +281,10 @@ function cut(view: DataView, stride: number, block: Block, depth: number, panels
   const extent = horizontal ? trimmed.width : trimmed.height
   const pieces = contentRuns(horizontal ? columns.bands : rows.bands, extent)
   for (const piece of pieces) {
-    cut(view, stride, horizontal
+    const child = horizontal
       ? { ...trimmed, left: trimmed.left + piece.start, width: piece.end - piece.start }
-      : { ...trimmed, top: trimmed.top + piece.start, height: piece.end - piece.start },
-      depth + 1, panels)
+      : { ...trimmed, top: trimmed.top + piece.start, height: piece.end - piece.start }
+    cut(view, stride, child, depth + 1, panels)
   }
 }
 
