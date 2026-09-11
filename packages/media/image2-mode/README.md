@@ -1,5 +1,5 @@
 ---
-description: "Image2 composer-mode Host Remote (`ctx.image2`): generate and cancel image jobs over the shared image-generation kernel, write ignorable job session events, and keep workspace-level history. The Web composer reaches it only through the API remotes client."
+description: "Image2 composer-mode Host Remote (`ctx.image2`): generate and cancel image jobs over the shared image-generation kernel, split a generated collage into its panels, write ignorable job session events, and keep workspace-level history. The Web composer reaches it only through the API remotes client."
 kind: "package-reference"
 ---
 
@@ -7,17 +7,18 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Image2 composer-mode Host Remote (`ctx.image2`): `generate` / `cancel` over the shared [`image-generation`](../image-generation/README.md) kernel, ignorable `image2/job-start|progress|end` session events, and workspace-level history in storage-domain. The Web composer talks to this package only through `@deepseek-ai/dsh-api-remotes/client`. Results stay out of model context.
+Image2 composer-mode Host Remote (`ctx.image2`): `generate` / `cancel` over the shared [`image-generation`](../image-generation/README.md) kernel, `detectPanels` / `splitPanels` for cutting one generated collage into its panels, ignorable `image2/job-start|progress|end` and `image2/split` session events, and workspace-level history in storage-domain. The Web composer talks to this package only through `@deepseek-ai/dsh-api-remotes/client`. Results stay out of model context.
 
 Public request, value, failure, and event types are exported from the package root and `@deepseek-ai/dsh-image2-mode/types`.
 
 ## Summary
 
-Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs from the Web composer through the shared image-generation kernel. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request. No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
+Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs from the Web composer through the shared image-generation kernel, and to cut one generated collage into the panels it is made of. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request. No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
 
 ## Table of Contents
 
 - [Remote](#remote)
+- [Panel split](#panel-split)
 - [Session events](#session-events)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -34,6 +35,8 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | `list` | `{}` | `{ items }` (newest first) | — |
 | `setFavorite` | `{ jobId, favorite }` | history row | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
+| `detectPanels` | `{ sessionId, image }` | `{ boxes }` (empty when nothing to split) | `session-not-found` |
+| `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
 
 `generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
 
@@ -58,10 +61,19 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 
 The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface plus the optional `background` / `effort` axes keeps version 2 — every version-2 row is still legal under the widened schema and old rows simply lack the new optional fields, so media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
 
+<a id="panel-split"></a>
+## Panel split
+
+A generated image is often a collage: several shots on one canvas, separated by a thin band of one colour. `detectPanels` reads that layout and proposes boxes; `splitPanels` cuts the boxes the caller confirmed and commits each panel as its own attachment, so a panel is downloaded, re-used as a reference, and replayed exactly the way a generated image is. Splitting never happens on detection alone — a reading of pixels can be wrong in ways a person spots instantly, so the two steps are separate operations and only the second one costs anything.
+
+Detection is geometric, not semantic: a reduced greyscale copy of the stored image (longest edge 1024) is cut recursively along bands whose every line is flat and one colour, alternating axis, so `1+3`, `2×2`, and a column of stripes all read without a grid being declared. Bands at an edge are trimmed rather than cut on, a block with no picture in it is dropped, and a reading that yields fewer than two or more than `IMAGE2_MAX_PANELS` (16, under the default `maxImagesPerMessage`) panels is reported as nothing to split. Both the pure detector (`detectImage2Panels`) and that cap are exported from the package root.
+
+`splitPanels` refuses — loudly, as a caller defect rather than a business failure — a box count outside `1..16` or a box that is not whole pixels inside the source image. Panels keep their source's encoding family (an animated GIF yields a still PNG) and are named after the source's own display name (`collage.png` → `collage-01.png`), falling back to `panel-NN`.
+
 <a id="session-events"></a>
 ## Session events
 
-Each `image2/job-*` event carries a branded `jobId` plus a whole-run snapshot checkpoint and the request echo (prompt, the optional compiled `generationPrompt`, the `model` selection, aspect ratio, variants). The two new echo fields are optional, so events written before model choice existed still replay. Every event uses the envelope `ignorable: true`. `SESSION_FORMAT_VERSION` is not bumped. Start and end publish immediately; progress is for animation-frame Conversation Nodes. Nothing from this family enters a model request.
+One `image2/split` event records each committed cut: a branded `splitId`, the source reference, the boxes used, and the committed panels in the same order. It is written once, after every panel is stored, so a reader who reopens the Session rebuilds the same card from the log rather than from anything the browser kept. Each `image2/job-*` event carries a branded `jobId` plus a whole-run snapshot checkpoint and the request echo (prompt, the optional compiled `generationPrompt`, the `model` selection, aspect ratio, variants). The two new echo fields are optional, so events written before model choice existed still replay. Every event uses the envelope `ignorable: true`. `SESSION_FORMAT_VERSION` is not bumped. Start and end publish immediately; progress is for animation-frame Conversation Nodes. Nothing from this family enters a model request.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -78,6 +90,8 @@ Independent. Image2 jobs do not touch a model request prefix.
 
 - **Hard abort has no end event** — a kernel `AbortSignal` rejection after start can leave a start/progress trail without `image2/job-end`; the Image2 UI uses soft cancel.
 - **History is not a Session projection** — deleting a Session does not cascade into `image2_history` rows.
+- **A split is not in history and is not undoable** — `image2_history` holds generation jobs only, so a split is recoverable from its session event but does not appear in the history dock, and deleting the panels it committed is not offered.
+- **Detection cannot be corrected by hand** — the reader confirms or cancels what detection proposed; adjusting a box, or splitting a collage whose panels have no separator between them (a bleed layout), is not offered yet.
 - **An older history medium is rejected** — pre-release stance: there is no migration between `image2_history` domain versions, so an existing medium from before version 2 (or one holding a Nano Banana Pro or 1K/2K row) must be removed before the domain reopens.
 
 <a id="dev-note"></a>

@@ -20,6 +20,7 @@ import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
+import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
 import { zh } from '../src/client/locales.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 import { applyImage2Template, image2Template } from '../src/client/templates.ts'
@@ -115,12 +116,14 @@ describe('composer nested plugin', () => {
       sessions: { scope: vi.fn() },
     } as never)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
+    expect(uiConversation.events.register).toHaveBeenCalledWith(image2SplitDefinition)
     const calls = register.mock.calls as unknown as RegisterCall[]
     const names = calls.map(([options]) => options.name)
     expect(names).toEqual([
       'conversation.input.left',
       'conversation.input.dock',
       'conversation.input.attachments.structured',
+      'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
     ])

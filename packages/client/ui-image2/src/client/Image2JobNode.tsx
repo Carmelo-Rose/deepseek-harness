@@ -6,6 +6,7 @@ import type { Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
+import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { galleryFromSnapshot } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -18,6 +19,8 @@ export interface Image2JobInjected extends GenerateImageFace {
   retrySlot: (jobId: Image2JobId, index: number) => Promise<void>
   /** Attach one or more results to the composer as references and re-enter the mode. */
   useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+  /** Propose and commit the panels of one result. */
+  split: Image2SplitVerbs
 }
 
 /** Full Image2 job node props. */
@@ -31,7 +34,9 @@ export type Image2JobNodeProps =
  * and the live slot gallery — every requested slot holds its place from the
  * first frame, so the run is watched here instead of appearing only at the end.
  */
-export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReference, t }: Image2JobNodeProps) {
+export function Image2JobNode({
+  node, loadImage, cancel, retrySlot, useAsReference, split, t,
+}: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status } = node.data
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
@@ -96,6 +101,7 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
+          split={split}
           selectionScope={jobId}
           t={t}
         />

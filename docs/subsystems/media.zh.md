@@ -4,7 +4,7 @@
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -146,6 +146,25 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * @returns the stable absent postcondition.
  */
 @Remote('delete') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>
+
+/**
+ * Propose the panels of one already-stored image, without committing
+ * anything. A collage of several shots is one attachment until a reader asks
+ * for the shots themselves; this is the question that asks.
+ * @param request - live Session and the stored image to measure.
+ * @returns the proposed boxes — empty when the picture carries no separator —
+ * or `session-not-found`.
+ */
+@Remote('detectPanels') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>
+
+/**
+ * Cut confirmed panels out of one already-stored image and commit each as its
+ * own attachment, so a panel is downloadable, re-usable as a reference, and
+ * survives a reload exactly as a generated image does.
+ * @param request - live Session, the stored image, and the boxes to cut.
+ * @returns the committed panels in box order, or `session-not-found`.
+ */
+@Remote('splitPanels') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>
 ```
 
 Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)

@@ -17,6 +17,8 @@ import type {} from '@deepseek-ai/dsh-session-title'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { image2HistoryDomainSpec } from './spec.ts'
+import { IMAGE2_MAX_PANELS } from './split-detect.ts'
+import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, isImage2ModelSelection, resolveImage2Model } from './types.ts'
 import type {
   Image2CancelRequest,
@@ -25,6 +27,9 @@ import type {
   Image2DeleteRequest,
   Image2DeleteResult,
   Image2DeleteValue,
+  Image2DetectPanelsRequest,
+  Image2DetectPanelsResult,
+  Image2DetectPanelsValue,
   Image2Failure,
   Image2GenerateImage,
   Image2GenerateRequest,
@@ -39,12 +44,17 @@ import type {
   Image2ListResult,
   Image2ListValue,
   Image2ModelSelection,
+  Image2PanelBox,
   Image2Rejected,
   Image2RetrySlotRequest,
   Image2RetrySlotResult,
   Image2SessionNotFound,
   Image2SetFavoriteRequest,
   Image2SetFavoriteResult,
+  Image2SplitId,
+  Image2SplitPanelsRequest,
+  Image2SplitPanelsResult,
+  Image2SplitPanelsValue,
   Image2Success,
 } from './types.ts'
 
@@ -55,6 +65,7 @@ export {
   image2SupportsBackground, image2SupportsEffort, isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
+export { detectImage2Panels, IMAGE2_MAX_PANELS } from './split-detect.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -169,6 +180,44 @@ function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
     ...resolved.quality === undefined ? {} : { quality: resolved.quality },
     ...resolved.background === undefined ? {} : { background: resolved.background },
   }
+}
+
+/**
+ * Check the boxes one split was asked to cut against the image it cuts.
+ * A box outside the picture, or a count outside what a split may commit, is a
+ * caller defect rather than a business outcome, so it is refused loudly.
+ * @param boxes - the requested boxes, in panel order.
+ * @param source - the stored image the boxes address.
+ * @returns the frozen, copied boxes.
+ */
+function checkedBoxes(
+  boxes: readonly Image2PanelBox[],
+  source: ImageAttachmentRef,
+): readonly Image2PanelBox[] {
+  if (boxes.length < 1 || boxes.length > IMAGE2_MAX_PANELS) {
+    throw new Error(`image2: a split takes 1..${String(IMAGE2_MAX_PANELS)} panel boxes, got ${String(boxes.length)}`)
+  }
+  return Object.freeze(boxes.map((box) => {
+    const whole = Number.isInteger(box.left) && Number.isInteger(box.top)
+      && Number.isInteger(box.width) && Number.isInteger(box.height)
+    if (!whole || box.left < 0 || box.top < 0 || box.width < 1 || box.height < 1
+      || box.left + box.width > source.width || box.top + box.height > source.height) {
+      throw new Error('image2: every panel box must be whole pixels inside the source image')
+    }
+    return Object.freeze({ left: box.left, top: box.top, width: box.width, height: box.height })
+  }))
+}
+
+/**
+ * Display-name stem the panels of one source are numbered under.
+ * @param source - the stored image being split.
+ * @returns its name without the extension, or `panel` when it carries none.
+ */
+function panelBaseName(source: ImageAttachmentRef): string {
+  const name = source.name
+  if (name === undefined || name === '') return 'panel'
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(0, dot) : name
 }
 
 /** True when the value is an already-admitted attachment reference. */
@@ -405,6 +454,55 @@ export class Image2ModeService extends TypertRemoteService {
       await this.requireTable().delete(request.jobId)
       return success<Image2DeleteValue>(Object.freeze({ absent: true }))
     })
+  }
+
+  /**
+   * Propose the panels of one already-stored image, without committing
+   * anything. A collage of several shots is one attachment until a reader asks
+   * for the shots themselves; this is the question that asks.
+   * @param request - live Session and the stored image to measure.
+   * @returns the proposed boxes — empty when the picture carries no separator —
+   * or `session-not-found`.
+   */
+  @Remote('detectPanels')
+  async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult> {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) {
+      return this.sessionNotFound(request.sessionId)
+    }
+    const stored = await this.ctx.attachments.readImage(request.image)
+    const boxes = await measurePanels(stored.data)
+    return success<Image2DetectPanelsValue>(Object.freeze({
+      boxes: Object.freeze(boxes.map(box => Object.freeze({ ...box }))),
+    }))
+  }
+
+  /**
+   * Cut confirmed panels out of one already-stored image and commit each as its
+   * own attachment, so a panel is downloadable, re-usable as a reference, and
+   * survives a reload exactly as a generated image does.
+   * @param request - live Session, the stored image, and the boxes to cut.
+   * @returns the committed panels in box order, or `session-not-found`.
+   */
+  @Remote('splitPanels')
+  async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const stored = await this.ctx.attachments.readImage(request.image)
+    const boxes = checkedBoxes(request.boxes, stored.ref)
+    const panels = await this.ctx.attachments.saveImages(
+      await cropPanels(stored.data, stored.ref.mediaType, boxes, panelBaseName(stored.ref)),
+    )
+    const splitId = randomUUID() as Image2SplitId
+    session.append('image2/split', Object.freeze({
+      splitId,
+      source: stored.ref,
+      boxes,
+      panels: Object.freeze([...panels]),
+    }))
+    return success<Image2SplitPanelsValue>(Object.freeze({
+      splitId,
+      panels: Object.freeze([...panels]),
+    }))
   }
 
   /** Admit uploads and pass through already-admitted attachment references. */

@@ -1,0 +1,62 @@
+import { IconPanelLeftOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
+import { BatchPromptHeader } from './BatchPromptHeader.tsx'
+import type {} from './image2-split-definition.ts'
+import { Image2SlotGallery } from './ImageGallery.tsx'
+import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
+import type { GenerateImageFace } from './slots.ts'
+import css from './GenerateImageRow.module.css'
+
+/** Injected verbs for one split node. */
+export interface Image2SplitInjected extends GenerateImageFace {
+  /** Attach one or more panels to the composer as references. */
+  useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+  /** Panels split again: a panel that is itself a collage is no different. */
+  split: Image2SplitVerbs
+}
+
+/** Full split node props. */
+export type Image2SplitNodeProps =
+  PropsRuntime<'conversation.chat.node', 'image2-split'>
+  & InjectFace<Image2SplitInjected>
+  & PropsLocale<'image2'>
+
+/**
+ * Conversation Node for one committed panel split: the panels as ordinary
+ * gallery tiles, so a panel is downloaded, selected, and sent back into the
+ * composer exactly the way a generated image is.
+ * @param props - the split node payload, the image resolver, and copy.
+ * @returns the split card.
+ */
+export function Image2SplitNode({ node, loadImage, useAsReference, split, t }: Image2SplitNodeProps) {
+  const { splitId, panels } = node.data
+  const slots: readonly Image2JobSlot[] = panels.map((image, index) => ({
+    index,
+    status: 'succeeded',
+    attempt: 1,
+    image,
+  }))
+  return (
+    <div className={css.card} data-image2-split={splitId} data-state="ok">
+      <BatchPromptHeader
+        prompt=""
+        fallbackTitle={t('split.node.title')}
+        status={t('split.node.summary', { count: panels.length })}
+        icon={<IconPanelLeftOutline16 size={14} />}
+        t={t}
+      />
+      <Image2SlotGallery
+        slots={slots}
+        aspectRatio=""
+        loadImage={loadImage}
+        onRetry={undefined}
+        onUseAsReference={(images) => { void useAsReference(images) }}
+        split={split}
+        selectionScope={splitId}
+        t={t}
+      />
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-image2-mode",
-  "description": "Image2 composer-mode Host Remote: generate/cancel over the shared kernel, ignorable session job events, and workspace-level history",
+  "description": "Image2 composer-mode Host Remote: generate/cancel over the shared kernel, collage panel splitting, ignorable session job events, and workspace-level history",
   "version": "0.1.2-rc.1",
   "publishConfig": {
     "access": "public"
@@ -55,6 +55,7 @@
     "@deepseek-ai/cordis": "workspace:^"
   },
   "dependencies": {
+    "sharp": "^0.35.3",
     "zod": "^4.4.3"
   },
   "devDependencies": {

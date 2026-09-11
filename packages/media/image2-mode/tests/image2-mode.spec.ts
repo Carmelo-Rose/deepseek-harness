@@ -1,7 +1,9 @@
+import { Buffer } from 'node:buffer'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -22,6 +24,12 @@ let ctx: Context
 let root: string | undefined
 const contexts: Context[] = []
 
+/** Bytes `readImage` hands back; the split suite puts a real collage here. */
+let storedBytes: Uint8Array = new Uint8Array([1, 2, 3])
+
+/** Every image committed through the store, in commit order. */
+const savedImages: SaveImageAttachment[] = []
+
 class MemoryStore extends AttachmentStore {
   readonly imageLimits = {
     maxImageBytes: 1024 * 1024,
@@ -35,17 +43,19 @@ class MemoryStore extends AttachmentStore {
   async validateImage(_input: SaveImageAttachment): Promise<void> {}
 
   async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    const order = savedImages.push(input)
     return {
-      attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`),
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(31)}${String(order).padStart(2, '0')}`),
       mediaType: input.mediaType,
       bytes: input.data.byteLength,
       width: 64,
       height: 64,
+      ...input.name === undefined ? {} : { name: input.name },
     }
   }
 
   async readImage(requested: ImageAttachmentRef, _signal?: AbortSignal): Promise<StoredImageAttachment> {
-    return { data: new Uint8Array([1, 2, 3]), ref: requested }
+    return { data: storedBytes, ref: requested }
   }
 }
 
@@ -79,6 +89,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  storedBytes = new Uint8Array([1, 2, 3])
+  savedImages.length = 0
   await Promise.all(contexts.splice(0).map(item => item.fiber.dispose()))
   if (root !== undefined) await rm(root, { recursive: true, force: true })
   root = undefined
@@ -97,6 +109,8 @@ describe('Image2ModeService', () => {
       { method: 'list', invocation: { kind: 'direct' } },
       { method: 'setFavorite', invocation: { kind: 'direct' } },
       { method: 'delete', invocation: { kind: 'direct' } },
+      { method: 'detectPanels', invocation: { kind: 'direct' } },
+      { method: 'splitPanels', invocation: { kind: 'direct' } },
     ])
   })
 
@@ -743,5 +757,177 @@ describe('Image2 model routing', () => {
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
     if (start?.type !== 'image2/job-start') return
     expect(start.data.generationPrompt).toBeUndefined()
+  })
+})
+
+describe('Image2 panel split', () => {
+  const SOURCE_WIDTH = 900
+  const SOURCE_HEIGHT = 1200
+
+  /** One hero panel beside a stack of three, separated by white gutters. */
+  async function collage(): Promise<Buffer> {
+    const rgb = Buffer.alloc(SOURCE_WIDTH * SOURCE_HEIGHT * 3, 255)
+    const paint = (left: number, top: number, width: number, height: number, seed: number): void => {
+      for (let y = top; y < top + height; y++) {
+        for (let x = left; x < left + width; x++) {
+          const offset = (y * SOURCE_WIDTH + x) * 3
+          rgb[offset] = (x * 37 + y * 91 + seed) % 256
+          rgb[offset + 1] = (x * 17 + y * 53 + seed) % 256
+          rgb[offset + 2] = (x * 29 + y * 11 + seed) % 256
+        }
+      }
+    }
+    paint(0, 0, 588, SOURCE_HEIGHT, 0)
+    paint(600, 0, 300, 392, 40)
+    paint(600, 404, 300, 392, 80)
+    paint(600, 808, 300, 392, 120)
+    return sharp(rgb, { raw: { width: SOURCE_WIDTH, height: SOURCE_HEIGHT, channels: 3 } }).png().toBuffer()
+  }
+
+  /** The stored reference the split reads; `readImage` echoes it back. */
+  function source(name?: string): ImageAttachmentRef {
+    return {
+      attachmentId: AttachmentId(`sha256:${'ef'.repeat(32)}`),
+      mediaType: 'image/png',
+      bytes: storedBytes.byteLength,
+      width: SOURCE_WIDTH,
+      height: SOURCE_HEIGHT,
+      ...name === undefined ? {} : { name },
+    }
+  }
+
+  it('returns session-not-found for both operations without a live Session', async () => {
+    const sessionId = SessionId('image2-split-missing')
+    const image = source()
+
+    await expect(ctx.image2.detectPanels({ sessionId, image }))
+      .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+    await expect(ctx.image2.splitPanels({
+      sessionId,
+      image,
+      boxes: [{ left: 0, top: 0, width: 10, height: 10 }],
+    })).resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+    expect(savedImages).toHaveLength(0)
+  })
+
+  it('proposes the panels of a collage without committing anything', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-detect'))
+
+    const result = await ctx.image2.detectPanels({ sessionId: session.id, image: source() })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.boxes).toHaveLength(4)
+    expect(result.value.boxes[0]?.width).toBeGreaterThan(500)
+    expect(savedImages).toHaveLength(0)
+    expect(session.snapshotEvents().some(event => event.type === 'image2/split')).toBe(false)
+  })
+
+  it('reads a picture with no separator as nothing to split', async () => {
+    const rgb = Buffer.alloc(200 * 200 * 3, 255)
+    for (let index = 0; index < rgb.length; index++) rgb[index] = (index * 31) % 256
+    storedBytes = await sharp(rgb, { raw: { width: 200, height: 200, channels: 3 } }).png().toBuffer()
+    const session = ctx.sessions.create(SessionId('image2-split-plain'))
+
+    const result = await ctx.image2.detectPanels({
+      sessionId: session.id,
+      image: { ...source(), width: 200, height: 200 },
+    })
+
+    expect(result).toEqual({ ok: true, value: { boxes: [] } })
+  })
+
+  it('commits the confirmed panels and records the cut in the session log', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-commit'))
+    const image = source('collage.png')
+    const detected = await ctx.image2.detectPanels({ sessionId: session.id, image })
+    expect(detected.ok).toBe(true)
+    if (!detected.ok) return
+
+    const result = await ctx.image2.splitPanels({
+      sessionId: session.id,
+      image,
+      boxes: detected.value.boxes,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.panels).toHaveLength(4)
+    expect(savedImages.map(saved => saved.name)).toEqual([
+      'collage-01.png', 'collage-02.png', 'collage-03.png', 'collage-04.png',
+    ])
+    const event = session.snapshotEvents().find(entry => entry.type === 'image2/split')
+    expect(event?.data).toMatchObject({
+      splitId: result.value.splitId,
+      source: image,
+      boxes: detected.value.boxes,
+      panels: result.value.panels,
+    })
+  })
+
+  it('numbers panels under a plain stem when the source carries no name', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-unnamed'))
+
+    const result = await ctx.image2.splitPanels({
+      sessionId: session.id,
+      image: source(),
+      boxes: [{ left: 0, top: 0, width: 100, height: 100 }],
+    })
+
+    expect(result.ok).toBe(true)
+    expect(savedImages.map(saved => saved.name)).toEqual(['panel-01.png'])
+  })
+
+  it('keeps a dotless source name whole when numbering its panels', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-dotless'))
+
+    await ctx.image2.splitPanels({
+      sessionId: session.id,
+      image: source('collage'),
+      boxes: [{ left: 0, top: 0, width: 100, height: 100 }],
+    })
+
+    expect(savedImages.map(saved => saved.name)).toEqual(['collage-01.png'])
+  })
+
+  it('refuses a box count outside what one split may commit', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-count'))
+    const image = source()
+    const box = { left: 0, top: 0, width: 10, height: 10 }
+
+    await expect(ctx.image2.splitPanels({ sessionId: session.id, image, boxes: [] }))
+      .rejects.toThrow('1..16 panel boxes')
+    await expect(ctx.image2.splitPanels({
+      sessionId: session.id,
+      image,
+      boxes: Array.from({ length: 17 }, () => box),
+    })).rejects.toThrow('1..16 panel boxes')
+    expect(savedImages).toHaveLength(0)
+  })
+
+  it('refuses a box that is not whole pixels inside the source image', async () => {
+    storedBytes = await collage()
+    const session = ctx.sessions.create(SessionId('image2-split-bounds'))
+    const image = source()
+    const refused = [
+      { left: -1, top: 0, width: 10, height: 10 },
+      { left: 0, top: -1, width: 10, height: 10 },
+      { left: 0, top: 0, width: 0, height: 10 },
+      { left: 0, top: 0, width: 10, height: 0 },
+      { left: 0, top: 0, width: 10.5, height: 10 },
+      { left: SOURCE_WIDTH - 5, top: 0, width: 10, height: 10 },
+      { left: 0, top: SOURCE_HEIGHT - 5, width: 10, height: 10 },
+    ]
+
+    for (const box of refused) {
+      await expect(ctx.image2.splitPanels({ sessionId: session.id, image, boxes: [box] }))
+        .rejects.toThrow('whole pixels inside the source image')
+    }
+    expect(savedImages).toHaveLength(0)
   })
 })

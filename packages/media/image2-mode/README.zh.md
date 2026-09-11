@@ -1,5 +1,5 @@
 ---
-description: "Image2 组图模式 Host Remote（`ctx.image2`）：经共享 image-generation 内核生成与取消图片任务、写入可忽略的 job 会话事件，并保存工作区级历史。Web 组图器只通过 API remotes 客户端调用本包。"
+description: "Image2 组图模式 Host Remote（`ctx.image2`）：经共享 image-generation 内核生成与取消图片任务、把生成出来的拼图拆成分镜、写入可忽略的 job 会话事件，并保存工作区级历史。Web 组图器只通过 API remotes 客户端调用本包。"
 kind: "package-reference"
 ---
 
@@ -7,17 +7,18 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.zh.md) 内核提供 `generate` / `cancel`，写入可忽略的 `image2/job-start|progress|end` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
+Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.zh.md) 内核提供 `generate` / `cancel`，以 `detectPanels` / `splitPanels` 把一张生成出来的拼图裁成各个分镜，写入可忽略的 `image2/job-start|progress|end` 与 `image2/split` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
 
 公开的请求、结果、失败与事件类型从包根和 `@deepseek-ai/dsh-image2-mode/types` 导出。
 
 ## 概述
 
-使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务，并把一张生成出来的拼图裁成它所包含的各个分镜。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
 
 ## 目录
 
 - [Remote](#remote)
+- [分镜拆分](#panel-split)
 - [会话事件](#session-events)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
@@ -34,6 +35,8 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `list` | `{}` | `{ items }`（新到旧） | — |
 | `setFavorite` | `{ jobId, favorite }` | 历史行 | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
+| `detectPanels` | `{ sessionId, image }` | `{ boxes }`（无可拆分时为空） | `session-not-found` |
+| `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
 
 `generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
@@ -58,10 +61,19 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面加上可选的 `background` / `effort` 轴保持版本 2——每条版本 2 行在扩宽后的 schema 下仍合法、旧行只是缺少新的可选字段，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
 
+<a id="panel-split"></a>
+## 分镜拆分
+
+生成出来的图常常是一张拼图：几个画面拼在同一张画布上，之间隔着一条单色的窄缝。`detectPanels` 读出这个版式并给出候选框；`splitPanels` 裁切调用方确认过的框，并把每个分镜提交为独立附件，于是分镜的下载、当参考图继续生成、回放都与一张生成图完全一致。识别本身从不直接裁切——像素读出来的版式可能错得让人一眼就看出来，所以两步是两个操作，只有第二步才会真的产生东西。
+
+识别是几何的、不是语义的：把存储的图缩成灰度副本（长边 1024），沿着"每一行都平坦且同色"的分隔带递归切分并交替轴向，于是 `1+3`、`2×2`、一列条带都无需声明网格就能读出。贴边的带按留白裁掉而不作为切点，完全没有画面的块被丢弃，读出的分镜少于两个或多于 `IMAGE2_MAX_PANELS`（16，位于默认 `maxImagesPerMessage` 之下）时报告为"无可拆分"。纯函数识别器（`detectImage2Panels`）与该上限都从包根导出。
+
+`splitPanels` 会明确拒绝——按调用方缺陷而非业务失败——数量在 `1..16` 之外的框，以及不是整像素且不完全落在源图内的框。分镜沿用源图的编码族（动图 GIF 得到一张静态 PNG），并按源图自己的显示名编号（`collage.png` → `collage-01.png`），没有名字时回落到 `panel-NN`。
+
 <a id="session-events"></a>
 ## 会话事件
 
-每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、比例、张数）。新增的两个回显字段都是可选的，所以模型选择出现之前写下的事件仍可回放。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、比例、张数）。新增的两个回显字段都是可选的，所以模型选择出现之前写下的事件仍可回放。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -77,6 +89,8 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 - **硬中止可能没有 end 事件** — 在 start 之后用内核 `AbortSignal` reject，可能留下 start/progress 而无 `image2/job-end`；Image2 UI 使用软取消。
 - **历史不是 Session 投影** — 删除 Session 不会级联清理 `image2_history` 行。
+- **拆分不进历史、也不可撤销** — `image2_history` 只存生成任务，因此拆分只能从会话事件恢复，不会出现在历史抽屉里，也不提供删除已提交分镜的入口。
+- **识别结果不能手工修正** — 读者只能确认或取消识别给出的结果；拖动调整框、以及拆分分镜之间没有分隔缝的出血版式，暂不提供。
 - **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除版本 2 之前的介质（或含有 Nano Banana Pro、1K/2K 行的介质）。
 
 <a id="dev-note"></a>

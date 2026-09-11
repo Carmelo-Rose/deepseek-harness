@@ -4,7 +4,7 @@ English | [中文](media.zh.md)
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context.
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context.
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -146,6 +146,25 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * @returns the stable absent postcondition.
  */
 @Remote('delete') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>
+
+/**
+ * Propose the panels of one already-stored image, without committing
+ * anything. A collage of several shots is one attachment until a reader asks
+ * for the shots themselves; this is the question that asks.
+ * @param request - live Session and the stored image to measure.
+ * @returns the proposed boxes — empty when the picture carries no separator —
+ * or `session-not-found`.
+ */
+@Remote('detectPanels') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>
+
+/**
+ * Cut confirmed panels out of one already-stored image and commit each as its
+ * own attachment, so a panel is downloadable, re-usable as a reference, and
+ * survives a reload exactly as a generated image does.
+ * @param request - live Session, the stored image, and the boxes to cut.
+ * @returns the committed panels in box order, or `session-not-found`.
+ */
+@Remote('splitPanels') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>
 ```
 
 Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)

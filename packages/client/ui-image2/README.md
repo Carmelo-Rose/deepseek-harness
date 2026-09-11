@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments (effort nested in the model flyout), Session `@subject` references, structured dual slots, and the job history dialog."
+description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments (effort nested in the model flyout), Session `@subject` references, structured dual slots, the panel-split confirmation, and the job history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, template track, model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id.
+The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, template track, model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, the panel-split confirmation and its committed-split Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id.
 
 ## Table of Contents
 
@@ -46,11 +46,18 @@ Choose Image2 when a conversation must produce and review generated images with 
 | `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, direct image-overlay circular FABs, soft stop. |
+| `conversation.chat.node` (key `image2-split`) | keyed | One committed panel split: the panels as ordinary gallery tiles, with the same download, selection, and continue-from-this-image actions a generated result has. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
 The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode.v3` store persists only the settings the mode runs with (template, model selection, aspect, count); the key carries a version suffix because the store persists whole-value with no merge-on-load, so a shape change retires the old key instead of patching around a rehydrated gap. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
 
 The toolview shows a waiting panel until the result settles, explicit failure and stopped messages, and an expandable complete prompt. Result previews preserve composition, use the requested aspect ratio, and scroll long-form images. Idle tiles show only the image; desktop hover or focus overlays circular continue-create and download controls along the image bottom-right, while coarse pointers keep the same direct controls visible without an overflow menu. A compact bottom-right selection dock keeps the count and continue action readable while icon-only download and clear controls reduce feed obstruction. Single results use a large preview up to 560px wide; multiple results use two columns and collapse to one on narrow screens. Pixel dimensions appear on hover/focus; selection checkboxes appear on hover or stay visible once any tile is selected. The first-use template track uses compact thumbnail entries and direct access to history; structured reference wells retain the full uploaded image. Status updates are announced, controls expose keyboard focus, and touch targets expand on coarse pointers.
+
+### Splitting a collage into its panels
+
+A generated image is often several shots on one canvas. Every committed tile of a job Node (and of a split Node — a panel that is itself a collage is no different) carries a split action beside continue-create and download. It opens a confirmation that draws what the Host proposed over the picture itself, numbered in cut order, and only the reader's confirmation commits anything: the dialog says how many panels were found, that nothing was found, or that detection failed, and the cut stays unavailable in the latter two. Escape, the backdrop, and either close control end it. A late answer — the reader closed the dialog, or opened a second tile while the first was still measuring — never reopens or overwrites what is on screen.
+
+The committed panels arrive as their own Conversation Node, rebuilt from the `image2/split` session event rather than from anything this package kept, so a reload shows the same card. The toolview gallery (a `generate_image` result) offers no split action: splitting needs the `image2` Remote, which that surface deliberately does not require.
 
 ### Models, quality, effort, and background
 
@@ -97,6 +104,7 @@ None.
 - **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
 - **No product-set / seed / negative / `templateId` on the tool schema**: templates compile only in this client, and the model-facing `generate_image` tool is unchanged by the composer's model, quality, effort, and subject controls.
 - **Subjects do not survive a reload**: the library is Session-scoped browser state, so a restored draft keeps the literal `@name` text without the picture it stood for; nothing fabricates the lost association.
+- **A split cannot be adjusted or undone here**: the reader confirms or cancels the boxes detection proposed — dragging a cut line is not offered, and the committed panels are ordinary attachments with no delete action on this surface.
 - **A subject built from a rail image dies with that image**: a committed send clears the rail, which removes the subjects derived from it — an upload or a history image stays reusable.
 
 <a id="dev-note"></a>

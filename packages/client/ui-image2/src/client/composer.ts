@@ -26,14 +26,17 @@ import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
+  Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
+import { image2SplitDefinition } from './image2-split-definition.ts'
 import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
@@ -68,6 +71,7 @@ export function apply(ctx: Context): void {
   const image2Store = createImage2Store()
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
+  ctx.uiConversation.events.register(image2SplitDefinition)
 
   // Subject ids must be unique across every live Session: the reference codec
   // is session-less, so a per-Session counter would let two Sessions mint the
@@ -414,6 +418,28 @@ export function apply(ctx: Context): void {
     ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: true })
   }
 
+  /**
+   * Panel-split verbs for one Session: propose the panels of a stored image,
+   * then commit the boxes the reader confirmed. Both failures a caller can
+   * meet — the carrier's and the Host's — surface as one thrown code, so the
+   * confirmation shows its own failure line instead of a silent no-op.
+   * @param sessionId - Session that owns the image and receives the split event.
+   * @returns the verbs the gallery drives the confirmation with.
+   */
+  const splitVerbs = (sessionId: SessionId) => ({
+    detectPanels: async (image: ImageAttachmentRef): Promise<readonly Image2PanelBox[]> => {
+      const result = await ctx.remote.image2.detectPanels({ sessionId, image })
+      if (!result.ok) throw new Error(result.error.code)
+      if (!result.value.ok) throw new Error(result.value.error.code)
+      return result.value.value.boxes
+    },
+    splitPanels: async (image: ImageAttachmentRef, boxes: readonly Image2PanelBox[]): Promise<void> => {
+      const result = await ctx.remote.image2.splitPanels({ sessionId, image, boxes })
+      if (!result.ok) throw new Error(result.error.code)
+      if (!result.value.ok) throw new Error(result.value.error.code)
+    },
+  })
+
   const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
@@ -506,8 +532,24 @@ export function apply(ctx: Context): void {
         // comes back in Image2 mode with the reference already staged.
         focusImage2(sessionId, IMAGE2_TOOL_ID)
       },
+      split: splitVerbs(sessionId),
     }),
   }, Image2JobNode))
+
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'image2-split',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, attachment, variant),
+      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
+        await attachImages(sessionId, images)
+        focusImage2(sessionId, IMAGE2_TOOL_ID)
+      },
+      split: splitVerbs(sessionId),
+    }),
+  }, Image2SplitNode))
 
   ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
     name: 'tool.call.imagePrompt.actions',

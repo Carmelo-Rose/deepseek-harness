@@ -14,6 +14,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 /** Opaque identity of one Image2 generation job. */
 export type Image2JobId = Branded<'Image2JobId'>
 
+/** Opaque identity of one committed panel split. */
+export type Image2SplitId = Branded<'Image2SplitId'>
+
 /** Aspect ratios the Image2 UI and Host Remote accept, in display order. */
 export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
 
@@ -304,6 +307,34 @@ export interface Image2JobEventData {
   readonly snapshot: Image2JobSnapshot
 }
 
+/**
+ * One panel rectangle, in pixels of the image it was measured on. A collage is
+ * split into these: the separator bands themselves are not part of any box, so
+ * cutting them out leaves no gutter on a panel's edge.
+ */
+export interface Image2PanelBox {
+  /** Distance from the left edge of the source image, in pixels. */
+  readonly left: number
+  /** Distance from the top edge of the source image, in pixels. */
+  readonly top: number
+  /** Panel width in pixels; at least 1. */
+  readonly width: number
+  /** Panel height in pixels; at least 1. */
+  readonly height: number
+}
+
+/** Payload of the committed-split event. */
+export interface Image2SplitEventData {
+  /** Stable identity of this split. */
+  readonly splitId: Image2SplitId
+  /** The collage the panels were cut from. */
+  readonly source: ImageAttachmentRef
+  /** Boxes the cut used, in the source image's pixel space, in panel order. */
+  readonly boxes: readonly Image2PanelBox[]
+  /** Committed panels, in the same order as `boxes`. */
+  readonly panels: readonly ImageAttachmentRef[]
+}
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
@@ -321,6 +352,11 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - branded job id, request echo, and the final checkpoint.
      */
     'image2/job-end': Image2JobEventData
+    /**
+     * Records one committed panel split of an already-stored image.
+     * @param data - branded split id, the source collage, and the cut panels.
+     */
+    'image2/split': Image2SplitEventData
   }
 }
 
@@ -377,6 +413,46 @@ export interface Image2CancelRequest {
 export interface Image2CancelValue {
   /** True when a live run accepted the soft stop. */
   readonly cancelled: boolean
+}
+
+/** Measure one already-stored image for the panels a collage carries. */
+export interface Image2DetectPanelsRequest {
+  /** Live Session that owns the image; splitting never crosses Sessions. */
+  readonly sessionId: SessionId
+  /** The stored collage to measure. */
+  readonly image: ImageAttachmentRef
+}
+
+/** Proposed panels of one collage. */
+export interface Image2DetectPanelsValue {
+  /**
+   * Boxes in the source image's pixel space, in reading order. Empty when the
+   * picture carries no separator the reader drew — a plain photograph, or a
+   * layout this detection will not guess at. Empty is an answer, not a failure.
+   */
+  readonly boxes: readonly Image2PanelBox[]
+}
+
+/** Cut confirmed panels out of one already-stored image. */
+export interface Image2SplitPanelsRequest {
+  /** Live Session that receives the `image2/split` event. */
+  readonly sessionId: SessionId
+  /** The stored collage to cut. */
+  readonly image: ImageAttachmentRef
+  /**
+   * Boxes to cut, in the source image's pixel space and in panel order:
+   * 1..16 boxes, each at least one pixel and wholly inside the image. The
+   * caller confirms what detection proposed, so the cut is never a guess.
+   */
+  readonly boxes: readonly Image2PanelBox[]
+}
+
+/** Committed panels of one split. */
+export interface Image2SplitPanelsValue {
+  /** Identity of this split, shared with its session event. */
+  readonly splitId: Image2SplitId
+  /** Committed panels, in the requested box order. */
+  readonly panels: readonly ImageAttachmentRef[]
 }
 
 /** Read workspace-level Image2 history. Empty: history is not Session-scoped. */
@@ -486,3 +562,13 @@ export type Image2SetFavoriteResult =
 
 /** Result returned by the Image2 `delete` operation. */
 export type Image2DeleteResult = Image2Success<Image2DeleteValue>
+
+/** Result returned by the Image2 `detectPanels` operation. */
+export type Image2DetectPanelsResult =
+  | Image2Success<Image2DetectPanelsValue>
+  | Image2Rejected<Image2SessionNotFound>
+
+/** Result returned by the Image2 `splitPanels` operation. */
+export type Image2SplitPanelsResult =
+  | Image2Success<Image2SplitPanelsValue>
+  | Image2Rejected<Image2SessionNotFound>

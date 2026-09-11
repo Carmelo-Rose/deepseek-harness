@@ -4,7 +4,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  IconCloseOutline16, IconDownloadOutline16, IconPaperclipOutline16,
+  IconCloseOutline16, IconDownloadOutline16, IconPanelLeftOutline16, IconPaperclipOutline16,
   IconRefreshOutline14, ImageLightbox, useNearViewport,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -21,6 +21,7 @@ import {
   type GallerySelectionItem,
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
+import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { image2RatioShape } from './constants.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -73,7 +74,7 @@ interface LightboxFrame {
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
-  image, index, loadImage, t, onUseAsReference, allowLongForm = false,
+  image, index, loadImage, t, onUseAsReference, onSplit, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange, onOpen,
 }: {
   image: GeneratedImage
@@ -82,6 +83,8 @@ function GalleryImage({
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
   onUseAsReference?: (image: GeneratedImage) => void
+  /** Open the panel-split confirmation for this image; absent hides the action. */
+  onSplit?: (image: GeneratedImage) => void
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
   /** Whether this tile is in the gallery selection. */
@@ -215,6 +218,18 @@ function GalleryImage({
                 onClick={() => { onUseAsReference(image) }}
               >
                 <IconPaperclipOutline16 size={14} />
+              </button>
+            )}
+            {onSplit !== undefined && (
+              <button
+                type="button"
+                className={css.tileAction}
+                title={t('split.action')}
+                aria-label={t('split.actionNamed', { name })}
+                data-image2-split-open
+                onClick={() => { onSplit(image) }}
+              >
+                <IconPanelLeftOutline16 size={14} />
               </button>
             )}
             <button
@@ -576,7 +591,9 @@ function FailedTile({ slot, onRetry, t }: {
  * pending tile as it lands.
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
-export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUseAsReference, selectionScope, t }: {
+export function Image2SlotGallery({
+  slots, aspectRatio, loadImage, onRetry, onUseAsReference, split, selectionScope, t,
+}: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
@@ -584,6 +601,8 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
   onRetry: ((index: number) => void) | undefined
   /** Attach one or more committed images to the composer as references. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Host verbs behind the panel split, offered on every committed tile. */
+  split: Image2SplitVerbs
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
   t: TranslateNS<'image2'>
@@ -602,6 +621,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
       image: slot.image,
     }]), [selectionScope, slots])
   const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
+  const { begin: beginSplit, dialog: splitDialog } = useImage2SplitFlow(split, loadImage, t)
   const localSelected = useMemo((): GallerySelectionItem[] => committed
     .filter(entry => localKeys.has(entry.key))
     .map(entry => ({
@@ -646,6 +666,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
               loadImage={loadImage}
               allowLongForm
               onUseAsReference={(image) => { onUseAsReference([image]) }}
+              onSplit={beginSplit}
               selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
               selectionActive={selectedKeys.size > 0}
               onSelectedChange={(next) => {
@@ -671,6 +692,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
             ))}
       </div>
       {lightbox}
+      {splitDialog}
     </div>
   )
 }
