@@ -210,7 +210,7 @@ describe('composer nested plugin', () => {
     expect(setToolFocus).toHaveBeenCalledWith('s1', null, { hidesModelSeat: true })
     chip.setPlaceholder('描述下一张图…')
     expect(setToolPlaceholder).toHaveBeenCalledWith('s1', '描述下一张图…')
-    const handoff = calls[4]?.[0].inject?.('s1') as { setFocus: () => void }
+    const handoff = calls[5]?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
     expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true })
   })

@@ -761,8 +761,10 @@ describe('Image2 model routing', () => {
 })
 
 describe('Image2 panel split', () => {
-  const SOURCE_WIDTH = 900
-  const SOURCE_HEIGHT = 1200
+  // Small on purpose: the store's test limits cap one batch at a megabyte, and
+  // four panels of pure noise do not compress.
+  const SOURCE_WIDTH = 300
+  const SOURCE_HEIGHT = 400
 
   /** One hero panel beside a stack of three, separated by white gutters. */
   async function collage(): Promise<Buffer> {
@@ -777,10 +779,10 @@ describe('Image2 panel split', () => {
         }
       }
     }
-    paint(0, 0, 588, SOURCE_HEIGHT, 0)
-    paint(600, 0, 300, 392, 40)
-    paint(600, 404, 300, 392, 80)
-    paint(600, 808, 300, 392, 120)
+    paint(0, 0, 196, SOURCE_HEIGHT, 0)
+    paint(200, 0, 100, 130, 40)
+    paint(200, 134, 100, 130, 80)
+    paint(200, 268, 100, 132, 120)
     return sharp(rgb, { raw: { width: SOURCE_WIDTH, height: SOURCE_HEIGHT, channels: 3 } }).png().toBuffer()
   }
 
@@ -819,7 +821,7 @@ describe('Image2 panel split', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.boxes).toHaveLength(4)
-    expect(result.value.boxes[0]?.width).toBeGreaterThan(500)
+    expect(result.value.boxes[0]?.width).toBeGreaterThan(150)
     expect(savedImages).toHaveLength(0)
     expect(session.snapshotEvents().some(event => event.type === 'image2/split')).toBe(false)
   })

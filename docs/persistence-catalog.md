@@ -528,7 +528,7 @@ Source: [`packages/hooks/hook-protocol/src/types.ts:31`](../packages/hooks/hook-
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:323`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:354`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -542,7 +542,7 @@ Source: [`packages/media/image2-mode/src/types.ts:323`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:318`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:349`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -556,7 +556,21 @@ Source: [`packages/media/image2-mode/src/types.ts:318`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:313`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:344`](../packages/media/image2-mode/src/types.ts)
+
+<a id="image2split--log-only"></a>
+
+#### `image2/split` — log-only
+
+```ts persistence-catalog
+/**
+ * Records one committed panel split of an already-stored image.
+ * @param data - branded split id, the source collage, and the cut panels.
+ */
+'image2/split': Image2SplitEventData
+```
+
+Source: [`packages/media/image2-mode/src/types.ts:359`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 

@@ -5,7 +5,7 @@
  * the ways it closes, the late answers it ignores, and the Node one committed
  * split renders as.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -47,6 +47,18 @@ function deferred<T>(): {
     reject = fail
   })
   return { promise, resolve, reject }
+}
+
+/**
+ * A loader whose first read — the tile's own — resolves at once, while every
+ * later one (the confirmation's) is held by the test.
+ */
+function heldSecondRead(held: Promise<string>): (ref: ImageAttachmentRef, variant: string) => Promise<string> {
+  let reads = 0
+  return async (_ref: ImageAttachmentRef, _variant: string) => {
+    reads += 1
+    return reads === 1 ? 'blob:tile' : held
+  }
 }
 
 const slotsOf = (ref: ImageAttachmentRef): readonly Image2JobSlot[] =>
@@ -113,7 +125,8 @@ describe('panel split confirmation', () => {
 
     await openSplit('拼图.png')
 
-    await waitFor(() => { expect(screen.getByAltText('拼图.png')).toBeTruthy() })
+    const dialog = screen.getByRole('dialog', { name: '拆分分镜' })
+    await waitFor(() => { expect(within(dialog).getByAltText('拼图.png')).toBeTruthy() })
   })
 
   it('refuses to cut when detection found no separator', async () => {
@@ -140,17 +153,32 @@ describe('panel split confirmation', () => {
 
   it('holds the confirmation on its loading line while the picture resolves', async () => {
     const picture = deferred<string>()
-    renderGallery({
-      loadImage: vi.fn(async (_ref: ImageAttachmentRef, variant: string) =>
-        variant === 'display' ? picture.promise : 'blob:tile'),
-    })
+    renderGallery({ loadImage: heldSecondRead(picture.promise) })
     const action = await screen.findByRole('button', { name: '拆分分镜：生成图片' })
     fireEvent.click(action)
     const dialog = await screen.findByRole('dialog', { name: '拆分分镜' })
 
     expect(dialog.textContent).toContain('加载中')
     picture.resolve('blob:display')
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    await waitFor(() => { expect(within(dialog).getByAltText('生成图片')).toBeTruthy() })
+  })
+
+  it('stays on the loading line when the confirmation cannot read the picture', async () => {
+    let reads = 0
+    renderGallery({
+      loadImage: vi.fn(async () => {
+        reads += 1
+        if (reads === 1) return 'blob:tile'
+        throw new Error('stored bytes gone')
+      }),
+    })
+
+    await openSplit()
+
+    const dialog = screen.getByRole('dialog', { name: '拆分分镜' })
+    await waitFor(() => { expect(summary()).toBe('识别到 2 个分镜，确认后裁切为单张图片') })
+    expect(dialog.textContent).toContain('加载中')
+    expect(within(dialog).queryByRole('img')).toBeNull()
   })
 
   it('says the cut is running, and reports one that failed', async () => {
@@ -184,11 +212,11 @@ describe('panel split confirmation', () => {
     // The dialog itself swallows the click, so only the backdrop closes it.
     fireEvent.click(screen.getByRole('dialog', { name: '拆分分镜' }))
     expect(screen.getByRole('dialog', { name: '拆分分镜' })).toBeTruthy()
+    // Any other key is not the dialog's business.
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(screen.getByRole('dialog', { name: '拆分分镜' })).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
-    // A key pressed with nothing open is nobody's business.
-    fireEvent.keyDown(window, { key: 'Enter' })
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('ignores every answer that belongs to a confirmation the reader closed', async () => {
@@ -196,8 +224,7 @@ describe('panel split confirmation', () => {
     const detection = deferred<readonly Image2PanelBox[]>()
     renderGallery({
       detectPanels: vi.fn(() => detection.promise),
-      loadImage: vi.fn(async (_ref: ImageAttachmentRef, variant: string) =>
-        variant === 'display' ? picture.promise : 'blob:tile'),
+      loadImage: heldSecondRead(picture.promise),
     })
     const action = await screen.findByRole('button', { name: '拆分分镜：生成图片' })
     fireEvent.click(action)
@@ -257,7 +284,10 @@ describe('panel split confirmation', () => {
 })
 
 describe('Image2SplitNode', () => {
-  const renderNode = (panels: readonly ImageAttachmentRef[]) => render(<Image2SplitNode {...{
+  const renderNode = (
+    panels: readonly ImageAttachmentRef[],
+    over: Record<string, unknown> = {},
+  ) => render(<Image2SplitNode {...{
     node: {
       key: 'k', kind: 'image2-split', id: 'split-1', target: 'chat',
       anchorSeq: 2, location: { kind: 'unresolved' }, visibility: 'visible',
@@ -267,6 +297,7 @@ describe('Image2SplitNode', () => {
     useAsReference: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(async () => []), splitPanels: vi.fn(async () => undefined) },
     t,
+    ...over,
   } as unknown as Image2SplitNodeProps} />)
 
   it('shows the committed panels as ordinary gallery tiles', async () => {
@@ -276,6 +307,16 @@ describe('Image2SplitNode', () => {
     expect(screen.getByText('已拆出 2 张')).toBeTruthy()
     await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
     expect(view.container.querySelectorAll('[data-image2-tile="committed"]')).toHaveLength(2)
+  })
+
+  it('sends one panel back to the composer as a reference', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    renderNode([image('sha256:p1')], { useAsReference })
+
+    const reuse = await screen.findByRole('button', { name: '作为参考图继续生成：生成图片' })
+    fireEvent.click(reuse)
+
+    expect(useAsReference).toHaveBeenCalledWith([image('sha256:p1')])
   })
 })
 

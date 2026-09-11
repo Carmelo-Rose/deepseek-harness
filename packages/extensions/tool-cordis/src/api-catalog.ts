@@ -1149,6 +1149,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'job identity.' }],
         returns: 'the stable absent postcondition.',
       },
+      {
+        signature: '@Remote(\'detectPanels\') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>',
+        description: 'Propose the panels of one already-stored image, without committing anything. A collage of several shots is one attachment until a reader asks for the shots themselves; this is the question that asks.',
+        parameters: [{ name: 'request', description: 'live Session and the stored image to measure.' }],
+        returns: 'the proposed boxes — empty when the picture carries no separator — or `session-not-found`.',
+      },
+      {
+        signature: '@Remote(\'splitPanels\') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>',
+        description: 'Cut confirmed panels out of one already-stored image and commit each as its own attachment, so a panel is downloadable, re-usable as a reference, and survives a reload exactly as a generated image does.',
+        parameters: [{ name: 'request', description: 'live Session, the stored image, and the boxes to cut.' }],
+        returns: 'the committed panels in box order, or `session-not-found`.',
+      },
     ],
   },
   {
@@ -4589,6 +4601,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
   },
   {
+    name: 'Image2DetectPanelsRequest',
+    declaration: 'export interface Image2DetectPanelsRequest {\n    readonly sessionId: SessionId;\n    readonly image: ImageAttachmentRef;\n}',
+  },
+  {
+    name: 'Image2DetectPanelsResult',
+    declaration: 'export type Image2DetectPanelsResult = Image2Success<Image2DetectPanelsValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2DetectPanelsValue',
+    declaration: 'export interface Image2DetectPanelsValue {\n    readonly boxes: readonly Image2PanelBox[];\n}',
+  },
+  {
     name: 'Image2Effort',
     declaration: 'export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number];',
   },
@@ -4661,6 +4685,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Image2ModelSelection = ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'standard\';\n} & Image2ModelAxes) | ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'hd\';\n    readonly size: Image2HdSize;\n} & Image2ModelAxes);',
   },
   {
+    name: 'Image2PanelBox',
+    declaration: 'export interface Image2PanelBox {\n    readonly left: number;\n    readonly top: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
     name: 'Image2Rejected',
     declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
   },
@@ -4687,6 +4715,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2SlotNotFound',
     declaration: 'export interface Image2SlotNotFound {\n    readonly code: \'slot-not-found\';\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
+  },
+  {
+    name: 'Image2SplitId',
+    declaration: 'export type Image2SplitId = Branded<\'Image2SplitId\'>;',
+  },
+  {
+    name: 'Image2SplitPanelsRequest',
+    declaration: 'export interface Image2SplitPanelsRequest {\n    readonly sessionId: SessionId;\n    readonly image: ImageAttachmentRef;\n    readonly boxes: readonly Image2PanelBox[];\n}',
+  },
+  {
+    name: 'Image2SplitPanelsResult',
+    declaration: 'export type Image2SplitPanelsResult = Image2Success<Image2SplitPanelsValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2SplitPanelsValue',
+    declaration: 'export interface Image2SplitPanelsValue {\n    readonly splitId: Image2SplitId;\n    readonly panels: readonly ImageAttachmentRef[];\n}',
   },
   {
     name: 'Image2Success',
