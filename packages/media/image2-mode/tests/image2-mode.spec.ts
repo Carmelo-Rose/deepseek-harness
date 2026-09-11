@@ -498,22 +498,26 @@ describe('Image2ModeService', () => {
 
 describe('Image2 model routing', () => {
   const ROUTES = [
-    [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined],
-    [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K'],
-    [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined],
-    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.5-flare', '2K'],
-    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.5-flare', '4K'],
-    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K'],
-    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K'],
-    [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined],
-    [{ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'nano-banana-2', '4K'],
+    [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined, undefined],
+    // gpt-image-2-vip's vendor route takes only `quality: 'medium'` and the UI
+    // exposes no effort control for it, so it is forced by default.
+    [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K', 'medium'],
+    [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined, undefined],
+    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.5-flare', '2K', undefined],
+    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.5-flare', '4K', undefined],
+    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
+    [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
+    [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined, undefined],
+    [{ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'nano-banana-2', '4K', undefined],
   ] as const
 
   it('maps every legal selection onto its vendor model and size', () => {
-    for (const [selection, model, imageSize] of ROUTES) {
-      expect(resolveImage2Model(selection)).toEqual(
-        imageSize === undefined ? { model } : { model, imageSize },
-      )
+    for (const [selection, model, imageSize, quality] of ROUTES) {
+      expect(resolveImage2Model(selection)).toEqual({
+        model,
+        ...(imageSize === undefined ? {} : { imageSize }),
+        ...(quality === undefined ? {} : { quality }),
+      })
       expect(isImage2ModelSelection(selection)).toBe(true)
     }
     // Nano Banana Pro and 1K HD are gone and each model keeps only its own

@@ -6,7 +6,7 @@ English | [中文](2026-08-21-generate-image-and-image2-mode.zh.md)
 
 ## Problem
 
-Workbench ships an Image2 组图器 over the MONO_IMAGE vendor (`POST /v1/api/generate`, poll `/v1/api/result`, model `gpt-image-2`, variants 1/2/4/6, at most 6 reference images, per-slot retries with soft stop). dsh needs the same capability without forking the web ChatView: a chat tool the model can call, plus a dedicated composer mode that bypasses the agent loop entirely. The migration must reuse the vendor contract exactly and land on dsh's composition rules — optional plugins, no advertising in the keyless default composition, vendor calls on the Host, Web composing through slots instead of forks.
+Workbench ships an Image2 组图器 over the MONO_IMAGE vendor (`POST /v1/api/generate`, poll `/v1/api/result`, model `gpt-image-2`, variants 1/2/4/6/8, at most 6 reference images, per-slot retries with soft stop). dsh needs the same capability without forking the web ChatView: a chat tool the model can call, plus a dedicated composer mode that bypasses the agent loop entirely. The migration must reuse the vendor contract exactly and land on dsh's composition rules — optional plugins, no advertising in the keyless default composition, vendor calls on the Host, Web composing through slots instead of forks.
 
 Two consumers need one vendor face: the model-facing `generate_image` tool and the Image2 UI mode. A per-consumer vendor copy would duplicate endpoint configuration and diverge on retry/cancel semantics.
 

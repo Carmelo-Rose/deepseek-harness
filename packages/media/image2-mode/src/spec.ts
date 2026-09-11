@@ -106,6 +106,7 @@ const variantsSchema = z.union([
   z.literal(2),
   z.literal(4),
   z.literal(6),
+  z.literal(8),
 ]) satisfies z.ZodType<Image2VariantCount>
 
 /** Runtime schema for one workspace history row. */

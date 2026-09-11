@@ -18,6 +18,7 @@ import {
   type GallerySelectionItem,
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
+import { image2RatioShape } from './constants.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
@@ -453,15 +454,6 @@ export function ImageGallery({ gallery, loadImage, t }: {
 /** Reference dimensions used to derive the gallery aspect ratio. */
 const TILE_BOX = { width: 200, height: 240 } as const
 
-/** Width:height pairs of the aspect ratios a run can be started with. */
-const TILE_RATIOS: Record<string, readonly [number, number]> = {
-  '1:1': [1, 1],
-  '3:4': [3, 4],
-  '9:16': [9, 16],
-  '4:3': [4, 3],
-  '16:9': [16, 9],
-}
-
 /**
  * Fit one run's aspect ratio into the tile box, so a pending tile already has
  * the shape its image will arrive in and nothing reflows on completion.
@@ -469,7 +461,7 @@ const TILE_RATIOS: Record<string, readonly [number, number]> = {
  * @returns tile width and height in CSS pixels.
  */
 export function tileSize(aspectRatio: string): { width: number; height: number } {
-  const [w, h] = TILE_RATIOS[aspectRatio] ?? [1, 1]
+  const [w, h] = image2RatioShape(aspectRatio)
   const scale = Math.min(TILE_BOX.width / w, TILE_BOX.height / h)
   return { width: Math.round(w * scale), height: Math.round(h * scale) }
 }

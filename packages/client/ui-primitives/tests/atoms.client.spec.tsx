@@ -319,6 +319,33 @@ describe('Menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Create ok' })).toBeNull()
   })
 
+  it('a selectableWithSubmenu row is itself clickable, and its flyout still opens on hover', () => {
+    const onSelect = vi.fn()
+    render(
+      <Menu
+        open
+        compact
+        anchor={<span>trigger</span>}
+        items={[
+          {
+            id: 'flare',
+            label: 'Flare',
+            selectableWithSubmenu: true,
+            submenu: [{ id: 'flare:high', label: 'High' }],
+          },
+        ]}
+        onSelect={onSelect}
+        onClose={() => {}}
+      />)
+    const row = screen.getByRole('menuitem', { name: 'Flare' })
+    fireEvent.click(row)
+    expect(onSelect).toHaveBeenCalledWith('flare')
+    expect(screen.queryByRole('menuitem', { name: 'High' })).toBeNull()
+    fireEvent.mouseEnter(row.parentElement as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'High' }))
+    expect(onSelect).toHaveBeenCalledWith('flare:high')
+  })
+
   it('portal mode prefers getAnchorRect over measuring its own wrapper', () => {
     const rect = { left: 40, right: 72, top: 100, bottom: 128, width: 32, height: 28, x: 40, y: 100, toJSON: () => ({}) } as DOMRect
     render(

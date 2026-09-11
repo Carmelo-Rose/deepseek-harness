@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/effort/aspect/count segments, Session `@subject` references, structured dual slots, and the job history dialog."
+description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments (effort nested in the model flyout), Session `@subject` references, structured dual slots, and the job history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -41,7 +41,7 @@ Choose Image2 when a conversation must produce and review generated images with 
 | Slot | Kind | Role |
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
-| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model and quality segments, an effort segment for the models that take one, the aspect and count segments, and the shared exit control, all in the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
+| `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model and quality segments, the aspect and count segments, and the shared exit control, all in the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
 | `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
 | `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, direct image-overlay circular FABs, soft stop. |
@@ -53,7 +53,11 @@ The toolview shows a waiting panel until the result settles, explicit failure an
 
 ### Models, quality, effort, and background
 
-The chip shows five model names — GPT Image 2, GPT Image 2.5, GPT Image 2.5 Flare, GPT Image 2.5 Sunburst, Nano Banana 2 — and a per-model quality control (standard and/or HD 2K/4K, whichever the model's capability table exposes). Vendor variant ids (`-vip`, `-fast`) never appear: the Host resolves them from the model + quality route the chip sends. A model switch carries the current quality/size across when the target accepts it, else clamps to that model's default. For the models that take one (the 2.5 family), a **Detail** segment appears with the vendor compute tiers `auto` / `low` / `medium` / `high` / `xhigh` / `max`; `auto` sends no tier, and a switch to a model without effort support drops it. A transparent background is not a chip control — the **透明底图** template forces a VIP route (`GPT Image 2` at HD 4K) with `background: transparent` in one pick. Reusing a history row restores the model selection that row ran with (axes included), and a per-slot retry replays the row on the Host, never the chip's current settings.
+The chip shows five model names — GPT Image 2, GPT Image 2.5, GPT Image 2.5 Flare, GPT Image 2.5 Sunburst, Nano Banana 2 — and a per-model quality control (standard and/or HD 2K/4K, whichever the model's capability table exposes). Vendor variant ids (`-vip`, `-fast`) never appear: the Host resolves them from the model + quality route the chip sends. A model switch carries the current quality/size across when the target accepts it, else clamps to that model's default. There is no standalone effort control: hovering (or focusing) a model row that takes a compute-effort tier — Flare (`low`/`medium`/`high`) or Sunburst (`low`/`medium`/`high`/`xhigh`/`max`; vendor-confirmed, neither takes `auto`) — opens a nested flyout on that row (the checkmark tracks both the model row and its live tier), and a plain click still selects the model outright: it carries the current effort across when the target's own tier list still takes it, and otherwise lands on that model's own default (`medium` for Flare, `high` for Sunburst — a product default, not a vendor one) rather than leaving it unset. Plain `gpt-image-2` / `gpt-image-2.5` only ever take `auto` (nothing to expose), and HD `gpt-image-2` (the VIP route) always sends `quality: 'medium'` since that is the only value its vendor route accepts. A transparent background is not a chip control — the **透明底图** template forces a VIP route (`GPT Image 2` at HD 4K) with `background: transparent` in one pick. Reusing a history row restores the model selection that row ran with (axes included), and a per-slot retry replays the row on the Host, never the chip's current settings.
+
+### Aspect ratio, count, and their glyphs
+
+The ratio segment lists the five ratios this surface and the Host both accept — `1:1`, `3:4`, `9:16`, `4:3`, `16:9`. Every row leads with the shape its own tag names: a rounded rectangle drawn at that width:height out of the same table the gallery's tile sizing reads, so the list is legible as pictures before it is read as labels. The segment's own leading glyph is the current ratio's shape rather than a generic mark, which is also all that survives when a narrow composer row collapses the segment's text. The count segment offers 1, 2, 4, 6, or 8 parallel images.
 
 ### `@subject` references
 

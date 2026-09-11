@@ -87,19 +87,22 @@ describe('model selection rules', () => {
 
   it('clamps to the first HD size when the target model has no standard tier', () => {
     const standard = { model: 'gpt-image-2', quality: 'standard' } as const
+    // Landing on an effort-capable model with nothing to carry takes its own
+    // default tier: `medium` for Flare, `high` for Sunburst.
     expect(image2SelectModel(standard, 'gpt-image-2.5-flare'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
     expect(image2SelectModel(standard, 'gpt-image-2.5-sunburst'))
-      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' })
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'standard'))
-      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' })
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
   })
 
   it('carries an HD size the target offers, and falls back to default otherwise', () => {
     const flare4k = { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' } as const
     expect(image2SelectModel(flare4k, 'gpt-image-2.5-sunburst'))
-      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' })
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     // Switching a 4K HD selection to another model that offers 4K keeps it.
+    // gpt-image-2 takes no effort tier of its own, so none rides along.
     expect(image2SelectModel(flare4k, 'gpt-image-2'))
       .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
     // A 2K selection switches to a model that does not offer 2K, so it clamps
@@ -107,7 +110,7 @@ describe('model selection rules', () => {
     expect(image2SelectModel({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2'))
       .toEqual({ model: 'gpt-image-2', quality: 'standard' })
     expect(image2SelectQuality(flare4k, '2K'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' })
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
   })
 
   it('sets the effort tier, and treats auto as clearing it', () => {
@@ -130,7 +133,7 @@ describe('model selection rules', () => {
   it('carries a transparent background across every switch and quality change', () => {
     const transparent = { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' } as const
     expect(image2SelectModel(transparent, 'gpt-image-2.5-flare'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', background: 'transparent' })
+      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', background: 'transparent', effort: 'medium' })
     expect(image2SelectQuality(transparent, 'standard'))
       .toEqual({ model: 'gpt-image-2', quality: 'standard', background: 'transparent' })
   })

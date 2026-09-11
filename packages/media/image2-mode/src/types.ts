@@ -21,7 +21,7 @@ export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as con
 export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number]
 
 /** Variant counts the Image2 UI and Host Remote accept. */
-export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6] as const
+export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 
 /** One accepted parallel-slot count. */
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
@@ -83,13 +83,30 @@ export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number]
 export type Image2Background = 'transparent'
 
 /**
- * Models whose vendor accepts an `effort` tier; the chip hides the effort
- * segment for every other model. Provisional — confirm against the vendor and
- * adjust this one list. (`gpt-image-2.5*` is the "思考模式" family.)
+ * Models whose vendor route takes a user-chosen `effort` tier; the chip hides
+ * the effort flyout for every other model. Vendor-confirmed: plain
+ * `gpt-image-2` / `gpt-image-2.5` only ever take `auto` (nothing to choose),
+ * and `gpt-image-2-vip` (HD `gpt-image-2`) takes only `medium` — both routes
+ * are handled without a user-facing choice, see {@link resolveImage2Model}.
  */
 export const IMAGE2_EFFORT_MODELS: readonly Image2ModelChoice[] = [
-  'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+  'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
 ]
+
+/**
+ * Per-model legal effort tiers for the ones in {@link IMAGE2_EFFORT_MODELS};
+ * every other model takes none. Vendor-confirmed subset of
+ * {@link IMAGE2_EFFORT_TIERS} — `flare` has no `xhigh`/`max`, neither takes
+ * `auto` (their vendor route requires an explicit tier; the UI's "no tier
+ * chosen yet" state simply sends none, which the vendor defaults itself).
+ */
+export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
+  'gpt-image-2': [],
+  'gpt-image-2.5': [],
+  'gpt-image-2.5-flare': ['low', 'medium', 'high'],
+  'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'nano-banana-2': [],
+}
 
 /**
  * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
@@ -179,7 +196,13 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
   if (model === undefined) {
     throw new Error(`image2: model ${selection.model} has no HD vendor model`)
   }
-  return Object.freeze({ model, imageSize: selection.size, ...axes })
+  // gpt-image-2-vip's vendor route takes only `quality: 'medium'` (vendor
+  // parameter doc) and exposes no effort control of its own for the user to
+  // pick one, so force it whenever the selection did not already name a tier.
+  const vipDefault = model === 'gpt-image-2-vip' && axes.quality === undefined
+    ? { quality: 'medium' as const }
+    : {}
+  return Object.freeze({ model, imageSize: selection.size, ...axes, ...vipDefault })
 }
 
 /**

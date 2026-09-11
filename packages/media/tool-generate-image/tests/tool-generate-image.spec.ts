@@ -110,7 +110,7 @@ describe('generate_image schema', () => {
     expect(parameters.required).toEqual(['prompt'])
     expect(Object.keys(parameters.properties).sort()).toEqual(['aspectRatio', 'prompt', 'referenceImageUrls', 'variants'])
     expect(parameters.properties.aspectRatio?.enum).toEqual(['1:1', '3:4', '9:16', '4:3', '16:9'])
-    expect(parameters.properties.variants?.enum).toEqual([1, 2, 4, 6])
+    expect(parameters.properties.variants?.enum).toEqual([1, 2, 4, 6, 8])
   })
 })
 
@@ -170,6 +170,17 @@ describe('generate_image execute()', () => {
       failedSlots: [],
     })
     expect(JSON.stringify(out.meta)).not.toContain('data:')
+  })
+
+  it('fans one 8-slot request out to eight images', async () => {
+    vi.stubGlobal('fetch', generateVendor())
+    const out = await call('generate_image', { prompt: 'p', variants: 8 })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    const value = out.value as { images: unknown[]; failedSlots: unknown[] }
+    expect(value.images).toHaveLength(8)
+    expect(value.failedSlots).toEqual([])
+    expect((out.meta as { variants: number }).variants).toBe(8)
   })
 
   it('renders a text summary with counts, sizes, and failure reasons', async () => {

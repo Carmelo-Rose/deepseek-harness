@@ -21,7 +21,7 @@ export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
 export type AspectRatio = (typeof ASPECT_RATIOS)[number]
 
 /** Variant counts the vendor accepts. */
-export const VARIANT_COUNTS = [1, 2, 4, 6] as const
+export const VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 
 /** One accepted parallel-slot count. */
 export type VariantCount = (typeof VARIANT_COUNTS)[number]

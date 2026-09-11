@@ -152,6 +152,7 @@ function resolveVariants(value: number | undefined): VariantCount {
     case 2:
     case 4:
     case 6:
+    case 8:
       return value
     default:
       throw new Error(`generate_image: variants must be one of ${VARIANT_COUNTS.join(' / ')}, got ${String(value)}`)
@@ -207,13 +208,13 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'generate_image',
     description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
-      + 'variants 可选（1/2/4/6，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
+      + 'variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
       + '用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，'
       + '如实转述张数、尺寸和失败原因，不要编造图片内容。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
-      variants: { type: 'number', enum: [1, 2, 4, 6], description: 'Parallel images to generate. Defaults to 1.' },
+      variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Parallel images to generate. Defaults to 1.' },
       referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },
     },
     output: {
