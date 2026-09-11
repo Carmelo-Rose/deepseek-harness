@@ -29,13 +29,15 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
-| `retrySlot` | `{ sessionId, jobId, index }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
+| `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }`（新到旧） | — |
 | `setFavorite` | `{ jobId, favorite }` | 历史行 | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
 
-`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+
+每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。
 
 `prompt` 是用户写下的内容，也是任务卡和历史展示的内容；`generationPrompt` 是厂商实际收到的内容（Image2 UI 在调用前把 `@主体` chip 编译成 `参考图N（名称）`）。两者相同时省略它。`model` 是 UI 上的模型 + 清晰度组合，不是厂商模型 id；每个模型只接受其能力表开放的清晰度档位：
 
@@ -49,7 +51,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | Nano Banana 2 | 标准 | `nano-banana-fast` | 省略 |
 | Nano Banana 2 | 高清 4K | `nano-banana-2` | `4K` |
 
-`gpt-image-2.5` 只有标准档，`gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` 只有高清档（2K/4K），其余两个模型两者皆可。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（仅 VIP 路由——`gpt-image-2-vip`、flare、sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在非 `auto` 时透传——除了 `gpt-image-2-vip`：它的厂商路由只接受 `medium`，所以选择里没指定档位时会默认补上。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口。
+`gpt-image-2.5` 只有标准档，`gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` 只有高清档（2K/4K），其余两个模型两者皆可。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（仅 VIP 路由——`gpt-image-2-vip`、flare、sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在非 `auto` 时透传——除了 `gpt-image-2-vip`：它的厂商路由只接受 `medium`，所以选择里没指定档位时会默认补上。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
 
 ```yaml
 - id: image2-mode

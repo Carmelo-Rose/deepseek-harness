@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
+import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import { galleryFromSnapshot } from './meta.ts'
@@ -14,8 +15,12 @@ import jobCss from './Image2JobNode.module.css'
 /** Injected verbs for one Image2 job node. */
 export interface Image2JobInjected extends GenerateImageFace {
   cancel: (jobId: Image2JobId) => Promise<void>
-  /** Re-run one settled slot of this job, in place. */
-  retrySlot: (jobId: Image2JobId, index: number) => Promise<void>
+  /**
+   * Re-run one settled slot of this job, in place. An optional `model`
+   * overrides the job's own model + quality for this one slot (a downgrade
+   * retry); omit to replay the job's own model, unchanged.
+   */
+  retrySlot: (jobId: Image2JobId, index: number, model?: Image2ModelSelection) => Promise<void>
   /** Attach one or more results to the composer as references and re-enter the mode. */
   useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
 }
@@ -32,7 +37,8 @@ export type Image2JobNodeProps =
  * first frame, so the run is watched here instead of appearing only at the end.
  */
 export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReference, t }: Image2JobNodeProps) {
-  const { jobId, prompt, aspectRatio, variants, snapshot, status } = node.data
+  const { jobId, prompt, aspectRatio, variants, snapshot, status, model } = node.data
+  const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
@@ -97,6 +103,12 @@ export function Image2JobNode({ node, loadImage, cancel, retrySlot, useAsReferen
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
           selectionScope={jobId}
+          jobModel={jobModel}
+          onDowngrade={status === 'completed'
+            ? (indices: readonly number[], selection: Image2ModelSelection) => {
+              void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
+            }
+            : undefined}
           t={t}
         />
       )}

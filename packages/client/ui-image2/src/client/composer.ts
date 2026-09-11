@@ -490,8 +490,12 @@ export function apply(ctx: Context): void {
         ctx.remote.image2.cancel({ sessionId, jobId }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)
         }),
-      retrySlot: (jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'], index: number) =>
-        ctx.remote.image2.retrySlot({ sessionId, jobId, index }).then((result) => {
+      retrySlot: (
+        jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'],
+        index: number,
+        model?: Parameters<typeof ctx.remote.image2.retrySlot>[0]['model'],
+      ) =>
+        ctx.remote.image2.retrySlot({ sessionId, jobId, index, ...model === undefined ? {} : { model } }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)
         }),
       useAsReference: async (images: readonly ImageAttachmentRef[]) => {

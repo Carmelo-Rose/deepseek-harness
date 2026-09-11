@@ -197,9 +197,14 @@ describe('generate_image execute()', () => {
     const out = await call('generate_image', { prompt: 'p', variants: 2 })
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
-    const value = out.value as { images: unknown[]; failedSlots: Array<{ error: string }> }
+    const value = out.value as {
+      images: unknown[]
+      failedSlots: Array<{ error: string; errorSource?: string; errorDetail?: string }>
+    }
     expect(value.images).toHaveLength(1)
     expect(value.failedSlots[0]?.error).toContain('503')
+    expect(value.failedSlots[0]?.errorSource).toBe('vendor')
+    expect(value.failedSlots[0]?.errorDetail).toBeUndefined()
     const text = out.content.filter(b => b.type === 'text').map(b => (b as { text?: string }).text).join('')
     expect(text).toContain('已生成 1/2 张图片')
     expect(text).toContain('512x512 png')

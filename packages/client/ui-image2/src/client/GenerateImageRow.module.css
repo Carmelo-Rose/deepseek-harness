@@ -286,6 +286,11 @@
   top: 10px;
   right: 10px;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: calc(100% - 20px);
   padding: 2px 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--dsw-specific-input-major) 88%, transparent);
@@ -296,6 +301,18 @@
   opacity: 0;
   visibility: hidden;
   transition: opacity 100ms ease, visibility 100ms ease;
+}
+
+/* Second line inside the dimensions badge: which model + quality produced this tile. */
+.tileModelBadge {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tile:hover .tileDimensions,
@@ -531,6 +548,13 @@
   opacity: 0.5;
 }
 
+.tileFailedReason {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
 .tileFailedError {
   display: -webkit-box;
   overflow: hidden;
@@ -540,6 +564,89 @@
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+/* Shared by the tile and the tool-row failure list: which side the failure
+   traces to, plus (vendor failures only) the expandable raw-text disclosure. */
+.failureSourceTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.failureSourceTag[data-source='vendor'] {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.failureDetailToggle {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.failureDetailToggle:hover {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.failureDetailText {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  text-align: left;
+}
+
+/* Batch-level downgrade offer: shown only for an unstable model with at least
+   one failed slot, so a large error burst has an immediate way out. */
+.downgradeBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.downgradeBannerText {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.downgradeAction {
+  flex: none;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.downgradeAction:hover {
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .failures {
@@ -564,6 +671,13 @@
 .failureSlot {
   flex: none;
   color: var(--dsw-alias-label-secondary);
+}
+
+.failureReason {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .failureError {

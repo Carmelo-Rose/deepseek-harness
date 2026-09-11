@@ -2,10 +2,10 @@ import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, t
 import { createPortal } from 'react-dom'
 import {
   IconCloseOutline16, IconDownloadOutline16, IconPaperclipOutline16,
-  IconRefreshOutline14, ImageLightbox,
+  IconRefreshOutline14, ImageLightbox, Menu, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   claimGallerySelectionDock,
   clearGallerySelection,
@@ -19,8 +19,57 @@ import {
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { image2RatioShape } from './constants.ts'
+import { image2SelectModel } from './models.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
+
+/** `{model} · {quality}` label for one model selection, from the shared locale keys. */
+function modelSelectionLabel(selection: Image2ModelSelection, t: TranslateNS<'image2'>): string {
+  const quality = selection.quality === 'standard'
+    ? t('quality.standard')
+    : t('quality.hd', { size: selection.size })
+  return t('tile.modelBadge', { model: t(`model.${selection.model}`), quality })
+}
+
+/** Localized label for one failure's `errorSource`. */
+function failureSourceLabel(source: 'vendor' | 'local', t: TranslateNS<'image2'>): string {
+  return t(source === 'vendor' ? 'failure.source.vendor' : 'failure.source.local')
+}
+
+/** Expand/collapse control for a failure's raw vendor detail text. */
+function FailureDetailToggle({ detail, t }: { detail: string; t: TranslateNS<'image2'> }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className={css.failureDetailToggle}
+        aria-expanded={expanded}
+        onClick={() => { setExpanded(current => !current) }}
+      >
+        {t(expanded ? 'failure.detail.hide' : 'failure.detail.show')}
+      </button>
+      {expanded && <pre className={css.failureDetailText}>{detail}</pre>}
+    </>
+  )
+}
+
+/** One failure's source tag and, when the vendor left one, its raw-text disclosure. */
+function FailureExtras({ errorSource, errorDetail, t }: {
+  errorSource?: 'vendor' | 'local'
+  errorDetail?: string
+  t: TranslateNS<'image2'>
+}) {
+  if (errorSource === undefined) return null
+  return (
+    <>
+      <span className={css.failureSourceTag} data-source={errorSource}>
+        {failureSourceLabel(errorSource, t)}
+      </span>
+      {errorDetail !== undefined && <FailureDetailToggle detail={errorDetail} t={t} />}
+    </>
+  )
+}
 
 /** Extension implied by one image's verified media type. */
 function extensionOf(mediaType: string): string {
@@ -58,7 +107,7 @@ interface OpenedImage {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, loadImage, t, onUseAsReference, allowLongForm = false,
-  selected = false, selectionActive = false, onSelectedChange, onOpen,
+  selected = false, selectionActive = false, onSelectedChange, onOpen, modelBadge,
 }: {
   image: GeneratedImage
   index: number
@@ -76,6 +125,8 @@ function GalleryImage({
   onSelectedChange?: (selected: boolean) => void
   /** Open this tile in the gallery-owned lightbox. */
   onOpen: (opened: OpenedImage) => void
+  /** `{model} · {quality}` label shown alongside the dimensions; absent hides it. */
+  modelBadge?: string
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
@@ -158,8 +209,11 @@ function GalleryImage({
         )}
       {src !== null && (
         <>
-          {/* Size only — no 「作品 N」. Hidden until hover/focus. */}
-          <span className={css.tileDimensions} data-image2-meta="dimensions">{dimensions}</span>
+          {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
+          <span className={css.tileDimensions} data-image2-meta="dimensions">
+            {dimensions}
+            {modelBadge !== undefined && <span className={css.tileModelBadge}>{modelBadge}</span>}
+          </span>
           {/* Fine pointers reveal direct actions; coarse pointers keep them visible. */}
           <div className={css.tileChrome} data-image2-tile-chrome>
             {canIterate && (
@@ -442,7 +496,10 @@ export function ImageGallery({ gallery, loadImage, t }: {
           {gallery.failedSlots.map(slot => (
             <div key={String(slot.index)} className={css.failure}>
               <span className={css.failureSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
-              <span className={css.failureError}>{slot.error}</span>
+              <div className={css.failureReason}>
+                <span className={css.failureError}>{slot.error}</span>
+                <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
+              </div>
             </div>
           ))}
         </div>
@@ -490,7 +547,10 @@ function FailedTile({ slot, onRetry, t }: {
   return (
     <div className={css.tileFailed}>
       <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
-      <span className={css.tileFailedError}>{slot.error ?? t('row.failed')}</span>
+      <div className={css.tileFailedReason}>
+        <span className={css.tileFailedError}>{slot.error ?? t('row.failed')}</span>
+        <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
+      </div>
       {onRetry !== undefined && (
         <button
           type="button"
@@ -511,12 +571,73 @@ function FailedTile({ slot, onRetry, t }: {
 }
 
 /**
+ * Vendor models unstable enough that a batch failure there should offer a
+ * downgrade, rather than only the ordinary per-slot retry.
+ */
+const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'])
+
+/** Downgrade targets offered when an unstable model's batch has failures — both standard-quality, never flare/sunburst. */
+const DOWNGRADE_TARGETS = ['gpt-image-2', 'gpt-image-2.5'] as const
+
+/**
+ * Offered when the job's own model is in {@link UNSTABLE_MODELS} and at least
+ * one slot has failed: names the two steadier fallback models and, on
+ * selection, hands every currently-failed index off to `onDowngrade` for an
+ * in-place re-run — same prompt, references, and ratio, just a different model.
+ */
+function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
+  jobModel: Image2ModelSelection
+  failedIndices: readonly number[]
+  onDowngrade: (indices: readonly number[], selection: Image2ModelSelection) => void
+  t: TranslateNS<'image2'>
+}) {
+  const [open, setOpen] = useState(false)
+  const candidates = useMemo(
+    () => DOWNGRADE_TARGETS.map(model => image2SelectModel(jobModel, model)),
+    [jobModel],
+  )
+  const items: MenuEntry[] = candidates.map(candidate => ({
+    id: candidate.model,
+    label: modelSelectionLabel(candidate, t),
+  }))
+  return (
+    <div className={css.downgradeBanner}>
+      <span className={css.downgradeBannerText}>{t('downgrade.banner', { count: failedIndices.length })}</span>
+      <Menu
+        open={open}
+        portal
+        compact
+        items={items}
+        onSelect={(id) => {
+          setOpen(false)
+          const selection = candidates.find(candidate => candidate.model === id)
+          if (selection !== undefined) onDowngrade(failedIndices, selection)
+        }}
+        onClose={() => { setOpen(false) }}
+        anchor={(
+          <button
+            type="button"
+            className={css.downgradeAction}
+            aria-expanded={open}
+            onClick={() => { setOpen(current => !current) }}
+          >
+            {t('downgrade.action')}
+          </button>
+        )}
+      />
+    </div>
+  )
+}
+
+/**
  * Live slot tiles of one Image2 job: every slot holds its place at the run's
  * aspect ratio from the first frame, and each committed image replaces its own
  * pending tile as it lands.
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
-export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUseAsReference, selectionScope, t }: {
+export function Image2SlotGallery({
+  slots, aspectRatio, loadImage, onRetry, onUseAsReference, selectionScope, jobModel, onDowngrade, t,
+}: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
@@ -526,6 +647,13 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
   onUseAsReference: (images: readonly GeneratedImage[]) => void
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
+  /** The job's own model + quality selection; labels every tile that has no per-slot override. */
+  jobModel: Image2ModelSelection
+  /**
+   * Re-run every currently-failed slot on a different model (a downgrade
+   * retry); absent while the job is still working, same as `onRetry`.
+   */
+  onDowngrade?: (indices: readonly number[], selection: Image2ModelSelection) => void
   t: TranslateNS<'image2'>
 }) {
   const { width, height } = tileSize(aspectRatio)
@@ -573,9 +701,19 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
     })
   }, [selectedKeys])
 
+  const failedIndices = useMemo(
+    () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
+    [slots],
+  )
+  const showDowngrade = onDowngrade !== undefined
+    && UNSTABLE_MODELS.has(jobModel.model) && failedIndices.length > 0
+
   return (
     <div className={css.body}>
       {dock}
+      {showDowngrade && onDowngrade !== undefined && (
+        <DowngradeBanner jobModel={jobModel} failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
+      )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined
           ? (
@@ -598,6 +736,7 @@ export function Image2SlotGallery({ slots, aspectRatio, loadImage, onRetry, onUs
                 })
               }}
               onOpen={openAt}
+              modelBadge={modelSelectionLabel(slot.model ?? jobModel, t)}
               t={t}
             />
           )

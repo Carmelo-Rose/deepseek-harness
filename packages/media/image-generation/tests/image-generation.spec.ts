@@ -353,6 +353,66 @@ describe('imageGeneration vendor flow', () => {
     expect(snapshot.succeeded).toBe(0)
     expect(snapshot.failed).toBe(1)
     expect(snapshot.slots[0]?.error).toContain('401')
+    expect(snapshot.slots[0]?.errorSource).toBe('vendor')
+    expect(snapshot.slots[0]?.errorDetail).toBeUndefined()
+  })
+})
+
+describe('imageGeneration error classification', () => {
+  it('classifies a vendor safety-rejection body as vendor, with a friendly summary and the raw text preserved', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? new Response(
+          JSON.stringify({ error: 'Your request has been blocked for safety reasons.' }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        )
+        : pngResponse()))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.failed).toBe(1)
+    expect(snapshot.slots[0]?.errorSource).toBe('vendor')
+    expect(snapshot.slots[0]?.error).toBe('内容被供应商安全策略拦截，请调整描述后重试')
+    expect(snapshot.slots[0]?.errorDetail).toBe('Your request has been blocked for safety reasons.')
+  })
+
+  it('classifies a vendor rejection body without a safety marker as vendor, generic summary, raw text preserved', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? new Response(JSON.stringify({ error: 'invalid aspect ratio' }), { status: 422 })
+        : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]?.errorSource).toBe('vendor')
+    expect(snapshot.slots[0]?.error).toBe('图片生成请求被供应商拒绝（HTTP 422）')
+    expect(snapshot.slots[0]?.errorDetail).toBe('invalid aspect ratio')
+  })
+
+  it('classifies a non-JSON HTTP failure as vendor with no detail', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? new Response('down for maintenance', { status: 503 })
+        : pngResponse()))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]?.errorSource).toBe('vendor')
+    expect(snapshot.slots[0]?.error).toBe('图片生成服务返回 HTTP 503')
+    expect(snapshot.slots[0]?.errorDetail).toBeUndefined()
+  })
+
+  it('classifies an unreachable generate endpoint as vendor', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input).endsWith('/generate')) throw new Error('ECONNREFUSED')
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]?.errorSource).toBe('vendor')
+  })
+
+  it('classifies a persistence (download/store) failure as local', async () => {
+    saveImageError = new Error('disk full')
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/x.png')) : pngResponse()))
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]?.errorSource).toBe('local')
+    expect(snapshot.slots[0]?.errorDetail).toBeUndefined()
   })
 })
 

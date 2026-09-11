@@ -31,31 +31,6 @@ const imageRefSchema = z.object({
   name: z.string().min(1).optional(),
 }) as unknown as z.ZodType<ImageAttachmentRef>
 
-const slotSchema = z.object({
-  index: z.number().int().nonnegative(),
-  status: z.union([
-    z.literal('generating'),
-    z.literal('retrying'),
-    z.literal('succeeded'),
-    z.literal('failed'),
-  ]),
-  attempt: z.number().int().nonnegative(),
-  image: imageRefSchema.optional(),
-  error: z.string().optional(),
-}) as unknown as z.ZodType<Image2JobSlot>
-
-/** One accepted HD output size, from the HD sizes Image2 exposes. */
-const hdSizeSchema = z.union(IMAGE2_HD_SIZES.map(size => z.literal(size))) satisfies z.ZodType<Image2HdSize>
-
-const snapshotSchema = z.object({
-  slots: z.array(slotSchema),
-  succeeded: z.number().int().nonnegative(),
-  failed: z.number().int().nonnegative(),
-  stopped: z.boolean(),
-  model: z.string().min(1),
-  imageSize: hdSizeSchema.optional(),
-}) as unknown as z.ZodType<Image2JobSnapshot>
-
 /**
  * Enumerate one legal model+quality route per capability-table entry: a model
  * gets a standard arm when it supports standard, and one HD arm per accepted
@@ -88,10 +63,43 @@ function modelSelectionArm(model: Image2ModelChoice): z.ZodTypeAny[] {
   return arms
 }
 
-/** The model+quality routes any one history row may hold. */
+/**
+ * The model+quality routes any one history row — or, via `slotSchema`, any one
+ * slot's model override — may hold.
+ */
 const modelSelectionSchema = z.union(
   IMAGE2_MODEL_CHOICES.flatMap(modelSelectionArm),
 ) as unknown as z.ZodType<Image2ModelSelection>
+
+const slotSchema = z.object({
+  index: z.number().int().nonnegative(),
+  status: z.union([
+    z.literal('generating'),
+    z.literal('retrying'),
+    z.literal('succeeded'),
+    z.literal('failed'),
+  ]),
+  attempt: z.number().int().nonnegative(),
+  image: imageRefSchema.optional(),
+  error: z.string().optional(),
+  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
+  errorDetail: z.string().optional(),
+  // Present only for a slot produced by a retry that overrode the job's own
+  // model (a downgrade retry); absent slots used the job's model.
+  model: modelSelectionSchema.optional(),
+}) as unknown as z.ZodType<Image2JobSlot>
+
+/** One accepted HD output size, from the HD sizes Image2 exposes. */
+const hdSizeSchema = z.union(IMAGE2_HD_SIZES.map(size => z.literal(size))) satisfies z.ZodType<Image2HdSize>
+
+const snapshotSchema = z.object({
+  slots: z.array(slotSchema),
+  succeeded: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  stopped: z.boolean(),
+  model: z.string().min(1),
+  imageSize: hdSizeSchema.optional(),
+}) as unknown as z.ZodType<Image2JobSnapshot>
 
 const aspectRatioSchema = z.union([
   z.literal('1:1'),
@@ -131,11 +139,12 @@ export const image2HistoryDomainSpec = defineDomain({
   // selection. v2 drops Nano Banana Pro and the 1K/2K HD sizes, so a v1 row
   // that used either no longer satisfies the model or size schemas.
   // The v2 -> current widening (five models, 2K/4K HD, per-model capability,
-  // plus the optional `background` / `effort` axes) keeps version here: every
-  // v2 row's model/quality/size is still legal under the new schema and old
-  // rows simply lack the new optional fields, so media reopen unchanged instead
-  // of being rejected. Pre-release stance: no compatibleVersions, so an older
-  // medium is rejected rather than migrated.
+  // plus the optional `background` / `effort` axes, and — most recently —
+  // per-slot `errorSource` / `errorDetail` / `model` override) keeps version
+  // here: every v2 row's model/quality/size is still legal under the new
+  // schema and old rows simply lack the new optional fields, so media reopen
+  // unchanged instead of being rejected. Pre-release stance: no
+  // compatibleVersions, so an older medium is rejected rather than migrated.
   version: 2,
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),

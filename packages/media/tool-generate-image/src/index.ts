@@ -16,7 +16,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
-import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import type { AspectRatio, ImageGenerationErrorSource, VariantCount } from '@deepseek-ai/dsh-image-generation'
 
 /** Cordis plugin name. */
 export const name = 'tool-generate-image'
@@ -79,6 +79,10 @@ export interface FailedSlot {
   index: number
   /** Last failure reason of the slot. */
   error: string
+  /** Whether `error` traces to the vendor's own response or to this service's own code/config/I-O. */
+  errorSource?: ImageGenerationErrorSource
+  /** The vendor's own raw rejection text, present only when its response body carried one. */
+  errorDetail?: string
 }
 
 /** Canonical `generate_image` output. */
@@ -249,6 +253,8 @@ export function apply(ctx: Context, config: Config): void {
               properties: {
                 index: { type: 'number', required: true },
                 error: { type: 'string', required: true },
+                errorSource: { type: 'string', enum: ['vendor', 'local'] },
+                errorDetail: { type: 'string' },
               },
             },
           },
@@ -303,7 +309,12 @@ export function apply(ctx: Context, config: Config): void {
             bytes: slot.image.bytes,
           })
         } else if (slot.error !== undefined) {
-          failedSlots.push({ index: slot.index, error: slot.error })
+          failedSlots.push({
+            index: slot.index,
+            error: slot.error,
+            ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
+            ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
+          })
         }
       }
       return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }

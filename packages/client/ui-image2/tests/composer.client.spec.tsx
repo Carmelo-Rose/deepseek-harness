@@ -1029,6 +1029,33 @@ describe('Image2 slot tiles', () => {
     // the tile is what tells the user that slot came back empty.
     expect(screen.getByText('全部失败')).toBeTruthy()
   })
+
+  it('shows the model + quality badge on a succeeded tile, using the per-slot override when present', async () => {
+    renderSlots({
+      jobId: 'job-1', prompt: '徽标', aspectRatio: '1:1', variants: 2,
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' },
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: { attachmentId: 'sha256:a', mediaType: 'image/png', bytes: 3, width: 64, height: 64 },
+          },
+          {
+            index: 1, status: 'succeeded', attempt: 1,
+            image: { attachmentId: 'sha256:b', mediaType: 'image/png', bytes: 3, width: 64, height: 64 },
+            // Landed here through a downgrade retry, so this one tile alone
+            // differs from the job's own model.
+            model: { model: 'gpt-image-2', quality: 'standard' },
+          },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5-sunburst', imageSize: '2K',
+      },
+      status: 'completed',
+    })
+    await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
+    expect(screen.getByText('GPT Image 2.5 Sunburst · 高清 2K')).toBeTruthy()
+    expect(screen.getByText('GPT Image 2 · 标准')).toBeTruthy()
+  })
 })
 
 describe('Image2JobNode actions', () => {
@@ -1079,6 +1106,40 @@ describe('Image2JobNode actions', () => {
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
     // One request per hole: the tile waits for the job events to answer.
     expect(retry.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('offers a downgrade for an unstable model batch with failures, retrying every failed slot on the chosen model', () => {
+    const retrySlot = vi.fn(async () => undefined)
+    renderJob({
+      jobId: 'job-1', prompt: '闪断', aspectRatio: '9:16', variants: 2,
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' },
+      snapshot: {
+        slots: [
+          { index: 0, status: 'failed', attempt: 3, error: 'blocked' },
+          { index: 1, status: 'failed', attempt: 3, error: 'blocked' },
+        ],
+        succeeded: 0, failed: 2, stopped: false, model: 'gpt-image-2.5-sunburst', imageSize: '2K',
+      },
+      status: 'completed',
+    }, { retrySlot })
+    expect(screen.getByText('2 张因供应商模型不稳定而失败')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '切换模型重试' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2 · 标准' }))
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 0, { model: 'gpt-image-2', quality: 'standard' })
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 1, { model: 'gpt-image-2', quality: 'standard' })
+  })
+
+  it('never offers a downgrade for a stable model, even with failures', () => {
+    renderJob({
+      jobId: 'job-1', prompt: '稳', aspectRatio: '1:1', variants: 1,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      },
+      status: 'completed',
+    })
+    expect(screen.queryByRole('button', { name: '切换模型重试' })).toBeNull()
   })
 
   it('hands one committed result back to the composer as a reference', async () => {
@@ -1609,6 +1670,12 @@ describe('composer inject closures', () => {
     retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
+    // A downgrade retry forwards its model override; an ordinary retry omits it.
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    await face.retrySlot('job-1', 1, { model: 'gpt-image-2', quality: 'standard' })
+    expect(retrySlot).toHaveBeenLastCalledWith({
+      sessionId: 's1', jobId: 'job-1', index: 1, model: { model: 'gpt-image-2', quality: 'standard' },
+    })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
   })

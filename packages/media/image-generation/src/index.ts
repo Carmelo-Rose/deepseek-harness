@@ -57,6 +57,16 @@ export const IMAGE_BACKGROUNDS = ['transparent'] as const
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
 
 /**
+ * Where a slot failure traces to: `vendor` when the MONO_IMAGE vendor itself
+ * answered with a rejection (an HTTP error status, a parseable rejection body,
+ * an unreachable endpoint, or a processing timeout) versus `local` when this
+ * service's own code, configuration, or downstream I/O (persisting the result)
+ * is what failed. Surfaced so a consumer can tell an operator-visible
+ * misconfiguration apart from a vendor outage or content rejection.
+ */
+export type ImageGenerationErrorSource = 'vendor' | 'local'
+
+/**
  * Vendor models that carry output size as pixel dimensions inside `aspectRatio`
  * instead of a ratio tag: they reject ratio tags like `3:4` / `9:16` and want a
  * `WIDTHxHEIGHT` string. `gpt-image-2-vip` has no `imageSize` field;
@@ -238,6 +248,10 @@ export interface ImageGenerationSlot {
   image?: ImageAttachmentRef
   /** Last failure reason of this slot. */
   error?: string
+  /** Whether {@link error} traces to the vendor's own response or to this service's own code/config/I-O. */
+  errorSource?: ImageGenerationErrorSource
+  /** The vendor's own raw rejection text, present only when its response body carried one. */
+  errorDetail?: string
 }
 
 /** Immutable progress view of one whole run. */
@@ -352,6 +366,43 @@ function callerAbortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new DOMException('image generation aborted', 'AbortError')
 }
 
+/**
+ * A slot failure attributable to the vendor: an HTTP-level rejection, an
+ * unreachable endpoint, or a processing timeout. Carries the vendor's own raw
+ * rejection text when the response body had one, kept separate from the
+ * friendly `message` a caller shows first.
+ */
+class VendorFailure extends Error {
+  readonly detail?: string
+  constructor(message: string, detail?: string) {
+    super(message)
+    this.name = 'VendorFailure'
+    if (detail !== undefined) this.detail = detail
+  }
+}
+
+/** One slot failure, classified by source, ready to land on a terminal slot. */
+interface ClassifiedFailure {
+  readonly message: string
+  readonly source: ImageGenerationErrorSource
+  readonly detail?: string
+}
+
+/**
+ * Classify one caught error into the shape a terminal slot records. A
+ * {@link VendorFailure} carries its own classification; anything else is this
+ * service's own code, configuration, or I/O — `local` by default rather than
+ * guessing the vendor is at fault.
+ * @param error - the error caught from one vendor attempt.
+ * @returns the message, source, and optional vendor detail to record.
+ */
+function classifyFailure(error: unknown): ClassifiedFailure {
+  if (error instanceof VendorFailure) {
+    return { message: error.message, source: 'vendor', ...error.detail === undefined ? {} : { detail: error.detail } }
+  }
+  return { message: error instanceof Error ? error.message : String(error), source: 'local' }
+}
+
 /** Join a possibly-absolute path onto a base URL. */
 function endpointUrl(baseUrl: string, path: string): string {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
@@ -433,6 +484,31 @@ function extractImageUrl(data: Record<string, unknown>): string | undefined {
 /** Extract the async task id from one vendor generate response. */
 function extractTaskId(data: Record<string, unknown>): string | undefined {
   return stringAt(data, 'id') ?? stringAt(data, 'task_id') ?? nestedString(data, 'data', 'id')
+}
+
+/** Extract the vendor's own rejection text from an error response body, across its documented field spellings. */
+function extractVendorErrorMessage(data: Record<string, unknown>): string | undefined {
+  return stringAt(data, 'error') ?? stringAt(data, 'message') ?? nestedString(data, 'error', 'message')
+}
+
+/** Substrings that mark a vendor rejection as a content-safety block, matched case-insensitively. */
+const SAFETY_REJECTION_MARKERS = ['safety', 'blocked', 'polic'] as const
+
+/**
+ * A friendly Chinese summary for one vendor-attributed HTTP failure. The
+ * vendor's own text (if any) rides along separately as {@link VendorFailure.detail}
+ * for a caller that wants to show it; this is only the first line.
+ * @param status - HTTP status the vendor responded with.
+ * @param vendorMessage - the vendor's own rejection text, when the body had one.
+ * @returns a Chinese one-line summary.
+ */
+function vendorFailureMessage(status: number, vendorMessage: string | undefined): string {
+  if (vendorMessage === undefined) return `图片生成服务返回 HTTP ${String(status)}`
+  const normalized = vendorMessage.toLowerCase()
+  if (SAFETY_REJECTION_MARKERS.some(marker => normalized.includes(marker))) {
+    return '内容被供应商安全策略拦截，请调整描述后重试'
+  }
+  return `图片生成请求被供应商拒绝（HTTP ${String(status)}）`
 }
 
 /** Validate one request at the service boundary; throws on the first violation. */
@@ -591,58 +667,72 @@ export class ImageGenerationService extends Service {
     return snapshot()
   }
 
+  /** Clear a slot's prior failure fields before a fresh attempt. */
+  private clearSlotFailure(slot: MutableSlot): void {
+    delete slot.error
+    delete slot.errorSource
+    delete slot.errorDetail
+  }
+
+  /** Record a terminal failure on a slot from one classified failure. */
+  private recordSlotFailure(slot: MutableSlot, failure: ClassifiedFailure): void {
+    slot.status = 'failed'
+    slot.error = failure.message
+    slot.errorSource = failure.source
+    if (failure.detail !== undefined) slot.errorDetail = failure.detail
+    else delete slot.errorDetail
+  }
+
   /** Drive one slot through vendor attempts and persistence to a terminal state. */
   private async runSlot(slot: MutableSlot, run: SlotRun): Promise<void> {
-    let lastError = '图片生成失败'
+    let lastFailure: ClassifiedFailure = { message: '图片生成失败', source: 'local' }
     let providerUrl: string | undefined
     for (let attempt = 1; attempt <= this.resolved.maxAttempts; attempt += 1) {
       if (run.signal?.aborted) throw callerAbortError(run.signal)
       if (run.cancelRequested()) {
-        slot.status = 'failed'
-        slot.error = '已停止，未再重试'
+        this.recordSlotFailure(slot, { message: '已停止，未再重试', source: 'local' })
         run.notify()
         return
       }
       if (Date.now() >= run.deadline) {
-        slot.status = 'failed'
-        slot.error = '图片生成任务超时'
+        this.recordSlotFailure(slot, { message: '图片生成任务超时', source: 'vendor' })
         run.notify()
         return
       }
       slot.status = attempt === 1 ? 'generating' : 'retrying'
       slot.attempt = attempt
-      delete slot.error
+      this.clearSlotFailure(slot)
       run.notify()
       try {
         providerUrl = await this.runSingleGeneration(run)
         break
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
-        lastError = error instanceof Error ? error.message : String(error)
+        lastFailure = classifyFailure(error)
       }
     }
     if (providerUrl === undefined) {
-      slot.status = 'failed'
-      slot.error = lastError
+      this.recordSlotFailure(slot, lastFailure)
       run.notify()
       return
     }
     // The vendor call may already be billable: persist failures retry without
-    // ever submitting another image.
+    // ever submitting another image. A persist failure is always this
+    // service's own downstream I/O, never the vendor's.
+    let lastPersistMessage = ''
     for (let persistAttempt = 1; persistAttempt <= PERSIST_ATTEMPTS; persistAttempt += 1) {
       try {
         slot.image = await this.persistImage(providerUrl, run.signal)
         slot.status = 'succeeded'
-        delete slot.error
+        this.clearSlotFailure(slot)
         run.notify()
         return
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
-        lastError = error instanceof Error ? error.message : String(error)
+        lastPersistMessage = error instanceof Error ? error.message : String(error)
       }
     }
-    slot.status = 'failed'
-    slot.error = `生成成功，但保存失败：${lastError}`
+    this.recordSlotFailure(slot, { message: `生成成功，但保存失败：${lastPersistMessage}`, source: 'local' })
     run.notify()
   }
 
@@ -672,11 +762,12 @@ export class ImageGenerationService extends Service {
       })
     } catch (error: unknown) {
       if (isAbortError(error)) throw error
-      throw new Error(`图片生成请求失败：${String(error)}`)
+      throw new VendorFailure(`图片生成请求失败：${String(error)}`)
     }
     const data = await this.readJson(response)
     if (!response.ok || data === null) {
-      throw new Error(`图片生成服务返回 HTTP ${String(response.status)}`)
+      const vendorMessage = data === null ? undefined : extractVendorErrorMessage(data)
+      throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage)
     }
     const imageUrl = extractImageUrl(data)
     if (imageUrl !== undefined) return imageUrl
@@ -711,7 +802,7 @@ export class ImageGenerationService extends Service {
       const url = extractImageUrl(result)
       if (url !== undefined) return url
     }
-    throw new Error('图片生成任务超时')
+    throw new VendorFailure('图片生成任务超时')
   }
 
   /** Decode one JSON body; non-JSON and aborts map to `null` and rethrow respectively. */
