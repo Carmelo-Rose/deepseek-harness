@@ -11,7 +11,9 @@ import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-title'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { image2HistoryDomainSpec } from './spec.ts'
@@ -62,6 +64,21 @@ declare module '@deepseek-ai/cordis' {
 
 /** Empty frozen list reused as an input to caller-owned copying. */
 const EMPTY_REFS: readonly ImageAttachmentRef[] = Object.freeze([])
+
+/** Prefix of the date-based title a standalone Image2 session carries. */
+const IMAGE2_TITLE_PREFIX = '生成图片-'
+
+/**
+ * Zero-padded month-day of a POSIX timestamp, e.g. 2026-09-11 → `0911`.
+ * @param now - POSIX millisecond timestamp.
+ * @returns `MMDD` used in the Image2 session title.
+ */
+function monthDay(now: number): string {
+  const date = new Date(now)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${month}${day}`
+}
 
 /** Copy a kernel snapshot into the client-safe event/history checkpoint. */
 function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
@@ -232,6 +249,7 @@ export class Image2ModeService extends TypertRemoteService {
         if (!started.value) {
           started.value = true
           session.append('image2/job-start', payload(checkpoint))
+          this.titleSessionIfUntitled(session)
           return
         }
         session.append('image2/job-progress', payload(checkpoint))
@@ -242,6 +260,7 @@ export class Image2ModeService extends TypertRemoteService {
       const terminal = snapshotOf(await run.result)
       if (!started.value) {
         session.append('image2/job-start', payload(terminal))
+        this.titleSessionIfUntitled(session)
       }
       session.append('image2/job-end', payload(terminal))
       await this.requireTable().put(jobId, Object.freeze({
@@ -438,6 +457,22 @@ export class Image2ModeService extends TypertRemoteService {
       throw new Error('image2: durable domain is not initialized')
     }
     return this.table
+  }
+
+  /**
+   * Give a still-untitled Image2 session a stable date-based title on its first
+   * job start, so a standalone gen-image conversation shows `生成图片-MMDD`
+   * instead of falling back to the workspace directory name. Existing titles
+   * (a prompt-derived fallback or an explicit user rename) are left alone, and
+   * repeat generations never overwrite the first date.
+   */
+  private titleSessionIfUntitled(session: Session): void {
+    if (session.snapshotEvents().some(event => event.type === 'session/title')) return
+    session.append('session/title', {
+      title: `${IMAGE2_TITLE_PREFIX}${monthDay(Date.now())}`,
+      messageSeqs: [],
+      source: { kind: 'fallback' },
+    })
   }
 }
 

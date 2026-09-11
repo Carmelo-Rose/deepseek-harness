@@ -7702,6 +7702,9 @@ importers:
 
   packages/media/image2-mode:
     dependencies:
+      '@deepseek-ai/dsh-session-title':
+        specifier: workspace:^
+        version: link:../../session/session-title
       zod:
         specifier: ^4.4.3
         version: 4.4.3

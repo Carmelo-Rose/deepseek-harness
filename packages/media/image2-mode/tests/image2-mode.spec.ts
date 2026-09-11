@@ -138,6 +138,53 @@ describe('Image2ModeService', () => {
     expect(listed.value.items[0]?.prompt).toBe('一只猫')
   })
 
+  it('titles a standalone session on job start and never overwrites an existing title', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-titled'))
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    const titles = session.snapshotEvents().filter(event => event.type === 'session/title')
+    expect(titles).toHaveLength(1)
+    const title = titles[0]
+    if (title?.type !== 'session/title') return
+    const now = new Date()
+    const expected = `生成图片-${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    expect(title.data).toMatchObject({ title: expected, messageSeqs: [], source: { kind: 'fallback' } })
+
+    // A second generation on the same session must not overwrite the first date.
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '另一张',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(session.snapshotEvents().filter(event => event.type === 'session/title')).toHaveLength(1)
+  })
+
+  it('leaves an existing title in place when the session is already named', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-named'))
+    session.append('session/title', { title: '一只猫', messageSeqs: [], source: { kind: 'user' } })
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    const title = session.snapshotEvents().findLast(event => event.type === 'session/title')
+    expect(title?.type === 'session/title' ? title.data.title : undefined).toBe('一只猫')
+  })
+
   it('soft-cancels an unstarted extra slot while the first vendor call is in flight', async () => {
     let releaseGenerate: (() => void) | undefined
     const gate = new Promise<void>((resolve) => { releaseGenerate = resolve })
@@ -369,7 +416,9 @@ describe('Image2ModeService', () => {
       variants: 1,
     })
     expect(result.ok).toBe(true)
-    expect(session.snapshotEvents().map(event => event.type)).toEqual(['image2/job-start', 'image2/job-end'])
+    expect(session.snapshotEvents().map(event => event.type)).toEqual(
+      ['image2/job-start', 'session/title', 'image2/job-end'],
+    )
   })
 
   it('copies slot errors into the checkpoint and keeps a same-value favorite as a no-op', async () => {
