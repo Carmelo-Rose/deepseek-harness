@@ -351,7 +351,14 @@ export const InputBar = memo(function InputBar({
   const onPlusMenuSelect = (id: string): void => {
     closePlusMenu()
     if (id === 'attachment') fileInputRef.current?.click()
-    else if (id === 'command') onToggleCommandMenu()
+    else if (id === 'command') {
+      // Focus the editor before opening, while the clicked row is still mounted:
+      // unmounting the focused element would drop focus to the body, and the
+      // command menu is anchored to the composer caret, so it closes at once
+      // without it. focus() restores the prior selection for caretSpan() to read.
+      editor?.getRootElement()?.focus({ preventScroll: true })
+      onToggleCommandMenu()
+    }
   }
 
   // The no-session Workspace trigger: the resident editable div acts as the

@@ -1675,8 +1675,15 @@ describe('command launcher chrome and control seats', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(view.getByRole('menuitem', { name: '指令' }))
+    const row = view.getByRole('menuitem', { name: '指令' })
+    // A real pointer press focuses the row; the portal then unmounts it, which
+    // would drop focus to the body. jsdom's click moves no focus, so stage it.
+    row.focus()
+    fireEvent.click(row)
     expect(toggleCommandMenu).toHaveBeenCalledExactlyOnceWith({ start: 2, end: 7 })
+    // The command menu is anchored to the composer caret and closes at once
+    // when focus sits outside the composer.
+    expect(document.activeElement).toBe(shell.editor.getRootElement())
     // Picking a row closes the plus menu; the command popup owns its own state.
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     act(() => { menuLauncher.set('command') })
