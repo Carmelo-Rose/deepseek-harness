@@ -2000,6 +2000,12 @@ importers:
       '@deepseek-ai/dsh-managed-workspaces-local':
         specifier: workspace:^
         version: link:../../workspace/managed-workspaces-local
+      '@deepseek-ai/dsh-media-upload':
+        specifier: workspace:^
+        version: link:../../media/media-upload
+      '@deepseek-ai/dsh-media-upload-tos':
+        specifier: workspace:^
+        version: link:../../media/media-upload-tos
       '@deepseek-ai/dsh-message-feedback':
         specifier: workspace:^
         version: link:../../feedback/message-feedback
