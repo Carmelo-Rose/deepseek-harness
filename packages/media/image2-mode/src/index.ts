@@ -599,6 +599,7 @@ export class Image2ModeService extends TypertRemoteService {
    * repeat generations never overwrite the first date.
    */
   private titleSessionIfUntitled(session: Session): void {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     if (session.snapshotEvents().some(event => event.type === 'session/title')) return
     session.append('session/title', {
       title: `${IMAGE2_TITLE_PREFIX}${monthDay(Date.now())}`,
