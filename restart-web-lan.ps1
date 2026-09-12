@@ -1,4 +1,4 @@
-$root = 'D:\.pnpm-store\v11\projects\4736ba625bdc8fce52a7331c478ab629'
+$root = 'D:\workspace\DeepSeek_Harness'
 $stdout = "$root\._web_lan.stdout.log"
 $stderr = "$root\._web_lan.stderr.log"
 Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue

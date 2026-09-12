@@ -47,6 +47,10 @@ worktrees/
 # Local-only run fixtures (product-pipeline Mac smoke, etc.)
 .local/
 
+# WorkBuddy local state: memory notes, scratch space, and run logs. Never shipped.
+.workbuddy/
+.workbuddy-product-*.log
+
 # Local llama-swap / gateway operation scripts and logs
 .llama-setup/
 
