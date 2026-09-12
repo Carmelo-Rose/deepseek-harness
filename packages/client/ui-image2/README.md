@@ -55,7 +55,9 @@ The toolview shows a waiting panel until the result settles, explicit failure an
 
 ### Splitting a collage into its panels
 
-A generated image is often several shots on one canvas. Every committed tile of a job Node (and of a split Node — a panel that is itself a collage is no different) carries a split action beside continue-create and download. It opens a confirmation that draws what the Host proposed over the picture itself, numbered in cut order, and only the reader's confirmation commits anything: the dialog says how many panels were found, that nothing was found, or that detection failed, and the cut stays unavailable in the latter two. Escape, the backdrop, and either close control end it. A late answer — the reader closed the dialog, or opened a second tile while the first was still measuring — never reopens or overwrites what is on screen.
+A generated image is often several shots on one canvas. Every committed tile of a job Node (and of a split Node — a panel that is itself a collage is no different) carries a split action beside continue-create and download. It opens a confirmation that draws what the Host proposed over the picture itself, numbered in cut order, and only the reader's confirmation commits anything: the dialog says how many panels were found, that nothing was found, or that detection failed, and in the latter two the cut stays unavailable until the reader lays boxes out in its place. Escape, the backdrop, and either close control end it. A late answer — the reader closed the dialog, or opened a second tile while the first was still measuring — never reopens or overwrites what is on screen.
+
+Detection proposes; it does not decide. Every box the confirmation draws is editable — dragged whole, resized from any edge or corner, removed, added, re-laid as an even grid, or retargeted to a chosen output ratio — and a picture detection read as one whole can still be divided by hand. What the Host is asked to cut is whatever the boxes say at the moment the reader confirms, so its `splitPanels` verb never learns that any of this exists.
 
 The committed panels arrive as their own Conversation Node, rebuilt from the `image2/split` session event rather than from anything this package kept, so a reload shows the same card. The toolview gallery (a `generate_image` result) offers no split action: splitting needs the `image2` Remote, which that surface deliberately does not require.
 
@@ -104,7 +106,7 @@ None.
 - **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
 - **No product-set / seed / negative / `templateId` on the tool schema**: templates compile only in this client, and the model-facing `generate_image` tool is unchanged by the composer's model, quality, effort, and subject controls.
 - **Subjects do not survive a reload**: the library is Session-scoped browser state, so a restored draft keeps the literal `@name` text without the picture it stood for; nothing fabricates the lost association.
-- **A split cannot be adjusted or undone here**: the reader confirms or cancels the boxes detection proposed — dragging a cut line is not offered, and the committed panels are ordinary attachments with no delete action on this surface.
+- **A committed split cannot be undone here**: the boxes are fully editable before the cut, but once committed the panels are ordinary attachments and no surface on this plugin deletes them.
 - **A subject built from a rail image dies with that image**: a committed send clears the rail, which removes the subjects derived from it — an upload or a history image stays reusable.
 
 <a id="dev-note"></a>

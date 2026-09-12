@@ -36,10 +36,19 @@ function extensionOf(mediaType: ImageMediaType): string {
   return 'png'
 }
 
-/** Encode one cut panel in the output family of its source. */
+/**
+ * Encode one cut panel in the output family of its source.
+ *
+ * A cut is not a re-render: the pixels leaving here are the pixels that came
+ * in, so the encoder is asked for as little generational loss as its format
+ * allows. PNG carries a panel through untouched; the lossy families are pinned
+ * high rather than left on their library defaults, which are tuned for
+ * publishing a fresh render and would quietly cost a panel quality its source
+ * never lost.
+ */
 function encode(pipeline: Sharp, mediaType: ImageMediaType): Sharp {
-  if (mediaType === 'image/jpeg') return pipeline.jpeg({ quality: 92 })
-  if (mediaType === 'image/webp') return pipeline.webp()
+  if (mediaType === 'image/jpeg') return pipeline.jpeg({ quality: 95 })
+  if (mediaType === 'image/webp') return pipeline.webp({ quality: 95 })
   return pipeline.png()
 }
 

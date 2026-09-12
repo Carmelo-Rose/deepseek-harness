@@ -30,6 +30,32 @@ function flat(grey: Uint8Array, stride: number, box: Image2PanelBox, level: numb
   }
 }
 
+/**
+ * Paint a rectangle the way a photograph reads: textured enough on both axes
+ * that no line of it is flat, but smooth enough from one line to the next that
+ * neighbouring lines stay all but identical. That second property is what
+ * {@link picture} does not have and what seam detection is measured against —
+ * a photograph changes gradually, and a panel edge changes at once.
+ * @param grey - the plane to paint on.
+ * @param stride - the plane's width in pixels.
+ * @param box - the rectangle to fill.
+ * @param base - the darkest level it reaches.
+ * @param span - how many levels above `base` it ramps over before wrapping.
+ */
+function photo(
+  grey: Uint8Array,
+  stride: number,
+  box: Image2PanelBox,
+  base: number,
+  span: number,
+): void {
+  for (let y = box.top; y < box.top + box.height; y++) {
+    for (let x = box.left; x < box.left + box.width; x++) {
+      grey[y * stride + x] = base + ((x + y) % span)
+    }
+  }
+}
+
 describe('detectImage2Panels', () => {
   it('cuts a two-by-two grid on its gutters and leaves the gutters out', () => {
     const width = 200
@@ -162,6 +188,47 @@ describe('detectImage2Panels', () => {
     for (let y = 0; y < height; y += 2) {
       picture(grey, width, { left: 0, top: y, width, height: 1 })
     }
+
+    expect(detectImage2Panels(grey, width, height)).toEqual([])
+  })
+
+  it('cuts two pictures butted straight together, with no gutter to read', () => {
+    const width = 200
+    const height = 100
+    const grey = plane(width, height)
+    photo(grey, width, { left: 0, top: 0, width: 100, height }, 0, 97)
+    photo(grey, width, { left: 100, top: 0, width: 100, height }, 150, 50)
+
+    expect(detectImage2Panels(grey, width, height)).toEqual([
+      { left: 0, top: 0, width: 100, height: 100 },
+      { left: 100, top: 0, width: 100, height: 100 },
+    ])
+  })
+
+  it('cuts on a gutter one pixel wide that carries too much noise to read as flat', () => {
+    const width = 200
+    const height = 100
+    const grey = plane(width, height)
+    photo(grey, width, { left: 0, top: 0, width: 99, height }, 0, 97)
+    // The gutter a generator drew and an encoder roughed up: one pixel wide,
+    // nearly white, and never twice the same level.
+    for (let y = 0; y < height; y++) grey[y * width + 99] = 250 - (y % 24)
+    photo(grey, width, { left: 100, top: 0, width: 100, height }, 150, 50)
+
+    expect(detectImage2Panels(grey, width, height)).toEqual([
+      { left: 0, top: 0, width: 99, height: 100 },
+      { left: 100, top: 0, width: 100, height: 100 },
+    ])
+  })
+
+  it('reads a pale flat strip with the same picture on both sides as picture', () => {
+    const width = 200
+    const height = 100
+    const grey = plane(width, height)
+    photo(grey, width, { left: 0, top: 0, width, height }, 230, 16)
+    // An overcast sky losing its last texture for three rows: flat, thin
+    // enough to pass for a gutter, and the same sky above it as below it.
+    flat(grey, width, { left: 0, top: 40, width, height: 3 }, 237)
 
     expect(detectImage2Panels(grey, width, height)).toEqual([])
   })

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-11-image2-panel-split.md
-2026-09-11-image2-panel-split.md: d93899a09d6a1ffbacde62a7073a57339d414f28
-2026-09-11-image2-panel-split.zh.md: 31889e78d74841c55b663c570373375a7f352c42
+2026-09-11-image2-panel-split.md: e854afe1fe7da7e77b0c280cee95e032fbb644da
+2026-09-11-image2-panel-split.zh.md: 593350a8317ca0ea22dbd59a32f1c9d9b48694b7

@@ -11,6 +11,13 @@
  * the band's line is *flat* — a photographed row of pixels keeps texture even
  * where it is uniformly bright, so standard deviation separates the two where a
  * threshold on the mean cannot.
+ *
+ * Plenty of collages draw no such band at all, or draw one a single pixel wide
+ * that survives neither the encoder nor a reduction — no flatness test holds on
+ * to those. What they still do is change the entire line at once where one
+ * panel ends and the next begins, and nothing inside a photograph does that: a
+ * horizon or a doorframe changes a stretch of the line, never all of it. So a
+ * block no band crosses is cut a second way, on that coverage.
  * @module @deepseek-ai/dsh-image2-mode/split-detect
  */
 
@@ -50,6 +57,52 @@ const MAX_BAND_FRACTION = 0.12
  * this are trim left over from a band rather than a panel anybody drew.
  */
 const MIN_PANEL_FRACTION = 0.06
+
+/**
+ * Per-pixel difference, in greyscale levels, at which one position on a line
+ * counts as having changed picture. Well above the few levels encoding noise
+ * moves a pixel by, well below the step a panel edge makes.
+ */
+const SEAM_STEP = 12
+
+/**
+ * Share of a line that must change picture at once for that line to seed a
+ * seam. This is the measurement that tells a drawn panel edge from anything a
+ * photograph does on its own: a horizon, a table edge or a doorframe changes a
+ * stretch of the line, while a panel edge changes all of it.
+ */
+const SEAM_COVERAGE = 0.7
+
+/**
+ * Share of a line that keeps it inside a seam already seeded beside it. A
+ * gutter one pixel wide reads as two or three lines of change — the ramp in,
+ * the gutter itself, the ramp out — and the outer ones are weaker than the
+ * seed.
+ */
+const SEAM_EDGE_COVERAGE = 0.5
+
+/**
+ * Mean difference, in greyscale levels, a seeding line must carry. Coverage
+ * alone would seed on a whole line that shifts by a hair — a vignette, a
+ * gradient — which is a change of exposure rather than a change of panel.
+ */
+const SEAM_LEVEL = 24
+
+/**
+ * Thickest seam, as a fraction of the axis it crosses. A drawn edge resolves
+ * in a few pixels whatever the picture; a wide stretch of continuous change is
+ * a picture dissolving into another, which is not a boundary to cut on.
+ */
+const MAX_SEAM_FRACTION = 0.04
+
+/**
+ * Share of a band's two flanking lines that must carry different picture for
+ * the band to read as a separator at all. A gutter has one panel on one side
+ * and another panel on the other; a flat run inside a single photograph — the
+ * pale strip where an overcast sky loses its last texture — has the same sky
+ * above it and below it, and cutting there halves a panel.
+ */
+const SEPARATION_COVERAGE = 0.5
 
 /**
  * Recursion limit. Four alternating cuts already describe every layout this
@@ -232,6 +285,95 @@ function trim(runs: BlockRuns, block: Block): Block {
   }
 }
 
+/** How far two lines of pixels differ, and over how much of their length. */
+interface SeamStats {
+  /** Mean absolute difference between the two lines, in greyscale levels. */
+  readonly mean: number
+  /** Share of the line whose own difference clears {@link SEAM_STEP}. */
+  readonly coverage: number
+}
+
+/** The reading of a line that has nothing before it to differ from. */
+const NO_SEAM: SeamStats = { mean: 0, coverage: 0 }
+
+/**
+ * Measure one strided pixel line against another.
+ * @param view - the greyscale plane.
+ * @param first - byte offset of the earlier line's first sample.
+ * @param gap - byte distance from a sample to its counterpart on the later line.
+ * @param step - distance between samples: 1 along a row, the stride down a column.
+ * @param count - sample count; always positive.
+ * @returns how far, and how widely, the two lines differ.
+ */
+function seamStats(view: DataView, first: number, gap: number, step: number, count: number): SeamStats {
+  let sum = 0
+  let changed = 0
+  for (let index = 0; index < count; index++) {
+    const at = first + index * step
+    const difference = Math.abs(view.getUint8(at) - view.getUint8(at + gap))
+    sum += difference
+    if (difference >= SEAM_STEP) changed += 1
+  }
+  return { mean: sum / count, coverage: changed / count }
+}
+
+/**
+ * The reading at one position of a measured axis.
+ *
+ * {@link seamLines} answers with exactly one reading per line, so every
+ * position the seam loops below reach is the reading of a line that exists;
+ * the fallback only keeps the indexing total rather than handing an undefined
+ * on to the comparisons.
+ * @param lines - the axis's readings, from {@link seamLines}.
+ * @param index - the position to read; the seam loops never leave the axis.
+ * @returns that line's reading.
+ */
+function seamAt(lines: readonly SeamStats[], index: number): SeamStats {
+  /* v8 ignore next -- seamLines returns one reading per line, so every index these loops reach is present. */
+  return lines[index] ?? NO_SEAM
+}
+
+/**
+ * Whether the two lines flanking one band carry different pictures — the
+ * question that tells a gutter from a pale strip inside a single photograph.
+ * @param view - the greyscale plane.
+ * @param stride - raster width in pixels.
+ * @param block - the block the band was measured in.
+ * @param horizontal - the band runs down a column rather than across a row.
+ * @param band - the band to judge; its flanking lines must both exist.
+ * @returns whether enough of the band's two sides changed picture.
+ */
+function separates(
+  view: DataView,
+  stride: number,
+  block: Block,
+  horizontal: boolean,
+  band: LineRun,
+): boolean {
+  const before = band.start - 1
+  const extent = horizontal ? block.width : block.height
+  /* v8 ignore next 2 -- a band touching an edge is a margin: axisCut, the only caller, drops those before calling this. */
+  if (before < 0 || band.end >= extent) return false
+  const sides = horizontal
+    ? seamStats(view, block.top * stride + block.left + before, band.end - before, stride, block.height)
+    : seamStats(view, (block.top + before) * stride + block.left, (band.end - before) * stride, 1, block.width)
+  return sides.coverage >= SEPARATION_COVERAGE
+}
+
+/**
+ * Whether one line sits inside a flat run too wide to be a separator: the
+ * inside of a studio backdrop or an overcast sky, which belongs to a panel
+ * rather than parting two of them.
+ * @param runs - the axis's flat runs.
+ * @param extent - the axis length.
+ * @param line - the line to place.
+ * @returns whether that line is part of a flat expanse this detection reads as picture.
+ */
+function inWideFlat(runs: readonly LineRun[], extent: number, line: number): boolean {
+  const widest = extent * MAX_BAND_FRACTION
+  return runs.some(run => run.start <= line && line < run.end && run.end - run.start > widest)
+}
+
 /** One axis considered for a cut, with the bands that would perform it. */
 interface AxisCut {
   readonly bands: LineRun[]
@@ -239,14 +381,26 @@ interface AxisCut {
 }
 
 /**
- * The interior bands of one axis, with the thickness of the strongest.
- * A band touching an edge is a margin, not a cut: it is trimmed, never split on.
- * @param runs - the axis's flat runs.
- * @param extent - the axis length.
- * @returns the interior bands and the thickest one's size (0 when there are none).
+ * The interior bands of one axis that actually part two pictures, with the
+ * thickness of the strongest. A band touching an edge is a margin, not a cut:
+ * it is trimmed, never split on.
+ * @param view - the greyscale plane.
+ * @param stride - raster width in pixels.
+ * @param block - the block being considered.
+ * @param horizontal - weigh columns (a cut across the width) rather than rows.
+ * @param runs - that axis's flat runs.
+ * @returns the qualifying bands and the thickest one's size (0 when there are none).
  */
-function axisCut(runs: readonly LineRun[], extent: number): AxisCut {
-  const bands = separatorBands(runs, extent).filter(run => run.start > 0 && run.end < extent)
+function axisCut(
+  view: DataView,
+  stride: number,
+  block: Block,
+  horizontal: boolean,
+  runs: readonly LineRun[],
+): AxisCut {
+  const extent = horizontal ? block.width : block.height
+  const bands = separatorBands(runs, extent)
+    .filter(run => run.start > 0 && run.end < extent && separates(view, stride, block, horizontal, run))
   return {
     bands,
     thickest: bands.reduce((widest, run) => Math.max(widest, run.end - run.start), 0),
@@ -254,8 +408,136 @@ function axisCut(runs: readonly LineRun[], extent: number): AxisCut {
 }
 
 /**
+ * Measure every line of one axis of a block against its predecessor.
+ * @param view - the greyscale plane.
+ * @param stride - raster width in pixels.
+ * @param block - the block to measure.
+ * @param horizontal - measure columns (a cut across the width) rather than rows.
+ * @returns one reading per line, the first of which is {@link NO_SEAM}.
+ */
+function seamLines(view: DataView, stride: number, block: Block, horizontal: boolean): SeamStats[] {
+  const extent = horizontal ? block.width : block.height
+  const lines: SeamStats[] = [NO_SEAM]
+  for (let index = 1; index < extent; index++) {
+    lines.push(horizontal
+      ? seamStats(view, block.top * stride + block.left + index - 1, 1, stride, block.height)
+      : seamStats(view, (block.top + index - 1) * stride + block.left, stride, 1, block.width))
+  }
+  return lines
+}
+
+/** Where one axis changes picture outright, and how hard its strongest change is. */
+interface AxisSeam {
+  readonly bands: LineRun[]
+  readonly strength: number
+}
+
+/**
+ * Group the lines that change picture into the seams they belong to.
+ *
+ * A seam is seeded by one line the picture changes across in full, then grown
+ * outward over the weaker lines beside it — the ramp into a one-pixel gutter
+ * and back out of it. What the returned band covers is exactly the lines that
+ * belong to neither neighbour: a hard butt-joint yields an empty band, which
+ * cuts between two lines without spending either.
+ * @param lines - the axis's readings, from {@link seamLines}.
+ * @param extent - the axis length.
+ * @param runs - the axis's flat runs, which say where the picture has no texture to change.
+ * @returns the seams found, in position order, and the strongest seed's level.
+ */
+function seamBands(lines: readonly SeamStats[], extent: number, runs: readonly LineRun[]): AxisSeam {
+  const bands: LineRun[] = []
+  const widest = Math.max(1, Math.round(extent * MAX_SEAM_FRACTION))
+  let strength = 0
+  let index = 1
+  while (index < extent) {
+    const line = seamAt(lines, index)
+    if (line.coverage < SEAM_COVERAGE || line.mean < SEAM_LEVEL) {
+      index += 1
+      continue
+    }
+    let start = index
+    while (start > 1 && seamAt(lines, start - 1).coverage >= SEAM_EDGE_COVERAGE) start -= 1
+    let end = index
+    while (end + 1 < extent && seamAt(lines, end + 1).coverage >= SEAM_EDGE_COVERAGE) end += 1
+    // A picture that runs into a flat expanse changes over a whole line too;
+    // the change is where the sky starts, not where a panel ends.
+    const flanked = inWideFlat(runs, extent, start - 1) || inWideFlat(runs, extent, end)
+    if (end - start <= widest && !flanked) {
+      bands.push({ start, end })
+      strength = Math.max(strength, line.mean)
+    }
+    index = end + 1
+  }
+  return { bands, strength }
+}
+
+/**
+ * Where one block changes picture outright, when it carries no drawn gutter
+ * to cut on.
+ *
+ * Plenty of generated collages butt their panels straight together, or part
+ * them with a line one pixel wide that no flatness test can hold on to once
+ * the encoder has been over it. Both still change the whole line at once,
+ * which nothing inside a photograph does.
+ * @param view - the greyscale plane.
+ * @param stride - raster width in pixels.
+ * @param block - the block to cut.
+ * @param measured - the block's flat runs, already measured for the band pass.
+ * @returns the axis to cut and the seams to cut on, or null when the block
+ * changes picture nowhere that would leave two panels.
+ */
+function seamCut(
+  view: DataView,
+  stride: number,
+  block: Block,
+  measured: BlockRuns,
+): { readonly horizontal: boolean; readonly bands: readonly LineRun[] } | null {
+  const rows = seamBands(seamLines(view, stride, block, false), block.height, measured.rows)
+  const columns = seamBands(seamLines(view, stride, block, true), block.width, measured.columns)
+  const byColumns = { horizontal: true, seam: columns, extent: block.width }
+  const byRows = { horizontal: false, seam: rows, extent: block.height }
+  for (const candidate of columns.strength >= rows.strength ? [byColumns, byRows] : [byRows, byColumns]) {
+    if (candidate.seam.bands.length === 0) continue
+    if (contentRuns(candidate.seam.bands, candidate.extent).length < 2) continue
+    return { horizontal: candidate.horizontal, bands: candidate.seam.bands }
+  }
+  return null
+}
+
+/**
+ * Split one block on the given axis and recurse into each piece.
+ * @param view - the greyscale plane.
+ * @param stride - raster width in pixels.
+ * @param block - the block being split.
+ * @param horizontal - split across the width rather than down the height.
+ * @param bands - the separators to split on, in position order.
+ * @param depth - recursion level of the block being split.
+ * @param panels - accumulator that collects leaves in reading order.
+ */
+function cutPieces(
+  view: DataView,
+  stride: number,
+  block: Block,
+  horizontal: boolean,
+  bands: readonly LineRun[],
+  depth: number,
+  panels: Block[],
+): void {
+  const extent = horizontal ? block.width : block.height
+  for (const piece of contentRuns(bands, extent)) {
+    const child = horizontal
+      ? { ...block, left: block.left + piece.start, width: piece.end - piece.start }
+      : { ...block, top: block.top + piece.start, height: piece.end - piece.start }
+    cut(view, stride, child, depth + 1, panels)
+  }
+}
+
+/**
  * Cut one block along the axis carrying the stronger separator, then recurse
- * into each piece with the other axis's bands re-measured.
+ * into each piece with the other axis's bands re-measured. A block no drawn
+ * gutter crosses falls back to {@link seamCut}, which cuts where the picture
+ * itself changes over a whole line.
  * @param view - the greyscale plane.
  * @param stride - raster width in pixels.
  * @param block - the block to cut.
@@ -271,21 +553,19 @@ function cut(view: DataView, stride: number, block: Block, depth: number, panels
     return
   }
   const measured = trimmed === block ? runs : runsOf(view, stride, trimmed)
-  const rows = axisCut(measured.rows, trimmed.height)
-  const columns = axisCut(measured.columns, trimmed.width)
+  const rows = axisCut(view, stride, trimmed, false, measured.rows)
+  const columns = axisCut(view, stride, trimmed, true, measured.columns)
   if (rows.thickest === 0 && columns.thickest === 0) {
-    panels.push(trimmed)
+    const seam = seamCut(view, stride, trimmed, measured)
+    if (seam === null) {
+      panels.push(trimmed)
+      return
+    }
+    cutPieces(view, stride, trimmed, seam.horizontal, seam.bands, depth, panels)
     return
   }
   const horizontal = columns.thickest >= rows.thickest
-  const extent = horizontal ? trimmed.width : trimmed.height
-  const pieces = contentRuns(horizontal ? columns.bands : rows.bands, extent)
-  for (const piece of pieces) {
-    const child = horizontal
-      ? { ...trimmed, left: trimmed.left + piece.start, width: piece.end - piece.start }
-      : { ...trimmed, top: trimmed.top + piece.start, height: piece.end - piece.start }
-    cut(view, stride, child, depth + 1, panels)
-  }
+  cutPieces(view, stride, trimmed, horizontal, horizontal ? columns.bands : rows.bands, depth, panels)
 }
 
 /**
@@ -294,9 +574,10 @@ function cut(view: DataView, stride: number, block: Block, depth: number, panels
  * @param width - raster width in pixels.
  * @param height - raster height in pixels.
  * @returns panel boxes in reading order, or an empty list when the raster
- * carries no separator the author drew — one picture, a layout too fine to be
- * read confidently, or a plane too short for its declared size. An empty list
- * is the "nothing to split" answer, never an error.
+ * carries neither a separator the author drew nor a line it changes picture
+ * across — one picture, a layout too fine to be read confidently, or a plane
+ * too short for its declared size. An empty list is the "nothing to split"
+ * answer, never an error.
  */
 export function detectImage2Panels(
   grey: Uint8Array,
