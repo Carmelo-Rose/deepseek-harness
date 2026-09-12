@@ -117,7 +117,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -134,6 +134,23 @@ describe('productPipeline Remote', () => {
 
     expect(started).toEqual({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string } })
     expect(current.append).not.toHaveBeenCalled()
+  })
+
+  it('rejects disabled paid ranges and conflicting retries before admission', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot, paidSlotsEnabled: false })
+    fiber = mounted.fiber
+    const current = session()
+    mounted.sessions.add(current.value)
+    for (const selection of [{ range: 'images' }, { range: 'all' }, { range: 'main-sku', onlySlots: ['01'] }] as const) {
+      const result = mounted.ctx.productPipeline.start({
+        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-closeup-v1', ...selection,
+      })
+      expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+    }
+    const catalog = await mounted.ctx.productPipeline.listTemplates({})
+    expect(catalog.ok && catalog.value.templates).toHaveLength(2)
   })
 
   it('returns a job id before the background run settles and records terminal summary', async () => {

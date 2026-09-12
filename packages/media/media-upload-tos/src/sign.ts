@@ -55,7 +55,7 @@ export function sha256Hex(value: string | Uint8Array): string {
  * @returns the stamp used by both the header and the credential scope.
  */
 export function tosStamp(at: Date): string {
-  return `${at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`
+  return at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 }
 
 /**

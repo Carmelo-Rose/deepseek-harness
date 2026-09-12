@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/image2-mode/README.md
-README.md: c9f87ff46e5370ae96e94a62b4d2b2165bcdaceb
-README.zh.md: 72da67915366ebf5f55c54ea617a3b76814d6590
+README.md: bd1a4e18c65bcf4cbdfb8c27e118f89ebbf3fcb1
+README.zh.md: 23b6b11aee6b945d0b4df31183cf55956f8e0f68

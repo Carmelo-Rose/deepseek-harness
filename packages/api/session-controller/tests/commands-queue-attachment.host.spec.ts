@@ -390,6 +390,28 @@ describe('Session attachment authorization', () => {
     await ctx.fiber.dispose()
   })
 
+  it('finds the source collage and cut panels of a committed image2/split event', async () => {
+    const source = imageRef('split-source')
+    const panel = imageRef('split-panel-1')
+    const events: SessionEvent[] = [
+      event('image2/split', SessionSeq(0), {
+        splitId: 'split-1',
+        source,
+        boxes: [{ left: 0, top: 0, width: 1, height: 1 }],
+        panels: [panel],
+      }),
+    ]
+    const readImage = vi.fn((ref: ImageAttachmentRef) => Promise.resolve({ ref, data: Uint8Array.of(1) }))
+    const { ctx, controller, sessionId } = await persistedController(events, readImage)
+
+    for (const ref of [source, panel]) {
+      await expect(controller.attachment({ sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
+        .resolves.toEqual({ attachment: ref, mediaType: 'image/png', data: 'AQ==' })
+    }
+    expect(readImage).toHaveBeenCalledTimes(2)
+    await ctx.fiber.dispose()
+  })
+
   it('derives the display version under the deployment policy and reports its own media type', async () => {
     const ref: ImageAttachmentRef = {
       attachmentId: AttachmentId('display-source'),

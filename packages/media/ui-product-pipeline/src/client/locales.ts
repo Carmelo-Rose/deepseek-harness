@@ -2,6 +2,20 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'range.aria': '选择生成范围',
+  'range.main-sku': '主图＋SKU',
+  'range.images': '仅 images',
+  'range.all': '整套',
+  'template.aria': '选择详情模板',
+  'template.choose': '选模板',
+  'template.language': 'zh',
+  'template.refresh': '刷新模板',
+  'template.count': '{paid}张付费生成＋{information}张信息页',
+  'template.loading': '正在加载模板…',
+  'template.failed': '模板加载失败：{reason}',
+  'template.empty': '暂无可用模板',
+  'prompt.range': '生成范围：{label}（range={range}）',
+  'prompt.template': '详情模板：{name}（workflowId={workflowId}）',
   'chip.label': '商品套图',
   'chip.open.aria': '打开商品套图',
   'chip.close.aria': '退出商品套图',
@@ -31,6 +45,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'range.aria': 'Select deliverables',
+  'range.main-sku': 'Main + SKU',
+  'range.images': 'Images only',
+  'range.all': 'Complete set',
+  'template.aria': 'Select detail template',
+  'template.choose': 'Pick a template',
+  'template.language': 'en',
+  'template.refresh': 'Refresh templates',
+  'template.count': '{paid} paid images + {information} information pages',
+  'template.loading': 'Loading templates…',
+  'template.failed': 'Could not load templates: {reason}',
+  'template.empty': 'No templates available',
+  'prompt.range': 'Deliverables: {label} (range={range})',
+  'prompt.template': 'Detail template: {name} (workflowId={workflowId})',
   'chip.label': 'Product set',
   'chip.open.aria': 'Open product set',
   'chip.close.aria': 'Exit product set',

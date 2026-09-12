@@ -60,13 +60,20 @@ export function isAllowedHost(hostname: string, suffixes: readonly string[]): bo
   return suffixes.some(suffix => host === suffix || host.endsWith(`.${suffix}`))
 }
 
+/** Text carried by a primitive input; objects and nullish values carry none. */
+function textOf(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value)
+  return ''
+}
+
 /**
  * Undo the escaping Douyin applies to URLs embedded in page JSON.
  * @param value - raw embedded value.
  * @returns the unescaped text.
  */
 export function normalizeEscapedUrl(value: unknown): string {
-  return String(value ?? '')
+  return textOf(value)
     .replace(/\\u002[fF]/g, '/')
     .replace(/\\\//g, '/')
     .replace(/\\u0026/g, '&')
@@ -96,7 +103,7 @@ export function normalizeRemoteUrl(value: unknown): string {
  * @returns the decoded text.
  */
 export function decodeHtmlEntities(value: unknown): string {
-  return String(value ?? '')
+  return textOf(value)
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
@@ -121,7 +128,7 @@ function safeDecodeURIComponent(value: string): string {
  * @returns the numeric id, or empty when none is present.
  */
 export function extractDouyinAwemeId(value: unknown): string {
-  const text = String(value ?? '')
+  const text = textOf(value)
   try {
     const parsed = new URL(text)
     const modalId = parsed.searchParams.get('modal_id') ?? parsed.searchParams.get('aweme_id')
@@ -199,7 +206,7 @@ function pushJsonVariants(out: unknown[], raw: string, shouldDecodeUri: boolean)
  */
 export function parseDouyinHtmlJson(html: string): unknown[] {
   const objects: unknown[] = []
-  const text = String(html ?? '')
+  const text = html
 
   for (const match of text.matchAll(/<script[^>]+id=["']RENDER_DATA["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     pushJsonVariants(objects, decodeHtmlEntities(match[1]), true)
@@ -354,8 +361,13 @@ function findFirstObject(values: unknown[], predicate: (item: Record<string, unk
     const item = stack.shift()
     if (typeof item !== 'object' || item === null) continue
     if (!Array.isArray(item) && predicate(item as Record<string, unknown>)) return item as Record<string, unknown>
-    if (Array.isArray(item)) stack.push(...item)
-    else stack.push(...Object.values(item))
+    if (Array.isArray(item)) {
+      const entries: unknown[] = item
+      stack.push(...entries)
+    } else {
+      const childValues: unknown[] = Object.values(item)
+      stack.push(...childValues)
+    }
   }
   return null
 }
@@ -416,7 +428,8 @@ export function buildDouyinPageData(
   for (const url of extractVideoUrlsFromText(html)) addVideoCandidate(candidates, url, 'html')
 
   const awemeObject = findFirstObject(objects, (item) => {
-    if (awemeId !== '' && String(item.aweme_id ?? item.awemeId ?? '') === awemeId) return true
+    const candidate = item.aweme_id ?? item.awemeId
+    if (awemeId !== '' && typeof candidate === 'string' && candidate === awemeId) return true
     return item.video !== undefined && (item.desc !== undefined || item.author !== undefined || item.share_info !== undefined)
   })
   const video = awemeObject?.video as { cover?: unknown; origin_cover?: unknown } | undefined

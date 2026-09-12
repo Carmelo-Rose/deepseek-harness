@@ -147,7 +147,11 @@ export function Image2Chip({
       if (!state.active) return null
       // The chip codec marked each of these subjects "being sent" before the
       // rail-clear; the finally releases the marks whatever this attempt does.
-      const subjectRefs = (request.references ?? [])
+      // Callers may omit `references` (at runtime it arrives undefined); default it here.
+      const incoming: readonly ComposerSubmitReference[] = Array.isArray(request.references)
+        ? request.references
+        : []
+      const subjectRefs = incoming
         .filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
         .map(reference => reference.ref)
       let committed = false

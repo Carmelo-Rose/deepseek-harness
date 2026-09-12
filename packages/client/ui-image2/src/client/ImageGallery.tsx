@@ -60,8 +60,8 @@ function FailureDetailToggle({ detail, t }: { detail: string; t: TranslateNS<'im
 
 /** One failure's source tag and, when the vendor left one, its raw-text disclosure. */
 function FailureExtras({ errorSource, errorDetail, t }: {
-  errorSource?: 'vendor' | 'local'
-  errorDetail?: string
+  errorSource?: 'vendor' | 'local' | undefined
+  errorDetail?: string | undefined
   t: TranslateNS<'image2'>
 }) {
   if (errorSource === undefined) return null
@@ -145,7 +145,7 @@ function GalleryImage({
   /** Open this tile in the gallery-owned lightbox. */
   onOpen: (opened: OpenedImage) => void
   /** `{model} · {quality}` label shown alongside the dimensions; absent hides it. */
-  modelBadge?: string
+  modelBadge?: string | undefined
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
@@ -735,7 +735,7 @@ export function Image2SlotGallery({
    * Re-run every currently-failed slot on a different model (a downgrade
    * retry); absent while the job is still working, same as `onRetry`.
    */
-  onDowngrade?: (indices: readonly number[], selection: Image2ModelSelection) => void
+  onDowngrade?: ((indices: readonly number[], selection: Image2ModelSelection) => void) | undefined
   t: TranslateNS<'image2'>
 }) {
   const { width, height } = tileSize(aspectRatio)
@@ -800,7 +800,7 @@ export function Image2SlotGallery({
   return (
     <div className={css.body}>
       {dock}
-      {showDowngrade && jobModel !== undefined && onDowngrade !== undefined && (
+      {showDowngrade && (
         <DowngradeBanner jobModel={jobModel} failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
       )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>

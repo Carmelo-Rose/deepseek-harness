@@ -518,16 +518,16 @@ export function apply(ctx: Context, config: Config): void {
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatEvents({
-          runId: value.runId,
-          label: value.label,
-          scopePrefix: value.scopePrefix,
-          ...args.category === undefined ? {} : { category: args.category },
-          ...args.eventType === undefined ? {} : { eventType: args.eventType },
-          events: value.events,
-          total: value.total,
-          imageProductIds: value.images.map(image => image.productId),
-          imagesVisibleToModel: value.imagesVisibleToModel,
-        })), value),
+        runId: value.runId,
+        label: value.label,
+        scopePrefix: value.scopePrefix,
+        ...args.category === undefined ? {} : { category: args.category },
+        ...args.eventType === undefined ? {} : { eventType: args.eventType },
+        events: value.events,
+        total: value.total,
+        imageProductIds: value.images.map(image => image.productId),
+        imagesVisibleToModel: value.imagesVisibleToModel,
+      })), value),
       presentationMeta: (_args, value) => ({ images: value.images }),
     },
     isConcurrencySafe: () => true,
@@ -587,16 +587,16 @@ export function apply(ctx: Context, config: Config): void {
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatBoard({
-          runId: value.runId,
-          label: value.label,
-          scopePrefix: value.scopePrefix,
-          ...args.category === undefined ? {} : { category: args.category },
-          range: resolveBoardRange(args),
-          boards: value.boards,
-          total: value.total,
-          imageProductIds: value.images.map(image => image.productId),
-          imagesVisibleToModel: value.imagesVisibleToModel,
-        })), value),
+        runId: value.runId,
+        label: value.label,
+        scopePrefix: value.scopePrefix,
+        ...args.category === undefined ? {} : { category: args.category },
+        range: resolveBoardRange(args),
+        boards: value.boards,
+        total: value.total,
+        imageProductIds: value.images.map(image => image.productId),
+        imagesVisibleToModel: value.imagesVisibleToModel,
+      })), value),
       /* jscpd:ignore-start -- every tool that attaches images presents the same completed
    card (its text plus the stored pictures) through the shared cardContent helper;
    only the title and the salient-input expression differ per tool. */
@@ -605,7 +605,7 @@ export function apply(ctx: Context, config: Config): void {
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘榜单名次', kind: 'other', rawInput: args.category ?? args.runId ?? '最新一轮' }),
     presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单名次', content: cardContent(result) }),
-/* jscpd:ignore-end */
+    /* jscpd:ignore-end */
     async execute(args, exec: ToolRunContext): Promise<LuopanBoardValue> {
       const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
       const limit = checkLimit('luopan_board', args.limit ?? resolved.boardLimit, MAX_ROWS)

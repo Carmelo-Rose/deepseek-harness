@@ -3,10 +3,13 @@
  * @module @deepseek-ai/dsh-product-pipeline/pipeline
  */
 
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { ImageByteStore, ImageSlotVendor } from './images.ts'
-import { runImagesBranch } from './images.ts'
+import { runImagesBranch, templateSlots } from './images.ts'
+import { openDetailPublication } from './detail-publication.ts'
+import type { ProductPipelineRange } from './types.ts'
 import type { FailedModelSlot, ImageSlotRecord } from './images.ts'
 import type { ComfyClient } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
@@ -35,6 +38,8 @@ export interface PipelineBranchFailure {
 
 /** Staging plus publish result. */
 export interface ProductPipelineResult {
+  readonly range?: ProductPipelineRange
+  readonly recoveryRoot?: string
   readonly relativePath: string
   readonly workflowId: string
   readonly stagingRoot: string
@@ -50,6 +55,7 @@ export interface ProductPipelineResult {
 
 /** Inputs after Config URLs have been resolved into HTTP clients. */
 export interface ProductSetRun {
+  readonly range?: ProductPipelineRange
   readonly sourceFolder: string
   readonly relativePath: string
   readonly workflowId: string
@@ -120,21 +126,15 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     if (prepared.classification.colors.length === 0) {
       throw new Error('product-pipeline: no usable colourway; paid slots were not called')
     }
-    const templateRoot = path.join(run.templatesDir, run.workflowId)
-    const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
-    const template = await loadProductTemplate(templateRoot)
-    if (template.version !== manifest.version) {
-      throw new Error('product-pipeline: template.json version does not match manifest')
-    }
-
     const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
     const hasOnlyMain = run.onlyMain !== undefined && run.onlyMain.length > 0
     const retryMain = run.retryMain || hasOnlyMain
     const isTargetedRetry = hasOnlySlots || retryMain
-    const runMain = !isTargetedRetry || retryMain
-    const runSku = !isTargetedRetry
+    const runMain = run.range !== 'images' && (!isTargetedRetry || retryMain)
+    const runSku = run.range !== 'images' && !isTargetedRetry
     const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
-      && (!isTargetedRetry || hasOnlySlots)
+      && run.range !== 'main-sku' && (!isTargetedRetry || hasOnlySlots)
+    let recoveryRoot: string | undefined
 
     let mains: MainRecord[] = []
     let failedMain: FailedMainFrame[] = []
@@ -211,6 +211,25 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       branches.push({
         id: 'images',
         run: async () => {
+          const templateRoot = path.join(run.templatesDir, run.workflowId)
+          const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
+          const template = await loadProductTemplate(templateRoot)
+          if (template.version !== manifest.version) throw new Error('product-pipeline: template.json version does not match manifest')
+          const pages = templateSlots(template)
+          if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model')))) {
+            throw new Error('product-pipeline: retry contains an unsupported template page')
+          }
+          const fingerprint = createHash('sha256')
+            .update(await readFile(path.join(templateRoot, 'manifest.json')))
+            .update(JSON.stringify([...prepared.article, ...prepared.namedDetails].map(source => [source.name, source.hash])))
+            .digest('hex')
+          const publication = template.detail === undefined || run.detailFolder === undefined ? undefined
+            : await openDetailPublication({
+              destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
+              baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
+              ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+            })
+          recoveryRoot = publication?.root
           const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
             classification: prepared.classification,
             prepared: prepared.prepared,
@@ -218,18 +237,21 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             template,
             templateRoot,
             baseName: path.basename(run.sourceFolder),
-            stagingRoot: run.stagingRoot,
+            stagingRoot: publication?.root ?? run.stagingRoot,
             imageGeneration,
             attachments,
             signal: run.signal,
             paidSlotConcurrency: run.paidSlotConcurrency,
             ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+            ...(publication === undefined ? {} : { completed: publication.completed, onRecord: publication.save }),
           }))
           slots = [...images.records]
           failedSlots = [...images.failedSlots]
           imageWarnings = images.warnings
           const detailFolder = run.detailFolder
-          if (detailFolder !== undefined && slots.length > 0) {
+          if (publication !== undefined) {
+            if (await publication.publish(slots)) recoveryRoot = undefined
+          } else if (detailFolder !== undefined && slots.length > 0) {
             await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
               await publishNamedFiles(
                 path.join(run.stagingRoot, 'images'),
@@ -250,13 +272,16 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     if (run.signal.aborted) throw new Error('product-pipeline: aborted')
     if (failedBranches.length === branches.length) {
       throw new Error(
-        `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
+        `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`
+        + (recoveryRoot === undefined ? '' : `; successful images retained at ${recoveryRoot}`),
       )
     }
 
     await rm(path.join(run.stagingRoot, 'masters'), { recursive: true, force: true })
 
     return {
+      ...(run.range === undefined ? {} : { range: run.range }),
+      ...(recoveryRoot === undefined ? {} : { recoveryRoot }),
       relativePath: run.relativePath,
       workflowId: run.workflowId,
       stagingRoot: run.stagingRoot,

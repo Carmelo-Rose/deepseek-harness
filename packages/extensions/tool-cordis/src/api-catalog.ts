@@ -1546,6 +1546,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'sorted candidates, or `invalid-request` when `sourceRoot` is unset.',
       },
       {
+        signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
+        description: 'List verified templates with localized labels and packaged previews.',
+        parameters: [{ name: '_request', description: 'empty catalog request.' }],
+        returns: 'choices or a template validation failure.',
+      },
+      {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
         description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
@@ -5341,16 +5347,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly candidates: readonly ProductPipelineCandidate[];\n}',
   },
   {
+    name: 'ProductPipelineListTemplatesRequest',
+    declaration: 'export interface ProductPipelineListTemplatesRequest {\n}',
+  },
+  {
+    name: 'ProductPipelineListTemplatesResult',
+    declaration: 'export type ProductPipelineListTemplatesResult = ProductPipelineSuccess<{\n    readonly templates: readonly ProductTemplateChoice[];\n}> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineRange',
+    declaration: 'export type ProductPipelineRange = \'main-sku\' | \'images\' | \'all\';',
+  },
+  {
     name: 'ProductPipelineRejected',
     declaration: 'export interface ProductPipelineRejected<E extends ProductPipelineFailure> {\n    readonly ok: false;\n    readonly error: E;\n}',
   },
   {
     name: 'ProductPipelineRequest',
-    declaration: 'export interface ProductPipelineRequest {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineResult',
-    declaration: 'export interface ProductPipelineResult {\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
+    declaration: 'export interface ProductPipelineResult {\n    readonly range?: ProductPipelineRange;\n    readonly recoveryRoot?: string;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
   },
   {
     name: 'ProductPipelineSessionNotFound',
@@ -5358,7 +5376,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineStartRequest',
-    declaration: 'export interface ProductPipelineStartRequest {\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineStartResult',
@@ -5371,6 +5389,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineSuccess',
     declaration: 'export interface ProductPipelineSuccess<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
+  },
+  {
+    name: 'ProductTemplateChoice',
+    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n}',
+  },
+  {
+    name: 'ProductTemplateText',
+    declaration: 'export interface ProductTemplateText {\n    readonly zh: string;\n    readonly en: string;\n}',
   },
   {
     name: 'ProjectionChangeListener',

@@ -87,8 +87,9 @@ describe('MediaUploadRuntime', () => {
       ctx.mediaUpload.registerProvider(fakeProvider('tos'))
 
       expect(ctx.mediaUpload.available).toBe(false)
+      const messageMatcher: unknown = expect.stringContaining('"oss"')
       await expect(ctx.mediaUpload.upload(REQUEST))
-        .rejects.toMatchObject({ code: 'NO_PROVIDER', message: expect.stringContaining('"oss"') })
+        .rejects.toMatchObject({ code: 'NO_PROVIDER', message: messageMatcher })
     } finally {
       await ctx.fiber.dispose()
     }

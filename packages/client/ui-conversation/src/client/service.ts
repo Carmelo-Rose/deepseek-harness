@@ -25,18 +25,18 @@ import type {
   ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
 import type { QueueAction, QueueItemId } from './contract/queue.ts'
-import type { AttachmentPresentationRegistry } from './input/attachment-presentation.ts'
-import { ComposerAttachmentPresentationRegistry } from './input/attachment-presentation.ts'
+import type { AttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
+import { ComposerAttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
 import type {
   ComposerSubmitInterceptor, SubmitInterceptorRegistry,
-} from './input/submit-interceptors.ts'
-import { ComposerSubmitInterceptorRegistry } from './input/submit-interceptors.ts'
+} from './contract/submit-interceptors.ts'
+import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
-import { ComposerToolFocusRegistry, type ComposerToolFocus } from './composer/tool-focus.ts'
+import { ComposerToolFocusRegistry, type ComposerToolFocus } from './contract/composer-tools.ts'
 import {
   ComposerToolPlaceholderRegistry, type ComposerToolPlaceholder,
-} from './composer/tool-placeholder.ts'
-import { composerToolRoster, type ComposerTool } from './composer/tool-roster.ts'
+} from './contract/composer-tools.ts'
+import { composerToolRoster, type ComposerTool } from './contract/composer-tools.ts'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
 } from './contract/input.ts'

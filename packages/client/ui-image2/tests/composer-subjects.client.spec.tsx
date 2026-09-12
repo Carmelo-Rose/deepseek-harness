@@ -307,7 +307,7 @@ describe('composer subject wiring', () => {
         aspectRatio: '9:16',
         variants: 1,
       }
-      bench.generate.mockResolvedValueOnce({ ok: false, error: { code: 'vendor-down' } } as never)
+      bench.generate.mockResolvedValueOnce({ ok: false, error: { code: 'vendor-down' } })
       // A real send: the chip codec serializes each @occurrence (marking the
       // subject) BEFORE the rail-clear; then the chip reacts to the empty rail.
       await bench.source().codec!.serialize('image2-subject-1', signal)
@@ -319,7 +319,7 @@ describe('composer subject wiring', () => {
       railImages.push(attachment('d1', 'hat.png')) // the failed send restores the rail
       bench.chip.endSubjectSend(['image2-subject-1'], false) // interceptor settles: not committed
       expect(bench.removeReferences).not.toHaveBeenCalled()
-      bench.generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-2' } } as never)
+      bench.generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-2' } })
       await bench.source().codec!.serialize('image2-subject-1', signal)
       await expect(bench.chip.submit(base)).resolves.toEqual({ ok: true })
       bench.chip.endSubjectSend(['image2-subject-1'], true)

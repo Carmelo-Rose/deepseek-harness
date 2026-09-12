@@ -11,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-jobs'
-import type { ProductPipelineResult } from '@deepseek-ai/dsh-product-pipeline'
+import type { ProductPipelineResult, ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline'
 import { DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID } from '@deepseek-ai/dsh-product-pipeline'
 import { defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -35,6 +35,8 @@ export const Config: Schema<Config> = z.object({})
 
 /** Arguments accepted by `product_set`. */
 export interface ProductSetArgs {
+  /** Requested deliverables; omitted preserves legacy behavior. */
+  range?: ProductPipelineRange
   /** Product folder path relative to the configured `sourceRoot`. */
   relativePath: string
   /** Template bundle id; defaults to the built-in hat template. */
@@ -43,7 +45,7 @@ export interface ProductSetArgs {
   onlyMain?: string[]
   /** Rerun every main when true. */
   retryMain?: boolean
-  /** Optional paid detail slot ids (`01`, `03`–`08`) to rerun. */
+  /** Optional page ids to retry; legacy templates accept paid pages only. */
   onlySlots?: string[]
 }
 
@@ -68,6 +70,8 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
     `skus: ${String(result.skus.length)}`,
     `slots: ${String(result.slots.length)} ok / ${String(result.failedSlots.length)} failed`,
   ]
+  if (result.range !== undefined) lines.push(`range: ${result.range}`)
+  if (result.recoveryRoot !== undefined) lines.push(`images pending; successful pages retained at: ${result.recoveryRoot}`)
   if (result.failedBranches.length > 0) {
     lines.push(`failedBranches: ${result.failedBranches.map(branch => `${branch.branch}=${branch.reason}`).join('; ')}`)
   }
@@ -111,6 +115,11 @@ export function apply(ctx: Context, _config: Config): void {
       + 'the published root and failure summary. Do not busy-poll job_output, do not sleep on '
       + 'the job, and do not set wait:true (the default wait is far shorter than a product-set).',
     parameters: {
+      range: {
+        type: 'string',
+        enum: ['main-sku', 'images', 'all'],
+        description: 'Generate main images and SKU only, images details only, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.',
+      },
       relativePath: {
         type: 'string',
         required: true,
@@ -132,7 +141,7 @@ export function apply(ctx: Context, _config: Config): void {
       onlySlots: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Optional paid detail slot ids to rerun (`01`, `03`–`08`).',
+        description: 'Optional page ids to retry from the selected template; legacy templates accept only 01 and 03–08.',
       },
     },
     output: {
@@ -188,6 +197,7 @@ export function apply(ctx: Context, _config: Config): void {
           done: ctx.productPipeline.run({
             relativePath,
             workflowId,
+            ...(args.range === undefined ? {} : { range: args.range }),
             signal: controller.signal,
             ...args.onlyMain === undefined ? {} : { onlyMain: args.onlyMain },
             ...args.retryMain === undefined ? {} : { retryMain: args.retryMain },

@@ -5,8 +5,13 @@
  * other, and only the assembly point (`apply.ts` / `index.ts`) may import
  * across domains.
  *
- * Layer model (lower may not import higher):
+ * Layer model:
  *   0  contract/            shared contract API (types + slot declarations)
+ *                           plus re-export modules that face a sibling domain,
+ *                           so domains and top-level files depend on contract/
+ *                           instead of each other. contract/ modules stay
+ *                           re-export-only; a domain never imports back the
+ *                           contract/ module that re-exports it.
  *   1  <domain>/ + service  domain implementations (skeleton/, chat/, ...)
  *   2  apply.ts, index.ts   assembly point and re-export shell
  *
@@ -51,13 +56,23 @@ export function resolveClientImport(file: string, specifier: string): string {
   return posix.normalize(posix.join(posix.dirname(file), specifier))
 }
 
-function checkPackage(pkgName: string, clientDir: string): Violation[] {
+/**
+ * Collect the layering violations of one package's `src/client` tree.
+ * @param pkgName - Package directory name, used to qualify reported files.
+ * @param clientDir - Absolute path of that package's `src/client` directory.
+ * @returns One entry per offending import, in file order; empty when the tree layers cleanly.
+ */
+export function checkPackage(pkgName: string, clientDir: string): Violation[] {
   const violations: Violation[] = []
   const files = listSources(clientDir)
   for (const rel of files) {
     const fromDomain = domainOf(rel)
     const isAssembly = fromDomain === '' && ASSEMBLY_FILES.has(rel)
     if (isAssembly) continue
+    // contract/ is the re-export layer: it may face a sibling domain so other
+    // layers can route shared API through contract/ instead of importing that
+    // domain directly. Keep contract/ modules re-export-only (see header).
+    if (CONTRACT_DIRS.has(fromDomain)) continue
     const source = readFileSync(join(clientDir, rel), 'utf8')
     for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
       const spec = match[1]

@@ -475,13 +475,6 @@ flowchart TD
   pkg_code_runtime_worker_thread --> pkg_timeout
   pkg_intent_clarification_prompt --> pkg_invariants
   pkg_intent_clarification_prompt --> pkg_system_prompt
-  pkg_image2_mode --> pkg_attachment
-  pkg_image2_mode --> pkg_brand
-  pkg_image2_mode --> pkg_image_generation
-  pkg_image2_mode --> pkg_invariants
-  pkg_image2_mode --> pkg_session
-  pkg_image2_mode --> pkg_storage_domain
-  pkg_image2_mode --> pkg_typert_protocol
   pkg_product_pipeline --> pkg_attachment
   pkg_product_pipeline --> pkg_brand
   pkg_product_pipeline --> pkg_image_generation
@@ -731,6 +724,14 @@ flowchart TD
   pkg_jobs_local --> pkg_jobs
   pkg_jobs_local --> pkg_scope
   pkg_jobs_local --> pkg_timeout
+  pkg_image2_mode --> pkg_attachment
+  pkg_image2_mode --> pkg_brand
+  pkg_image2_mode --> pkg_image_generation
+  pkg_image2_mode --> pkg_invariants
+  pkg_image2_mode --> pkg_session
+  pkg_image2_mode --> pkg_session_title
+  pkg_image2_mode --> pkg_storage_domain
+  pkg_image2_mode --> pkg_typert_protocol
   pkg_session_title_llm --> pkg_llm
   pkg_session_title_llm --> pkg_session
   pkg_session_title_llm --> pkg_session_title
@@ -1408,7 +1409,6 @@ flowchart TD
 | [`app-boot`](../packages/boot/app-boot) | `boot` | [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment), [`system-prompt`](../packages/core/system-prompt) |
 | [`code-runtime-worker-thread`](../packages/code-runtime/code-runtime-worker-thread) | `code-runtime` | [`code-runtime`](../packages/code-runtime/code-runtime), [`session`](../packages/core/session), [`timeout`](../packages/util/timeout) |
 | [`intent-clarification-prompt`](../packages/guard/intent-clarification-prompt) | `guard` | [`invariants`](../packages/runtime-diagnostics/invariants), [`system-prompt`](../packages/core/system-prompt) |
-| [`image2-mode`](../packages/media/image2-mode) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`session`](../packages/core/session), [`typert-protocol`](../packages/typert/protocol) |
 | [`persona`](../packages/preset/persona) | `preset` | [`system-prompt`](../packages/core/system-prompt) |
 | [`sandbox`](../packages/sandbox/sandbox) | `sandbox` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
@@ -1469,6 +1469,7 @@ flowchart TD
 | [`command-feedback`](../packages/feedback/command-feedback) | `feedback` | [`anonymous-user-id`](../packages/identity/anonymous-user-id), [`commands`](../packages/interaction/commands), [`session`](../packages/core/session), [`typert-protocol`](../packages/typert/protocol) |
 | [`permission-presets`](../packages/interaction/permission-presets) | `interaction` | [`commands`](../packages/interaction/commands), [`invariants`](../packages/runtime-diagnostics/invariants), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`settings`](../packages/settings/settings), [`shell`](../packages/shell/shell), [`user-approval`](../packages/interaction/user-approval) |
 | [`jobs-local`](../packages/jobs/jobs-local) | `jobs` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`scope`](../packages/core/scope), [`timeout`](../packages/util/timeout) |
+| [`image2-mode`](../packages/media/image2-mode) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`session`](../packages/core/session), [`session-title`](../packages/session/session-title), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`session-title-llm`](../packages/session/session-title-llm) | `session` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-title`](../packages/session/session-title), [`timeout`](../packages/util/timeout) |
 | [`bash-sandbox`](../packages/shell/bash-sandbox) | `shell` | [`bash-local`](../packages/shell/bash-local), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`shell`](../packages/shell/shell) |
 | [`pwsh-sandbox`](../packages/shell/pwsh-sandbox) | `shell` | [`pwsh-local`](../packages/shell/pwsh-local), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`shell`](../packages/shell/shell) |

@@ -16,7 +16,7 @@ The [Image2 decision](2026-08-21-generate-image-and-image2-mode.md) lists produc
 
 `@deepseek-ai/dsh-product-pipeline` at `packages/media/product-pipeline` default-exports a Cordis `Service` named `ProductPipeline` on `ctx.productPipeline`, following `dsh-image-generation` (load without vendors, fail loud on first real vendor use). It first shipped as the private `@deepseek-ai/dsh-experimental-product-pipeline`; the [Web promotion Agent Note](2026-09-03-product-pipeline-promotion.md) records the move into the release `media` group and the decision to mount it through the product-pipeline overlay rather than the default `web-app` roster.
 
-Callers invoke `ctx.productPipeline.run({ relativePath, workflowId, signal, onlyMain?, retryMain?, onlySlots? })`. Input is `sourceRoot` plus a path that must resolve inside that root. There is no UI `folderId` and no `modelPairId`. Paid slots call `ctx.imageGeneration` with `gpt-image-2` and at most three product reference images, without identity references from a subject library.
+Callers invoke `ctx.productPipeline.run({ relativePath, workflowId, range?, signal, onlyMain?, retryMain?, onlySlots? })`. `range` (`main-sku` | `images` | `all`) narrows the run to those deliverables and conflicts with the retry fields it would contradict; omitting it preserves the legacy selection. Input is `sourceRoot` plus a path that must resolve inside that root. There is no UI `folderId` and no `modelPairId`. Paid slots call `ctx.imageGeneration` with `gpt-image-2` and at most three product reference images, without identity references from a subject library.
 
 The kernel extracts the Workbench algorithms and rewrites I/O. It does not copy Next.js `@/` imports, tenant context, or SQLite job rows. HTTP clients talk to existing ComfyUI and Toolbox `product_cutout` deployments; the package does not vendor AILAB Python or WhiteField node source. Config names `comfyUrl`, `comfyTimeoutMs`, `workflowsDir`, `gatewayUrl`, `gatewayTokenEnv`, `templatesDir`, `shadowsDir`, `sourceRoot`, `detailRoot`, concurrency ceilings, and `timeoutMs`. Runtime reads those paths; it does not use `process.cwd()`.
 
@@ -43,6 +43,8 @@ The kernel mounts through the [`examples/web-cordis/product-pipeline.cordis.yml`
 **Drive the pipeline through `ctx.jobs` and SQLite `mono_jobs` in the first delivery.** Rejected: the in-process scheduler already encodes same-article serial plus concurrency ceilings; durable jobs are a second consumer, not a prerequisite.
 
 **Keep `runImages = false` or require `modelPairId`.** Rejected: dsh opens the images branch without the Workbench subject-library experiment; unpaid layout pages still run, and paid slots omit identity references.
+
+Template-owned page sets and recoverable publication follow the [detail-template decision](2026-09-11-product-detail-templates.md).
 
 ## Consequences
 

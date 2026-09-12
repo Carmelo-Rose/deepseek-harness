@@ -13,7 +13,7 @@ Public request, value, failure, and event types are exported from the package ro
 
 ## Summary
 
-Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs from the Web composer through the shared image-generation kernel, and to cut one generated collage into the panels it is made of. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request. No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
+Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs from the Web composer through the shared image-generation kernel, and to cut one generated collage into the panels it is made of. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request.
 
 ## Table of Contents
 
@@ -103,5 +103,7 @@ Independent. Image2 jobs do not touch a model request prefix.
 <summary>Working context for maintainers — click to expand</summary>
 
 History rows live in the `image2_history` domain's `jobs` table and are intentionally not a Session projection. Keep the None Model Experience short form at exactly three non-empty lines for the package-readme gate.
+
+No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
 
 </details>

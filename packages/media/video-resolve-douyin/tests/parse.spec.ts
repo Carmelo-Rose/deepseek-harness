@@ -54,7 +54,7 @@ describe('parseDouyinHtmlJson', () => {
   })
 
   it('reads the plain __UNIVERSAL_DATA_FOR_REHYDRATION__ script', () => {
-    const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"a":1}</script>`
+    const html = '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"a":1}</script>'
     expect(parseDouyinHtmlJson(html)).toEqual([{ a: 1 }])
   })
 
@@ -64,7 +64,7 @@ describe('parseDouyinHtmlJson', () => {
   })
 
   it('decodes HTML entities inside an embedded payload', () => {
-    const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{&quot;desc&quot;:&quot;标题&quot;}</script>`
+    const html = '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{&quot;desc&quot;:&quot;标题&quot;}</script>'
     expect(parseDouyinHtmlJson(html)).toEqual([{ desc: '标题' }])
   })
 

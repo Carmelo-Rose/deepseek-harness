@@ -839,7 +839,7 @@ describe('parseVideoPrompt bounds', () => {
 
   it('splits at the reusable-prompt heading when the answer omitted 总结', () => {
     const meta = parseVideoPrompt(
-      `[CN]\n## 逐镜头拉片\n| 1 | 特写 | 固定 | 画面 | 音频 | 1 |\n\n## 可复用视频生成提示词\n一段提示词。\n`,
+      '[CN]\n## 逐镜头拉片\n| 1 | 特写 | 固定 | 画面 | 音频 | 1 |\n\n## 可复用视频生成提示词\n一段提示词。\n',
     )
     expect(meta.storyboard).toContain('## 逐镜头拉片')
     expect(meta.summary.startsWith('## 可复用视频生成提示词')).toBe(true)

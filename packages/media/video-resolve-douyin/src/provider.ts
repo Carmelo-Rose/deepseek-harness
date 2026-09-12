@@ -229,8 +229,18 @@ async function downloadCandidate(
  */
 function browserNote(failure: unknown): string {
   if (failure === undefined) return ''
-  const reason = failure instanceof Error ? failure.message : String(failure)
-  return ` Browser attempt: ${reason.slice(0, 300)}`
+  if (failure instanceof Error) return ` Browser attempt: ${failure.message.slice(0, 300)}`
+  if (typeof failure === 'string') return ` Browser attempt: ${failure.slice(0, 300)}`
+  if (typeof failure === 'number' || typeof failure === 'boolean' || typeof failure === 'bigint') {
+    return ` Browser attempt: ${String(failure).slice(0, 300)}`
+  }
+  try {
+    const rendered: unknown = JSON.stringify(failure)
+    if (typeof rendered !== 'string') return ' Browser attempt: <unserializable error>'
+    return ` Browser attempt: ${rendered.slice(0, 300)}`
+  } catch {
+    return ' Browser attempt: <unserializable error>'
+  }
 }
 
 /** Douyin share resolver: a real browser first, the page read as the fallback. */

@@ -30,6 +30,7 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { MODEL_SLOT_IDS } from './images.ts'
+import { listProductTemplates, loadProductTemplate, validateTemplateBundle } from './template.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
@@ -63,6 +64,9 @@ import type {
   ProductPipelineStartResult,
   ProductPipelineStartValue,
   ProductPipelineSuccess,
+  ProductPipelineRange,
+  ProductPipelineListTemplatesRequest,
+  ProductPipelineListTemplatesResult,
 } from './types.ts'
 
 /** Built-in hat template id used when callers omit `workflowId`. */
@@ -243,6 +247,8 @@ export interface ResolvedConfig {
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
 export interface ProductPipelineRequest {
+  /** Omitted preserves the legacy branch selection. */
+  readonly range?: ProductPipelineRange
   /** Path relative to `sourceRoot`; must stay inside that root. */
   readonly relativePath: string
   /** Template bundle id under `templatesDir`. */
@@ -253,7 +259,7 @@ export interface ProductPipelineRequest {
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean
-  /** Optional paid detail slot ids to rerun; skips main and SKU when set without retryMain/onlyMain. */
+  /** Optional template page ids to retry; skips main and SKU without retryMain/onlyMain. */
   readonly onlySlots?: readonly string[]
 }
 
@@ -334,6 +340,13 @@ function resolveContained(root: string, relativePath: string, label: string): st
  * @returns absolute folder path inside `sourceRoot`.
  */
 function validateRequest(request: ProductPipelineRequest, sourceRoot: string | undefined): string {
+  if (request.range !== undefined && !['main-sku', 'images', 'all'].includes(request.range)) {
+    throw new Error('product-pipeline: range must be main-sku, images, or all')
+  }
+  if ((request.range === 'main-sku' && request.onlySlots !== undefined)
+    || (request.range === 'images' && (request.retryMain === true || request.onlyMain !== undefined))) {
+    throw new Error('product-pipeline: retry fields conflict with the selected range')
+  }
   if (sourceRoot === undefined || sourceRoot.length === 0) {
     throw new Error('product-pipeline: sourceRoot is not configured')
   }
@@ -363,9 +376,9 @@ function validateRequest(request: ProductPipelineRequest, sourceRoot: string | u
   }
   if (request.onlySlots !== undefined) {
     if (!Array.isArray(request.onlySlots) || request.onlySlots.length === 0) {
-      throw new Error('product-pipeline: onlySlots must be a non-empty array of paid slot ids when provided')
+      throw new Error('product-pipeline: onlySlots must be a non-empty array of template page ids when provided')
     }
-    const invalid = request.onlySlots.filter(slot => typeof slot !== 'string' || !MODEL_SLOT_IDS.has(slot))
+    const invalid = request.onlySlots.filter(slot => typeof slot !== 'string' || !/^\d{2}$/u.test(slot))
     if (invalid.length > 0) {
       throw new Error(`product-pipeline: onlySlots contains illegal slot ids: ${invalid.join(', ')}`)
     }
@@ -506,6 +519,20 @@ export class ProductPipeline extends Service {
   }
 
   /**
+   * List verified templates with localized labels and packaged previews.
+   * @param _request - empty catalog request.
+   * @returns choices or a template validation failure.
+   */
+  @Remote('listTemplates')
+  async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
+    try {
+      return success({ templates: await listProductTemplates(this.resolved.templatesDir) })
+    } catch (error: unknown) {
+      return rejected({ code: 'invalid-request', message: asError(error).message })
+    }
+  }
+
+  /**
    * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
    * slots and layouts, then atomically publish into `detailRoot`.
    * @param request - relative source folder, template id, optional main-stem filter, optional abort.
@@ -514,6 +541,7 @@ export class ProductPipeline extends Service {
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
     const sourceFolder = validateRequest(request, this.resolved.sourceRoot)
+    this.validatePaidRange(request)
     if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
       throw new Error('product-pipeline: detailRoot is not configured')
     }
@@ -525,6 +553,16 @@ export class ProductPipeline extends Service {
         async () => await runTestProductSet(request, detailFolder, signal),
         signal,
       )
+    }
+    if (request.range !== 'main-sku') {
+      const root = path.join(this.resolved.templatesDir, request.workflowId)
+      await validateTemplateBundle(root, request.workflowId)
+      const template = await loadProductTemplate(root)
+      if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
+      const retryIds = new Set(template.detail?.slots.map(slot => slot[0]) ?? MODEL_SLOT_IDS)
+      if (request.onlySlots?.some(slot => !retryIds.has(slot))) {
+        throw new Error('product-pipeline: retry page is absent from selected template')
+      }
     }
     await assertOriginalsDir(sourceFolder)
     const comfy = resolveComfyClient({
@@ -540,11 +578,12 @@ export class ProductPipeline extends Service {
     return await this.folders.run(request.relativePath, async () => {
       const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
-        const prototypeBank = await this.loadPrototypeBank()
+        const prototypeBank = request.range === 'images' ? undefined : await this.loadPrototypeBank()
         const result = await runProductSet({
           sourceFolder,
           relativePath: request.relativePath,
           workflowId: request.workflowId,
+          ...(request.range === undefined ? {} : { range: request.range }),
           onlyMain: request.onlyMain,
           retryMain: request.retryMain === true,
           onlySlots: request.onlySlots,
@@ -575,7 +614,13 @@ export class ProductPipeline extends Service {
     }, signal)
   }
 
-  /** Register the optional slash command only when a command service is composed. */
+  private validatePaidRange(request: ProductPipelineRequest): void {
+    if ((request.range === 'images' || request.range === 'all') && !this.resolved.paidSlotsEnabled) {
+      throw new Error('product-pipeline: paid images are disabled; enable paidSlotsEnabled or select main-sku')
+    }
+  }
+
+  /** Load the configured angle prototypes once per service instance. */
   private async loadPrototypeBank(): Promise<AnglePrototypeBank | undefined> {
     if (!this.resolved.anglePrototype.enabled) return undefined
     const referenceRoot = this.resolved.anglePrototype.referenceRoot
@@ -615,6 +660,7 @@ export class ProductPipeline extends Service {
   private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
     try {
       validateRequest(request, this.resolved.sourceRoot)
+      this.validatePaidRange(request)
       if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
         throw new Error('product-pipeline: detailRoot is not configured')
       }
@@ -630,6 +676,7 @@ export class ProductPipeline extends Service {
       jobId,
       relativePath: request.relativePath,
       workflowId: request.workflowId,
+      ...(request.range === undefined ? {} : { range: request.range }),
     } satisfies ProductPipelineJobStartEventData))
 
     const task = this.runJob(session, jobId, request, controller).finally(() => {
@@ -654,6 +701,7 @@ export class ProductPipeline extends Service {
         jobId,
         relativePath: request.relativePath,
         workflowId: request.workflowId,
+        ...(request.range === undefined ? {} : { range: request.range }),
         status: 'succeeded',
         ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
         failedSlotCount: result.failedSlots.length,
@@ -664,6 +712,7 @@ export class ProductPipeline extends Service {
         jobId,
         relativePath: request.relativePath,
         workflowId: request.workflowId,
+        ...(request.range === undefined ? {} : { range: request.range }),
         status: controller.signal.aborted ? 'cancelled' : 'failed',
         failedSlotCount: 0,
         error: failure.message,
@@ -690,12 +739,14 @@ async function runTestProductSet(
     '商品套图测试闭环已完成。',
     `商品路径: ${request.relativePath}`,
     `模板: ${request.workflowId}`,
+    ...(request.range === undefined ? [] : [`范围: ${request.range}`]),
     '真实抠图、ComfyUI 与付费图片生成均未调用。',
     '',
   ].join('\n'))
   return {
     relativePath: request.relativePath,
     workflowId: request.workflowId,
+    ...(request.range === undefined ? {} : { range: request.range }),
     stagingRoot: detailFolder,
     publishedRoot: detailFolder,
     warnings: ['product-pipeline test mode: returned a local completion marker without vendor calls'],

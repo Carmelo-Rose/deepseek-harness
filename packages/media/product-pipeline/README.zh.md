@@ -25,12 +25,17 @@ kind: "package-reference"
 
 | 方法 | 行为 |
 |---|---|
-| `run(request)` | 校验 `relativePath` 落在 `sourceRoot` 内、`workflowId` 为单一路径段、可选的 `onlyMain` 文件名（不是路径）、可选的 `retryMain`，以及可选的 `onlySlots` 付费槽 id（`01`、`03`–`08`）。要求存在 `sourceFolder/原图` 且已配置 `detailRoot`。准备抠图与白底 master、分类色组，把 800×800 主图写入 `主图/`（先 WhiteField V1 保留投影，再按每张图解析的拍摄角度（人工/文件名、本地 prototype、Ark 视觉 `doubao-seed-2.0-lite`）独立匹配包内 `hat-ps-shadow-v2.5` 的 Slot 1–6 预设；未识别角度、合成失败写入 V1 并记录 `fallbackReason`），写出 SKU 800×800 方图（去投影、再抠、再构图），经 `ctx.imageGeneration` 跑七个付费槽（`gpt-image-2`，最多三张商品参考图，无 `modelPairId`）以及未付费的 `02/09/10/11` 页，再把 `主图/`、`SKU/`、`images/` 发布到 `detailRoot/<relativePath>/`。`onlyMain` / `retryMain` 只重跑主图；`onlySlots` 只重跑那些付费帧。同一货号的 `run` 串行；抠图走进程内调度器；WhiteField 独占 GPU。付费槽失败记入 `failedSlots`，不丢已发布的主图/SKU。已中止的 `request.signal` 以该中止原因拒绝。与 Config `timeoutMs`（默认 3600000）合并。 |
+| `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。调用者信号与配置的超时共同限制运行。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览和付费／信息页数量。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/hat-62604171-v1/`；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-lookbook-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
+
+选择器提供 `hat-closeup-v1`（商品近景）和 `hat-lookbook-v1`（极简品牌画册）。每套定义七张付费模特页（`01`、`03`–`08`）、尺码信息（`02`）、洗护与平铺合页（`09`）、细节展示（`10`）。三张信息页保留现有文案与渲染，平铺和细节使用当前商品的实拍素材。旧模板 `hat-62604171-v1` 保留十一页。
+
+明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。`main-sku` 不加载详情模板。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；以相同原图和模板重试时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，结果返回 `recoveryRoot`。
 
 <a id="config"></a>
 ## 配置

@@ -2295,6 +2295,15 @@ Start one product-set image pipeline for a relative product folder under the Hos
 {
   "type": "object",
   "properties": {
+    "range": {
+      "type": "string",
+      "description": "Generate main images and SKU only, images details only, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",
+      "enum": [
+        "main-sku",
+        "images",
+        "all"
+      ]
+    },
     "relativePath": {
       "type": "string",
       "description": "Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`)."
@@ -2316,7 +2325,7 @@ Start one product-set image pipeline for a relative product folder under the Hos
     },
     "onlySlots": {
       "type": "array",
-      "description": "Optional paid detail slot ids to rerun (`01`, `03`–`08`).",
+      "description": "Optional page ids to retry from the selected template; legacy templates accept only 01 and 03–08.",
       "items": {
         "type": "string"
       }

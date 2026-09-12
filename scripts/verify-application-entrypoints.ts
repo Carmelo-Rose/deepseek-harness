@@ -51,6 +51,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['packages/test-support/session-snapshot/tests/fixtures/experimental/tool-luopan/driver.ts', 'test-only subprocess driver'],
   ['packages/test-support/session-snapshot/tests/fixtures/media/tool-generate-image/driver.ts', 'test-only subprocess driver'],
   ['packages/test-support/session-snapshot/tests/fixtures/media/tool-image-to-prompt/driver.ts', 'test-only subprocess driver'],
+  ['packages/test-support/session-snapshot/tests/fixtures/media/tool-video-to-prompt/driver.ts', 'test-only subprocess driver'],
   ['python/sdk-runtime/runtime-bootstrap.mjs', 'private packaging-only runtime dispatcher'],
 ])
 

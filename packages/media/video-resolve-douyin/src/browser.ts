@@ -109,10 +109,10 @@ export const launchChromium: BrowserLauncher = async (limits) => {
   // Imported here rather than at module load: a composition that never
   // resolves a share link should not pay for the driver.
   const { chromium } = await import('playwright-core')
-  return await chromium.launch({
+  return chromium.launch({
     headless: limits.headless,
     ...limits.executablePath === undefined ? { channel: limits.channel } : { executablePath: limits.executablePath },
-  }) as unknown as BrowserLike
+  })
 }
 
 /** True for a response body worth parsing as an embedded payload. */

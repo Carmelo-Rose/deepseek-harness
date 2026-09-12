@@ -13,7 +13,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 ## 概述
 
-使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务，并把一张生成出来的拼图裁成它所包含的各个分镜。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务，并把一张生成出来的拼图裁成它所包含的各个分镜。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。
 
 ## 目录
 
@@ -102,5 +102,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 <summary>维护者工作上下文 — 点击展开</summary>
 
 历史行位于 `image2_history` 域的 `jobs` 表，且有意的不是 Session 投影。None 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
+
+不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
 
 </details>

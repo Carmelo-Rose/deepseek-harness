@@ -51,9 +51,9 @@ const modelAxes = {
   ]).optional(),
 }
 
-function modelSelectionArm(model: Image2ModelChoice): z.ZodTypeAny[] {
+function modelSelectionArm(model: Image2ModelChoice): z.ZodType[] {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
-  const arms: z.ZodTypeAny[] = []
+  const arms: z.ZodType[] = []
   if (capability.supportsStandard) {
     arms.push(z.object({ model: z.literal(model), quality: z.literal('standard'), ...modelAxes }))
   }

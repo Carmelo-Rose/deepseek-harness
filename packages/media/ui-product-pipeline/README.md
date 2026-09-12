@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-Give Web users a composer entry for product-set generation. Choosing **商品套图** in the tool row turns the chip into its focused form; its target segment opens a searchable picker over the network-drive product folders, and picking one fills the input with `请制作商品套图：{relativePath}` without sending, leaving the code on the chip so it can be changed without leaving the mode. The browser caches the listing for fast reopen. Progress and results arrive through the model-visible `product_set` tool and `job_output`; `/product-set` stays available on the Host for headless recovery.
+The **Product set** composer entry offers a searchable product-folder picker and three deliverable choices: main + SKU (default), images only, or the complete set. Images selections show preview cards from the Host template catalog, defaulting to product close-up. Folder, scope, template name and `workflowId` enter the composer draft; selection does not submit or start paid generation. Progress and results arrive through `product_set` and `job_output`.
 
 ## Table of Contents
 
@@ -34,7 +34,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 - **Overlay only** — the default `dsh-web-app` and `dsh-api-remotes` rosters do not insert this row; the product-pipeline overlay mounts it with the kernel.
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under `sourceRoot` and skips hidden directory names; very deep trees may omit folders.
 - **Listing cache** — the browser keeps the list only for the page lifetime; refresh after network-drive changes.
-- **No advanced filter UI** — retries with `onlyMain` / `onlySlots` happen through follow-up conversation with the agent tool, not a structured picker.
+- **No retry picker** — the chip carries the range and the template, but `onlyMain` / `onlySlots` retries still happen through follow-up conversation with the agent tool, not a structured picker.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -42,7 +42,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers only the selected product code. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes.
+The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers the selected product, scope, and template, range, and template id. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes, and keep the template picker's copy consistent with `listTemplates` — the picker renders the bundle's own localized `name` / `description`, its packaged preview, and its paid / information counts, and a failed listing surfaces as a disabled error row rather than an empty menu.
 
 No runtime invariant companion is published; browser slot registrations are effects owned by the browser client, and this package contributes no Host event or data relation.
 

@@ -242,7 +242,7 @@ export function ToolRow({
             {trailing !== undefined && (
               <div
                 className={css.trailing}
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => { event.stopPropagation() }}
                 onKeyDown={(event) => {
                   // Keep Enter/Space on a focused trailing control from bubbling
                   // to the row's disclosure keydown, which would preventDefault

@@ -1144,7 +1144,7 @@ export interface Config {
 export type ReplyType = (typeof REPLY_TYPES)[number]
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:131`](../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:141`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 
@@ -2032,7 +2032,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/product-pipeline/src/index.ts:99`](../packages/media/product-pipeline/src/index.ts)
+Source: [`packages/media/product-pipeline/src/index.ts:103`](../packages/media/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-pwsh-local"></a>
 

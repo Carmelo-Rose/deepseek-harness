@@ -84,7 +84,9 @@ async function loadComposition(): Promise<Context> {
 }
 
 /** GET (by default) one path against the running server; returns status, content-type, cache-control, and the body. */
-async function request(port: number, path: string, init?: RequestInit): Promise<{ status: number; type: string | null; cacheControl: string | null; body: string }> {
+async function request(
+  port: number, path: string, init?: RequestInit,
+): Promise<{ status: number; type: string | null; cacheControl: string | null; body: string }> {
   const response = await fetch(`http://127.0.0.1:${String(port)}${path}`, init)
   return {
     status: response.status,

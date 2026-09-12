@@ -23,15 +23,15 @@ import { IconNowrapFill16, IconWrapFill16 } from './icons.tsx'
 import { LoadingIndicator } from './LoadingIndicator.tsx'
 import { hostFileOf } from './rpc.ts'
 import type { TextStore } from './store.ts'
-import type { DocumentContent } from './document/contract.ts'
-import { matchingDocumentPreviews } from './document/registry.ts'
-import type { DocumentPreviewDefinition } from './document/registry.ts'
-import { PLAIN_BODY_ID } from './text/index.ts'
-import { loadedPages, lastLineLoaded, scrollToLine } from './text/lines.ts'
+import type { DocumentContent } from './contract/document.ts'
+import { matchingDocumentPreviews } from './contract/registry.ts'
+import type { DocumentPreviewDefinition } from './contract/registry.ts'
+import { PLAIN_BODY_ID } from './contract/text.ts'
+import { loadedPages, lastLineLoaded, scrollToLine } from './contract/text.ts'
 import css from './TextPreview.module.css'
 
-export { linesOf, loadedPages, lastLineLoaded, scrollToLine } from './text/lines.ts'
-export type { LoadedPage } from './text/lines.ts'
+export { linesOf, loadedPages, lastLineLoaded, scrollToLine } from './contract/text.ts'
+export type { LoadedPage } from './contract/text.ts'
 
 /** Keep the path fade in sync with whether its full text fits the header row. */
 function usePathClipped(

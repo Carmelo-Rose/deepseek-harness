@@ -78,3 +78,28 @@
   font-size: 12px;
   line-height: 18px;
 }
+
+.template {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(360px, 75vw);
+  padding: 6px 0;
+  white-space: normal;
+}
+
+.preview {
+  width: 86px;
+  height: 116px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.templateText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}

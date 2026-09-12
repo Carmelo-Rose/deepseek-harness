@@ -1,4 +1,5 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import type { ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline/types'
 
 /**
  * Persisted product-pipeline selection. Whether the mode is engaged lives in
@@ -7,10 +8,14 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
  */
 export interface ProductPipelineState {
   selectedPath: string | null
+  range?: ProductPipelineRange
+  workflowId?: string | null
 }
 
 type ProductPipelineActions = {
   select: (draft: ProductPipelineState, selectedPath: string | null) => void
+  setRange: (draft: ProductPipelineState, range: ProductPipelineRange) => void
+  setTemplate: (draft: ProductPipelineState, workflowId: string) => void
 }
 
 /**
@@ -21,10 +26,14 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
   return defineStore({
     init: (): ProductPipelineState => ({
       selectedPath: null,
+      range: 'main-sku',
+      workflowId: null,
     }),
     persist: 'dsh.product-pipeline.mode',
     actions: {
       select: (draft, selectedPath: string | null) => { draft.selectedPath = selectedPath },
+      setRange: (draft, range: ProductPipelineRange) => { draft.range = range },
+      setTemplate: (draft, workflowId: string) => { draft.workflowId = workflowId },
     },
   })
 }

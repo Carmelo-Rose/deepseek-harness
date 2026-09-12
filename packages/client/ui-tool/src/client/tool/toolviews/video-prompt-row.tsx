@@ -164,7 +164,7 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
               <p className={css.prose}>{summary}</p>
             </VideoPromptModule>
           )}
-          {hasStoryboard && card !== null && (
+          {card !== null && hasStoryboard && (
             <VideoPromptModule
               title={t('videoPrompt.module.storyboard')}
               copyText={storyboard.length > 0 ? storyboard : (output ?? '')}

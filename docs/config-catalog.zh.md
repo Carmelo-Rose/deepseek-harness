@@ -1146,7 +1146,7 @@ export interface Config {
 export type ReplyType = (typeof REPLY_TYPES)[number]
 ```
 
-Source: [`packages/media/image-generation/src/index.ts:131`](../packages/media/image-generation/src/index.ts)
+Source: [`packages/media/image-generation/src/index.ts:141`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 
@@ -1818,7 +1818,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/media-upload-tos/src/index.ts:28`](../packages/media/media-upload-tos/src/index.ts)
+来源：[`packages/media/media-upload-tos/src/index.ts:32`](../packages/media/media-upload-tos/src/index.ts)
 
 <a id="deepseek-aidsh-message-feedback"></a>
 
@@ -2034,7 +2034,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/product-pipeline/src/index.ts:99`](../packages/media/product-pipeline/src/index.ts)
+Source: [`packages/media/product-pipeline/src/index.ts:103`](../packages/media/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-pwsh-local"></a>
 
@@ -3017,7 +3017,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/context/time-context/src/index.ts:48`](../packages/context/time-context/src/index.ts)
+来源：[`packages/context/time-context/src/index.ts:49`](../packages/context/time-context/src/index.ts)
 
 <a id="deepseek-aidsh-tmux-context"></a>
 
@@ -3551,7 +3551,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-video-to-prompt/src/index.ts:54`](../packages/media/tool-video-to-prompt/src/index.ts)
+来源：[`packages/media/tool-video-to-prompt/src/index.ts:74`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-web"></a>
 
@@ -3680,7 +3680,7 @@ export interface Config {
 export type ApprovalPolicy = 'ask' | 'never'
 ```
 
-来源：[`packages/interaction/user-approval/src/index.ts:126`](../packages/interaction/user-approval/src/index.ts)
+来源：[`packages/interaction/user-approval/src/index.ts:127`](../packages/interaction/user-approval/src/index.ts)
 
 <a id="deepseek-aidsh-video-resolve-douyin"></a>
 

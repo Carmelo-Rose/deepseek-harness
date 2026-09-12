@@ -1,0 +1,8 @@
+version: 1
+scenario: product-template-range
+profile: headless
+composition: product-template-range
+recording: authored
+header:
+  class: product-template-range
+  pin: true

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-product-pipeline-kernel.md
-2026-08-22-product-pipeline-kernel.md: 644f3aeba857c339a68e4897f2e37ae9f44bd4c4
-2026-08-22-product-pipeline-kernel.zh.md: 8ef536e25d199013afa52648c8c6474ddfe04780
+2026-08-22-product-pipeline-kernel.md: 5ccb58ef9be0a0d6994f1ec65fc7b165a8dcd4d2
+2026-08-22-product-pipeline-kernel.zh.md: 28c5c7118d8f11eebedd4959802af46dfc849195

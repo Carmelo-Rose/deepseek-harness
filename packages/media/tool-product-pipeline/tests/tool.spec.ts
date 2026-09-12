@@ -100,6 +100,14 @@ describe('product_set is HMR-safe', () => {
 })
 
 describe('product_set execute', () => {
+  it('carries the selected scope and template into job output', async () => {
+    const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-lookbook-v1' })
+    expect(call.isError).toBe(false)
+    const value = call.value as { jobId: string }
+    await ctx.jobs.wait(JobId(value.jobId), 10_000)
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('range: images')
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('hat-lookbook-v1')
+  })
   it('starts a background job and publishes a test-mode result', async () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
     expect(call.isError).toBe(false)

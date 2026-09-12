@@ -25,7 +25,9 @@ kind: "package-reference"
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `product_set` | `relativePath`（必填）；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出摘要 `publishedRoot`、主图/SKU/槽计数、失败与 warnings。 |
+| `product_set` | `range?`（`main-sku` / `images` / `all`）；`relativePath`（必填）；`range?`；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。`range` 选择本次运行产出哪些交付物，并原样转发给内核；它自己的参数描述要求模型遵从用户的选择，并在选择为 `images` 时传入用户指定的确切模板 id。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出摘要 `publishedRoot`、主图/SKU/槽计数、失败与 warnings，另含 `range`，以及付费集仍不完整时保存已成功页面的 `recoveryRoot`。 |
+
+`range` 接受 `main-sku`、`images` 或 `all`。工具把操作者选择的模板 ID 与范围原样传给内核，省略时保留旧默认值。完成结果报告范围、模板、失败页面以及未完成详情套图的恢复目录。参见[内核的模板与恢复规则](../product-pipeline/README.zh.md#service)。
 
 <a id="config"></a>
 ## 配置
@@ -38,7 +40,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，确认后台已启动后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。
+生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，确认后台已启动后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。`range` 参数把用户的选择原样带下去，它自身的描述要求在该选择为 `images` 时传入确切的 `workflowId`。
 
 #### Token effect
 

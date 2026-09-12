@@ -84,7 +84,11 @@ function linkPackage(pkg: WorkspacePackage, nodeModules: string): void {
   const parts = pkg.name.split('/')
   const link = resolve(nodeModules, ...parts)
   mkdirSync(dirname(link), { recursive: true })
-  symlinkSync(pkg.dir, link, 'dir')
+  // `junction` creates an elevation-free directory link on Windows, where `dir`
+  // silently degrades to an empty directory without Developer Mode. Node ignores
+  // the type argument on POSIX, so the resolution this gate exercises is unchanged
+  // on Linux and macOS.
+  symlinkSync(pkg.dir, link, 'junction')
 }
 
 const packages = workspacePackages()
@@ -117,7 +121,7 @@ try {
   if (existsSync(rootTypes)) {
     const typesDir = resolve(nodeModules, '@types')
     mkdirSync(typesDir, { recursive: true })
-    symlinkSync(rootTypes, resolve(typesDir, 'node'), 'dir')
+    symlinkSync(rootTypes, resolve(typesDir, 'node'), 'junction')
   }
 
   writeFileSync(resolve(tmp, 'package.json'), `${JSON.stringify({ type: 'module', private: true }, null, 2)}\n`)

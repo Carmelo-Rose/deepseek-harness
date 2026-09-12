@@ -5,7 +5,7 @@
 
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -21,7 +21,7 @@ import type { SourceClassification } from './classify.ts'
 import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './layouts.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
-import type { ProductTemplate } from './template.ts'
+import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt } from './template.ts'
 
 /** Product angles sent as references (identity refs are never added). */
@@ -38,7 +38,7 @@ export const DETAIL_SLOTS = [
 ] as const
 
 /** One detail-page slot. */
-export type DetailSlot = typeof DETAIL_SLOTS[number]
+export type DetailSlot = readonly [...ProductDetailSlot]
 
 /** The seven paid model slots. */
 export const MODEL_SLOTS: readonly DetailSlot[] = DETAIL_SLOTS.filter(slot => slot[3] === 'model')
@@ -55,6 +55,15 @@ export function selectModelSlots(onlySlots: readonly string[] | undefined): Deta
   if (onlySlots === undefined || onlySlots.length === 0) return [...MODEL_SLOTS]
   const wanted = new Set(onlySlots)
   return MODEL_SLOTS.filter(slot => wanted.has(slot[0]))
+}
+
+/**
+ * Resolve page order from the bundle, retaining the legacy eleven-page template.
+ * @param template - loaded bundle.
+ * @returns ordered page definitions.
+ */
+export function templateSlots(template: ProductTemplate): readonly DetailSlot[] {
+  return template.detail?.slots ?? DETAIL_SLOTS
 }
 
 /** Image-generation kernel as used by paid slots. */
@@ -150,10 +159,17 @@ export async function runImagesBranch(input: {
   readonly paidSlotConcurrency: number
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
+  readonly completed?: readonly ImageSlotRecord[]
+  readonly onRecord?: (record: ImageSlotRecord) => Promise<void>
 }): Promise<ImagesBranchResult> {
   const { classification, signal } = input
-  const slotColorRank = modelSlotColorRanks(classification.colors.length)
-  const modelSlots = selectModelSlots(input.onlySlots)
+  const allSlots = templateSlots(input.template)
+  const paid = allSlots.filter(slot => slot[3] === 'model')
+  const allocation = allocateModelSlots(classification.colors.length, paid.length)
+  const slotColorRank = new Map(paid.map((slot, index) => [slot[0], allocation[index] ?? 0]))
+  const completed = new Map(input.completed?.map(record => [record.slot, record]))
+  const modelSlots = paid.filter(slot => !completed.has(slot[0])
+    && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
   const warnings: string[] = []
   const masterToOriginal = new Map(input.prepared.map(item => [item.master, item.source.path]))
   const byMaster = new Map(input.prepared.map(item => [item.master, item]))
@@ -166,7 +182,11 @@ export async function runImagesBranch(input: {
   })
   const detailStage = path.join(input.stagingRoot, 'images')
   await mkdir(detailStage, { recursive: true })
-  const records: ImageSlotRecord[] = []
+  const records: ImageSlotRecord[] = [...completed.values()]
+  const recordSuccess = async (record: ImageSlotRecord): Promise<void> => {
+    await input.onRecord?.(record)
+    records.push(record)
+  }
   const failedSlots: FailedModelSlot[] = []
   await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
@@ -187,7 +207,7 @@ export async function runImagesBranch(input: {
         masterToOriginal,
       })
       if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
-      records.push({ ...record, slot: slot[0], colorRank: color.rank })
+      await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
     } catch (error: unknown) {
       if (input.signal.reason !== undefined) throw error
       failedSlots.push({
@@ -196,36 +216,49 @@ export async function runImagesBranch(input: {
       })
     }
   })
-  const composited = input.onlySlots !== undefined && input.onlySlots.length > 0
+  const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
-    : DETAIL_SLOTS.filter(item => item[3] !== 'model')
+    : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   for (const slot of composited) {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
-    await renderCompositedSlot(
-      input.template,
-      input.templateRoot,
-      classification,
-      input.namedDetails,
-      slot,
-      output,
-      tiledForegrounds,
-    )
-    records.push({
-      slot: slot[0],
-      attempts: 0,
-      qa: 'not-required',
-      sha256: createHash('sha256').update(await readFile(output)).digest('hex'),
-    })
+    try {
+      await renderCompositedSlot(
+        input.template,
+        input.templateRoot,
+        classification,
+        input.namedDetails,
+        slot,
+        output,
+        tiledForegrounds,
+      )
+      await recordSuccess({
+        slot: slot[0],
+        attempts: 0,
+        qa: 'not-required',
+        sha256: createHash('sha256').update(await readFile(output)).digest('hex'),
+      })
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      failedSlots.push({ slot: slot[0], reason: error instanceof Error ? error.message : String(error) })
+    }
   }
   for (const record of records) {
-    const slot = DETAIL_SLOTS.find(item => item[0] === record.slot)
+    const slot = allSlots.find(item => item[0] === record.slot)
     if (slot === undefined) continue
     const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}.jpg`)).metadata()
     if (meta.width !== slot[1] || meta.height !== slot[2]) {
       throw new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
     }
   }
+  if (input.template.detail !== undefined) {
+    for (const slot of allSlots) {
+      if (!records.some(record => record.slot === slot[0]) && !failedSlots.some(failure => failure.slot === slot[0])) {
+        failedSlots.push({ slot: slot[0], reason: 'page remains incomplete; include it in the next retry' })
+      }
+    }
+  }
+  records.sort((a, b) => allSlots.findIndex(slot => slot[0] === a.slot) - allSlots.findIndex(slot => slot[0] === b.slot))
   return { records, failedSlots, warnings }
 }
 
@@ -269,8 +302,11 @@ async function generateModelSlot(input: {
     throw new Error(`product-pipeline: model slot ${input.slot[0]} failed: ${slotState?.error ?? 'no image'}`)
   }
   const stored = await input.attachments.readImage(image, input.signal)
+  const margin = input.template.detail?.frame.margin ?? 0
   await sharp(Buffer.from(stored.data))
-    .resize(input.slot[1], input.slot[2], { fit: 'cover', position: 'centre' })
+    .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
+    .extend({ top: margin, bottom: margin, left: margin, right: margin,
+      background: input.template.detail?.frame.background ?? '#ffffff' })
     .jpeg({ quality: 95 })
     .toFile(input.output)
   let warning: string | undefined
@@ -278,6 +314,7 @@ async function generateModelSlot(input: {
     try {
       await applyBrandMark(input.output, input.template.brandMark, input.templateRoot)
     } catch (error: unknown) {
+      if (input.template.detail !== undefined) throw error
       warning = `brand mark overlay failed: ${error instanceof Error ? error.message : String(error)}`
     }
   }
@@ -320,6 +357,23 @@ async function renderCompositedSlot(
       template.pages['10'].title,
       tiledForegrounds,
     )
+    return
+  }
+  if (kind === 'care-tiled') {
+    const design = template.detail
+    if (design === undefined) throw new Error('product-pipeline: care-tiled requires a detail design')
+    const tiled = `${output}.tiled.jpg`
+    await renderTiledDisplay(
+      classification.colors.map(color => color.representative), tiled, width, height - design.careHeight,
+      template.pages['10'].title, tiledForegrounds,
+    )
+    const care = await sharp(path.join(templateRoot, design.careAsset)).resize(width, design.careHeight).toBuffer()
+    await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+      .composite([{ input: care, left: 0, top: 0 }, { input: tiled, left: 0, top: design.careHeight }])
+      .jpeg({ quality: 95 }).toFile(output)
+    // output is already written; a locked scratch file (common over an SMB share right
+    // after sharp reads it) must not fail a page that otherwise succeeded.
+    await rm(tiled, { force: true }).catch(() => {})
     return
   }
   const firstColor = classification.colors[0]

@@ -141,15 +141,26 @@ describe('productPipeline HMR and run validation', () => {
     })).rejects.toThrow('onlyMain')
   })
 
-  it('rejects an illegal onlySlots id before vendor HTTP', async () => {
+  it('rejects a malformed onlySlots id before vendor HTTP', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
-      onlySlots: ['02'],
+      onlySlots: ['2'],
     })).rejects.toThrow('onlySlots')
+  })
+
+  it('rejects a page the selected legacy template does not own before vendor HTTP', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    const mounted = await mount({ sourceRoot, detailRoot: join(sourceRoot, 'detail') })
+    fiber = mounted.fiber
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      onlySlots: ['02'],
+    })).rejects.toThrow('retry page is absent from selected template')
   })
 
   it('writes a successful local marker in test mode without originals or vendor URLs', async () => {

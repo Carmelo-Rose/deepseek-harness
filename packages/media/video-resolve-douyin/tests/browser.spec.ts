@@ -251,10 +251,11 @@ describe('DouyinVideoResolveProvider browser path', () => {
       const provider = new DouyinVideoResolveProvider(limits, async () => {
         throw new Error("Executable doesn't exist at chrome.exe")
       })
+      const messageMatcher: unknown = expect.stringContaining("Browser attempt: Executable doesn't exist")
 
       await expect(provider.resolve({ url: SHARE, maxBytes: 1_000_000 })).rejects.toMatchObject({
         code: 'SOURCE_NOT_FOUND',
-        message: expect.stringContaining("Browser attempt: Executable doesn't exist"),
+        message: messageMatcher,
       })
     } finally {
       vi.unstubAllGlobals()
@@ -283,7 +284,7 @@ describe('DouyinVideoResolveProvider browser path', () => {
     try {
       const provider = new DouyinVideoResolveProvider(
         { timeoutMs: 5_000, browser: { ...LIMITS, enabled: false } },
-        launch as unknown as BrowserLauncher,
+        launch,
       )
 
       await expect(provider.resolve({ url: SHARE, maxBytes: 1_000_000 }))

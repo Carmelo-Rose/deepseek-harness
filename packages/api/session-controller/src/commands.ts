@@ -676,6 +676,23 @@ function image2ResultImageIn(event: SessionEvent, match: (ref: ImageAttachmentRe
   return undefined
 }
 
+/** Search one committed panel split for its source collage or a cut panel. */
+function image2SplitImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
+  if (!event.type.startsWith('image2/split')) return undefined
+  const data = event.data as { source?: unknown; panels?: unknown }
+  const source = data.source
+  if (typeof source === 'object' && source !== null && match(source as ImageAttachmentRef)) {
+    return source as ImageAttachmentRef
+  }
+  if (!Array.isArray(data.panels)) return undefined
+  for (const item of data.panels) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+    const ref = item as ImageAttachmentRef
+    if (match(ref)) return ref
+  }
+  return undefined
+}
+
 function imageInEvent(
   event: SessionEvent,
   match: (ref: ImageAttachmentRef) => boolean,
@@ -699,7 +716,7 @@ function imageInEvent(
       if (found !== undefined) return found
     }
   }
-  return toolResultMetaImageIn(event, match) ?? image2ResultImageIn(event, match)
+  return toolResultMetaImageIn(event, match) ?? image2ResultImageIn(event, match) ?? image2SplitImageIn(event, match)
 }
 
 function referencedImage(

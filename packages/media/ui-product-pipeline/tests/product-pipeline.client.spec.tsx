@@ -29,6 +29,11 @@ const CANDIDATES = [
   { relativePath: 'brand/456', hasPublishedOutput: true },
 ]
 
+const TEMPLATES = [
+  { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+]
+
 const INPUT_ACTIONS = {
   setDraft: vi.fn(),
   submit: vi.fn(),
@@ -60,6 +65,7 @@ function renderChip(over: Record<string, unknown> = {}) {
           select(roster as readonly { id: string; label: string }[]),
         focusedId,
         listCandidates: vi.fn(async () => CANDIDATES),
+        listTemplates: vi.fn(async () => TEMPLATES),
         getCachedCandidates: () => CANDIDATES,
         setFocus: (id: string | null) => {
           setFocus(id)
@@ -91,6 +97,24 @@ describe('productSetUserMessage', () => {
 })
 
 describe('ProductPipelineChip', () => {
+  it('selects images and a preview template without submitting or omitting its id', async () => {
+    const setDraft = vi.fn()
+    const submit = vi.fn()
+    renderChip({ focusedId: 'product-pipeline', inputActions: { ...INPUT_ACTIONS, setDraft, submit } })
+    openPicker()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^123/ }))
+    fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
+    await waitFor(() => { expect(screen.getByRole('menuitem', { name: '仅 images' }).getAttribute('aria-disabled')).not.toBe('true') })
+    fireEvent.click(screen.getByRole('menuitem', { name: '仅 images' }))
+    expect(await screen.findByAltText('极简品牌画册')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /极简品牌画册/ }))
+    expect(setDraft).toHaveBeenLastCalledWith('请制作商品套图：123\n生成范围：仅 images（range=images）\n详情模板：极简品牌画册（workflowId=hat-lookbook-v1）')
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '主图＋SKU' }))
+    expect(setDraft).toHaveBeenLastCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+  })
+
   it('asks for the composer tool focus, then exposes the picker segment', () => {
     const { setFocus } = renderChip()
 
@@ -130,7 +154,7 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: /^123/ }))
 
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123')
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
     expect(submit).not.toHaveBeenCalled()
     expect(store.getSnapshot().selectedPath).toBe('123')
     expect(screen.getByRole('button', { name: '选择待生成货号' }).textContent).toContain('123')
@@ -204,11 +228,11 @@ describe('ProductPipelineChip', () => {
 })
 
 describe('product-pipeline store', () => {
-  it('persists only the selected product code', () => {
+  it('persists the selected product and generation choices', () => {
     const store = createProductPipelineStore()
     expect(store.spec.persist).toBe('dsh.product-pipeline.mode')
     const instance = store.create('untouched-session')
-    expect(instance.getSnapshot()).toEqual({ selectedPath: null })
+    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null })
   })
 })
 

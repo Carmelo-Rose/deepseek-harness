@@ -16,7 +16,7 @@ dsh 需要同一套算法，但是 Host 内核，好让后续 Remote 或工具�
 
 `packages/media/product-pipeline` 下的 `@deepseek-ai/dsh-product-pipeline` default-export 名为 `ProductPipeline` 的 Cordis `Service`，挂在 `ctx.productPipeline` 上，服务形态跟随 `dsh-image-generation`（缺厂商时 load 成功，真正用到厂商时才响亮失败）。它最初以私有包 `@deepseek-ai/dsh-experimental-product-pipeline` 交付；[Web 转正 Agent Note](2026-09-03-product-pipeline-promotion.zh.md)记录了它迁入 release `media` 分组、并通过 product-pipeline overlay 而非默认 `web-app` roster 挂载的决策。
 
-调用方使用 `ctx.productPipeline.run({ relativePath, workflowId, signal, onlyMain?, retryMain?, onlySlots? })`。输入是 `sourceRoot` 加上必须解析在该根目录内的相对路径。没有 UI `folderId`，也没有 `modelPairId`。付费槽走 `ctx.imageGeneration`，模型 `gpt-image-2`，最多三张商品参考图，不使用主体库身份参考图。
+调用方使用 `ctx.productPipeline.run({ relativePath, workflowId, range?, signal, onlyMain?, retryMain?, onlySlots? })`。`range`（`main-sku` | `images` | `all`）把运行收窄到这些交付物，并与它会否定的重试字段互斥；省略即保持旧行为。输入是 `sourceRoot` 加上必须解析在该根目录内的相对路径。没有 UI `folderId`，也没有 `modelPairId`。付费槽走 `ctx.imageGeneration`，模型 `gpt-image-2`，最多三张商品参考图，不使用主体库身份参考图。
 
 内核抽取 Workbench 算法并重写 I/O。不拷贝 Next.js `@/` 导入、租户上下文或 SQLite 任务行。HTTP 客户端只打已有的 ComfyUI 与 Toolbox `product_cutout` 部署；本包不迁 AILAB Python，也不迁 WhiteField 节点源码。Config 包含 `comfyUrl`、`comfyTimeoutMs`、`workflowsDir`、`gatewayUrl`、`gatewayTokenEnv`、`templatesDir`、`shadowsDir`、`sourceRoot`、`detailRoot`、并发上限和 `timeoutMs`。运行时读这些路径，不使用 `process.cwd()`。
 
@@ -43,6 +43,8 @@ dsh 需要同一套算法，但是 Host 内核，好让后续 Remote 或工具�
 **第一期就经 `ctx.jobs` 和 SQLite `mono_jobs` 驱动流水线。** 否决：进程内调度器已经表达同货号串行和并发上限；持久任务是第二个消费方，不是前置条件。
 
 **继续 `runImages = false`，或要求 `modelPairId`。** 否决：dsh 在没有 Workbench 主体库实验的情况下打开 images 分支；未付费拼版页仍要跑，付费槽不带身份参考图。
+
+由模板定义的页集和可恢复发布遵循[详情模板决策](2026-09-11-product-detail-templates.zh.md)。
 
 ## 影响
 

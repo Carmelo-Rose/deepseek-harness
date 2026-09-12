@@ -42,7 +42,7 @@ afterEach(async () => {
 })
 
 describe('product-pipeline Loader composition', () => {
-  it('publishes main, SKU, and images against mocked vendor HTTP', async () => {
+  it.each([undefined, 'main-sku', 'images', 'all'] as const)('publishes the selected %s branches against mocked vendor HTTP', async (range) => {
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
     const sourceRoot = join(root, 'source')
     const detailRoot = join(root, 'detail')
@@ -83,6 +83,7 @@ describe('product-pipeline Loader composition', () => {
       create: { width: 32, height: 48, channels: 3, background: '#808080' },
     }).jpeg().toBuffer()
 
+    let paidCalls = 0
     let jobs = 0
     let mains = 0
     let whitefieldV1Cutouts = 0
@@ -142,6 +143,7 @@ describe('product-pipeline Loader composition', () => {
         return new Response(filename.includes('_main') ? mainPng : plate, { status: 200 })
       }
       if (url.endsWith('/v1/api/generate') && init?.method === 'POST') {
+        paidCalls += 1
         return Response.json({ url: 'http://image.example/result.jpg' })
       }
       if (url.endsWith('/result.jpg')) return new Response(paidJpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } })
@@ -196,10 +198,11 @@ describe('product-pipeline Loader composition', () => {
 
     const result = await context.productPipeline.run({
       relativePath: 'sku-1',
-      workflowId: 'hat-62604171-v1',
+      workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-closeup-v1',
+      ...(range === undefined ? {} : { range }),
     })
-    expect(result.mains).toHaveLength(6)
-    expect(whitefieldV1Cutouts).toBe(6)
+    expect(result.mains).toHaveLength(range === 'images' ? 0 : 6)
+    expect(whitefieldV1Cutouts).toBe(range === 'images' ? 0 : 6)
     // Every main lands on the packaged WhiteField V1 preset: the angle
     // defaults assign slots 1-6, and the mocked vendor cannot complete the
     // V2.5 calibrated rerender, so each frame falls back with the render
@@ -208,18 +211,25 @@ describe('product-pipeline Loader composition', () => {
       item.actualVersion === 'whitefield-v1'
       && item.fallbackReason?.startsWith('product-pipeline: V2 native render failed:')))
       .toBe(true)
-    expect(result.skus).toEqual([{ rank: 0, fileName: 'SKU1.png' }])
+    expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
+    expect(paidCalls).toBe(range === 'main-sku' ? 0 : 7)
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
-      ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],
+      range === 'main-sku' ? [] : range === undefined
+        ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
+        : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
     )
     expect(result.failedBranches).toEqual([])
-    await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1_slot1.png')).metadata())
-      .resolves.toMatchObject({ width: 800, height: 800 })
-    await expect(sharp(join(detailRoot, 'sku-1', 'SKU', 'SKU1.png')).metadata())
-      .resolves.toMatchObject({ width: 800, height: 800 })
-    await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
-      .resolves.toMatchObject({ width: 790, height: 1243 })
-    await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
-      .resolves.toMatchObject({ width: 790, height: 610 })
+    if (range !== 'images') {
+      await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1_slot1.png')).metadata())
+        .resolves.toMatchObject({ width: 800, height: 800 })
+      await expect(sharp(join(detailRoot, 'sku-1', 'SKU', 'SKU1.png')).metadata())
+        .resolves.toMatchObject({ width: 800, height: 800 })
+    }
+    if (range !== 'main-sku') {
+      await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
+        .resolves.toMatchObject({ width: 790, height: 1243 })
+      await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
+        .resolves.toMatchObject({ width: 790, height: range === undefined ? 610 : 1026 })
+    }
   }, 60_000)
 })

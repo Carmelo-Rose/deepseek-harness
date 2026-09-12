@@ -11,8 +11,37 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 /** Opaque identity of one product-set job. */
 export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
 
+/** Deliverable branches selected by the operator. */
+export type ProductPipelineRange = 'main-sku' | 'images' | 'all'
+
+/** Localized template copy supplied by the template author. */
+export interface ProductTemplateText {
+  readonly zh: string
+  readonly en: string
+}
+
+/** One verified template offered in the picker. */
+export interface ProductTemplateChoice {
+  readonly workflowId: string
+  readonly name: ProductTemplateText
+  readonly description: ProductTemplateText
+  readonly preview: string
+  readonly paidCount: number
+  readonly informationCount: number
+}
+
+/** Empty template catalog request. */
+export interface ProductPipelineListTemplatesRequest {}
+
+/** Template catalog, with inline preview images. */
+export type ProductPipelineListTemplatesResult =
+  | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[] }>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest>
+
 /** Start one product-set run in a live Session. */
 export interface ProductPipelineStartRequest {
+  /** Omitted preserves legacy branch and retry selection. */
+  readonly range?: ProductPipelineRange
   /** Live Session that receives `productPipeline/job-*` events. */
   readonly sessionId: SessionId
   /** Product folder path relative to the configured `sourceRoot`. */
@@ -23,7 +52,7 @@ export interface ProductPipelineStartRequest {
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean
-  /** Optional paid detail slot ids (`01`, `03`–`08`) to rerun. */
+  /** Optional page ids to retry; legacy templates accept paid pages only. */
   readonly onlySlots?: readonly string[]
 }
 
@@ -108,6 +137,8 @@ export type ProductPipelineListCandidatesResult =
 
 /** Data emitted when one product-set job begins. */
 export interface ProductPipelineJobStartEventData {
+  /** Operator selection; absent in historical events. */
+  readonly range?: ProductPipelineRange
   /** Stable identity of the background run. */
   readonly jobId: ProductPipelineJobId
   /** Product folder path relative to `sourceRoot`. */

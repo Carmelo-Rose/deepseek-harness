@@ -63,7 +63,7 @@ export function image2SelectModel(
   model: Image2ModelChoice,
 ): Image2ModelSelection {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
-  if (current.quality === 'hd' && (capability.hdSizes as readonly Image2HdSize[]).includes(current.size)) {
+  if (current.quality === 'hd' && capability.hdSizes.includes(current.size)) {
     return { model, quality: 'hd', size: current.size, ...axesFor(model, current) }
   }
   return defaultSelectionFor(model, capability, current)
@@ -88,7 +88,7 @@ export function image2SelectQuality(
     if (!capability.supportsStandard) return defaultSelectionFor(current.model, capability, current)
     return { model: current.model, quality: 'standard', ...axes }
   }
-  if ((capability.hdSizes as readonly Image2HdSize[]).includes(quality)) {
+  if (capability.hdSizes.includes(quality)) {
     return { model: current.model, quality: 'hd', size: quality, ...axes }
   }
   return defaultSelectionFor(current.model, capability, current)

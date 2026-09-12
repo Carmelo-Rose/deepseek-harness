@@ -109,9 +109,10 @@ describe('TosMediaUploadProvider', () => {
   it('reports any other refusal as UPLOAD_FAILED, with the store body', async () => {
     stubFetch(500, '{"Code":"InternalError"}')
     const provider = new TosMediaUploadProvider(OPTIONS, () => AT)
+    const messageMatcher: unknown = expect.stringContaining('InternalError')
 
     await expect(provider.upload({ data: BYTES, mediaType: 'video/mp4' }))
-      .rejects.toMatchObject({ code: 'UPLOAD_FAILED', message: expect.stringContaining('InternalError') })
+      .rejects.toMatchObject({ code: 'UPLOAD_FAILED', message: messageMatcher })
   })
 
   it('reports a transport failure as UPLOAD_FAILED', async () => {
@@ -195,9 +196,10 @@ describe('plugin registration', () => {
       await ctx.plugin(TosPlugin, {
         bucket: 'video-plugin', accessKeyEnv: 'TOS_TEST_AK', secretKeyEnv: 'TOS_TEST_SK',
       })
+      const keyMatcher: unknown = expect.stringContaining('TOS_TEST_AK')
 
       await expect(ctx.mediaUpload.upload({ data: BYTES, mediaType: 'video/mp4' }))
-        .rejects.toMatchObject({ code: 'UNAUTHORIZED', message: expect.stringContaining('TOS_TEST_AK') })
+        .rejects.toMatchObject({ code: 'UNAUTHORIZED', message: keyMatcher })
       expect(calls).not.toHaveBeenCalled()
     } finally {
       await ctx.fiber.dispose()

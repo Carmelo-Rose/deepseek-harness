@@ -10,7 +10,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ConversationMatch } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
@@ -1607,7 +1607,7 @@ describe('composer inject closures', () => {
       attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
       loadImage: (attachment: ImageAttachmentRef, variant: string) => Promise<string>
       cancel: (jobId: string) => Promise<void>
-      retrySlot: (jobId: string, index: number) => Promise<void>
+      retrySlot: (jobId: string, index: number, model?: Image2ModelSelection) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
     const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')

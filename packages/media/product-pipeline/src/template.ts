@@ -4,8 +4,32 @@
  */
 
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { z } from 'zod'
+import type { ProductTemplateChoice } from './types.ts'
+
+const fileName = z.string().min(1).refine(value => !/[\\/]/u.test(value) && !value.includes('..'))
+const titleText = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+const detailSchema = z.object({
+  name: titleText,
+  description: titleText,
+  preview: fileName,
+  slots: z.array(z.tuple([
+    z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
+    z.enum(['model', 'fixed', 'tiled', 'care-tiled', 'detail']),
+  ])).min(1),
+  photography: z.string().min(1),
+  frame: z.object({ margin: z.number().int().nonnegative(), background: z.string().regex(/^#[\da-f]{6}$/iu) }),
+  careAsset: fileName,
+  careHeight: z.number().int().positive(),
+})
+
+/** Template-owned page order, geometry, and presentation. */
+export type ProductDetailDesign = z.infer<typeof detailSchema>
+
+/** A detail page's id, pixel size, and renderer. */
+export type ProductDetailSlot = ProductDetailDesign['slots'][number]
 
 /** Title band copy. */
 export interface PageTitle {
@@ -31,6 +55,7 @@ export interface TemplateBrandMark {
 
 /** Parsed category template. */
 export interface ProductTemplate {
+  readonly detail?: ProductDetailDesign
   readonly version: string
   readonly category: string
   readonly categoryLabel: string
@@ -80,6 +105,10 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   const raw: unknown = JSON.parse(await readFile(path.join(root, 'template.json'), 'utf8'))
   if (raw === null || typeof raw !== 'object') throw new Error('product-pipeline: template.json is not an object')
   const data = raw as Record<string, unknown>
+  const detail = data.detail === undefined ? undefined : detailSchema.parse(data.detail)
+  if (detail !== undefined && new Set(detail.slots.map(slot => slot[0])).size !== detail.slots.length) {
+    throw new Error('product-pipeline: duplicate detail slot id')
+  }
   const looksRaw = data.looks
   if (!Array.isArray(looksRaw) || looksRaw.length === 0) {
     throw new Error('product-pipeline: template looks are missing')
@@ -116,7 +145,7 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   if (fixedRaw === null || typeof fixedRaw !== 'object') throw new Error('product-pipeline: template fixedSlots are missing')
   const fixedSlots: Record<string, string> = {}
   for (const [id, file] of Object.entries(fixedRaw)) {
-    fixedSlots[id] = requireString(file, `fixedSlots.${id}`)
+    fixedSlots[id] = fileName.parse(requireString(file, `fixedSlots.${id}`))
   }
   let brandMark: TemplateBrandMark | undefined
   if (data.brandMark !== undefined) {
@@ -130,13 +159,14 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
     }
     brandMark = {
       slots: slots as string[],
-      ...typeof mark.asset === 'string' ? { asset: mark.asset } : {},
+      ...typeof mark.asset === 'string' ? { asset: fileName.parse(mark.asset) } : {},
       ...typeof mark.text === 'string' ? { text: mark.text } : {},
       color: requireString(mark.color, 'brandMark.color'),
       fontSize: typeof mark.fontSize === 'number' ? mark.fontSize : 30,
     }
   }
   return {
+    ...(detail === undefined ? {} : { detail }),
     version: requireString(data.version, 'version'),
     category: requireString(data.category, 'category'),
     categoryLabel: requireString(data.categoryLabel, 'categoryLabel'),
@@ -176,6 +206,7 @@ export async function validateTemplateBundle(root: string, workflowId: string): 
   if (filesRaw === null || typeof filesRaw !== 'object') throw new Error('product-pipeline: manifest.files is missing')
   const files: Record<string, { sha256: string; kind: string }> = {}
   for (const [name, info] of Object.entries(filesRaw)) {
+    fileName.parse(name)
     if (info === null || typeof info !== 'object') throw new Error(`product-pipeline: manifest file ${name} is invalid`)
     const row = info as Record<string, unknown>
     files[name] = {
@@ -187,9 +218,26 @@ export async function validateTemplateBundle(root: string, workflowId: string): 
   if (manifest.version !== workflowId) {
     throw new Error('product-pipeline: template bundle version does not match workflowId')
   }
+  if (manifest.files['template.json'] === undefined) throw new Error('product-pipeline: manifest must hash template.json')
   for (const [name, info] of Object.entries(manifest.files)) {
     const digest = createHash('sha256').update(await readFile(path.join(root, name))).digest('hex')
     if (digest !== info.sha256) throw new Error(`product-pipeline: template bundle corrupted: ${name}`)
+  }
+  const template = await loadProductTemplate(root)
+  if (template.version !== workflowId) throw new Error('product-pipeline: template version does not match workflowId')
+  const assets = [...Object.values(template.fixedSlots)]
+  if (template.brandMark?.asset !== undefined) assets.push(template.brandMark.asset)
+  if (template.detail !== undefined) {
+    assets.push(template.detail.preview, template.detail.careAsset)
+    for (const [id, width, height, kind] of template.detail.slots) {
+      if (kind === 'model' && template.modelSlots[id] === undefined) throw new Error(`product-pipeline: missing framing for ${id}`)
+      if (kind === 'fixed' && template.fixedSlots[id] === undefined) throw new Error(`product-pipeline: missing fixed asset for ${id}`)
+      if (kind === 'care-tiled' && height <= template.detail.careHeight) throw new Error('product-pipeline: care page leaves no tiled area')
+      if (Math.min(width, height) <= template.detail.frame.margin * 2) throw new Error('product-pipeline: frame consumes image area')
+    }
+  }
+  for (const asset of assets) {
+    if (manifest.files[asset] === undefined) throw new Error(`product-pipeline: unverified template asset ${asset}`)
   }
   return manifest
 }
@@ -220,6 +268,33 @@ export function buildModelPrompt(
     `【Look】\n${look.text}`,
     `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. Pose and camera obey this section only.`,
     `【Do not】\n${template.negative}`,
-    `【Photography】\n${CAMERA_STYLE}`,
+    `【Photography】\n${template.detail?.photography ?? CAMERA_STYLE}`,
   ].join('\n\n')
+}
+
+/**
+ * Read verified, discoverable templates and their packaged preview images.
+ * @param root - configured template directory.
+ * @returns choices in directory-name order; legacy bundles stay callable but hidden.
+ */
+export async function listProductTemplates(root: string): Promise<ProductTemplateChoice[]> {
+  const entries = await readdir(root, { withFileTypes: true })
+  const choices: ProductTemplateChoice[] = []
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const folder = path.join(root, entry.name)
+    await validateTemplateBundle(folder, entry.name)
+    const template = await loadProductTemplate(folder)
+    const design = template.detail
+    if (design === undefined) continue
+    choices.push({
+      workflowId: entry.name,
+      name: design.name,
+      description: design.description,
+      preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
+      paidCount: design.slots.filter(slot => slot[3] === 'model').length,
+      informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
+    })
+  }
+  return choices
 }

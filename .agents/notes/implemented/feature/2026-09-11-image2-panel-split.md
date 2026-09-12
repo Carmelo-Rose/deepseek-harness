@@ -38,7 +38,15 @@ The flow numbers each confirmation with a token that every answer is checked aga
 
 The `generate_image` toolview offers no split action. That surface deliberately loads without the `image2` Remote, and splitting needs it; the action lives on the composer-mode job Node and on split Nodes themselves, where the Remote is always present.
 
-## What was not done
+## Alternatives considered
+
+**A vision model.** Reading a layout looks like perception, so a model that sees the picture is the obvious reach. It loses because this layout is drawn, not depicted: the separator is a band whose every pixel carries one colour, running edge to edge, so reading it is arithmetic over a greyscale plane rather than recognition. A model call per detection re-derives that arithmetic at a cost the pixels do not carry.
+
+**One of the OpenCV panel-splitters written for comics.** Those libraries already solve "cut one sheet into panels", so the reach is natural. It loses on runtime cost: it would add Python and OpenCV to every deployment for a computation `sharp` (libvips) already covers — `attachment-local` normalizes with it, `product-pipeline` composes with it — so the raster half costs no new runtime and nothing extra to install on a deployment.
+
+## Consequences
+
+Separating detection from the cut, and committing panels as ordinary attachments, is what the decision bought: every gallery behaviour that already exists — the lightbox, per-tile download, the selection dock, "generate from this image" — works on a panel without a line of new UI, a split survives a reload because the session log owns it, and a wrong reading is reviewable before it costs anything. What it knowingly gives up:
 
 - **No manual adjustment.** The reader confirms or cancels what detection proposed; dragging a cut line, and splitting a bleed layout with no separator at all, are deferred.
 - **No agent tool.** Splitting is a reader's gesture here, not a model-callable operation. A `tool-image-split` over the same kernel is the natural second step if a workflow needs it.

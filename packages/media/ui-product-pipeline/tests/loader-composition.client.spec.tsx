@@ -92,6 +92,7 @@ async function loadComposition(): Promise<Bench> {
           ok: true as const,
           value: { ok: true as const, value: { candidates } },
         })),
+        listTemplates: vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } })),
         start: starts,
       })
       ctx.provide('sessions', {})
@@ -187,7 +188,7 @@ describe('real Loader composition', () => {
     await waitFor(() => { expect(screen.getByRole('menuitem', { name: /sku-1/ })).toBeTruthy() })
     fireEvent.click(screen.getByRole('menuitem', { name: /sku-1/ }))
 
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1')
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1\n生成范围：主图＋SKU（range=main-sku）')
     expect(submit).not.toHaveBeenCalled()
     expect(starts).not.toHaveBeenCalled()
   })

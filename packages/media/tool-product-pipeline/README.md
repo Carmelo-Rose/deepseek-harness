@@ -25,7 +25,9 @@ Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `product_set` | `relativePath` (required); `workflowId?`; `onlyMain?`; `retryMain?`; `onlySlots?` | Validates a non-empty relative path, defaults `workflowId` to `hat-62604171-v1`, starts `ctx.productPipeline.run` through `ctx.jobs`, and returns `{ kind: 'background', jobId }`. The model must wait for the job completion notice, then call `job_output` once — not poll or `wait:true`. Completion output summarizes `publishedRoot`, mains/SKU/slots counts, failures, and warnings. |
+| `product_set` | `range?` (`main-sku` / `images` / `all`); `relativePath` (required); `range?`; `workflowId?`; `onlyMain?`; `retryMain?`; `onlySlots?` | Validates a non-empty relative path, defaults `workflowId` to `hat-62604171-v1`, starts `ctx.productPipeline.run` through `ctx.jobs`, and returns `{ kind: 'background', jobId }`. `range` selects which deliverables the run produces and is forwarded to the kernel unchanged; its parameter description tells the model to honour the user's selection and to pass the user's exact template id when the run is `images`. The model must wait for the job completion notice, then call `job_output` once — not poll or `wait:true`. Completion output summarizes `publishedRoot`, mains/SKU/slots counts, failures, and warnings, plus `range` and — when a paid set stayed incomplete — the `recoveryRoot` holding the pages that did succeed. |
+
+`range` accepts `main-sku`, `images`, or `all`. The tool passes the operator's template ID and scope to the kernel unchanged; omission keeps the legacy defaults. Completion reports the selected scope, template, page failures, and recovery directory when a detail set is incomplete. See the [kernel's template and recovery rules](../product-pipeline/README.md#service).
 
 <a id="config"></a>
 ## Config
@@ -38,7 +40,7 @@ Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product
 
 #### What the model sees
 
-Generated [`product_set` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-pipeline). The description tells the model to call this tool for prompts such as `请制作商品套图：<relativePath>`, acknowledge the background start, wait for the in-session completion notice, and collect with one `job_output` (no busy-poll, no `wait:true`).
+Generated [`product_set` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-pipeline). The description tells the model to call this tool for prompts such as `请制作商品套图：<relativePath>`, acknowledge the background start, wait for the in-session completion notice, and collect with one `job_output` (no busy-poll, no `wait:true`). The `range` parameter carries the user's selection through unchanged, and its own description requires an explicit `workflowId` when that selection is `images`.
 
 #### Token effect
 

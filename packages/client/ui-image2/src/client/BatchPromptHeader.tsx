@@ -1,34 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   IconCheckOutline16, IconChevronDownOutline14, IconChevronUpOutline14, IconCopyOutline16,
+  writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ReactNode } from 'react'
 import css from './GenerateImageRow.module.css'
-
-/** Write `text` to the clipboard; falls back to a short-lived textarea select. */
-async function writeClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    // Restricted embeds / non-secure origins reject clipboard.writeText.
-  }
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.left = '-9999px'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
 
 /**
  * Prompt-titled batch chrome: first-line title, expand/collapse for the full
