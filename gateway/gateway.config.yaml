@@ -46,6 +46,18 @@ harness:
   patches:
     - examples/web-cordis/product-pipeline.cordis.yml
     - gateway/tenant.cordis.patch.yml
+  # Per-role overlays, appended AFTER `patches` for the logged-in user's role,
+  # so a role row wins over the shared tenant hardening it targets. The role
+  # comes from that user's `role:` in users.yaml. A role with no entry here is
+  # a hard startup failure for that tenant's backend, never a silent downgrade;
+  # omit the whole `rolePatches` mapping to run every tenant identically.
+  rolePatches:
+    admin:
+      - gateway/roles/admin.cordis.patch.yml
+    member:
+      - gateway/roles/member.cordis.patch.yml
+  # Role for a users.yaml row that declares none.
+  defaultRole: member
 
 session:
   # Gateway login cookie lifetime.

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-01-lan-managed-workspaces.md
-2026-09-01-lan-managed-workspaces.md: a0bdc613802019b6172c5051e28f502a28610252
-2026-09-01-lan-managed-workspaces.zh.md: c24453fa8be8cc891ef95cd8c471ef18fe3f72f6
+2026-09-01-lan-managed-workspaces.md: 2b1b4c1fed623faf26ddb6d6a2f8d5f1a55687ec
+2026-09-01-lan-managed-workspaces.zh.md: bc57764f7ec0a032cccd7d2c1c6986e0ce7d75b7

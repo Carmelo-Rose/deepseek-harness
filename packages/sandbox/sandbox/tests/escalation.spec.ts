@@ -60,6 +60,7 @@ describe('approveEscalation', () => {
     justification: 'the user asked to write in the workspace',
     effectiveMode: 'read-only' as const,
     subject: 'command',
+    allowedTargets: ESCALATION_TARGETS,
     ...over,
   })
   /** An approver that records the request and returns a fixed outcome. */
@@ -89,6 +90,25 @@ describe('approveEscalation', () => {
     await expect(approveEscalation(req({ requestedMode: 'workspace-write', effectiveMode: 'danger-full-access' as never }), spy))
       .rejects.toThrow(/not strictly wider/)
     expect(seen).toEqual([])
+  })
+
+  it('a target outside the deployment ceiling fails closed with its own text and never asks', async () => {
+    const seen: unknown[] = []
+    const spy = ingredients({ approver: approver('allowed-once', r => seen.push(r)) })
+    await expect(approveEscalation(req({ requestedMode: 'danger-full-access', allowedTargets: ['workspace-write'] }), spy))
+      .rejects.toThrow('sandbox escalation to "danger-full-access" is not permitted by this deployment (permitted targets: workspace-write)')
+    await expect(approveEscalation(req({ allowedTargets: [] }), spy))
+      .rejects.toThrow('sandbox escalation to "workspace-write" is not permitted by this deployment (permitted targets: none)')
+    expect(seen).toEqual([])
+  })
+
+  it('judges the ceiling after strict widening, so a non-widening request keeps its own text', async () => {
+    await expect(approveEscalation(req({ requestedMode: 'read-only', allowedTargets: [] }), ingredients()))
+      .rejects.toThrow(/not strictly wider/)
+  })
+
+  it('still grants a target the ceiling permits', async () => {
+    expect(await approveEscalation(req({ allowedTargets: ['workspace-write'] }), ingredients())).toBe('workspace-write')
   })
 
   it('a missing approval service and an agent-less call each fail closed with distinct text', async () => {

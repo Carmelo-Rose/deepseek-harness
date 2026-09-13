@@ -1,0 +1,20 @@
+# Role overlay: `member` — the ordinary tenant.
+#
+# Applied by gateway/src/supervisor.ts AFTER gateway/tenant.cordis.patch.yml,
+# so a row here wins over the shared tenant hardening. Members take that
+# hardening as-is (workspace-write with the escalation ceiling pinned there)
+# and only lose whole features.
+#
+# Image generation rides the HOST tools registry, not a preset realm, so no
+# agent preset can drop it — see packages/bundle/web-app/cordis.patch.yml.
+# Turning the three rows off here is what makes the tool, the composer mode,
+# and its browser surface all absent for this role.
+
+- id: tool-generate-image
+  disabled: true
+
+- id: image2-mode
+  disabled: true
+
+- id: ui-image2
+  disabled: true

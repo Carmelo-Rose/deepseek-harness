@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use this package to apply one file-effect policy to every confined bash, filesystem, and terminal call. Deployments choose a default mode and fallback workspace root, while each session can switch modes independently. Session choices survive restart, and all enforcing capabilities use the same mode and workspace for a call. Before each model request, the model receives the effective policy and workspace without an inventory of mounted capabilities.
+Use this package to apply one file-effect policy to every confined bash, filesystem, and terminal call. Deployments choose a default mode and fallback workspace root, while each session can switch modes independently. Session choices survive restart, and all enforcing capabilities use the same mode and workspace for a call. Deployments can also cap how far a one-shot escalation may reach, so a mode a deployment never wants granted is neither advertised to the model nor approvable by a user. Before each model request, the model receives the effective policy and workspace without an inventory of mounted capabilities.
 
 ## Table of Contents
 
@@ -46,8 +46,23 @@ Load the package with a default mode; the fail-safe default is `read-only`, and 
 |---|---|---|
 | `mode` | `read-only` | The deployment default mode a session starts from, validated at load |
 | `workspaceRoot` | `process.cwd()` | The fallback root `workspace-write` may write under for agentless calls or sessions without a cwd; normal agent calls use the session's immutable cwd instead |
+| `maxEscalation` | `danger-full-access` | The widest mode a one-shot escalation may reach; enforcing tools advertise only the targets at or below it, and a request above it is refused before any approval prompt |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-sandbox-policy) is the exhaustive source for every accepted field and its JSDoc.
+
+### Capping escalation
+
+A denied call may ask for a strictly wider mode that the user approves once. `maxEscalation` bounds how far that can go: the escalation ladder — `workspace-write`, then `danger-full-access` — is truncated at the configured ceiling, enforcing tools advertise only the remaining targets in their `sandbox_permissions` enum, and a request above the ceiling is refused before anything prompts the user. An approval dialog for a mode the deployment does not want granted is only a way to grant it.
+
+```yaml
+- name: '@deepseek-ai/dsh-sandbox-policy'
+  config:
+    mode: workspace-write
+    workspaceRoot: /absolute/path/to/workspace
+    maxEscalation: workspace-write
+```
+
+The default is the whole ladder, so a composition that does not set the field behaves exactly as before. `read-only` is the ladder's floor rather than a target, so configuring it as the ceiling permits no escalation at all.
 
 ### Switching a session's mode
 
@@ -74,6 +89,10 @@ This section explains policy resolution, the per-session store, and the model-vi
 ### The per-session store
 
 A runtime switch is one log-only `sandbox/mode` event on the session it applies to — the switch IS its event, and nothing mutates mode state out of band. `effective = explicit grant ?? fold(events) ?? deployment default`, so an override survives restart by replay and two sessions never see each other's state. Workspace identity needs no event: the immutable `SessionHeader.cwd` recorded at creation is the root for every call in that session. The event stays log-only; before each request, the owner contributes the current fact to the full runtime-context snapshot, and the agent loop logs that snapshot as a sourced `user/message`.
+
+### The escalation ceiling
+
+`escalationTargets` is the shared `ESCALATION_TARGETS` ladder sliced at `maxEscalation`, resolved once when the service is constructed rather than per call: the ceiling is a deployment fact, while the resolved mode is session truth. Enforcing tool families read it twice — once to build their `sandbox_permissions` enum, and once as `approveEscalation`'s `allowedTargets`, which refuses a forbidden target after the strictly-wider check and before the approval channel is resolved. `renderPolicyContext` deliberately says nothing about it: the model context describes the mode a call runs under, not the ladder above it.
 
 ### Model-visible text
 
@@ -147,6 +166,8 @@ These limits define the policy surface this package provides. They are current p
 - **One primary workspace root per session** — policy resolves `SessionHeader.cwd`; extra writable roots are not part of `SandboxExecutionPolicy`.
 - **File-effect modes only** — `SandboxMode` governs file effects; network and process policy are outside its vocabulary, so no knob here restricts them.
 - **Temporary areas are deliberately summarized** — enforcing backends grant different platform temporary areas, which are selected after policy resolution and therefore cannot be enumerated truthfully in the current context.
+- **One escalation ceiling per composition** — `maxEscalation` is a deployment fact, not a per-session, per-agent, or per-tool one; differentiating it requires separate compositions, which is what the LAN gateway's per-role overlays do.
+- **The ceiling is a ladder cut, not an arbitrary target set** — the modes are ordered, so a composition cannot permit `danger-full-access` while forbidding `workspace-write`.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -39,6 +39,10 @@ export interface GatewayConfig {
   nodeExecutable: string
   /** Absolute `--patch` overlay paths, in application order. */
   patches: string[]
+  /** Absolute `--patch` overlay paths per role, appended after {@link patches}. */
+  rolePatches: Record<string, string[]>
+  /** Role assumed for a user row without an explicit `role`. */
+  defaultRole: string
   /** Gateway login-cookie lifetime in milliseconds. */
   sessionMaxAgeMs: number
   /** Absolute path of the user table. */
@@ -86,6 +90,20 @@ function readStringList(source: Record<string, unknown>, key: string, fallback: 
   return value as string[]
 }
 
+function readStringListMap(source: Record<string, unknown>, key: string): Record<string, string[]> {
+  const value = source[key]
+  if (value === undefined) return {}
+  if (!isRecord(value)) throw new Error(`gateway config: "${key}" must be a mapping of role name to a list of strings`)
+  const map: Record<string, string[]> = {}
+  for (const [role, entry] of Object.entries(value)) {
+    if (!Array.isArray(entry) || entry.some(item => typeof item !== 'string')) {
+      throw new Error(`gateway config: "${key}.${role}" must be a list of strings`)
+    }
+    map[role] = entry as string[]
+  }
+  return map
+}
+
 /**
  * Read and validate the deployment configuration.
  * @param file - config path; defaults to `gateway/gateway.config.yaml`.
@@ -110,9 +128,12 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
   const configuredRepoRoot = readString(harness, 'repoRoot', '')
   const repoRoot = configuredRepoRoot === '' ? REPO_ROOT : resolve(configuredRepoRoot)
   const tenantRoot = resolve(readString(tenants, 'root', resolve(GATEWAY_DIR, 'tenants')))
-  const patches = readStringList(harness, 'patches', []).map(entry => (
-    isAbsolute(entry) ? entry : resolve(repoRoot, entry)
-  ))
+  const resolvePatch = (entry: string): string => (isAbsolute(entry) ? entry : resolve(repoRoot, entry))
+  const patches = readStringList(harness, 'patches', []).map(resolvePatch)
+  const rolePatches = Object.fromEntries(
+    Object.entries(readStringListMap(harness, 'rolePatches'))
+      .map(([role, entries]) => [role, entries.map(resolvePatch)]),
+  )
   const basePort = readNumber(backends, 'basePort', 4100, 1024, 65_000)
   const portSpan = readNumber(backends, 'portSpan', 512, 1, 65_535 - basePort)
 
@@ -128,6 +149,8 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
     repoRoot,
     nodeExecutable: readString(harness, 'nodeExecutable', '') || process.execPath,
     patches,
+    rolePatches,
+    defaultRole: readString(harness, 'defaultRole', 'member'),
     sessionMaxAgeMs: readNumber(sessionSection, 'maxAgeHours', 168, 1, 8760) * 3_600_000,
     usersFile: resolve(GATEWAY_DIR, 'users.yaml'),
     secretFile: resolve(GATEWAY_DIR, '.secret'),

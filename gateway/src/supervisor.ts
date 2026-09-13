@@ -17,6 +17,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import type { GatewayConfig } from './config.ts'
 import { BACKEND_COOKIE_PREFIX } from './session-cookie.ts'
+import { loadUsers } from './users.ts'
 
 /** Readiness line printed by packages/bundle/web-app/src/index.ts. */
 const READY_LINE = /^dsh web: (\S+)/m
@@ -45,6 +46,29 @@ export function resolveTenantManagedRoots(home: string): TenantManagedRoots {
     scratchRoot: join(home, 'scratch'),
     retiredRoot: join(home, 'retired-workspaces'),
   }
+}
+
+/**
+ * The `--patch` overlays one tenant's role adds on top of the shared ones.
+ * An unknown role is a hard failure rather than a fallback to some other
+ * role's overlays: silently downgrading would turn one configuration typo
+ * into a permission incident.
+ * @param config - resolved gateway settings.
+ * @param user - login name, named in the failure text.
+ * @param role - the user's declared role, or undefined to take `defaultRole`.
+ * @returns absolute overlay paths; empty when no role table is configured at
+ *   all, which is the pre-role behavior of one shared composition per tenant.
+ * @throws when the resolved role has no entry in `harness.rolePatches`.
+ */
+export function resolveRolePatches(config: GatewayConfig, user: string, role: string | undefined): readonly string[] {
+  const { rolePatches, defaultRole } = config
+  if (Object.keys(rolePatches).length === 0) return []
+  const resolved = role ?? defaultRole
+  const patches = rolePatches[resolved]
+  if (patches === undefined) {
+    throw new Error(`gateway: user ${JSON.stringify(user)} has role ${JSON.stringify(resolved)}, which harness.rolePatches does not define; refusing to start their backend with another role's entitlements`)
+  }
+  return patches
 }
 
 /** One tenant's backend process and the state the proxy needs. */
@@ -208,16 +232,43 @@ export class Supervisor {
     }
   }
 
+  /**
+   * This tenant's role overlays. The user table is re-read per start rather
+   * than cached: it is tiny, and an operator who edits `users.yaml` then
+   * restarts that one tenant backend gets the new role without restarting the
+   * whole gateway.
+   * @param user - login name.
+   * @returns absolute overlay paths.
+   */
+  private rolePatchesOf(user: string): readonly string[] {
+    return resolveRolePatches(this.config, user, loadUsers(this.config.usersFile).get(user)?.role)
+  }
+
   private async start(record: TenantBackend): Promise<TenantBackend> {
     this.makeRoom(record.user)
     const { workspacesRoot, scratchRoot, retiredRoot } = resolveTenantManagedRoots(record.home)
     for (const root of [workspacesRoot, scratchRoot, retiredRoot]) mkdirSync(root, { recursive: true })
     record.port = await this.allocatePort(record.user)
     const { config } = this
+    const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
+    log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
+    let rolePatches: readonly string[]
+    try {
+      rolePatches = this.rolePatchesOf(record.user)
+    } catch (error) {
+      // Fail loud in the tenant's own log as well as to the caller: a role
+      // typo must never read as a silent downgrade to some other entitlement.
+      log.write(`=== ${error instanceof Error ? error.message : String(error)} ===\n`)
+      log.end()
+      throw error
+    }
     const args = [
       '--import', 'tsx/esm',
       join(config.repoRoot, 'apps', 'cli', 'src', 'bin.ts'), 'web',
       ...config.patches.flatMap(patch => ['--patch', patch]),
+      // Last, so a role overlay overrides the shared tenant hardening rows it
+      // targets; `--patch` layering is per row id, last writer wins.
+      ...rolePatches.flatMap(patch => ['--patch', patch]),
       '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
     ]
     const env = {
@@ -232,8 +283,6 @@ export class Supervisor {
     // this variable; the operator's shell must not be able to hand every tenant
     // a never-ask agent.
     delete env.DSH_PERMISSION_MODE
-    const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
-    log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
     const child = spawn(config.nodeExecutable, args, {
       cwd: config.repoRoot,
       env,

@@ -1,7 +1,7 @@
 /**
- * The local user table: gateway/users.yaml holding a name and an scrypt hash
- * per person. No directory service, no self-registration — an operator runs
- * `adduser` and hands the password over.
+ * The local user table: gateway/users.yaml holding a name, an scrypt hash, and
+ * an optional entitlement role per person. No directory service, no
+ * self-registration — an operator runs `adduser` and hands the password over.
  */
 
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
@@ -22,12 +22,21 @@ const SALT_BYTES = 16
  */
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/
 
+/**
+ * Role names double as keys of the gateway's `harness.rolePatches` mapping, so
+ * they carry the same narrow character set as login names: no separators, no
+ * spaces, nothing a YAML key would have to quote.
+ */
+const ROLE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/
+
 /** One row of the user table. */
 export interface GatewayUser {
   /** Login name, also the tenant directory name. */
   readonly name: string
   /** Encoded scrypt verifier. */
   readonly password: string
+  /** Entitlement role, resolved against `harness.rolePatches`; absent means the configured default role. */
+  readonly role?: string
 }
 
 /**
@@ -37,6 +46,15 @@ export interface GatewayUser {
  */
 export function isValidUsername(name: string): boolean {
   return USERNAME_PATTERN.test(name)
+}
+
+/**
+ * Whether a role name is usable as a `harness.rolePatches` key.
+ * @param role - the candidate role.
+ * @returns true when the role is acceptable.
+ */
+export function isValidRole(role: string): boolean {
+  return ROLE_PATTERN.test(role)
 }
 
 function derive(password: string, salt: Buffer): Promise<Buffer> {
@@ -95,14 +113,20 @@ function parseUsers(content: string, file: string): Map<string, GatewayUser> {
   const users = new Map<string, GatewayUser>()
   for (const row of rows as unknown[]) {
     if (typeof row !== 'object' || row === null) throw new Error(`gateway users: ${file} has a non-mapping entry`)
-    const { name, password } = row as { name?: unknown; password?: unknown }
+    const { name, password, role } = row as { name?: unknown; password?: unknown; role?: unknown }
     if (typeof name !== 'string' || typeof password !== 'string') {
       throw new Error(`gateway users: ${file} entries need string "name" and "password"`)
     }
     if (!isValidUsername(name)) {
       throw new Error(`gateway users: ${JSON.stringify(name)} is not a valid login name (a-z, 0-9, dot, dash, underscore; max 32)`)
     }
-    users.set(name, { name, password })
+    if (role !== undefined && typeof role !== 'string') {
+      throw new Error(`gateway users: ${JSON.stringify(name)} has a non-string "role"`)
+    }
+    if (role !== undefined && !isValidRole(role)) {
+      throw new Error(`gateway users: ${JSON.stringify(role)} is not a valid role name (a-z, 0-9, dot, dash, underscore; max 32)`)
+    }
+    users.set(name, { name, password, ...role === undefined ? {} : { role } })
   }
   return users
 }
@@ -137,10 +161,14 @@ export async function upsertUser(file: string, name: string, password: string): 
   }
   if (password.length < 8) throw new Error('gateway users: password must be at least 8 characters')
   const users = loadUsers(file)
-  const replaced = users.has(name)
-  users.set(name, { name, password: await hashPassword(password) })
+  const previous = users.get(name)
+  const replaced = previous !== undefined
+  // A password reset must not silently drop the person's entitlement role.
+  users.set(name, { name, password: await hashPassword(password), ...previous?.role === undefined ? {} : { role: previous.role } })
   const rows = [...users.values()].sort((left, right) => left.name.localeCompare(right.name))
-  const body = rows.map(user => `  - name: ${user.name}\n    password: ${user.password}\n`).join('')
+  const body = rows.map(user => (
+    `  - name: ${user.name}\n    password: ${user.password}\n${user.role === undefined ? '' : `    role: ${user.role}\n`}`
+  )).join('')
   writeFileSync(file, `# Gateway user table. Managed by \`bin.ts adduser\`; keep it out of git.\nusers:\n${body}`, { mode: 0o600 })
   return replaced
 }

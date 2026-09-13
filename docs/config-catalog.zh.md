@@ -2179,12 +2179,20 @@ export interface Config {
    * `process.cwd()`). Normal agent calls use their session cwd instead.
    */
   workspaceRoot?: string
+  /**
+   * Widest mode a one-shot escalation may reach, whatever the user approves
+   * (default: `danger-full-access`, i.e. no ceiling). A deployment that must
+   * never hand out unconfined file access sets `workspace-write`; the ladder
+   * is ordered, so a ceiling — not an arbitrary target set — is the whole
+   * vocabulary needed.
+   */
+  maxEscalation?: SandboxMode
 }
 ```
 
 依赖：[`SandboxMode`](subsystems/sandbox.zh.md)
 
-来源：[`packages/sandbox/sandbox-policy/src/index.ts:70`](../packages/sandbox/sandbox-policy/src/index.ts)
+来源：[`packages/sandbox/sandbox-policy/src/index.ts:71`](../packages/sandbox/sandbox-policy/src/index.ts)
 
 <a id="deepseek-aidsh-sdk-app"></a>
 
