@@ -566,6 +566,40 @@ export interface Config {
 
 来源：[`packages/e2b/e2b/src/index.ts:45`](../packages/e2b/e2b/src/index.ts)
 
+<a id="deepseek-aidsh-entitlement-policy"></a>
+
+## `@deepseek-ai/dsh-entitlement-policy`
+
+Requires: `storageDomain` · `sessionProjections`
+
+```ts config-catalog
+/** Deployment configuration for the entitlement policy. */
+export interface Config {
+  /**
+   * IANA timezone whose local midnight ends a quota day (for example
+   * `Asia/Shanghai`). Deliberately without a default: "per day" is not a
+   * determinate span until a deployment names the zone it means, and a
+   * silently assumed UTC would move every tenant's reset to the middle of
+   * their working day.
+   */
+  resetTimezone: string
+  /**
+   * Permitted values per declared key. A key absent here is unrestricted, so
+   * the empty default is the pre-entitlement behavior: every composition that
+   * configures nothing keeps offering every value its consumers declare.
+   */
+  allow?: Record<string, (string | number)[]>
+  /**
+   * Units one value of a key may consume per local day, as
+   * `{ <key>: { <value>: <limit> } }`. A value absent here is unmetered, so no
+   * usage row is ever written for it.
+   */
+  dailyLimits?: Record<string, Record<string, number>>
+}
+```
+
+来源：[`packages/interaction/entitlement-policy/src/index.ts:31`](../packages/interaction/entitlement-policy/src/index.ts)
+
 <a id="deepseek-aidsh-experimental-agent-team"></a>
 
 ## `@deepseek-ai/dsh-experimental-agent-team`

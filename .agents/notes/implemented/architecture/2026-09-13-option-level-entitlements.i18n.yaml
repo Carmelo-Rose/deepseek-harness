@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-13-option-level-entitlements.md
+2026-09-13-option-level-entitlements.md: 775508a3ed31b58e0f4a594b511af7153c36b278
+2026-09-13-option-level-entitlements.zh.md: 60a40bf7f763e6214b840f164a665933792bb649

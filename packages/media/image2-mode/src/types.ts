@@ -589,3 +589,14 @@ export type Image2DetectPanelsResult =
 export type Image2SplitPanelsResult =
   | Image2Success<Image2SplitPanelsValue>
   | Image2Rejected<Image2SessionNotFound>
+
+declare module '@deepseek-ai/dsh-entitlement-policy/types' {
+  interface EntitlementMap {
+    /** Which of the five Image2 models this composition may run. */
+    'image2.model': Image2ModelChoice
+    /** Which high-definition output sizes it may ask for. */
+    'image2.hdSize': Image2HdSize
+    /** How many parallel slots one generation may open. */
+    'image2.variants': Image2VariantCount
+  }
+}

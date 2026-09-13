@@ -11,9 +11,12 @@ import type {
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS,
-  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
+  IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
+import {
+  image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, isImage2SelectionPermitted,
+} from './entitlements.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
@@ -86,7 +89,7 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
  * composer tool row.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus,
+  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, t,
 }: Image2ChipProps) {
@@ -100,6 +103,23 @@ export function Image2Chip({
   const variants = useStore(s => s.variants)
   const attachmentIds = useInput(state => state.attachmentIds)
   const imageIds = imageAttachmentIds(attachmentIds)
+  // Permitted option sets for this account. Absent projection = unrestricted,
+  // so a composition without an entitlement policy renders every menu whole.
+  const entitlements = image2EntitlementsOf(useProjection('entitlements'))
+  // A stored selection can outlive the entitlement that allowed it — a
+  // downgraded account still has last week's model in local storage — so the
+  // store is clamped rather than trusted. Clamping here and not in the store
+  // is deliberate: the permitted set is per-account session state the store
+  // cannot see, and bumping the persist key would reset every account's
+  // preference to fix a few.
+  useEffect(() => {
+    if (!isImage2SelectionPermitted(model, entitlements)) {
+      const fallback = image2FallbackSelection(entitlements)
+      if (fallback !== undefined) actions.setModel(fallback)
+    }
+    const clamped = image2ClampVariants(variants, entitlements)
+    if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
+  }, [model, variants, entitlements, actions])
   const [open, setOpen] = useState<OpenMenu>(null)
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
@@ -270,7 +290,7 @@ export function Image2Chip({
         value={t(`model.${model.model}`)}
         icon={<IconSparkle16 size={14} />}
         selectedIds={model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]}
-        items={IMAGE2_MODEL_CHOICES.map(choice => ({
+        items={entitlements.models.map(choice => ({
           id: choice,
           label: t(`model.${choice}`),
           // A plain click always selects the model on its own (carrying the
@@ -308,7 +328,9 @@ export function Image2Chip({
           ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
             ? [{ id: 'standard' as const, label: t('quality.standard') }]
             : []),
-          ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.map(size => ({ id: size, label: t('quality.hd', { size }) })),
+          ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
+            .filter(size => entitlements.hdSizes.includes(size))
+            .map(size => ({ id: size, label: t('quality.hd', { size }) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
         onSelect={(id) => {
@@ -339,7 +361,7 @@ export function Image2Chip({
         value={t('control.variants.value', { count: variants })}
         icon={<IconCopyOutline16 />}
         selectedId={String(variants)}
-        items={IMAGE2_VARIANT_COUNTS.map(count => ({
+        items={entitlements.variants.map(count => ({
           id: String(count),
           label: t('control.variants.value', { count }),
         }))}

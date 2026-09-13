@@ -1,0 +1,295 @@
+/**
+ * Tests for Image2's entitlement enforcement: admission in `generate`, the two
+ * bypass routes through `retrySlot`, the narrowed default an omitted selection
+ * resolves to, and the metering that bills committed images only.
+ *
+ * The composition without an entitlement policy is covered by the main suite —
+ * every test there runs unrestricted, which is the proof that mounting nothing
+ * changes nothing.
+ */
+
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
+import EntitlementPolicyService from '@deepseek-ai/dsh-entitlement-policy'
+import type { Config as EntitlementConfig } from '@deepseek-ai/dsh-entitlement-policy'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import Image2ModeService from '../src/index.ts'
+
+const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_ENTITLEMENT_TEST_KEY'
+const BASE_URL = 'https://mono-image.example'
+
+const contexts: Context[] = []
+const roots: string[] = []
+
+/** Minimal attachment store: the entitlement paths never inspect image bytes. */
+class MemoryStore extends AttachmentStore {
+  readonly imageLimits = {
+    maxImageBytes: 1024 * 1024,
+    maxImagesPerMessage: 8,
+    maxMessageImageBytes: 1024 * 1024,
+    maxImagePixels: 4096,
+    maxImageDimension: 2000,
+    mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const,
+  }
+
+  private seq = 0
+
+  async validateImage(_input: SaveImageAttachment): Promise<void> {}
+
+  async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    this.seq += 1
+    return {
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(31)}${String(this.seq).padStart(2, '0')}`),
+      mediaType: input.mediaType,
+      bytes: input.data.byteLength,
+      width: 64,
+      height: 64,
+      ...input.name === undefined ? {} : { name: input.name },
+    }
+  }
+
+  async readImage(requested: ImageAttachmentRef, _signal?: AbortSignal): Promise<StoredImageAttachment> {
+    return { data: new Uint8Array([1, 2, 3]), ref: requested }
+  }
+}
+
+const jsonResponse = (value: unknown): Response =>
+  new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } })
+
+const pngResponse = (): Response =>
+  new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png' } })
+
+/** Every vendor call succeeds, so a refusal in these tests is always ours. */
+function stubVendorSuccess(): void {
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+    String(input).endsWith('/generate')
+      ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+      : pngResponse()))
+}
+
+async function mount(entitlements?: Partial<EntitlementConfig>, sharedRoot?: string): Promise<Context> {
+  const root = sharedRoot ?? await mkdtemp(join(tmpdir(), 'dsh-image2-entitlement-'))
+  if (sharedRoot === undefined) roots.push(root)
+  const ctx = new Context()
+  contexts.push(ctx)
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(Storage)
+  await ctx.plugin(StorageJson, { root: join(root, 'storage') })
+  await ctx.plugin(StorageDomain, { backend: 'json' })
+  await ctx.plugin(MemoryStore)
+  await ctx.plugin(ImageGenerationService, {
+    baseUrl: BASE_URL,
+    apiKeyEnv: API_KEY_ENV,
+    pollIntervalMs: 1,
+  })
+  if (entitlements !== undefined) {
+    await ctx.plugin(EntitlementPolicyService, { resetTimezone: 'Asia/Shanghai', ...entitlements })
+  }
+  await ctx.plugin(Image2ModeService)
+  process.env[API_KEY_ENV] = 'sk-test'
+  return ctx
+}
+
+beforeEach(() => { stubVendorSuccess() })
+
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await Promise.all(contexts.splice(0).map(item => item.fiber.dispose()))
+  await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
+})
+
+describe('generate admission', () => {
+  it('refuses a model this account may not run', async () => {
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2'] } })
+    const session = ctx.sessions.create(SessionId('e-model'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
+    })).rejects.toThrow(/image2\.model/)
+  })
+
+  it('refuses a high-definition tier this account may not run', async () => {
+    const ctx = await mount({ allow: { 'image2.hdSize': ['2K'] } })
+    const session = ctx.sessions.create(SessionId('e-hd'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+    })).rejects.toThrow(/image2\.hdSize/)
+  })
+
+  it('refuses more parallel slots than this account may open', async () => {
+    const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
+    const session = ctx.sessions.create(SessionId('e-variants'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 8,
+    })).rejects.toThrow(/8 images per run/)
+  })
+
+  it('admits a permitted selection', async () => {
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2'] } })
+    const session = ctx.sessions.create(SessionId('e-ok'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+    })
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('narrowed default', () => {
+  it('resolves an omitted selection to one this account may actually run', async () => {
+    // The shipped default is gpt-image-2/standard; forbidding it must not make
+    // an omitted selection resolve to a value the very next check refuses.
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
+    const session = ctx.sessions.create(SessionId('e-default'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+  })
+
+  it('fails loudly when no model is permitted at all', async () => {
+    const ctx = await mount({ allow: { 'image2.model': [] } })
+    const session = ctx.sessions.create(SessionId('e-none'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+    })).rejects.toThrow(/no image model available/)
+  })
+})
+
+describe('retrySlot is not a bypass', () => {
+  /** Run one job that succeeds, then widen nothing and retry its slot. */
+  async function jobOn(ctx: Context, sessionName: string) {
+    const session = ctx.sessions.create(SessionId(sessionName))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+    })
+    if (!result.ok) throw new Error('setup generate failed')
+    return { session, jobId: result.value.jobId }
+  }
+
+  it('refuses an override naming a model this account may not run', async () => {
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2', 'nano-banana-2'] } })
+    const { session, jobId } = await jobOn(ctx, 'e-retry-override')
+    await expect(ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId,
+      index: 0,
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
+    })).rejects.toThrow(/image2\.model/)
+  })
+
+  it('refuses a plain replay of a history row this account may no longer run', async () => {
+    // The row is written while the model is permitted, then the tenant is
+    // downgraded. The second composition shares the first's storage root, so
+    // it reopens the SAME history row — which is exactly what the gateway does
+    // when a role change relaunches a tenant backend over its own DSH_HOME.
+    const root = await mkdtemp(join(tmpdir(), 'dsh-image2-entitlement-'))
+    roots.push(root)
+    const permitted = await mount({
+      allow: { 'image2.model': ['nano-banana-2'], 'image2.hdSize': ['4K'] },
+    }, root)
+    const { jobId } = await jobOn(permitted, 'e-retry-replay')
+    await permitted.fiber.dispose()
+    contexts.splice(contexts.indexOf(permitted), 1)
+
+    const downgraded = await mount({ allow: { 'image2.model': ['gpt-image-2'] } }, root)
+    const session = downgraded.sessions.create(SessionId('e-retry-downgraded'))
+    // No override: the retry inherits the row's own nano-banana-2/4K, which
+    // this composition no longer permits.
+    await expect(downgraded.image2.retrySlot({ sessionId: session.id, jobId, index: 0 }))
+      .rejects.toThrow(/image2\.model/)
+  })
+})
+
+describe('daily quota', () => {
+  it('bills committed images, not requested ones', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2': 10 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-commit'))
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+    })
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2' })).toBe(9)
+  })
+
+  it('renders a spent limit as failed slots rather than throwing', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2': 1 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-spent'))
+    const request = {
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+      model: { model: 'gpt-image-2' as const, quality: 'standard' as const },
+    }
+    const first = await ctx.image2.generate(request)
+    expect(first.ok).toBe(true)
+    const second = await ctx.image2.generate(request)
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(second.value.snapshot.failed).toBe(1)
+    expect(second.value.snapshot.succeeded).toBe(0)
+    const slot = second.value.snapshot.slots[0]
+    expect(slot?.status).toBe('failed')
+    expect(slot?.errorSource).toBe('vendor')
+    expect(slot?.error).toMatch(/daily limit reached/)
+  })
+
+  it('refuses the whole run when the balance cannot cover every slot', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2': 1 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-partial'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 2,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(2)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2' })).toBe(1)
+  })
+})

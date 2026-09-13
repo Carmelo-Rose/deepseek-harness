@@ -17,6 +17,27 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
 import type { AspectRatio, ImageGenerationErrorSource, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import type { EntitlementCharge } from '@deepseek-ai/dsh-entitlement-policy'
+
+declare module '@deepseek-ai/dsh-entitlement-policy/types' {
+  interface EntitlementMap {
+    /**
+     * Images this tool produces. The tool takes no model argument — it runs the
+     * kernel default — so the vocabulary has exactly one member and the key
+     * exists to be metered, not narrowed: without it the agent loop would spend
+     * the same vendor budget through a channel no daily limit counts.
+     */
+    'generateImage.images': 'default'
+  }
+}
+
+/** The single metered route this tool offers. */
+const GENERATE_IMAGE_ROUTE = ['default'] as const
+
+/** The charge every run of this tool spends against. */
+const GENERATE_IMAGE_CHARGES: readonly EntitlementCharge[] = Object.freeze([
+  { key: 'generateImage.images' as const, value: 'default' },
+])
 
 /** Cordis plugin name. */
 export const name = 'tool-generate-image'
@@ -208,6 +229,12 @@ export function summaryText(value: SummaryInput): string {
  * @param config - plugin configuration; schemastery has already applied every default.
  */
 export function apply(ctx: Context, config: Config): void {
+  // Optional, like every other entitlement consumer: a composition without the
+  // policy meters nothing and runs exactly as before.
+  ctx.inject(['entitlementPolicy'], (scope: Context) => {
+    scope.effect(() => scope.entitlementPolicy.declare('generateImage.images', GENERATE_IMAGE_ROUTE), 'generate_image: usage entitlement')
+  })
+
   const resolved = config as ResolvedConfig
   ctx.tools.register(defineTool({
     name: 'generate_image',
@@ -290,6 +317,14 @@ export function apply(ctx: Context, config: Config): void {
       const aspectRatio = resolveAspectRatio(args.aspectRatio)
       const variants = resolveVariants(args.variants)
       const referenceImages = args.referenceImageUrls ?? latestUserImageRefs(exec, 6)
+      const policy = ctx.get('entitlementPolicy')
+      const denial = policy?.check(GENERATE_IMAGE_CHARGES, variants)
+      if (denial !== undefined) {
+        // Refused before the vendor is called. The throw becomes this call's
+        // isError result, so the model reads the limit as the tool's outcome
+        // and can say so instead of silently retrying.
+        throw new Error(`generate_image: ${denial.message}`)
+      }
       const run = ctx.imageGeneration.generate({
         prompt: args.prompt,
         aspectRatio,
@@ -317,6 +352,9 @@ export function apply(ctx: Context, config: Config): void {
           })
         }
       }
+      // Metered on committed images only, matching Image2: a failed slot
+      // produced nothing and must not spend the day's budget.
+      await policy?.consume(GENERATE_IMAGE_CHARGES, images.length)
       return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }
     },
   }))
