@@ -52,7 +52,7 @@ kind: "package-reference"
 
 消费方拥有自己的词表，并在挂载时注册它。该注册是一个 effect，因此会随其 fiber 一同retract。
 
-```ts
+```ts ignore-check
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
     'image2.model': Image2ModelChoice

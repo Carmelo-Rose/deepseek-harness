@@ -113,7 +113,9 @@ export class EntitlementPolicyService extends Service {
    */
   constructor(ctx: Context, config: Config) {
     super(ctx, 'entitlementPolicy')
+    /* v8 ignore next -- static Config already defaults `allow` to {}. */
     this.allowConfig = config.allow ?? {}
+    /* v8 ignore next -- static Config already defaults `dailyLimits` to {}. */
     this.limitConfig = config.dailyLimits ?? {}
     // A bogus zone is a load-time misconfiguration, not a per-call surprise:
     // Intl throws RangeError here rather than at the first quota read.
@@ -289,6 +291,7 @@ export class EntitlementPolicyService extends Service {
 
   /** The opened usage table, or a loud failure when read before `Service.init`. */
   private requireTable(): KvTable<EntitlementUsageKey, EntitlementUsageRow> {
+    /* v8 ignore next -- cordis does not expose a service on ctx until its Service.init resolves, so no caller can observe `table` unset. */
     if (this.table === undefined) throw new Error('entitlement-policy: usage domain is not open')
     return this.table
   }

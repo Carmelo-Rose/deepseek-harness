@@ -895,6 +895,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'entitlementPolicy',
+    summary: 'Per-composition entitlement narrowing and daily metering.',
+    description: 'Per-composition entitlement narrowing and daily metering. Consumers register their vocabularies with EntitlementPolicyService.declare and ask EntitlementPolicyService.check in the operation that spends, which is the only place a decision is enforced: a value the schema still admits and the UI no longer offers is refused here.',
+    methods: [
+      {
+        signature: 'readonly resetTimezone: string',
+        description: 'The IANA zone whose local midnight resets every daily count.',
+        parameters: [],
+      },
+      {
+        signature: 'declare<K extends EntitlementKey>(key: K, vocabulary: readonly EntitlementValue<K>[]): () => void',
+        description: 'Register one key\'s value vocabulary and resolve the narrowing over it. Validates that every configured value names a real member, so a typo like `gpt-image-3` fails this composition\'s load rather than narrowing to nothing at runtime. A configured key that nothing declares cannot be caught here — no Cordis hook says "every plugin has mounted" — which is what the `verify-entitlement-keys` build gate covers instead.',
+        parameters: [{ name: 'key', description: 'the entitlement key being declared.' }, { name: 'vocabulary', description: 'every value the consumer offers, in display order.' }],
+        returns: 'the disposer that retracts the declaration, per registry contribution rules.',
+      },
+      {
+        signature: 'allowedOf<K extends EntitlementKey>(key: K): readonly EntitlementValue<K>[]',
+        description: 'The permitted values of one key, in the consumer\'s display order. An undeclared key reads as empty rather than unrestricted: nothing has said what its vocabulary is, so nothing can be permitted from it.',
+        parameters: [{ name: 'key', description: 'the entitlement key to read.' }],
+        returns: 'the permitted values, narrowest-safe when the key is unknown.',
+      },
+      {
+        signature: 'isAllowed<K extends EntitlementKey>(key: K, value: EntitlementValue<K>): boolean',
+        description: 'Whether one value of a key is permitted by this composition.',
+        parameters: [{ name: 'key', description: 'the entitlement key to test under.' }, { name: 'value', description: 'the value to test.' }],
+        returns: 'true when the composition permits it.',
+      },
+      {
+        signature: 'check(charges: readonly EntitlementCharge[], count: number): EntitlementDenial | undefined',
+        description: 'Judge one operation\'s charges before it spends: every value must be permitted, and every metered value must have `count` units left today. Admission checks the whole request so an over-quota run is refused as a whole rather than half-produced; the units themselves are spent one at a time through EntitlementPolicyService.consume.',
+        parameters: [{ name: 'charges', description: 'the values this operation spends on.' }, { name: 'count', description: 'units the operation would consume from each metered value.' }],
+        returns: 'the first refusal, or `undefined` when the operation may proceed.',
+      },
+      {
+        signature: 'async consume(charges: readonly EntitlementCharge[], count: number): Promise<void>',
+        description: 'Spend `count` units against every metered value in `charges`. Called at the point the units become real — one produced image, not one requested image — so a retried failure does not bill the same output twice. Unmetered values write no row at all.',
+        parameters: [{ name: 'charges', description: 'the values this operation spent on.' }, { name: 'count', description: 'units to add to each metered value\'s day.' }],
+        returns: 'nothing, once every affected row is durable.',
+      },
+      {
+        signature: 'remainingOf(charge: EntitlementCharge): number | undefined',
+        description: 'Units left today for one metered value.',
+        parameters: [{ name: 'charge', description: 'the key and value to read.' }],
+        returns: 'the remaining units, or `undefined` when the value is unmetered.',
+      },
+    ],
+  },
+  {
     key: 'fileReferences',
     summary: 'Host capability for cancellable file-reference discovery.',
     description: 'Host capability for cancellable file-reference discovery.',
@@ -1585,6 +1633,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'readonly workspaceRoot: string',
         description: 'The absolute `workspace-write` fallback root for calls without a session cwd.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly escalationTargets: readonly SandboxMode[]',
+        description: 'The escalation targets this deployment permits — the shared `ESCALATION_TARGETS` ladder truncated to the configured `maxEscalation`. Enforcing tool families advertise this in their `sandbox_permissions` enum and hand it to `approveEscalation` as `allowedTargets`.',
         parameters: [],
       },
       {
@@ -4421,6 +4474,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EncodedImageAttachment',
     declaration: 'export interface EncodedImageAttachment {\n    mediaType: ImageMediaType;\n    data: string;\n    name?: string;\n}',
+  },
+  {
+    name: 'EntitlementCharge',
+    declaration: 'export interface EntitlementCharge {\n    readonly key: EntitlementKey;\n    readonly value: unknown;\n}',
+  },
+  {
+    name: 'EntitlementDenial',
+    declaration: 'export interface EntitlementDenial {\n    readonly reason: \'not-allowed\' | \'quota-exhausted\';\n    readonly key: EntitlementKey;\n    readonly value: string;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'EntitlementKey',
+    declaration: 'export type EntitlementKey = [\n    keyof EntitlementMap\n] extends [\n    never\n] ? string : Extract<keyof EntitlementMap, string>;',
+  },
+  {
+    name: 'EntitlementMap',
+    declaration: 'export interface EntitlementMap {\n}',
+  },
+  {
+    name: 'EntitlementValue',
+    declaration: 'export type EntitlementValue<K extends EntitlementKey> = K extends keyof EntitlementMap ? EntitlementMap[K] : unknown;',
   },
   {
     name: 'EpochHeader',

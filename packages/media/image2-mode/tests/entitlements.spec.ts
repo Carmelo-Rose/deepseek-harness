@@ -179,6 +179,50 @@ describe('narrowed default', () => {
     expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
+  it('resolves an omitted selection to an HD route when the permitted model has no standard tier', async () => {
+    // gpt-image-2.5-flare cannot run standard quality at all (supportsStandard:
+    // false), so a narrowed default for it must walk the model's own hdSizes
+    // rather than returning early on the supportsStandard branch.
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5-flare'], 'image2.hdSize': ['4K'] },
+    })
+    const session = ctx.sessions.create(SessionId('e-default-hd'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' })
+  })
+
+  it('skips a permitted HD-only model with no permitted size and keeps walking the list', async () => {
+    // gpt-image-2.5-flare is permitted but its only routes are HD sizes this
+    // composition also forbids, so resolution must continue past it instead
+    // of returning early, and land on the next permitted model.
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5-flare', 'nano-banana-2'], 'image2.hdSize': [] },
+    })
+    const session = ctx.sessions.create(SessionId('e-default-skip'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items[0]?.model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
+  })
+
   it('fails loudly when no model is permitted at all', async () => {
     const ctx = await mount({ allow: { 'image2.model': [] } })
     const session = ctx.sessions.create(SessionId('e-none'))
@@ -291,5 +335,50 @@ describe('daily quota', () => {
     if (!result.ok) return
     expect(result.value.snapshot.failed).toBe(2)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2' })).toBe(1)
+  })
+
+  it('renders a spent HD-size limit as a failed slot carrying the resolved size', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.hdSize': { '4K': 1 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-hd'))
+    const request = {
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+      model: { model: 'nano-banana-2' as const, quality: 'hd' as const, size: '4K' as const },
+    }
+    const first = await ctx.image2.generate(request)
+    expect(first.ok).toBe(true)
+    const second = await ctx.image2.generate(request)
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(second.value.snapshot.slots[0]?.status).toBe('failed')
+    expect(second.value.snapshot.slots[0]?.error).toMatch(/daily limit reached/)
+    expect(second.value.snapshot.imageSize).toBe('4K')
+  })
+
+  it('refuses a retrySlot once the balance the original run spent is gone', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2': 1 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-retry'))
+    const request = {
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+      model: { model: 'gpt-image-2' as const, quality: 'standard' as const },
+    }
+    const generated = await ctx.image2.generate(request)
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2' })).toBe(0)
+
+    // No override: the retry re-judges the row's own model against the
+    // balance the first run already spent, which is now exhausted.
+    const retried = await ctx.image2.retrySlot({ sessionId: session.id, jobId: generated.value.jobId, index: 0 })
+    expect(retried.ok).toBe(true)
+    if (!retried.ok) return
+    const slot = retried.value.snapshot.slots[0]
+    expect(slot?.status).toBe('failed')
+    expect(slot?.error).toMatch(/daily limit reached/)
   })
 })

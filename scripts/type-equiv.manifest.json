@@ -1747,6 +1747,16 @@
       "source": "packages/interaction/permission-presets/src/types.ts"
     },
     {
+      "doc": "docs/subsystems/entitlement-policy.md",
+      "symbol": "EntitlementCharge",
+      "source": "packages/interaction/entitlement-policy/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/entitlement-policy.md",
+      "symbol": "EntitlementDenial",
+      "source": "packages/interaction/entitlement-policy/src/types.ts"
+    },
+    {
       "doc": "docs/subsystems/plan.md",
       "symbol": "PlanModeConfig",
       "source": "packages/plan/plan-mode/src/index.ts"

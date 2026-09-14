@@ -550,6 +550,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'User-facing preset table (`workspace-write`/`danger-full-access`) bundling the sandbox-mode and approval-policy knobs; a switch writes one `permission/preset` event through to both knob events.',
   },
   {
+    key: 'entitlementPolicy',
+    pkg: 'entitlement-policy',
+    title: 'Entitlement policy',
+    mode: 'core',
+    implementations: [],
+    consumers: ['image2-mode', 'tool-generate-image'],
+    note: 'Per-composition narrowing and daily metering over consumer-declared vocabularies (`EntitlementMap`); absent from a composition, every declared value is unrestricted.',
+  },
+  {
     key: 'codeRuntime',
     pkg: 'code-runtime',
     title: 'Code-execution seam',

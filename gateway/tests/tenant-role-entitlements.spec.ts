@@ -52,12 +52,25 @@ describe('the shared tenant overlay', () => {
 })
 
 describe('the member role overlay', () => {
-  it('disables the image-generation host rows and touches nothing else', async () => {
+  it('narrows the entitlement policy instead of disabling the image-generation host rows', async () => {
     const rows = await rowsOf('roles/member.cordis.patch.yml')
     expect(rows).toEqual([
-      { id: 'tool-generate-image', disabled: true },
-      { id: 'image2-mode', disabled: true },
-      { id: 'ui-image2', disabled: true },
+      {
+        id: 'entitlement-policy',
+        name: '@deepseek-ai/dsh-entitlement-policy',
+        config: {
+          resetTimezone: 'Asia/Shanghai',
+          allow: {
+            'image2.model': ['gpt-image-2', 'nano-banana-2'],
+            'image2.hdSize': [],
+            'image2.variants': [1, 2],
+          },
+          dailyLimits: {
+            'image2.model': { 'gpt-image-2': 40, 'nano-banana-2': 40 },
+            'generateImage.images': { default: 20 },
+          },
+        },
+      },
     ])
   })
 })

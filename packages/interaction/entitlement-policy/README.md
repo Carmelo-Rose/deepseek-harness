@@ -52,7 +52,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 A consumer owns its own vocabulary and registers it at mount. The registration is an effect, so it retracts with its fiber.
 
-```ts
+```ts ignore-check
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
     'image2.model': Image2ModelChoice

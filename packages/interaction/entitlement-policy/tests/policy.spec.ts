@@ -87,6 +87,23 @@ describe('narrowing', () => {
     const ctx = await mount()
     expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual([])
   })
+
+  it('does not enforce a charge against a key nothing has declared', async () => {
+    // Unlike allowedOf, check() cannot refuse a key it has no vocabulary for:
+    // there is nothing to compare the charge's value against, so the loop
+    // skips it and the charge passes through unjudged.
+    const ctx = await mount({ allow: { 'test.model': ['alpha'] } })
+    expect(ctx.entitlementPolicy.check([{ key: 'test.model', value: 'beta' }], 1)).toBeUndefined()
+  })
+})
+
+describe('isAllowed', () => {
+  it('agrees with allowedOf for a permitted and a refused value', async () => {
+    const ctx = await mount({ allow: { 'test.model': ['alpha'] } })
+    ctx.entitlementPolicy.declare('test.model', MODELS)
+    expect(ctx.entitlementPolicy.isAllowed('test.model', 'alpha')).toBe(true)
+    expect(ctx.entitlementPolicy.isAllowed('test.model', 'beta')).toBe(false)
+  })
 })
 
 describe('misconfiguration fails loud', () => {
@@ -218,6 +235,15 @@ describe('projection', () => {
     const session = ctx.sessions.create()
     expect(JSON.stringify(ctx.sessionProjections.snapshot(session).values['entitlements']))
       .not.toContain('3')
+  })
+
+  it('folds an unrelated committed event as the identity, since no event narrows an entitlement', async () => {
+    const ctx = await mount({ allow: { 'test.model': ['alpha'] } })
+    ctx.entitlementPolicy.declare('test.model', MODELS)
+    const session = ctx.sessions.create()
+    const before = ctx.sessionProjections.snapshot(session).values['entitlements']
+    session.append('turn/start', { turn: 1 })
+    expect(ctx.sessionProjections.snapshot(session).values['entitlements']).toEqual(before)
   })
 })
 
