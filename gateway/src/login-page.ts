@@ -7,7 +7,13 @@ const ESCAPES: Record<string, string> = {
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;',
 }
 
-function escapeHtml(value: string): string {
+/**
+ * Escape a value for interpolation into inlined HTML. Exported so every page
+ * the gateway serves shares one escaper rather than each growing its own.
+ * @param value - untrusted text.
+ * @returns the text with HTML-significant characters replaced.
+ */
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ESCAPES[character] ?? character)
 }
 

@@ -149,26 +149,49 @@ export function loadUsers(file: string): Map<string, GatewayUser> {
 }
 
 /**
+ * Rewrite the whole table. Extracted so every writer emits the same shape: the
+ * file is regenerated from the parsed rows on each change, so a hand-added
+ * comment does not survive a write and the format cannot drift between the CLI
+ * and the admin console.
+ * @param file - absolute path of users.yaml.
+ * @param users - the complete table to persist.
+ */
+export function writeUsers(file: string, users: ReadonlyMap<string, GatewayUser>): void {
+  const rows = [...users.values()].sort((left, right) => left.name.localeCompare(right.name))
+  const body = rows.map(user => (
+    `  - name: ${user.name}\n    password: ${user.password}\n${user.role === undefined ? '' : `    role: ${user.role}\n`}`
+  )).join('')
+  writeFileSync(file, `# Gateway user table. Managed by \`bin.ts adduser\`; keep it out of git.\nusers:\n${body}`, { mode: 0o600 })
+}
+
+/**
  * Add or replace one user, preserving the rest of the table.
+ *
+ * This is the primitive the operator-side CLI writes through, and it carries no
+ * admin check on purpose: `bin.ts adduser --role admin` is the recovery channel
+ * that mints the first admin, and must keep working when no admin exists and
+ * therefore nobody could authorize it. The console's own writer
+ * (`applyUserRoleChange` in admin-authorization.ts) is the guarded path.
  * @param file - absolute path of users.yaml.
  * @param name - login name.
  * @param password - plaintext to hash.
+ * @param role - entitlement role to set; omitted keeps whatever the row had.
  * @returns whether an existing row was replaced.
  */
-export async function upsertUser(file: string, name: string, password: string): Promise<boolean> {
+export async function upsertUser(file: string, name: string, password: string, role?: string): Promise<boolean> {
   if (!isValidUsername(name)) {
     throw new Error(`gateway users: ${JSON.stringify(name)} is not a valid login name (a-z, 0-9, dot, dash, underscore; max 32)`)
+  }
+  if (role !== undefined && !isValidRole(role)) {
+    throw new Error(`gateway users: ${JSON.stringify(role)} is not a valid role name (a-z, 0-9, dot, dash, underscore; max 32)`)
   }
   if (password.length < 8) throw new Error('gateway users: password must be at least 8 characters')
   const users = loadUsers(file)
   const previous = users.get(name)
   const replaced = previous !== undefined
   // A password reset must not silently drop the person's entitlement role.
-  users.set(name, { name, password: await hashPassword(password), ...previous?.role === undefined ? {} : { role: previous.role } })
-  const rows = [...users.values()].sort((left, right) => left.name.localeCompare(right.name))
-  const body = rows.map(user => (
-    `  - name: ${user.name}\n    password: ${user.password}\n${user.role === undefined ? '' : `    role: ${user.role}\n`}`
-  )).join('')
-  writeFileSync(file, `# Gateway user table. Managed by \`bin.ts adduser\`; keep it out of git.\nusers:\n${body}`, { mode: 0o600 })
+  const kept = role ?? previous?.role
+  users.set(name, { name, password: await hashPassword(password), ...kept === undefined ? {} : { role: kept } })
+  writeUsers(file, users)
   return replaced
 }

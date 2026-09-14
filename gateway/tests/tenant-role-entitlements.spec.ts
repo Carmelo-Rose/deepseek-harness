@@ -36,6 +36,9 @@ function config(over: Partial<GatewayConfig> = {}): GatewayConfig {
   return {
     rolePatches: { admin: ['/patches/admin.yml'], member: ['/patches/member.yml'] },
     defaultRole: 'member',
+    // Unset means the admin console writes no generated overlays, which is the
+    // shipped default and the pre-console behaviour these cases assert.
+    consoleOverlayDir: '',
     ...over,
   } as GatewayConfig
 }

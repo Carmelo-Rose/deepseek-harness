@@ -31,8 +31,12 @@ declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   }
 }
 
-/** The single metered route this tool offers. */
-const GENERATE_IMAGE_ROUTE = ['default'] as const
+/**
+ * The single metered route this tool offers. Exported so
+ * `scripts/gen-entitlement-catalog.ts` publishes the same vocabulary this
+ * plugin declares, instead of restating it where the two could drift apart.
+ */
+export const GENERATE_IMAGE_ROUTE = ['default'] as const
 
 /** The charge every run of this tool spends against. */
 const GENERATE_IMAGE_CHARGES: readonly EntitlementCharge[] = Object.freeze([

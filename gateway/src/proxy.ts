@@ -68,12 +68,15 @@ function forwardHeaders(headers: IncomingHttpHeaders, backend: TenantBackend): I
  * @param res - the client response, owned by this call.
  * @param backend - the ready tenant backend.
  * @param supervisor - owner of the backend cookie jar and activity clock.
+ * @param offerConsole - whether to inject the admin console entry point, which
+ *   only holders of an `admin.roles` role ever see.
  */
 export function proxyHttp(
   req: IncomingMessage,
   res: ServerResponse,
   backend: TenantBackend,
   supervisor: Supervisor,
+  offerConsole = false,
 ): void {
   supervisor.touch(backend)
   // Streamed responses (SSE, chunked model output) must not wait on Nagle.
@@ -111,11 +114,17 @@ export function proxyHttp(
       const chunks: Buffer[] = []
       upstreamRes.on('data', (chunk: Buffer) => { chunks.push(chunk) })
       upstreamRes.on('end', () => {
-        const snippet = '<form method="post" action="/__gw/logout" '
-          + 'style="position:fixed;right:12px;bottom:12px;z-index:2147483647;margin:0">'
-          + '<button type="submit" style="font:12px/1 system-ui,sans-serif;padding:6px 10px;'
-          + 'border:0;border-radius:6px;background:#b42318;color:#fff;cursor:pointer;opacity:.85">退出</button>'
-          + '</form>'
+        const BUTTON = 'font:12px/1 system-ui,sans-serif;padding:6px 10px;border:0;border-radius:6px;'
+          + 'color:#fff;cursor:pointer;opacity:.85;text-decoration:none;display:inline-block'
+        const console_ = offerConsole
+          ? `<a href="/__gw/admin" style="${BUTTON};background:#3b6ef6">管理台</a>`
+          : ''
+        const snippet = '<div style="position:fixed;right:12px;bottom:12px;z-index:2147483647;'
+          + 'display:flex;gap:8px;align-items:center">'
+          + console_
+          + '<form method="post" action="/__gw/logout" style="margin:0">'
+          + `<button type="submit" style="${BUTTON};background:#b42318">退出</button>`
+          + '</form></div>'
         let html = Buffer.concat(chunks).toString('utf8')
         html = html.includes('</body>')
           ? html.replace(/<\/body>(?![\s\S]*<\/body>)/, `${snippet}</body>`)

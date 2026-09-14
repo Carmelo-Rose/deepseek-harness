@@ -2,7 +2,7 @@
  * Entry point for the DSH LAN multi-tenant gateway.
  *
  *   node --import tsx/esm gateway/src/bin.ts serve
- *   node --import tsx/esm gateway/src/bin.ts adduser <name> [password]
+ *   node --import tsx/esm gateway/src/bin.ts adduser <name> [password] [--role <role>]
  *   node --import tsx/esm gateway/src/bin.ts users
  *
  * WHAT THIS IS. One `dsh web` process per logged-in user, each with its own
@@ -28,7 +28,11 @@ import { loadUsers, upsertUser } from './users.ts'
 const USAGE = `dsh gateway
 
   serve                      run the gateway (default)
-  adduser <name> [password]  add or reset a user in users.yaml
+  adduser <name> [password] [--role <role>]
+                             add or reset a user in users.yaml; --role sets the
+                             entitlement role, and is how the first admin is
+                             created, since the admin console cannot mint one
+                             before any admin exists
   users                      list the configured login names
 `
 
@@ -42,16 +46,44 @@ async function promptPassword(): Promise<string> {
   }
 }
 
+/** `adduser` positionals with `--role <role>` / `--role=<role>` lifted out. */
+function takeRoleFlag(args: readonly string[]): { positionals: string[]; role?: string } {
+  const positionals: string[] = []
+  let role: string | undefined
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (arg === undefined) continue
+    if (arg === '--role') {
+      const value = args[index + 1]
+      if (value === undefined) throw new Error('gateway: --role needs a role name')
+      role = value
+      index += 1
+      continue
+    }
+    if (arg.startsWith('--role=')) {
+      role = arg.slice('--role='.length)
+      continue
+    }
+    positionals.push(arg)
+  }
+  return { positionals, ...role === undefined ? {} : { role } }
+}
+
 async function adduser(args: readonly string[]): Promise<number> {
   const config = loadGatewayConfig()
-  const name = args[0]
+  const { positionals, role } = takeRoleFlag(args)
+  const name = positionals[0]
   if (name === undefined) {
     process.stderr.write('gateway: adduser needs a login name\n')
     return 2
   }
-  const password = args[1] ?? await promptPassword()
-  const replaced = await upsertUser(config.usersFile, name, password)
+  const password = positionals[1] ?? await promptPassword()
+  const replaced = await upsertUser(config.usersFile, name, password, role)
   process.stdout.write(`gateway: ${replaced ? 'reset password for' : 'added'} ${name} in ${config.usersFile}\n`)
+  if (role !== undefined) {
+    const admin = config.adminRoles.includes(role) ? ' (an admin role: they may use /__gw/admin)' : ''
+    process.stdout.write(`gateway: their entitlement role is ${role}${admin}\n`)
+  }
   process.stdout.write(`gateway: their home will be ${config.tenantRoot}\\${name}\n`)
   return 0
 }
