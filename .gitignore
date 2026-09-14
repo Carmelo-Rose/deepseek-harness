@@ -49,6 +49,7 @@ worktrees/
 
 # WorkBuddy local state: memory notes, scratch space, and run logs. Never shipped.
 .workbuddy/
+.workbuddy-ai/
 .workbuddy-product-*.log
 
 # Local llama-swap / gateway operation scripts and logs
