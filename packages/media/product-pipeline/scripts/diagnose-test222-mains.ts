@@ -13,18 +13,7 @@ import {
   type NormalizedBox,
 } from '../src/calibrated-shadow.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
-
-function loadEnv(path: string): void {
-  if (!existsSync(path)) return
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
-    const trimmed = line.trim()
-    if (trimmed === '' || trimmed.startsWith('#')) continue
-    const index = trimmed.indexOf('=')
-    if (index < 0) continue
-    const key = trimmed.slice(0, index).trim()
-    if (process.env[key] === undefined) process.env[key] = trimmed.slice(index + 1).trim()
-  }
-}
+import { loadEnv } from './env.ts'
 
 function boxFromMask(data: Buffer, side: number, channels: number): NormalizedBox {
   let left = side

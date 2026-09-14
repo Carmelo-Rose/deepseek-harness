@@ -3,7 +3,6 @@
  * Usage from repo root:
  *   node --import tsx/esm packages/media/product-pipeline/scripts/export-slot56-gold-regression.ts
  */
-import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +10,8 @@ import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
 import { measureProductBox } from '../src/calibrated-shadow.ts'
+import { loadEnv } from './env.ts'
+import { sha256 } from './shared.ts'
 
 const WHITE_FIELD_SIDE = 800
 
@@ -25,19 +26,6 @@ async function whiteFieldPlateFromJpeg(sourcePath: string): Promise<Buffer> {
     .toBuffer()
 }
 
-function loadEnv(envPath: string): void {
-  if (!existsSync(envPath)) return
-  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/u)) {
-    const trimmed = line.trim()
-    if (trimmed === '' || trimmed.startsWith('#')) continue
-    const index = trimmed.indexOf('=')
-    if (index < 0) continue
-    const key = trimmed.slice(0, index).trim()
-    if (process.env[key] === undefined) process.env[key] = trimmed.slice(index + 1).trim()
-  }
-}
-
-const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 loadEnv(path.join(repoRoot, '.env'))

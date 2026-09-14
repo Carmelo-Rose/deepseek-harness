@@ -24,6 +24,9 @@ export const remoteDefaultResponses: RemoteTable = {
     }),
     // ui-agent-preset hero chip and header label on first mount.
     'agentPresets/list': ok({ presets: [], authorable: false }),
+    // ui-settings-models `ModelDirectoryStore.load()` when the onboarding dialog first mounts.
+    'llm/listProviders': ok([]),
+    'llm/listConfigurableProviders': ok([]),
     // cordis-client-runner `ClientCordisInspectRegistry.sync` at apply and on `connection/reset`.
     'dynamicCordisRunner/syncInspectManifest': ok(null),
     // ui-cordis inventory at apply and on `connection/reset`.

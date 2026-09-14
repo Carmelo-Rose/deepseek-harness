@@ -2036,9 +2036,21 @@ importers:
       '@deepseek-ai/dsh-tool-subagent':
         specifier: workspace:^
         version: link:../../subagent/tool-subagent
+      '@deepseek-ai/dsh-tool-video-to-prompt':
+        specifier: workspace:^
+        version: link:../../media/tool-video-to-prompt
       '@deepseek-ai/dsh-ui-image-to-prompt':
         specifier: workspace:^
         version: link:../../media/ui-image-to-prompt
+      '@deepseek-ai/dsh-ui-video-to-prompt':
+        specifier: workspace:^
+        version: link:../../media/ui-video-to-prompt
+      '@deepseek-ai/dsh-video-resolve':
+        specifier: workspace:^
+        version: link:../../media/video-resolve
+      '@deepseek-ai/dsh-video-resolve-douyin':
+        specifier: workspace:^
+        version: link:../../media/video-resolve-douyin
       '@deepseek-ai/dsh-web-frontend':
         specifier: workspace:^
         version: link:../../../apps/web

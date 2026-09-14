@@ -19,28 +19,10 @@ import {
   readAngleVisionPluginConfigFromEnv,
   resolveAngleVisionApiKey,
 } from '../src/vision-angle.ts'
+import { loadEnv } from './env.ts'
+import { mimeForExt } from './shared.ts'
 
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp'])
-
-function loadEnv(envPath: string): void {
-  if (!existsSync(envPath)) return
-  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/u)) {
-    const trimmed = line.trim()
-    if (trimmed === '' || trimmed.startsWith('#')) continue
-    const index = trimmed.indexOf('=')
-    if (index < 0) continue
-    const key = trimmed.slice(0, index).trim()
-    if (process.env[key] === undefined) process.env[key] = trimmed.slice(index + 1).trim()
-  }
-}
-
-function mimeForExt(ext: string): string {
-  switch (ext.toLowerCase()) {
-    case '.png': return 'image/png'
-    case '.webp': return 'image/webp'
-    default: return 'image/jpeg'
-  }
-}
 
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
 loadEnv(path.join(repoRoot, '.env'))
