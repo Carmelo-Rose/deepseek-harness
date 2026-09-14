@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -19,7 +20,10 @@ import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { image2HistoryDomainSpec } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
-import { IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, isImage2ModelSelection, resolveImage2Model } from './types.ts'
+import {
+  IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
+} from './types.ts'
 import type {
   Image2CancelRequest,
   Image2CancelResult,
@@ -56,6 +60,7 @@ import type {
   Image2SplitPanelsResult,
   Image2SplitPanelsValue,
   Image2Success,
+  Image2VariantCount,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -165,14 +170,96 @@ function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
 }
 
 /**
+ * The entitlement charges one Image2 run spends on: always the model, plus the
+ * high-definition tier when the run asks for one. The parallel-slot count is
+ * an admission cap rather than a charge, so it is judged separately and never
+ * metered — a daily limit counts images produced, not menu widths.
+ * @param selection - the resolved model + quality selection the run will use.
+ * @returns the charges to admit and, on success, to consume against.
+ */
+function image2Charges(selection: Image2ModelSelection): readonly EntitlementCharge[] {
+  return Object.freeze([
+    { key: 'image2.model' as const, value: selection.model },
+    ...selection.quality === 'hd' ? [{ key: 'image2.hdSize' as const, value: selection.size }] : [],
+  ])
+}
+
+/**
+ * Resolve the default selection this composition may actually run. The shipped
+ * default is `gpt-image-2` at standard quality; a composition that forbids that
+ * model would otherwise have `resolveSelection(undefined)` hand back a value
+ * the very next check refuses, so the default follows the permitted set: the
+ * first permitted model, at standard quality when it takes one, otherwise at
+ * its first permitted HD size.
+ * @param policy - the composition's entitlement policy, absent when unmounted.
+ * @returns a selection the composition permits, or the shipped default when unrestricted.
+ */
+function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): Image2ModelSelection {
+  if (policy === undefined) return IMAGE2_DEFAULT_MODEL
+  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)) return IMAGE2_DEFAULT_MODEL
+  const models = policy.allowedOf('image2.model')
+  const hdSizes = policy.allowedOf('image2.hdSize')
+  for (const model of IMAGE2_MODEL_CHOICES) {
+    if (!models.includes(model)) continue
+    const capability = IMAGE2_MODEL_CAPABILITIES[model]
+    if (capability.supportsStandard) return Object.freeze({ model, quality: 'standard' as const })
+    const size = capability.hdSizes.find(candidate => hdSizes.includes(candidate))
+    if (size !== undefined) return Object.freeze({ model, quality: 'hd' as const, size })
+  }
+  // Every model is forbidden, or every permitted model's only routes are HD
+  // sizes this composition also forbids. There is no legal default to return,
+  // and inventing one would be a value the next check refuses anyway.
+  throw new Error('image2: this account has no image model available')
+}
+
+/**
+ * Render a spent daily quota as a fully failed checkpoint. Quota refusal is an
+ * expected runtime condition rather than a malformed request, so it reaches the
+ * user through the grid's existing failure presentation instead of a dedicated
+ * quota surface: every requested slot lands failed carrying the limit text.
+ * @param variants - slots the refused request asked for.
+ * @param selection - the selection it asked to run.
+ * @param message - the limit text to show on each slot.
+ * @returns the terminal checkpoint to log and return.
+ */
+function quotaDeniedSnapshot(
+  variants: number,
+  selection: Image2ModelSelection,
+  message: string,
+): Image2JobSnapshot {
+  const resolved = resolveImage2Model(selection)
+  return Object.freeze({
+    slots: Object.freeze(Array.from({ length: variants }, (_unused, index) => Object.freeze({
+      index,
+      status: 'failed' as const,
+      attempt: 0,
+      error: message,
+      // The composition's own refusal, classified as the vendor arm so a spent
+      // quota reads in the grid exactly like an upstream rejection.
+      errorSource: 'vendor' as const,
+      errorDetail: message,
+    }))),
+    succeeded: 0,
+    failed: variants,
+    stopped: false,
+    model: resolved.model,
+    ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+  })
+}
+
+/**
  * Resolve the request's model selection, defaulting an omitted one and
  * rejecting anything outside the per-model legal routes (an unknown model, or a
  * quality/size pair the model cannot take) loudly.
  * @param selection - the wire selection, possibly absent.
+ * @param policy - the composition's entitlement policy, which narrows the default.
  * @returns the validated selection.
  */
-function resolveSelection(selection: Image2ModelSelection | undefined): Image2ModelSelection {
-  if (selection === undefined) return IMAGE2_DEFAULT_MODEL
+function resolveSelection(
+  selection: Image2ModelSelection | undefined,
+  policy: EntitlementPolicyService | undefined,
+): Image2ModelSelection {
+  if (selection === undefined) return resolveDefaultSelection(policy)
   if (!isImage2ModelSelection(selection)) {
     throw new Error('image2: model must be a supported model/quality pair')
   }
@@ -274,6 +361,55 @@ export class Image2ModeService extends TypertRemoteService {
    */
   constructor(ctx: Context) {
     super(ctx, 'image2')
+    // Entitlements are optional: a composition without the policy runs every
+    // model, size, and slot count, which is what headless and CLI profiles do.
+    ctx.inject(['entitlementPolicy'], (scope: Context) => {
+      scope.effect(() => scope.entitlementPolicy.declare('image2.model', IMAGE2_MODEL_CHOICES), 'image2: model entitlement')
+      scope.effect(() => scope.entitlementPolicy.declare('image2.hdSize', IMAGE2_HD_SIZES), 'image2: hd-size entitlement')
+      scope.effect(() => scope.entitlementPolicy.declare('image2.variants', IMAGE2_VARIANT_COUNTS), 'image2: variant-count entitlement')
+    })
+  }
+
+  /**
+   * The composition's entitlement policy, or `undefined` when none is mounted.
+   * Read through `ctx.get` because the policy is optional rather than injected:
+   * every profile that does not compose it must keep working unrestricted.
+   */
+  private get entitlements(): EntitlementPolicyService | undefined {
+    return this.ctx.get('entitlementPolicy')
+  }
+
+  /**
+   * Admit one run against the composition's entitlements. A value the
+   * composition forbids throws: the client never offers it, so a request
+   * carrying one is malformed rather than merely unlucky. A spent daily quota
+   * instead returns the text to render on failed slots, because hitting a limit
+   * is ordinary use.
+   * @param selection - the resolved model + quality selection.
+   * @param variants - slots the request asks for.
+   * @returns the quota text when the daily limit is spent, otherwise `undefined`.
+   */
+  private admitEntitlements(selection: Image2ModelSelection, variants: number): string | undefined {
+    const policy = this.entitlements
+    if (policy === undefined) return undefined
+    if (!policy.isAllowed('image2.variants', variants as Image2VariantCount)) {
+      throw new Error(`image2: ${variants} images per run is not available on this account`)
+    }
+    const denial = policy.check(image2Charges(selection), variants)
+    if (denial === undefined) return undefined
+    if (denial.reason === 'not-allowed') throw new Error(`image2: ${denial.message}`)
+    return denial.message
+  }
+
+  /**
+   * Spend one unit of daily quota per image this run actually committed.
+   * @param selection - the selection the run used.
+   * @param produced - slots that finished with a committed image.
+   * @returns nothing, once every affected count is durable.
+   */
+  private async consumeEntitlements(selection: Image2ModelSelection, produced: number): Promise<void> {
+    if (produced <= 0) return
+    await this.entitlements?.consume(image2Charges(selection), produced)
   }
 
   /** Open and own the workspace-level Image2 history domain. */
@@ -298,7 +434,8 @@ export class Image2ModeService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const references = await this.admitImages(request.images)
-    const selection = resolveSelection(request.model)
+    const selection = resolveSelection(request.model, this.entitlements)
+    const quotaDenial = this.admitEntitlements(selection, request.variants)
     const resolved = resolveImage2Model(selection)
     const generationPrompt = request.generationPrompt ?? request.prompt
     const jobId = randomUUID() as Image2JobId
@@ -311,6 +448,29 @@ export class Image2ModeService extends TypertRemoteService {
       variants: request.variants,
       snapshot,
     })
+    if (quotaDenial !== undefined) {
+      // The run never reaches the vendor: the job opens and closes on the same
+      // fully-failed checkpoint, so the grid shows the limit where the images
+      // would have been, and the row stays retryable once the day rolls over.
+      const denied = quotaDeniedSnapshot(request.variants, selection, quotaDenial)
+      session.append('image2/job-start', payload(denied))
+      this.titleSessionIfUntitled(session)
+      session.append('image2/job-end', payload(denied))
+      await this.requireTable().put(jobId, Object.freeze({
+        jobId,
+        createdAt: Date.now(),
+        sessionId: request.sessionId,
+        prompt: request.prompt,
+        generationPrompt,
+        model: selection,
+        aspectRatio: request.aspectRatio,
+        variants: request.variants,
+        snapshot: denied,
+        references,
+        favorite: false,
+      }))
+      return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
+    }
     const started: { value: boolean } = { value: false }
     const run = this.ctx.imageGeneration.generate({
       prompt: generationPrompt,
@@ -339,6 +499,10 @@ export class Image2ModeService extends TypertRemoteService {
         this.titleSessionIfUntitled(session)
       }
       session.append('image2/job-end', payload(terminal))
+      // Metered at the commit point, not at admission: only slots that
+      // actually produced an image are billed, so a failed slot costs nothing
+      // and its later `retrySlot` bills exactly the image it finally makes.
+      await this.consumeEntitlements(selection, terminal.succeeded)
       await this.requireTable().put(jobId, Object.freeze({
         jobId,
         createdAt: Date.now(),
@@ -382,6 +546,10 @@ export class Image2ModeService extends TypertRemoteService {
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
       }
+      // Both retry routes are judged, because both can name a selection this
+      // account may no longer run: an override picks one directly, and a plain
+      // replay inherits the row's, which a downgraded tenant must not keep
+      // running off an old history row.
       const selection = override ?? row.model
       const resolved = resolveImage2Model(selection)
       const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
@@ -393,6 +561,13 @@ export class Image2ModeService extends TypertRemoteService {
         variants: row.variants,
         snapshot,
       })
+      const quotaDenial = this.admitEntitlements(selection, 1)
+      if (quotaDenial !== undefined) {
+        const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), override)
+        session.append('image2/job-end', payload(denied))
+        await table.put(request.jobId, Object.freeze({ ...row, snapshot: denied }))
+        return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: denied }))
+      }
       // The retry replays the row, never the composer: the prompt, resolution,
       // and references it re-runs with are the ones that produced the hole in
       // this grid. The model is the row's own, unless `override` names a
@@ -414,8 +589,10 @@ export class Image2ModeService extends TypertRemoteService {
       })
       this.liveJobs.set(request.jobId, run)
       try {
-        const merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result), override)
+        const rerun = snapshotOf(await run.result)
+        const merged = mergeSlot(row.snapshot, request.index, rerun, override)
         session.append('image2/job-end', payload(merged))
+        await this.consumeEntitlements(selection, rerun.succeeded)
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))
       } finally {

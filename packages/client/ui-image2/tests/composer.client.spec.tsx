@@ -235,6 +235,7 @@ describe('Image2Chip', () => {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       return <Image2Chip {...{
         useStore: store.useStore,
+        useProjection: () => undefined,
         actions: store.actions,
         inputActions: { setDraft },
         useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
@@ -388,6 +389,7 @@ describe('Image2Chip', () => {
     const store = makeStore('chip-menus')
     render(<Image2Chip {...chipProps({
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       setPresentation: vi.fn(),
       registerSubmitInterceptor: () => () => undefined,
@@ -418,6 +420,7 @@ describe('Image2Chip', () => {
     let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
     render(<Image2Chip {...{
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: (select: (id: string | null) => string | null): string | null => select(null),
       useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
@@ -472,6 +475,7 @@ describe('Image2Dock', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       inputActions: { setDraft },
@@ -508,6 +512,7 @@ describe('Image2Dock template track lifecycle', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
@@ -534,6 +539,7 @@ describe('Image2Dock template track lifecycle', () => {
       sessionId: 's1',
       session: { blank: false },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
@@ -606,6 +612,7 @@ describe('Image2UsePrompt', () => {
       prompt: '反推提示',
       inputActions: { setDraft },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       setFocus,
       t,
@@ -648,6 +655,7 @@ describe('Image2Chip intercept branches', () => {
     const imageAttachmentIds = vi.fn((ids: readonly string[]) => ids)
     const { unmount } = render(<Image2Chip {...chipProps({
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       setPresentation,
       setSubjectBlock,
@@ -698,6 +706,7 @@ describe('Image2Chip intercept branches', () => {
     const setPresentationAfter = vi.fn()
     const view = render(<Image2Chip {...chipProps({
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       setPresentation: setPresentationAfter,
       registerSubmitInterceptor: (fn: typeof interceptor) => {
@@ -726,6 +735,7 @@ describe('Image2Chip intercept branches', () => {
     const setPresentation = vi.fn()
     render(<Image2Chip {...chipProps({
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       setPresentation,
       registerSubmitInterceptor: (fn: typeof interceptor) => {
@@ -755,6 +765,7 @@ describe('Image2Dock controls and history actions', () => {
     const { rerender } = render(<Image2Dock {...{
       sessionId: 's1',
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(false),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
@@ -774,6 +785,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
@@ -816,6 +828,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       inputActions: { setDraft: vi.fn() },
@@ -859,6 +872,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
@@ -880,6 +894,7 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1',
       session: { blank: true },
       useStore: store.useStore,
+      useProjection: () => undefined,
       actions: store.actions,
       useToolFocus: makeFocus(true),
       useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),

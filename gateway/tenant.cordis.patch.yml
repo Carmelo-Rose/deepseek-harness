@@ -24,6 +24,37 @@
     - id: ui-workspace-managed
       name: '@deepseek-ai/dsh-client-ui-workspace-managed'
 
+    # Option-level entitlements. The TIGHT set lives here rather than in each
+    # role file on purpose: a role overlay added later that forgets to mention
+    # entitlements inherits this narrowing instead of silently inheriting every
+    # paid option. `admin` widens it explicitly.
+    #
+    # The service is composed ONLY for gateway tenants. Every other profile
+    # leaves it unmounted, which is what makes "no entitlement policy" mean
+    # "unrestricted" for headless, CLI, SDK, and the ordinary web app — no
+    # composition of theirs changes, and no usage domain is opened.
+    - id: entitlement-policy
+      name: '@deepseek-ai/dsh-entitlement-policy'
+      config:
+        # No default exists for this: "per day" is not a determinate span until
+        # the deployment names the zone whose midnight ends it.
+        resetTimezone: Asia/Shanghai
+        allow:
+          image2.model: ['gpt-image-2', 'nano-banana-2']
+          # Empty permits no high-definition route at all; a tenant that may
+          # run HD gets the sizes listed by its own role overlay.
+          image2.hdSize: []
+          image2.variants: [1, 2]
+        dailyLimits:
+          image2.model:
+            gpt-image-2: 100
+            nano-banana-2: 100
+          # The model-driven tool takes no model argument, so it is metered
+          # rather than narrowed: without this row the agent loop would spend
+          # the same vendor budget through a channel no limit counts.
+          generateImage.images:
+            default: 50
+
 # Point the workspace-write fallback root at the tenant's active Workspace
 # tree instead of process.cwd(), which for a gateway-launched backend is the
 # repository itself.
@@ -31,11 +62,17 @@
 # only governs agentless calls and sessions without a cwd. Keeping every tenant
 # Workspace under its managed root is what makes the normal product path
 # tenant-specific; the managed provider separately owns scratch directories.
+#
+# `maxEscalation` closes the one-shot escalation route that bypasses the
+# permission presets below: without it a tenant agent could ask for
+# danger-full-access and a browser user could grant it, running the command
+# outside the sandbox entirely. The admin role overlay raises this back.
 - id: sandbox-policy
   name: '@deepseek-ai/dsh-sandbox-policy'
   config:
     mode: workspace-write
     workspaceRoot: !!js process.env.DSH_TENANT_ROOT ?? process.cwd()
+    maxEscalation: workspace-write
 
 # `presets` is a schemastery dict with a default, so configuring it REPLACES the
 # whole table rather than merging. Omitting danger-full-access therefore removes

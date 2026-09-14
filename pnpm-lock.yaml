@@ -3058,6 +3058,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-tool':
         specifier: workspace:^
         version: link:../ui-tool
+      '@deepseek-ai/dsh-entitlement-policy':
+        specifier: workspace:^
+        version: link:../../interaction/entitlement-policy
       '@deepseek-ai/dsh-image2-mode':
         specifier: workspace:^
         version: link:../../media/image2-mode
@@ -7096,6 +7099,31 @@ importers:
         specifier: workspace:^
         version: link:../../typert/protocol
 
+  packages/interaction/entitlement-policy:
+    dependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:^
+        version: link:../../util/brand
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:^
+        version: link:../../core/session
+      '@deepseek-ai/dsh-session-projection':
+        specifier: workspace:^
+        version: link:../../session/session-projection
+      '@deepseek-ai/dsh-storage-domain':
+        specifier: workspace:^
+        version: link:../../storage/storage-domain
+
   packages/interaction/permission-presets:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -7770,6 +7798,9 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:^
         version: link:../../util/brand
+      '@deepseek-ai/dsh-entitlement-policy':
+        specifier: workspace:^
+        version: link:../../interaction/entitlement-policy
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:^
         version: link:../image-generation
@@ -7876,6 +7907,9 @@ importers:
       '@deepseek-ai/dsh-attachment':
         specifier: workspace:^
         version: link:../../attachment/attachment
+      '@deepseek-ai/dsh-entitlement-policy':
+        specifier: workspace:^
+        version: link:../../interaction/entitlement-policy
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:^
         version: link:../image-generation

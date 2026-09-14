@@ -1,7 +1,8 @@
 /**
  * The sandbox POLICY home (`ctx.sandboxPolicy`): the single owner of the
  * deployment's sandbox fallbacks plus per-session resolution: the file-effect
- * {@link SandboxMode}, the `workspace-write` root, and the override kit (the
+ * {@link SandboxMode}, the `workspace-write` root, the escalation ceiling every
+ * enforcing tool family advertises and enforces, and the override kit (the
  * `sandbox/mode` event, its fold, and its write path; the fold is the
  * `sandboxMode` session-projection unit registered here, while the event and
  * write path come from `./session-mode.ts`).
@@ -25,7 +26,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
-import { canonicalPath, type SandboxExecutionPolicy, type SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_TARGETS, canonicalPath, type SandboxExecutionPolicy, type SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-system-prompt'
@@ -75,6 +76,14 @@ export interface Config {
    * `process.cwd()`). Normal agent calls use their session cwd instead.
    */
   workspaceRoot?: string
+  /**
+   * Widest mode a one-shot escalation may reach, whatever the user approves
+   * (default: `danger-full-access`, i.e. no ceiling). A deployment that must
+   * never hand out unconfined file access sets `workspace-write`; the ladder
+   * is ordered, so a ceiling — not an arbitrary target set — is the whole
+   * vocabulary needed.
+   */
+  maxEscalation?: SandboxMode
 }
 
 /** Inputs that select the sandbox policy for one capability call. */
@@ -113,6 +122,9 @@ export class SandboxPolicyService extends Service {
     // No schema default: process.cwd() is resolved in the constructor so the
     // stored root is always absolute regardless of how it was supplied.
     workspaceRoot: z.string(),
+    // The default IS the pre-ceiling behavior: every existing composition
+    // keeps advertising and granting the full escalation ladder untouched.
+    maxEscalation: z.union(['read-only', 'workspace-write', 'danger-full-access'] as const).default('danger-full-access'),
   })
 
   static inject = ['sessionProjections']
@@ -121,6 +133,13 @@ export class SandboxPolicyService extends Service {
   readonly defaultMode: SandboxMode
   /** The absolute `workspace-write` fallback root for calls without a session cwd. */
   readonly workspaceRoot: string
+  /**
+   * The escalation targets this deployment permits — the shared
+   * `ESCALATION_TARGETS` ladder truncated to the configured `maxEscalation`.
+   * Enforcing tool families advertise this in their `sandbox_permissions`
+   * enum and hand it to `approveEscalation` as `allowedTargets`.
+   */
+  readonly escalationTargets: readonly SandboxMode[]
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sandboxPolicy')
     // schemastery (static Config) already filled `mode`; the cast records that
@@ -128,6 +147,10 @@ export class SandboxPolicyService extends Service {
     // the process cwd is real branching, resolved absolute either way.
     this.defaultMode = config.mode as SandboxMode
     this.workspaceRoot = resolveWorkspaceRoot(config.workspaceRoot ?? process.cwd())
+    // The ladder is ordered narrow-to-wide, so a ceiling is a prefix cut.
+    // `read-only` is the ladder's floor rather than a target, so a `read-only`
+    // ceiling truncates to nothing: this deployment escalates to no mode.
+    this.escalationTargets = ESCALATION_TARGETS.slice(0, ESCALATION_TARGETS.indexOf(config.maxEscalation as SandboxMode) + 1)
 
     ctx.sessionProjections.register({
       key: 'sandboxMode',

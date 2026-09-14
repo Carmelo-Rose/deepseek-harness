@@ -15,7 +15,9 @@ import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@deepseek-a
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 
-async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string } = {}) {
+type Mode = 'read-only' | 'workspace-write' | 'danger-full-access'
+
+async function mounted(config: { mode?: Mode; workspaceRoot?: string; maxEscalation?: Mode } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SandboxPolicyService, config)
@@ -124,6 +126,25 @@ describe('SandboxPolicyService', () => {
   it('uses the configured root when a session has no cwd', async () => {
     const ctx = await mounted({ workspaceRoot: '/fallback' })
     expect(ctx.sandboxPolicy.resolve({ session: session('sess-no-cwd') }).workspaceRoot).toBe(resolve('/fallback'))
+  })
+
+  it('advertises the whole escalation ladder by default, so an existing composition is unchanged', async () => {
+    expect((await mounted()).sandboxPolicy.escalationTargets).toEqual(['workspace-write', 'danger-full-access'])
+    expect((await mounted({ maxEscalation: 'danger-full-access' })).sandboxPolicy.escalationTargets)
+      .toEqual(['workspace-write', 'danger-full-access'])
+  })
+
+  it('truncates the escalation ladder to the configured ceiling', async () => {
+    expect((await mounted({ maxEscalation: 'workspace-write' })).sandboxPolicy.escalationTargets).toEqual(['workspace-write'])
+    // read-only is the ladder's floor, not a target: a read-only ceiling
+    // permits no escalation at all.
+    expect((await mounted({ maxEscalation: 'read-only' })).sandboxPolicy.escalationTargets).toEqual([])
+  })
+
+  it('rejects a ceiling outside the closed vocabulary at load', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
+    await expect(ctx.plugin(SandboxPolicyService, { maxEscalation: 'yolo' as never })).rejects.toThrow()
   })
 
   it('rejects a mode outside the closed vocabulary at load', async () => {

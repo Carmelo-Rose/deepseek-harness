@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用本包可以让每次受限的 bash、文件系统和终端调用遵循同一份文件操作策略。部署方选择默认模式和回退工作区根目录，每个会话则可以独立切换模式。会话选择可跨重启保留，所有强制执行能力在一次调用中使用相同的模式和工作区。每次模型请求前，模型都会收到有效策略和工作区说明，但不会收到已挂载能力的清单。
+使用本包可以让每次受限的 bash、文件系统和终端调用遵循同一份文件操作策略。部署方选择默认模式和回退工作区根目录，每个会话则可以独立切换模式。会话选择可跨重启保留，所有强制执行能力在一次调用中使用相同的模式和工作区。部署方还可以为一次性提权设定上限，这样它绝不希望被授予的模式既不会向模型广告，用户也无法批准。每次模型请求前，模型都会收到有效策略和工作区说明，但不会收到已挂载能力的清单。
 
 ## 目录
 
@@ -46,8 +46,23 @@ kind: "package-reference"
 |---|---|---|
 | `mode` | `read-only` | 会话起始的部署默认模式，加载时验证 |
 | `workspaceRoot` | `process.cwd()` | 无 agent 调用或没有 cwd 的会话在 `workspace-write` 下可写入的回退根目录；普通 agent 调用改用会话的不可变 cwd |
+| `maxEscalation` | `danger-full-access` | 一次性提权能达到的最宽模式；强制执行工具只广告不高于它的目标，超出上限的请求在任何批准提示之前就被拒绝 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-sandbox-policy)是每个受支持字段及其 JSDoc 的穷尽式真源。
+
+### 为提权设定上限
+
+被拒绝的调用可以请求一个严格更宽的模式，由用户一次性批准。`maxEscalation` 限定它能走多远：提权阶梯——先 `workspace-write`，再 `danger-full-access`——在配置的上限处截断，强制执行工具在其 `sandbox_permissions` 枚举中只广告剩余目标，超出上限的请求在任何提示打扰用户之前就被拒绝。为一个部署方不希望被授予的模式弹出批准框，只不过是授予它的一条途径。
+
+```yaml
+- name: '@deepseek-ai/dsh-sandbox-policy'
+  config:
+    mode: workspace-write
+    workspaceRoot: /absolute/path/to/workspace
+    maxEscalation: workspace-write
+```
+
+默认值就是完整阶梯，因此未设置该字段的组合行为与此前完全一致。`read-only` 是阶梯的地板而非目标，因此把它配成上限意味着完全不允许提权。
 
 ### 切换会话模式
 
@@ -74,6 +89,10 @@ kind: "package-reference"
 ### 逐会话存储
 
 运行时切换是在对应会话日志中追加的一条仅写入日志的 `sandbox/mode` 事件——切换本身就是事件，任何机制都不会在带外修改模式状态。`effective = explicit grant ?? fold(events) ?? deployment default`，因此覆盖通过回放跨重启保留，两个会话也绝不会看到彼此状态。工作区标识无需事件：创建时记录的不可变 `SessionHeader.cwd` 是该会话每次调用使用的根。事件仍只进入日志；在每次请求前，归属方会把当前事实贡献给完整运行时上下文快照，agent loop（智能体循环）将该快照记录为一条带来源的 `user/message`。
+
+### 提权上限
+
+`escalationTargets` 是共享的 `ESCALATION_TARGETS` 阶梯在 `maxEscalation` 处的切片，在服务构造时解析一次而非逐调用解析：上限是部署事实，而解析出的模式是会话真相。强制执行工具家族读取它两次——一次用来构建自己的 `sandbox_permissions` 枚举，一次作为 `approveEscalation` 的 `allowedTargets`，后者在严格更宽检查之后、批准通道解析之前拒绝被禁止的目标。`renderPolicyContext` 有意对此只字不提：模型上下文描述的是调用运行所处的模式，而不是其上方的阶梯。
 
 ### 模型可见文本
 
@@ -147,6 +166,8 @@ Current DSH file policy: danger-full-access. The DSH file sandbox does not restr
 - **每个会话只有一个主要工作区根目录**——策略解析 `SessionHeader.cwd`；额外可写根目录不属于 `SandboxExecutionPolicy`。
 - **仅限文件操作模式**——`SandboxMode` 管控文件操作；网络和进程策略不在其词汇中，因此这里没有限制它们的旋钮。
 - **有意概述临时区域**——强制执行后端会授予不同的平台临时区域，这些区域在策略解析后才会选定，因此无法在当前上下文中如实枚举。
+- **每个组合只有一个提权上限**——`maxEscalation` 是部署事实，而非逐会话、逐 agent 或逐工具的事实；要做出差异需要分开的组合，局域网网关的按角色 overlay 正是这么做的。
+- **上限是阶梯切割，不是任意目标集合**——模式是有序的，因此组合无法在允许 `danger-full-access` 的同时禁止 `workspace-write`。
 
 <a id="dev-note"></a>
 ### 开发备注
