@@ -286,7 +286,6 @@ function mount(
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           stop={stop}
-          command={() => Promise.resolve(true)}
           t={t}
           renderSlot={((key: string, seatOwner: object) => {
             // The bar's own seats: recorded so a case can assert what share

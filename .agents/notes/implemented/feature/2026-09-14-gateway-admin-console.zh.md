@@ -28,7 +28,7 @@ Status: implemented
 
 ### 三层叠加需要来源标注，否则就是黑箱
 
-生效的权益现在是：共享租户 overlay，然后手写角色 overlay，然后生成 overlay。一个看到某个值却说不出它由哪一层产生的运维，也就说不出该改哪个文件，所以 `resolveProvenance` 会走一遍这个栈，逐键报告最后是哪一层设置了它；页面把这个结果渲染在每条轴旁边。
+生效的权益现在是：共享租户 overlay，然后手写角色 overlay，然后生成 overlay。一个看到某个值却说不出它由哪一层产生的运维，也就说不出该改哪个文件，所以 `resolveEntitlementSources` 会走一遍这个栈，逐键报告最后是哪一层设置了它；页面把这个结果渲染在每条轴旁边。
 
 它同样会报告那些**什么都不配**的层。在出厂配置里，两个共享 overlay——`product-pipeline.cordis.yml` 和 `tenant.cordis.patch.yml`——根本不带 `entitlement-policy` 行，而一个悄悄省略它们的栈展示，会让运维去打开两个无法解释屏幕上任何内容的文件。
 

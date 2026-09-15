@@ -17,7 +17,7 @@ import { loadCordisYaml } from '../../scripts/cordis-yaml.ts'
 import { AdminAuthorizationError } from '../src/admin-authorization.ts'
 import {
   consoleRoleBases, createRole, deleteRole, type EntitlementCatalog, type EntitlementDraft,
-  listRoles, loadConsoleState, loadEntitlementCatalog, renderRoleOverlay, resolveProvenance,
+  listRoles, loadConsoleState, loadEntitlementCatalog, renderRoleOverlay, resolveEntitlementSources,
   validateEntitlements, writeRoleEntitlements,
 } from '../src/admin-entitlements.ts'
 import type { GatewayConfig } from '../src/config.ts'
@@ -213,35 +213,35 @@ describe('layering', () => {
     expect(resolveRolePatches(config, 'bob', 'member')).toHaveLength(1)
   })
 
-  it('reports the generated layer as winning in the provenance', () => {
+  it('reports the generated layer as winning in the per-key sources', () => {
     const config = deployment()
     writeRoleEntitlements(config, 'ann', 'member', DRAFT)
     const patches = [...config.patches, ...resolveRolePatches(config, 'bob', 'member')]
-    const provenance = resolveProvenance(config, patches)
-    expect(provenance.layers.map(layer => layer.layer)).toEqual(['shared', 'role', 'console'])
-    expect(provenance.effective.allow['image2.model']).toEqual(['gpt-image-2'])
-    expect(provenance.allowSources['image2.model']?.layer).toBe('console')
+    const entitlementSources = resolveEntitlementSources(config, patches)
+    expect(entitlementSources.layers.map(layer => layer.layer)).toEqual(['shared', 'role', 'console'])
+    expect(entitlementSources.effective.allow['image2.model']).toEqual(['gpt-image-2'])
+    expect(entitlementSources.allowSources['image2.model']?.layer).toBe('console')
   })
 
   it('lists an overlay that configures no entitlements, marked as contributing nothing', () => {
     const config = deployment()
     const inert = join(config.consoleOverlayDir, '..', 'inert.cordis.patch.yml')
     writeFileSync(inert, "- id: sandbox-policy\n  name: '@deepseek-ai/dsh-sandbox-policy'\n  config: {}\n")
-    const provenance = resolveProvenance(config, [inert, ...config.patches])
-    expect(provenance.layers).toHaveLength(2)
-    expect(provenance.layers[0]?.contributes).toBe(false)
-    expect(provenance.layers[1]?.contributes).toBe(true)
+    const entitlementSources = resolveEntitlementSources(config, [inert, ...config.patches])
+    expect(entitlementSources.layers).toHaveLength(2)
+    expect(entitlementSources.layers[0]?.contributes).toBe(false)
+    expect(entitlementSources.layers[1]?.contributes).toBe(true)
   })
 
   it('attributes a key only the shared overlay sets to the shared layer', () => {
     const config = deployment()
     const patches = [...config.patches, ...resolveRolePatches(config, 'bob', 'member')]
-    const provenance = resolveProvenance(config, patches)
+    const entitlementSources = resolveEntitlementSources(config, patches)
     // The hand-written member overlay narrows image2.model but says nothing
     // about image2.variants, so that axis still comes from the shared layer.
-    expect(provenance.allowSources['image2.model']?.layer).toBe('role')
-    expect(provenance.allowSources['image2.variants']?.layer).toBe('shared')
-    expect(provenance.resetTimezoneSource?.layer).toBe('shared')
+    expect(entitlementSources.allowSources['image2.model']?.layer).toBe('role')
+    expect(entitlementSources.allowSources['image2.variants']?.layer).toBe('shared')
+    expect(entitlementSources.resetTimezoneSource?.layer).toBe('shared')
   })
 })
 

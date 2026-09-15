@@ -4,4 +4,4 @@
  * document/.
  */
 export type { DocumentLoadMode, DocumentPreviewDefinition } from '../document/registry.ts'
-export { DocumentPreviewRegistry, matchingDocumentPreviews } from '../document/registry.ts'
+export { DocumentPreviewRegistry, binaryDocumentPath, matchingDocumentPreviews } from '../document/registry.ts'

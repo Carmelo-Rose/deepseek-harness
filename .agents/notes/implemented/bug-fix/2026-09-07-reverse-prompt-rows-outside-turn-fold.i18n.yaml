@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-07-reverse-prompt-rows-outside-turn-fold.md
-2026-09-07-reverse-prompt-rows-outside-turn-fold.md: 1a016a021aee173649a882a6286183c9f5fad5fd
-2026-09-07-reverse-prompt-rows-outside-turn-fold.zh.md: 6de10c272707bfc05448b3a8962c520bf9331302
+2026-09-07-reverse-prompt-rows-outside-turn-fold.md: 5876ce1253eb30d3874b52f5858222c2b29c2b43
+2026-09-07-reverse-prompt-rows-outside-turn-fold.zh.md: e64cc8efebb7e5a10a2f53e009986a39fcbabd09

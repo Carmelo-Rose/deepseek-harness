@@ -25,4 +25,4 @@ Calibrated shadow angle resolution is per-frame: manual override > filename toke
 
 ## Consequences
 
-Non-standard colorway counts no longer block V2.5 participation. Unmapped angles degrade to V1 with `fallbackReason` (except the silent V1 slots), vision classification is opt-in via environment configuration, and the angle provenance fields make the assignment reviewable in the UI.
+Non-standard colorway counts no longer block V2.5 participation. Unmapped angles degrade to V1 with `fallbackReason` (except the silent V1 slots), vision classification is opt-in via environment configuration, and the angle source fields make the assignment reviewable in the UI.

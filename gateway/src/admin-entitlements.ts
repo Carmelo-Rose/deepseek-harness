@@ -10,9 +10,9 @@
  * overrides the hand-written one while leaving it byte-for-byte untouched.
  *
  * That makes the effective entitlement a three-layer stack, which is exactly
- * why {@link resolveProvenance} exists: an operator who sees a value and
+ * why {@link resolveEntitlementSources} exists: an operator who sees a value and
  * cannot tell which layer produced it cannot tell which file to edit, and a
- * three-layer stack with no provenance display is a black box.
+ * three-layer stack that never shows which layer set a value is a black box.
  *
  * BOUNDARY NOTE: this is the only module under `gateway/src/` that imports
  * from outside `gateway/`. `scripts/cordis-yaml.ts` (54 lines, js-yaml only)
@@ -344,7 +344,7 @@ export interface OverlayLayer extends EntitlementSource {
 }
 
 /** The effective entitlements for one role, and where each part came from. */
-export interface EntitlementProvenance {
+export interface ResolvedEntitlements {
   /** Every overlay in the stack, in application order, contributing or not. */
   readonly layers: readonly OverlayLayer[]
   /** Merged effective configuration, last writer winning. */
@@ -397,9 +397,9 @@ function layerOf(config: GatewayConfig, file: string): EntitlementLayer {
  * overlay, or the shared tenant overlay.
  * @param config - resolved deployment settings.
  * @param patches - the overlay paths, in application order, from `resolveRolePatches`.
- * @returns the effective configuration and its provenance.
+ * @returns the effective configuration and the layer that last set each key.
  */
-export function resolveProvenance(config: GatewayConfig, patches: readonly string[]): EntitlementProvenance {
+export function resolveEntitlementSources(config: GatewayConfig, patches: readonly string[]): ResolvedEntitlements {
   const layers: OverlayLayer[] = []
   const allow: Record<string, readonly EntitlementValue[]> = {}
   const dailyLimits: Record<string, Readonly<Record<string, number>>> = {}

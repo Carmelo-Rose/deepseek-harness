@@ -1854,7 +1854,7 @@
       "sha256": "e468c077ad7b5df5cda5031971a83b44ee0ca8caa6fd4fe9fc72a3414efad3b8"
     }
   ],
-  "provenance": {
+  "derivedFrom": {
     "baselineVersion": "hat-ps-shadow-v2.4",
     "baselineManifestSha256": "6a14451f80a130fe7014bfbce69fb0e90df57199ab2341c465f212a8bae9bdf3",
     "slot3SourceSummarySha256": "e040c4db6580edb44caf718123a77da8a55cbbda3da41502c84111566d5b2643",

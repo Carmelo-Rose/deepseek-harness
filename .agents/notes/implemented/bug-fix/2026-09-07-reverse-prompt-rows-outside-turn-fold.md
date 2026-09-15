@@ -6,7 +6,7 @@ English | [中文](2026-09-07-reverse-prompt-rows-outside-turn-fold.zh.md)
 
 ## Problem
 
-`cad7b48881` ([reusable image-to-prompt output](../feature/2026-09-06-image-to-prompt-reusable-output.md)) pins the `image_to_prompt` result action bar — the prompt copy button and the `用它生图` Image2 handoff — under the tool row, "shown whenever the call succeeded — no expand needed." But that row is a `tool-call` Chat Node seat, and Turn Process Folding ([folding decision](../../archived/feature/2026-08-14-web-turn-process-folding.md)) collapses every process-member seat (`content-visibility: hidden`, height 0) whenever the "N 次工具调用" disclosure is closed — the default for a settled Turn. So the pinned bar was reachable only by expanding the disclosure, and the folded seat's zero height let the bar overlap the following answer's sticky code-block copy banner. `video_to_prompt` carries the same pinned bar and the same bug.
+The [reusable image-to-prompt output](../feature/2026-09-06-image-to-prompt-reusable-output.md) decision pins the `image_to_prompt` result action bar — the prompt copy button and the `用它生图` Image2 handoff — under the tool row, "shown whenever the call succeeded — no expand needed." But that row is a `tool-call` Chat Node seat, and Turn Process Folding ([folding decision](../../archived/feature/2026-08-14-web-turn-process-folding.md)) collapses every process-member seat (`content-visibility: hidden`, height 0) whenever the "N 次工具调用" disclosure is closed — the default for a settled Turn. So the pinned bar was reachable only by expanding the disclosure, and the folded seat's zero height let the bar overlap the following answer's sticky code-block copy banner. `video_to_prompt` carries the same pinned bar and the same bug.
 
 ## Decision
 

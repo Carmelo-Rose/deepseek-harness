@@ -226,7 +226,7 @@ function editRole(name) {
 function renderEditor() {
   if (!activeRole) { $('editor').innerHTML = '<p class="dim">先在「角色」里选一个角色。</p>'; return }
   const role = state.roles.find(item => item.name === activeRole)
-  const provenance = role.provenance
+  const entitlementSources = role.entitlementSources
   const groups = new Map()
   for (const entry of state.catalog.keys) {
     if (!groups.has(entry.module)) groups.set(entry.module, { label: entry.moduleNameZh, entries: [] })
@@ -244,11 +244,11 @@ function renderEditor() {
   for (const [, group] of groups) {
     html += '<h3>' + esc(group.label) + '</h3>'
     for (const entry of group.entries) {
-      const allowSource = provenance.allowSources[entry.key]
-      const limitSource = provenance.dailyLimitSources[entry.key]
-      const allowed = provenance.effective.allow[entry.key]
+      const allowSource = entitlementSources.allowSources[entry.key]
+      const limitSource = entitlementSources.dailyLimitSources[entry.key]
+      const allowed = entitlementSources.effective.allow[entry.key]
       const unrestricted = allowed === undefined
-      const limits = provenance.effective.dailyLimits[entry.key] || {}
+      const limits = entitlementSources.effective.dailyLimits[entry.key] || {}
       html += '<div class="axis" data-key="' + esc(entry.key) + '">'
         + '<h3>' + esc(entry.axisNameZh) + ' <span class="key">' + esc(entry.key) + '</span>'
         + (allowSource ? '<span class="src ' + allowSource.layer + '" title="' + esc(allowSource.file) + '">来源：'
@@ -272,10 +272,10 @@ function renderEditor() {
       html += '</div></div>'
     }
   }
-  const zone = provenance.effective.resetTimezone || ''
+  const zone = entitlementSources.effective.resetTimezone || ''
   html += '<div class="axis"><h3>配额重置时区'
-    + (provenance.resetTimezoneSource ? '<span class="src ' + provenance.resetTimezoneSource.layer + '">来源：'
-      + LAYER_LABEL[provenance.resetTimezoneSource.layer] + '</span>' : '') + '</h3>'
+    + (entitlementSources.resetTimezoneSource ? '<span class="src ' + entitlementSources.resetTimezoneSource.layer + '">来源：'
+      + LAYER_LABEL[entitlementSources.resetTimezoneSource.layer] + '</span>' : '') + '</h3>'
     + '<input id="reset-tz" value="' + esc(zone) + '" placeholder="Asia/Shanghai" style="width:220px"></div>'
   html += '<div class="bar"><button id="save-ent"' + (state.writable ? '' : ' disabled') + '>保存到生成 overlay</button>'
     + '<span id="ent-msg" class="msg"></span></div>'

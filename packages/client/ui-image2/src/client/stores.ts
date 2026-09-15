@@ -56,7 +56,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       templatesOpen: false,
       generated: false,
     }),
-    // v2: `model` joined the persisted shape in bc14041054 without a key bump,
+    // v2: `model` joined the persisted shape without a key bump,
     // so a v1 blob rehydrates with `model` missing — Image2Chip then reads
     // `model.model` on undefined. v3: Nano Banana Pro and the 1K/2K HD sizes
     // were removed, so a v2 blob may carry `model.model === 'nano-banana-pro'`

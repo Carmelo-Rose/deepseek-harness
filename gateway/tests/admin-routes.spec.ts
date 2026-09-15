@@ -243,7 +243,7 @@ describe('GET /api/roles', () => {
     expect(payload.writable).toBe(true)
   })
 
-  it('includes the shared tenant overlay in the provenance, not only the role layers', async () => {
+  it('includes the shared tenant overlay in the per-key sources, not only the role layers', async () => {
     const config = deployment(ADMIN_AND_MEMBER)
     const payload = (await call(config, 'ann', request('GET', '/__gw/admin/api/roles'))).json()
     const member = (payload.roles as { name: string; layers: { layer: string }[] }[])

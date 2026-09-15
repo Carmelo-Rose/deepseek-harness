@@ -21,7 +21,7 @@ import {
 import { appendAudit, readAudit } from './admin-audit.ts'
 import {
   consoleRoleBases, createRole, deleteRole, type EntitlementDraft, listRoles, loadConsoleState,
-  loadEntitlementCatalog, resolveProvenance, writeRoleEntitlements,
+  loadEntitlementCatalog, resolveEntitlementSources, writeRoleEntitlements,
 } from './admin-entitlements.ts'
 import { renderAdminPage, renderNotFoundPage } from './admin-page.ts'
 import type { GatewayConfig } from './config.ts'
@@ -94,7 +94,7 @@ function humanizeMs(ms: number): string {
  *
  * The shared `harness.patches` come first and are NOT part of
  * `resolveRolePatches`, which returns only the role's own layers. Leaving them
- * out would hide the shared tenant overlay from the provenance display — the
+ * out would hide the shared tenant overlay from the per-value source display — the
  * exact layer an operator is most likely to be confused by, because nothing in
  * the role's own files explains a value it sets.
  * @param config - resolved deployment settings.
@@ -131,14 +131,14 @@ function rolesPayload(context: AdminContext): Record<string, unknown> {
     catalog: loadEntitlementCatalog(config) ?? { keys: [] },
     roles: listRoles(config, state).map((role) => {
       const patches = patchesOf(config, role.name, bases)
-      const provenance = resolveProvenance(config, patches)
+      const entitlementSources = resolveEntitlementSources(config, patches)
       return {
         name: role.name,
         ...role.base === undefined ? {} : { base: role.base },
         isProtected: role.isProtected,
         holders: holders.get(role.name) ?? 0,
-        layers: provenance.layers,
-        provenance,
+        layers: entitlementSources.layers,
+        entitlementSources,
       }
     }),
     users: [...users.values()].map(user => ({

@@ -3,7 +3,8 @@
  * and its tests. @module @deepseek-ai/dsh-attachment/display-projection
  */
 
-import type { ImageRequestPolicy } from './types.ts'
+import { requestImageDimensions } from './request-projection.ts'
+import type { ImageRequestTarget } from './types.ts'
 
 /**
  * Deployment-owned budget for the derived version a browser displays in tiles,
@@ -25,20 +26,21 @@ export interface ImageDisplayPolicy {
 }
 
 /**
- * Derive the request policy that produces one image's display version.
+ * Derive the request target that produces one image's display version.
  * @param source - intrinsic dimensions of the stored normalized image.
  * @param policy - deployment-owned display budget.
- * @returns the pixel and byte policy naming this attachment's display version.
+ * @returns the pixel and byte target naming this attachment's display version.
  */
-export function displayImagePolicy(
+export function displayImageTarget(
   source: { readonly width: number; readonly height: number },
   policy: ImageDisplayPolicy,
-): ImageRequestPolicy {
-  const scale = Math.min(1, policy.shortEdge / Math.min(source.width, source.height))
+): ImageRequestTarget {
+  const shortest = Math.min(source.width, source.height)
+  const scale = shortest > 0 ? Math.min(1, policy.shortEdge / shortest) : 1
   const width = Math.max(1, Math.round(source.width * scale))
   const height = Math.max(1, Math.round(source.height * scale))
-  return {
-    maxPixels: Math.max(1, Math.min(width * height, policy.maxPixels)),
-    maxBytes: policy.maxBytes,
-  }
+  // The short-edge target leaves a panorama's total pixels unbounded, so the
+  // ceiling is applied with the same aspect-preserving geometry model routes use.
+  const bounded = requestImageDimensions(width, height, policy.maxPixels)
+  return { width: bounded.width, height: bounded.height, maxBytes: policy.maxBytes }
 }

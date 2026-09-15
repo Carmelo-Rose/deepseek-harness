@@ -25,7 +25,7 @@ export const DOUYIN_VIDEO_HOST_SUFFIXES: readonly string[] = [
   'snssdk.com',
 ]
 
-/** One discovered video source with its provenance and rank. */
+/** One discovered video source with the response field it came from and its rank. */
 export interface VideoCandidate {
   /** Normalized absolute URL. */
   url: string

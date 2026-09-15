@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
-import { AttachmentError, displayImagePolicy } from '@deepseek-ai/dsh-attachment'
+import { AttachmentError, displayImageTarget } from '@deepseek-ai/dsh-attachment'
 import type {
   AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef, ImageDisplayPolicy,
 } from '@deepseek-ai/dsh-attachment'
@@ -253,10 +253,7 @@ export class SessionCommandController {
         { sessionId: request.sessionId },
       )
     }
-    let cut = SessionLogOffset(boundary.seq + 1)
-    while (cut < source.events.length && source.events[cut]?.type !== 'turn/start') {
-      cut = SessionLogOffset(cut + 1)
-    }
+    const cut = SessionLogOffset(boundary.seq + 1)
     let workspace: Workspace | undefined
     try {
       workspace = await this.forkWorkspace(source.header)
@@ -431,7 +428,7 @@ export class SessionCommandController {
         }
         case 'display': {
           const derived = await this.ctx.attachments
-            .readImageRequest(ref, displayImagePolicy(ref, this.displayImage))
+            .readImageRequest(ref, displayImageTarget(ref, this.displayImage))
           return {
             attachment: derived.attachment,
             mediaType: derived.mediaType,

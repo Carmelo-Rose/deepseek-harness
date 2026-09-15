@@ -3,7 +3,7 @@
  *
  * These bodies used to be copied into each script; they live here once so the
  * duplication gate stays clean.
- * @module packages/media/product-pipeline/scripts/shared
+ * @module packages/media/product-pipeline/scripts/shared.ts
  */
 import { createHash } from 'node:crypto'
 

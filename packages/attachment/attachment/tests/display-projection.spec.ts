@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { displayImagePolicy, requestImageDimensions } from '../src/index.ts'
+import { displayImageTarget } from '../src/index.ts'
 import type { ImageDisplayPolicy } from '../src/index.ts'
 
 const POLICY: ImageDisplayPolicy = { shortEdge: 512, maxPixels: 1_600_000, maxBytes: 256 * 1024 }
 
 /** Dimensions the derived version actually lands on under one display policy. */
 function projected(width: number, height: number): { width: number; height: number } {
-  return requestImageDimensions(width, height, displayImagePolicy({ width, height }, POLICY).maxPixels)
+  const target = displayImageTarget({ width, height }, POLICY)
+  return { width: target.width, height: target.height }
 }
 
-describe('displayImagePolicy', () => {
+describe('displayImageTarget', () => {
   it('carries the encoded-byte target through unchanged', () => {
-    expect(displayImagePolicy({ width: 4096, height: 4096 }, POLICY).maxBytes).toBe(256 * 1024)
+    expect(displayImageTarget({ width: 4096, height: 4096 }, POLICY).maxBytes).toBe(256 * 1024)
   })
 
   it('scales an ordinary image down to the short-edge target', () => {
     expect(projected(4096, 4096)).toEqual({ width: 512, height: 512 })
-    expect(projected(4096, 3072)).toEqual({ width: 682, height: 512 })
+    expect(projected(4096, 3072)).toEqual({ width: 683, height: 512 })
   })
 
   it('keeps a long strip at the target width down its whole length', () => {
@@ -28,17 +29,16 @@ describe('displayImagePolicy', () => {
   })
 
   it('bounds a panorama the short-edge target cannot bound', () => {
-    const panorama = displayImagePolicy({ width: 20_000, height: 400 }, POLICY)
-    expect(panorama.maxPixels).toBe(1_600_000)
-    expect(projected(20_000, 400).width).toBeLessThan(20_000)
+    const panorama = projected(20_000, 400)
+    expect(panorama.width).toBeLessThan(20_000)
+    expect(panorama.width * panorama.height).toBeLessThanOrEqual(1_600_000)
   })
 
   it('never enlarges an image already smaller than the target', () => {
     expect(projected(64, 64)).toEqual({ width: 64, height: 64 })
-    expect(displayImagePolicy({ width: 64, height: 64 }, POLICY).maxPixels).toBe(4096)
   })
 
-  it('keeps a positive pixel budget for a degenerate reference', () => {
-    expect(displayImagePolicy({ width: 0, height: 0 }, POLICY).maxPixels).toBe(1)
+  it('keeps positive dimensions for a degenerate reference', () => {
+    expect(projected(0, 0)).toEqual({ width: 1, height: 1 })
   })
 })

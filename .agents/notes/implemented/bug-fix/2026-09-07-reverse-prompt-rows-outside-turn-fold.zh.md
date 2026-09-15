@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-`cad7b48881`（[可复用的图片反推结果](../feature/2026-09-06-image-to-prompt-reusable-output.zh.md)）把 `image_to_prompt` 的结果操作栏——复制提示词按钮和 `用它生图` 的 Image2 交接——钉在工具行下方，"调用成功即显示，无需展开"。但这一行是一个 `tool-call` Chat Node 座位，而轮次过程折叠（[折叠决策](../../archived/feature/2026-08-14-web-turn-process-folding.md)）会在"N 次工具调用"控件收起时（已结束轮次的默认态）把每个过程成员座位整体折叠（`content-visibility: hidden`、高度 0）。于是这条钉住的操作栏只有展开控件才点得到；而折叠座位的零高度还让操作栏与紧随其后的回复中代码块 sticky 复制横幅相互重叠。`video_to_prompt` 带同样的操作栏，也有同样的问题。
+[可复用的图片反推结果](../feature/2026-09-06-image-to-prompt-reusable-output.zh.md)这项决策把 `image_to_prompt` 的结果操作栏——复制提示词按钮和 `用它生图` 的 Image2 交接——钉在工具行下方，"调用成功即显示，无需展开"。但这一行是一个 `tool-call` Chat Node 座位，而轮次过程折叠（[折叠决策](../../archived/feature/2026-08-14-web-turn-process-folding.md)）会在"N 次工具调用"控件收起时（已结束轮次的默认态）把每个过程成员座位整体折叠（`content-visibility: hidden`、高度 0）。于是这条钉住的操作栏只有展开控件才点得到；而折叠座位的零高度还让操作栏与紧随其后的回复中代码块 sticky 复制横幅相互重叠。`video_to_prompt` 带同样的操作栏，也有同样的问题。
 
 ## 决策
 

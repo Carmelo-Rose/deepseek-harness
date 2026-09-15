@@ -151,7 +151,7 @@ describe('real Loader composition', () => {
     // filename, so a cached copy surviving a rebuild would send the browser
     // after files a cleaned dist no longer has.
     const untap = server.tapIndex(html => html.replace('<head>', '<head><script>window.__T__=1</script>'))
-    for (const path of ['/', '/index.html', '/?fixture']) {
+    for (const path of ['/', '/index.html', '/?view=test']) {
       const got = await request(port, path, authenticated())
       expect(got.status).toBe(200)
       expect(got.type).toBe('text/html; charset=utf-8')

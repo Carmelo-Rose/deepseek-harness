@@ -26,9 +26,9 @@ So the console writes a fourth layer instead: `<admin.overlayDir>/<role>.cordis.
 
 `admin.overlayDir` defaults to empty, which makes the console read-only. A deployment opts into writes; it does not get them by upgrading.
 
-### Three layers need provenance, or they are a black box
+### Three layers need a per-value source, or they are a black box
 
-An effective entitlement is now the shared tenant overlays, then the hand-written role overlay, then the generated one. An operator who sees a value and cannot tell which layer produced it cannot tell which file to change, so `resolveProvenance` walks the stack and reports, per key, which layer last set it; the page renders that beside every axis.
+An effective entitlement is now the shared tenant overlays, then the hand-written role overlay, then the generated one. An operator who sees a value and cannot tell which layer produced it cannot tell which file to change, so `resolveEntitlementSources` walks the stack and reports, per key, which layer last set it; the page renders that beside every axis.
 
 It reports the layers that configure *nothing*, too. In the shipped configuration both shared overlays — `product-pipeline.cordis.yml` and `tenant.cordis.patch.yml` — carry no `entitlement-policy` row at all, and a stack display that silently omitted them would send an operator to open two files that cannot explain anything on screen.
 
@@ -54,7 +54,7 @@ Admin membership is re-read from `users.yaml` on every request rather than carri
 
 **Bring in CASL, as the `workbench` codebase does.** `gateway/package.json` is `dependencies: {}` and `login-page.ts` opens with "No bundler, no assets, no build step". DSH already has an enforcement layer in `entitlementPolicy.check/consume` and `sandbox-policy`'s `maxEscalation`; a second decision engine beside it would mean two answers to the same question.
 
-**Per-user entitlement overrides.** Rejected before and again here: grants hang on roles and people get them through a role. A per-user table would make the effective value a four-layer merge, and the three-layer one already needed a provenance display to stay legible.
+**Per-user entitlement overrides.** Rejected before and again here: grants hang on roles and people get them through a role. A per-user table would make the effective value a four-layer merge, and the three-layer one already needed a per-value source display to stay legible.
 
 **Harvest the catalog by booting the consumer plugins,** the way `gen-tool-catalog.ts` does. Runtime registration really is the better source of truth, but `Image2ModeService` injects `storageDomain`, `sessions`, `imageGeneration` and `attachments`, so this would stand up the whole host to read four frozen arrays. Static import plus a two-way drift check against `collectDeclaredEntitlementKeys` buys the same guarantee at no startup cost.
 

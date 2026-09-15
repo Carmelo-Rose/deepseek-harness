@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-`bc14041054`（feat(media): add image2 subject references and model selection）给 `Image2ModeState` 加了一个必需字段 `model: Image2ModelSelection`，但没有改动 store 的 `persist` 键。`dsh-client-store` 的 `attachPersistence` 用 `api.setState(JSON.parse(raw) as T, true)` 加载持久化数据——按整体值替换，从不与 `init()` 合并——这是刻意的设计：zustand persist 中间件的写入路径 `partialize({ ...get() })` 会把原生根类型的 state 炸开（一段持久化的字符串草稿会变成 `{0:'h',1:'e',...}`），所以这套引擎按整体值持久化，也不提供加载时合并的钩子。
+`feat(media): add image2 subject references and model selection` 这次改动给 `Image2ModeState` 加了一个必需字段 `model: Image2ModelSelection`，但没有改动 store 的 `persist` 键。`dsh-client-store` 的 `attachPersistence` 用 `api.setState(JSON.parse(raw) as T, true)` 加载持久化数据——按整体值替换，从不与 `init()` 合并——这是刻意的设计：zustand persist 中间件的写入路径 `partialize({ ...get() })` 会把原生根类型的 state 炸开（一段持久化的字符串草稿会变成 `{0:'h',1:'e',...}`），所以这套引擎按整体值持久化，也不提供加载时合并的钩子。
 
 任何在这次提交上线之前用过 Image2 模式的浏览器会话，都带着一份形状是旧版 `Image2ModeState`——没有 `model` 字段——的 `dsh.image2.mode.<sessionId>` 记录。重新打开那个会话、再次聚焦 Image2 时，旧数据原样被读入；`Image2Chip` 随后在它的模型 `QuickMenu` 那里读 `model.model`，而 `model` 是 `undefined`，渲染时直接抛错。逐条目的 `SlotErrorBoundary` 会接住这个异常、把那一个 `conversation.input.left` 条目清空，但其余每个 composer 工具 chip 本来就因为自己那条 `focusedId !== null && !active`（另一个工具占着这一行）判断而隐藏了——于是整条工具行看起来就是空的。这个崩溃依赖"这个会话是不是旧会话"，所以复现出来是偶发的，而不是每次必现。
 
@@ -26,4 +26,4 @@ Status: implemented
 
 ## Consequences
 
-在 `bc14041054` 之前用过 Image2 模式的会话，下次聚焦时会重新从头开始这个模式——只是丢掉上次选的模板/模型/画幅/张数这些偏好，不涉及任何持久化业务数据——而不再是把整条工具栏渲染搞崩。`packages/client/ui-image2/README.md` 和它的 `.zh.md` 记下了这个带版本号的键以及为什么要带后缀，这样下次往 `Image2ModeState` 加字段时，会是有意识地去升级这个键，而不是重新踩一遍这个坑。
+在那次改动之前用过 Image2 模式的会话，下次聚焦时会重新从头开始这个模式——只是丢掉上次选的模板/模型/画幅/张数这些偏好，不涉及任何持久化业务数据——而不再是把整条工具栏渲染搞崩。`packages/client/ui-image2/README.md` 和它的 `.zh.md` 记下了这个带版本号的键以及为什么要带后缀，这样下次往 `Image2ModeState` 加字段时，会是有意识地去升级这个键，而不是重新踩一遍这个坑。

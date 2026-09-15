@@ -8,7 +8,7 @@ Status: implemented
 
 `image2/job-start`、`image2/job-progress`、`image2/job-end` 是普通的事件日志（log-only）类 Session 事件：它们记录持久、可重放的检查点，对派生表面不产生任何贡献。本仓库为这种形状专门设计的词汇增长机制是逐事件的 `ignorable` 标记，而这一个它带不动。第一方写入方不会通过 `Session.append` 设置 `ignorable`；而且历史拒绝本来就不看该标记 —— `packages/session/session-format-v0-to-v1/src/validation.ts` 抛的是 `format v0 contains unknown historical event type … migration refuses unknown historical events even when ignorable`。凡是冻结清单里没有列出的类型，一律被直接拒绝，而不是降级处理。该标记在词汇增长中的定位归[版本机制决策](2026-08-10-session-log-version-mechanism.zh.md)所有；对历史未知类型的拒绝规则归[alpha 拒绝决策](2026-08-31-alpha-historical-unknown-event-refusal.zh.md)所有。
 
-Image2-mode 于 2026-08-21 作为提交 `2fb2e0b4f0` 落地，该提交是当前分支 `HEAD` 的**首父祖先**，且其中 `SESSION_FORMAT_VERSION` 的值仍是 `0`。此后写入常量于 2026-08-31（`d1521ea783`）升到 1、2026-09-01（`f99b06eaed`）升到 2、2026-09-06（`f7a6221158`）升到 3。也就是说，同一条写入血缘跨三个已发布世代都在发出这些检查点，而 `2fb2e0b4f0` 并不是 `origin/main` 的祖先，因此没有任何已发布版本携带它们：受影响的 Session 是本分支自身构建在 2026-08-21 至 2026-09-06 之间写下的那些。
+Image2-mode 于 2026-08-21 在本分支落地，当时 `SESSION_FORMAT_VERSION` 的值仍是 `0`。此后写入常量于 2026-08-31 升到 1、2026-09-01 升到 2、2026-09-06 升到 3。也就是说，同一条写入血缘跨三个世代都在发出这些检查点，而这条血缘并不是 `origin/main` 的祖先，因此没有任何已发布版本携带它们：受影响的 Session 是本分支自身构建在 2026-08-21 至 2026-09-06 之间写下的那些。
 
 这些 Session 当时根本无法打开。V1→V2 边的 `retained` 集合是从 `RELEASED_V0_EVENT_DISPOSITIONS` 推导出来的，所以同一套拒绝同时作用于 v0、v1、v2 三种来源；只在某一个较晚的边上登记这三个事件，只能修好其中最新的一代。
 
