@@ -67,4 +67,12 @@ gateway/.secret
 gateway/tenants/
 ._gateway.stdout.log
 ._gateway.stderr.log
+._web_lan.*
+# Admin console: deployment-local state and the overlays it generates. These
+# describe one deployment's people and quotas, not the product, so they are
+# local the way users.yaml is. The hand-written gateway/roles/*.cordis.patch.yml
+# ARE committed — the console never writes those.
+gateway/console-state.yaml
+gateway/audit.jsonl
+gateway/roles/generated/
 native/system/test/bin/

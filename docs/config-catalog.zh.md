@@ -2068,7 +2068,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/product-pipeline/src/index.ts:103`](../packages/media/product-pipeline/src/index.ts)
+Source: [`packages/media/product-pipeline/src/index.ts:105`](../packages/media/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-pwsh-local"></a>
 
@@ -3202,7 +3202,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-generate-image/src/index.ts:32`](../packages/media/tool-generate-image/src/index.ts)
+Source: [`packages/media/tool-generate-image/src/index.ts:57`](../packages/media/tool-generate-image/src/index.ts)
 
 <a id="deepseek-aidsh-tool-goal"></a>
 

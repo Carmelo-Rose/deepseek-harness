@@ -150,7 +150,9 @@ describe('productPipeline Remote', () => {
       expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
-    expect(catalog.ok && catalog.value.templates).toHaveLength(2)
+    const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
+    expect(listed).toContain('hat-closeup-v1')
+    expect(listed).not.toContain('hat-62604171-v1')
   })
 
   it('returns a job id before the background run settles and records terminal summary', async () => {

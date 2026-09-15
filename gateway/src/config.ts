@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
+import { isValidRole } from './users.ts'
 
 /** Absolute path of the `gateway/` directory holding this source tree. */
 export const GATEWAY_DIR = resolve(fileURLToPath(import.meta.url), '../..')
@@ -43,12 +44,31 @@ export interface GatewayConfig {
   rolePatches: Record<string, string[]>
   /** Role assumed for a user row without an explicit `role`. */
   defaultRole: string
+  /**
+   * Roles whose holders may use the admin console at `/__gw/admin`. Never
+   * empty: a deployment that listed none would have an unreachable console and
+   * no way to fix that except editing files on the server.
+   */
+  adminRoles: readonly string[]
   /** Gateway login-cookie lifetime in milliseconds. */
   sessionMaxAgeMs: number
   /** Absolute path of the user table. */
   usersFile: string
   /** Absolute path of the cookie-signing secret. */
   secretFile: string
+  /**
+   * Directory the admin console writes generated role overlays into. Empty
+   * disables console writes entirely, which is the default: a deployment that
+   * has not opted in gets a read-only console rather than a surface that can
+   * silently start rewriting what tenants may do.
+   */
+  consoleOverlayDir: string
+  /** Absolute path of the console's own state (role list, bases, drafts). */
+  consoleStateFile: string
+  /** Absolute path of the append-only admin audit log. */
+  auditFile: string
+  /** Absolute path of the generated entitlement catalog the console renders from. */
+  entitlementCatalogFile: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,6 +144,21 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
   const backends = section(parsed, 'backends')
   const harness = section(parsed, 'harness')
   const sessionSection = section(parsed, 'session')
+  const admin = section(parsed, 'admin')
+
+  // Validated at load rather than at first console request: an empty or
+  // misspelled list makes the console unreachable for everyone, and a gateway
+  // that refuses to start says so far more clearly than one that starts and
+  // then 404s its only operator.
+  const adminRoles = readStringList(admin, 'roles', ['admin'])
+  if (adminRoles.length === 0) {
+    throw new Error('gateway config: "admin.roles" must list at least one role, or the admin console is unreachable')
+  }
+  for (const role of adminRoles) {
+    if (!isValidRole(role)) {
+      throw new Error(`gateway config: "admin.roles" entry ${JSON.stringify(role)} is not a valid role name`)
+    }
+  }
 
   const configuredRepoRoot = readString(harness, 'repoRoot', '')
   const repoRoot = configuredRepoRoot === '' ? REPO_ROOT : resolve(configuredRepoRoot)
@@ -151,8 +186,15 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
     patches,
     rolePatches,
     defaultRole: readString(harness, 'defaultRole', 'member'),
+    adminRoles,
     sessionMaxAgeMs: readNumber(sessionSection, 'maxAgeHours', 168, 1, 8760) * 3_600_000,
     usersFile: resolve(GATEWAY_DIR, 'users.yaml'),
     secretFile: resolve(GATEWAY_DIR, '.secret'),
+    consoleOverlayDir: readString(admin, 'overlayDir', '') === ''
+      ? ''
+      : resolvePatch(readString(admin, 'overlayDir', '')),
+    consoleStateFile: resolve(GATEWAY_DIR, 'console-state.yaml'),
+    auditFile: resolve(GATEWAY_DIR, 'audit.jsonl'),
+    entitlementCatalogFile: resolve(repoRoot, 'docs', 'entitlement-catalog.json'),
   }
 }

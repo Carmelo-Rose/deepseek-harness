@@ -7,13 +7,30 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import type { ProductTemplateChoice } from './types.ts'
+import type { ProductPipelineRange, ProductTemplateChoice, ProductTemplateTaxon } from './types.ts'
+
+/** Deliverable branches a bundle may declare, in picker order. */
+const RANGE_IDS = ['main-sku', 'images', 'all'] as const
 
 const fileName = z.string().min(1).refine(value => !/[\\/]/u.test(value) && !value.includes('..'))
 const titleText = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+/**
+ * One shelf axis value. `id` groups bundles and `order` places the shelf;
+ * neither 型麦/名创/IT nor their English names sort into the operators' order,
+ * so the order is authored rather than derived from the labels.
+ */
+const taxonSchema = z.object({
+  id: z.string().regex(/^[a-z\d][a-z\d-]*$/u),
+  zh: z.string().min(1),
+  en: z.string().min(1),
+  order: z.number().int().nonnegative(),
+})
+const supportedRangesSchema = z.array(z.enum(RANGE_IDS)).min(1)
+  .refine(values => new Set(values).size === values.length, 'duplicate supported range')
 const detailSchema = z.object({
   name: titleText,
   description: titleText,
+  taxonomy: z.object({ brand: taxonSchema, category: taxonSchema }),
   preview: fileName,
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
@@ -57,6 +74,8 @@ export interface TemplateBrandMark {
 export interface ProductTemplate {
   readonly detail?: ProductDetailDesign
   readonly version: string
+  /** Deliverable branches this bundle serves; `run` rejects any other range. */
+  readonly supportedRanges: readonly ProductPipelineRange[]
   readonly category: string
   readonly categoryLabel: string
   readonly productLock: string
@@ -168,6 +187,7 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   return {
     ...(detail === undefined ? {} : { detail }),
     version: requireString(data.version, 'version'),
+    supportedRanges: supportedRangesSchema.parse(data.supportedRanges),
     category: requireString(data.category, 'category'),
     categoryLabel: requireString(data.categoryLabel, 'categoryLabel'),
     productLock: requireString(data.productLock, 'productLock'),
@@ -273,13 +293,105 @@ export function buildModelPrompt(
 }
 
 /**
+ * Reject a run whose deliverable branches the bundle does not serve.
+ *
+ * A scarf bundle declares `images` alone: its 主图 would run through the
+ * hat-calibrated shadow presets and publish unusable frames. An omitted range
+ * still reaches every branch, so a bundle that serves only some of them
+ * requires the caller to name one.
+ * @param template - loaded bundle.
+ * @param workflowId - bundle id, for the failure message.
+ * @param range - requested branches; omitted keeps the legacy selection.
+ */
+export function assertTemplateServesRange(
+  template: ProductTemplate,
+  workflowId: string,
+  range: ProductPipelineRange | undefined,
+): void {
+  if (range === undefined) {
+    if (template.supportedRanges.length < RANGE_IDS.length) {
+      throw new Error(`product-pipeline: template ${workflowId} requires an explicit range`)
+    }
+    return
+  }
+  if (!template.supportedRanges.includes(range)) {
+    throw new Error(`product-pipeline: template ${workflowId} does not serve range ${range}`)
+  }
+}
+
+/**
+ * Hash every packaged file of one bundle into the manifest it must ship.
+ *
+ * The authoring path for a new shelf entry: the bundle is only loadable once
+ * `manifest.json` carries a current digest of every file beside it, so the
+ * digests are computed here rather than by hand.
+ * @param root - template bundle directory; its `template.json` supplies the version.
+ * @returns the manifest to write as `manifest.json`.
+ */
+export async function computeTemplateManifest(root: string): Promise<TemplateManifest> {
+  const raw: unknown = JSON.parse(await readFile(path.join(root, 'template.json'), 'utf8'))
+  if (raw === null || typeof raw !== 'object') throw new Error('product-pipeline: template.json is not an object')
+  const version = requireString((raw as Record<string, unknown>).version, 'version')
+  const entries = (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))
+  // Re-hashing an installed bundle keeps the kind each file was recorded
+  // under, so running this over the earlier bundles does not flatten their
+  // descriptive kinds into the default.
+  const previous = entries.some(entry => entry.isFile() && entry.name === 'manifest.json')
+    ? (JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8')) as TemplateManifest).files
+    : {}
+  const files: Record<string, { sha256: string; kind: string }> = {}
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name === 'manifest.json') continue
+    files[entry.name] = {
+      sha256: createHash('sha256').update(await readFile(path.join(root, entry.name))).digest('hex'),
+      kind: previous[entry.name]?.kind ?? (entry.name === 'template.json' ? 'template' : 'asset'),
+    }
+  }
+  return { version, files }
+}
+
+/**
+ * One shelf axis as the picker groups it, with the bundle that declared it.
+ */
+interface ShelfAxis {
+  readonly axis: 'brand' | 'category'
+  readonly taxon: ProductTemplateTaxon
+  readonly workflowId: string
+}
+
+/**
+ * Reject a catalog that labels or orders one shelf id two different ways.
+ *
+ * Two bundles disagreeing would publish two 「型麦」 shelves, or place one
+ * shelf differently depending on which bundle the picker read first.
+ * @param seen - axis values already accepted, keyed by axis and id.
+ * @param next - the axis value declared by the bundle being read.
+ */
+function admitShelfAxis(seen: Map<string, ShelfAxis>, next: ShelfAxis): void {
+  const key = `${next.axis}:${next.taxon.id}`
+  const first = seen.get(key)
+  if (first === undefined) {
+    seen.set(key, next)
+    return
+  }
+  const same = first.taxon.zh === next.taxon.zh && first.taxon.en === next.taxon.en
+    && first.taxon.order === next.taxon.order
+  if (!same) {
+    throw new Error(
+      `product-pipeline: template ${next.workflowId} disagrees with ${first.workflowId} about ${next.axis} ${next.taxon.id}`,
+    )
+  }
+}
+
+/**
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
- * @returns choices in directory-name order; legacy bundles stay callable but hidden.
+ * @returns choices in brand, category, then bundle-id order; legacy bundles stay callable but hidden.
  */
 export async function listProductTemplates(root: string): Promise<ProductTemplateChoice[]> {
   const entries = await readdir(root, { withFileTypes: true })
   const choices: ProductTemplateChoice[] = []
+  const shelves = new Map<string, ShelfAxis>()
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
     const folder = path.join(root, entry.name)
@@ -287,14 +399,21 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     const template = await loadProductTemplate(folder)
     const design = template.detail
     if (design === undefined) continue
+    admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
+    admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
     choices.push({
       workflowId: entry.name,
       name: design.name,
       description: design.description,
+      brand: design.taxonomy.brand,
+      category: design.taxonomy.category,
+      supportedRanges: template.supportedRanges,
       preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
       paidCount: design.slots.filter(slot => slot[3] === 'model').length,
       informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
     })
   }
-  return choices
+  return choices.sort((a, b) => a.brand.order - b.brand.order
+    || a.category.order - b.category.order
+    || a.workflowId.localeCompare(b.workflowId))
 }

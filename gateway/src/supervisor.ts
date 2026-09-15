@@ -11,10 +11,11 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, type WriteStream } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
+import { consoleRoleBases, loadConsoleState } from './admin-entitlements.ts'
 import type { GatewayConfig } from './config.ts'
 import { BACKEND_COOKIE_PREFIX } from './session-cookie.ts'
 import { loadUsers } from './users.ts'
@@ -49,26 +50,63 @@ export function resolveTenantManagedRoots(home: string): TenantManagedRoots {
 }
 
 /**
+ * Console-created roles, mapping each to the role it was copied from. A role
+ * created through the admin console has no `harness.rolePatches` entry of its
+ * own — the config file is never rewritten at runtime, because it is full of
+ * load-bearing comments a YAML round-trip would eat — so it inherits its base
+ * role's overlays and adds only its own generated one.
+ */
+export type ConsoleRoleBases = ReadonlyMap<string, string>
+
+/** The admin console's generated overlay for one role, when it exists on disk. */
+function generatedOverlayOf(config: GatewayConfig, role: string): readonly string[] {
+  if (config.consoleOverlayDir === '') return []
+  const path = join(config.consoleOverlayDir, `${role}.cordis.patch.yml`)
+  return existsSync(path) ? [path] : []
+}
+
+/**
  * The `--patch` overlays one tenant's role adds on top of the shared ones.
  * An unknown role is a hard failure rather than a fallback to some other
  * role's overlays: silently downgrading would turn one configuration typo
  * into a permission incident.
+ *
+ * Layering, in application order: the hand-written overlays
+ * `harness.rolePatches` names, then the admin console's generated overlay for
+ * that role. `--patch` merges per row id with the last writer winning, so the
+ * generated layer overrides the hand-written one without the hand-written file
+ * being touched — which is the whole point of generating a separate file
+ * rather than editing `gateway/roles/*.cordis.patch.yml` in place.
+ *
  * @param config - resolved gateway settings.
  * @param user - login name, named in the failure text.
  * @param role - the user's declared role, or undefined to take `defaultRole`.
+ * @param consoleRoleBases - console-created roles and the role each copies.
  * @returns absolute overlay paths; empty when no role table is configured at
  *   all, which is the pre-role behavior of one shared composition per tenant.
- * @throws when the resolved role has no entry in `harness.rolePatches`.
+ * @throws when the resolved role is defined neither by `harness.rolePatches`
+ *   nor as a console role, or when console role bases form a cycle.
  */
-export function resolveRolePatches(config: GatewayConfig, user: string, role: string | undefined): readonly string[] {
+export function resolveRolePatches(
+  config: GatewayConfig,
+  user: string,
+  role: string | undefined,
+  consoleRoleBases: ConsoleRoleBases = new Map(),
+): readonly string[] {
   const { rolePatches, defaultRole } = config
   if (Object.keys(rolePatches).length === 0) return []
-  const resolved = role ?? defaultRole
-  const patches = rolePatches[resolved]
-  if (patches === undefined) {
-    throw new Error(`gateway: user ${JSON.stringify(user)} has role ${JSON.stringify(resolved)}, which harness.rolePatches does not define; refusing to start their backend with another role's entitlements`)
+  const walk = (name: string, seen: Set<string>): readonly string[] => {
+    if (seen.has(name)) {
+      throw new Error(`gateway: role ${JSON.stringify(name)} inherits from itself; fix the role bases in the admin console state`)
+    }
+    seen.add(name)
+    const declared = rolePatches[name]
+    if (declared !== undefined) return [...declared, ...generatedOverlayOf(config, name)]
+    const base = consoleRoleBases.get(name)
+    if (base !== undefined) return [...walk(base, seen), ...generatedOverlayOf(config, name)]
+    throw new Error(`gateway: user ${JSON.stringify(user)} has role ${JSON.stringify(name)}, which harness.rolePatches does not define; refusing to start their backend with another role's entitlements`)
   }
-  return patches
+  return walk(role ?? defaultRole, new Set())
 }
 
 /** One tenant's backend process and the state the proxy needs. */
@@ -190,6 +228,22 @@ export class Supervisor {
     return start
   }
 
+  /**
+   * Stop one tenant's backend so the next request to it respawns with whatever
+   * `users.yaml` and the role overlays now say. This is how an entitlement
+   * change reaches somebody who is already signed in: the composition is
+   * assembled once at spawn, so nothing short of a restart re-reads it.
+   * @param user - login name.
+   * @param reason - recorded in that tenant's own backend log.
+   * @returns whether a running backend was actually stopped.
+   */
+  stopTenant(user: string, reason: string): boolean {
+    const backend = this.backends.get(user)
+    if (backend?.child === undefined) return false
+    this.stop(backend, reason)
+    return true
+  }
+
   /** Stop every backend and the reaper. Idempotent. */
   shutdown(): void {
     if (this.stopped) return
@@ -241,7 +295,15 @@ export class Supervisor {
    * @returns absolute overlay paths.
    */
   private rolePatchesOf(user: string): readonly string[] {
-    return resolveRolePatches(this.config, user, loadUsers(this.config.usersFile).get(user)?.role)
+    return resolveRolePatches(
+      this.config,
+      user,
+      loadUsers(this.config.usersFile).get(user)?.role,
+      // Read per start for the same reason the user table is: an operator who
+      // creates a role in the console and restarts that one tenant gets it,
+      // without restarting the gateway.
+      consoleRoleBases(loadConsoleState(this.config)),
+    )
   }
 
   private async start(record: TenantBackend): Promise<TenantBackend> {

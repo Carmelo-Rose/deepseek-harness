@@ -62,3 +62,32 @@ harness:
 session:
   # Gateway login cookie lifetime.
   maxAgeHours: 168
+
+admin:
+  # Roles whose holders may use the admin console at /__gw/admin. Membership is
+  # re-read from users.yaml on EVERY request rather than carried in the login
+  # cookie, so promoting or demoting somebody takes effect on their next request
+  # instead of their next sign-in.
+  #
+  # Never empty: the gateway refuses to start with an empty list, because a
+  # deployment whose console nobody can reach can only be fixed by editing files
+  # on the server. For the same reason the console refuses to remove the last
+  # admin, and refuses to let an admin demote themselves — recovery would mean
+  # hand-editing users.yaml. The way back in without a console is:
+  #   node --import tsx/esm gateway/src/bin.ts adduser <name> --role admin
+  roles:
+    - admin
+
+  # Where the console writes its generated role overlays. EMPTY (the default)
+  # means the console is READ-ONLY: it will show who holds what and what each
+  # role may do, but refuse every write. Set it to opt in.
+  #
+  # The console never edits gateway/roles/*.cordis.patch.yml. Those files carry
+  # comments explaining why each row narrows what it narrows, and a YAML
+  # round-trip eats every one of them. Instead it owns one extra layer applied
+  # AFTER the hand-written overlay; `--patch` merges per row id with the last
+  # writer winning, so the generated file overrides the hand-written one while
+  # leaving it byte-for-byte intact.
+  #
+  # Generated overlays are gitignored: they describe one deployment's quotas.
+  # overlayDir: gateway/roles/generated

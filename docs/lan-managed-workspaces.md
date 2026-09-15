@@ -35,7 +35,23 @@ To restore manually, stop the tenant backend, inspect the manifest, verify that 
 
 Every backend start audits the Workspace registry. An out-of-root record aborts the managed provider and names each Workspace id and path. Correct the record or filesystem placement while the backend is stopped, then restart it. The gateway performs no migration from an older tenant layout.
 
+## Admin console
+
+Holders of a role listed in `admin.roles` (default `admin`) can open `/__gw/admin`, where people, roles, entitlements, backend status and backend logs are managed without editing files on the server. Everybody else gets 404 from that path, including the API below it, so the console is not discoverable from a tenant session. Membership is re-read from `users.yaml` on every request rather than carried in the login cookie, so a promotion or demotion takes effect on the next request.
+
+Entitlement edits are written to a generated overlay per role, `<admin.overlayDir>/<role>.cordis.patch.yml`, applied after the hand-written overlay in `gateway/roles/`. The console never edits the hand-written files, whose comments record why each row narrows what it narrows. `admin.overlayDir` is empty by default, which makes the console read-only; set it to opt a deployment into writes. Permitted values are offered as checkboxes from `docs/entitlement-catalog.json` and a value outside that catalog is refused, because a misspelled model name narrows an axis to nothing rather than failing visibly. If that catalog is missing, the console stays read-only and says so.
+
+Two limits are shown on the page and repeated here. Saving does not take effect for anyone already signed in: a tenant composition is assembled once when that backend spawns, so the console offers a per-tenant restart and names who needs one. Resetting a password does not end that person's existing sessions, because the gateway has no server-side session store; rotating `gateway/.secret` and restarting the gateway is the only bulk invalidation.
+
+The console refuses any change that would leave nobody holding an admin role, refuses to let an admin drop their own role, and refuses to delete a role that `admin.roles` still names, that is still `harness.defaultRole`, or that somebody still holds. There is no bootstrap path back in, so the first admin — and the recovery path if one is ever needed — is created from the command line:
+
+```
+node --import tsx/esm gateway/src/bin.ts adduser <name> --role admin
+```
+
 ## Security limits
+
+The admin console governs what the product offers a tenant. It is not an isolation mechanism and does not change anything below.
 
 Managed APIs prevent a browser from submitting another tenant's absolute path. They are not an OS security boundary: tenant backends and Agents still run under one Windows account, so any other path-discovery and file-access capability has that account's authority. Use separate accounts, restrictive ACLs, containers, or VMs when tenants must be isolated from one another.
 

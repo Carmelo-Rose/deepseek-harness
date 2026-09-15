@@ -245,6 +245,125 @@ describe('released v2 event envelopes and payloads', () => {
   })
 })
 
+describe('released v2 Image2 checkpoints', () => {
+  const image2Image = {
+    attachmentId: 'attachment-1', mediaType: 'image/png', bytes: 10, width: 10, height: 10,
+  }
+  const image2StandardModel = { model: 'gpt-image-2.5', quality: 'standard' }
+  const image2HdModel = {
+    model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'xhigh', background: 'transparent',
+  }
+
+  /**
+   * Build one Image2 checkpoint carrying every member the frozen validated
+   * shape admits: a compiled prompt, the run's selection, a settled slot with a
+   * committed image, and a failed slot that overrode its own model.
+   * @param model - the run's model and quality selection.
+   * @param imageSize - vendor output size, supplied only for an HD run.
+   */
+  function image2Data(model: SessionFormatJsonObject, imageSize?: string): SessionFormatJsonObject {
+    return {
+      jobId: 'job-1',
+      prompt: 'a cat',
+      generationPrompt: '参考图1（cat）',
+      model,
+      aspectRatio: '3:4',
+      variants: 6,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'succeeded', attempt: 1, image: image2Image },
+          {
+            index: 1,
+            status: 'failed',
+            attempt: 2,
+            error: 'vendor rejected the request',
+            errorSource: 'vendor',
+            errorDetail: '{"error":"quota"}',
+            model: { model: 'gpt-image-2', quality: 'standard' },
+          },
+        ],
+        succeeded: 1,
+        failed: 1,
+        stopped: false,
+        model: 'gpt-image-2-vip',
+        ...(imageSize === undefined ? {} : { imageSize }),
+      },
+    }
+  }
+
+  function image2Drift(
+    mutate: (
+      data: Record<string, SessionFormatJsonValue>,
+      snapshot: Record<string, SessionFormatJsonValue>,
+      slots: Record<string, SessionFormatJsonValue>[],
+    ) => void,
+  ): SessionFormatJsonObject {
+    const data = structuredClone(image2Data(image2StandardModel)) as unknown as Record<string, SessionFormatJsonValue>
+    const snapshot = data['snapshot'] as Record<string, SessionFormatJsonValue>
+    mutate(data, snapshot, snapshot['slots'] as Record<string, SessionFormatJsonValue>[])
+    return data
+  }
+
+  it.each([
+    ['image2/job-start', image2StandardModel, undefined],
+    ['image2/job-progress', image2HdModel, '4K'],
+    ['image2/job-end', image2StandardModel, undefined],
+  ] as const)('accepts a log-only %s checkpoint as the writer appends it', (type, model, imageSize) => {
+    expect(() => { assertReleasedV2Artifact(artifact([
+      event(type, 0, image2Data(model, imageSize)),
+    ])) }, type).not.toThrow()
+  })
+
+  it('accepts an Image2 checkpoint once the optional ignorable marker is present', () => {
+    expect(() => { assertReleasedV2Artifact(artifact([
+      event('image2/job-start', 0, image2Data(image2HdModel, '4K'), { ignorable: true }),
+    ])) }).not.toThrow()
+  })
+
+  it.each([
+    ['unexpected payload member', image2Drift((data) => { data['extra'] = true }), /has unexpected field extra/],
+    ['non-string job id', image2Drift((data) => { data['jobId'] = 1 }), /jobId must be a non-empty string/],
+    ['empty prompt', image2Drift((data) => { data['prompt'] = '' }), /prompt must be a non-empty string/],
+    ['empty compiled prompt', image2Drift((data) => { data['generationPrompt'] = '' }), /generationPrompt must be a non-empty string/],
+    ['unknown aspect ratio', image2Drift((data) => { data['aspectRatio'] = '2:1' }), /aspectRatio must be one of/],
+    ['unaccepted variant count', image2Drift((data) => { data['variants'] = 3 }), /variants must be one of/],
+    ['snapshot without its model', image2Drift((data, snapshot) => {
+      data['snapshot'] = (({ model: _model, ...rest }) => rest)(snapshot)
+    }), /lacks required member "model"/],
+    ['unexpected snapshot member', image2Drift((_data, snapshot) => { snapshot['extra'] = true }), /unexpected member "extra"/],
+    ['empty image size', image2Drift((_data, snapshot) => { snapshot['imageSize'] = '' }), /imageSize must be a non-empty string/],
+    ['missing slot array', image2Drift((_data, snapshot) => {
+      snapshot['slots'] = 'none'
+    }), /snapshot slots must be an array/],
+    ['unknown slot status', image2Drift((_data, _snapshot, slots) => { slots[0]!['status'] = 'queued' }), /status must be one of/],
+    ['unknown slot error source', image2Drift((_data, _snapshot, slots) => { slots[1]!['errorSource'] = 'vendor-quota' }), /errorSource must be one of/],
+    ['unexpected slot member', image2Drift((_data, _snapshot, slots) => { slots[0]!['extra'] = true }), /unexpected member "extra"/],
+    ['malformed slot image', image2Drift((_data, _snapshot, slots) => {
+      slots[0]!['image'] = { attachmentId: 'attachment-1' }
+    }), /lacks required member/],
+    ['unknown model quality tier', image2Drift((data) => {
+      data['model'] = { model: 'gpt-image-2', quality: 'draft', size: '4K' }
+    }), /quality must be one of hd/],
+    ['unknown model background', image2Drift((data) => {
+      data['model'] = { model: 'gpt-image-2', quality: 'standard', background: 'white' }
+    }), /background must be one of transparent/],
+    ['empty model effort', image2Drift((data) => {
+      data['model'] = { model: 'gpt-image-2', quality: 'standard', effort: '' }
+    }), /effort must be a non-empty string/],
+    ['standard selection carrying an output size', image2Drift((data) => {
+      data['model'] = { model: 'gpt-image-2.5', quality: 'standard', size: '4K' }
+    }), /unexpected member "size"/],
+    ['hd selection without an output size', image2Drift((data) => {
+      data['model'] = { model: 'gpt-image-2.5-sunburst', quality: 'hd' }
+    }), /lacks required member "size"/],
+    ['model selection that is not an object', image2Drift((data) => { data['model'] = 'gpt-image-2' }), /must be a JSON object/],
+  ] as const)('rejects Image2 checkpoint drift: %s', (_name, data, message) => {
+    expect(() => { assertReleasedV2Artifact(artifact([
+      event('image2/job-start', 0, data),
+    ])) }).toThrow(message)
+  })
+})
+
 describe('released v2 Assistant streams', () => {
   it('accepts successful, interrupted, legacy-empty, and failed-attempt streams', () => {
     expect(() => { assertReleasedV2Artifact(assistantLifecycle('assistant/message', assistantData())) }).not.toThrow()

@@ -67,6 +67,22 @@ export const RELEASED_V0_EVENT_DISPOSITIONS: Readonly<Record<string, ReleasedV0P
     ['turn', 'point', 'handlerId', 'decision', 'durationMs'],
     ['exitCode', 'stderrSummary'],
   ),
+  // Image2 shipped while the writer constant was still v0, so this ordinary
+  // log-only vocabulary belongs to the retained inventory rather than to one
+  // later edge: v0, v1, and v2 sources can all carry these checkpoints, and
+  // none of them carries a marker a historical refusal could fall back on.
+  'image2/job-end': disposition(
+    ['jobId', 'prompt', 'aspectRatio', 'variants', 'snapshot'],
+    ['generationPrompt', 'model'],
+  ),
+  'image2/job-progress': disposition(
+    ['jobId', 'prompt', 'aspectRatio', 'variants', 'snapshot'],
+    ['generationPrompt', 'model'],
+  ),
+  'image2/job-start': disposition(
+    ['jobId', 'prompt', 'aspectRatio', 'variants', 'snapshot'],
+    ['generationPrompt', 'model'],
+  ),
   'llm/retry': disposition(
     ['retryId', 'turn', 'step', 'provider', 'mode', 'policyKey', 'retry', 'delayMs', 'failure'],
     ['maxRetries'],

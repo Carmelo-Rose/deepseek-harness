@@ -660,7 +660,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:168`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:184`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -671,7 +671,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:168`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:182`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 

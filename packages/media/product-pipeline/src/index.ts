@@ -30,7 +30,9 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { MODEL_SLOT_IDS } from './images.ts'
-import { listProductTemplates, loadProductTemplate, validateTemplateBundle } from './template.ts'
+import {
+  assertTemplateServesRange, listProductTemplates, loadProductTemplate, validateTemplateBundle,
+} from './template.ts'
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
@@ -554,11 +556,12 @@ export class ProductPipeline extends Service {
         signal,
       )
     }
+    const templateRoot = path.join(this.resolved.templatesDir, request.workflowId)
+    await validateTemplateBundle(templateRoot, request.workflowId)
+    const template = await loadProductTemplate(templateRoot)
+    if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
+    assertTemplateServesRange(template, request.workflowId, request.range)
     if (request.range !== 'main-sku') {
-      const root = path.join(this.resolved.templatesDir, request.workflowId)
-      await validateTemplateBundle(root, request.workflowId)
-      const template = await loadProductTemplate(root)
-      if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
       const retryIds = new Set(template.detail?.slots.map(slot => slot[0]) ?? MODEL_SLOT_IDS)
       if (request.onlySlots?.some(slot => !retryIds.has(slot))) {
         throw new Error('product-pipeline: retry page is absent from selected template')

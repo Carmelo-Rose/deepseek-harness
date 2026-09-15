@@ -31,6 +31,10 @@ describe('durable V3 admission failures', () => {
     event('step/start', { turn: 1, step: 1 }, { ignorable: false }),
     event('user/message', user),
     event('session/end-seed', { inherited: false }),
+    event('image2/job-start', {
+      jobId: 'job-1', prompt: 'a cat', aspectRatio: '1:1', variants: 1,
+      snapshot: { slots: [], succeeded: 0, failed: 0, stopped: false },
+    }, { ignorable: true }),
   ])('rejects malformed source records before emitting %j', (bad) => {
     expect(() => migrate([bad])).toThrow()
   })
@@ -39,6 +43,27 @@ describe('durable V3 admission failures', () => {
     const output = migrate([...opening, event('feedback/record', { text: 'audit' }, { ignorable: true }), event('step/end', { turn: 1, step: 1 }), event('step/start', { turn: 1, step: 2 })])
     expect(output.events.filter(value => value.type === 'system/message')).toHaveLength(1)
     expect(output.events[3]?.['ignorable']).toBe(true)
+    expect(() => restoreReleasedV3Artifact(output, new Set())).not.toThrow()
+  })
+
+  it('migrates a log-only image2 job checkpoint as an ignorable event', () => {
+    const image2Event = event('image2/job-start', {
+      jobId: 'job-1',
+      prompt: 'a cat',
+      aspectRatio: '1:1',
+      variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'succeeded', attempt: 1, image: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 10, width: 10, height: 10 } }],
+        succeeded: 1,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2',
+      },
+    }, { ignorable: true })
+    const output = migrate([...opening, image2Event])
+    const migrated = output.events.at(-1)
+    expect(migrated?.type).toBe('image2/job-start')
+    expect(migrated?.['ignorable']).toBe(true)
     expect(() => restoreReleasedV3Artifact(output, new Set())).not.toThrow()
   })
 

@@ -5,12 +5,19 @@
  *   GET  /__gw/login    the login form, or the account page when already signed in
  *   POST /__gw/login    check users.yaml, mint `dsh-gw`, redirect to /
  *   POST /__gw/logout   clear `dsh-gw` and return to the login form
+ *   /__gw/admin*        the admin console, for holders of an `admin.roles` role
  *   *                   require `dsh-gw`, then proxy to that user's backend
+ *
+ * The admin console is mounted here, in the gateway, rather than in a tenant
+ * backend for two reasons: this is the only process outside every tenant's
+ * trust domain, and it is the only one that can see or stop the others.
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { handleAdminRequest, isAdminPath, shouldOfferConsole } from './admin-routes.ts'
 import type { GatewayConfig } from './config.ts'
+import { readBody } from './http-body.ts'
 import { renderAccountPage, renderLoginPage, renderStatusPage } from './login-page.ts'
 import { proxyHttp, proxyUpgrade } from './proxy.ts'
 import {
@@ -38,25 +45,6 @@ function sendHtml(res: ServerResponse, status: number, html: string, extra: Reco
 function redirect(res: ServerResponse, location: string, extra: Record<string, string> = {}): void {
   res.writeHead(302, { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...extra })
   res.end()
-}
-
-/** Read a bounded request body; resolves undefined when the cap is exceeded. */
-function readBody(req: IncomingMessage): Promise<string | undefined> {
-  return new Promise((settle) => {
-    const chunks: Buffer[] = []
-    let size = 0
-    req.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size > MAX_BODY_BYTES) {
-        req.destroy()
-        settle(undefined)
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.once('end', () => { settle(Buffer.concat(chunks).toString('utf8')) })
-    req.once('error', () => { settle(undefined) })
-  })
 }
 
 /** One live gateway: the public listener plus the backend pool behind it. */
@@ -138,11 +126,17 @@ export class Gateway {
       this.refuse(req, res, path)
       return
     }
+    // Before the proxy fallback: `/__gw/admin` is the gateway's own surface and
+    // must never be forwarded to a tenant backend.
+    if (isAdminPath(path)) {
+      await handleAdminRequest(req, res, { config: this.config, supervisor: this.supervisor, user })
+      return
+    }
     await this.forward(req, res, user)
   }
 
   private async login(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const body = await readBody(req)
+    const body = await readBody(req, MAX_BODY_BYTES)
     if (body === undefined) {
       sendHtml(res, 400, renderLoginPage('请求无效，请重试。'))
       return
@@ -183,7 +177,9 @@ export class Gateway {
       this.fail(res, error)
       return
     }
-    proxyHttp(req, res, backend, this.supervisor)
+    // Re-read per document request rather than carried in the cookie: a role
+    // change must reach the next page load, not the next sign-in.
+    proxyHttp(req, res, backend, this.supervisor, shouldOfferConsole(this.config, user))
   }
 
   private fail(res: ServerResponse, error: unknown): void {

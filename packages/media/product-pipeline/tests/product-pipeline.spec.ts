@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import ProductPipeline, { Config } from '../src/index.ts'
+import { computeTemplateManifest } from '../src/template.ts'
 
 class AttachmentStub extends Service {
   constructor(ctx: Context) {
@@ -161,6 +162,32 @@ describe('productPipeline HMR and run validation', () => {
       workflowId: 'hat-62604171-v1',
       onlySlots: ['02'],
     })).rejects.toThrow('retry page is absent from selected template')
+  })
+
+  it('rejects a range the selected template does not serve before touching 原图', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    const templatesDir = mkdtempSync(join(tmpdir(), 'dsh-product-templates-'))
+    const bundle = join(templatesDir, 'scarf-v1')
+    cpSync(new URL('../templates/hat-closeup-v1', import.meta.url), bundle, { recursive: true })
+    const authored = JSON.parse(readFileSync(join(bundle, 'template.json'), 'utf8')) as Record<string, unknown>
+    authored.version = 'scarf-v1'
+    authored.supportedRanges = ['images']
+    writeFileSync(join(bundle, 'template.json'), `${JSON.stringify(authored, null, 2)}\n`)
+    writeFileSync(join(bundle, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(bundle), null, 2)}\n`)
+    const mounted = await mount({ sourceRoot, detailRoot: join(sourceRoot, 'detail'), templatesDir })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.run({
+      range: 'main-sku',
+      relativePath: 'sku-1',
+      workflowId: 'scarf-v1',
+    })).rejects.toThrow('does not serve range main-sku')
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: 'sku-1',
+      workflowId: 'scarf-v1',
+    })).rejects.toThrow('requires an explicit range')
+
+    rmSync(templatesDir, { recursive: true, force: true })
   })
 
   it('writes a successful local marker in test mode without originals or vendor URLs', async () => {

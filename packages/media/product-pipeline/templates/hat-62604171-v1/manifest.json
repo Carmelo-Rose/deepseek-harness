@@ -9,13 +9,13 @@
       "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
       "kind": "fixed-page"
     },
-    "template.json": {
-      "sha256": "84cfa3ade7dc4c345bba973540918fb55e74ea20ef64d763dd0e7ace86510643",
-      "kind": "template"
-    },
     "shomarne-logo.png": {
       "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
       "kind": "brand-mark"
+    },
+    "template.json": {
+      "sha256": "a0f0dcc7559fe11ffcafb88cf9fcc820a90fd0fe9bced60bbc4c6d07b61d051c",
+      "kind": "template"
     }
   }
 }
