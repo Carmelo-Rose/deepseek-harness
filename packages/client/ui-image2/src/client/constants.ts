@@ -27,6 +27,20 @@ const RATIO_SHAPES = {
 const SQUARE = [1, 1] as const
 
 /**
+ * Narrow one recorded ratio tag to the ones this build offers. Job events keep
+ * the tag as plain text so a run recorded under a since-dropped ratio still
+ * replays, so anything derived from one — a template saved off that run —
+ * has to ask whether the tag is still a ratio this build can request.
+ * @param ratio - the recorded tag.
+ * @returns the tag, or undefined when this build no longer offers it.
+ */
+export function image2AspectRatioOf(ratio: string): Image2AspectRatio | undefined {
+  return (IMAGE2_ASPECT_RATIOS as readonly string[]).includes(ratio)
+    ? ratio as Image2AspectRatio
+    : undefined
+}
+
+/**
  * Width:height pair for one ratio tag.
  * @param ratio - a tag from {@link IMAGE2_ASPECT_RATIOS}; an unknown tag (a run
  * recorded by a build that offered a ratio since dropped) reads as square.
@@ -116,3 +130,6 @@ export const IMAGE2_SUBJECT_HISTORY_LIMIT = 12
 
 /** Reference images one Image2 request may carry, subjects included; mirrors the kernel cap. */
 export const IMAGE2_MAX_IMAGES = 6
+
+/** Longest title a saved template may carry; mirrors `IMAGE2_TEMPLATE_TITLE_MAX` in image2-mode. */
+export const IMAGE2_TEMPLATE_TITLE_MAX = 40

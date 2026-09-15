@@ -1,0 +1,184 @@
+/* Horizontal card track: the thumbnails are what make templates pickable at a
+   glance, so the first pick of a session happens here rather than in the
+   chip's text-only menu, which takes over once the track retires. */
+.track {
+  display: flex;
+  gap: 8px;
+  padding: 4px 2px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* Elevated surface: the thumb takes the l2 elevation tokens (see ui-theme
+     styles/scrollbar.css for the rebinding contract). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.card {
+  display: flex;
+  scroll-snap-align: start;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 168px;
+  padding: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.card:hover {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
+}
+
+/* The selected template answers in the same business blue the focused chip
+   uses, so the card track and the chip read as one selection. */
+.card[data-active] {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+/* The card being dragged stays visible but recedes, so the gap it will leave
+   is readable while the pointer is still deciding. */
+.card[data-dragging],
+.manageRow[data-dragging] {
+  opacity: 0.5;
+}
+
+.thumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  object-fit: cover;
+}
+
+.copy {
+  min-width: 0;
+}
+
+.title,
+.desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.desc {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.manageContent {
+  width: min(560px, 84vw);
+  max-height: min(560px, 70vh);
+}
+
+.manageList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manageRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0.5px solid transparent;
+  border-radius: 10px;
+}
+
+.manageRow:hover,
+.manageRow:focus-visible {
+  outline: none;
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.handle {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+}
+
+.manageThumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  object-fit: cover;
+}
+
+.manageCopy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.manageActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.iconAction:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confirmText {
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}

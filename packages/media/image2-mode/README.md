@@ -1,5 +1,5 @@
 ---
-description: "Image2 composer-mode Host Remote (`ctx.image2`): generate and cancel image jobs over the shared image-generation kernel, split a generated collage into its panels, write ignorable job session events, and keep workspace-level history. The Web composer reaches it only through the API remotes client."
+description: "Image2 composer-mode Host Remote (`ctx.image2`): generate and re-roll image jobs over the shared image-generation kernel, split a generated collage into its panels, write ignorable job session events, and keep workspace-level history and saved inspiration templates. The Web composer reaches it only through the API remotes client."
 kind: "package-reference"
 ---
 
@@ -7,13 +7,13 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Image2 composer-mode Host Remote (`ctx.image2`): `generate` / `cancel` over the shared [`image-generation`](../image-generation/README.md) kernel, `detectPanels` / `splitPanels` for cutting one generated collage into its panels, ignorable `image2/job-start|progress|end` and `image2/split` session events, and workspace-level history in storage-domain. The Web composer talks to this package only through `@deepseek-ai/dsh-api-remotes/client`. Results stay out of model context.
+Image2 composer-mode Host Remote (`ctx.image2`): `generate` / `regenerate` over the shared [`image-generation`](../image-generation/README.md) kernel, `detectPanels` / `splitPanels` for cutting one generated collage into its panels, ignorable `image2/job-start|progress|end` and `image2/split` session events, and workspace-level history and saved inspiration templates in storage-domain. The Web composer talks to this package only through `@deepseek-ai/dsh-api-remotes/client`. Results stay out of model context.
 
 Public request, value, failure, and event types are exported from the package root and `@deepseek-ai/dsh-image2-mode/types`.
 
 ## Summary
 
-Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs from the Web composer through the shared image-generation kernel, and to cut one generated collage into the panels it is made of. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request.
+Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry image jobs from the Web composer through the shared image-generation kernel, to cut one generated collage into the panels it is made of, and to keep the prompts that worked as inspiration templates. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request.
 
 ## Table of Contents
 
@@ -30,6 +30,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }` (a new job) | `session-not-found`, `job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }` (merged) | `session-not-found`, `job-not-found`, `slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }` (newest first) | — |
@@ -37,8 +38,13 @@ Use the Image2 composer Remote (`ctx.image2`) to generate and cancel image jobs 
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
 | `detectPanels` | `{ sessionId, image }` | `{ boxes }` (empty when nothing to split) | `session-not-found` |
 | `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
+| `listTemplates` | `{}` | `{ items, order }` (newest first) | — |
+| `saveTemplate` | `{ title, prompt, model?, aspectRatio?, thumbnail? }` | the saved template | — |
+| `renameTemplate` | `{ id, title }` | the updated template | `template-not-found` |
+| `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
+| `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-`generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. An optional `model` on `retrySlot` overrides the job's own model + quality for this one slot only — a downgrade retry away from an unstable model — and fails loud (same validation as `generate`'s `model`) when it names a route the target model cannot take; the job's own `model`/`imageSize` never change from a retry, only the merged slot picks up a `model` field when it ran on an override. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
+`generate` waits for the kernel `result`. Progress is the session event stream, not HTTP polling. `regenerate` re-rolls a recorded job: the prompt, compiled prompt, references, model, ratio, and slot count all come from that job's history row rather than from the composer, and the run opens a new `jobId` with its own Conversation Node and history row, so the pictures the reader is looking at stay where they are. The row's own model is judged against this composition's entitlements again, so a downgraded account cannot keep running a model off an old row. `retrySlot` re-runs one slot of a settled job under the same `jobId`: its checkpoints merge into that job's own progress/end events and history row, and calls are serialized per job so two retries never interleave. An optional `model` on `retrySlot` overrides the job's own model + quality for this one slot only — a downgrade retry away from an unstable model — and fails loud (same validation as `generate`'s `model`) when it names a route the target model cannot take; the job's own `model`/`imageSize` never change from a retry, only the merged slot picks up a `model` field when it ran on an override. Soft `cancel` blocks unstarted slots; in-flight vendor requests are not aborted. Missing `baseUrl` or API key fails loud from the kernel on the first generate. Reference images are admitted through the attachment store, then passed to the kernel.
 
 Each slot's terminal `error`, when present, comes with `errorSource: 'vendor' | 'local'` — `vendor` for an HTTP-level rejection, an unreachable endpoint, or a processing timeout from the MONO_IMAGE vendor itself; `local` for this service's own configuration, code, or downstream I/O (persisting the result) — plus an optional `errorDetail` carrying the vendor's own raw rejection text when its response body had one. The kernel (`@deepseek-ai/dsh-image-generation`) classifies and the Remote passes both through unchanged.
 
@@ -61,7 +67,7 @@ Each slot's terminal `error`, when present, comes with `errorSource: 'vendor' | 
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface plus the optional `background` / `effort` axes keeps version 2 — every version-2 row is still legal under the widened schema and old rows simply lack the new optional fields, so media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
+The service injects `storageDomain`, `sessions`, `imageGeneration`, and `attachments`. History lives in the `image2_history` domain, `jobs` table, keyed by job id; the templates a reader saved live in their own `image2_templates` domain (version 1) — the `templates` table keyed by template id, and the card arrangement in the domain's global slot. They are separate domains on purpose: a template outlives the run it was saved from, so deleting that run's history row must not take the template with it. A template's `thumbnail` is an already-stored attachment reference, so a card shows the picture its prompt made without copying any bytes, and the arrangement's ids are stored without being interpreted — built-in template ids belong to the Web client, and an id no build knows simply never matches a card. The domain is at version 2 (version 1 added the originating `sessionId`, the compiled `generationPrompt`, and the `model` selection to each row; version 2 dropped Nano Banana Pro and the 1K/2K HD sizes). The current five-model / 2K-4K HD surface plus the optional `background` / `effort` axes keeps version 2 — every version-2 row is still legal under the widened schema and old rows simply lack the new optional fields, so media reopen unchanged — and declares no `compatibleVersions`, so an older medium is rejected rather than migrated.
 
 <a id="panel-split"></a>
 ## Panel split
@@ -95,6 +101,7 @@ Independent. Image2 jobs do not touch a model request prefix.
 - **A split is not in history and is not undoable** — `image2_history` holds generation jobs only, so a split is recoverable from its session event but does not appear in the history dock, and deleting the panels it committed is not offered.
 - **A cut is corrected in the client, not here** — `detectPanels` and `splitPanels` take the boxes they are given and never consult a person, so dragging, resizing, adding, re-laying, or retargeting a box before committing lives in the confirmation `ui-image2` draws over the picture.
 - **Two crops of one uninterrupted photograph are not split** — the second detection pass cuts only where the picture changes across a whole line at once, so a layout whose pieces are cut from one continuous image with no drawn gutter between them reads as nothing to split.
+- **A deleted attachment leaves a picture-less template** — a saved template points at a stored image it does not own, so a card whose picture is gone still applies its prompt but draws an empty frame.
 - **An older history medium is rejected** — pre-release stance: there is no migration between `image2_history` domain versions, so an existing medium from before version 2 (or one holding a Nano Banana Pro or 1K/2K row) must be removed before the domain reopens.
 
 <a id="dev-note"></a>

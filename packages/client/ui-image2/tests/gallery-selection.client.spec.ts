@@ -92,6 +92,37 @@ describe('gallery-selection', () => {
     expect(gallerySelectionDockOwner()).toBe('b')
   })
 
+  it('skips owners that cannot continue and reports no capable owner', () => {
+    const loadImage = vi.fn(async () => 'blob:x')
+    // An owner holding a selection but offering no continuer: it is neither a
+    // capable owner for `gallerySelectionCanContinue` nor a stopper for
+    // `continueGallerySelection`, which walks past it.
+    setGallerySelection('a', [{
+      key: 'a:0', image: image('sha256:a'), index: 0, loadImage,
+    }], false, undefined)
+    expect(gallerySelectionCanContinue()).toBe(false)
+    expect(continueGallerySelection()).toBe(false)
+    // The walk found no capable owner, so the selection is left intact.
+    expect(listGallerySelection().map(item => item.key)).toEqual(['a:0'])
+  })
+
+  it('walks past an incapable owner to the first capable one', () => {
+    const continueWith = vi.fn()
+    const loadImage = vi.fn(async () => 'blob:x')
+    setGallerySelection('a', [{
+      key: 'a:0', image: image('sha256:a'), index: 0, loadImage,
+    }], false, undefined)
+    setGallerySelection('b', [{
+      key: 'b:0', image: image('sha256:b'), index: 0, loadImage,
+    }], true, continueWith)
+    expect(continueGallerySelection()).toBe(true)
+    // The capable owner runs with the whole selection, its own item included.
+    expect(continueWith).toHaveBeenCalledWith([
+      expect.objectContaining({ attachmentId: 'sha256:a' }),
+      expect.objectContaining({ attachmentId: 'sha256:b' }),
+    ])
+  })
+
   it('shares one store across duplicate module evaluations via globalThis', async () => {
     const loadImage = vi.fn(async () => 'blob:x')
     setGallerySelection('a', [{

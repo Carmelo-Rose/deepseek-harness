@@ -104,11 +104,17 @@ describe('Image2ModeService', () => {
     expect(ctx.image2.typertRemote).toMatchObject({ serviceKey: 'image2', namespace: 'image2' })
     expect(remoteMethods(ctx.image2)).toEqual([
       { method: 'generate', invocation: { kind: 'direct' } },
+      { method: 'regenerate', invocation: { kind: 'direct' } },
       { method: 'retrySlot', invocation: { kind: 'direct' } },
       { method: 'cancel', invocation: { kind: 'direct' } },
       { method: 'list', invocation: { kind: 'direct' } },
       { method: 'setFavorite', invocation: { kind: 'direct' } },
       { method: 'delete', invocation: { kind: 'direct' } },
+      { method: 'listTemplates', invocation: { kind: 'direct' } },
+      { method: 'saveTemplate', invocation: { kind: 'direct' } },
+      { method: 'renameTemplate', invocation: { kind: 'direct' } },
+      { method: 'deleteTemplate', invocation: { kind: 'direct' } },
+      { method: 'setTemplateOrder', invocation: { kind: 'direct' } },
       { method: 'detectPanels', invocation: { kind: 'direct' } },
       { method: 'splitPanels', invocation: { kind: 'direct' } },
     ])
@@ -823,6 +829,176 @@ describe('Image2 model routing', () => {
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
     if (start?.type !== 'image2/job-start') return
     expect(start.data.generationPrompt).toBeUndefined()
+  })
+})
+
+describe('Image2 regenerate', () => {
+  const okFetch = (): void => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+  }
+
+  it('re-rolls a recorded job as a new job on the same recorded parameters', async () => {
+    okFetch()
+    const session = ctx.sessions.create(SessionId('image2-reroll'))
+    const first = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      generationPrompt: '一只猫，参考图1（猫）',
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      aspectRatio: '16:9',
+      variants: 1,
+    })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+
+    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
+    expect(again.ok).toBe(true)
+    if (!again.ok) return
+    expect(again.value.jobId).not.toBe(first.value.jobId)
+
+    const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
+    expect(starts).toHaveLength(2)
+    const reroll = starts[1]
+    if (reroll?.type !== 'image2/job-start') return
+    expect(reroll.data).toMatchObject({
+      jobId: again.value.jobId,
+      prompt: '一只猫',
+      generationPrompt: '一只猫，参考图1（猫）',
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      aspectRatio: '16:9',
+      variants: 1,
+    })
+
+    // Both runs are their own history rows: a re-roll never overwrites the
+    // images the reader is looking at.
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items.map(item => item.jobId).sort())
+      .toEqual([first.value.jobId, again.value.jobId].sort())
+  })
+
+  it('rejects a re-roll of a job no history row answers to', async () => {
+    const session = ctx.sessions.create(SessionId('image2-reroll-missing'))
+    const jobId = '00000000-0000-4000-8000-0000000000ff' as never
+    await expect(ctx.image2.regenerate({ sessionId: session.id, jobId }))
+      .resolves.toEqual({ ok: false, error: { code: 'job-not-found', jobId } })
+  })
+
+  it('rejects a re-roll without a live Session', async () => {
+    const sessionId = SessionId('image2-reroll-nosession')
+    await expect(ctx.image2.regenerate({
+      sessionId,
+      jobId: '00000000-0000-4000-8000-000000000000' as never,
+    })).resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+  })
+})
+
+describe('Image2 saved templates', () => {
+  const thumbnail = {
+    attachmentId: AttachmentId(`sha256:${'ab'.repeat(31)}01`),
+    mediaType: 'image/png' as const,
+    bytes: 3,
+    width: 64,
+    height: 64,
+  }
+
+  it('saves, lists, renames, and deletes one template', async () => {
+    const saved = await ctx.image2.saveTemplate({
+      title: '  夜间直闪  ',
+      prompt: '把这张照片变成夜间直闪风格',
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      aspectRatio: '3:4',
+      thumbnail,
+    })
+    expect(saved.ok).toBe(true)
+    if (!saved.ok) return
+    expect(saved.value).toMatchObject({
+      title: '夜间直闪',
+      prompt: '把这张照片变成夜间直闪风格',
+      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      aspectRatio: '3:4',
+      thumbnail,
+    })
+
+    const listed = await ctx.image2.listTemplates({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items).toHaveLength(1)
+    expect(listed.value.order).toEqual({ ids: [] })
+
+    const renamed = await ctx.image2.renameTemplate({ id: saved.value.id, title: '夜色' })
+    expect(renamed.ok).toBe(true)
+    if (!renamed.ok) return
+    expect(renamed.value.title).toBe('夜色')
+    // A rename to the title it already carries is not a write.
+    await expect(ctx.image2.renameTemplate({ id: saved.value.id, title: '夜色' }))
+      .resolves.toMatchObject({ ok: true, value: { title: '夜色' } })
+
+    await expect(ctx.image2.deleteTemplate({ id: saved.value.id }))
+      .resolves.toEqual({ ok: true, value: { absent: true } })
+    const empty = await ctx.image2.listTemplates({})
+    expect(empty.ok && empty.value.items).toEqual([])
+  })
+
+  it('survives a reopen of the durable domain', async () => {
+    const saved = await ctx.image2.saveTemplate({ title: '模板', prompt: '提示词' })
+    expect(saved.ok).toBe(true)
+    if (!saved.ok) return
+    await ctx.image2.setTemplateOrder({ ids: ['tpl-ecommerce', saved.value.id] })
+
+    // A second service over the same medium, so the read is a reopen rather
+    // than this context's own in-memory answer.
+    const reopened = new Context()
+    contexts.push(reopened)
+    await reopened.plugin(SessionStore)
+    await reopened.plugin(Storage)
+    await reopened.plugin(StorageJson, { root: join(root ?? '', 'storage') })
+    await reopened.plugin(StorageDomain, { backend: 'json' })
+    await reopened.plugin(MemoryStore)
+    await reopened.plugin(ImageGenerationService, {
+      baseUrl: BASE_URL,
+      apiKeyEnv: API_KEY_ENV,
+      pollIntervalMs: 1,
+    })
+    await reopened.plugin(Image2ModeService)
+    const listed = await reopened.image2.listTemplates({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    expect(listed.value.items.map(item => item.title)).toEqual(['模板'])
+    expect(listed.value.order.ids).toEqual(['tpl-ecommerce', saved.value.id])
+  })
+
+  it('drops a deleted template from the stored arrangement', async () => {
+    const saved = await ctx.image2.saveTemplate({ title: '模板', prompt: '提示词' })
+    if (!saved.ok) return
+    await ctx.image2.setTemplateOrder({ ids: [saved.value.id, 'tpl-triptych'] })
+    await ctx.image2.deleteTemplate({ id: saved.value.id })
+    const listed = await ctx.image2.listTemplates({})
+    expect(listed.ok && listed.value.order.ids).toEqual(['tpl-triptych'])
+  })
+
+  it('refuses a blank or over-long title, a blank prompt, and a repeated id', async () => {
+    await expect(ctx.image2.saveTemplate({ title: '   ', prompt: '提示词' }))
+      .rejects.toThrow(/template title/)
+    await expect(ctx.image2.saveTemplate({ title: 'x'.repeat(41), prompt: '提示词' }))
+      .rejects.toThrow(/template title/)
+    await expect(ctx.image2.saveTemplate({ title: '模板', prompt: '  ' }))
+      .rejects.toThrow(/template prompt/)
+    await expect(ctx.image2.setTemplateOrder({ ids: ['a', 'a'] }))
+      .rejects.toThrow(/at most once/)
+  })
+
+  it('rejects renaming a template that is not there', async () => {
+    const id = '00000000-0000-4000-8000-0000000000aa' as never
+    await expect(ctx.image2.renameTemplate({ id, title: '模板' }))
+      .resolves.toEqual({ ok: false, error: { code: 'template-not-found', id } })
+    // Deleting one that is not there is the stable absent postcondition.
+    await expect(ctx.image2.deleteTemplate({ id }))
+      .resolves.toEqual({ ok: true, value: { absent: true } })
   })
 })
 

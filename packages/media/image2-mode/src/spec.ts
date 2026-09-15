@@ -1,5 +1,6 @@
 /**
- * Durable storage-domain declaration for workspace-level Image2 history.
+ * Durable storage-domain declarations for workspace-level Image2 history and
+ * for the inspiration templates a reader saved.
  * @module @deepseek-ai/dsh-image2-mode/src/spec
  */
 
@@ -9,9 +10,12 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2JobId, Image2JobSlot,
-  Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
+  Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2SavedTemplate,
+  Image2SavedTemplateId, Image2TemplateOrder, Image2VariantCount,
 } from './types.ts'
-import { IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES } from './types.ts'
+import {
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_TEMPLATE_TITLE_MAX,
+} from './types.ts'
 
 const nonNegativeSafeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 
@@ -148,5 +152,44 @@ export const image2HistoryDomainSpec = defineDomain({
   version: 2,
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),
+  },
+})
+
+/** Runtime schema for one saved inspiration template. */
+export const image2SavedTemplateSchema = z.object({
+  id: z.uuid().transform(value => value as Image2SavedTemplateId),
+  createdAt: nonNegativeSafeInteger,
+  title: z.string().min(1).max(IMAGE2_TEMPLATE_TITLE_MAX),
+  prompt: z.string().min(1).max(8000),
+  model: modelSelectionSchema.optional(),
+  aspectRatio: aspectRatioSchema.optional(),
+  thumbnail: imageRefSchema.optional(),
+}) as unknown as z.ZodType<Image2SavedTemplate>
+
+/**
+ * Runtime schema for the reader's card arrangement. The ids are opaque here:
+ * built-in template ids belong to the Web client, so this domain stores what
+ * the reader dragged without being able to tell a retired built-in from a
+ * saved template.
+ */
+const image2TemplateOrderSchema = z.object({
+  ids: z.array(z.string().min(1).max(200)).max(500),
+}) as unknown as z.ZodType<Image2TemplateOrder>
+
+/**
+ * Workspace-level saved templates keyed by template id, with the reader's card
+ * arrangement in the global slot. Separate from `image2_history`: a template
+ * outlives the run it was saved from, and deleting that run's history row must
+ * not take the template with it.
+ */
+export const image2TemplatesDomainSpec = defineDomain({
+  name: 'image2_templates',
+  version: 1,
+  global: {
+    schema: image2TemplateOrderSchema,
+    initial: Object.freeze({ ids: Object.freeze([]) }),
+  },
+  tables: {
+    templates: domainTable<Image2SavedTemplateId, Image2SavedTemplate>(image2SavedTemplateSchema),
   },
 })

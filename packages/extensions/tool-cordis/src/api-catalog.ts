@@ -1168,6 +1168,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the terminal snapshot or `session-not-found`.',
       },
       {
+        signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
+        description: 'Re-roll one already-recorded job: a fresh job id, its own Conversation Node, and the same prompt, references, model, ratio, and slot count the row holds. The original job keeps its images, which is the whole point of a re-roll — the in-place fill is `retrySlot`. The row\'s own model is judged against this account\'s entitlements again, so a downgraded tenant cannot keep running a model off an old row.',
+        parameters: [{ name: 'request', description: 'live Session and the job to replay.' }],
+        returns: 'the new job\'s terminal snapshot, or the addressed miss.',
+      },
+      {
         signature: '@Remote(\'retrySlot\') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>',
         description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints. An optional `model` override runs this one slot on a different model+quality than the job\'s own (a downgrade retry away from an unstable model); the merged slot then carries that override so the grid can show which model actually produced it.',
         parameters: [{ name: 'request', description: 'live Session, job identity, slot position, and optional model override.' }],
@@ -1196,6 +1202,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one history row. Absence is successful.',
         parameters: [{ name: 'request', description: 'job identity.' }],
         returns: 'the stable absent postcondition.',
+      },
+      {
+        signature: '@Remote(\'listTemplates\') listTemplates(_request: Image2ListTemplatesRequest): Promise<Image2ListTemplatesResult>',
+        description: 'List the saved inspiration templates, newest first, with the reader\'s card arrangement. The arrangement is returned as stored: the Web client owns the built-in template ids it also names, so only the client can tell a retired built-in from a saved template.',
+        parameters: [{ name: '_request', description: 'empty; saved templates are not scoped to a Session.' }],
+        returns: 'immutable template snapshots and the stored arrangement.',
+      },
+      {
+        signature: '@Remote(\'saveTemplate\') async saveTemplate(request: Image2SaveTemplateRequest): Promise<Image2SaveTemplateResult>',
+        description: 'Save one prompt as an inspiration template. The thumbnail is an image this workspace already stored, so a template shows the picture its prompt made without copying any bytes.',
+        parameters: [{ name: 'request', description: 'title, prompt, and the optional settings and thumbnail the card keeps.' }],
+        returns: 'the stored template.',
+      },
+      {
+        signature: '@Remote(\'renameTemplate\') renameTemplate(request: Image2RenameTemplateRequest): Promise<Image2RenameTemplateResult>',
+        description: 'Rename one saved template.',
+        parameters: [{ name: 'request', description: 'template identity and the new title.' }],
+        returns: 'the updated template or `template-not-found`.',
+      },
+      {
+        signature: '@Remote(\'deleteTemplate\') deleteTemplate(request: Image2DeleteTemplateRequest): Promise<Image2DeleteTemplateResult>',
+        description: 'Delete one saved template and drop it from the stored arrangement, so a deleted card cannot come back as a gap the next drag has to step over. Absence is successful.',
+        parameters: [{ name: 'request', description: 'template identity.' }],
+        returns: 'the stable absent postcondition.',
+      },
+      {
+        signature: '@Remote(\'setTemplateOrder\') async setTemplateOrder(request: Image2SetTemplateOrderRequest): Promise<Image2SetTemplateOrderResult>',
+        description: 'Replace the reader\'s card arrangement. The ids are stored without being interpreted: the client decides what a built-in id means, and an id no build knows simply never matches a card.',
+        parameters: [{ name: 'request', description: 'template ids in display order.' }],
+        returns: 'the stored arrangement.',
       },
       {
         signature: '@Remote(\'detectPanels\') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>',
@@ -4680,6 +4716,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Image2DeleteResult = Image2Success<Image2DeleteValue>;',
   },
   {
+    name: 'Image2DeleteTemplateRequest',
+    declaration: 'export interface Image2DeleteTemplateRequest {\n    readonly id: Image2SavedTemplateId;\n}',
+  },
+  {
+    name: 'Image2DeleteTemplateResult',
+    declaration: 'export type Image2DeleteTemplateResult = Image2Success<Image2DeleteValue>;',
+  },
+  {
     name: 'Image2DeleteValue',
     declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
   },
@@ -4701,7 +4745,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound;',
   },
   {
     name: 'Image2GenerateImage',
@@ -4752,6 +4796,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Image2ListResult = Image2Success<Image2ListValue>;',
   },
   {
+    name: 'Image2ListTemplatesRequest',
+    declaration: 'export type Image2ListTemplatesRequest = Record<string, never>;',
+  },
+  {
+    name: 'Image2ListTemplatesResult',
+    declaration: 'export type Image2ListTemplatesResult = Image2Success<Image2ListTemplatesValue>;',
+  },
+  {
+    name: 'Image2ListTemplatesValue',
+    declaration: 'export interface Image2ListTemplatesValue {\n    readonly items: readonly Image2SavedTemplate[];\n    readonly order: Image2TemplateOrder;\n}',
+  },
+  {
     name: 'Image2ListValue',
     declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
   },
@@ -4772,8 +4828,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2PanelBox {\n    readonly left: number;\n    readonly top: number;\n    readonly width: number;\n    readonly height: number;\n}',
   },
   {
+    name: 'Image2RegenerateRequest',
+    declaration: 'export interface Image2RegenerateRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
+  },
+  {
+    name: 'Image2RegenerateResult',
+    declaration: 'export type Image2RegenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2JobNotFound>;',
+  },
+  {
     name: 'Image2Rejected',
     declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
+  },
+  {
+    name: 'Image2RenameTemplateRequest',
+    declaration: 'export interface Image2RenameTemplateRequest {\n    readonly id: Image2SavedTemplateId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'Image2RenameTemplateResult',
+    declaration: 'export type Image2RenameTemplateResult = Image2Success<Image2SavedTemplate> | Image2Rejected<Image2TemplateNotFound>;',
   },
   {
     name: 'Image2RetrySlotRequest',
@@ -4782,6 +4854,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2RetrySlotResult',
     declaration: 'export type Image2RetrySlotResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound>;',
+  },
+  {
+    name: 'Image2SavedTemplate',
+    declaration: 'export interface Image2SavedTemplate {\n    readonly id: Image2SavedTemplateId;\n    readonly createdAt: number;\n    readonly title: string;\n    readonly prompt: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio?: Image2AspectRatio;\n    readonly thumbnail?: ImageAttachmentRef;\n}',
+  },
+  {
+    name: 'Image2SavedTemplateId',
+    declaration: 'export type Image2SavedTemplateId = Branded<\'Image2SavedTemplateId\'>;',
+  },
+  {
+    name: 'Image2SaveTemplateRequest',
+    declaration: 'export interface Image2SaveTemplateRequest {\n    readonly title: string;\n    readonly prompt: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio?: Image2AspectRatio;\n    readonly thumbnail?: ImageAttachmentRef;\n}',
+  },
+  {
+    name: 'Image2SaveTemplateResult',
+    declaration: 'export type Image2SaveTemplateResult = Image2Success<Image2SavedTemplate>;',
   },
   {
     name: 'Image2SessionNotFound',
@@ -4794,6 +4882,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2SetFavoriteResult',
     declaration: 'export type Image2SetFavoriteResult = Image2Success<Image2HistoryItem> | Image2Rejected<Image2JobNotFound>;',
+  },
+  {
+    name: 'Image2SetTemplateOrderRequest',
+    declaration: 'export interface Image2SetTemplateOrderRequest {\n    readonly ids: readonly string[];\n}',
+  },
+  {
+    name: 'Image2SetTemplateOrderResult',
+    declaration: 'export type Image2SetTemplateOrderResult = Image2Success<Image2TemplateOrder>;',
   },
   {
     name: 'Image2SlotNotFound',
@@ -4818,6 +4914,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2Success',
     declaration: 'export interface Image2Success<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
+  },
+  {
+    name: 'Image2TemplateNotFound',
+    declaration: 'export interface Image2TemplateNotFound {\n    readonly code: \'template-not-found\';\n    readonly id: Image2SavedTemplateId;\n}',
+  },
+  {
+    name: 'Image2TemplateOrder',
+    declaration: 'export interface Image2TemplateOrder {\n    readonly ids: readonly string[];\n}',
   },
   {
     name: 'Image2VariantCount',

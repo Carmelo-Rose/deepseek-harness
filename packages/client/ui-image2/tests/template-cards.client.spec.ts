@@ -1,0 +1,107 @@
+/**
+ * The inspiration-template track's card list: this build's templates merged
+ * with the reader's saved ones, arranged the way they dragged them.
+ */
+import { describe, expect, it } from 'vitest'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { Image2SavedTemplate, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
+import { zh } from '../src/client/locales.ts'
+import {
+  image2TemplateCard, image2TemplateCards, moveImage2TemplateCard,
+} from '../src/client/template-cards.ts'
+import { IMAGE2_TEMPLATE_IDS } from '../src/client/templates.ts'
+
+const t = makeTranslate(zh)
+
+const saved = (id: string, title: string, over: Partial<Image2SavedTemplate> = {}): Image2SavedTemplate => ({
+  id: id as Image2SavedTemplateId,
+  createdAt: 1,
+  title,
+  prompt: `${title} 的提示词`,
+  ...over,
+})
+
+describe('image2TemplateCards', () => {
+  it('lists this build first, then saved templates, when nothing was arranged', () => {
+    const cards = image2TemplateCards({ saved: [saved('s1', '我的一号')], order: [], t })
+    expect(cards.map(card => card.id)).toEqual([...IMAGE2_TEMPLATE_IDS, 's1'])
+    expect(cards[0]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
+    expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
+  })
+
+  it('puts the arranged cards first and keeps the rest in their natural order', () => {
+    const cards = image2TemplateCards({
+      saved: [saved('s1', '我的一号')],
+      order: ['s1', 'tpl-triptych'],
+      t,
+    })
+    expect(cards.slice(0, 2).map(card => card.id)).toEqual(['s1', 'tpl-triptych'])
+    expect(cards.map(card => card.id).filter(id => id === 'tpl-triptych')).toHaveLength(1)
+    expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length + 1)
+  })
+
+  it('ignores an arrangement id no card answers to, and a repeated one', () => {
+    const cards = image2TemplateCards({
+      saved: [],
+      order: ['tpl-gone', 'tpl-triptych', 'tpl-triptych'],
+      t,
+    })
+    expect(cards[0]?.id).toBe('tpl-triptych')
+    expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length)
+  })
+
+  it('carries the settings a saved card reproduces', () => {
+    const [card] = image2TemplateCards({
+      saved: [saved('s1', '带参数', {
+        model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+        aspectRatio: '16:9',
+        thumbnail: {
+          attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+          mediaType: 'image/png',
+          bytes: 3,
+          width: 64,
+          height: 64,
+        },
+      })],
+      order: ['s1'],
+      t,
+    })
+    expect(card).toMatchObject({
+      kind: 'saved',
+      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      aspectRatio: '16:9',
+      thumbnailRef: { attachmentId: 'sha256:a' },
+    })
+    expect(card?.description).toBeUndefined()
+  })
+})
+
+describe('image2TemplateCard', () => {
+  it('resolves one card by id, and nothing for an absent or unset id', () => {
+    const cards = image2TemplateCards({ saved: [], order: [], t })
+    expect(image2TemplateCard(cards, 'tpl-ecommerce')?.kind).toBe('builtin')
+    expect(image2TemplateCard(cards, null)).toBeUndefined()
+    expect(image2TemplateCard(cards, undefined)).toBeUndefined()
+    expect(image2TemplateCard(cards, 'tpl-gone')).toBeUndefined()
+  })
+})
+
+describe('moveImage2TemplateCard', () => {
+  const ids = ['a', 'b', 'c', 'd']
+
+  it('drops a card in front of the one it was dropped on', () => {
+    expect(moveImage2TemplateCard(ids, 'd', 'b')).toEqual(['a', 'd', 'b', 'c'])
+    expect(moveImage2TemplateCard(ids, 'a', 'c')).toEqual(['b', 'a', 'c', 'd'])
+  })
+
+  it('drops a card at the end when it lands on nothing', () => {
+    expect(moveImage2TemplateCard(ids, 'a', null)).toEqual(['b', 'c', 'd', 'a'])
+  })
+
+  it('changes nothing when the drag names an id the track does not hold', () => {
+    expect(moveImage2TemplateCard(ids, 'z', 'b')).toBe(ids)
+    expect(moveImage2TemplateCard(ids, 'a', 'z')).toBe(ids)
+    expect(moveImage2TemplateCard(ids, 'a', 'a')).toBe(ids)
+  })
+})

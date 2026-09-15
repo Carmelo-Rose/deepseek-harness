@@ -1,6 +1,17 @@
-.stop {
+/* Settled-batch actions: re-roll and save-as-template sit where the stop
+   control used to, which is where the reader already looks when a run ends. */
+.actions {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
   margin-left: 8px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 999px;
@@ -10,6 +21,17 @@
   font-size: 12px;
   line-height: 20px;
   cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.action:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .job {

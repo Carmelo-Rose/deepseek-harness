@@ -110,16 +110,23 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply a compiled template to the composer mode: id, optional aspect override,
- * optional forced model selection, and draft prompt.
- * @param template - selected template.
+ * Apply one template card to the composer mode: id, optional aspect override,
+ * optional forced model selection, and draft prompt. Built-in templates and
+ * the cards a reader saved apply through this one path, so a saved prompt
+ * reaches the composer exactly as a shipped one does.
+ * @param template - the selected card's id, prompt, and forced settings.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
  */
 export function applyImage2Template(
-  template: Image2Template,
+  template: {
+    readonly id: string
+    readonly prompt: string
+    readonly aspectRatio?: Image2AspectRatio
+    readonly model?: Image2ModelSelection
+  },
   write: {
-    setTemplateId: (id: Image2TemplateId) => void
+    setTemplateId: (id: string) => void
     setAspectRatio: (ratio: Image2AspectRatio) => void
     setModel?: (model: Image2ModelSelection) => void
     setDraft?: (prompt: string) => void

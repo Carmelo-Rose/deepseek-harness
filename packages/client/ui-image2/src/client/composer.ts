@@ -27,7 +27,7 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
-  Image2VariantCount,
+  Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -43,6 +43,8 @@ import {
 import { planImage2Submission } from './prompt.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
+import { createImage2SavedTemplatesStore } from './saved-templates.ts'
+import type { Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { Image2HistoryPick, Image2SubjectPick } from './SubjectPanel.tsx'
 import {
   image2AttachmentOrigin, image2DraftOrigin, Image2SubjectRegistry, type Image2Subject,
@@ -69,6 +71,9 @@ export const inject = [
  */
 export function apply(ctx: Context): void {
   const image2Store = createImage2Store()
+  // Root-scope instance: saved templates are workspace-level, so every Session
+  // of this tab reads the one cache rather than each asking the Remote.
+  const savedTemplates = createImage2SavedTemplatesStore().create()
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
@@ -329,6 +334,54 @@ export function apply(ctx: Context): void {
   }
 
   /**
+   * Re-read the Host's saved templates and card arrangement into the shared
+   * cache. Every mutation runs this, so the chip menu and the track answer the
+   * same way the moment one lands.
+   * @returns nothing, once the cache holds the Host's answer.
+   */
+  const refreshTemplates = async (): Promise<void> => {
+    const result = await ctx.remote.image2.listTemplates({})
+    if (!result.ok) throw new Error(result.error.code)
+    savedTemplates.actions.load({
+      items: result.value.value.items,
+      order: result.value.value.order.ids,
+    })
+  }
+
+  /**
+   * Keep one prompt as an inspiration template and republish the cache.
+   * @param input - the title the reader gave it and the run it reproduces.
+   * @returns nothing, once the template is durable.
+   */
+  const saveTemplate = async (input: Image2SaveTemplateDraft & { title: string }): Promise<void> => {
+    const result = await ctx.remote.image2.saveTemplate({
+      title: input.title,
+      prompt: input.prompt,
+      ...input.model === undefined ? {} : { model: input.model },
+      ...input.aspectRatio === undefined ? {} : { aspectRatio: input.aspectRatio },
+      ...input.thumbnail === undefined ? {} : { thumbnail: input.thumbnail },
+    })
+    if (!result.ok) throw new Error(result.error.code)
+    await refreshTemplates()
+  }
+
+  /** The manage verbs behind the saved half of the template track. */
+  const templateVerbs = {
+    renameTemplate: async (id: Image2SavedTemplateId, title: string): Promise<void> => {
+      const result = await ctx.remote.image2.renameTemplate({ id, title })
+      if (!result.ok) throw new Error(result.error.code)
+    },
+    deleteTemplate: async (id: Image2SavedTemplateId): Promise<void> => {
+      const result = await ctx.remote.image2.deleteTemplate({ id })
+      if (!result.ok) throw new Error(result.error.code)
+    },
+    setTemplateOrder: async (ids: readonly string[]): Promise<void> => {
+      const result = await ctx.remote.image2.setTemplateOrder({ ids })
+      if (!result.ok) throw new Error(result.error.code)
+    },
+  }
+
+  /**
    * Compile and send one Image2 submission. Rail images keep their composer
    * order; `@subject` pictures follow in the order their chips appear, and a
    * subject already on the rail reuses that slot instead of sending the same
@@ -453,7 +506,10 @@ export function apply(ctx: Context): void {
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         toolRoster,
+        savedTemplates,
       },
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, ref, variant),
       setFocus: (id: string | null) => { focusImage2(sessionId, id) },
       setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
       setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
@@ -482,7 +538,11 @@ export function apply(ctx: Context): void {
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         subjectPanel: registryOf(sessionId)?.panel ?? { subscribe: () => () => {}, getSnapshot: () => false },
+        savedTemplates,
       },
+      refreshTemplates,
+      saveTemplate,
+      ...templateVerbs,
       listHistory: async () => {
         const result = await ctx.remote.image2.list({})
         if (!result.ok) throw new Error('image2.list failed')
@@ -518,10 +578,11 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      cancel: (jobId: Parameters<typeof ctx.remote.image2.cancel>[0]['jobId']) =>
-        ctx.remote.image2.cancel({ sessionId, jobId }).then((result) => {
+      regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
+        ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
           if (!result.ok) throw new Error(result.error.code)
         }),
+      saveTemplate,
       retrySlot: (
         jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'],
         index: number,

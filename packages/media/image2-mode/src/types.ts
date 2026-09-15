@@ -418,6 +418,20 @@ export interface Image2RetrySlotRequest {
   readonly model?: Image2ModelSelection
 }
 
+/**
+ * Re-run one already-recorded job as a new job. The prompt, compiled prompt,
+ * references, model, aspect ratio, and slot count all come from that job's
+ * history row, never from the composer, so a re-roll repeats exactly the run
+ * the reader is looking at. The results land on their own Conversation Node:
+ * the original job keeps its images.
+ */
+export interface Image2RegenerateRequest {
+  /** Live Session that receives the new job's events. */
+  readonly sessionId: SessionId
+  /** Job whose recorded parameters the new run replays. */
+  readonly jobId: Image2JobId
+}
+
 /** Soft-cancel one in-flight Image2 job. */
 export interface Image2CancelRequest {
   /** Session that owns the live job. */
@@ -517,6 +531,93 @@ export interface Image2DeleteValue {
   readonly absent: true
 }
 
+/** Opaque identity of one saved inspiration template. */
+export type Image2SavedTemplateId = Branded<'Image2SavedTemplateId'>
+
+/** Longest title a saved template may carry. */
+export const IMAGE2_TEMPLATE_TITLE_MAX = 40
+
+/**
+ * One inspiration template a reader saved from a prompt that already produced
+ * images. It carries the settings that run reproduces — the prompt itself and,
+ * when the reader chose to keep them, the model and aspect ratio — plus the
+ * generated picture that makes the card recognizable. Built-in templates live
+ * in the Web client's code and never appear in this table.
+ */
+export interface Image2SavedTemplate {
+  readonly id: Image2SavedTemplateId
+  /** Host-assigned creation time in Unix epoch milliseconds. */
+  readonly createdAt: number
+  /** Card title the reader gave it, 1..{@link IMAGE2_TEMPLATE_TITLE_MAX} characters. */
+  readonly title: string
+  /** Prompt the template applies to the composer draft. */
+  readonly prompt: string
+  /** Model + quality the template forces when applied; absent keeps the composer's own. */
+  readonly model?: Image2ModelSelection
+  /** Aspect ratio the template forces when applied; absent keeps the composer's own. */
+  readonly aspectRatio?: Image2AspectRatio
+  /** Already-stored generated image shown as the card thumbnail. */
+  readonly thumbnail?: ImageAttachmentRef
+}
+
+/**
+ * Reader-arranged order of the template track, holding both built-in template
+ * ids (owned by the Web client) and {@link Image2SavedTemplateId}s. The Host
+ * stores the arrangement without interpreting it: an id the client no longer
+ * knows is ignored on read, and a template absent from the list is shown after
+ * the ones that are in it. Empty until the reader drags a card.
+ */
+export interface Image2TemplateOrder {
+  readonly ids: readonly string[]
+}
+
+/** Read the saved templates and the reader's card arrangement. Empty: templates are workspace-level. */
+export type Image2ListTemplatesRequest = Record<string, never>
+
+/** Saved templates, newest first, plus the reader's arrangement. */
+export interface Image2ListTemplatesValue {
+  readonly items: readonly Image2SavedTemplate[]
+  readonly order: Image2TemplateOrder
+}
+
+/** Save one new inspiration template. */
+export interface Image2SaveTemplateRequest {
+  /** Card title, 1..{@link IMAGE2_TEMPLATE_TITLE_MAX} characters after trimming. */
+  readonly title: string
+  /** Prompt to apply, 1..8000 characters, not blank. */
+  readonly prompt: string
+  /** Model + quality to force when this template is applied. */
+  readonly model?: Image2ModelSelection
+  /** Aspect ratio to force when this template is applied. */
+  readonly aspectRatio?: Image2AspectRatio
+  /** Already-stored generated image to show as the card thumbnail. */
+  readonly thumbnail?: ImageAttachmentRef
+}
+
+/** Rename one saved template. */
+export interface Image2RenameTemplateRequest {
+  readonly id: Image2SavedTemplateId
+  /** New card title, 1..{@link IMAGE2_TEMPLATE_TITLE_MAX} characters after trimming. */
+  readonly title: string
+}
+
+/** Delete one saved template. Absence is successful. */
+export interface Image2DeleteTemplateRequest {
+  readonly id: Image2SavedTemplateId
+}
+
+/** Replace the reader's card arrangement wholesale. */
+export interface Image2SetTemplateOrderRequest {
+  /** Template ids in display order; unknown ids are stored as given. */
+  readonly ids: readonly string[]
+}
+
+/** No saved template matches the requested id. */
+export interface Image2TemplateNotFound {
+  readonly code: 'template-not-found'
+  readonly id: Image2SavedTemplateId
+}
+
 /** No live Session exists for the requested id. */
 export interface Image2SessionNotFound {
   readonly code: 'session-not-found'
@@ -537,7 +638,11 @@ export interface Image2SlotNotFound {
 }
 
 /** Failures shared by the public Image2 operations. */
-export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound
+export type Image2Failure =
+  | Image2SessionNotFound
+  | Image2JobNotFound
+  | Image2SlotNotFound
+  | Image2TemplateNotFound
 
 /** Successful public operation result. */
 export interface Image2Success<T> {
@@ -564,6 +669,11 @@ export type Image2RetrySlotResult =
   | Image2Success<Image2GenerateValue>
   | Image2Rejected<Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound>
 
+/** Result returned by the Image2 `regenerate` operation: the new job and its terminal snapshot. */
+export type Image2RegenerateResult =
+  | Image2Success<Image2GenerateValue>
+  | Image2Rejected<Image2SessionNotFound | Image2JobNotFound>
+
 /** Result returned by the Image2 `cancel` operation. */
 export type Image2CancelResult =
   | Image2Success<Image2CancelValue>
@@ -579,6 +689,23 @@ export type Image2SetFavoriteResult =
 
 /** Result returned by the Image2 `delete` operation. */
 export type Image2DeleteResult = Image2Success<Image2DeleteValue>
+
+/** Result returned by the Image2 `listTemplates` operation. */
+export type Image2ListTemplatesResult = Image2Success<Image2ListTemplatesValue>
+
+/** Result returned by the Image2 `saveTemplate` operation. */
+export type Image2SaveTemplateResult = Image2Success<Image2SavedTemplate>
+
+/** Result returned by the Image2 `renameTemplate` operation. */
+export type Image2RenameTemplateResult =
+  | Image2Success<Image2SavedTemplate>
+  | Image2Rejected<Image2TemplateNotFound>
+
+/** Result returned by the Image2 `deleteTemplate` operation. */
+export type Image2DeleteTemplateResult = Image2Success<Image2DeleteValue>
+
+/** Result returned by the Image2 `setTemplateOrder` operation. */
+export type Image2SetTemplateOrderResult = Image2Success<Image2TemplateOrder>
 
 /** Result returned by the Image2 `detectPanels` operation. */
 export type Image2DetectPanelsResult =

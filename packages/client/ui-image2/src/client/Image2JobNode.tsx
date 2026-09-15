@@ -1,29 +1,36 @@
-import { useEffect, useRef } from 'react'
-import { IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef, useState } from 'react'
+import { IconRefreshOutline14, IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
-import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
+import { image2AspectRatioOf, IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { galleryFromSnapshot } from './meta.ts'
+import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 import jobCss from './Image2JobNode.module.css'
 
 /** Injected verbs for one Image2 job node. */
 export interface Image2JobInjected extends GenerateImageFace {
-  cancel: (jobId: Image2JobId) => Promise<void>
   /**
    * Re-run one settled slot of this job, in place. An optional `model`
    * overrides the job's own model + quality for this one slot (a downgrade
    * retry); omit to replay the job's own model, unchanged.
    */
   retrySlot: (jobId: Image2JobId, index: number, model?: Image2ModelSelection) => Promise<void>
+  /**
+   * Re-roll this whole job on its recorded parameters. The results arrive as
+   * their own job card; this one keeps its images.
+   */
+  regenerate: (jobId: Image2JobId) => Promise<void>
   /** Attach one or more results to the composer as references and re-enter the mode. */
   useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+  /** Keep this run's prompt as an inspiration template. */
+  saveTemplate: (input: Image2SaveTemplateDraft & { title: string }) => Promise<void>
   /** Propose and commit the panels of one result. */
   split: Image2SplitVerbs
 }
@@ -35,17 +42,24 @@ export type Image2JobNodeProps =
   & PropsLocale<'image2'>
 
 /**
- * Conversation Node for one Image2 job: prompt-titled batch header, soft-stop,
- * and the live slot gallery — every requested slot holds its place from the
- * first frame, so the run is watched here instead of appearing only at the end.
+ * Conversation Node for one Image2 job: prompt-titled batch header, the
+ * whole-batch re-roll and save-as-template actions once it settles, and the
+ * live slot gallery — every requested slot holds its place from the first
+ * frame, so the run is watched here instead of appearing only at the end.
+ *
+ * There is no stop control. A soft stop only blocks slots that have not
+ * started, and Image2 opens every slot of a run at once, so the vendor
+ * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, cancel, retrySlot, useAsReference, split, t,
+  node, loadImage, retrySlot, regenerate, useAsReference, saveTemplate, split, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model } = node.data
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
+  const [rerolling, setRerolling] = useState(false)
+  const [saving, setSaving] = useState(false)
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
   const reading = status === 'running' ? 'running'
     : snapshot.stopped ? 'stopped'
@@ -63,6 +77,23 @@ export function Image2JobNode({
             variants,
             ratio: aspectRatio,
           })
+  const settled = status === 'completed'
+  const firstImage = snapshot.slots.find(slot => slot.image !== undefined)?.image
+  const savedRatio = image2AspectRatioOf(aspectRatio)
+  const templateDraft = {
+    prompt,
+    model: jobModel,
+    ...savedRatio === undefined ? {} : { aspectRatio: savedRatio },
+    ...firstImage === undefined ? {} : { thumbnail: firstImage },
+  }
+  // A re-roll starts its own job card; this one is done being waited on, so the
+  // pending flag only covers the moment between the click and that card
+  // appearing.
+  const reroll = (): void => {
+    setRerolling(true)
+    void regenerate(jobId).finally(() => { setRerolling(false) })
+  }
+
   // A run the reader just started must be watchable. The Chat scrollport reads
   // an unrecorded scroll as reader input, so landing at the floor hands follow
   // ownership back — which is exactly what someone who just pressed Send wants.
@@ -83,15 +114,30 @@ export function Image2JobNode({
           : reading === 'stopped'
             ? <StateDot state="warning" />
             : <IconSparkle16 size={14} />}
-        trailing={status === 'running'
+        trailing={settled
           ? (
-            <button
-              type="button"
-              className={jobCss.stop}
-              onClick={() => { void cancel(jobId) }}
-            >
-              {t('job.stop')}
-            </button>
+            <span className={jobCss.actions}>
+              {firstImage !== undefined && (
+                <button
+                  type="button"
+                  className={jobCss.action}
+                  data-image2-save-template
+                  onClick={() => { setSaving(true) }}
+                >
+                  {t('template.save.action')}
+                </button>
+              )}
+              <button
+                type="button"
+                className={jobCss.action}
+                disabled={rerolling}
+                data-image2-regenerate="job"
+                onClick={reroll}
+              >
+                <IconRefreshOutline14 />
+                {t('job.regenerate')}
+              </button>
+            </span>
           )
           : undefined}
         t={t}
@@ -103,14 +149,17 @@ export function Image2JobNode({
           loadImage={loadImage}
           // A re-run only makes sense once this job settled: a live run may
           // still turn the slot around on its own retries.
-          onRetry={status === 'completed'
+          onRetry={settled
+            ? (index: number) => { void retrySlot(jobId, index) }
+            : undefined}
+          onRegenerate={settled
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}
-          onDowngrade={status === 'completed'
+          onDowngrade={settled
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
               void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
             }
@@ -118,6 +167,14 @@ export function Image2JobNode({
           t={t}
         />
       )}
+      <SaveTemplateDialog
+        open={saving}
+        draft={templateDraft}
+        loadImage={loadImage}
+        onSave={async (title: string) => saveTemplate({ ...templateDraft, title })}
+        onClose={() => { setSaving(false) }}
+        t={t}
+      />
     </div>
   )
 }

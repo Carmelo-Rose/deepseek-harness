@@ -1,7 +1,7 @@
 /**
  * Image2 composer-mode Host service: Typert Remote over the shared
  * image-generation kernel, ignorable `image2/job-*` session events, and
- * workspace-level history in storage-domain.
+ * workspace-level history and saved inspiration templates in storage-domain.
  * @module @deepseek-ai/dsh-image2-mode
  */
 
@@ -13,23 +13,27 @@ import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/d
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import type { Session } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-title'
-import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
-import { image2HistoryDomainSpec } from './spec.ts'
+import { image2HistoryDomainSpec, image2TemplatesDomainSpec } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
+  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 import type {
+  Image2AspectRatio,
   Image2CancelRequest,
   Image2CancelResult,
   Image2CancelValue,
   Image2DeleteRequest,
   Image2DeleteResult,
+  Image2DeleteTemplateRequest,
+  Image2DeleteTemplateResult,
   Image2DeleteValue,
   Image2DetectPanelsRequest,
   Image2DetectPanelsResult,
@@ -46,30 +50,48 @@ import type {
   Image2JobSnapshot,
   Image2ListRequest,
   Image2ListResult,
+  Image2ListTemplatesRequest,
+  Image2ListTemplatesResult,
+  Image2ListTemplatesValue,
   Image2ListValue,
   Image2ModelSelection,
   Image2PanelBox,
+  Image2RegenerateRequest,
+  Image2RegenerateResult,
   Image2Rejected,
+  Image2RenameTemplateRequest,
+  Image2RenameTemplateResult,
   Image2RetrySlotRequest,
   Image2RetrySlotResult,
+  Image2SavedTemplate,
+  Image2SavedTemplateId,
+  Image2SaveTemplateRequest,
+  Image2SaveTemplateResult,
   Image2SessionNotFound,
   Image2SetFavoriteRequest,
   Image2SetFavoriteResult,
+  Image2SetTemplateOrderRequest,
+  Image2SetTemplateOrderResult,
   Image2SplitId,
   Image2SplitPanelsRequest,
   Image2SplitPanelsResult,
   Image2SplitPanelsValue,
   Image2Success,
+  Image2TemplateOrder,
   Image2VariantCount,
 } from './types.ts'
 
 export type * from './types.ts'
 export {
   IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
-  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_VARIANT_COUNTS,
-  image2SupportsBackground, image2SupportsEffort, isImage2ModelSelection, resolveImage2Model,
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_TEMPLATE_TITLE_MAX,
+  IMAGE2_VARIANT_COUNTS, image2SupportsBackground, image2SupportsEffort, isImage2ModelSelection,
+  resolveImage2Model,
 } from './types.ts'
-export { image2HistoryDomainSpec, image2HistoryItemSchema } from './spec.ts'
+export {
+  image2HistoryDomainSpec, image2HistoryItemSchema, image2SavedTemplateSchema,
+  image2TemplatesDomainSpec,
+} from './spec.ts'
 export { detectImage2Panels, IMAGE2_MAX_PANELS } from './split-detect.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -267,12 +289,14 @@ function resolveSelection(
 }
 
 /**
- * Validate an optional `retrySlot` model override, rejecting an out-of-route
- * pair loudly. Absence is legal: it means "replay the job's own model".
- * @param model - the wire override, possibly absent.
- * @returns the validated override, or `undefined` when the request carried none.
+ * Validate an optional model selection arriving on the wire, rejecting an
+ * out-of-route pair loudly. Absence is legal and means whatever the calling
+ * operation documents: `retrySlot` replays the job's own model, and a saved
+ * template without one leaves the composer's current selection alone.
+ * @param model - the wire selection, possibly absent.
+ * @returns the validated selection, or `undefined` when the request carried none.
  */
-function resolveOverride(model: Image2ModelSelection | undefined): Image2ModelSelection | undefined {
+function resolveOptionalSelection(model: Image2ModelSelection | undefined): Image2ModelSelection | undefined {
   if (model === undefined) return undefined
   if (!isImage2ModelSelection(model)) {
     throw new Error('image2: model must be a supported model/quality pair')
@@ -294,6 +318,34 @@ function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
     ...resolved.quality === undefined ? {} : { quality: resolved.quality },
     ...resolved.background === undefined ? {} : { background: resolved.background },
   }
+}
+
+/**
+ * Check one saved template's title. The composer enforces the same bounds
+ * before it calls, so a blank or over-long title here is a caller defect
+ * rather than a business outcome and is refused loudly.
+ * @param title - the requested title.
+ * @returns the trimmed title.
+ */
+function checkedTitle(title: string): string {
+  const trimmed = title.trim()
+  if (trimmed.length === 0 || trimmed.length > IMAGE2_TEMPLATE_TITLE_MAX) {
+    throw new Error(`image2: a template title is 1..${String(IMAGE2_TEMPLATE_TITLE_MAX)} characters, got ${String(trimmed.length)}`)
+  }
+  return trimmed
+}
+
+/**
+ * Check the ids one arrangement was asked to store. The track shows each card
+ * once, so a repeated id is a caller defect and is refused loudly.
+ * @param ids - the requested display order.
+ * @returns the frozen, copied ids.
+ */
+function checkedOrder(ids: readonly string[]): readonly string[] {
+  if (new Set(ids).size !== ids.length) {
+    throw new Error('image2: a template arrangement names each template at most once')
+  }
+  return Object.freeze([...ids])
 }
 
 /**
@@ -352,6 +404,8 @@ export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
 
   private table?: KvTable<Image2JobId, Image2HistoryItem>
+  private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>
+  private templateOrder?: DomainGlobal<Image2TemplateOrder>
   private readonly liveJobs = new Map<string, LiveJob>()
   private mutationAdmissionOpen = true
   private readonly operationTails = new Map<string, Promise<void>>()
@@ -412,15 +466,18 @@ export class Image2ModeService extends TypertRemoteService {
     await this.entitlements?.consume(image2Charges(selection), produced)
   }
 
-  /** Open and own the workspace-level Image2 history domain. */
+  /** Open and own the workspace-level Image2 history and saved-template domains. */
   protected async [Service.init](): Promise<void> {
-    const domain = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
+    const history = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
+    const templates = await this.ctx.storageDomain.open(image2TemplatesDomainSpec)
     this.ctx.effect(() => async () => {
       this.mutationAdmissionOpen = false
       await Promise.all(this.operationTails.values())
-      await domain.close()
+      await Promise.all([history.close(), templates.close()])
     }, 'image2-mode.domainClose')
-    this.table = domain.table('jobs')
+    this.table = history.table('jobs')
+    this.templates = templates.table('templates')
+    this.templateOrder = templates.global
   }
 
   /**
@@ -434,51 +491,108 @@ export class Image2ModeService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const references = await this.admitImages(request.images)
-    const selection = resolveSelection(request.model, this.entitlements)
-    const quotaDenial = this.admitEntitlements(selection, request.variants)
+    return this.startJob({
+      session,
+      sessionId: request.sessionId,
+      prompt: request.prompt,
+      generationPrompt: request.generationPrompt ?? request.prompt,
+      selection: resolveSelection(request.model, this.entitlements),
+      aspectRatio: request.aspectRatio,
+      variants: request.variants,
+      references,
+    })
+  }
+
+  /**
+   * Re-roll one already-recorded job: a fresh job id, its own Conversation
+   * Node, and the same prompt, references, model, ratio, and slot count the
+   * row holds. The original job keeps its images, which is the whole point of
+   * a re-roll — the in-place fill is `retrySlot`. The row's own model is judged
+   * against this account's entitlements again, so a downgraded tenant cannot
+   * keep running a model off an old row.
+   * @param request - live Session and the job to replay.
+   * @returns the new job's terminal snapshot, or the addressed miss.
+   */
+  @Remote('regenerate')
+  async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const row = this.requireTable().get(request.jobId)
+    if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+    return this.startJob({
+      session,
+      sessionId: request.sessionId,
+      prompt: row.prompt,
+      generationPrompt: row.generationPrompt,
+      selection: row.model,
+      aspectRatio: row.aspectRatio,
+      variants: row.variants,
+      references: row.references,
+    })
+  }
+
+  /**
+   * Open one job, drive the kernel to its terminal snapshot, and record the
+   * history row. Shared by the composer's own `generate` and by `regenerate`,
+   * which replays a recorded row rather than the composer.
+   * @param input - the live Session and the already-resolved run parameters.
+   * @returns the terminal snapshot of the new job.
+   */
+  private async startJob(input: {
+    session: Session
+    sessionId: SessionId
+    prompt: string
+    generationPrompt: string
+    selection: Image2ModelSelection
+    aspectRatio: Image2AspectRatio
+    variants: Image2VariantCount
+    references: readonly ImageAttachmentRef[]
+  }): Promise<Image2Success<Image2GenerateValue>> {
+    const { session, selection, generationPrompt } = input
+    const quotaDenial = this.admitEntitlements(selection, input.variants)
     const resolved = resolveImage2Model(selection)
-    const generationPrompt = request.generationPrompt ?? request.prompt
     const jobId = randomUUID() as Image2JobId
     const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
       jobId,
-      prompt: request.prompt,
-      ...generationPrompt === request.prompt ? {} : { generationPrompt },
+      prompt: input.prompt,
+      ...generationPrompt === input.prompt ? {} : { generationPrompt },
       model: selection,
-      aspectRatio: request.aspectRatio,
-      variants: request.variants,
+      aspectRatio: input.aspectRatio,
+      variants: input.variants,
       snapshot,
     })
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.requireTable().put(jobId, Object.freeze({
+      jobId,
+      createdAt: Date.now(),
+      sessionId: input.sessionId,
+      prompt: input.prompt,
+      generationPrompt,
+      model: selection,
+      aspectRatio: input.aspectRatio,
+      variants: input.variants,
+      snapshot,
+      references: input.references,
+      favorite: false,
+    }))
     if (quotaDenial !== undefined) {
       // The run never reaches the vendor: the job opens and closes on the same
       // fully-failed checkpoint, so the grid shows the limit where the images
       // would have been, and the row stays retryable once the day rolls over.
-      const denied = quotaDeniedSnapshot(request.variants, selection, quotaDenial)
+      const denied = quotaDeniedSnapshot(input.variants, selection, quotaDenial)
       session.append('image2/job-start', payload(denied))
       this.titleSessionIfUntitled(session)
       session.append('image2/job-end', payload(denied))
-      await this.requireTable().put(jobId, Object.freeze({
-        jobId,
-        createdAt: Date.now(),
-        sessionId: request.sessionId,
-        prompt: request.prompt,
-        generationPrompt,
-        model: selection,
-        aspectRatio: request.aspectRatio,
-        variants: request.variants,
-        snapshot: denied,
-        references,
-        favorite: false,
-      }))
+      await record(denied)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
     }
     const started: { value: boolean } = { value: false }
     const run = this.ctx.imageGeneration.generate({
       prompt: generationPrompt,
-      aspectRatio: request.aspectRatio,
-      variants: request.variants,
+      aspectRatio: input.aspectRatio,
+      variants: input.variants,
       model: resolved.model,
       ...kernelModelFields(resolved),
-      ...references.length === 0 ? {} : { referenceImages: references },
+      ...input.references.length === 0 ? {} : { referenceImages: input.references },
     }, {
       onUpdate: (kernelSnapshot) => {
         const checkpoint = snapshotOf(kernelSnapshot)
@@ -503,19 +617,7 @@ export class Image2ModeService extends TypertRemoteService {
       // actually produced an image are billed, so a failed slot costs nothing
       // and its later `retrySlot` bills exactly the image it finally makes.
       await this.consumeEntitlements(selection, terminal.succeeded)
-      await this.requireTable().put(jobId, Object.freeze({
-        jobId,
-        createdAt: Date.now(),
-        sessionId: request.sessionId,
-        prompt: request.prompt,
-        generationPrompt,
-        model: selection,
-        aspectRatio: request.aspectRatio,
-        variants: request.variants,
-        snapshot: terminal,
-        references,
-        favorite: false,
-      }))
+      await record(terminal)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
       this.liveJobs.delete(jobId)
@@ -538,7 +640,7 @@ export class Image2ModeService extends TypertRemoteService {
   async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
-    const override = resolveOverride(request.model)
+    const override = resolveOptionalSelection(request.model)
     return this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
       const table = this.requireTable()
       const row = table.get(request.jobId)
@@ -668,6 +770,105 @@ export class Image2ModeService extends TypertRemoteService {
   }
 
   /**
+   * List the saved inspiration templates, newest first, with the reader's card
+   * arrangement. The arrangement is returned as stored: the Web client owns
+   * the built-in template ids it also names, so only the client can tell a
+   * retired built-in from a saved template.
+   * @param _request - empty; saved templates are not scoped to a Session.
+   * @returns immutable template snapshots and the stored arrangement.
+   */
+  @Remote('listTemplates')
+  listTemplates(_request: Image2ListTemplatesRequest): Promise<Image2ListTemplatesResult> {
+    const items = [...this.requireTemplates().entries()]
+      .map(([, row]) => row)
+      .sort((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
+    return Promise.resolve(success<Image2ListTemplatesValue>(Object.freeze({
+      items: Object.freeze(items.map(item => Object.freeze({ ...item }))),
+      order: Object.freeze({ ids: Object.freeze([...this.requireTemplateOrder().get().ids]) }),
+    })))
+  }
+
+  /**
+   * Save one prompt as an inspiration template. The thumbnail is an image this
+   * workspace already stored, so a template shows the picture its prompt made
+   * without copying any bytes.
+   * @param request - title, prompt, and the optional settings and thumbnail the card keeps.
+   * @returns the stored template.
+   */
+  @Remote('saveTemplate')
+  async saveTemplate(request: Image2SaveTemplateRequest): Promise<Image2SaveTemplateResult> {
+    const prompt = request.prompt.trim()
+    if (prompt.length === 0 || prompt.length > 8000) {
+      throw new Error(`image2: a template prompt is 1..8000 characters, got ${String(prompt.length)}`)
+    }
+    const model = resolveOptionalSelection(request.model)
+    const item: Image2SavedTemplate = Object.freeze({
+      id: randomUUID() as Image2SavedTemplateId,
+      createdAt: Date.now(),
+      title: checkedTitle(request.title),
+      prompt,
+      ...model === undefined ? {} : { model },
+      ...request.aspectRatio === undefined ? {} : { aspectRatio: request.aspectRatio },
+      ...request.thumbnail === undefined ? {} : { thumbnail: request.thumbnail },
+    })
+    await this.requireTemplates().put(item.id, item)
+    return success<Image2SavedTemplate>(item)
+  }
+
+  /**
+   * Rename one saved template.
+   * @param request - template identity and the new title.
+   * @returns the updated template or `template-not-found`.
+   */
+  @Remote('renameTemplate')
+  renameTemplate(request: Image2RenameTemplateRequest): Promise<Image2RenameTemplateResult> {
+    return this.enqueue(request.id, async () => {
+      const table = this.requireTemplates()
+      const existing = table.get(request.id)
+      if (existing === undefined) return rejected({ code: 'template-not-found', id: request.id })
+      const title = checkedTitle(request.title)
+      if (existing.title === title) return success(Object.freeze({ ...existing }))
+      const next = Object.freeze({ ...existing, title })
+      await table.put(request.id, next)
+      return success(next)
+    })
+  }
+
+  /**
+   * Delete one saved template and drop it from the stored arrangement, so a
+   * deleted card cannot come back as a gap the next drag has to step over.
+   * Absence is successful.
+   * @param request - template identity.
+   * @returns the stable absent postcondition.
+   */
+  @Remote('deleteTemplate')
+  deleteTemplate(request: Image2DeleteTemplateRequest): Promise<Image2DeleteTemplateResult> {
+    return this.enqueue(request.id, async () => {
+      await this.requireTemplates().delete(request.id)
+      const order = this.requireTemplateOrder()
+      const kept = order.get().ids.filter(id => id !== request.id)
+      if (kept.length !== order.get().ids.length) {
+        await order.set(Object.freeze({ ids: Object.freeze(kept) }))
+      }
+      return success<Image2DeleteValue>(Object.freeze({ absent: true }))
+    })
+  }
+
+  /**
+   * Replace the reader's card arrangement. The ids are stored without being
+   * interpreted: the client decides what a built-in id means, and an id no
+   * build knows simply never matches a card.
+   * @param request - template ids in display order.
+   * @returns the stored arrangement.
+   */
+  @Remote('setTemplateOrder')
+  async setTemplateOrder(request: Image2SetTemplateOrderRequest): Promise<Image2SetTemplateOrderResult> {
+    const next = Object.freeze({ ids: checkedOrder(request.ids) })
+    await this.requireTemplateOrder().set(next)
+    return success<Image2TemplateOrder>(next)
+  }
+
+  /**
    * Propose the panels of one already-stored image, without committing
    * anything. A collage of several shots is one attachment until a reader asks
    * for the shots themselves; this is the question that asks.
@@ -748,16 +949,23 @@ export class Image2ModeService extends TypertRemoteService {
     return rejected({ code: 'session-not-found', sessionId })
   }
 
-  private enqueue<T>(jobId: Image2JobId, operation: () => Promise<T>): Promise<T> {
+  /**
+   * Serialize the mutations addressed at one durable record, so two writes to
+   * one job or template never interleave.
+   * @param key - the record's own id, job or template.
+   * @param operation - the mutation to run once the previous one settled.
+   * @returns the operation's own result.
+   */
+  private enqueue<T>(key: string, operation: () => Promise<T>): Promise<T> {
     if (!this.mutationAdmissionOpen) {
       return Promise.reject(new Error('image2: service is disposing'))
     }
-    const previous = this.operationTails.get(jobId) ?? Promise.resolve()
+    const previous = this.operationTails.get(key) ?? Promise.resolve()
     const result = previous.then(operation)
     const tail = result.then(() => undefined, () => undefined)
-    this.operationTails.set(jobId, tail)
+    this.operationTails.set(key, tail)
     return result.finally(() => {
-      if (this.operationTails.get(jobId) === tail) this.operationTails.delete(jobId)
+      if (this.operationTails.get(key) === tail) this.operationTails.delete(key)
     })
   }
 
@@ -766,6 +974,20 @@ export class Image2ModeService extends TypertRemoteService {
       throw new Error('image2: durable domain is not initialized')
     }
     return this.table
+  }
+
+  private requireTemplates(): KvTable<Image2SavedTemplateId, Image2SavedTemplate> {
+    if (this.templates === undefined) {
+      throw new Error('image2: durable domain is not initialized')
+    }
+    return this.templates
+  }
+
+  private requireTemplateOrder(): DomainGlobal<Image2TemplateOrder> {
+    if (this.templateOrder === undefined) {
+      throw new Error('image2: durable domain is not initialized')
+    }
+    return this.templateOrder
   }
 
   /**

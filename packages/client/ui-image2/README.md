@@ -1,5 +1,5 @@
 ---
-description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments (effort nested in the model flyout), Session `@subject` references, structured dual slots, the panel-split confirmation, and the job history dialog."
+description: "Browser-half Image2 surface: the generate_image toolview, the composer tool chip with template/model/quality/aspect/count segments (effort nested in the model flyout), Session `@subject` references, structured dual slots, the panel-split confirmation, saved inspiration templates, and the generation-history dialog."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-client-ui-image2
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, template track, model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node, the panel-split confirmation and its committed-split Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id.
+The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, the inspiration-template track (this build's templates and the reader's own, arranged by them), model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node with its batch re-roll and per-image re-run, the panel-split confirmation and its committed-split Node, the history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id.
 
 ## Table of Contents
 
@@ -43,13 +43,15 @@ Choose Image2 when a conversation must produce and review generated images with 
 |---|---|---|
 | `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
 | `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model and quality segments, the aspect and count segments, and the shared exit control, all in the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
-| `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the history dialog, and the subject creation panel, shown while this tool holds the composer focus. |
+| `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the manage-templates and history dialogs, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |
-| `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, direct image-overlay circular FABs, soft stop. |
+| `conversation.chat.node` (key `image2-job`) | keyed | Live/settled Image2 job: prompt-titled batch, selectable gallery, direct image-overlay circular FABs, and — once it settles — the whole-batch re-roll and save-as-template actions. |
 | `conversation.chat.node` (key `image2-split`) | keyed | One committed panel split: the panels as ordinary gallery tiles, with the same download, selection, and continue-from-this-image actions a generated result has. |
 | `tool.call.imagePrompt.actions` | list | “Use this prompt to generate”: fills the composer draft and turns the mode on; does not attach the source image. |
 
-The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode.v3` store persists only the settings the mode runs with (template, model selection, aspect, count); the key carries a version suffix because the store persists whole-value with no merge-on-load, so a shape change retires the old key instead of patching around a rehydrated gap. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
+The gallery reads only durable `tool/result.meta` (attachment references; never `data:` URLs) and resolves bytes through `ctx.conversation.resolveImage`. Job Nodes replay ignorable `image2/job-*` checkpoints. Whether the mode is on is owned by `ctx.conversation.toolFocus`, never by this package's store; the per-session `dsh.image2.mode.v4` store persists only the settings the mode runs with (template, model selection, aspect, count); the key carries a version suffix because the store persists whole-value with no merge-on-load, so a shape change retires the old key instead of patching around a rehydrated gap. Send while the mode is on calls `remote.image2.generate` and does not enter the agent loop.
+
+A settled job offers two ways to run the same prompt again. The card's own **重新生成** re-rolls the whole batch through the Host's `regenerate`, which replays that job's recorded parameters into a brand-new job card, so the pictures already on screen stay where they are; each committed tile also carries a re-run of its own, which calls `retrySlot` and fills that one tile in place. There is no stop control on a running job: Image2 opens every slot of a run at once, so a soft stop reaches nothing the vendor has not already started, and a button that only looks like it cancels is worse than none.
 
 The toolview shows a waiting panel until the result settles, explicit failure and stopped messages, and an expandable complete prompt. Result previews preserve composition, use the requested aspect ratio, and scroll long-form images. Idle tiles show only the image; desktop hover or focus overlays circular continue-create and download controls along the image bottom-right, while coarse pointers keep the same direct controls visible without an overflow menu. A compact bottom-right selection dock keeps the count and continue action readable while icon-only download and clear controls reduce feed obstruction. Single results use a large preview up to 560px wide; multiple results use two columns and collapse to one on narrow screens. Pixel dimensions appear on hover/focus; selection checkboxes appear on hover or stay visible once any tile is selected. The first-use template track uses compact thumbnail entries and direct access to history; structured reference wells retain the full uploaded image. Status updates are announced, controls expose keyboard focus, and touch targets expand on coarse pointers.
 
@@ -61,6 +63,12 @@ Detection proposes; it does not decide. Every box the confirmation draws is edit
 
 The committed panels arrive as their own Conversation Node, rebuilt from the `image2/split` session event rather than from anything this package kept, so a reload shows the same card. The toolview gallery (a `generate_image` result) offers no split action: splitting needs the `image2` Remote, which that surface deliberately does not require.
 
+### Saving a prompt as an inspiration template
+
+The seven templates this build ships are code, but the track they sit in is not limited to them. A settled job — and every row of the history dialog — offers **存为灵感模板**: the reader names the prompt, and the Host keeps it with the model, aspect ratio, and one of the pictures it produced, so the card shows the result its prompt makes. Saved cards sit in the same track and the same chip menu as the built-in ones and apply exactly the same way.
+
+Both halves of the track are arranged by the reader: dragging any card (or holding `Alt` and pressing an arrow on a focused one) stores the whole displayed order through `setTemplateOrder`, built-in ids included. The Host keeps that list without interpreting it, so a template this build no longer ships simply never matches a card. Because the track itself is a blank-Session affordance, the chip's template menu carries a **管理模板** entry that opens the same cards in a dialog where they can be arranged, renamed, and retired at any point in a Session. The Host is the single source of both the templates and their order; this package keeps one root-scope cache of what it last read, and every mutation re-reads it.
+
 ### Models, quality, effort, and background
 
 The chip shows five model names — GPT Image 2, GPT Image 2.5, GPT Image 2.5 Flare, GPT Image 2.5 Sunburst, Nano Banana 2 — and a per-model quality control (standard and/or HD 2K/4K, whichever the model's capability table exposes). Vendor variant ids (`-vip`, `-fast`) never appear: the Host resolves them from the model + quality route the chip sends. A model switch carries the current quality/size across when the target accepts it, else clamps to that model's default. There is no standalone effort control: hovering (or focusing) a model row that takes a compute-effort tier — Flare (`low`/`medium`/`high`) or Sunburst (`low`/`medium`/`high`/`xhigh`/`max`; vendor-confirmed, neither takes `auto`) — opens a nested flyout on that row (the checkmark tracks both the model row and its live tier), and a plain click still selects the model outright: it carries the current effort across when the target's own tier list still takes it, and otherwise lands on that model's own default (`medium` for Flare, `high` for Sunburst — a product default, not a vendor one) rather than leaving it unset. Plain `gpt-image-2` / `gpt-image-2.5` only ever take `auto` (nothing to expose), and HD `gpt-image-2` (the VIP route) always sends `quality: 'medium'` since that is the only value its vendor route accepts. A transparent background is not a chip control — the **透明底图** template forces a VIP route (`GPT Image 2` at HD 4K) with `background: transparent` in one pick. Reusing a history row restores the model selection that row ran with (axes included), and a per-slot retry replays the row on the Host, never the chip's current settings.
@@ -68,6 +76,10 @@ The chip shows five model names — GPT Image 2, GPT Image 2.5, GPT Image 2.5 Fl
 ### Aspect ratio, count, and their glyphs
 
 The ratio segment lists the five ratios this surface and the Host both accept — `1:1`, `3:4`, `9:16`, `4:3`, `16:9`. Every row leads with the shape its own tag names: a rounded rectangle drawn at that width:height out of the same table the gallery's tile sizing reads, so the list is legible as pictures before it is read as labels. The segment's own leading glyph is the current ratio's shape rather than a generic mark, which is also all that survives when a narrow composer row collapses the segment's text. The count segment offers 1, 2, 4, 6, or 8 parallel images.
+
+### Looking through the generation history
+
+The history dialog reads the workspace-level rows the Host owns and shows each run as what it made: the pictures first, then the prompt, then the time, model, ratio, and count it ran with. A run is searched by the prompt the reader wrote — never the compiled one, which carries reference numbering they never typed — filtered to favorites, and grouped by the day it ran on (today and yesterday by name, every older day by its date). Rows render a page at a time rather than all at once. Each run can be reused (its settings and prompt return to the composer), re-attached as references, or saved as a template; each individual picture can be opened full size, downloaded at full resolution, or continued from on its own. Deleting a run asks first, and removes only the history row — the images themselves stay in the attachment store.
 
 ### `@subject` references
 
@@ -103,7 +115,9 @@ None.
 
 - **Meta is authoritative for the toolview**: images missing from a settled result's meta (window truncation, malformed entries) simply do not render; the row never falls back to guessing attachment ids.
 - **No streaming progress on the tool call**: the chat tool is one settled result; live slot states belong to the Image2 job Node.
-- **History is workspace-level**: deleting a Session does not cascade into Image2 history rows.
+- **History is workspace-level**: deleting a Session does not cascade into Image2 history rows, and deleting a row does not delete the pictures it produced.
+- **A saved template does not own its picture**: the card points at a stored image, so a template whose attachment is gone still applies its prompt but draws an empty frame.
+- **A running job cannot be stopped**: the stop control was removed rather than kept honest — every slot of a run is already in flight, so nothing this surface can send would end it earlier.
 - **No product-set / seed / negative / `templateId` on the tool schema**: templates compile only in this client, and the model-facing `generate_image` tool is unchanged by the composer's model, quality, effort, and subject controls.
 - **Subjects do not survive a reload**: the library is Session-scoped browser state, so a restored draft keeps the literal `@name` text without the picture it stood for; nothing fabricates the lost association.
 - **A committed split cannot be undone here**: the boxes are fully editable before the cut, but once committed the panels are ordinary attachments and no surface on this plugin deletes them.

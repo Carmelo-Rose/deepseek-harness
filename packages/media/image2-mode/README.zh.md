@@ -1,5 +1,5 @@
 ---
-description: "Image2 组图模式 Host Remote（`ctx.image2`）：经共享 image-generation 内核生成与取消图片任务、把生成出来的拼图拆成分镜、写入可忽略的 job 会话事件，并保存工作区级历史。Web 组图器只通过 API remotes 客户端调用本包。"
+description: "Image2 组图模式 Host Remote（`ctx.image2`）：经共享 image-generation 内核生成与重新生成图片任务、把生成出来的拼图拆成分镜、写入可忽略的 job 会话事件，并保存工作区级历史与收藏的灵感模板。Web 组图器只通过 API remotes 客户端调用本包。"
 kind: "package-reference"
 ---
 
@@ -7,13 +7,13 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.zh.md) 内核提供 `generate` / `cancel`，以 `detectPanels` / `splitPanels` 把一张生成出来的拼图裁成各个分镜，写入可忽略的 `image2/job-start|progress|end` 与 `image2/split` 会话事件，并在 storage-domain 中保存工作区级历史。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
+Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation`](../image-generation/README.zh.md) 内核提供 `generate` / `regenerate`，以 `detectPanels` / `splitPanels` 把一张生成出来的拼图裁成各个分镜，写入可忽略的 `image2/job-start|progress|end` 与 `image2/split` 会话事件，并在 storage-domain 中保存工作区级历史与收藏的灵感模板。Web 组图器只通过 `@deepseek-ai/dsh-api-remotes/client` 调用本包。结果默认不进入模型上下文。
 
 公开的请求、结果、失败与事件类型从包根和 `@deepseek-ai/dsh-image2-mode/types` 导出。
 
 ## 概述
 
-使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成与取消图片任务，并把一张生成出来的拼图裁成它所包含的各个分镜。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成、重新生成与重试图片任务，把一张生成出来的拼图裁成它所包含的各个分镜，并把好用的提示词沉淀成灵感模板。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。
 
 ## 目录
 
@@ -30,6 +30,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
 | `list` | `{}` | `{ items }`（新到旧） | — |
@@ -37,8 +38,13 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
 | `detectPanels` | `{ sessionId, image }` | `{ boxes }`（无可拆分时为空） | `session-not-found` |
 | `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
+| `listTemplates` | `{}` | `{ items, order }`（新到旧） | — |
+| `saveTemplate` | `{ title, prompt, model?, aspectRatio?, thumbnail? }` | 保存后的模板 | — |
+| `renameTemplate` | `{ id, title }` | 更新后的模板 | `template-not-found` |
+| `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
+| `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例与张数全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
 每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。
 
@@ -61,7 +67,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面加上可选的 `background` / `effort` 轴保持版本 2——每条版本 2 行在扩宽后的 schema 下仍合法、旧行只是缺少新的可选字段，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面加上可选的 `background` / `effort` 轴保持版本 2——每条版本 2 行在扩宽后的 schema 下仍合法、旧行只是缺少新的可选字段，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -94,6 +100,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 - **拆分不进历史、也不可撤销** — `image2_history` 只存生成任务，因此拆分只能从会话事件恢复，不会出现在历史抽屉里，也不提供删除已提交分镜的入口。
 - **修正在客户端做，不在本包做** — `detectPanels` 与 `splitPanels` 只按拿到的框行事，从不征询人的意见；提交前拖动、缩放、新增、重新均分或改指比例，都落在 `ui-image2` 画在图片上的确认层里。
 - **同一张未中断照片里裁出的两块不会被拆分** — 第二遍识别只在画面"整行一起变"的地方切，所以拼图若没有画出来的缝、只是从一张连续图像里裁出来的版式，会读成"无可拆分"。
+- **附件被删后模板会失去配图** — 保存的模板只是指向一张它并不拥有的已落盘图片，配图没了的卡片仍然能应用提示词，只是画成一个空框。
 - **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除版本 2 之前的介质（或含有 Nano Banana Pro、1K/2K 行的介质）。
 
 <a id="dev-note"></a>

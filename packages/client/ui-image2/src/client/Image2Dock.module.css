@@ -6,148 +6,12 @@
   padding: 0;
 }
 
-/* Track retired: the dock stays mounted for the history dialog, which portals
-   to the document body, so hiding the seat here leaves the dialog reachable
-   while the composer stack stops reserving a row above the input bar. */
+/* Track retired: the dock stays mounted for the history and manage dialogs,
+   which portal to the document body, so hiding the seat here leaves them
+   reachable while the composer stack stops reserving a row above the input
+   bar. */
 .dock[data-collapsed] {
   display: none;
-}
-
-/* Horizontal card track: the thumbnails are what make templates pickable at a
-   glance, so the first pick of a session happens here rather than in the
-   chip's text-only menu, which takes over once the track retires. */
-.track {
-  display: flex;
-  gap: 8px;
-  padding: 4px 2px 8px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-}
-
-.card {
-  display: flex;
-  scroll-snap-align: start;
-  flex: none;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  width: 168px;
-  padding: 6px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 100ms ease, background-color 100ms ease;
-}
-
-.card:hover {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.card:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
-}
-
-/* The selected template answers in the same business blue the focused chip
-   uses, so the card track and the chip read as one selection. */
-.card[data-active] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-state-business-tertiary);
-}
-
-.thumb {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  object-fit: cover;
-}
-
-.copy {
-  min-width: 0;
-}
-
-.title,
-.desc {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.title {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.desc {
-  margin-top: 2px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-/* History rides the Modal primitive; only the list inside is owned here. */
-.historyContent {
-  max-height: min(560px, 70vh);
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 10px;
-}
-
-.item:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.prompt {
-  overflow: hidden;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meta,
-.empty,
-.error {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.empty,
-.error {
-  margin: 0 0 8px;
-}
-
-.error {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.itemActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .heading {
@@ -159,8 +23,10 @@
   font-size: 12px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card { transition: none; }
+.headingActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .dock > section {

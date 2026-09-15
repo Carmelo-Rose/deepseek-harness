@@ -1,0 +1,412 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Button, IconDownloadOutline16, IconPaperclipOutline16, IconRefreshOutline14,
+  IconSearchOutline16, IconTrashOutline16, ImageLightbox, Input, Modal,
+  useNearViewport,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  filterImage2History, groupImage2History, IMAGE2_HISTORY_PAGE, image2HistoryImages,
+} from './history-view.ts'
+import { image2ModelLabel } from './models.ts'
+import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
+import { StarGlyph } from './StarGlyph.tsx'
+import css from './Image2History.module.css'
+
+/** Host verbs the history dialog drives. */
+export interface Image2HistoryVerbs {
+  /** Read the workspace history, newest first. */
+  listHistory: () => Promise<readonly Image2HistoryItem[]>
+  /** Set or clear one row's favorite flag. */
+  setFavorite: (jobId: Image2JobId, favorite: boolean) => Promise<void>
+  /** Delete one row. */
+  deleteJob: (jobId: Image2JobId) => Promise<void>
+  /** Put images back on the composer rail as references. */
+  attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
+  /** Session-authorized loader for a stored image. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+  /** Keep one row's prompt as an inspiration template. */
+  saveTemplate: (input: Image2SaveTemplateDraft & { title: string }) => Promise<void>
+}
+
+/** Local `HH:MM` of one timestamp; the day itself is the group heading. */
+function clockTime(at: number): string {
+  const date = new Date(at)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** Trigger one browser download of an already-resolved image URL. */
+function downloadUrl(src: string, filename: string): void {
+  const anchor = document.createElement('a')
+  anchor.href = src
+  anchor.download = filename
+  anchor.rel = 'noopener'
+  anchor.click()
+}
+
+/** One stored image of a history row: the picture, and its own two actions. */
+function HistoryThumb({ image, label, loadImage, onOpen, onUseAsReference, t }: {
+  image: ImageAttachmentRef
+  label: string
+  loadImage: Image2HistoryVerbs['loadImage']
+  onOpen: () => void
+  onUseAsReference: () => void
+  t: TranslateNS<'image2'>
+}) {
+  const [src, setSrc] = useState<string | null>(null)
+  const { attach, reached } = useNearViewport('200px')
+
+  useEffect(() => {
+    if (!reached) return
+    let live = true
+    void loadImage(image, 'display').then((url) => { if (live) setSrc(url) }, () => {
+      // A picture that cannot be read leaves an empty frame; the row's own
+      // actions still work, and the transcript reports the read failure.
+    })
+    return () => { live = false }
+  }, [image, loadImage, reached])
+
+  const download = (): void => {
+    void loadImage(image, 'original').then((url) => {
+      downloadUrl(url, image.name ?? `${t('gallery.image')}.png`)
+    }, () => {
+      // Same as above: a failed read leaves the thumbnail as it is.
+    })
+  }
+
+  return (
+    <div ref={attach} className={css.thumb} data-image2-history-thumb>
+      <button
+        type="button"
+        className={css.thumbOpen}
+        disabled={src === null}
+        aria-label={t('gallery.openNamed', { name: label })}
+        onClick={onOpen}
+      >
+        {src !== null && <img className={css.thumbImage} src={src} alt={label} decoding="async" />}
+      </button>
+      {src !== null && (
+        <span className={css.thumbChrome}>
+          <button
+            type="button"
+            className={css.thumbAction}
+            title={t('gallery.useAsReference')}
+            aria-label={t('gallery.useAsReferenceNamed', { name: label })}
+            onClick={onUseAsReference}
+          >
+            <IconPaperclipOutline16 size={12} />
+          </button>
+          <button
+            type="button"
+            className={css.thumbAction}
+            title={t('gallery.download')}
+            aria-label={t('gallery.downloadNamed', { name: label })}
+            onClick={download}
+          >
+            <IconDownloadOutline16 size={12} />
+          </button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** One history row: its pictures, what it ran with, and what can be done with it again. */
+function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onChanged, t }: {
+  item: Image2HistoryItem
+  verbs: Image2HistoryVerbs
+  onRestore: (item: Image2HistoryItem) => void
+  onSaveTemplate: (item: Image2HistoryItem) => void
+  onOpenImage: (images: readonly ImageAttachmentRef[], index: number) => void
+  onChanged: () => void
+  t: TranslateNS<'image2'>
+}) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const images = image2HistoryImages(item)
+  // `split` always yields a first element, so the fallback is unreachable; it
+  // exists because the index read is typed as possibly absent.
+  /* v8 ignore next */
+  const title = item.prompt.split('\n')[0] ?? item.prompt
+
+  return (
+    <li className={css.row} data-image2-history-row={item.jobId}>
+      {images.length > 0 && (
+        <div className={css.thumbs}>
+          {images.map((image, index) => (
+            <HistoryThumb
+              key={image.attachmentId + String(index)}
+              image={image}
+              label={title}
+              loadImage={verbs.loadImage}
+              onOpen={() => { onOpenImage(images, index) }}
+              onUseAsReference={() => { void verbs.attachImages([image]) }}
+              t={t}
+            />
+          ))}
+        </div>
+      )}
+      <div className={css.rowBody}>
+        <p className={css.prompt} title={item.prompt}>{item.prompt}</p>
+        <p className={css.meta}>
+          {t('history.meta', {
+            time: clockTime(item.createdAt),
+            model: image2ModelLabel(item.model, t),
+            ratio: item.aspectRatio,
+            count: images.length,
+          })}
+        </p>
+      </div>
+      <div className={css.rowActions}>
+        <button
+          type="button"
+          className={css.iconAction}
+          data-favorite={item.favorite || undefined}
+          aria-pressed={item.favorite}
+          title={item.favorite ? t('history.unfavorite') : t('history.favorite')}
+          aria-label={item.favorite ? t('history.unfavorite') : t('history.favorite')}
+          onClick={() => { void verbs.setFavorite(item.jobId, !item.favorite).then(onChanged) }}
+        >
+          <StarGlyph filled={item.favorite} />
+        </button>
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<IconRefreshOutline14 />}
+          onClick={() => { onRestore(item) }}
+        >
+          {t('history.reuse')}
+        </Button>
+        {images.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => { void verbs.attachImages(images) }}>
+            {t('history.asReference')}
+          </Button>
+        )}
+        {images.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => { onSaveTemplate(item) }}>
+            {t('template.save.action')}
+          </Button>
+        )}
+        {confirmingDelete
+          ? (
+            <span className={css.confirm} role="group" aria-label={t('history.deleteConfirm')}>
+              <span className={css.confirmText}>{t('history.deleteConfirm')}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                data-image2-history-delete="confirm"
+                onClick={() => { void verbs.deleteJob(item.jobId).then(onChanged) }}
+              >
+                {t('history.deleteYes')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setConfirmingDelete(false) }}>
+                {t('history.deleteNo')}
+              </Button>
+            </span>
+          )
+          : (
+            <button
+              type="button"
+              className={css.iconAction}
+              title={t('history.delete')}
+              aria-label={t('history.delete')}
+              data-image2-history-delete="ask"
+              onClick={() => { setConfirmingDelete(true) }}
+            >
+              <IconTrashOutline16 size={14} />
+            </button>
+          )}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * The generation history: every run this workspace made, with the pictures it
+ * produced, what it ran with, and the ways to run it again. Rows are searched
+ * by the prompt the reader wrote, filtered to favorites, grouped by the day
+ * they ran on, and paged, so a long history stays readable and cheap to render.
+ * @param props - open state, the Host verbs, and the reuse handler.
+ * @returns the dialog; the Modal renders nothing while closed.
+ */
+export function Image2HistoryDialog({ open, onClose, onRestore, verbs, t }: {
+  open: boolean
+  onClose: () => void
+  /** Put one row's settings and prompt back into the composer. */
+  onRestore: (item: Image2HistoryItem) => void
+  verbs: Image2HistoryVerbs
+  t: TranslateNS<'image2'>
+}) {
+  const [items, setItems] = useState<readonly Image2HistoryItem[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [visible, setVisible] = useState(IMAGE2_HISTORY_PAGE)
+  const [viewing, setViewing] = useState<{ images: readonly ImageAttachmentRef[]; index: number } | null>(null)
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [saving, setSaving] = useState<Image2HistoryItem | null>(null)
+  const { listHistory } = verbs
+
+  const refresh = useCallback(() => {
+    void listHistory().then((next) => {
+      setItems(next)
+      setError(null)
+    }, (reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    })
+  }, [listHistory])
+
+  // Every open re-reads: another Session's run lands in this same workspace
+  // history, and a dialog showing what was there an hour ago is worse than one
+  // that waits a moment.
+  useEffect(() => {
+    if (!open) return
+    refresh()
+    setVisible(IMAGE2_HISTORY_PAGE)
+  }, [open, refresh])
+
+  const target = viewing === null ? undefined : viewing.images[viewing.index]
+  useEffect(() => {
+    if (target === undefined) {
+      setLightboxSrc(null)
+      return
+    }
+    let live = true
+    void verbs.loadImage(target, 'original').then((url) => { if (live) setLightboxSrc(url) }, () => {
+      if (live) setViewing(null)
+    })
+    return () => { live = false }
+  }, [target, verbs])
+
+  const matched = useMemo(
+    () => filterImage2History(items, { query, favoritesOnly }),
+    [items, query, favoritesOnly],
+  )
+  const page = useMemo(() => matched.slice(0, visible), [matched, visible])
+  const groups = useMemo(() => groupImage2History(page, Date.now()), [page])
+  const remaining = matched.length - page.length
+
+  const savingImages = saving === null ? [] : image2HistoryImages(saving)
+  const savingDraft: Image2SaveTemplateDraft | null = saving === null
+    ? null
+    : {
+      prompt: saving.prompt,
+      model: saving.model,
+      aspectRatio: saving.aspectRatio,
+      // The save action is offered only on a row that produced pictures, so
+      // the first one is the card's.
+      /* v8 ignore next -- a row with no image offers no save action */
+      ...savingImages[0] === undefined ? {} : { thumbnail: savingImages[0] },
+    }
+
+  return (
+    <>
+      <Modal
+        open={open}
+        // While a picture is open on top, Escape and the backdrop belong to the
+        // lightbox: closing the whole history under it would be a surprise.
+        onClose={() => { if (viewing === null) onClose() }}
+        title={t('history.title')}
+        closeLabel={t('history.close')}
+        contentClassName={css.content}
+      >
+        <div className={css.toolbar}>
+          <Input
+            className={css.search}
+            value={query}
+            icon={<IconSearchOutline16 size={14} />}
+            placeholder={t('history.search')}
+            aria-label={t('history.search')}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setVisible(IMAGE2_HISTORY_PAGE)
+            }}
+          />
+          <button
+            type="button"
+            className={css.filter}
+            data-active={favoritesOnly || undefined}
+            aria-pressed={favoritesOnly}
+            onClick={() => {
+              setFavoritesOnly(current => !current)
+              setVisible(IMAGE2_HISTORY_PAGE)
+            }}
+          >
+            <StarGlyph filled={favoritesOnly} />
+            {t('history.favoritesOnly')}
+          </button>
+          <span className={css.count}>{t('history.total', { count: matched.length })}</span>
+        </div>
+        {error !== null && <p className={css.error} role="alert">{error}</p>}
+        {error === null && matched.length === 0 && (
+          <p className={css.empty}>
+            {items.length === 0 ? t('history.empty') : t('history.noMatch')}
+          </p>
+        )}
+        {groups.map(group => (
+          <section key={group.date} className={css.group}>
+            <h3 className={css.groupTitle}>
+              {group.day === 'older' ? group.date : t(`history.day.${group.day}`)}
+            </h3>
+            <ul className={css.list}>
+              {group.items.map(item => (
+                <HistoryRow
+                  key={item.jobId}
+                  item={item}
+                  verbs={verbs}
+                  onRestore={onRestore}
+                  onSaveTemplate={(row) => { setSaving(row) }}
+                  onOpenImage={(images, index) => { setViewing({ images, index }) }}
+                  onChanged={refresh}
+                  t={t}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {remaining > 0 && (
+          <Button
+            className={css.more}
+            size="sm"
+            variant="outline"
+            onClick={() => { setVisible(current => current + IMAGE2_HISTORY_PAGE) }}
+          >
+            {t('history.more', { count: remaining })}
+          </Button>
+        )}
+      </Modal>
+      {viewing !== null && lightboxSrc !== null && (
+        <ImageLightbox
+          src={lightboxSrc}
+          alt={t('gallery.image')}
+          labels={{
+            dialog: t('lightbox.dialog'),
+            close: t('lightbox.close'),
+            prev: t('lightbox.prev'),
+            next: t('lightbox.next'),
+          }}
+          onClose={() => { setViewing(null) }}
+          {...viewing.index > 0
+            ? { onPrev: () => { setViewing({ images: viewing.images, index: viewing.index - 1 }) } }
+            : {}}
+          {...viewing.index < viewing.images.length - 1
+            ? { onNext: () => { setViewing({ images: viewing.images, index: viewing.index + 1 }) } }
+            : {}}
+        />
+      )}
+      <SaveTemplateDialog
+        open={saving !== null}
+        draft={savingDraft}
+        loadImage={verbs.loadImage}
+        onSave={async (title: string) => {
+          /* v8 ignore next -- the dialog is open only while a row is being saved */
+          if (savingDraft === null) return
+          await verbs.saveTemplate({ ...savingDraft, title })
+        }}
+        onClose={() => { setSaving(null) }}
+        t={t}
+      />
+    </>
+  )
+}

@@ -19,6 +19,7 @@ import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2
 import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
+import { image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
 import { zh } from '../src/client/locales.ts'
@@ -65,6 +66,24 @@ function fakeRoot() {
     get: (name: string) => name === 'inputTriggers'
       ? { registerSource: () => () => undefined }
       : undefined,
+  }
+}
+
+/** Saved-template cache hook: this build's own templates, nothing saved yet. */
+function makeSavedTemplates(state: { items?: readonly unknown[]; order?: readonly string[] } = {}) {
+  return (select: (value: unknown) => unknown): unknown =>
+    select({ items: state.items ?? [], order: state.order ?? [], loaded: true })
+}
+
+/** The template and history verbs every dock render needs. */
+function dockVerbs() {
+  return {
+    refreshTemplates: vi.fn(async () => undefined),
+    saveTemplate: vi.fn(async () => undefined),
+    renameTemplate: vi.fn(async () => undefined),
+    deleteTemplate: vi.fn(async () => undefined),
+    setTemplateOrder: vi.fn(async () => undefined),
+    useSavedTemplates: makeSavedTemplates(),
   }
 }
 
@@ -256,6 +275,8 @@ describe('Image2Chip', () => {
         setSubjectBlock,
         dropSubjectsOfImage: vi.fn(),
         endSubjectSend: vi.fn(),
+        useSavedTemplates: makeSavedTemplates(),
+        loadImage: async () => 'blob:card',
         submit,
         t,
       } as unknown as Image2ChipProps} />
@@ -440,6 +461,8 @@ describe('Image2Chip', () => {
       setSubjectBlock,
       dropSubjectsOfImage: vi.fn(),
       endSubjectSend: vi.fn(),
+      useSavedTemplates: makeSavedTemplates(),
+      loadImage: async () => 'blob:card',
       submit: vi.fn(),
       t,
     } as unknown as Image2ChipProps} />)
@@ -489,6 +512,7 @@ describe('Image2Dock', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages,
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
@@ -504,6 +528,55 @@ describe('Image2Dock', () => {
 })
 
 describe('Image2Dock template track lifecycle', () => {
+  /** Render a dock whose subject-history read settles only when the test says so. */
+  const renderLateSubjectRead = () => {
+    let settlePicks: ((picks: readonly unknown[]) => void) | undefined
+    let failPicks: ((reason: unknown) => void) | undefined
+    const pending = new Promise<readonly unknown[]>((resolve, reject) => {
+      settlePicks = resolve
+      failPicks = reject
+    })
+    const store = makeStore('dock-subject-panel')
+    const dockProps = (panelOpen: boolean) => ({
+      sessionId: 's1',
+      session: { blank: true },
+      useStore: store.useStore,
+      useProjection: () => undefined,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      inputActions: { setDraft: vi.fn() },
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(panelOpen),
+      listReferences: () => [],
+      listSubjectHistory: () => pending,
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      ...dockVerbs(),
+      t,
+    }) as unknown as Image2DockProps
+    const { rerender } = render(<Image2Dock {...dockProps(true)} />)
+    // The panel closes before the read answers, so the effect's cleanup flips
+    // `live` and neither settle arm may write state.
+    rerender(<Image2Dock {...dockProps(false)} />)
+    return { settlePicks, failPicks }
+  }
+
+  it('drops a subject-history read that resolves after the panel closed', async () => {
+    const { settlePicks } = renderLateSubjectRead()
+    settlePicks?.([])
+    await waitFor(() => { expect(screen.queryByText('暂无历史')).toBeNull() })
+  })
+
+  it('drops a subject-history read that rejects after the panel closed', async () => {
+    const { failPicks } = renderLateSubjectRead()
+    failPicks?.(new Error('late read'))
+    await waitFor(() => { expect(screen.queryByText('暂无历史')).toBeNull() })
+  })
+
   it('retires the track after the first generation and still opens history', async () => {
     const store = makeStore('dock-generated')
     store.actions.markGenerated()
@@ -525,6 +598,7 @@ describe('Image2Dock template track lifecycle', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
@@ -552,11 +626,115 @@ describe('Image2Dock template track lifecycle', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
     // The retired track reserves no row above the composer either.
     expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
+  })
+})
+
+describe('Image2Dock template management', () => {
+  function dockProps(over: Record<string, unknown>, store: ReturnType<typeof makeStore>) {
+    return {
+      sessionId: 's1',
+      session: { blank: true },
+      useStore: store.useStore,
+      useProjection: () => undefined,
+      actions: store.actions,
+      useToolFocus: makeFocus(true),
+      inputActions: { setDraft: vi.fn() },
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
+      listReferences: () => [],
+      listSubjectHistory: async () => [],
+      loadImage: async () => 'blob:x',
+      createSubject: vi.fn(),
+      closeSubjectPanel: vi.fn(),
+      listHistory: async () => [],
+      setFavorite: vi.fn(),
+      deleteJob: vi.fn(),
+      attachImages: vi.fn(),
+      ...dockVerbs(),
+      ...over,
+      t,
+    } as unknown as Image2DockProps
+  }
+
+  it('reads the Host templates when the composer takes focus, and shows the saved ones in the track', async () => {
+    const store = makeStore('dock-templates')
+    const refreshTemplates = vi.fn(async () => undefined)
+    render(<Image2Dock {...dockProps({
+      refreshTemplates,
+      useSavedTemplates: makeSavedTemplates({
+        items: [{ id: 's1', createdAt: 1, title: '我的模板', prompt: '我的提示词' }],
+        order: ['s1'],
+      }),
+    }, store)} />)
+    await waitFor(() => { expect(refreshTemplates).toHaveBeenCalled() })
+    const cards = screen.getByRole('group', { name: '生成模板' }).querySelectorAll('[data-image2-template-card]')
+    expect(cards[0]?.getAttribute('data-image2-template-card')).toBe('s1')
+    fireEvent.click(screen.getByRole('button', { name: '我的模板' }))
+    expect(store.getState().templateId).toBe('s1')
+  })
+
+  it('stores an arrangement dragged in the track and re-reads it', async () => {
+    const store = makeStore('dock-arrange')
+    const setTemplateOrder = vi.fn(async () => undefined)
+    const refreshTemplates = vi.fn(async () => undefined)
+    render(<Image2Dock {...dockProps({ setTemplateOrder, refreshTemplates }, store)} />)
+    const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => '' }
+    const first = screen.getByRole('button', { name: '电商详情页' })
+    const second = screen.getByRole('button', { name: '透明底图' })
+    fireEvent.dragStart(second, { dataTransfer })
+    fireEvent.dragOver(first, { dataTransfer })
+    fireEvent.drop(first, { dataTransfer })
+    await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalled() })
+    expect((setTemplateOrder.mock.calls[0] as unknown as [readonly string[]])[0].slice(0, 2))
+      .toEqual(['tpl-transparent', 'tpl-ecommerce'])
+  })
+
+  it('opens the manage dialog from the track and closes it again', async () => {
+    const store = makeStore('dock-manage')
+    render(<Image2Dock {...dockProps({}, store)} />)
+    fireEvent.click(screen.getByRole('button', { name: '管理模板' }))
+    expect(store.getState().templatesOpen).toBe(true)
+    await waitFor(() => { expect(screen.getByText('管理灵感模板')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '关闭管理模板' }))
+    expect(store.getState().templatesOpen).toBe(false)
+  })
+
+  it('opens the history dialog from the track heading', async () => {
+    const store = makeStore('dock-history-heading')
+    render(<Image2Dock {...dockProps({}, store)} />)
+    fireEvent.click(screen.getByRole('button', { name: '生图历史' }))
+    expect(store.getState().historyOpen).toBe(true)
+    await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+  })
+
+  it('offers this Session\'s own pictures in the subject panel', async () => {
+    const store = makeStore('dock-subject-picks')
+    const listSubjectHistory = vi.fn(async () => [{
+      ref: snapshot.slots[0]?.image as ImageAttachmentRef,
+      prompt: '一只猫',
+    }])
+    render(<Image2Dock {...dockProps({
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(true),
+      listSubjectHistory,
+    }, store)} />)
+    await waitFor(() => { expect(listSubjectHistory).toHaveBeenCalled() })
+  })
+
+  it('keeps the track when the Host template read fails, and says so when subject picks cannot be read', async () => {
+    const store = makeStore('dock-template-failure')
+    const listSubjectHistory = vi.fn(async () => { throw new Error('history down') })
+    render(<Image2Dock {...dockProps({
+      refreshTemplates: vi.fn(async () => { throw new Error('templates down') }),
+      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(true),
+      listSubjectHistory,
+    }, store)} />)
+    await waitFor(() => { expect(listSubjectHistory).toHaveBeenCalled() })
+    expect(screen.getByRole('button', { name: '电商详情页' })).toBeTruthy()
   })
 })
 
@@ -577,10 +755,8 @@ describe('StructuredAttachments', () => {
 })
 
 describe('Image2JobNode', () => {
-  it('renders the gallery and stops a running job', async () => {
-    const cancel = vi.fn(async () => undefined)
-    const loadImage = vi.fn(async () => 'blob:job')
-    render(<Image2JobNode {...{
+  function jobNode(over: Record<string, unknown>, status: 'running' | 'completed') {
+    return {
       node: {
         key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
         anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
@@ -590,16 +766,80 @@ describe('Image2JobNode', () => {
           aspectRatio: '9:16',
           variants: 1,
           snapshot,
-          status: 'running',
+          status,
         },
       },
-      loadImage,
-      cancel,
+      loadImage: vi.fn(async () => 'blob:job'),
+      retrySlot: vi.fn(async () => undefined),
+      regenerate: vi.fn(async () => undefined),
+      useAsReference: vi.fn(async () => undefined),
+      saveTemplate: vi.fn(async () => undefined),
+      split: { detectPanels: vi.fn(), splitPanels: vi.fn() },
       t,
-    } as unknown as Image2JobNodeProps} />)
-    fireEvent.click(screen.getByRole('button', { name: '停止' }))
-    expect(cancel).toHaveBeenCalledWith('job-1')
+      ...over,
+    } as unknown as Image2JobNodeProps
+  }
+
+  it('offers no stop while a job runs — a soft stop the vendor ignores is worse than none', async () => {
+    render(<Image2JobNode {...jobNode({}, 'running')} />)
+    expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+  })
+
+  it('re-rolls the whole settled batch and re-runs one committed slot in place', async () => {
+    const regenerate = vi.fn(async () => undefined)
+    const retrySlot = vi.fn(async () => undefined)
+    render(<Image2JobNode {...jobNode({ regenerate, retrySlot }, 'completed')} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
+    expect(regenerate).toHaveBeenCalledWith('job-1')
+    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
+  })
+
+  it('saves this run as an inspiration template, carrying its model and ratio', async () => {
+    const saveTemplate = vi.fn(async () => undefined)
+    render(<Image2JobNode {...jobNode({ saveTemplate }, 'completed')} />)
+    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    const name = await screen.findByLabelText('模板名称')
+    fireEvent.change(name, { target: { value: '猫片' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(saveTemplate).toHaveBeenCalledWith({
+        title: '猫片',
+        prompt: '一只猫',
+        model: { model: 'gpt-image-2', quality: 'standard' },
+        aspectRatio: '9:16',
+        thumbnail: snapshot.slots[0]?.image,
+      })
+    })
+  })
+
+  it('saves no ratio when this build no longer offers the recorded tag', async () => {
+    const saveTemplate = vi.fn(async () => undefined)
+    const base = jobNode({ saveTemplate }, 'completed')
+    render(<Image2JobNode {...{
+      ...base,
+      node: {
+        ...base.node,
+        // A run recorded under a ratio since dropped still replays; the
+        // template saved off it must not ask for a ratio this build cannot send.
+        data: { ...base.node.data, aspectRatio: '2:3' },
+      },
+    }} />)
+    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    const name = await screen.findByLabelText('模板名称')
+    fireEvent.change(name, { target: { value: '旧比例' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(saveTemplate).toHaveBeenCalledWith({
+        title: '旧比例',
+        prompt: '一只猫',
+        model: { model: 'gpt-image-2', quality: 'standard' },
+        thumbnail: snapshot.slots[0]?.image,
+      })
+    })
   })
 })
 
@@ -636,6 +876,8 @@ function chipProps(over: Record<string, unknown>) {
     setSubjectBlock: vi.fn(),
     dropSubjectsOfImage: vi.fn(),
     endSubjectSend: vi.fn(),
+    useSavedTemplates: makeSavedTemplates(),
+    loadImage: async () => 'blob:card',
     ...over,
   } as unknown as Image2ChipProps
 }
@@ -778,6 +1020,7 @@ describe('Image2Dock controls and history actions', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     expect(screen.queryByRole('list')).toBeNull()
@@ -798,6 +1041,7 @@ describe('Image2Dock controls and history actions', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
@@ -842,6 +1086,7 @@ describe('Image2Dock controls and history actions', () => {
       setFavorite,
       deleteJob,
       attachImages,
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
@@ -851,6 +1096,9 @@ describe('Image2Dock controls and history actions', () => {
     expect(store.getState().variants).toBe(6)
     fireEvent.click(screen.getByRole('button', { name: '取消收藏' }))
     await waitFor(() => { expect(setFavorite).toHaveBeenCalledWith(item.jobId, false) })
+    fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    // Deleting a run asks first: the row is one click away from the wrong one.
+    expect(deleteJob).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
@@ -885,6 +1133,7 @@ describe('Image2Dock controls and history actions', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     await waitFor(() => { expect(screen.getByText('offline')).toBeTruthy() })
@@ -907,6 +1156,7 @@ describe('Image2Dock controls and history actions', () => {
       setFavorite: vi.fn(),
       deleteJob: vi.fn(),
       attachImages: vi.fn(),
+      ...dockVerbs(),
       t,
     } as unknown as Image2DockProps} />)
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
@@ -1444,6 +1694,13 @@ describe('Image2JobNode actions', () => {
   })
 })
 
+describe('image2AspectRatioOf', () => {
+  it('keeps a ratio this build still offers and refuses one it dropped', () => {
+    expect(image2AspectRatioOf('16:9')).toBe('16:9')
+    expect(image2AspectRatioOf('2:3')).toBeUndefined()
+  })
+})
+
 describe('tileSize', () => {
   it('fits the run ratio into the tile box and squares an unknown tag', () => {
     expect(tileSize('9:16')).toEqual({ width: 135, height: 240 })
@@ -1564,6 +1821,24 @@ describe('image2JobDefinition match and update', () => {
       state: ended, current: new Map(),
     } as never)).toMatchObject({ location: { kind: 'unresolved' } })
   })
+
+  it('carries the job model through state and view when the event recorded one', () => {
+    const withModel = { ...data, model: { model: 'gpt-image-2', quality: 'standard' } }
+    const started = image2JobDefinition.start({} as never, {
+      event: { type: 'image2/job-start', seq: 1, data: withModel },
+      view: undefined, role: 'start', location: { kind: 'unresolved' },
+    } as never, {} as never)
+    expect(started.model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    const view = image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1', matches: [],
+      start: {
+        event: { type: 'image2/job-start', seq: 1, data: withModel },
+        view: undefined, role: 'start', location: { kind: 'unresolved' },
+      },
+      state: started, current: new Map(),
+    } as never)
+    expect(view).toMatchObject({ data: { model: { model: 'gpt-image-2', quality: 'standard' } } })
+  })
 })
 
 describe('composer inject closures', () => {
@@ -1587,8 +1862,15 @@ describe('composer inject closures', () => {
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
-    const cancel = vi.fn()
+    const regenerate = vi.fn()
     const retrySlot = vi.fn()
+    const listTemplates = vi.fn(async () => ({
+      ok: true, value: { ok: true, value: { items: [], order: { ids: [] } } },
+    }))
+    const saveTemplate = vi.fn()
+    const renameTemplate = vi.fn()
+    const deleteTemplate = vi.fn()
+    const setTemplateOrder = vi.fn()
     applyComposer({
       slots,
       uiConversation: { events: { register: vi.fn() } },
@@ -1607,7 +1889,12 @@ describe('composer inject closures', () => {
         input: { for: () => ({ addAttachments }) },
       },
       ...fakeRoot(),
-      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
+      remote: {
+        image2: {
+          generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
+          listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
+        },
+      },
       sessions: { scope: vi.fn(() => ({ effect: vi.fn() })) },
       locale: { bind: () => t },
     } as never)
@@ -1621,7 +1908,7 @@ describe('composer inject closures', () => {
       deleteJob: (jobId: string) => Promise<void>
       attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
       loadImage: (attachment: ImageAttachmentRef, variant: string) => Promise<string>
-      cancel: (jobId: string) => Promise<void>
+      regenerate: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number, model?: Image2ModelSelection) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
@@ -1702,7 +1989,12 @@ describe('composer inject closures', () => {
         input: { for: () => ({ addAttachments }) },
       },
       ...fakeRoot(),
-      remote: { image2: { generate, list, setFavorite, delete: deleteRemote, cancel, retrySlot } },
+      remote: {
+        image2: {
+          generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
+          listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
+        },
+      },
       sessions: { scope },
       locale: { bind: () => t },
     } as never)
@@ -1718,10 +2010,11 @@ describe('composer inject closures', () => {
       options.name === 'conversation.chat.node')?.[0] as unknown as { inject: Inject }
     const face = node.inject('s1')
     await face.loadImage(ref, 'display')
-    cancel.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
-    await expect(face.cancel('job-1')).rejects.toThrow('session-not-found')
-    cancel.mockResolvedValueOnce({ ok: true, value: { cancelled: true } })
-    await face.cancel('job-1')
+    regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
+    await expect(face.regenerate('job-1')).rejects.toThrow('session-not-found')
+    regenerate.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-2' } } })
+    await face.regenerate('job-1')
+    expect(regenerate).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1' })
     retrySlot.mockResolvedValueOnce({ ok: false, error: { code: 'slot-not-found' } })
     await expect(face.retrySlot('job-1', 1)).rejects.toThrow('slot-not-found')
     retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })

@@ -23,17 +23,9 @@ import {
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { image2RatioShape } from './constants.ts'
-import { image2SelectModel } from './models.ts'
+import { image2ModelLabel, image2SelectModel } from './models.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
-
-/** `{model} · {quality}` label for one model selection, from the shared locale keys. */
-function modelSelectionLabel(selection: Image2ModelSelection, t: TranslateNS<'image2'>): string {
-  const quality = selection.quality === 'standard'
-    ? t('quality.standard')
-    : t('quality.hd', { size: selection.size })
-  return t('tile.modelBadge', { model: t(`model.${selection.model}`), quality })
-}
 
 /** Localized label for one failure's `errorSource`. */
 function failureSourceLabel(source: 'vendor' | 'local', t: TranslateNS<'image2'>): string {
@@ -123,7 +115,7 @@ interface LightboxFrame {
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
-  image, index, loadImage, t, onUseAsReference, onSplit, allowLongForm = false,
+  image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange, onOpen, modelBadge,
 }: {
   image: GeneratedImage
@@ -134,6 +126,8 @@ function GalleryImage({
   onUseAsReference?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
   onSplit?: (image: GeneratedImage) => void
+  /** Re-run this slot in place on the same prompt; absent hides the action. */
+  onRegenerate?: () => void
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
   /** Whether this tile is in the gallery selection. */
@@ -263,6 +257,18 @@ function GalleryImage({
           </span>
           {/* Fine pointers reveal direct actions; coarse pointers keep them visible. */}
           <div className={css.tileChrome} data-image2-tile-chrome>
+            {onRegenerate !== undefined && (
+              <button
+                type="button"
+                className={css.tileAction}
+                title={t('tile.regenerate')}
+                aria-label={t('tile.regenerateNamed', { index: index + 1 })}
+                data-image2-regenerate="slot"
+                onClick={onRegenerate}
+              >
+                <IconRefreshOutline14 />
+              </button>
+            )}
             {canIterate && (
               <button
                 type="button"
@@ -673,7 +679,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
   )
   const items: MenuEntry[] = candidates.map(candidate => ({
     id: candidate.model,
-    label: modelSelectionLabel(candidate, t),
+    label: image2ModelLabel(candidate, t),
   }))
   return (
     <div className={css.downgradeBanner}>
@@ -711,13 +717,20 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
 export function Image2SlotGallery({
-  slots, aspectRatio, loadImage, onRetry, onUseAsReference, split, selectionScope, jobModel, onDowngrade, t,
+  slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
+  jobModel, onDowngrade, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
   /** Re-run one failed slot; absent while the job is still working. */
   onRetry: ((index: number) => void) | undefined
+  /**
+   * Re-run one slot that already produced an image, in place: the same prompt,
+   * references, and model, a different roll. Absent while the job is still
+   * working, and on a gallery with no job behind it (panel-split tiles).
+   */
+  onRegenerate?: ((index: number) => void) | undefined
   /** Attach one or more committed images to the composer as references. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
   /** Host verbs behind the panel split, offered on every committed tile. */
@@ -788,7 +801,7 @@ export function Image2SlotGallery({
   // has one at all (panel-split tiles are crops with no model of their own).
   const modelBadgeFor = (slot: Image2JobSlot): string | undefined => {
     const selection = slot.model ?? jobModel
-    return selection === undefined ? undefined : modelSelectionLabel(selection, t)
+    return selection === undefined ? undefined : image2ModelLabel(selection, t)
   }
   const failedIndices = useMemo(
     () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
@@ -814,6 +827,9 @@ export function Image2SlotGallery({
               allowLongForm
               onUseAsReference={(image) => { onUseAsReference([image]) }}
               onSplit={beginSplit}
+              {...onRegenerate === undefined
+                ? {}
+                : { onRegenerate: () => { onRegenerate(slot.index) } }}
               selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
               selectionActive={selectedKeys.size > 0}
               onSelectedChange={(next) => {

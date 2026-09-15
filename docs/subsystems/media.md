@@ -110,6 +110,18 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
 
 /**
+ * Re-roll one already-recorded job: a fresh job id, its own Conversation
+ * Node, and the same prompt, references, model, ratio, and slot count the
+ * row holds. The original job keeps its images, which is the whole point of
+ * a re-roll — the in-place fill is `retrySlot`. The row's own model is judged
+ * against this account's entitlements again, so a downgraded tenant cannot
+ * keep running a model off an old row.
+ * @param request - live Session and the job to replay.
+ * @returns the new job's terminal snapshot, or the addressed miss.
+ */
+@Remote('regenerate') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>
+
+/**
  * Re-run one slot of a job in place: same prompt, ratio, and references,
  * merged back into that job's own snapshot, session events, and history row,
  * so a hole in the grid fills instead of a second card appearing. Serialized
@@ -150,6 +162,50 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
  * @returns the stable absent postcondition.
  */
 @Remote('delete') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>
+
+/**
+ * List the saved inspiration templates, newest first, with the reader's card
+ * arrangement. The arrangement is returned as stored: the Web client owns
+ * the built-in template ids it also names, so only the client can tell a
+ * retired built-in from a saved template.
+ * @param _request - empty; saved templates are not scoped to a Session.
+ * @returns immutable template snapshots and the stored arrangement.
+ */
+@Remote('listTemplates') listTemplates(_request: Image2ListTemplatesRequest): Promise<Image2ListTemplatesResult>
+
+/**
+ * Save one prompt as an inspiration template. The thumbnail is an image this
+ * workspace already stored, so a template shows the picture its prompt made
+ * without copying any bytes.
+ * @param request - title, prompt, and the optional settings and thumbnail the card keeps.
+ * @returns the stored template.
+ */
+@Remote('saveTemplate') async saveTemplate(request: Image2SaveTemplateRequest): Promise<Image2SaveTemplateResult>
+
+/**
+ * Rename one saved template.
+ * @param request - template identity and the new title.
+ * @returns the updated template or `template-not-found`.
+ */
+@Remote('renameTemplate') renameTemplate(request: Image2RenameTemplateRequest): Promise<Image2RenameTemplateResult>
+
+/**
+ * Delete one saved template and drop it from the stored arrangement, so a
+ * deleted card cannot come back as a gap the next drag has to step over.
+ * Absence is successful.
+ * @param request - template identity.
+ * @returns the stable absent postcondition.
+ */
+@Remote('deleteTemplate') deleteTemplate(request: Image2DeleteTemplateRequest): Promise<Image2DeleteTemplateResult>
+
+/**
+ * Replace the reader's card arrangement. The ids are stored without being
+ * interpreted: the client decides what a built-in id means, and an id no
+ * build knows simply never matches a card.
+ * @param request - template ids in display order.
+ * @returns the stored arrangement.
+ */
+@Remote('setTemplateOrder') async setTemplateOrder(request: Image2SetTemplateOrderRequest): Promise<Image2SetTemplateOrderResult>
 
 /**
  * Propose the panels of one already-stored image, without committing

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   IconCopyOutline16, IconFullscreenOutline16, IconSparkle16, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -21,7 +22,10 @@ import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './mo
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
-import { applyImage2Template, IMAGE2_TEMPLATES, image2Template } from './templates.ts'
+import type { Image2SavedTemplatesState } from './saved-templates.ts'
+import { TemplateCardThumb } from './Image2Templates.tsx'
+import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
+import { applyImage2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -65,11 +69,15 @@ export interface Image2ChipInjected {
    * is true only when the submission reached the vendor.
    */
   endSubjectSend: (refs: readonly string[], committed: boolean) => void
+  /** Session-authorized loader for a saved card's thumbnail. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
     /** Every registered composer tool in row order, for the mode switcher. */
     toolRoster: ObservableSnapshot<readonly ComposerTool[]>
+    /** The Host's saved templates and card arrangement, as this tab last read them. */
+    savedTemplates: ObservableSnapshot<Image2SavedTemplatesState>
   }
 }
 
@@ -91,7 +99,8 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, t,
+  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates,
+  loadImage, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -120,14 +129,19 @@ export function Image2Chip({
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
   }, [model, variants, entitlements, actions])
+  const saved = useSavedTemplates(state => state)
+  const cards = useMemo(
+    () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
+    [saved.items, saved.order, t],
+  )
   const [open, setOpen] = useState<OpenMenu>(null)
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
-  const stateRef = useRef<Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'> & { active: boolean }>({
-    active, templateId, model, aspectRatio, variants,
-  })
-  stateRef.current = { active, templateId, model, aspectRatio, variants }
-  const template = image2Template(templateId)
+  const template = image2TemplateCard(cards, templateId)
+  type Image2SendState = Pick<Image2ModeState, 'model' | 'aspectRatio' | 'variants'>
+    & { active: boolean; template: Image2TemplateCard | undefined }
+  const stateRef = useRef<Image2SendState>({ active, template, model, aspectRatio, variants })
+  stateRef.current = { active, template, model, aspectRatio, variants }
   const structured = template?.structuredMode !== undefined
 
   useEffect(() => {
@@ -154,12 +168,11 @@ export function Image2Chip({
   }, [imageIds, dropSubjectsOfImage])
 
   useEffect(() => {
-    const next = image2Template(templateId)
     if (!active) setPresentation({ kind: 'rail' })
-    else if (next?.structuredMode !== undefined) setPresentation({ kind: 'structured' })
+    else if (structured) setPresentation({ kind: 'structured' })
     else setPresentation({ kind: 'rail', maxImages: 6 })
     return () => { setPresentation({ kind: 'rail' }) }
-  }, [active, setPresentation, templateId])
+  }, [active, setPresentation, structured])
 
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
@@ -180,7 +193,7 @@ export function Image2Chip({
         if (requestImageIds.length !== request.attachmentIds.length) {
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
-        const selected = image2Template(state.templateId)
+        const selected = state.template
         const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
         if (prompt.trim() === '') {
           return { kind: 'error', text: t('submit.error.promptRequired') }
@@ -234,13 +247,13 @@ export function Image2Chip({
     )
   }
 
-  const templateItems: MenuEntry[] = IMAGE2_TEMPLATES.map(item => ({
-    id: item.id,
-    icon: <img src={item.thumbnail} alt="" className={css.menuThumb} />,
+  const templateItems: MenuEntry[] = cards.map(card => ({
+    id: card.id,
+    icon: <TemplateCardThumb card={card} loadImage={loadImage} className={css.menuThumb} />,
     label: (
       <span className={css.menuCopy}>
-        <span className={css.menuTitle}>{t(item.titleKey)}</span>
-        <span className={css.menuDesc}>{t(item.descriptionKey)}</span>
+        <span className={css.menuTitle}>{card.title}</span>
+        <span className={css.menuDesc}>{card.description ?? t('template.savedTag')}</span>
       </span>
     ),
   }))
@@ -253,15 +266,19 @@ export function Image2Chip({
         side="top"
         selectedId={templateId ?? undefined}
         items={templateItems}
-        footer={[{ id: 'history', label: t('history.open') }]}
+        footer={[
+          { id: 'manage', label: t('template.manage.open') },
+          { id: 'history', label: t('history.open') },
+        ]}
         onSelect={(id) => {
-          if (id === 'history') {
-            actions.setHistoryOpen(true)
+          if (id === 'history' || id === 'manage') {
+            if (id === 'history') actions.setHistoryOpen(true)
+            else actions.setTemplatesOpen(true)
             setOpen(null)
             return
           }
-          const next = image2Template(id)
-          /* v8 ignore next -- menu ids are IMAGE2_TEMPLATES plus history */
+          const next = image2TemplateCard(cards, id)
+          /* v8 ignore next -- menu ids are the track's cards plus the two footer entries */
           if (next === undefined) return
           applyImage2Template(next, {
             setTemplateId: actions.setTemplateId,
@@ -280,7 +297,7 @@ export function Image2Chip({
             expanded={open === 'template'}
             onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
           >
-            {template === undefined ? t('chip.label') : t(template.titleKey)}
+            {template?.title ?? t('chip.label')}
           </ModeChip.Segment>
         )}
       />

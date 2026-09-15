@@ -32,7 +32,7 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`video-resolve/`](video-resolve/README.md) | Video-resolution seam: platform providers turning a share-page URL into downloadable video bytes | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.md) | Douyin provider for `ctx.videoResolve`: drives a real browser to the share page and downloads its watermark-free source | (registers on `ctx.videoResolve`) |
 | [`image-generation/`](image-generation/README.md) | Image-generation kernel over the MONO_IMAGE vendor: parallel variants, polling, retries, soft cancel, attachment persistence | `ctx.imageGeneration` |
-| [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/cancel, ignorable `image2/job` events, workspace-level history | `ctx.image2` |
+| [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/regenerate, ignorable `image2/job` events, workspace-level history and saved templates | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |
 | [`product-pipeline/`](product-pipeline/README.md) | Product-set generation kernel: cutout, WhiteField main/SKU, paid detail slots, layouts, atomic publish. Overlay-mounted, not in the default web-app roster | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.md) | `product_set`: starts one product-folder pipeline as a background `ctx.jobs` task | (registers on `ctx.tools`) |

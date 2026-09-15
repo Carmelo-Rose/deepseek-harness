@@ -1,0 +1,133 @@
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type {
+  Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate,
+} from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_TEMPLATES, type Image2StructuredMode } from './templates.ts'
+
+/**
+ * One card of the inspiration-template track, whether it ships in this build
+ * or the reader saved it from a prompt that already produced images. The track,
+ * the chip's template menu, and the composer all read cards rather than the two
+ * sources, so a saved template is applied exactly the way a built-in one is.
+ */
+export interface Image2TemplateCard {
+  readonly id: string
+  /** `builtin` cards live in this build's code; `saved` ones live in the Host domain. */
+  readonly kind: 'builtin' | 'saved'
+  /** Card title, already resolved through the dictionary for a built-in. */
+  readonly title: string
+  /** One-line card description; saved cards carry none. */
+  readonly description?: string
+  /** Prompt the card writes into the composer draft. */
+  readonly prompt: string
+  /** Aspect ratio the card forces when applied. */
+  readonly aspectRatio?: Image2AspectRatio
+  /** Model + quality the card forces when applied. */
+  readonly model?: Image2ModelSelection
+  /** Dual-slot mode; built-in cards only, since the save action never records one. */
+  readonly structuredMode?: Image2StructuredMode
+  /** Locale keys naming the two structured slots. */
+  readonly slotKeys?: readonly [string, string]
+  /** Bundled data URL shown on a built-in card. */
+  readonly thumbnail?: string
+  /** Stored image shown on a saved card, resolved through the Session loader. */
+  readonly thumbnailRef?: ImageAttachmentRef
+}
+
+/**
+ * The cards this build ships, in their declared order.
+ * @param t - dictionary lookup for the title and description keys.
+ * @returns one card per built-in template.
+ */
+function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
+  return IMAGE2_TEMPLATES.map(template => ({
+    id: template.id,
+    kind: 'builtin' as const,
+    title: t(template.titleKey),
+    description: t(template.descriptionKey),
+    prompt: template.prompt,
+    thumbnail: template.thumbnail,
+    ...template.aspectRatio === undefined ? {} : { aspectRatio: template.aspectRatio },
+    ...template.model === undefined ? {} : { model: template.model },
+    ...template.structuredMode === undefined ? {} : { structuredMode: template.structuredMode },
+    ...template.slotKeys === undefined ? {} : { slotKeys: template.slotKeys },
+  }))
+}
+
+/** One saved template as a card. */
+function savedCard(item: Image2SavedTemplate): Image2TemplateCard {
+  return {
+    id: item.id,
+    kind: 'saved',
+    title: item.title,
+    prompt: item.prompt,
+    ...item.aspectRatio === undefined ? {} : { aspectRatio: item.aspectRatio },
+    ...item.model === undefined ? {} : { model: item.model },
+    ...item.thumbnail === undefined ? {} : { thumbnailRef: item.thumbnail },
+  }
+}
+
+/**
+ * The whole track in display order: the cards the reader arranged, in the order
+ * the arrangement names, then everything it does not name — this build's
+ * templates in declared order, then saved ones newest first. An id the
+ * arrangement names but no card answers to (a retired built-in, a deleted
+ * template) contributes nothing, so a stale arrangement never leaves a gap.
+ * @param input - the saved templates, the stored arrangement, and the dictionary.
+ * @returns the cards to render, in order.
+ */
+export function image2TemplateCards(input: {
+  saved: readonly Image2SavedTemplate[]
+  order: readonly string[]
+  t: TranslateNS<'image2'>
+}): readonly Image2TemplateCard[] {
+  const natural = [...builtinCards(input.t), ...input.saved.map(savedCard)]
+  const byId = new Map(natural.map(card => [card.id, card]))
+  const arranged: Image2TemplateCard[] = []
+  const placed = new Set<string>()
+  for (const id of input.order) {
+    const card = byId.get(id)
+    if (card === undefined || placed.has(id)) continue
+    arranged.push(card)
+    placed.add(id)
+  }
+  return Object.freeze([...arranged, ...natural.filter(card => !placed.has(card.id))])
+}
+
+/**
+ * Look up one card by id.
+ * @param cards - the track's cards.
+ * @param id - the card id to resolve.
+ * @returns the matched card, or undefined when the id names none.
+ */
+export function image2TemplateCard(
+  cards: readonly Image2TemplateCard[],
+  id: string | null | undefined,
+): Image2TemplateCard | undefined {
+  return id === null || id === undefined ? undefined : cards.find(card => card.id === id)
+}
+
+/**
+ * Move one card to another card's place, as a drag does. The whole displayed
+ * order is returned — never a partial list — because that is what the Host
+ * stores: an arrangement that named only the two dragged cards would leave
+ * every other card to the "not arranged" tail on the next read.
+ * @param ids - the ids currently on screen, in display order.
+ * @param moved - the dragged card's id.
+ * @param before - the card it was dropped on; `null` drops it at the end.
+ * @returns the new display order, or the input unchanged when the drag names
+ * an id the track does not hold or lands where the card already is.
+ */
+export function moveImage2TemplateCard(
+  ids: readonly string[],
+  moved: string,
+  before: string | null,
+): readonly string[] {
+  const from = ids.indexOf(moved)
+  if (from < 0 || moved === before) return ids
+  const rest = ids.filter(id => id !== moved)
+  const at = before === null ? rest.length : rest.indexOf(before)
+  if (at < 0) return ids
+  return Object.freeze([...rest.slice(0, at), moved, ...rest.slice(at)])
+}

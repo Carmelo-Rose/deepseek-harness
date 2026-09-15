@@ -5,11 +5,27 @@
  * becomes when the model, quality, or effort changes, clamping to a legal route
  * and carrying the optional `background` / `effort` axes across.
  */
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   Image2Effort, Image2HdSize, Image2ModelAxes, Image2ModelCapability, Image2ModelChoice,
   Image2ModelSelection,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
+
+/**
+ * `{model} · {quality}` label for one selection, from the shared locale keys.
+ * Every surface that names a selection — the tile badge, the downgrade menu,
+ * a history row — reads it from here, so they cannot drift apart.
+ * @param selection - the selection to name.
+ * @param t - the `image2` dictionary.
+ * @returns the localized label.
+ */
+export function image2ModelLabel(selection: Image2ModelSelection, t: TranslateNS<'image2'>): string {
+  const quality = selection.quality === 'standard'
+    ? t('quality.standard')
+    : t('quality.hd', { size: selection.size })
+  return t('tile.modelBadge', { model: t(`model.${selection.model}`), quality })
+}
 
 /**
  * The optional axes to carry across a route change: `background` rides across

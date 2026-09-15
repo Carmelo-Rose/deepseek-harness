@@ -1,22 +1,22 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
+import { Image2HistoryDialog, type Image2HistoryVerbs } from './Image2History.tsx'
+import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from './Image2Templates.tsx'
+import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
-import { applyImage2Template, IMAGE2_TEMPLATES, image2Template, type Image2TemplateId } from './templates.ts'
+import { image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
+import { applyImage2Template } from './templates.ts'
 import css from './Image2Dock.module.css'
 
-/** Injected Host/conversation verbs for the Image2 dock and history dialog. */
-export interface Image2DockInjected {
-  listHistory: () => Promise<readonly Image2HistoryItem[]>
-  setFavorite: (jobId: Image2HistoryItem['jobId'], favorite: boolean) => Promise<void>
-  deleteJob: (jobId: Image2HistoryItem['jobId']) => Promise<void>
-  attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
+/** Injected Host/conversation verbs for the Image2 dock, template track, and history. */
+export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVerbs {
   /** The composer rail, read when the subject panel opens. */
   listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
@@ -27,11 +27,15 @@ export interface Image2DockInjected {
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
   closeSubjectPanel: () => void
+  /** Re-read the Host's saved templates into the shared cache. */
+  refreshTemplates: () => Promise<void>
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
     /** Whether the subject creation panel is showing (the `@` menu opens it). */
     subjectPanel: ObservableSnapshot<boolean>
+    /** The Host's saved templates and card arrangement, as this tab last read them. */
+    savedTemplates: ObservableSnapshot<Image2SavedTemplatesState>
   }
 }
 
@@ -43,17 +47,21 @@ export type Image2DockProps =
   & PropsLocale<'image2'>
 
 /**
- * Template card track and history dialog. Present only while Image2 holds the
- * composer tool focus; aspect and variant pickers live on the chip instead.
+ * Template card track, the manage dialog, and the history dialog. Present only
+ * while Image2 holds the composer tool focus; aspect and variant pickers live
+ * on the chip instead.
+ *
  * The track itself is a fresh-session empty state: it only shows on a blank
  * Session (no turns yet, same moment as the home hero), and retires for good
- * once this session ran one generation. An already-ongoing Session never
- * shows it — the chip's own template menu is the way to pick or switch
- * templates there.
+ * once this session ran one generation. An already-ongoing Session never shows
+ * it — the chip's own template menu is the way to pick or switch templates
+ * there, and its manage entry is how the cards are arranged once the track is
+ * gone.
  */
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
-  listHistory, setFavorite, deleteJob, attachImages,
+  useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
+  renameTemplate, deleteTemplate, setTemplateOrder,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -61,24 +69,24 @@ export function Image2Dock({
   const active = useToolFocus(focused => focused === IMAGE2_TOOL_ID)
   const templateId = useStore(s => s.templateId)
   const historyOpen = useStore(s => s.historyOpen)
+  const templatesOpen = useStore(s => s.templatesOpen)
   const generated = useStore(s => s.generated)
   const subjectPanelOpen = useSubjectPanel(open => open)
-  const [items, setItems] = useState<readonly Image2HistoryItem[]>([])
-  const [historyError, setHistoryError] = useState<string | null>(null)
+  const saved = useSavedTemplates(state => state)
   const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
 
   const refresh = useCallback(() => {
-    void listHistory().then((next) => {
-      setItems(next)
-      setHistoryError(null)
-    }, (error: unknown) => {
-      setHistoryError(error instanceof Error ? error.message : String(error))
+    void refreshTemplates().catch(() => {
+      // The track still shows this build's own templates when the Remote read
+      // fails; the saved half simply stays as it was.
     })
-  }, [listHistory])
+  }, [refreshTemplates])
 
+  // The Host owns the saved templates, and another Session may have added one:
+  // read them when this dock takes the composer, not once at plugin load.
   useEffect(() => {
-    if (historyOpen) refresh()
-  }, [historyOpen, refresh])
+    if (active) refresh()
+  }, [active, refresh])
 
   useEffect(() => {
     if (!subjectPanelOpen) return
@@ -93,19 +101,29 @@ export function Image2Dock({
     return () => { live = false }
   }, [subjectPanelOpen, listSubjectHistory])
 
-  if (!active) return null
+  const cards = useMemo(
+    () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
+    [saved.items, saved.order, t],
+  )
 
-  const applyTemplate = (id: Image2TemplateId): void => {
-    const template = image2Template(id)
-    /* v8 ignore next -- ids are drawn from IMAGE2_TEMPLATES */
-    if (template === undefined) return
-    applyImage2Template(template, {
+  const historyVerbs = useMemo((): Image2HistoryVerbs => ({
+    listHistory, setFavorite, deleteJob, attachImages, loadImage, saveTemplate,
+  }), [listHistory, setFavorite, deleteJob, attachImages, loadImage, saveTemplate])
+
+  const templateVerbs = useMemo((): Image2TemplateVerbs => ({
+    renameTemplate, deleteTemplate, setTemplateOrder, loadImage,
+  }), [renameTemplate, deleteTemplate, setTemplateOrder, loadImage])
+
+  const applyCard = useCallback((card: Image2TemplateCard): void => {
+    applyImage2Template(card, {
       setTemplateId: actions.setTemplateId,
       setAspectRatio: actions.setAspectRatio,
       setModel: actions.setModel,
       setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
     })
-  }
+  }, [actions, inputActions])
+
+  if (!active) return null
 
   const closeHistory = (): void => { actions.setHistoryOpen(false) }
 
@@ -121,87 +139,55 @@ export function Image2Dock({
     closeHistory()
   }
 
-  const asReference = (item: Image2HistoryItem): void => {
-    const images = item.snapshot.slots
-      .map(slot => slot.image)
-      .filter((image): image is ImageAttachmentRef => image !== undefined)
-    void attachImages(images).then(closeHistory)
-  }
-
   // The track shows only on a blank Session's first Image2 use; once it
   // retires (a generation ran, or the Session has already moved on) the dock
-  // reserves no row of its own, though it stays mounted for the history dialog.
+  // reserves no row of its own, though it stays mounted for the dialogs.
   const trackVisible = session.blank && !generated
   return (
-    // History is opened from the chip's menu, so the dock stays mounted for the
-    // dialog after the track folds away; collapsed it contributes no box.
+    // History and template management are opened from the chip's menu, so the
+    // dock stays mounted for those dialogs after the track folds away;
+    // collapsed it contributes no box.
     <div className={css.dock} data-session={sessionId} data-collapsed={!trackVisible || undefined}>
       {trackVisible && (
         <section aria-label={t('dock.title')}>
           <div className={css.heading}>
             <strong>{t('dock.title')}</strong>
-            <Button size="sm" variant="ghost" onClick={() => { actions.setHistoryOpen(true) }}>
-              {t('history.title')}
-            </Button>
+            <span className={css.headingActions}>
+              <Button size="sm" variant="ghost" onClick={() => { actions.setTemplatesOpen(true) }}>
+                {t('template.manage.open')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { actions.setHistoryOpen(true) }}>
+                {t('history.title')}
+              </Button>
+            </span>
           </div>
-          <div className={css.track} role="group" aria-label={t('control.template')}>
-            {IMAGE2_TEMPLATES.map(template => (
-              <button
-                key={template.id}
-                type="button"
-                className={css.card}
-                data-active={templateId === template.id || undefined}
-                aria-pressed={templateId === template.id}
-                aria-label={t(template.titleKey)}
-                title={t(template.descriptionKey)}
-                onClick={() => { applyTemplate(template.id) }}
-              >
-                <img src={template.thumbnail} alt="" className={css.thumb} />
-                <span className={css.copy}>
-                  <strong className={css.title}>{t(template.titleKey)}</strong>
-                  <span className={css.desc}>{t(template.descriptionKey)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+          <Image2TemplateTrack
+            cards={cards}
+            activeId={templateId}
+            onApply={applyCard}
+            onReorder={(ids) => { void setTemplateOrder(ids).then(refresh) }}
+            loadImage={loadImage}
+            label={t('control.template')}
+            t={t}
+          />
         </section>
       )}
-      <Modal
+      <Image2TemplatesDialog
+        open={templatesOpen}
+        onClose={() => { actions.setTemplatesOpen(false) }}
+        cards={cards}
+        onApply={applyCard}
+        verbs={templateVerbs}
+        onChanged={refresh}
+        t={t}
+      />
+      <Image2HistoryDialog
         open={historyOpen}
         onClose={closeHistory}
-        title={t('history.title')}
-        closeLabel={t('history.close')}
-        contentClassName={css.historyContent}
-      >
-        {historyError !== null && <p className={css.error} role="alert">{historyError}</p>}
-        {items.length === 0 && historyError === null && <p className={css.empty}>{t('history.empty')}</p>}
-        <ul className={css.list}>
-          {items.map(item => (
-            <li key={item.jobId} className={css.item}>
-              <span className={css.prompt}>{item.prompt}</span>
-              <span className={css.meta}>{item.aspectRatio} · {item.variants}</span>
-              <div className={css.itemActions}>
-                <Button size="sm" variant="outline" onClick={() => { restore(item) }}>
-                  {t('history.reuse')}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => { asReference(item) }}>
-                  {t('history.asReference')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => { void setFavorite(item.jobId, !item.favorite).then(refresh) }}
-                >
-                  {item.favorite ? t('history.unfavorite') : t('history.favorite')}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => { void deleteJob(item.jobId).then(refresh) }}>
-                  {t('history.delete')}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Modal>
+        onRestore={restore}
+        verbs={historyVerbs}
+        t={t}
+      />
       <SubjectPanel
         open={subjectPanelOpen}
         references={listReferences()}

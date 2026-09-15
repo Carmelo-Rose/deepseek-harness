@@ -3,7 +3,6 @@ import type {
   Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
-import type { Image2TemplateId } from './templates.ts'
 
 /**
  * Persisted Image2 composer-mode state. Whether the mode is engaged is NOT
@@ -11,12 +10,15 @@ import type { Image2TemplateId } from './templates.ts'
  * truth, and this store only carries the settings the mode runs with.
  */
 export interface Image2ModeState {
-  templateId: Image2TemplateId | null
+  /** Built-in template id, saved-template id, or null for a free-form prompt. */
+  templateId: string | null
   /** Model + quality the next run uses; the Host resolves the vendor variant. */
   model: Image2ModelSelection
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
   historyOpen: boolean
+  /** Whether the template manage dialog is showing. */
+  templatesOpen: boolean
   /**
    * True once this session accepted one generation. The template track is an
    * empty-state affordance: after the first run it folds away and the chip's
@@ -26,11 +28,12 @@ export interface Image2ModeState {
 }
 
 type Image2Actions = {
-  setTemplateId: (draft: Image2ModeState, templateId: Image2TemplateId | null) => void
+  setTemplateId: (draft: Image2ModeState, templateId: string | null) => void
   setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
+  setTemplatesOpen: (draft: Image2ModeState, templatesOpen: boolean) => void
   markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
@@ -50,6 +53,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       aspectRatio: '9:16',
       variants: 1,
       historyOpen: false,
+      templatesOpen: false,
       generated: false,
     }),
     // v2: `model` joined the persisted shape in bc14041054 without a key bump,
@@ -59,14 +63,17 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // or `model.size` of `1K`/`2K`, which the chip can no longer render. The
     // engine persists whole-value (see dsh-client-store's attachPersistence)
     // with no merge-on-load, so a shape change must retire the old key rather
-    // than patch around it.
-    persist: 'dsh.image2.mode.v3',
+    // than patch around it. v4: `templatesOpen` joined the shape, and
+    // `templateId` widened to hold a saved template's id as well as a built-in
+    // one — a v3 blob rehydrates without the flag at all.
+    persist: 'dsh.image2.mode.v4',
     actions: {
-      setTemplateId: (d, templateId: Image2TemplateId | null) => { d.templateId = templateId },
+      setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = model },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
+      setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
       restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
@@ -74,6 +81,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants
         d.historyOpen = false
+        d.templatesOpen = false
       },
     },
   })

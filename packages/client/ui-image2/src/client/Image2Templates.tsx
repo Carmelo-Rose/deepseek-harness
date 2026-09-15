@@ -1,0 +1,315 @@
+import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Button, IconTrashOutline16, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_TEMPLATE_TITLE_MAX } from './constants.ts'
+import { moveImage2TemplateCard, type Image2TemplateCard } from './template-cards.ts'
+import css from './Image2Templates.module.css'
+
+/** Host verbs behind the saved half of the template track. */
+export interface Image2TemplateVerbs {
+  /** Rename one saved template. */
+  renameTemplate: (id: Image2SavedTemplateId, title: string) => Promise<void>
+  /** Delete one saved template. */
+  deleteTemplate: (id: Image2SavedTemplateId) => Promise<void>
+  /** Store the whole card arrangement, built-in ids included. */
+  setTemplateOrder: (ids: readonly string[]) => Promise<void>
+  /** Session-authorized loader for a saved card's thumbnail. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+}
+
+/** Reorder verbs shared by the track and the manage dialog. */
+interface CardDrag {
+  /** Props for one card's own draggable element. */
+  bind: (id: string) => {
+    draggable: true
+    onDragStart: (event: DragEvent) => void
+    onDragOver: (event: DragEvent) => void
+    onDrop: (event: DragEvent) => void
+    onDragEnd: () => void
+    onKeyDown: (event: KeyboardEvent) => void
+    'data-dragging'?: true
+  }
+}
+
+/**
+ * Drag-to-arrange over one card list. The whole displayed order is submitted on
+ * every move, because that is what the Host stores; a keyboard reader moves the
+ * focused card with `Alt` and an arrow, which is the same operation without a
+ * pointer.
+ * @param cards - the cards on screen, in display order.
+ * @param onReorder - receives the new whole order.
+ * @returns the per-card event bindings.
+ */
+function useCardDrag(
+  cards: readonly Image2TemplateCard[],
+  onReorder: (ids: readonly string[]) => void,
+): CardDrag {
+  const [dragging, setDragging] = useState<string | null>(null)
+  const ids = cards.map(card => card.id)
+
+  const move = (moved: string, before: string | null): void => {
+    const next = moveImage2TemplateCard(ids, moved, before)
+    if (next !== ids) onReorder(next)
+  }
+
+  return {
+    bind: (id: string) => ({
+      draggable: true,
+      onDragStart: (event: DragEvent) => {
+        setDragging(id)
+        event.dataTransfer.effectAllowed = 'move'
+        // Firefox starts no drag at all without payload on the transfer.
+        event.dataTransfer.setData('text/plain', id)
+      },
+      onDragOver: (event: DragEvent) => {
+        if (dragging === null) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      },
+      onDrop: (event: DragEvent) => {
+        event.preventDefault()
+        if (dragging === null) return
+        move(dragging, id)
+        setDragging(null)
+      },
+      onDragEnd: () => { setDragging(null) },
+      onKeyDown: (event: KeyboardEvent) => {
+        const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        if (!event.altKey || (!back && !forward)) return
+        event.preventDefault()
+        const at = ids.indexOf(id)
+        if (back) {
+          // Swap with the predecessor: land where it is now.
+          if (at > 0) move(id, ids[at - 1] ?? null)
+          return
+        }
+        // Swap with the successor: land in front of whatever follows it, or at
+        // the end when nothing does.
+        if (at < ids.length - 1) move(id, ids[at + 2] ?? null)
+      },
+      ...dragging === id ? { 'data-dragging': true as const } : {},
+    }),
+  }
+}
+
+/**
+ * One card's picture: a bundled data URL for a built-in, a stored image for a
+ * saved one. Shared with the chip's template menu, which shows the same cards.
+ * @param props - the card, the Session loader, and the class to draw it with.
+ * @returns the image, or an empty frame until it resolves.
+ */
+export function TemplateCardThumb({ card, loadImage, className }: {
+  card: Image2TemplateCard
+  loadImage: Image2TemplateVerbs['loadImage']
+  // `| undefined` for exactOptionalPropertyTypes: callers forward a CSS Module
+  // lookup, whose type already admits undefined.
+  className: string | undefined
+}) {
+  const [src, setSrc] = useState<string | null>(card.thumbnail ?? null)
+  const ref = card.thumbnailRef
+
+  useEffect(() => {
+    if (ref === undefined) return
+    let live = true
+    void loadImage(ref, 'display').then((url) => { if (live) setSrc(url) }, () => {
+      // A saved card whose picture cannot be read still applies its prompt.
+    })
+    return () => { live = false }
+  }, [ref, loadImage])
+
+  if (src === null) return <span className={className} aria-hidden />
+  return <img src={src} alt="" className={className} />
+}
+
+/**
+ * The inspiration-template track: this build's templates and the reader's saved
+ * ones, in the arrangement they dragged them into. Picking one fills the
+ * composer; dragging one stores a new arrangement for every later session.
+ * @param props - the cards, the applied card, and the apply/reorder verbs.
+ * @returns the horizontal card track.
+ */
+export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadImage, label, t }: {
+  cards: readonly Image2TemplateCard[]
+  activeId: string | null
+  onApply: (card: Image2TemplateCard) => void
+  onReorder: (ids: readonly string[]) => void
+  loadImage: Image2TemplateVerbs['loadImage']
+  label: string
+  t: TranslateNS<'image2'>
+}) {
+  const drag = useCardDrag(cards, onReorder)
+  return (
+    <div className={css.track} role="group" aria-label={label}>
+      {cards.map(card => (
+        <button
+          key={card.id}
+          type="button"
+          className={css.card}
+          data-active={activeId === card.id || undefined}
+          data-image2-template-card={card.id}
+          aria-label={card.title}
+          title={card.description ?? card.prompt}
+          onClick={() => { onApply(card) }}
+          {...drag.bind(card.id)}
+        >
+          <TemplateCardThumb card={card} loadImage={loadImage} className={css.thumb} />
+          <span className={css.copy}>
+            <strong className={css.title}>{card.title}</strong>
+            <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** One row of the manage dialog: arrange it, apply it, rename it, delete it. */
+function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
+  card: Image2TemplateCard
+  bind: ReturnType<CardDrag['bind']>
+  onApply: (card: Image2TemplateCard) => void
+  verbs: Image2TemplateVerbs
+  onChanged: () => void
+  t: TranslateNS<'image2'>
+}) {
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const saved = card.kind === 'saved'
+  // Only the saved rows below read this: a built-in card's id names code, not a
+  // stored template, and no manage verb is offered for one.
+  const id = card.id as Image2SavedTemplateId
+
+  return (
+    <li className={css.manageRow} data-image2-template-row={card.id} tabIndex={0} {...bind}>
+      <span className={css.handle} aria-hidden>⠿</span>
+      <TemplateCardThumb card={card} loadImage={verbs.loadImage} className={css.manageThumb} />
+      <div className={css.manageCopy}>
+        {renaming === null
+          ? <strong className={css.title}>{card.title}</strong>
+          : (
+            <Input
+              value={renaming}
+              autoFocus
+              maxLength={IMAGE2_TEMPLATE_TITLE_MAX}
+              aria-label={t('template.rename')}
+              onChange={(event) => { setRenaming(event.target.value) }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || renaming.trim() === '') return
+                void verbs.renameTemplate(id, renaming.trim()).then(() => {
+                  setRenaming(null)
+                  onChanged()
+                })
+              }}
+            />
+          )}
+        <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
+      </div>
+      <div className={css.manageActions}>
+        <Button size="sm" variant="outline" onClick={() => { onApply(card) }}>
+          {t('template.use')}
+        </Button>
+        {saved && renaming === null && (
+          <Button size="sm" variant="ghost" onClick={() => { setRenaming(card.title) }}>
+            {t('template.rename')}
+          </Button>
+        )}
+        {saved && renaming !== null && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={renaming.trim() === ''}
+            onClick={() => {
+              void verbs.renameTemplate(id, renaming.trim()).then(() => {
+                setRenaming(null)
+                onChanged()
+              })
+            }}
+          >
+            {t('template.renameSave')}
+          </Button>
+        )}
+        {saved && (confirmingDelete
+          ? (
+            <span className={css.confirm}>
+              <span className={css.confirmText}>{t('template.deleteConfirm')}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                data-image2-template-delete="confirm"
+                onClick={() => { void verbs.deleteTemplate(id).then(onChanged) }}
+              >
+                {t('history.deleteYes')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setConfirmingDelete(false) }}>
+                {t('history.deleteNo')}
+              </Button>
+            </span>
+          )
+          : (
+            <button
+              type="button"
+              className={css.iconAction}
+              title={t('template.delete')}
+              aria-label={t('template.delete')}
+              data-image2-template-delete="ask"
+              onClick={() => { setConfirmingDelete(true) }}
+            >
+              <IconTrashOutline16 size={14} />
+            </button>
+          ))}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Arrange, rename, and retire the inspiration templates. The track itself only
+ * shows on a blank Session, so this dialog is where a reader who has been
+ * generating all afternoon still reaches their own cards.
+ * @param props - open state, the cards, and the apply/manage verbs.
+ * @returns the dialog; the Modal renders nothing while closed.
+ */
+export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, onChanged, t }: {
+  open: boolean
+  onClose: () => void
+  cards: readonly Image2TemplateCard[]
+  onApply: (card: Image2TemplateCard) => void
+  verbs: Image2TemplateVerbs
+  /** Re-read the Host's templates after a rename, delete, or arrangement. */
+  onChanged: () => void
+  t: TranslateNS<'image2'>
+}) {
+  const drag = useCardDrag(cards, (ids) => {
+    void verbs.setTemplateOrder(ids).then(onChanged)
+  })
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('template.manage.title')}
+      description={t('template.manage.description')}
+      closeLabel={t('template.manage.close')}
+      contentClassName={css.manageContent}
+    >
+      <ul className={css.manageList}>
+        {cards.map(card => (
+          <ManageRow
+            key={card.id}
+            card={card}
+            bind={drag.bind(card.id)}
+            onApply={(applied) => {
+              onApply(applied)
+              onClose()
+            }}
+            verbs={verbs}
+            onChanged={onChanged}
+            t={t}
+          />
+        ))}
+      </ul>
+    </Modal>
+  )
+}

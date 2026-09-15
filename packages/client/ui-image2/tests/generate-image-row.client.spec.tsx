@@ -12,6 +12,7 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/cli
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { GenerateImageRow } from '../src/client/GenerateImageRow.tsx'
+import { galleryFromSnapshot } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(() => {
@@ -405,5 +406,34 @@ describe('GenerateImageRow', () => {
     } finally {
       click.mockRestore()
     }
+  })
+})
+
+describe('galleryFromSnapshot', () => {
+  const image = (id: string): ImageAttachmentRef =>
+    ({ attachmentId: id, name: `${id}.png`, mediaType: 'image/png', byteLength: 1 } as unknown as ImageAttachmentRef)
+
+  it('carries a failed slot error source and detail into the gallery row', () => {
+    const gallery = galleryFromSnapshot({
+      slots: [
+        { index: 0, status: 'succeeded', attempt: 1, image: image('a') },
+        { index: 1, status: 'failed', attempt: 1, error: '拦截', errorSource: 'vendor', errorDetail: 'raw' },
+      ],
+      succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2',
+    }, '16:9')
+    expect(gallery).toEqual({
+      aspectRatio: '16:9',
+      variants: 2,
+      images: [image('a')],
+      failedSlots: [{ index: 1, error: '拦截', errorSource: 'vendor', errorDetail: 'raw' }],
+    })
+  })
+
+  it('omits the optional error fields a slot did not carry', () => {
+    const gallery = galleryFromSnapshot({
+      slots: [{ index: 0, status: 'failed', attempt: 1, error: '503' }],
+      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+    }, '1:1')
+    expect(gallery?.failedSlots).toEqual([{ index: 0, error: '503' }])
   })
 })
