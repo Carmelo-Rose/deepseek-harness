@@ -116,6 +116,11 @@ export function assertReleasedPayloadSemantics(event: SessionFormatEvent, versio
         throw new SessionFormatError(`${label} durationMs must be non-negative`)
       }
       return
+    case 'image2/job-end':
+    case 'image2/job-progress':
+    case 'image2/job-start':
+      image2JobEventValue(data, label)
+      return
     case 'llm/retry':
       nonEmptyString(data['retryId'], `${label} retryId`)
       coordinatePair(data, label)
@@ -476,6 +481,58 @@ function imageAttachmentValue(value: SessionFormatJsonValue | undefined, label: 
     positiveIntegerValue(dimensions['width'], `${label} original width`)
     positiveIntegerValue(dimensions['height'], `${label} original height`)
   }
+}
+
+function image2JobEventValue(data: JsonRecord, label: string): void {
+  nonEmptyString(data['jobId'], `${label} jobId`)
+  nonEmptyString(data['prompt'], `${label} prompt`)
+  if (data['generationPrompt'] !== undefined) nonEmptyString(data['generationPrompt'], `${label} generationPrompt`)
+  if (data['model'] !== undefined) image2ModelSelectionValue(data['model'], `${label} model`)
+  literalValue(data['aspectRatio'], ['1:1', '3:4', '9:16', '4:3', '16:9'], `${label} aspectRatio`)
+  literalValue(data['variants'], [1, 2, 4, 6, 8], `${label} variants`)
+  image2JobSnapshotValue(data['snapshot'], `${label} snapshot`)
+}
+
+function image2ModelSelectionValue(value: SessionFormatJsonValue | undefined, label: string): void {
+  const selection = releasedV0Record(value, label)
+  nonEmptyString(selection['model'], `${label} model`)
+  if (selection['background'] !== undefined) literalValue(selection['background'], ['transparent'], `${label} background`)
+  if (selection['effort'] !== undefined) nonEmptyString(selection['effort'], `${label} effort`)
+  if (selection['quality'] === 'standard') {
+    assertReleasedV0Keys(selection, ['model', 'quality'], ['background', 'effort'], label)
+    return
+  }
+  assertReleasedV0Keys(selection, ['model', 'quality', 'size'], ['background', 'effort'], label)
+  literalValue(selection['quality'], ['hd'], `${label} quality`)
+  nonEmptyString(selection['size'], `${label} size`)
+}
+
+function image2JobSnapshotValue(value: SessionFormatJsonValue | undefined, label: string): void {
+  const snapshot = exactRecord(value, label, ['slots', 'succeeded', 'failed', 'stopped', 'model'], ['imageSize'])
+  arrayValue(snapshot['slots'], `${label} slots`, (member, memberLabel) => {
+    image2JobSlotValue(member, memberLabel)
+  })
+  countValue(snapshot['succeeded'], `${label} succeeded`)
+  countValue(snapshot['failed'], `${label} failed`)
+  booleanValue(snapshot['stopped'], `${label} stopped`)
+  nonEmptyString(snapshot['model'], `${label} model`)
+  if (snapshot['imageSize'] !== undefined) nonEmptyString(snapshot['imageSize'], `${label} imageSize`)
+}
+
+function image2JobSlotValue(value: SessionFormatJsonValue, label: string): void {
+  const slot = exactRecord(
+    value, label,
+    ['index', 'status', 'attempt'],
+    ['image', 'error', 'errorSource', 'errorDetail', 'model'],
+  )
+  countValue(slot['index'], `${label} index`)
+  literalValue(slot['status'], ['generating', 'retrying', 'succeeded', 'failed'], `${label} status`)
+  countValue(slot['attempt'], `${label} attempt`)
+  if (slot['image'] !== undefined) imageAttachmentValue(slot['image'], `${label} image`)
+  if (slot['error'] !== undefined) stringValue(slot['error'], `${label} error`)
+  if (slot['errorSource'] !== undefined) literalValue(slot['errorSource'], ['vendor', 'local'], `${label} errorSource`)
+  if (slot['errorDetail'] !== undefined) stringValue(slot['errorDetail'], `${label} errorDetail`)
+  if (slot['model'] !== undefined) image2ModelSelectionValue(slot['model'], `${label} model`)
 }
 
 function messageValue(

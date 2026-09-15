@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent, SessionFormatJsonValue } from '@deepseek-ai/dsh-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@deepseek-ai/dsh-session-format'
 import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
 import {
   RELEASED_V0_EVENT_TYPES,
@@ -33,6 +33,44 @@ const toolMessage = {
   source: { kind: 'tool', callId: 'call-1' },
 } as const
 
+/**
+ * One Image2 checkpoint carrying every member the frozen validator admits: a
+ * compiled prompt, both model/quality routes, a settled slot with a committed
+ * image, and a failed slot that overrode its own model. All three Image2 job
+ * events share this payload declaration.
+ * @returns a fresh released payload for the mutation sweep below.
+ */
+function image2Checkpoint(): SessionFormatJsonObject {
+  return {
+    jobId: 'job-1',
+    prompt: 'a cat',
+    generationPrompt: '参考图1（cat）',
+    model: { model: 'gpt-image-2.5', quality: 'standard' },
+    aspectRatio: '3:4',
+    variants: 6,
+    snapshot: {
+      slots: [
+        {
+          index: 0, status: 'succeeded', attempt: 1,
+          image: { attachmentId: 'attachment-1', mediaType: 'image/png', bytes: 10, width: 10, height: 10 },
+        },
+        {
+          index: 1, status: 'failed', attempt: 2,
+          error: 'vendor rejected the request', errorSource: 'vendor', errorDetail: '{"error":"quota"}',
+          model: {
+            model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'xhigh', background: 'transparent',
+          },
+        },
+      ],
+      succeeded: 1,
+      failed: 1,
+      stopped: false,
+      model: 'gpt-image-2-vip',
+      imageSize: '4K',
+    },
+  }
+}
+
 const validPayloads: Readonly<Record<string, SessionFormatJsonValue>> = {
   'agent-preset/selected': { agentPreset: 'default' },
   'agent/inbox/spliced': { target: 'next-turn', start: 0, inserted: [userMessage] },
@@ -59,6 +97,9 @@ const validPayloads: Readonly<Record<string, SessionFormatJsonValue>> = {
   },
   'hook/invoked': { turn: 1, point: 'PreToolUse', dialect: 'claude-code', handlerId: 'hook-1' },
   'hook/result': { turn: 1, point: 'PreToolUse', handlerId: 'hook-1', decision: 'pass', durationMs: 1 },
+  'image2/job-end': image2Checkpoint(),
+  'image2/job-progress': image2Checkpoint(),
+  'image2/job-start': image2Checkpoint(),
   'llm/retry': {
     retryId: 'retry-1', turn: 1, step: 0, provider: 'mock', mode: 'normal', policyKey: 'default',
     retry: 1, maxRetries: 2, delayMs: 10, failure: { message: 'retry', code: 'SERVER' },
@@ -214,7 +255,7 @@ function replaceAtPath(value: SessionFormatJsonValue, path: string, replacement:
 describe('released event and payload inventory', () => {
   it('has an executable valid fixture for every frozen released-v0 event type', () => {
     expect(Object.keys(validPayloads).sort()).toEqual([...RELEASED_V0_EVENT_TYPES].sort())
-    expect(RELEASED_V0_EVENT_TYPES).toHaveLength(51)
+    expect(RELEASED_V0_EVENT_TYPES).toHaveLength(54)
     expect(RELEASED_V0_EVENT_TYPES.filter(type => !KNOWN_SESSION_EVENT_TYPES.has(type))).toEqual([
       'assistant/chunk',
       'tool/code-dispatch',
@@ -330,6 +371,12 @@ describe('released event and payload inventory', () => {
     const row = { type: 'plugin/unknown', seq: 0, time: 1, data: {}, ignorable: true }
     expect(() => restoreV0ToV1(v0Header, [row]))
       .toThrow(/unknown historical event.*refuses.*ignorable/)
+  })
+
+  it('carries an ordinary Image2 checkpoint through both released v0 and v1 sources', () => {
+    const event = { type: 'image2/job-start', seq: 0, time: 1, data: image2Checkpoint() }
+    expect(restoreV0ToV1(v0Header, [event]).events).toEqual([event])
+    expect(restoreV1(v1Header, [event]).events).toEqual([event])
   })
 
   it('exercises each released test validation policy', () => {
