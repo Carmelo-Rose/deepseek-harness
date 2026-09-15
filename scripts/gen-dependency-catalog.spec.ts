@@ -173,10 +173,14 @@ describe('published npm dependency catalog', () => {
     expect(after).toMatchObject({ status: 0, signal: null, timedOut: false })
     const settings = JSON.parse(after.output) as Record<string, unknown>
     expect(settings).toMatchObject({
-      registry: 'https://registry.npmjs.org/', '@deepseek-ai:registry': 'https://registry.npmjs.org/',
+      registry: 'https://registry.npmjs.org/',
       'install-strategy': 'hoisted', 'strict-peer-deps': false, 'prefer-dedupe': false, offline: false,
       cache: join(root, '.npm-cache'), userconfig: join(root, '.npmrc-user'), globalconfig: join(root, '.npmrc-global'),
     })
+    // npm 11 omits a scoped registry from `config list --json` once it equals
+    // the default, so the guarantee is read through that fallback: the scope
+    // resolves to the public registry, never to the user override above.
+    expect(settings['@deepseek-ai:registry'] ?? settings['registry']).toBe('https://registry.npmjs.org/')
     expect(settings['@other:registry']).toBeUndefined()
     expect(isolated['NPM_CONFIG_USER_AGENT']).toBeUndefined()
     expect(inherited['npm_config_userconfig']).toBe(userConfig)

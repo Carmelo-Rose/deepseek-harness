@@ -305,6 +305,10 @@ const archive = async (): Promise<Uint8Array> =>
     inventory.apply({
       baseUrl,
       loader: tree,
+      // The inventory reads its optional `pluginPackages` peer through the
+      // service map; this packed-image check owns no composition, so the
+      // lookup answers absent and the resolver falls back to the Loader tree.
+      get: () => undefined,
       deepseekLlmApiExtensions: {
         register: (field: string, contribution: { readonly prepare: Prepare }): void => {
           expect(field).toBe('dsh_plugin_packages')

@@ -441,8 +441,11 @@ describe('Session attachment authorization', () => {
 
     await expect(controller.attachment({ sessionId, attachmentId: ref.attachmentId, variant: 'display' }))
       .resolves.toEqual({ attachment: ref, mediaType: 'image/webp', data: 'CQk=' })
+    // The square fixture lands exactly on the short-edge target, so both axes
+    // carry it; the total-pixel ceiling never binds here.
     expect(readImageRequest).toHaveBeenCalledWith(ref, {
-      maxPixels: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge ** 2,
+      width: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge,
+      height: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge,
       maxBytes: DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes,
     })
     expect(readImage).not.toHaveBeenCalled()

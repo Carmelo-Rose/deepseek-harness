@@ -106,6 +106,9 @@ describe('installProxyFromEnvironment', () => {
     }
   })
 
+  // A bypassed target is proven by a request that must fail; the abort deadline
+  // above bounds it, but a slow resolver still spends real time reaching that
+  // deadline, so this case carries its own budget.
   it('connects directly when the bypass list covers the target', async () => {
     const { dispose } = await install(env({ HTTP_PROXY: proxyUrl, NO_PROXY: 'origin.test' }))
     try {
@@ -114,7 +117,7 @@ describe('installProxyFromEnvironment', () => {
     } finally {
       await dispose()
     }
-  })
+  }, 30_000)
 
   it('reports a value it cannot use and installs the rest', async () => {
     const { dispose, reported } = await install(env({ HTTP_PROXY: proxyUrl, HTTPS_PROXY: 'socks5://127.0.0.1:1080' }))
@@ -203,7 +206,8 @@ describe('installProxyFromEnvironment', () => {
     } finally {
       await dispose()
     }
-  })
+    // Its direct leg waits out a DNS miss, so it carries its own budget too.
+  }, 30_000)
 })
 
 describe('proxyRouteFor', () => {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
@@ -29,8 +29,25 @@ function run(command: string, args: string[], cwd: string, timeout: number): str
   return result.stdout
 }
 
+/**
+ * Locate a JavaScript pnpm entrypoint when the runner published none.
+ * `npm_execpath` is unset under some pnpm versions, and on Windows the bare
+ * `pnpm` name resolves only through a `.cmd` shim, which this test refuses to
+ * spawn. The installed CLI's own `bin/pnpm.cjs` is the same program.
+ * @returns the absolute entrypoint path, or undefined when none is installed.
+ */
+function installedPnpmEntrypoint(): string | undefined {
+  const shim = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['pnpm'], { encoding: 'utf8' })
+  const first = shim.stdout.split('\n').map(line => line.trim()).find(line => line !== '')
+  if (first === undefined) return undefined
+  const candidate = join(dirname(first), 'node_modules', 'pnpm', 'bin', 'pnpm.cjs')
+  return existsSync(candidate) ? candidate : undefined
+}
+
 function runPnpm(args: string[], cwd: string, timeout: number): string {
-  const entrypoint = process.env.npm_execpath
+  const entrypoint = process.env.npm_execpath === undefined || process.env.npm_execpath === ''
+    ? installedPnpmEntrypoint()
+    : process.env.npm_execpath
   if (entrypoint === undefined || entrypoint === '') {
     if (process.platform === 'win32') throw new Error('npm_execpath is required to run pnpm on Windows')
     return run('pnpm', args, cwd, timeout)
@@ -40,17 +57,42 @@ function runPnpm(args: string[], cwd: string, timeout: number): string {
     : run(entrypoint, args, cwd, timeout)
 }
 
+/** One packed tarball as `pack --json` describes it. */
+interface PackReport {
+  readonly filename: string
+  readonly files: readonly { readonly path: string }[]
+}
+
+/**
+ * Read one `pack --json` report. npm answers with an array of packed tarballs
+ * and pnpm with the single report, so the array's first entry is the same
+ * record either way.
+ * @param output - the command's stdout.
+ * @returns the packed tarball's report.
+ */
+function packReport(output: string): PackReport {
+  const parsed: unknown = JSON.parse(output)
+  return (Array.isArray(parsed) ? parsed[0] : parsed) as PackReport
+}
+
 describe('published PDF.js licenses', () => {
   it.skipIf(!existsSync(bundlePath))('keeps every bundled license in the packed client artifact', ({ task }) => {
     const output = mkdtempSync(join(tmpdir(), 'dsh-document-preview-pack-'))
     try {
-      const packed = JSON.parse(runPnpm([
+      const packed = packReport(runPnpm([
         'pack', '--json', '--pack-destination', output,
-      ], packageRoot, task.timeout)) as { filename: string; files: { path: string }[] }
+      ], packageRoot, task.timeout))
       expect(packed.files.map(file => file.path)).toContain('lib/client.js')
       expect(packed.files.some(file => file.path.endsWith('pdfjs-NOTICES.txt'))).toBe(false)
 
-      const client = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.js'], packageRoot, task.timeout)
+      // npm reports the bare tarball name and pnpm its full path, so the
+      // destination directory is what locates it either way. Extract from
+      // that directory too: a Windows absolute path starting with a drive
+      // letter reads as a remote host to GNU tar.
+      const tarball = [output, packageRoot]
+        .map(base => resolve(base, packed.filename))
+        .find(candidate => existsSync(candidate)) ?? resolve(output, packed.filename)
+      const client = run('tar', ['-xOf', basename(tarball), 'package/lib/client.js'], dirname(tarball), task.timeout)
       expect(client).toContain('//! Bundled PDF.js license notices')
       const pdfRoot = dirname(require.resolve('pdfjs-dist/package.json'))
       for (const name of licenseNames) {
@@ -61,5 +103,8 @@ describe('published PDF.js licenses', () => {
     } finally {
       rmSync(output, { recursive: true, force: true })
     }
-  })
+    // Packing this bundle runs a real `pack` and a real `tar`; both share this
+    // budget through `task.timeout`, and the default five seconds is not enough
+    // for them under a loaded full-suite run.
+  }, 120_000)
 })

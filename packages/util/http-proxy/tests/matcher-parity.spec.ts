@@ -71,5 +71,7 @@ describe('bypass matcher parity', () => {
     } finally {
       await dispose()
     }
-  })
+    // A bypassed case waits out a DNS miss whose latency is the resolver's to
+    // decide, so the whole table carries a budget wider than that wait.
+  }, 30_000)
 })
