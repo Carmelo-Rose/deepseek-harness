@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-The **Product set** composer entry offers a searchable product-folder picker and three deliverable choices: main + SKU (default), images only, or the complete set. Images selections show preview cards from the Host template catalog, defaulting to product close-up. Folder, scope, template name and `workflowId` enter the composer draft; selection does not submit or start paid generation. Progress and results arrive through `product_set` and `job_output`.
+The **Product set** composer entry offers a searchable product-folder picker and three deliverable choices: main + SKU (default), images only, or the complete set. The template segment stays available at every range, grouping the Host catalog into brand and category shelves and defaulting to product close-up. A deliverable the selected template does not serve stays visible but disabled; picking a template that does not serve the current deliverable moves the selection to the first one it does serve. Folder, scope, template name and `workflowId` enter the composer draft without sending it. Progress and results arrive through `product_set` and `job_output`.
 
 ## Table of Contents
 
@@ -42,7 +42,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers the selected product, scope, and template, range, and template id. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes, and keep the template picker's copy consistent with `listTemplates` — the picker renders the bundle's own localized `name` / `description`, its packaged preview, and its paid / information counts, and a failed listing surfaces as a disabled error row rather than an empty menu.
+The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers the selected product, scope, and template, range, and template id. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes, and keep the template picker's copy consistent with `listTemplates` — the picker renders the bundle's own localized `name`, its packaged preview, and its paid / information counts under a shelf heading built from the bundle's brand and category labels, leaving the bundle's `description` to the catalog rather than the row, and a failed listing surfaces as a disabled error row rather than an empty menu. Shelf order is the Host's: the picker opens a heading wherever the brand or category id changes and never re-sorts the catalog.
 
 No runtime invariant companion is published; browser slot registrations are effects owned by the browser client, and this package contributes no Host event or data relation.
 

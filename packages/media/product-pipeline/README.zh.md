@@ -29,13 +29,15 @@ kind: "package-reference"
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
-| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览和付费／信息页数量。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-lookbook-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
 
-选择器提供 `hat-closeup-v1`（商品近景）和 `hat-lookbook-v1`（极简品牌画册）。每套定义七张付费模特页（`01`、`03`–`08`）、尺码信息（`02`）、洗护与平铺合页（`09`）、细节展示（`10`）。三张信息页保留现有文案与渲染，平铺和细节使用当前商品的实拍素材。旧模板 `hat-62604171-v1` 保留十一页。
+选择器里是一整个型麦棒球帽货架：`hat-closeup-v1`（商品近景）、`hat-lookbook-v1`（极简品牌画册），以及三套按已发布成品制作的风格——`hat-heart-u-v1`（爱心U，男女混拍，七张付费页）、`hat-rainbow-v1`（彩虹型麦，白色棚景一页一配色，六张付费页）、`hat-s-mark-v1`（S型麦，深灰冷调，五张付费页）。每套都以封面页（`01`）和尺码信息（`02`）开头，中间是付费模特页，结尾是洗护与平铺合页和细节展示——前三套编号 `09`／`10`，`hat-rainbow-v1` 与 `hat-s-mark-v1` 沿用其成品原有的 `13`／`14`。三张信息页保留现有文案与渲染，平铺和细节使用当前商品的实拍素材。旧模板 `hat-62604171-v1` 保留十一页。
 
-明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。`main-sku` 不加载详情模板。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；以相同原图和模板重试时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，结果返回 `recoveryRoot`。
+每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。
+
+明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；以相同原图和模板重试时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，结果返回 `recoveryRoot`。
 
 <a id="config"></a>
 ## 配置

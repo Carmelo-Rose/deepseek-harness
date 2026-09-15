@@ -5,25 +5,129 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import sharp from 'sharp'
 import type { ProductTemplate } from '../src/template.ts'
-import { buildModelPrompt, listProductTemplates, loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
+import {
+  assertTemplateServesRange, buildModelPrompt, computeTemplateManifest, listProductTemplates,
+  loadProductTemplate, validateTemplateBundle,
+} from '../src/template.ts'
 import { runImagesBranch, templateSlots } from '../src/images.ts'
+import type { ProductPipelineRange } from '../src/types.ts'
 
 const templates = fileURLToPath(new URL('../templates', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
-it('offers two verified ten-page templates and leaves the eleven-page legacy callable', async () => {
+it('offers the packaged cap shelf and leaves the eleven-page legacy callable', async () => {
+  /** Paid and information page counts each packaged bundle publishes. */
+  const shelf: Record<string, readonly [number, number]> = {
+    'hat-closeup-v1': [7, 3],
+    'hat-heart-u-v1': [7, 3],
+    'hat-lookbook-v1': [7, 3],
+    'hat-rainbow-v1': [6, 3],
+    'hat-s-mark-v1': [5, 3],
+  }
   const choices = await listProductTemplates(templates)
-  expect(choices.map(choice => choice.workflowId)).toEqual(['hat-closeup-v1', 'hat-lookbook-v1'])
+  expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   for (const choice of choices) {
-    expect([choice.paidCount, choice.informationCount]).toEqual([7, 3])
+    expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
+    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
-    expect(templateSlots(template).map(slot => slot[0])).toEqual(['01','02','03','04','05','06','07','08','09','10'])
+    const slots = templateSlots(template)
+    expect(slots.filter(slot => slot[3] === 'model')).toHaveLength(choice.paidCount)
+    expect(slots.map(slot => slot[0]).slice(0, 2)).toEqual(['01', '02'])
     expect(buildModelPrompt(template, '01', 0, 790, 1243)).toContain(template.detail!.photography)
   }
   const legacy = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   expect(templateSlots(legacy)).toHaveLength(11)
+})
+
+/** One shelf axis value as a bundle authors it. */
+type Taxon = { id: string; zh: string; en: string; order: number }
+
+const SHOMARNE: Taxon = { id: 'shomarne', zh: '型麦', en: 'SHOMARNE', order: 0 }
+const MINISO: Taxon = { id: 'miniso', zh: '名创', en: 'MINISO', order: 1 }
+const CAP: Taxon = { id: 'cap', zh: '棒球帽', en: 'Baseball cap', order: 0 }
+const SCARF: Taxon = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
+
+/**
+ * Copy the close-up bundle into `root` under `id` with the supplied shelf and
+ * ranges, hashing it the way the authoring script does.
+ */
+async function shelve(
+  root: string,
+  id: string,
+  brand: Taxon,
+  category: Taxon,
+  supportedRanges: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all'],
+): Promise<void> {
+  const folder = join(root, id)
+  await cp(join(templates, 'hat-closeup-v1'), folder, { recursive: true })
+  const data = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
+  data.version = id
+  data.supportedRanges = supportedRanges
+  ;(data.detail as Record<string, unknown>).taxonomy = { brand, category }
+  await writeFile(join(folder, 'template.json'), `${JSON.stringify(data, null, 2)}\n`)
+  await writeFile(join(folder, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(folder), null, 2)}\n`)
+}
+
+it('shelves the catalog by authored brand and category order, then bundle id', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
+  await shelve(root, 'miniso-cap-v1', MINISO, CAP)
+  await shelve(root, 'shomarne-scarf-v1', SHOMARNE, SCARF, ['images'])
+  await shelve(root, 'shomarne-cap-b-v1', SHOMARNE, CAP)
+  await shelve(root, 'shomarne-cap-a-v1', SHOMARNE, CAP)
+
+  const choices = await listProductTemplates(root)
+
+  expect(choices.map(choice => choice.workflowId))
+    .toEqual(['shomarne-cap-a-v1', 'shomarne-cap-b-v1', 'shomarne-scarf-v1', 'miniso-cap-v1'])
+  expect(choices[2]!.supportedRanges).toEqual(['images'])
+  expect(choices[2]!.category.zh).toBe('围巾')
+})
+
+it('hashes a bundle that has no manifest yet, and keeps recorded kinds when it has one', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-author-'))
+  await writeFile(join(root, 'template.json'), JSON.stringify({ version: 'scarf-v1' }))
+  await writeFile(join(root, 'preview.jpg'), 'preview bytes')
+
+  const authored = await computeTemplateManifest(root)
+  expect(authored.version).toBe('scarf-v1')
+  expect(Object.fromEntries(Object.entries(authored.files).map(([name, file]) => [name, file.kind])))
+    .toEqual({ 'template.json': 'template', 'preview.jpg': 'asset' })
+
+  await writeFile(join(root, 'manifest.json'), JSON.stringify({
+    ...authored,
+    files: { ...authored.files, 'preview.jpg': { ...authored.files['preview.jpg']!, kind: 'preview' } },
+  }))
+  expect((await computeTemplateManifest(root)).files['preview.jpg']!.kind).toBe('preview')
+})
+
+it('refuses to hash a bundle whose template.json is not an object', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
+  await writeFile(join(root, 'template.json'), '"not a bundle"')
+
+  await expect(computeTemplateManifest(root)).rejects.toThrow('template.json is not an object')
+})
+
+it('refuses a catalog that labels one shelf id two different ways', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
+  await shelve(root, 'shomarne-cap-v1', SHOMARNE, CAP)
+  await shelve(root, 'rival-cap-v1', { ...SHOMARNE, zh: '型麦服饰' }, CAP)
+
+  await expect(listProductTemplates(root)).rejects.toThrow('disagrees with')
+})
+
+it('admits only the ranges a bundle declares', async () => {
+  const cap = await loadProductTemplate(join(templates, 'hat-closeup-v1'))
+  const scarf: ProductTemplate = { ...cap, supportedRanges: ['images'] }
+
+  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', undefined) }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', 'main-sku') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'images') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'main-sku') })
+    .toThrow('does not serve range main-sku')
+  expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', undefined) })
+    .toThrow('requires an explicit range')
 })
 
 it('refuses corrupted bundles before generation', async () => {

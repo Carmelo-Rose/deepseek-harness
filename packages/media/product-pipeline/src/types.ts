@@ -20,11 +20,25 @@ export interface ProductTemplateText {
   readonly en: string
 }
 
+/** One shelf axis value: the brand or the product category a template serves. */
+export interface ProductTemplateTaxon extends ProductTemplateText {
+  /** Stable grouping key; templates sharing it belong to one shelf. */
+  readonly id: string
+  /** Authored shelf position; labels do not sort into the operators' order. */
+  readonly order: number
+}
+
 /** One verified template offered in the picker. */
 export interface ProductTemplateChoice {
   readonly workflowId: string
   readonly name: ProductTemplateText
   readonly description: ProductTemplateText
+  /** Brand shelf this template belongs to. */
+  readonly brand: ProductTemplateTaxon
+  /** Product category shelf this template belongs to. */
+  readonly category: ProductTemplateTaxon
+  /** Deliverable branches this template serves; other ranges are refused. */
+  readonly supportedRanges: readonly ProductPipelineRange[]
   readonly preview: string
   readonly paidCount: number
   readonly informationCount: number

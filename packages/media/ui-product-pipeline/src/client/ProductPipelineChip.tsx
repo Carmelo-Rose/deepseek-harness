@@ -43,6 +43,55 @@ export type ProductPipelineChipProps =
   & InjectFace<ProductPipelineChipInjected>
   & PropsLocale<'productPipeline'>
 
+/** Deliverable branches offered by the range segment, in menu order. */
+const RANGE_IDS = ['main-sku', 'images', 'all'] as const
+
+/**
+ * Lay the catalog out as brand and category shelves.
+ *
+ * The Host already sorted the catalog by the authored shelf order, so a shelf
+ * heading opens wherever the brand or category id changes.
+ * @param templates - verified catalog in Host order.
+ * @param language - dictionary language selecting the localized labels.
+ * @param t - locale accessor supplying the heading copy.
+ * @returns headings, separators, and one row per template.
+ */
+function templateEntries(
+  templates: readonly ProductTemplateChoice[],
+  language: 'zh' | 'en',
+  t: ProductPipelineChipProps['t'],
+): MenuEntry[] {
+  const entries: MenuEntry[] = []
+  let shelf: string | null = null
+  for (const template of templates) {
+    const next = `${template.brand.id}|${template.category.id}`
+    if (next !== shelf) {
+      if (shelf !== null) entries.push({ type: 'separator', id: `separator-${next}` })
+      entries.push({
+        type: 'label',
+        id: `shelf-${next}`,
+        text: t('template.group', { brand: template.brand[language], category: template.category[language] }),
+      })
+      shelf = next
+    }
+    entries.push({
+      id: template.workflowId,
+      // The shelf heading already says which brand and category this row
+      // serves, so the row carries the style name and what it costs to run.
+      label: (
+        <span className={css.template}>
+          <img src={template.preview} alt={template.name[language]} className={css.preview} />
+          <span className={css.templateText}>
+            <strong>{template.name[language]}</strong>
+            <small>{t('template.count', { paid: template.paidCount, information: template.informationCount })}</small>
+          </span>
+        </span>
+      ),
+    })
+  }
+  return entries
+}
+
 /**
  * The product-set composer tool chip. Focused, its target segment opens the
  * network-drive product-code picker; choosing one writes the product-set
@@ -64,7 +113,12 @@ export function ProductPipelineChip({
   const [templateRefresh, setTemplateRefresh] = useState(0)
   const [templateError, setTemplateError] = useState<string | null>(null)
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
-  const selectedTemplate = templates?.find(template => template.workflowId === workflowId) ?? templates?.[0]
+  // Falling back to the first row alone would preselect a template that cannot
+  // serve the current range — an images-only bundle sorted first while the
+  // range still reads 主图＋SKU.
+  const selectedTemplate = templates?.find(template => template.workflowId === workflowId)
+    ?? templates?.find(template => template.supportedRanges.includes(range))
+    ?? templates?.[0]
   const [open, setOpen] = useState(false)
   const [candidates, setCandidates] = useState<readonly ProductPipelineCandidate[] | null>(
     () => getCachedCandidates(),
@@ -252,9 +306,16 @@ export function ProductPipelineChip({
         portal
         side="top"
         selectedId={range}
-        items={(['main-sku', 'images', 'all'] as const).map(id => ({
-          id, label: t(`range.${id}`), disabled: id !== 'main-sku' && selectedTemplate === undefined,
-        }))}
+        items={RANGE_IDS.map((id) => {
+          const offered = selectedTemplate === undefined
+            ? id === 'main-sku'
+            : selectedTemplate.supportedRanges.includes(id)
+          return {
+            id,
+            label: offered ? t(`range.${id}`) : t('range.unsupported', { label: t(`range.${id}`) }),
+            disabled: !offered,
+          }
+        })}
         onSelect={(id) => {
           const next = id as ProductPipelineRange
           actions.setRange(next)
@@ -266,7 +327,7 @@ export function ProductPipelineChip({
         anchor={<ModeChip.Segment kind="target" label={t('range.aria')} expanded={rangeOpen}
           onClick={() => { setRangeOpen(value => !value) }}>{t(`range.${range}`)}</ModeChip.Segment>}
       />
-      {(range !== 'main-sku' || templateError !== null) && <Menu
+      <Menu
         open={templateOpen}
         portal
         side="top"
@@ -277,21 +338,17 @@ export function ProductPipelineChip({
           ? [{ id: 'error', label: t('template.failed', { reason: templateError }), disabled: true }]
           : templates === null ? [{ id: 'loading', label: t('template.loading'), disabled: true }]
             : templates.length === 0 ? [{ id: 'empty', label: t('template.empty'), disabled: true }]
-              : templates.map(template => ({ id: template.workflowId, label: (
-                <span className={css.template}>
-                  <img src={template.preview} alt={template.name[language]} className={css.preview} />
-                  <span className={css.templateText}>
-                    <strong>{template.name[language]}</strong>
-                    <span>{template.description[language]}</span>
-                    <small>{t('template.count', { paid: template.paidCount, information: template.informationCount })}</small>
-                  </span>
-                </span>
-              ) }))}
+              : templateEntries(templates, language, t)}
         onSelect={(id) => {
           const template = templates?.find(item => item.workflowId === id)
           if (template === undefined) return
+          // A template that does not serve the current range carries the range
+          // with it, so picking 围巾 from 主图＋SKU lands on its detail pages
+          // instead of silently keeping a range the run would refuse.
+          const next = template.supportedRanges.includes(range) ? range : template.supportedRanges[0] ?? range
+          if (next !== range) actions.setRange(next)
           actions.setTemplate(id)
-          writeDraft(selectedPath, range, template)
+          writeDraft(selectedPath, next, template)
           setTemplateOpen(false)
         }}
         onClose={() => { setTemplateOpen(false) }}
@@ -299,7 +356,7 @@ export function ProductPipelineChip({
           onClick={() => { setTemplateOpen(value => !value) }}>
           {selectedTemplate?.name[language] ?? t('template.choose')}
         </ModeChip.Segment>}
-      />}
+      />
       <ModeChip.Exit
         label={t('chip.close.aria')}
         onClick={() => {

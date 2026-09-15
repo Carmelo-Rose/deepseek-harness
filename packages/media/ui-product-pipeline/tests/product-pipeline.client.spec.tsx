@@ -29,9 +29,15 @@ const CANDIDATES = [
   { relativePath: 'brand/456', hasPublishedOutput: true },
 ]
 
+const BRAND = { id: 'shomarne', zh: '型麦', en: 'SHOMARNE', order: 0 }
+const CAP = { id: 'cap', zh: '棒球帽', en: 'Baseball cap', order: 0 }
+const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
+const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
+
 const TEMPLATES = [
-  { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'scarf-detail-v1', name: { zh: '围巾详情', en: 'Scarf detail' }, description: { zh: '仅详情页', en: 'Detail pages only' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
 ]
 
 const INPUT_ACTIONS = {
@@ -113,6 +119,31 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '主图＋SKU' }))
     expect(setDraft).toHaveBeenLastCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+  })
+
+  it('groups the templates into brand and category shelves', async () => {
+    renderChip({ focusedId: 'product-pipeline' })
+
+    fireEvent.click(screen.getByRole('button', { name: '选择详情模板' }))
+
+    expect(await screen.findByText('模板——型麦棒球帽')).toBeTruthy()
+    expect(screen.getByText('模板——型麦围巾')).toBeTruthy()
+  })
+
+  it('carries the range of a template that only serves detail pages', async () => {
+    const setDraft = vi.fn()
+    renderChip({ focusedId: 'product-pipeline', inputActions: { ...INPUT_ACTIONS, setDraft } })
+    openPicker()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^123/ }))
+    fireEvent.click(screen.getByRole('button', { name: '选择详情模板' }))
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: /围巾详情/ }))
+
+    expect(setDraft).toHaveBeenLastCalledWith(
+      '请制作商品套图：123\n生成范围：仅 images（range=images）\n详情模板：围巾详情（workflowId=scarf-detail-v1）',
+    )
+    fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
+    expect(screen.getByRole('menuitem', { name: '主图＋SKU（该模板不提供）' })).toHaveProperty('disabled', true)
   })
 
   it('asks for the composer tool focus, then exposes the picker segment', () => {

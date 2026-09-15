@@ -10,7 +10,7 @@ Operators need different detail styles for the same product without paying for u
 
 ## Decision
 
-The product pipeline accepts an explicit generation range and discovers templates from verified bundles. The browser writes the folder, range, and chosen template into an ordinary composer draft; the existing background tool remains the execution path. Bundle metadata owns page order, geometry, photography, and previews. The legacy template and requests without a range retain their previous behavior. The [kernel decision](2026-08-22-product-pipeline-kernel.md) still owns vendor composition, and the [agent-tool decision](2026-08-26-product-pipeline-agent-tool.md) still owns conversation logging.
+The product pipeline accepts an explicit generation range and discovers templates from verified bundles. The browser writes the folder, range, and chosen template into an ordinary composer draft; the existing background tool remains the execution path. Bundle metadata owns page order, geometry, photography, and previews. The legacy template and requests without a range retain their previous behavior. Bundles later gained declared deliverable ranges and brand shelves, so every range now verifies the selected bundle ([shelf decision](2026-09-14-product-template-brand-shelf.md)). The [kernel decision](2026-08-22-product-pipeline-kernel.md) still owns vendor composition, and the [agent-tool decision](2026-08-26-product-pipeline-agent-tool.md) still owns conversation logging.
 
 New templates keep completed pages in a recovery directory identified by the template manifest and source hashes. Only a complete set replaces the published images directory. Targeted retries require the same identity; changing the template or sources requires a full generation. Main, SKU, and detail failures remain independent. Explicit paid ranges fail before generation when paid capability is disabled.
 
@@ -24,4 +24,4 @@ New templates keep completed pages in a recovery directory identified by the tem
 
 ## Consequences
 
-Successful paid pages survive generation and publication failures, reducing repeat charges. Recovery data consumes disk until publication succeeds or a different source/template identity replaces it. The first two styles cover hats with seven paid pages and three information pages; new renderers still require Host code. Product fidelity and shot variation require visual review alongside dimensions and asset hashes.
+Successful paid pages survive generation and publication failures, reducing repeat charges. Recovery data consumes disk until publication succeeds or a different source/template identity replaces it. The first two styles cover hats with seven paid pages and three information pages, and now sit on the SHOMARNE baseball-cap shelf; new renderers still require Host code. Product fidelity and shot variation require visual review alongside dimensions and asset hashes.
