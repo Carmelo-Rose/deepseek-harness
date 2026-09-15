@@ -8,6 +8,18 @@ disable-model-invocation: true
 
 Run repository validation only when the user explicitly invokes this skill. Do not start checks automatically during code editing, and do not modify Git hooks, `lefthook.yml`, package scripts, or the existing pre-push workflow.
 
+## Authorization (required first step)
+
+Before any check command, and before any `git commit` / `git push` for mode `cp`, authorize the current worktree:
+
+```sh
+node .agents/hooks/authorize-check.mjs <mode>
+```
+
+Use the same mode the user requested (`all`, `quick`, `delivery`, `docs`, or `cp`). For `closure`, run `node .agents/hooks/authorize-check.mjs closure` (that clears the lease; closure itself runs no check commands).
+
+Do this even when a Cursor or Claude prompt hook already saw `/dsh-check`. Authorization must not depend on those hooks: lefthook only runs its real jobs when mode `cp` is leased, and shell blockers only allow check commands while a non-closure lease exists. See [`.agents/hooks/README.md`](../../hooks/README.md).
+
 ## Modes
 
 Use the mode named by the user:
@@ -15,7 +27,7 @@ Use the mode named by the user:
 - `all` — the default when no mode is supplied. Run the `closure`, `quick`, `delivery`, and `docs` workflows in one pass, de-duplicating commands that already passed. This runs all impact-matched checks, not an unscoped repository-wide aggregate.
 - `closure` — inspect the changed scope and report whether the delivered source must add or update an owning behavior test, README/JSDoc, bilingual pairing record, or Agent Note. This is a diff-only delivery audit: it runs no test, typecheck, lint, build, snapshot, documentation gate, or repair command; it never writes missing artifacts. Use it when the user explicitly wants the project-required source/documentation/recording work evaluated after implementation.
 - `quick` — run `git diff --check`, then focused behavior tests and owning package-level typechecks for the changed scope. Run local lint only when the changed package owns a relevant lint command. Do not run GUI, browser, snapshot, full-build, or documentation gates within this mode.
-- `delivery` — first perform the `closure` audit, then read and follow [dsh-pre-push-checks](../../../.agents/skills/dsh-pre-push-checks/SKILL.md), inspect the outgoing diff, and run the smallest evidence set required by its impact. Select GUI, snapshots, browser, build, hygiene, documentation, pairing, Agent Note, or provider checks only when the diff reaches those surfaces.
+- `delivery` — first perform the `closure` audit, then read and follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md), inspect the outgoing diff, and run the smallest evidence set required by its impact. Select GUI, snapshots, browser, build, hygiene, documentation, pairing, Agent Note, or provider checks only when the diff reaches those surfaces.
 - `docs` — run the documentation checks needed by the changed files. At minimum cover translation pairing, Agent Note format when notes changed, Markdown links and wrapping, document budgets, and `git diff --check`; run `pnpm run doc-sync` when the user requests the repository documentation gate or when generated catalogs or doc-linked source contracts are affected.
 - `cp` — run the `delivery` workflow, then inspect the current diff for unrelated changes. If the intended changes are unambiguous and all checks pass, stage them, create a concise commit message, commit without skipping hooks, and push the current branch to its configured upstream. Stop before writing or pushing when the intended file set or remote target is ambiguous.
 
@@ -23,15 +35,16 @@ If no mode is supplied, use `all`. `/dsh-check` and `/dsh-check all` have the sa
 
 ## Selection rules
 
-1. Inspect `git status --short --branch` and the relevant diff before selecting commands.
-2. In `quick` and `all`, run `git diff --check` before behavior checks. Stop and report whitespace errors before running slower commands.
-3. Keep checks on the source or package scope that the diff can affect. Prefer an owning test file, focused test name, or owning package typecheck over a repository-wide command.
-4. In `closure`, classify changed behavior before selecting validation: name the owning test source, package README/JSDoc, bilingual pairing record, and Agent Note that must be added or updated. Report missing artifacts without creating them; their implementation remains an explicit user-directed development step.
-5. Preserve the repository's hard requirements: type safety, model-visible/session-log consistency, security rules, and a behavior test that would fail for the active regression.
-6. When a changed source package has no obvious owning test, use `vitest related <changed-source> --run` to discover candidates, inspect the result, then run the narrowest credible test set. Do not treat a no-test result as passing evidence.
-7. Treat GUI, assembled snapshots, browser e2e, full builds, documentation gates, and Agent Notes as delivery evidence unless the user explicitly requests them earlier.
-8. Never use `--no-verify`, skip hooks, rewrite files, regenerate catalogs, update snapshots, or change fixtures unless the user explicitly requests that action.
-9. Do not repeat a passing check merely because the user changes from editing to committing or pushing. Report checks already run in the current task and run only newly required evidence.
+1. Run `node .agents/hooks/authorize-check.mjs <mode>` before selecting or executing checks.
+2. Inspect `git status --short --branch` and the relevant diff before selecting commands.
+3. In `quick` and `all`, run `git diff --check` before behavior checks. Stop and report whitespace errors before running slower commands.
+4. Keep checks on the source or package scope that the diff can affect. Prefer an owning test file, focused test name, or owning package typecheck over a repository-wide command.
+5. In `closure`, classify changed behavior before selecting validation: name the owning test source, package README/JSDoc, bilingual pairing record, and Agent Note that must be added or updated. Report missing artifacts without creating them; their implementation remains an explicit user-directed development step.
+6. Preserve the repository's hard requirements: type safety, model-visible/session-log consistency, security rules, and a behavior test that would fail for the active regression.
+7. When a changed source package has no obvious owning test, use `vitest related <changed-source> --run` to discover candidates, inspect the result, then run the narrowest credible test set. Do not treat a no-test result as passing evidence.
+8. Treat GUI, assembled snapshots, browser e2e, full builds, documentation gates, and Agent Notes as delivery evidence unless the user explicitly requests them earlier.
+9. Never use `--no-verify`, skip hooks, rewrite files, regenerate catalogs, update snapshots, or change fixtures unless the user explicitly requests that action.
+10. Do not repeat a passing check merely because the user changes from editing to committing or pushing. Report checks already run in the current task and run only newly required evidence.
 
 ## Reporting
 
@@ -43,7 +56,7 @@ End every run with a final block titled "Repair routing", even when checks were 
 
 After reporting, dispatch each in-scope failure by difficulty. Classify from the failing command and error kind, not from a model judgment of difficulty.
 
-- **Host-fixed**: failures that alter development logic, change session-log or snapshot contracts, cross-package type errors, or require deciding whether a behavior test is obsolete. Fix these directly in the current session, still honoring selection rule 7, then re-run the failed check and report what changed.
+- **Host-fixed**: failures that alter development logic, change session-log or snapshot contracts, cross-package type errors, or require deciding whether a behavior test is obsolete. Fix these directly in the current session, still honoring selection rule 8, then re-run the failed check and report what changed.
 - **Prompt-generated**: mechanical and local failures — trailing whitespace, lint/format violations, missing JSDoc, simple type errors, single owning-package test failures, fixture drift.
 
 Finish host-fixed repairs before generating prompts, and generate prompts from the post-fix file state so line numbers and context are current. Write each prompt in the user's conversation language and include:

@@ -1,0 +1,25 @@
+{
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node .agents/hooks/track-check-permission.mjs",
+          "timeout": 5
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "Bash",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node .agents/hooks/block-default-checks.mjs",
+          "timeout": 5
+        }
+      ]
+    }
+  ]
+}

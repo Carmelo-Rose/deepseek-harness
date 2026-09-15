@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 import { readFileSync } from 'node:fs'
-import { clearState, worktreeRoot, writeState } from './check-state.mjs'
+import { applyAuthorization, worktreeRoot } from './check-state.mjs'
+import { continueResponse, isCursorDialect, readHookInput } from './hook-io.mjs'
 
-const input = JSON.parse(readFileSync(0, 'utf8'))
+const input = readHookInput()
 const prompt = [input.prompt, input.text, input.userMessage, input.value]
   .find(value => typeof value === 'string')
 const mode = typeof prompt === 'string'
@@ -13,12 +14,12 @@ const checkRequested = typeof prompt === 'string'
   && /^\s*\/dsh-check(?:\s|$)/.test(prompt)
 const root = worktreeRoot()
 
-if (root !== undefined && checkRequested && mode !== 'closure') {
-  writeState(root, mode)
-} else if (root !== undefined && checkRequested && mode === 'closure') {
-  clearState(root)
+if (root !== undefined && checkRequested) {
+  applyAuthorization(root, mode === undefined ? 'all' : mode)
 } else if (root !== undefined) {
-  clearState(root)
+  applyAuthorization(root, 'closure')
 }
 
-process.stdout.write('{"permission":"allow"}\n')
+if (isCursorDialect(input)) {
+  process.stdout.write(continueResponse())
+}

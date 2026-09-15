@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os'
 import { join, normalize, resolve } from 'node:path'
 
 const STATE_TTL_MS = 2 * 60 * 60 * 1000
-const VALID_MODES = new Set(['all', 'quick', 'delivery', 'docs', 'cp'])
+
+/** Modes that authorize repository checks or git-hook jobs. */
+export const VALID_MODES = new Set(['all', 'quick', 'delivery', 'docs', 'cp'])
 
 /**
  * Resolve the worktree root so all hooks use one state key.
@@ -104,4 +106,23 @@ export function writeState(root, mode) {
  */
 export function clearState(root) {
   rmSync(statePath(root), { force: true })
+}
+
+/**
+ * Apply a `/dsh-check` mode to the worktree authorization file.
+ *
+ * `closure` clears authorization because that mode runs no check commands.
+ * Every other valid mode writes a fresh lease.
+ *
+ * @param {string} root The normalized worktree root.
+ * @param {string} mode The requested check mode, including `closure`.
+ * @returns {'cleared' | string} `cleared` after a clear, otherwise the written mode.
+ */
+export function applyAuthorization(root, mode) {
+  if (mode === 'closure') {
+    clearState(root)
+    return 'cleared'
+  }
+  writeState(root, mode)
+  return mode
 }
