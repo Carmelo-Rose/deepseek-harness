@@ -90,4 +90,4 @@ admin:
   # leaving it byte-for-byte intact.
   #
   # Generated overlays are gitignored: they describe one deployment's quotas.
-  # overlayDir: gateway/roles/generated
+  overlayDir: gateway/roles/generated
