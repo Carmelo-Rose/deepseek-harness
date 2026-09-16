@@ -52,4 +52,4 @@ pre-merge-commit:
 pre-push:
   jobs:
     - name: typecheck
-      run: node .agents/hooks/run-checked-git-hook-job.mjs pre-push "pnpm run typecheck"
+      run: node .agents/hooks/run-checked-git-hook-job.mjs pre-push pnpm run typecheck
