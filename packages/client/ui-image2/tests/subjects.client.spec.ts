@@ -302,6 +302,19 @@ describe('planImage2Submission', () => {
     ])
     expect(plan.subjectSlots).toBe(1)
     expect(plan.generationPrompt).toBe(`把 参考图2（帽子） 放到桌上\n\n${note(2)}`)
+
+    const withBase = planImage2Submission({
+      draftText,
+      references: [subjectRef(draftText.indexOf('@帽子'), subject.id, '@帽子')],
+      imageIds: ['d1' as DraftAttachmentId],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+      leadingSlotCount: 1,
+    })
+    expect(withBase.ok).toBe(true)
+    if (!withBase.ok) return
+    expect(withBase.generationPrompt).toBe(`把 参考图3（帽子） 放到桌上\n\n${note(3)}`)
   })
 
   it('reuses the rail slot of a subject already attached and keeps other codecs verbatim', () => {
@@ -377,6 +390,17 @@ describe('planImage2Submission', () => {
       note,
     })
     expect(overflow).toEqual({ ok: false, reason: 'too-many-images', count: 7 })
+
+    const reserved = planImage2Submission({
+      draftText: '围巾',
+      references: [],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      subjectOf: () => undefined,
+      mention,
+      note,
+      leadingSlotCount: 1,
+    })
+    expect(reserved).toEqual({ ok: false, reason: 'too-many-images', count: 7 })
   })
 })
 

@@ -224,6 +224,38 @@ function base64ImageOf(file: File): Promise<string> {
   })
 }
 
+/** Decode one canonical base64 payload into bytes for magic-byte sniffing. */
+function bytesOfBase64(data: string): Uint8Array {
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/**
+ * Identify a supported raster from its file signature. Browser `File.type` is
+ * often wrong for renamed ecommerce assets; Host admission checks declaration
+ * against decoded bytes, so the wire type must follow the signature.
+ */
+function sniffImageMediaType(data: Uint8Array): ImageMediaType | undefined {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg'
+  if (data.length >= 8
+    && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47
+    && data[4] === 0x0d && data[5] === 0x0a && data[6] === 0x1a && data[7] === 0x0a) {
+    return 'image/png'
+  }
+  if (data.length >= 6) {
+    const head = String.fromCharCode(data[0]!, data[1]!, data[2]!, data[3]!, data[4]!, data[5]!)
+    if (head === 'GIF87a' || head === 'GIF89a') return 'image/gif'
+  }
+  if (data.length >= 12
+    && String.fromCharCode(data[0]!, data[1]!, data[2]!, data[3]!) === 'RIFF'
+    && String.fromCharCode(data[8]!, data[9]!, data[10]!, data[11]!) === 'WEBP') {
+    return 'image/webp'
+  }
+  return undefined
+}
+
 /** Unsupported browser-declared image type, localized by the UI boundary. */
 export class UnsupportedImageMediaTypeError extends Error {
   /** Browser-declared MIME value, possibly empty. */
@@ -732,9 +764,14 @@ export class ConversationController extends Service implements IConversation {
 
   /** Canonical base64 wire form of one browser image file. */
   private async encodeImage(file: File): Promise<Omit<Extract<SubmitAttachment, { type: 'image' }>, 'type'>> {
+    const data = await base64ImageOf(file)
+    // Prefer the byte signature over `File.type`: Host admission refuses a
+    // declared MIME that does not match the raster, and browser MIME often
+    // follows a renamed extension rather than the payload.
+    const mediaType = sniffImageMediaType(bytesOfBase64(data)) ?? imageMediaType(file.type)
     return {
-      mediaType: imageMediaType(file.type),
-      data: await base64ImageOf(file),
+      mediaType,
+      data,
       ...(file.name === '' ? {} : { name: file.name }),
     }
   }

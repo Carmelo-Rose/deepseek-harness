@@ -25,7 +25,7 @@ kind: "package-reference"
 
 | 方法 | 行为 |
 |---|---|
-| `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。调用者信号与配置的超时共同限制运行。 |
+| `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。同一次 run 内每页连续尝试三次，仍失败才记入失败列表。调用者信号与配置的超时共同限制运行。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
@@ -37,7 +37,7 @@ kind: "package-reference"
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。
 
-明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；以相同原图和模板重试时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，结果返回 `recoveryRoot`。
+明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；同一次 run 内每页连续尝试三次，仍失败则记入 `failedSlots` 且不替换 `images/`。以相同原图和模板再跑时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，Host 结果带 `recoveryRoot`，不进入模型可见的 `job_output`。
 
 <a id="config"></a>
 ## 配置

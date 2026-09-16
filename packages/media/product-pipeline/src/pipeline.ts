@@ -272,8 +272,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     if (run.signal.aborted) throw new Error('product-pipeline: aborted')
     if (failedBranches.length === branches.length) {
       throw new Error(
-        `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`
-        + (recoveryRoot === undefined ? '' : `; successful images retained at ${recoveryRoot}`),
+        `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
       )
     }
 

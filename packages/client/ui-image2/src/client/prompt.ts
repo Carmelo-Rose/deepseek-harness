@@ -7,7 +7,9 @@
  * follow in the order they appear in the text. A subject whose picture is
  * already on the rail (or already appended by an earlier chip) reuses that
  * slot instead of sending the same image twice, so `参考图N` always names the
- * position the vendor actually sees.
+ * position the vendor actually sees. A template base image precedes
+ * these planned slots; its position counts toward subject numbering, the
+ * six-image cap, and the numbering note.
  */
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {
@@ -55,6 +57,11 @@ export interface Image2PlanInput {
   readonly mention: (position: number, name: string) => string
   /** Render the trailing numbering note for a prompt that mentions subjects. */
   readonly note: (count: number) => string
+  /**
+   * Template images preceding the planned slots, counted in subject positions
+   * and against the six-image cap. Scarf-fold uses one fixed base image.
+   */
+  readonly leadingSlotCount?: number
 }
 
 /** Result of planning one submission. */
@@ -66,6 +73,7 @@ export type Image2PlanResult = Image2PlannedSubmission | Image2RejectedSubmissio
  * @returns the compiled prompt and merged image list, or the refusal.
  */
 export function planImage2Submission(input: Image2PlanInput): Image2PlanResult {
+  const leading = input.leadingSlotCount ?? 0
   const slots: Image2ImageSlot[] = input.imageIds.map(draftId => ({ kind: 'draft', draftId }))
   const positionOf = new Map<string, number>()
   input.imageIds.forEach((draftId, index) => { positionOf.set(`draft:${String(draftId)}`, index) })
@@ -95,16 +103,16 @@ export function planImage2Submission(input: Image2PlanInput): Image2PlanResult {
         : { kind: 'attachment', ref: subject.image.ref })
     }
     mentions += 1
-    out += input.mention(position + 1, subject.name)
+    out += input.mention(leading + position + 1, subject.name)
   }
   out += input.draftText.slice(cursor)
 
-  if (slots.length > IMAGE2_MAX_IMAGES) {
-    return { ok: false, reason: 'too-many-images', count: slots.length }
+  if (slots.length + leading > IMAGE2_MAX_IMAGES) {
+    return { ok: false, reason: 'too-many-images', count: slots.length + leading }
   }
   const generationPrompt = mentions === 0
     ? out.trim()
-    : `${out.trim()}\n\n${input.note(slots.length)}`
+    : `${out.trim()}\n\n${input.note(slots.length + leading)}`
   return {
     ok: true,
     generationPrompt,

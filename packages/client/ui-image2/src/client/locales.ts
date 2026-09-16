@@ -76,6 +76,7 @@ export const zh = {
   'downgrade.action': '切换模型重试',
   'submit.error.promptRequired': 'Image2：提示词不能为空',
   'submit.error.structuredImages': 'Image2：结构化模板需要恰好两张参考图',
+  'submit.error.minImages': 'Image2：此模板需要至少 {count} 张参考图',
   'submit.error.imagesOnly': 'Image2：仅支持图片附件',
   'lightbox.dialog': '原图预览',
   'lightbox.close': '关闭原图预览',
@@ -188,6 +189,8 @@ export const zh = {
   'template.tpl-triptych.description': '胶片质感连续剧照',
   'template.tpl-transparent.title': '透明底图',
   'template.tpl-transparent.description': '抠图/贴纸/商品 PNG，透明背景',
+  'template.tpl-scarf-fold.title': '围巾标准摆拍',
+  'template.tpl-scarf-fold.description': '按内置母版替换围巾花色与材质',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -276,6 +279,7 @@ export const en = {
   'downgrade.action': 'Switch model and retry',
   'submit.error.promptRequired': 'Image2: prompt is required',
   'submit.error.structuredImages': 'Image2: structured templates need exactly two reference images',
+  'submit.error.minImages': 'Image2: this template needs at least {count} reference images',
   'submit.error.imagesOnly': 'Image2: only image attachments are supported',
   'lightbox.dialog': 'Original preview',
   'lightbox.close': 'Close original preview',
@@ -388,4 +392,6 @@ export const en = {
   'template.tpl-triptych.description': 'Film-still sequence',
   'template.tpl-transparent.title': 'Transparent background',
   'template.tpl-transparent.description': 'Cutout / sticker / product PNG, alpha background',
+  'template.tpl-scarf-fold.title': 'Scarf studio fold',
+  'template.tpl-scarf-fold.description': 'Replace scarf fabric on a fixed master',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>

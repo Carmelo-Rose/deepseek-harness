@@ -1,7 +1,7 @@
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate,
+  Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TEMPLATES, type Image2StructuredMode } from './templates.ts'
 
@@ -25,6 +25,10 @@ export interface Image2TemplateCard {
   readonly aspectRatio?: Image2AspectRatio
   /** Model + quality the card forces when applied. */
   readonly model?: Image2ModelSelection
+  /** Parallel slot count the card forces when applied. */
+  readonly variants?: Image2VariantCount
+  /** Minimum rail images Send requires; built-in cards only. */
+  readonly minImages?: number
   /** Dual-slot mode; built-in cards only, since the save action never records one. */
   readonly structuredMode?: Image2StructuredMode
   /** Locale keys naming the two structured slots. */
@@ -50,6 +54,8 @@ function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
     thumbnail: template.thumbnail,
     ...template.aspectRatio === undefined ? {} : { aspectRatio: template.aspectRatio },
     ...template.model === undefined ? {} : { model: template.model },
+    ...template.variants === undefined ? {} : { variants: template.variants },
+    ...template.minImages === undefined ? {} : { minImages: template.minImages },
     ...template.structuredMode === undefined ? {} : { structuredMode: template.structuredMode },
     ...template.slotKeys === undefined ? {} : { slotKeys: template.slotKeys },
   }))

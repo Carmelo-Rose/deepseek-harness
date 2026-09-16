@@ -927,6 +927,17 @@ describe('Image2Chip intercept branches', () => {
     await expect(interceptor?.({ text: '结构化', attachmentIds: ['only-one'] })).resolves.toEqual({
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
+    store.actions.setTemplateId('tpl-scarf-fold')
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 5 }) })
+    await expect(interceptor?.({ text: '围巾', attachmentIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'Image2：此模板需要至少 1 张参考图',
+    })
+    submit.mockResolvedValueOnce({ ok: true })
+    await expect(interceptor?.({ text: '围巾', attachmentIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      imageIds: ['d1'],
+      baseImage: expect.objectContaining({ mediaType: 'image/jpeg' }),
+    }))
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
@@ -1064,7 +1075,7 @@ describe('Image2Dock controls and history actions', () => {
       aspectRatio: '16:9',
       variants: 4,
       snapshot,
-      references: [],
+      references: [snapshot.slots[0]?.image as ImageAttachmentRef],
       favorite: true,
     }
     store.actions.setHistoryOpen(true)
@@ -1103,12 +1114,11 @@ describe('Image2Dock controls and history actions', () => {
     await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
     expect(store.getState().aspectRatio).toBe('16:9')
-    store.actions.setHistoryOpen(true)
-    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '作为参考图' }))
     await waitFor(() => {
       expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     })
+    store.actions.setHistoryOpen(true)
+    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '电影感三联剧照' }))
     expect(store.getState().aspectRatio).toBe('16:9')
   })
@@ -1858,7 +1868,11 @@ describe('composer inject closures', () => {
       file: new File(['x'], 'a.png', { type: 'image/png' }),
       previewUrl: 'blob:d1',
     }])
-    const generate = vi.fn(async (): Promise<{ ok: boolean; value?: object; error?: { code: string } }> => ({ ok: true, value: {} }))
+    const generate = vi.fn(async (): Promise<{
+      ok: boolean
+      value?: object
+      error?: { code: string; message?: string }
+    }> => ({ ok: true, value: {} }))
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
@@ -1936,8 +1950,42 @@ describe('composer inject closures', () => {
       aspectRatio: '9:16',
       variants: 1,
     })
+    await expect(left.submit({
+      ...request,
+      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenCalledWith({
+      sessionId: 's1',
+      prompt: 'p',
+      model: { model: 'gpt-image-2', quality: 'standard' },
+      aspectRatio: '9:16',
+      variants: 1,
+      images: [{ mediaType: 'image/jpeg', data: 'AQID' }],
+    })
+    serializeDraftAttachments.mockResolvedValueOnce({ attachments: [
+      { type: 'image', mediaType: 'image/png', data: 'BAUG' },
+    ] } as never)
+    await expect(left.submit({
+      ...request,
+      imageIds: ['d1'],
+      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
+      images: [
+        { mediaType: 'image/jpeg', data: 'AQID' },
+        { mediaType: 'image/png', data: 'BAUG' },
+      ],
+    }))
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
+    generate.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'gateway/internal', message: 'Declared image type does not match its bytes.' },
+    })
+    await expect(left.submit(request)).resolves.toEqual({
+      ok: false,
+      message: 'Declared image type does not match its bytes.',
+    })
 
     const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
     list.mockResolvedValueOnce({ ok: false })
@@ -2032,6 +2080,11 @@ describe('composer inject closures', () => {
 })
 
 describe('stores and templates', () => {
+  it('pins the fixed-master editing instructions', async () => {
+    await expect(`${image2Template('tpl-scarf-fold')!.prompt}\n`)
+      .toMatchFileSnapshot('./expected/scarf-fold-prompt.expected.txt')
+  })
+
   it('writes aspect and variant actions and looks up templates', () => {
     const store = makeStore('store-actions')
     store.actions.setAspectRatio('4:3')
@@ -2054,6 +2107,15 @@ describe('stores and templates', () => {
     expect(setModel).toHaveBeenCalledWith({
       model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent',
     })
+    const setVariants = vi.fn()
+    applyImage2Template(image2Template('tpl-scarf-fold')!, {
+      setTemplateId, setAspectRatio, setVariants, setDraft,
+    })
+    expect(setAspectRatio).toHaveBeenCalledWith('3:4')
+    expect(setVariants).toHaveBeenCalledWith(4)
+    expect(image2Template('tpl-scarf-fold')?.baseImage?.mediaType).toBe('image/jpeg')
+    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('编辑参考图1这张固定摆拍母版')
+    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('多张输出也保持相同的折法、构图、机位与光线')
   })
 })
 

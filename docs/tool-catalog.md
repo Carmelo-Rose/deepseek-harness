@@ -2281,7 +2281,7 @@ web_search and web_fetch keep provider selection behind ctx.web so model-visible
 
 ### `product_set`
 
-Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately — acknowledge that start and stop; a multi-frame run can take many minutes. You are notified in-session when the job finishes; then call job_output once to read the published root and failure summary. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
+Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
 
 ```json
 {

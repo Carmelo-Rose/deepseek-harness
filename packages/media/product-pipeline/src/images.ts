@@ -46,6 +46,9 @@ export const MODEL_SLOTS: readonly DetailSlot[] = DETAIL_SLOTS.filter(slot => sl
 /** Paid model-slot ids accepted by `onlySlots`. */
 export const MODEL_SLOT_IDS: ReadonlySet<string> = new Set(MODEL_SLOTS.map(slot => slot[0]))
 
+/** Consecutive generate/render attempts per detail page before listing it as failed. */
+export const DETAIL_SLOT_ATTEMPTS = 3
+
 /**
  * Narrow a retry to requested paid model slots, in template order.
  * @param onlySlots - optional paid slot ids; omitted or empty means every model slot.
@@ -142,6 +145,8 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
 
 /**
  * Run paid slots then unpaid layouts into `stagingRoot/images`.
+ * Each missing page is attempted up to DETAIL_SLOT_ATTEMPTS times in this run
+ * before it is listed as failed.
  * @param input - classification, prepared frames, template, and vendors.
  * @returns slot records; paid failures are listed rather than throwing the branch.
  */
@@ -189,58 +194,72 @@ export async function runImagesBranch(input: {
   }
   const failedSlots: FailedModelSlot[] = []
   await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
-    if (signal.aborted) throw new Error('product-pipeline: aborted')
-    try {
-      const rank = slotColorRank.get(slot[0]) ?? 0
-      const color = classification.colors[rank]
-      if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
-      const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
-      const record = await generateModelSlot({
-        template: input.template,
-        templateRoot: input.templateRoot,
-        color,
-        output,
-        slot,
-        signal,
-        imageGeneration: input.imageGeneration,
-        attachments: input.attachments,
-        masterToOriginal,
-      })
-      if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
-      await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
-    } catch (error: unknown) {
-      if (input.signal.reason !== undefined) throw error
-      failedSlots.push({
-        slot: slot[0],
-        reason: error instanceof Error ? error.message : String(error),
-      })
+    let lastReason: string | undefined
+    for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
+      if (signal.aborted) throw new Error('product-pipeline: aborted')
+      try {
+        const rank = slotColorRank.get(slot[0]) ?? 0
+        const color = classification.colors[rank]
+        if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
+        const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
+        const record = await generateModelSlot({
+          template: input.template,
+          templateRoot: input.templateRoot,
+          color,
+          output,
+          slot,
+          signal,
+          imageGeneration: input.imageGeneration,
+          attachments: input.attachments,
+          masterToOriginal,
+        })
+        if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
+        await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
+        return
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        lastReason = error instanceof Error ? error.message : String(error)
+      }
     }
+    failedSlots.push({
+      slot: slot[0],
+      reason: lastReason ?? 'product-pipeline: model slot failed',
+    })
   })
   const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   for (const slot of composited) {
-    if (signal.aborted) throw new Error('product-pipeline: aborted')
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
-    try {
-      await renderCompositedSlot(
-        input.template,
-        input.templateRoot,
-        classification,
-        input.namedDetails,
-        slot,
-        output,
-        tiledForegrounds,
-      )
-      await recordSuccess({
-        slot: slot[0],
-        attempts: 0,
-        qa: 'not-required',
-        sha256: createHash('sha256').update(await readFile(output)).digest('hex'),
-      })
-    } catch (error: unknown) {
-      signal.throwIfAborted()
-      failedSlots.push({ slot: slot[0], reason: error instanceof Error ? error.message : String(error) })
+    let lastReason: string | undefined
+    let saved = false
+    for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
+      if (signal.aborted) throw new Error('product-pipeline: aborted')
+      try {
+        await renderCompositedSlot(
+          input.template,
+          input.templateRoot,
+          classification,
+          input.namedDetails,
+          slot,
+          output,
+          tiledForegrounds,
+        )
+        await recordSuccess({
+          slot: slot[0],
+          attempts: 0,
+          qa: 'not-required',
+          sha256: createHash('sha256').update(await readFile(output)).digest('hex'),
+        })
+        saved = true
+        break
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        lastReason = error instanceof Error ? error.message : String(error)
+      }
+    }
+    if (!saved) {
+      failedSlots.push({ slot: slot[0], reason: lastReason ?? 'product-pipeline: page failed' })
     }
   }
   for (const record of records) {

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-14-image2-reroll-saved-templates-and-history.md
-2026-09-14-image2-reroll-saved-templates-and-history.md: aa74896b01b228e614f608b62e050533876475ac
-2026-09-14-image2-reroll-saved-templates-and-history.zh.md: 2202f2fbc77bb4c2554ed02d9337ad6512f3939e
+2026-09-14-image2-reroll-saved-templates-and-history.md: 9ba471fda680b67573bf58155aa8fc8dab6bd496
+2026-09-14-image2-reroll-saved-templates-and-history.zh.md: 2d84c7fedbde09f816d8809f07cebb37bce282ad

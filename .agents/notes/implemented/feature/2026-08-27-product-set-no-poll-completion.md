@@ -10,7 +10,7 @@ English | [中文](2026-08-27-product-set-no-poll-completion.zh.md)
 
 ## Decision
 
-Keep the existing jobs path: start → in-session completion notice → one `job_output`. Tighten the `product_set` description and start-ack render so the model acknowledges the start, does not poll or use `wait:true`, and collects once after the notice. Do not restore an Image2-style model-blind Job Conversation Node as the primary path; that would hide the terminal summary the agent needs for same-session retries.
+Keep the existing jobs path: start → in-session completion notice → one `job_output`. Tighten the `product_set` description and start-ack render so the model acknowledges the start, does not poll or use `wait:true`, and collects once after the notice. The [images retry and copy decision](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.md) tightens that description again and owns the completion sentence. Do not restore an Image2-style model-blind Job Conversation Node as the primary path; that would hide the terminal summary the agent needs for same-session retries.
 
 ## Alternatives considered
 

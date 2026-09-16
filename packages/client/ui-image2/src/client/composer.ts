@@ -228,7 +228,10 @@ export function apply(ctx: Context): void {
       // full-resolution bytes rather than the version tiles display.
       const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
       const blob = await (await fetch(url)).blob()
-      files.push(new File([blob], ref.name ?? 'image.png', { type: ref.mediaType }))
+      // Name extension must follow `ref.mediaType`: a default `.png` on JPEG
+      // bytes can make later intake treat the draft as the wrong raster type.
+      const ext = ref.mediaType === 'image/jpeg' ? 'jpg' : ref.mediaType.slice('image/'.length)
+      files.push(new File([blob], ref.name ?? `image.${ext}`, { type: ref.mediaType }))
     }
     const actx = ctx.sessions.scope(sessionId)
     if (actx === undefined) return
@@ -382,13 +385,15 @@ export function apply(ctx: Context): void {
   }
 
   /**
-   * Compile and send one Image2 submission. Rail images keep their composer
-   * order; `@subject` pictures follow in the order their chips appear, and a
+   * Compile and send one Image2 submission. A template base image comes first.
+   * Rail images keep their composer order; `@subject` pictures follow in the
+   * order their chips appear, and a
    * subject already on the rail reuses that slot instead of sending the same
    * picture twice. The prompt the vendor receives names each subject by the
    * position it actually occupies.
    * @param sessionId - session that receives the job events.
-   * @param request - the interceptor's view of the attempt plus the mode settings.
+   * @param request - the interceptor's view of the attempt plus the mode settings;
+   *   optional `baseImage` occupies the first image position.
    * @returns success, or the localized refusal the composer shows.
    */
   const submitImage2 = async (
@@ -401,6 +406,7 @@ export function apply(ctx: Context): void {
       model: Image2ModelSelection
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
+      baseImage?: EncodedImageAttachment
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const plan = planImage2Submission({
@@ -414,6 +420,7 @@ export function apply(ctx: Context): void {
       subjectOf: ref => resolveSubject(ref)?.subject,
       mention: (index, name) => t('subject.mention', { index, name }),
       note: count => t('subject.note', { count }),
+      ...(request.baseImage === undefined ? {} : { leadingSlotCount: 1 }),
     })
     if (!plan.ok) {
       return {
@@ -434,7 +441,7 @@ export function apply(ctx: Context): void {
       const { type: _type, ...image } = payload
       byDraft.set(id, image)
     })
-    const images: Image2GenerateImage[] = []
+    const images: Image2GenerateImage[] = request.baseImage === undefined ? [] : [request.baseImage]
     for (const slot of plan.slots) {
       if (slot.kind === 'attachment') {
         images.push(slot.ref)
@@ -460,7 +467,12 @@ export function apply(ctx: Context): void {
       variants: request.variants,
       ...images.length === 0 ? {} : { images },
     })
-    if (!result.ok) return { ok: false, message: result.error.code }
+    if (!result.ok) {
+      // Prefer the Host message when present: AttachmentError text (e.g. type
+      // mismatch) is folded into gateway/internal with an empty details bag.
+      const detail = typeof result.error.message === 'string' ? result.error.message.trim() : ''
+      return { ok: false, message: detail === '' ? result.error.code : detail }
+    }
     return { ok: true }
   }
 
@@ -559,8 +571,8 @@ export function apply(ctx: Context): void {
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
       listReferences: () => attachmentsOf(sessionId),
       listSubjectHistory: () => sessionHistory(sessionId),
-      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-        ctx.conversation.resolveImage(sessionId, ref, variant),
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, itemSessionId?: SessionId) =>
+        ctx.conversation.resolveImage(itemSessionId ?? sessionId, ref, variant),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
     }),

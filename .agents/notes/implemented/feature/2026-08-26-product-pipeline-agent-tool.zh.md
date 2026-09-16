@@ -12,7 +12,7 @@ Status: implemented
 
 ## Decision
 
-`@deepseek-ai/dsh-tool-product-pipeline` 在 `ctx.productPipeline` 上注册模型侧 `product_set` 工具。工具通过 `ctx.jobs`（kind `product-set`）启动 `run()`，立即返回 `{ kind: 'background', jobId }`，完成结果由 `job_output` / 通用任务完成通知收集。默认 `workflowId` 为内置帽子模板 `hat-62604171-v1`。完成文本包含 `publishedRoot`、失败主图/槽位/分支与 warnings。
+`@deepseek-ai/dsh-tool-product-pipeline` 在 `ctx.productPipeline` 上注册模型侧 `product_set` 工具。工具通过 `ctx.jobs`（kind `product-set`）启动 `run()`，立即返回 `{ kind: 'background', jobId }`，完成结果由 `job_output` / 通用任务完成通知收集。默认 `workflowId` 为内置帽子模板 `hat-62604171-v1`。完成文本是[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)所规定的中文短句。
 
 Host 内核新增 Remote `listCandidates`：在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。绝对网络路径不进入模型面。
 

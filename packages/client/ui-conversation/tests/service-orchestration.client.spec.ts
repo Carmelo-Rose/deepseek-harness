@@ -521,6 +521,24 @@ describe('sendSession submission echo', () => {
     await b.runtime.dispose()
   })
 
+  it('serializes the sniffed media type when File.type disagrees with the bytes', async () => {
+    const b = await echoBench()
+    try {
+      // JPEG SOI + APP0 marker; Browser MIME claims PNG from a renamed file.
+      const jpegBytes = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46)
+      const [attachment] = b.root.createDrafts(b.runtime.sessions.binding('s1')!.session.sessionId, [
+        new File([jpegBytes], 'renamed.png', { type: 'image/png' }),
+      ])
+      const encoded = await b.root.serializeDraftAttachments([attachment!.id])
+      expect(encoded.attachments).toEqual([
+        { type: 'image', mediaType: 'image/jpeg', data: expect.any(String), name: 'renamed.png' },
+      ])
+    } finally {
+      b.restore()
+    }
+    await b.runtime.dispose()
+  })
+
   it('preserves mixed image/file selection order through echo, prompt, and observed retirement', async () => {
     const b = await echoBench()
     try {

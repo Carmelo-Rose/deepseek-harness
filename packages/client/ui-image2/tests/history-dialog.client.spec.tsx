@@ -140,23 +140,18 @@ describe('Image2HistoryDialog', () => {
     await waitFor(() => { expect(listHistory).toHaveBeenCalledTimes(2) })
   })
 
-  it('drives favorite, reuse, and both reference actions', async () => {
+  it('drives favorite and reuse actions', async () => {
     const setFavorite = vi.fn(async () => undefined)
-    const attachImages = vi.fn(async () => undefined)
     const item = row({ jobId: 'j1' as Image2JobId })
     const { onRestore } = show(verbsOf({
       listHistory: async () => [item],
       setFavorite,
-      attachImages,
     }))
     await waitFor(() => { expect(screen.getByText('一只猫')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '收藏' }))
     await waitFor(() => { expect(setFavorite).toHaveBeenCalledWith('j1', true) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
     expect(onRestore).toHaveBeenCalledWith(item)
-    fireEvent.click(screen.getByRole('button', { name: '作为参考图' }))
-    await waitFor(() => { expect(attachImages).toHaveBeenCalledWith([image('a')]) })
-    fireEvent.click(await screen.findByRole('button', { name: '作为参考图继续生成：一只猫' }))
   })
 
   it('saves one history row as an inspiration template', async () => {
@@ -283,5 +278,41 @@ describe('Image2HistoryDialog', () => {
     const lightbox = await screen.findByRole('dialog', { name: '原图预览' })
     expect(within(lightbox).getByAltText('生成图片')).toBeTruthy()
     expect(screen.getByText('一只猫')).toBeTruthy()
+  })
+
+  it('passes row item.sessionId to loadImage', async () => {
+    const loadImage = vi.fn(async () => 'blob:scoped')
+    show(verbsOf({
+      listHistory: async () => [row({ jobId: 'j1' as Image2JobId, sessionId: 's-custom' as Image2HistoryItem['sessionId'] })],
+      loadImage,
+    }))
+    await waitFor(() => {
+      expect(loadImage).toHaveBeenCalledWith(image('a'), 'display', 's-custom')
+    })
+  })
+
+  it('copies the prompt to clipboard on clicking copy', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId, prompt: '猫咪提示词' })] }))
+    await waitFor(() => { expect(screen.getByText('猫咪提示词')).toBeTruthy() })
+    const copyButton = screen.getByRole('button', { name: '复制提示词' })
+    fireEvent.click(copyButton)
+    await waitFor(() => { expect(writeText).toHaveBeenCalledWith('猫咪提示词') })
+    expect(screen.getByText('已复制')).toBeTruthy()
+  })
+
+  it('shows an error state when thumbnail fails to load and retries on click', async () => {
+    let shouldFail = true
+    const loadImage = vi.fn(async (_ref: ImageAttachmentRef, variant: string) => {
+      if (variant === 'display' && shouldFail) throw new Error('thumb failed')
+      return 'blob:recovered'
+    })
+    show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
+    const retryButton = await screen.findByTitle('加载失败，点击重试')
+    expect(retryButton).toBeTruthy()
+    shouldFail = false
+    fireEvent.click(retryButton)
+    await waitFor(() => { expect(screen.getByAltText('一只猫')).toBeTruthy() })
   })
 })

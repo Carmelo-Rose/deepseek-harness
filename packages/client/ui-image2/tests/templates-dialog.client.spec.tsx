@@ -81,6 +81,49 @@ describe('Image2TemplateTrack', () => {
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', kind: 'saved' }))
   })
 
+  it('applies the card from Enter or Space, and ignores a click left over from a drag', () => {
+    const onApply = vi.fn()
+    render(
+      <Image2TemplateTrack
+        cards={cards}
+        activeId={null}
+        onApply={onApply}
+        onReorder={vi.fn()}
+        loadImage={verbsOf().loadImage}
+        label="生成模板"
+        t={t}
+      />,
+    )
+    const mine = screen.getByRole('button', { name: '我的模板' })
+    fireEvent.keyDown(mine, { key: 'Enter' })
+    fireEvent.keyDown(mine, { key: ' ' })
+    fireEvent.keyDown(mine, { key: 'a' })
+    expect(onApply).toHaveBeenCalledTimes(2)
+    onApply.mockClear()
+    drag(mine, screen.getByRole('button', { name: '电商详情页' }))
+    fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
+  it('applies a later click once the drag leftover has cleared', async () => {
+    const onApply = vi.fn()
+    render(
+      <Image2TemplateTrack
+        cards={cards}
+        activeId={null}
+        onApply={onApply}
+        onReorder={vi.fn()}
+        loadImage={verbsOf().loadImage}
+        label="生成模板"
+        t={t}
+      />,
+    )
+    drag(screen.getByRole('button', { name: '我的模板' }), screen.getByRole('button', { name: '电商详情页' }))
+    await new Promise<void>((resolve) => { window.setTimeout(resolve, 0) })
+    fireEvent.click(screen.getByRole('button', { name: '我的模板' }))
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }))
+  })
+
   it('submits the whole arrangement when one card is dragged onto another', () => {
     const onReorder = vi.fn()
     render(
@@ -151,8 +194,8 @@ describe('Image2TemplateTrack', () => {
       />,
     )
     // Nothing follows the card it swaps with, so it lands at the end.
-    fireEvent.keyDown(screen.getByRole('button', { name: '电影感三联剧照' }), { key: 'ArrowRight', altKey: true })
-    expect((onReorder.mock.calls[0] as [readonly string[]])[0].at(-1)).toBe('tpl-triptych')
+    fireEvent.keyDown(screen.getByRole('button', { name: '围巾标准摆拍' }), { key: 'ArrowRight', altKey: true })
+    expect((onReorder.mock.calls[0] as [readonly string[]])[0].at(-1)).toBe('tpl-scarf-fold')
   })
 
   it('moves a card with Alt and an arrow, and ignores every other key', () => {
@@ -296,5 +339,13 @@ describe('Image2TemplatesDialog', () => {
     expect((setTemplateOrder.mock.calls[0] as unknown as [readonly string[]])[0].slice(0, 2))
       .toEqual(['s1', 'tpl-ecommerce'])
     await waitFor(() => { expect(onChanged).toHaveBeenCalled() })
+  })
+
+  it('does not arrange when the drag starts on a row action', () => {
+    const setTemplateOrder = vi.fn(async () => undefined)
+    show(verbsOf({ setTemplateOrder }))
+    const rows = screen.getAllByRole('listitem')
+    drag(screen.getAllByRole('button', { name: '使用' })[0] as HTMLElement, rows[1] as HTMLElement)
+    expect(setTemplateOrder).not.toHaveBeenCalled()
   })
 })

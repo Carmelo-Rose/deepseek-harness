@@ -12,7 +12,7 @@ Users still need a one-click human entry for network-drive product folders, but 
 
 ## Decision
 
-`@deepseek-ai/dsh-tool-product-pipeline` registers the model-facing `product_set` tool over `ctx.productPipeline`. The tool starts `run()` through `ctx.jobs` with kind `product-set`, returns `{ kind: 'background', jobId }` immediately, and leaves completion collection to `job_output` / the generic job completion notice. Default `workflowId` is the built-in hat template `hat-62604171-v1`. Canonical completion text includes `publishedRoot`, failed mains/slots/branches, and warnings.
+`@deepseek-ai/dsh-tool-product-pipeline` registers the model-facing `product_set` tool over `ctx.productPipeline`. The tool starts `run()` through `ctx.jobs` with kind `product-set`, returns `{ kind: 'background', jobId }` immediately, and leaves completion collection to `job_output` / the generic job completion notice. Default `workflowId` is the built-in hat template `hat-62604171-v1`. Canonical completion text is the brief Chinese summary owned by the [images retry and copy decision](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.md).
 
 The Host kernel gains Remote `listCandidates`, which walks configured `sourceRoot` for directories that contain an immediate `原图/` child (bounded depth), returns relative paths sorted by name, and marks whether `detailRoot/<relativePath>` already exists. Absolute network paths never enter the model surface.
 

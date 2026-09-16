@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { Button, IconTrashOutline16, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -31,6 +31,11 @@ interface CardDrag {
     onKeyDown: (event: KeyboardEvent) => void
     'data-dragging'?: true
   }
+  /**
+   * True when the pointer gesture just finished as a drag, so the click some
+   * browsers still fire must not apply the card.
+   */
+  takeClick: () => boolean
 }
 
 /**
@@ -40,12 +45,14 @@ interface CardDrag {
  * pointer.
  * @param cards - the cards on screen, in display order.
  * @param onReorder - receives the new whole order.
- * @returns the per-card event bindings.
+ * @returns the per-card event bindings, plus `takeClick` for the leftover click.
  */
 function useCardDrag(
   cards: readonly Image2TemplateCard[],
   onReorder: (ids: readonly string[]) => void,
 ): CardDrag {
+  const draggingRef = useRef<string | null>(null)
+  const skipClickRef = useRef(false)
   const [dragging, setDragging] = useState<string | null>(null)
   const ids = cards.map(card => card.id)
 
@@ -54,27 +61,60 @@ function useCardDrag(
     if (next !== ids) onReorder(next)
   }
 
+  const end = (): void => {
+    draggingRef.current = null
+    setDragging(null)
+  }
+
   return {
+    takeClick: () => {
+      if (!skipClickRef.current) return false
+      skipClickRef.current = false
+      return true
+    },
     bind: (id: string) => ({
       draggable: true,
       onDragStart: (event: DragEvent) => {
+        const origin = event.target
+        const current = event.currentTarget
+        // Nested controls keep their own pointer contract; a drag that started
+        // on one must not steal the row. Chromium on Windows also refuses to
+        // drag a <button>, so the track card is a role=button div instead.
+        if (
+          origin instanceof Element
+          && current instanceof Element
+        ) {
+          const interactive = origin.closest('button, input, textarea, a')
+          if (interactive !== null && interactive !== current && current.contains(interactive)) {
+            event.preventDefault()
+            return
+          }
+        }
+        draggingRef.current = id
+        skipClickRef.current = true
         setDragging(id)
         event.dataTransfer.effectAllowed = 'move'
         // Firefox starts no drag at all without payload on the transfer.
         event.dataTransfer.setData('text/plain', id)
       },
       onDragOver: (event: DragEvent) => {
-        if (dragging === null) return
+        // A ref, not render state: native dragover can fire before React
+        // commits onDragStart, and without preventDefault the drop is refused.
+        if (draggingRef.current === null) return
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
       },
       onDrop: (event: DragEvent) => {
         event.preventDefault()
-        if (dragging === null) return
-        move(dragging, id)
-        setDragging(null)
+        const moved = draggingRef.current
+        if (moved === null) return
+        move(moved, id)
+        end()
       },
-      onDragEnd: () => { setDragging(null) },
+      onDragEnd: () => {
+        end()
+        window.setTimeout(() => { skipClickRef.current = false }, 0)
+      },
       onKeyDown: (event: KeyboardEvent) => {
         const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
         const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown'
@@ -121,7 +161,7 @@ export function TemplateCardThumb({ card, loadImage, className }: {
   }, [ref, loadImage])
 
   if (src === null) return <span className={className} aria-hidden />
-  return <img src={src} alt="" className={className} />
+  return <img src={src} alt="" className={className} draggable={false} />
 }
 
 /**
@@ -143,25 +183,39 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
   const drag = useCardDrag(cards, onReorder)
   return (
     <div className={css.track} role="group" aria-label={label}>
-      {cards.map(card => (
-        <button
-          key={card.id}
-          type="button"
-          className={css.card}
-          data-active={activeId === card.id || undefined}
-          data-image2-template-card={card.id}
-          aria-label={card.title}
-          title={card.description ?? card.prompt}
-          onClick={() => { onApply(card) }}
-          {...drag.bind(card.id)}
-        >
-          <TemplateCardThumb card={card} loadImage={loadImage} className={css.thumb} />
-          <span className={css.copy}>
-            <strong className={css.title}>{card.title}</strong>
-            <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
-          </span>
-        </button>
-      ))}
+      {cards.map((card) => {
+        const bind = drag.bind(card.id)
+        return (
+          <div
+            key={card.id}
+            role="button"
+            tabIndex={0}
+            className={css.card}
+            data-active={activeId === card.id || undefined}
+            data-image2-template-card={card.id}
+            aria-label={card.title}
+            title={card.description ?? card.prompt}
+            onClick={() => {
+              if (drag.takeClick()) return
+              onApply(card)
+            }}
+            {...bind}
+            onKeyDown={(event) => {
+              bind.onKeyDown(event)
+              if (event.defaultPrevented) return
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              onApply(card)
+            }}
+          >
+            <TemplateCardThumb card={card} loadImage={loadImage} className={css.thumb} />
+            <span className={css.copy}>
+              <strong className={css.title}>{card.title}</strong>
+              <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
+            </span>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -292,6 +346,7 @@ export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, on
       title={t('template.manage.title')}
       description={t('template.manage.description')}
       closeLabel={t('template.manage.close')}
+      className={css.manageDialog}
       contentClassName={css.manageContent}
     >
       <ul className={css.manageList}>
