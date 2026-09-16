@@ -4,7 +4,7 @@
  * These scripts run from a checkout, so each one reads the repository `.env`
  * before touching its own configuration. The body used to be copied into every
  * script; it lives here once so the duplication gate stays clean.
- * @module packages/media/product-pipeline/scripts/env
+ * @module @deepseek-ai/dsh-product-pipeline/scripts/env
  */
 import { readFileSync } from 'node:fs'
 
