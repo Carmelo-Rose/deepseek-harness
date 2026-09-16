@@ -153,14 +153,22 @@ describe('publishableImage', () => {
   it('refuses a target whose real path escapes the repository', () => {
     // Publication copies the bytes onto the site, so a reference reaching a
     // build-machine file must not be treated as an image the repository owns.
+    // The link is a directory junction: a file symlink needs a Windows
+    // privilege the runner may not hold, while a junction resolves through the
+    // same real path on every platform.
     const { root } = fixture()
     const outside = mkdtempSync(join(tmpdir(), 'dsh-doc-site-outside-'))
     roots.push(outside)
     writeFileSync(join(outside, 'secret.png'), 'not really a png\n')
-    symlinkSync(join(outside, 'secret.png'), join(root, 'packages/linked.png'))
+    const linkedDir = join(root, 'packages/linked')
+    symlinkSync(outside, linkedDir, 'junction')
 
-    expect(publishableImage(join(root, 'packages/linked.png'), realpathSync(root))).toBeUndefined()
-    expect(publishableImage(join(outside, 'secret.png'), realpathSync(root))).toBeUndefined()
+    try {
+      expect(publishableImage(join(linkedDir, 'secret.png'), realpathSync(root))).toBeUndefined()
+      expect(publishableImage(join(outside, 'secret.png'), realpathSync(root))).toBeUndefined()
+    } finally {
+      unlinkSync(linkedDir)
+    }
   })
 
   it('refuses a directory', () => {
