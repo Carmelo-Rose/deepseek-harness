@@ -103,11 +103,11 @@ Prefix-stable while the schemas are unchanged. `defaultLimit` and `timeoutMs` ap
 
 #### What the model sees
 
-`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
+`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early, then a **合格清单**: up to ten qualified offers as markdown images (`![title](absolute-main-image-path)`) paired with `[title](1688-url)` links. The tool description tells the model to paste that gallery into the assistant reply rather than inventing a title-only table. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
 
 #### Token effect
 
-Only the retained result or error adds tokens; resent until compaction. The report itself never enters the context — the model only ever sees the statistics line and the path.
+Only the retained result or error adds tokens; resent until compaction. The full CSV never enters the context — the model sees the statistics line, the path, and at most ten qualified image+link pairs.
 
 #### KV Cache effect
 

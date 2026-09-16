@@ -31,7 +31,7 @@ kind: "package-reference"
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
-标准清晰度的请求直接省略 `imageSize`——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及请求携带的 `imageSize` / `quality` / `background`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2` / `gpt-image-2-vip` / `nano-banana-fast` / `nano-banana-2`，内核只发送拿到的值。
+标准清晰度的请求直接省略 `imageSize`——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及请求携带的 `imageSize` / `quality` / `background`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
 
 每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 
@@ -45,7 +45,7 @@ kind: "package-reference"
 | `resultPath` | `/v1/api/result` | `baseUrl` 下的厂商 result 轮询路径。 |
 | `apiKey` | 省略 | 字面量厂商 API 密钥。非空时优先于 `apiKeyEnv`。没有内置密钥。 |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | 持有厂商 API 密钥的环境变量。 |
-| `model` | `gpt-image-2` | 请求省略 `model` 时使用的厂商模型。 |
+| `model` | `gpt-image-2.5` | 请求省略 `model` 时使用的厂商模型。 |
 | `timeoutMs` | `180000` | 覆盖全部槽位与尝试的整轮预算（毫秒）。 |
 | `pollIntervalMs` | `3000` | 厂商 result 轮询间隔（毫秒）。 |
 | `replyType` | `json` | generate 调用的厂商 `replyType`：`json`（同步）或 `async`（返回任务 id，再由内核轮询）。当代理读超时短于慢速高清渲染时设为 `async`。 |

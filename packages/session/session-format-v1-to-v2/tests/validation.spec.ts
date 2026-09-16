@@ -279,13 +279,13 @@ describe('released v2 Image2 checkpoints', () => {
             error: 'vendor rejected the request',
             errorSource: 'vendor',
             errorDetail: '{"error":"quota"}',
-            model: { model: 'gpt-image-2', quality: 'standard' },
+            model: { model: 'gpt-image-2.5', quality: 'standard' },
           },
         ],
         succeeded: 1,
         failed: 1,
         stopped: false,
-        model: 'gpt-image-2-vip',
+        model: 'gpt-image-2.5-sunburst',
         ...(imageSize === undefined ? {} : { imageSize }),
       },
     }
@@ -342,13 +342,13 @@ describe('released v2 Image2 checkpoints', () => {
       slots[0]!['image'] = { attachmentId: 'attachment-1' }
     }), /lacks required member/],
     ['unknown model quality tier', image2Drift((data) => {
-      data['model'] = { model: 'gpt-image-2', quality: 'draft', size: '4K' }
+      data['model'] = { model: 'gpt-image-2.5', quality: 'draft', size: '4K' }
     }), /quality must be one of hd/],
     ['unknown model background', image2Drift((data) => {
-      data['model'] = { model: 'gpt-image-2', quality: 'standard', background: 'white' }
+      data['model'] = { model: 'gpt-image-2.5', quality: 'standard', background: 'white' }
     }), /background must be one of transparent/],
     ['empty model effort', image2Drift((data) => {
-      data['model'] = { model: 'gpt-image-2', quality: 'standard', effort: '' }
+      data['model'] = { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: '' }
     }), /effort must be a non-empty string/],
     ['standard selection carrying an output size', image2Drift((data) => {
       data['model'] = { model: 'gpt-image-2.5', quality: 'standard', size: '4K' }

@@ -286,7 +286,7 @@ describe('Image2ModeService', () => {
       generateCalls += 1
       if (generateCalls <= 3) return new Response('blocked', { status: 400 })
       const body = JSON.parse((init?.body as string) ?? '{}') as { model?: string }
-      expect(body.model).toBe('gpt-image-2')
+      expect(body.model).toBe('gpt-image-2.5')
       return jsonResponse({ results: [{ url: 'https://cdn.example/downgraded.png' }] })
     }))
     const session = ctx.sessions.create(SessionId('image2-downgrade'))
@@ -295,30 +295,30 @@ describe('Image2ModeService', () => {
       prompt: '降级',
       aspectRatio: '9:16',
       variants: 1,
-      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' },
     })
     expect(generated.ok).toBe(true)
     if (!generated.ok) return
     expect(generated.value.snapshot.failed).toBe(1)
-    expect(generated.value.snapshot.model).toBe('gpt-image-2.5-flare')
+    expect(generated.value.snapshot.model).toBe('gpt-image-2.5-sunburst')
 
     const retried = await ctx.image2.retrySlot({
       sessionId: session.id,
       jobId: generated.value.jobId,
       index: 0,
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
     })
     expect(retried.ok).toBe(true)
     if (!retried.ok) return
     // The job's own model/size identity never changes from a single-slot retry.
-    expect(retried.value.snapshot.model).toBe('gpt-image-2.5-flare')
+    expect(retried.value.snapshot.model).toBe('gpt-image-2.5-sunburst')
     expect(retried.value.snapshot.imageSize).toBe('2K')
     // Only the retried slot carries the override it actually ran on.
     expect(retried.value.snapshot.slots[0]?.status).toBe('succeeded')
-    expect(retried.value.snapshot.slots[0]?.model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(retried.value.snapshot.slots[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items[0]?.snapshot.slots[0]?.model).toEqual({
-      model: 'gpt-image-2', quality: 'standard',
+      model: 'gpt-image-2.5', quality: 'standard',
     })
   })
 
@@ -488,7 +488,7 @@ describe('Image2ModeService', () => {
       succeeded: 1,
       failed: 0,
       stopped: false,
-      model: 'gpt-image-2',
+      model: 'gpt-image-2.5',
     }
     vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValue({
       result: Promise.resolve(terminal),
@@ -588,7 +588,7 @@ describe('Image2ModeService', () => {
       sessionId: 'session-1',
       prompt: 'schema',
       generationPrompt: 'schema',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 2,
       snapshot: {
@@ -598,14 +598,14 @@ describe('Image2ModeService', () => {
             attachmentId: 'sha256:ab', mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'out.png',
           },
         }],
-        succeeded: 1, failed: 0, stopped: false, model: 'nano-banana-2', imageSize: '4K',
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5-sunburst', imageSize: '4K',
       },
       references: [],
       favorite: false,
     })
     expect(parsed.snapshot.slots[0]?.image?.name).toBe('out.png')
     expect(parsed.snapshot.imageSize).toBe('4K')
-    expect(parsed.model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
+    expect(parsed.model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' })
   })
 
   it('parses a history row carrying the optional background and effort axes', () => {
@@ -615,35 +615,27 @@ describe('Image2ModeService', () => {
       sessionId: 'session-1',
       prompt: 'schema',
       generationPrompt: 'schema',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'high' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high' },
       aspectRatio: '9:16',
       variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'succeeded', attempt: 1 }],
-        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2-vip', imageSize: '4K',
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5-sunburst', imageSize: '4K',
       },
       references: [],
       favorite: false,
     })
     expect(parsed.model).toEqual({
-      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })
   })
 })
 
 describe('Image2 model routing', () => {
   const ROUTES = [
-    [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined, undefined],
-    // gpt-image-2-vip's vendor route takes only `quality: 'medium'` and the UI
-    // exposes no effort control for it, so it is forced by default.
-    [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K', 'medium'],
     [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined, undefined],
-    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.5-flare', '2K', undefined],
-    [{ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.5-flare', '4K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
-    [{ model: 'nano-banana-2', quality: 'standard' }, 'nano-banana-fast', undefined, undefined],
-    [{ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'nano-banana-2', '4K', undefined],
   ] as const
 
   it('maps every legal selection onto its vendor model and size', () => {
@@ -655,39 +647,30 @@ describe('Image2 model routing', () => {
       })
       expect(isImage2ModelSelection(selection)).toBe(true)
     }
-    // Nano Banana Pro and 1K HD are gone and each model keeps only its own
-    // capability: a standard-only model takes no HD, an HD-only model takes no
-    // standard, an HD model rejects a size it does not offer, and a standard arm
-    // carries no size.
     expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '1K' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '2K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-flare', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'standard' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', size: '4K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '3K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'sdxl', quality: 'standard' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'ultra' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'ultra' })).toBe(false)
     expect(isImage2ModelSelection(null)).toBe(false)
   })
 
   it('layers the optional background and effort axes onto any route', () => {
-    // `resolveImage2Model` forwards them as the vendor `background` / `quality`
-    // fields; `auto` and absence both send no `quality`.
     expect(resolveImage2Model({ model: 'gpt-image-2.5', quality: 'standard', effort: 'high' }))
       .toEqual({ model: 'gpt-image-2.5', quality: 'high' })
     expect(resolveImage2Model({ model: 'gpt-image-2.5', quality: 'standard', effort: 'auto' }))
       .toEqual({ model: 'gpt-image-2.5' })
     expect(resolveImage2Model({
-      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent', effort: 'max',
-    })).toEqual({ model: 'gpt-image-2-vip', imageSize: '4K', quality: 'max', background: 'transparent' })
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'max',
+    })).toEqual({ model: 'gpt-image-2.5-sunburst', imageSize: '4K', quality: 'max', background: 'transparent' })
 
-    // The wire check validates the axes by value, not by model capability.
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', effort: 'high' })).toBe(true)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', background: 'transparent' })).toBe(true)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', effort: 'ultra' })).toBe(false)
-    expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'standard', background: 'blur' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', effort: 'high' })).toBe(true)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', background: 'transparent' })).toBe(true)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', effort: 'ultra' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', background: 'blur' })).toBe(false)
   })
 
   it('records a 2K HD run on the snapshot and encodes it as pixel dimensions on the body', async () => {
@@ -701,17 +684,15 @@ describe('Image2 model routing', () => {
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
-      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'medium' },
       aspectRatio: '9:16',
       variants: 1,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    // The flare is a pixel-dimension model, so the vendor body carries the size
-    // inside aspectRatio and no imageSize; the Image2 snapshot keeps the HD size.
-    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-flare', aspectRatio: '1152x2048' })
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-sunburst', aspectRatio: '1152x2048', quality: 'medium' })
     expect(bodies[0]).not.toHaveProperty('imageSize')
-    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-flare', imageSize: '2K' })
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-sunburst', imageSize: '2K' })
   })
 
   it('sends the resolved model and size, and records both on the snapshot', async () => {
@@ -725,17 +706,18 @@ describe('Image2 model routing', () => {
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 1,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(bodies[0]).toMatchObject({ model: 'nano-banana-2', imageSize: '4K' })
-    expect(result.value.snapshot).toMatchObject({ model: 'nano-banana-2', imageSize: '4K' })
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-sunburst', aspectRatio: '2160x3840' })
+    expect(bodies[0]).not.toHaveProperty('imageSize')
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-sunburst', imageSize: '4K' })
   })
 
-  it('defaults an omitted selection to GPT Image 2 standard and refuses an illegal pair', async () => {
+  it('defaults an omitted selection to GPT Image 2.5 standard and refuses an illegal pair', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
@@ -749,12 +731,12 @@ describe('Image2 model routing', () => {
       aspectRatio: '9:16',
       variants: 1,
     })
-    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2' })
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5' })
     expect(bodies[0]).not.toHaveProperty('imageSize')
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '1K' } as never,
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '3K' } as never,
       aspectRatio: '9:16',
       variants: 1,
     })).rejects.toThrow(/supported model\/quality pair/u)
@@ -767,8 +749,6 @@ describe('Image2 model routing', () => {
       if (!String(input).endsWith('/generate')) return pngResponse()
       generateCalls += 1
       prompts.push((JSON.parse(init?.body ?? '{}') as { prompt: string }).prompt)
-      // The first attempt of the first slot fails so the row keeps a hole to
-      // retry; every later attempt succeeds.
       if (generateCalls === 1) return new Response('nope', { status: 500 })
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
@@ -777,7 +757,7 @@ describe('Image2 model routing', () => {
       sessionId: session.id,
       prompt: '把 @帽子 放到桌上',
       generationPrompt: '把 参考图1（帽子） 放到桌上',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
       aspectRatio: '9:16',
       variants: 1,
     })
@@ -787,10 +767,9 @@ describe('Image2 model routing', () => {
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
     expect(start?.type).toBe('image2/job-start')
     if (start?.type !== 'image2/job-start') return
-    // The card shows what the user wrote; the event still records what was sent.
     expect(start.data.prompt).toBe('把 @帽子 放到桌上')
     expect(start.data.generationPrompt).toBe('把 参考图1（帽子） 放到桌上')
-    expect(start.data.model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    expect(start.data.model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
 
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
@@ -799,7 +778,7 @@ describe('Image2 model routing', () => {
       sessionId: session.id,
       prompt: '把 @帽子 放到桌上',
       generationPrompt: '把 参考图1（帽子） 放到桌上',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
     })
 
     prompts.length = 0
@@ -847,7 +826,7 @@ describe('Image2 regenerate', () => {
       sessionId: session.id,
       prompt: '一只猫',
       generationPrompt: '一只猫，参考图1（猫）',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
       aspectRatio: '16:9',
       variants: 1,
     })
@@ -867,7 +846,7 @@ describe('Image2 regenerate', () => {
       jobId: again.value.jobId,
       prompt: '一只猫',
       generationPrompt: '一只猫，参考图1（猫）',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
       aspectRatio: '16:9',
       variants: 1,
     })
@@ -910,7 +889,7 @@ describe('Image2 saved templates', () => {
     const saved = await ctx.image2.saveTemplate({
       title: '  夜间直闪  ',
       prompt: '把这张照片变成夜间直闪风格',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
       aspectRatio: '3:4',
       thumbnail,
     })
@@ -919,7 +898,7 @@ describe('Image2 saved templates', () => {
     expect(saved.value).toMatchObject({
       title: '夜间直闪',
       prompt: '把这张照片变成夜间直闪风格',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
       aspectRatio: '3:4',
       thumbnail,
     })

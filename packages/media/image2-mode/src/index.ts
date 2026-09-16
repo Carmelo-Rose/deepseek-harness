@@ -24,6 +24,7 @@ import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
+  withDefaultImage2Effort,
 } from './types.ts'
 import type {
   Image2AspectRatio,
@@ -208,7 +209,7 @@ function image2Charges(selection: Image2ModelSelection): readonly EntitlementCha
 
 /**
  * Resolve the default selection this composition may actually run. The shipped
- * default is `gpt-image-2` at standard quality; a composition that forbids that
+ * default is `gpt-image-2.5` at standard quality; a composition that forbids that
  * model would otherwise have `resolveSelection(undefined)` hand back a value
  * the very next check refuses, so the default follows the permitted set: the
  * first permitted model, at standard quality when it takes one, otherwise at
@@ -272,20 +273,22 @@ function quotaDeniedSnapshot(
 /**
  * Resolve the request's model selection, defaulting an omitted one and
  * rejecting anything outside the per-model legal routes (an unknown model, or a
- * quality/size pair the model cannot take) loudly.
+ * quality/size pair the model cannot take) loudly. Either way the result is
+ * completed with the model's product default effort tier, so a route that takes
+ * no `auto` never reaches the session log or the kernel without one.
  * @param selection - the wire selection, possibly absent.
  * @param policy - the composition's entitlement policy, which narrows the default.
- * @returns the validated selection.
+ * @returns the validated, effort-completed selection.
  */
 function resolveSelection(
   selection: Image2ModelSelection | undefined,
   policy: EntitlementPolicyService | undefined,
 ): Image2ModelSelection {
-  if (selection === undefined) return resolveDefaultSelection(policy)
+  if (selection === undefined) return withDefaultImage2Effort(resolveDefaultSelection(policy))
   if (!isImage2ModelSelection(selection)) {
     throw new Error('image2: model must be a supported model/quality pair')
   }
-  return selection
+  return withDefaultImage2Effort(selection)
 }
 
 /**

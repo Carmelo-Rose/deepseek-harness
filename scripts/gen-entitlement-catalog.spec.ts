@@ -113,7 +113,9 @@ describe('the committed artifact', () => {
 
   it('publishes the image2 model list the consumer declares', () => {
     const models = buildEntitlementCatalog().find(row => row.key === 'image2.model')
-    expect(models?.values).toContain('nano-banana-2')
+    expect(models?.values).toContain('gpt-image-2.5')
+    expect(models?.values).toContain('gpt-image-2.5-sunburst')
+    expect(models?.values).not.toContain('doubao-seedream-5.0-lite')
     expect(models?.valueKind).toBe('string')
   })
 })

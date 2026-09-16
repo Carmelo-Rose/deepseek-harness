@@ -198,7 +198,7 @@ describe('imageGeneration vendor flow', () => {
     })
     expect(snapshot.succeeded).toBe(1)
     expect(snapshot.failed).toBe(0)
-    expect(snapshot.model).toBe('gpt-image-2')
+    expect(snapshot.model).toBe('gpt-image-2.5')
     expect(snapshot.slots[0]).toMatchObject({ index: 0, status: 'succeeded', attempt: 1 })
     expect(snapshot.slots[0]?.image).toMatchObject({ mediaType: 'image/png', width: 64, height: 64 })
     expect(savedImages).toHaveLength(1)

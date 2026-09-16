@@ -37,7 +37,7 @@ const CATALOG = {
     axisName: 'Models',
     axisNameZh: '可用模型',
     valueKind: 'string',
-    values: ['gpt-image-2', 'nano-banana-2'],
+    values: ['gpt-image-2.5'],
   }],
 }
 
@@ -57,7 +57,7 @@ function deployment(users: string): GatewayConfig {
     "  name: '@deepseek-ai/dsh-entitlement-policy'",
     '  config:',
     '    allow:',
-    "      image2.model: ['gpt-image-2', 'nano-banana-2']",
+    "      image2.model: ['gpt-image-2.5']",
     '',
   ].join('\n'))
 
@@ -67,7 +67,7 @@ function deployment(users: string): GatewayConfig {
     "  name: '@deepseek-ai/dsh-entitlement-policy'",
     '  config:',
     '    allow:',
-    "      image2.model: ['gpt-image-2']",
+    "      image2.model: ['gpt-image-2.5']",
     '',
   ].join('\n'))
   const adminOverlay = join(root, 'admin.cordis.patch.yml')
@@ -314,7 +314,7 @@ describe('writing entitlements through the API', () => {
     const config = deployment(ADMIN_AND_MEMBER)
     const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member', {
       origin: `http://${HOST}`,
-      body: { allow: { 'image2.model': ['gpt-image-2'] }, dailyLimits: {} },
+      body: { allow: { 'image2.model': ['gpt-image-2.5'] }, dailyLimits: {} },
     }))
     expect(res.status).toBe(200)
     expect(res.json().affected).toEqual(['bob'])
@@ -326,7 +326,7 @@ describe('writing entitlements through the API', () => {
     const config = deployment(ADMIN_AND_MEMBER)
     const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member', {
       origin: `http://${HOST}`,
-      body: { allow: { 'image2.model': ['nano-banana-3'] }, dailyLimits: {} },
+      body: { allow: { 'image2.model': ['gpt-image-9.0'] }, dailyLimits: {} },
     }))
     expect(res.status).toBe(400)
     expect(String(res.json().error)).toMatch(/allow\.image2\.model/u)

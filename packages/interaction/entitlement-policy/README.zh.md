@@ -74,11 +74,11 @@ ctx.inject(['entitlementPolicy'], (scope) => {
 config:
   resetTimezone: Asia/Shanghai
   allow:
-    image2.model: ['gpt-image-2', 'nano-banana-2']
+    image2.model: ['gpt-image-2.5']
     image2.hdSize: []
   dailyLimits:
     image2.model:
-      gpt-image-2: 100
+      gpt-image-2.5: 100
 ```
 
 配置一个消费方并不提供的取值，会在 `declare()` 处让该组合加载失败，并指明提供的集合。而一个没有任何消费方声明的已配置键无法在加载时失败——Cordis 没有任何钩子报告「所有插件都已挂载」——因此改由 [`verify-entitlement-keys`](../../../scripts/verify-entitlement-keys.ts) 在构建期拒绝它。

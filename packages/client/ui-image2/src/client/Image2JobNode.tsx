@@ -54,7 +54,7 @@ export type Image2JobNodeProps =
 export function Image2JobNode({
   node, loadImage, retrySlot, regenerate, useAsReference, saveTemplate, split, t,
 }: Image2JobNodeProps) {
-  const { jobId, prompt, aspectRatio, variants, snapshot, status, model } = node.data
+  const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
@@ -77,7 +77,11 @@ export function Image2JobNode({
             variants,
             ratio: aspectRatio,
           })
+  // Whole-batch header actions stay on the current settled status. Per-slot
+  // re-runs stay available after the first settle so siblings remain actionable
+  // while one slot is regenerating in place (status flips back to running).
   const settled = status === 'completed'
+  const slotActionsReady = settledOnce
   const firstImage = snapshot.slots.find(slot => slot.image !== undefined)?.image
   const savedRatio = image2AspectRatioOf(aspectRatio)
   const templateDraft = {
@@ -147,19 +151,19 @@ export function Image2JobNode({
           slots={snapshot.slots}
           aspectRatio={aspectRatio}
           loadImage={loadImage}
-          // A re-run only makes sense once this job settled: a live run may
-          // still turn the slot around on its own retries.
-          onRetry={settled
+          // First settle unlocks slot actions; they stay through an in-place
+          // retry so a sibling failure remains actionable while one slot runs.
+          onRetry={slotActionsReady
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
-          onRegenerate={settled
+          onRegenerate={slotActionsReady
             ? (index: number) => { void retrySlot(jobId, index) }
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}
-          onDowngrade={settled
+          onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
               void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
             }

@@ -51,12 +51,11 @@ export function image2RatioShape(ratio: string): readonly [number, number] {
 }
 
 /**
- * The five model names the Image2 UI shows, in menu order. Vendor variant ids
- * (`-vip`, `-fast`) never appear here: the Host resolves them from the model +
- * quality pair.
+ * The two model names the Image2 UI shows, in menu order. Vendor variant ids
+ * never appear here: the Host resolves them from the model + quality pair.
  */
 export const IMAGE2_MODEL_CHOICES = [
-  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'nano-banana-2',
+  'gpt-image-2.5', 'gpt-image-2.5-sunburst',
 ] as const satisfies readonly Image2ModelChoice[]
 
 /** The high-definition sizes offered beside the standard option, in menu order. */
@@ -64,37 +63,47 @@ export const IMAGE2_HD_SIZES = ['2K', '4K'] as const satisfies readonly Image2Hd
 
 /**
  * Models whose vendor route takes a user-chosen effort tier; mirrors
- * `IMAGE2_EFFORT_MODELS` in image2-mode. Plain `gpt-image-2` / `gpt-image-2.5`
- * only ever take `auto` (nothing to pick), and HD `gpt-image-2` (`-vip`) takes
- * only `medium` — the Host defaults both without a menu.
+ * `IMAGE2_EFFORT_MODELS` in image2-mode. Plain `gpt-image-2.5` takes no effort
+ * menu.
  */
 export const IMAGE2_EFFORT_MODELS = [
-  'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+  'gpt-image-2.5-sunburst',
 ] as const satisfies readonly Image2ModelChoice[]
 
 /**
- * Per-model legal effort tiers for the two in {@link IMAGE2_EFFORT_MODELS}, in
- * menu order; mirrors `IMAGE2_MODEL_EFFORT_TIERS` in image2-mode. Neither
- * model's vendor route takes `auto`; a model not listed here takes no tier at
- * all and shows no flyout.
+ * Per-model legal effort tiers for the ones in {@link IMAGE2_EFFORT_MODELS}, in
+ * menu order; mirrors `IMAGE2_MODEL_EFFORT_TIERS` in image2-mode. Sunburst's
+ * vendor route takes no `auto`; a model not listed here takes no tier at all
+ * and shows no flyout.
  */
 export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
-  'gpt-image-2': [],
   'gpt-image-2.5': [],
-  'gpt-image-2.5-flare': ['low', 'medium', 'high'],
   'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
-  'nano-banana-2': [],
 }
 
 /**
  * The effort tier a model starts on when nothing carries across from the
  * previous selection — a product default, not a vendor requirement (the
- * vendor tolerates the field being absent for either model). A model absent
- * here starts with no effort at all.
+ * vendor tolerates the field being absent). A model absent here starts with
+ * no effort at all.
  */
 export const IMAGE2_MODEL_DEFAULT_EFFORT: Readonly<Partial<Record<Image2ModelChoice, Image2Effort>>> = {
-  'gpt-image-2.5-flare': 'medium',
   'gpt-image-2.5-sunburst': 'high',
+}
+
+/**
+ * Complete a selection the UI built with the product default effort tier, the
+ * mirror of `withDefaultImage2Effort` in image2-mode. Every path that
+ * materializes a selection rather than carrying the live one — the entitlement
+ * fallback, a template's forced route — runs through here, so a sunburst
+ * selection is never left without the tier its flyout shows.
+ * @param selection - the selection to complete.
+ * @returns the same selection, or a frozen copy carrying the default tier.
+ */
+export function image2WithDefaultEffort(selection: Image2ModelSelection): Image2ModelSelection {
+  if (selection.effort !== undefined) return selection
+  const effort = IMAGE2_MODEL_DEFAULT_EFFORT[selection.model]
+  return effort === undefined ? selection : Object.freeze({ ...selection, effort })
 }
 
 /**
@@ -103,19 +112,16 @@ export const IMAGE2_MODEL_DEFAULT_EFFORT: Readonly<Partial<Record<Image2ModelCho
  * so an HD-only model never shows a standard row and vice versa.
  */
 export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
-  'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
   'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
-  'gpt-image-2.5-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
-  'nano-banana-2': { supportsStandard: true, hdSizes: ['4K'] },
 }
 
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'
 
-/** The Image2 default: GPT Image 2 at standard quality; mirrors `IMAGE2_DEFAULT_MODEL` in image2-mode. */
+/** The Image2 default: GPT Image 2.5 at standard quality; mirrors `IMAGE2_DEFAULT_MODEL` in image2-mode. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2',
+  model: 'gpt-image-2.5',
   quality: 'standard',
 })
 

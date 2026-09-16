@@ -42,7 +42,7 @@ const CATALOG: EntitlementCatalog = {
       axisName: 'Models',
       axisNameZh: '可用模型',
       valueKind: 'string',
-      values: ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2'],
+      values: ['gpt-image-2.5', 'gpt-image-2.5-sunburst'],
     },
     {
       key: 'image2.variants',
@@ -81,7 +81,7 @@ function deployment(over: Partial<GatewayConfig> = {}): GatewayConfig {
     '  config:',
     '    resetTimezone: Asia/Shanghai',
     '    allow:',
-    "      image2.model: ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2']",
+    "      image2.model: ['gpt-image-2.5', 'gpt-image-2.5-sunburst']",
     "      image2.variants: [1, 2, 4]",
     '',
   ].join('\n'))
@@ -93,7 +93,7 @@ function deployment(over: Partial<GatewayConfig> = {}): GatewayConfig {
     "  name: '@deepseek-ai/dsh-entitlement-policy'",
     '  config:',
     '    allow:',
-    "      image2.model: ['gpt-image-2', 'nano-banana-2']",
+    "      image2.model: ['gpt-image-2.5']",
     '',
   ].join('\n'))
 
@@ -112,8 +112,8 @@ function deployment(over: Partial<GatewayConfig> = {}): GatewayConfig {
 }
 
 const DRAFT: EntitlementDraft = {
-  allow: { 'image2.model': ['gpt-image-2'], 'image2.variants': [1] },
-  dailyLimits: { 'image2.model': { 'gpt-image-2': 5 } },
+  allow: { 'image2.model': ['gpt-image-2.5'], 'image2.variants': [1] },
+  dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } },
   resetTimezone: 'Asia/Shanghai',
 }
 
@@ -129,14 +129,14 @@ describe('validating a draft against the catalog', () => {
   })
 
   it('refuses a value outside the vocabulary, naming the legal ones', () => {
-    const problems = validateEntitlements(CATALOG, { allow: { 'image2.model': ['nano-banana-3'] }, dailyLimits: {} })
-    expect(problems[0]?.message).toMatch(/gpt-image-2, gpt-image-2\.5, nano-banana-2/u)
+    const problems = validateEntitlements(CATALOG, { allow: { 'image2.model': ['gpt-image-9.0'] }, dailyLimits: {} })
+    expect(problems[0]?.message).toMatch(/gpt-image-2\.5, gpt-image-2\.5-sunburst/u)
   })
 
   it('refuses a fractional or negative daily limit', () => {
     const problems = validateEntitlements(CATALOG, {
       allow: {},
-      dailyLimits: { 'image2.model': { 'gpt-image-2': 1.5, 'nano-banana-2': -1 } },
+      dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1.5, 'gpt-image-2.5-sunburst': -1 } },
     })
     expect(problems).toHaveLength(2)
     expect(problems.every(problem => /whole number of units/u.test(problem.message))).toBe(true)
@@ -160,7 +160,7 @@ describe('validating a draft against the catalog', () => {
   it('collects every problem in one pass instead of stopping at the first', () => {
     const problems = validateEntitlements(CATALOG, {
       allow: { 'image2.model': ['nope'] },
-      dailyLimits: { 'image2.model': { 'gpt-image-2': -1 } },
+      dailyLimits: { 'image2.model': { 'gpt-image-2.5': -1 } },
       resetTimezone: 'Nowhere/Here',
     })
     expect(problems.length).toBeGreaterThanOrEqual(3)
@@ -179,8 +179,8 @@ describe('the generated overlay', () => {
     expect(rows[0]?.name).toBe('@deepseek-ai/dsh-entitlement-policy')
     expect(rows[0]?.config).toEqual({
       resetTimezone: 'Asia/Shanghai',
-      allow: { 'image2.model': ['gpt-image-2'], 'image2.variants': [1] },
-      dailyLimits: { 'image2.model': { 'gpt-image-2': 5 } },
+      allow: { 'image2.model': ['gpt-image-2.5'], 'image2.variants': [1] },
+      dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } },
     })
   })
 
@@ -219,7 +219,7 @@ describe('layering', () => {
     const patches = [...config.patches, ...resolveRolePatches(config, 'bob', 'member')]
     const provenance = resolveProvenance(config, patches)
     expect(provenance.layers.map(layer => layer.layer)).toEqual(['shared', 'role', 'console'])
-    expect(provenance.effective.allow['image2.model']).toEqual(['gpt-image-2'])
+    expect(provenance.effective.allow['image2.model']).toEqual(['gpt-image-2.5'])
     expect(provenance.allowSources['image2.model']?.layer).toBe('console')
   })
 

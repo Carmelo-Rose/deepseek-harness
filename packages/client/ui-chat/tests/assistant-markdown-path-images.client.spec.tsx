@@ -24,6 +24,13 @@ describe('localPathMediaUrl', () => {
       .toBe(`https://127.0.0.1:3080/api/file?path=${encodeURIComponent('/tmp/graph.png')}`)
   })
 
+  it('maps Windows drive paths (forward or backslash) to the file API', () => {
+    expect(localPathMediaUrl('http:', ORIGIN, 'D:/hyk_sort/report/images/90001.jpg'))
+      .toBe(`${ORIGIN}/api/file?path=${encodeURIComponent('D:/hyk_sort/report/images/90001.jpg')}`)
+    expect(localPathMediaUrl('http:', ORIGIN, 'C:\\tmp\\x.png'))
+      .toBe(`${ORIGIN}/api/file?path=${encodeURIComponent('C:\\tmp\\x.png')}`)
+  })
+
   it('keeps non-HTTP transports inert', () => {
     expect(localPathMediaUrl('file:', 'file:///app', '/tmp/graph.png')).toBeUndefined()
     expect(localPathMediaUrl('ws:', ORIGIN, '/tmp/graph.png')).toBeUndefined()
@@ -33,7 +40,7 @@ describe('localPathMediaUrl', () => {
     expect(localPathMediaUrl('http:', ORIGIN, '')).toBeUndefined()
     expect(localPathMediaUrl('http:', ORIGIN, '//cdn.example.com/x.png')).toBeUndefined()
     expect(localPathMediaUrl('http:', ORIGIN, 'relative.png')).toBeUndefined()
-    expect(localPathMediaUrl('http:', ORIGIN, 'C:\\tmp\\x.png')).toBeUndefined()
+    expect(localPathMediaUrl('http:', ORIGIN, 'D:relative.png')).toBeUndefined()
   })
 
   it('encodes the full path including spaces', () => {
@@ -70,5 +77,21 @@ describe('AssistantMarkdown local-path images', () => {
     )
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toContain('diagram')
+  })
+
+  it('renders a Windows drive image path through the same-origin API', () => {
+    const { container } = render(
+      <AssistantMarkdown
+        blocks={[textBlock('See ![offer](D:/hyk_sort/report/images/90001.jpg).')]}
+        streaming={false}
+        renderMessageImages={renderMessageImages}
+        t={t}
+      />,
+    )
+    const image = container.querySelector('img')
+    expect(image?.getAttribute('alt')).toBe('offer')
+    const url = new URL(image?.getAttribute('src') ?? '')
+    expect(url.pathname).toBe('/api/file')
+    expect(url.searchParams.get('path')).toBe('D:/hyk_sort/report/images/90001.jpg')
   })
 })

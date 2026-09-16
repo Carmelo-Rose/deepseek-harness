@@ -19,10 +19,10 @@ const row = (over: Partial<Image2HistoryItem> & { jobId: Image2JobId }): Image2H
   sessionId: 's1' as Image2HistoryItem['sessionId'],
   prompt: '一只猫',
   generationPrompt: '一只猫',
-  model: { model: 'gpt-image-2', quality: 'standard' },
+  model: { model: 'gpt-image-2.5', quality: 'standard' },
   aspectRatio: '1:1',
   variants: 1,
-  snapshot: { slots: [], succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2' },
+  snapshot: { slots: [], succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5' },
   references: [],
   favorite: false,
   ...over,
@@ -42,7 +42,7 @@ describe('image2HistoryImages', () => {
         succeeded: 2,
         failed: 1,
         stopped: false,
-        model: 'gpt-image-2',
+        model: 'gpt-image-2.5',
       },
     })
     expect(image2HistoryImages(item).map(ref => ref.attachmentId))

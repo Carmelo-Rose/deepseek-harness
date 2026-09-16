@@ -54,7 +54,7 @@ describe('image2TemplateCards', () => {
   it('carries the settings a saved card reproduces', () => {
     const [card] = image2TemplateCards({
       saved: [saved('s1', '带参数', {
-        model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+        model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
         aspectRatio: '16:9',
         thumbnail: {
           attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
@@ -69,7 +69,7 @@ describe('image2TemplateCards', () => {
     })
     expect(card).toMatchObject({
       kind: 'saved',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
       aspectRatio: '16:9',
       thumbnailRef: { attachmentId: 'sha256:a' },
     })

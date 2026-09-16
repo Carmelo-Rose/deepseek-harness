@@ -32,7 +32,7 @@ kind: "package-group"
 | [`media-upload-tos/`](media-upload-tos/README.zh.md) | `ctx.mediaUpload` 的火山引擎 TOS provider：带签名 PUT 进私有桶，外加短时效预签名 URL | （注册到 `ctx.mediaUpload`） |
 | [`video-resolve/`](video-resolve/README.zh.md) | 视频解析 seam：由平台 provider 把分享页 URL 变成可下载的视频字节 | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.zh.md) | `ctx.videoResolve` 的抖音 provider：用真实浏览器打开分享页并下载无水印源 | （注册到 `ctx.videoResolve`） |
-| [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 厂商的图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
+| [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/regenerate、可忽略的 `image2/job` 事件、工作区级历史与收藏的灵感模板 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
 | [`product-pipeline/`](product-pipeline/README.zh.md) | 商品套图生成内核：抠图、WhiteField 主图/SKU、付费详情槽、拼版、原子发布。经 overlay 挂载，不在默认 web-app roster 中 | `ctx.productPipeline` |

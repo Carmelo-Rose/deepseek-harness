@@ -30,7 +30,7 @@ const row = (over: Partial<Image2HistoryItem> & { jobId: Image2JobId }): Image2H
   sessionId: 's1' as Image2HistoryItem['sessionId'],
   prompt: '一只猫',
   generationPrompt: '一只猫',
-  model: { model: 'gpt-image-2', quality: 'standard' },
+  model: { model: 'gpt-image-2.5', quality: 'standard' },
   aspectRatio: '1:1',
   variants: 1,
   snapshot: {
@@ -38,7 +38,7 @@ const row = (over: Partial<Image2HistoryItem> & { jobId: Image2JobId }): Image2H
     succeeded: 1,
     failed: 0,
     stopped: false,
-    model: 'gpt-image-2',
+    model: 'gpt-image-2.5',
   },
   references: [],
   favorite: false,
@@ -70,7 +70,7 @@ describe('Image2HistoryDialog', () => {
     show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId, variants: 2 })] }))
     await waitFor(() => { expect(screen.getByText('一只猫')).toBeTruthy() })
     expect(screen.getByText('今天')).toBeTruthy()
-    expect(screen.getByText(/GPT Image 2 · 标准 · 1:1 · 1 张/)).toBeTruthy()
+    expect(screen.getByText(/GPT Image 2\.5 · 标准 · 1:1 · 1 张/)).toBeTruthy()
     expect(screen.getByText('共 1 条')).toBeTruthy()
     await waitFor(() => { expect(screen.getByAltText('一只猫')).toBeTruthy() })
   })
@@ -166,7 +166,7 @@ describe('Image2HistoryDialog', () => {
       expect(saveTemplate).toHaveBeenCalledWith({
         title: '一只猫',
         prompt: '一只猫',
-        model: { model: 'gpt-image-2', quality: 'standard' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         aspectRatio: '1:1',
         thumbnail: image('a'),
       })

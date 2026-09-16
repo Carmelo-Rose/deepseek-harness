@@ -1160,7 +1160,7 @@ export interface Config {
   apiKey?: string
   /** Environment variable holding the vendor API key. Defaults to `MONO_IMAGE_API_KEY`. */
   apiKeyEnv?: string
-  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
+  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
    * Vendor `replyType` for the generate call: `json` (synchronous, the

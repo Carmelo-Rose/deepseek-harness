@@ -148,7 +148,7 @@ describe('generate_image execute()', () => {
     })
     const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
     expect(body).toEqual({
-      model: 'gpt-image-2',
+      model: 'gpt-image-2.5',
       prompt: '一只坐在窗台上的橘猫',
       images: [],
       aspectRatio: '1:1',

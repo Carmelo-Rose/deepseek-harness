@@ -303,7 +303,7 @@ describe('composer subject wiring', () => {
         draftText: '让 @帽子 更大',
         references: [subjectRef(2, 'image2-subject-1', '@帽子')],
         imageIds: ['d1' as DraftAttachmentId],
-        model: { model: 'gpt-image-2', quality: 'standard' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         aspectRatio: '9:16',
         variants: 1,
       }
@@ -346,7 +346,7 @@ describe('composer subject wiring', () => {
         draftText: '@帽子',
         references: [subjectRef(0, 'image2-subject-1', '@帽子')],
         imageIds: ['d1' as DraftAttachmentId],
-        model: { model: 'gpt-image-2', quality: 'standard' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         aspectRatio: '9:16',
         variants: 1,
       })).resolves.toEqual({ ok: true })
@@ -381,7 +381,7 @@ describe('composer subject wiring', () => {
         subjectRef(hatAt, 'image2-subject-2', '@hat.png'),
       ],
       imageIds: ['d1' as DraftAttachmentId],
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high' },
       aspectRatio: '9:16',
       variants: 1,
     })
@@ -415,7 +415,7 @@ describe('composer subject wiring', () => {
       draftText: '@历史',
       references: [subjectRef(0, 'image2-subject-1', '@历史')],
       imageIds: [],
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
     })
@@ -430,7 +430,7 @@ describe('composer subject wiring', () => {
       draftText: '@x',
       references: [subjectRef(0, 'absent', '@x')],
       imageIds: [] as readonly DraftAttachmentId[],
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
     }
@@ -465,7 +465,7 @@ describe('composer subject wiring', () => {
       draftText: '文字',
       references: [],
       imageIds: ['d1' as DraftAttachmentId],
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
     })).resolves.toEqual({ ok: false, message: 'Image2：有主体已被删除，请移除对应的 @主体' })

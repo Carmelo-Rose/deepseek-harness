@@ -419,7 +419,7 @@ describe('galleryFromSnapshot', () => {
         { index: 0, status: 'succeeded', attempt: 1, image: image('a') },
         { index: 1, status: 'failed', attempt: 1, error: '拦截', errorSource: 'vendor', errorDetail: 'raw' },
       ],
-      succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2',
+      succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2.5',
     }, '16:9')
     expect(gallery).toEqual({
       aspectRatio: '16:9',
@@ -432,7 +432,7 @@ describe('galleryFromSnapshot', () => {
   it('omits the optional error fields a slot did not carry', () => {
     const gallery = galleryFromSnapshot({
       slots: [{ index: 0, status: 'failed', attempt: 1, error: '503' }],
-      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
     }, '1:1')
     expect(gallery?.failedSlots).toEqual([{ index: 0, error: '503' }])
   })

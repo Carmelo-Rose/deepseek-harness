@@ -71,7 +71,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 
 ### 模型、清晰度、精细度与背景
 
-chip 上出现五个模型名——GPT Image 2、GPT Image 2.5、GPT Image 2.5 Flare、GPT Image 2.5 Sunburst、Nano Banana 2——以及一个按模型的清晰度控件（标准 和/或 高清 2K/4K，取决于该模型能力表开放的档位）。厂商变体 id（`-vip`、`-fast`）绝不出现：Host 从 chip 发来的模型 + 清晰度路由解析它们。切换模型时，新模型接受就带上当前清晰度/尺寸，否则回落到该模型默认值。没有独立的精细度控件：鼠标悬停（或键盘聚焦）到接受算力档位的模型行——Flare（`low`/`medium`/`high`）或 Sunburst（`low`/`medium`/`high`/`xhigh`/`max`；厂商已确认，两者都不接受 `auto`）——会在该行上展开一个二级菜单（勾选同时标在模型行和当前生效的档位上），直接点击该行本身仍然直接选中这个模型：目标模型自己的档位列表里还有当前精细度就带过去，否则落到该模型自己的默认档（Flare 默认 `medium`、Sunburst 默认 `high`——这是产品侧的默认值，不是厂商要求），而不是留空。普通的 `gpt-image-2` / `gpt-image-2.5` 全程只用 `auto`（没有可选项），HD 版 `gpt-image-2`（即 VIP 路由）则总是发送 `quality: 'medium'`，因为这是它的厂商路由唯一接受的值。透明背景不是 chip 控件——**透明底图**模板一键强制一个 VIP 路由（`GPT Image 2` 高清 4K）并设 `background: transparent`。复用历史行会恢复该行运行时的模型选择（含这些轴），单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
+chip 上出现两个模型名——GPT Image 2.5、GPT Image 2.5 Sunburst——以及一个按模型的清晰度控件（标准 和/或 高清 2K/4K，取决于该模型能力表开放的档位）。切换模型时，新模型接受就带上当前清晰度/尺寸，否则回落到该模型默认值。没有独立的精细度控件：鼠标悬停（或键盘聚焦）到 Sunburst 行——`low`/`medium`/`high`/`xhigh`/`max`（厂商已确认，不接受 `auto`）——会在该行上展开一个二级菜单（勾选同时标在模型行和当前生效的档位上），直接点击该行本身仍然直接选中这个模型：Sunburst 自己的档位列表里还有当前精细度就带过去，否则落到 `high`（产品侧默认值，不是厂商要求）。普通的 `gpt-image-2.5` 没有精细度菜单。透明背景不是 chip 控件——**透明底图**模板一键强制 Sunburst 高清 4K 路由并设 `background: transparent`。复用历史行会恢复该行运行时的模型选择（含这些轴），单槽重试则在 Host 侧重放该行，而不是 chip 当前的设置。
 
 ### 比例、张数与它们的图形
 

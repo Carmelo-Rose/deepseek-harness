@@ -2,6 +2,7 @@ import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2WithDefaultEffort } from './constants.ts'
 import { SCARF_FOLD_BASE_IMAGE } from './scarf-fold-pose.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
@@ -70,9 +71,8 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
-    // Transparent output is VIP-tier only: GPT Image 2 at HD 4K resolves to
-    // `gpt-image-2-vip`, which the vendor confirmed accepts `background`.
-    model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' },
+    // Transparent output targets sunburst at HD 4K, which accepts `background`.
+    model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {
@@ -164,7 +164,10 @@ export function applyImage2Template(
 ): void {
   write.setTemplateId(template.id)
   if (template.aspectRatio !== undefined) write.setAspectRatio(template.aspectRatio)
-  if (template.model !== undefined) write.setModel?.(template.model)
+  // A forced route is materialized here, not carried across from the live
+  // selection, so it gets the same product default effort the model switcher
+  // applies — a template naming a tier-taking model never opens without a tier.
+  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(template.model))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
   write.setDraft?.(template.prompt)
 }

@@ -50,6 +50,19 @@ export interface SourcingRequest {
   readonly limit: number
 }
 
+/** How many qualified offers `renderSourcingJobOutput` embeds with main-image markdown. */
+export const QUALIFIED_GALLERY_LIMIT = 10
+
+/** One qualified offer projected into the job-output gallery. */
+export interface QualifiedGalleryItem {
+  /** Offer title from the 1688 card. */
+  readonly title: string
+  /** Canonical 1688 detail link. */
+  readonly productUrl: string
+  /** Absolute path of the copied 1688 main image, when the run saved one. */
+  readonly imagePath?: string
+}
+
 /** Settled outcome of one screening run. */
 export interface SourcingRunResult {
   /** Absolute report directory holding `report.csv`, `qualified.txt`, and `state.json`. */
@@ -62,6 +75,11 @@ export interface SourcingRunResult {
   readonly skipped: number
   /** Per-status counts across every concluded offer, including earlier runs. */
   readonly tally: SourcingTally
+  /**
+   * Qualified offers in screening order, for the job-output gallery the model
+   * pastes into the assistant reply (main image + 1688 link).
+   */
+  readonly qualified: readonly QualifiedGalleryItem[]
   /** Why the batch stopped before screening every listed offer. */
   readonly stoppedReason?: string
 }
@@ -210,7 +228,7 @@ async function screenOffer(
  * @param config - resolved plugin configuration.
  * @param request - the URL, category, and offer cap to screen.
  * @param signal - cooperative cancellation.
- * @returns the report location, per-status tally, and any stop reason.
+ * @returns the report location, per-status tally, qualified gallery, and any stop reason.
  * @throws when the Ark key is unset, or when the catalog CLI fails.
  */
 export async function runSourcing(
@@ -266,13 +284,58 @@ export async function runSourcing(
     listed: listing.items.length,
     skipped: listing.items.length - pending.length,
     tally: tallySourcing(rows),
+    qualified: projectQualifiedGallery(reportDir, rows),
     ...stoppedReason === undefined ? {} : { stoppedReason },
   }
 }
 
 /**
- * Render one settled run for `job_output` and the in-session completion
- * notice: one statistics line plus the report path.
+ * Project concluded qualified rows into the job-output gallery list.
+ * @param reportDir - absolute run directory holding copied main images.
+ * @param rows - every concluded offer in screening order.
+ * @returns qualified gallery items in the same order.
+ */
+export function projectQualifiedGallery(
+  reportDir: string,
+  rows: readonly SourcingRow[],
+): readonly QualifiedGalleryItem[] {
+  return rows
+    .filter(row => row.status === 'qualified')
+    .map(row => ({
+      title: row.title,
+      productUrl: row.productUrl,
+      ...row.imageFile === undefined ? {} : { imagePath: markdownLocalImagePath(join(reportDir, row.imageFile)) },
+    }))
+}
+
+/**
+ * Normalize a Host filesystem path for markdown image destinations: keep the
+ * drive or UNC root, but use `/` separators so CommonMark does not eat
+ * Windows backslash escapes inside `![](...)`.
+ * @param path - absolute path of a copied main image.
+ * @returns the path spelled for an assistant-markdown image destination.
+ */
+export function markdownLocalImagePath(path: string): string {
+  if (/^[A-Za-z]:/.test(path)) return `${path[0]}:${path.slice(2).replaceAll('\\', '/')}`
+  if (path.startsWith('\\\\')) return `//${path.slice(2).replaceAll('\\', '/')}`
+  return path
+}
+
+/**
+ * Escape characters that would break a markdown link label or image alt.
+ * @param text - raw offer title.
+ * @returns a single-line label safe inside `[...]` / `![...]`.
+ */
+function markdownLabel(text: string): string {
+  const compact = text.replaceAll(/[\r\n]+/g, ' ').trim()
+  const clipped = compact.length > 48 ? `${compact.slice(0, 48)}…` : compact
+  return (clipped.length > 0 ? clipped : '商品').replaceAll('[', '\\[').replaceAll(']', '\\]')
+}
+
+/**
+ * Render one settled run for `job_output`: statistics, then a qualified
+ * gallery the model must paste into the assistant reply (main-image markdown
+ * plus a 1688 link per offer).
  * @param result - the settled screening run.
  * @returns UTF-8 text consumed by the jobs controller.
  */
@@ -285,6 +348,26 @@ export function renderSourcingJobOutput(result: SourcingRunResult): string {
   ]
   if (result.stoppedReason !== undefined) {
     lines.push(`整批已提前停止：${result.stoppedReason}。已完成的结论都已落盘，处理完后重跑同一条命令会跳过它们。`)
+  }
+  if (result.qualified.length === 0) {
+    lines.push('合格清单：无。')
+    return lines.join('\n')
+  }
+  lines.push('合格清单（把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
+  const shown = result.qualified.slice(0, QUALIFIED_GALLERY_LIMIT)
+  shown.forEach((item, index) => {
+    const label = markdownLabel(item.title)
+    const rank = String(index + 1)
+    if (item.imagePath !== undefined) {
+      lines.push(`${rank}. ![${label}](${item.imagePath})`)
+      lines.push(`[${label}](${item.productUrl})`)
+    } else {
+      lines.push(`${rank}. [${label}](${item.productUrl})`)
+    }
+  })
+  const omitted = result.qualified.length - shown.length
+  if (omitted > 0) {
+    lines.push(`另有 ${String(omitted)} 款合格未嵌入主图，见报告 ${result.reportPath}。`)
   }
   return lines.join('\n')
 }

@@ -47,8 +47,14 @@ export type { JudgeCandidate, JudgeFailed, JudgeMatch, JudgeNone, JudgeOutcome, 
 export { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
 export type { SourcingRow, SourcingState, SourcingStatus, SourcingTally } from './report.ts'
 export { readSourcingRows, renderReportCsv, resolveReportDir, sourcingRunSlug, tallySourcing, writeSourcingReport } from './report.ts'
-export type { SourcingRequest, SourcingRunResult } from './run.ts'
-export { renderSourcingJobOutput, runSourcing } from './run.ts'
+export type { QualifiedGalleryItem, SourcingRequest, SourcingRunResult } from './run.ts'
+export {
+  QUALIFIED_GALLERY_LIMIT,
+  markdownLocalImagePath,
+  projectQualifiedGallery,
+  renderSourcingJobOutput,
+  runSourcing,
+} from './run.ts'
 
 /** `alibaba_catalog` tool arguments. */
 export interface AlibabaCatalogArgs {
@@ -274,7 +280,9 @@ export function apply(ctx: Context, config: Config): void {
       + '→ 把「合格（得物无同款）/命中/失败」写成 report.csv、qualified.txt 和主图与截图落盘。'
       + '必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。'
       + '立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。'
-      + '任务结束时会在会话里通知你，那时候调一次 job_output 读统计和报告路径即可。'
+      + '任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及合格清单'
+      + '（主图 markdown 图片 + 1688 链接）。把合格清单原样写入回复，让用户直接看见主图和可点链接；'
+      + '不要改成只有标题、没有图片、没有链接的表格。'
       + '不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。'
       + '被得物或 1688 风控拦下时整批会立刻停并在 job 输出里说明，需要人处理完再重跑同一条命令（已完成的商品会自动跳过）。',
     parameters: {

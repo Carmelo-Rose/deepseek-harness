@@ -17,7 +17,11 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import {
   listCatalogCategories,
+  markdownLocalImagePath,
+  projectQualifiedGallery,
+  QUALIFIED_GALLERY_LIMIT,
   renderReportCsv,
+  renderSourcingJobOutput,
   resolveReportDir,
   resolveSourcingConfig,
   runSourcing,
@@ -109,6 +113,16 @@ describe('runSourcing conclusions', () => {
     expect(result.skipped).toBe(0)
     expect(result.stoppedReason).toBeUndefined()
     expect(result.tally).toEqual({ qualified: 1, matched: 1, failed: 1, total: 3 })
+    expect(result.qualified).toEqual([{
+      title: '测试帽子 1',
+      productUrl: 'https://detail.1688.com/offer/90001.html',
+      imagePath: markdownLocalImagePath(join(reportDir(), 'images', '90001.jpg')),
+    }])
+    const output = renderSourcingJobOutput(result)
+    expect(output).toContain('合格 1 / 命中 1 / 失败 1')
+    expect(output).toContain(`![测试帽子 1](${result.qualified[0]!.imagePath})`)
+    expect(output).toContain('[测试帽子 1](https://detail.1688.com/offer/90001.html)')
+    expect(output).toContain('不要改成只有标题的表格')
 
     const csv = readReport()
     expect(csv.startsWith('﻿')).toBe(true)
@@ -223,5 +237,63 @@ describe('renderReportCsv', () => {
 
   it('emits the header alone for a run with no conclusions', () => {
     expect(renderReportCsv([])).toBe('﻿"序号","状态","offerId","标题","1688链接","主图文件","得物命中rank","得物命中标题","得物截图","备注"\r\n')
+  })
+})
+
+describe('renderSourcingJobOutput gallery', () => {
+  it('normalizes Windows backslashes for markdown image destinations', () => {
+    expect(markdownLocalImagePath('D:\\hyk_sort\\images\\90001.jpg')).toBe('D:/hyk_sort/images/90001.jpg')
+    expect(markdownLocalImagePath('/tmp/images/90001.jpg')).toBe('/tmp/images/90001.jpg')
+  })
+
+  it('projects only qualified rows and caps the embedded gallery', () => {
+    const report = '/tmp/dewu-sourcing/run'
+    const rows: SourcingRow[] = Array.from({ length: QUALIFIED_GALLERY_LIMIT + 2 }, (_, index) => ({
+      offerId: String(index + 1),
+      title: `款 ${String(index + 1)}`,
+      productUrl: `https://detail.1688.com/offer/${String(index + 1)}.html`,
+      status: 'qualified' as const,
+      imageFile: join('images', `${String(index + 1)}.jpg`),
+    }))
+    rows.push({
+      offerId: 'matched',
+      title: '已有同款',
+      productUrl: 'https://detail.1688.com/offer/matched.html',
+      status: 'matched',
+      matchRank: 1,
+    })
+    const gallery = projectQualifiedGallery(report, rows)
+    expect(gallery).toHaveLength(QUALIFIED_GALLERY_LIMIT + 2)
+    expect(gallery[0]).toEqual({
+      title: '款 1',
+      productUrl: 'https://detail.1688.com/offer/1.html',
+      imagePath: markdownLocalImagePath(join(report, 'images', '1.jpg')),
+    })
+    const output = renderSourcingJobOutput({
+      reportDir: report,
+      reportPath: join(report, 'report.csv'),
+      listed: rows.length,
+      skipped: 0,
+      tally: { qualified: gallery.length, matched: 1, failed: 0, total: rows.length },
+      qualified: gallery,
+    })
+    expect(output).toContain(`![款 1](${gallery[0]!.imagePath})`)
+    expect(output).toContain('[款 1](https://detail.1688.com/offer/1.html)')
+    expect(output).not.toContain(`![款 ${String(QUALIFIED_GALLERY_LIMIT + 1)}]`)
+    expect(output).toContain(`另有 2 款合格未嵌入主图`)
+    expect(output).not.toContain('已有同款')
+  })
+
+  it('says the qualified list is empty when none qualify', () => {
+    const output = renderSourcingJobOutput({
+      reportDir: '/tmp/run',
+      reportPath: '/tmp/run/report.csv',
+      listed: 1,
+      skipped: 0,
+      tally: { qualified: 0, matched: 1, failed: 0, total: 1 },
+      qualified: [],
+    })
+    expect(output).toContain('合格清单：无。')
+    expect(output).not.toContain('不要改成只有标题的表格')
   })
 })

@@ -57,7 +57,7 @@ describe('durable V3 admission failures', () => {
         succeeded: 1,
         failed: 0,
         stopped: false,
-        model: 'gpt-image-2',
+        model: 'gpt-image-2.5',
       },
     }, { ignorable: true })
     const output = migrate([...opening, image2Event])
