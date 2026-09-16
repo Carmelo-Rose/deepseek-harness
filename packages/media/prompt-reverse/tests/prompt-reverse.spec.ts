@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+﻿import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   instructionWithFocus,
   requestReversePrompt,
@@ -28,7 +28,7 @@ function request(overrides: Partial<ReversePromptRequest> = {}): ReversePromptRe
     vendorLabel: 'probe',
     instruction: 'instruction',
     mediaUrl: 'https://cdn.example/clip.mp4',
-    userContent: (url) => [{ type: 'media_url', media_url: { url } }],
+    userContent: url => [{ type: 'media_url', media_url: { url } }],
     signal: new AbortController().signal,
     ...overrides,
   }
@@ -77,12 +77,12 @@ describe('resolveReversePromptApiKey', () => {
 
   it('names the tool, the missing label, and the variable when no credential resolves', () => {
     expect(() => resolveReversePromptApiKey({ apiKeyEnv: KEY_ENV }, 'probe_tool', 'probe'))
-      .toThrowError(`probe_tool: missing probe API key (set ${KEY_ENV})`)
+      .toThrow(`probe_tool: missing probe API key (set ${KEY_ENV})`)
   })
 
   it('rejects an empty environment variable', () => {
     process.env[KEY_ENV] = ''
-    expect(() => resolveReversePromptApiKey({ apiKeyEnv: KEY_ENV }, 'probe_tool', 'probe')).toThrowError()
+    expect(() => resolveReversePromptApiKey({ apiKeyEnv: KEY_ENV }, 'probe_tool', 'probe')).toThrow()
   })
 })
 
@@ -133,7 +133,7 @@ describe('requestReversePrompt request', () => {
 
     await requestReversePrompt(request({
       mediaUrl: 'data:video/mp4;base64,AAAA',
-      userContent: (url) => [{ type: 'video_url', video_url: { url } }, { type: 'text', text: 'focus' }],
+      userContent: url => [{ type: 'video_url', video_url: { url } }, { type: 'text', text: 'focus' }],
     }))
     expect(bodyOf(fetchMock).messages[1]?.content).toEqual([
       { type: 'video_url', video_url: { url: 'data:video/mp4;base64,AAAA' } },
@@ -173,19 +173,19 @@ describe('requestReversePrompt decoding', () => {
   it('treats an empty text-part array as an empty completion', async () => {
     withBody({ choices: [{ message: { content: [] } }] })
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API returned an empty completion')
+      .toThrow('probe_tool: probe API returned an empty completion')
   })
 
   it('treats all-non-text parts as an empty completion', async () => {
     withBody({ choices: [{ message: { content: [{ type: 'image_url', text: 'x' }] } }] })
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API returned an empty completion')
+      .toThrow('probe_tool: probe API returned an empty completion')
   })
 
   it('treats an absent first choice as an empty completion', async () => {
     withBody({ choices: [] })
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API returned an empty completion')
+      .toThrow('probe_tool: probe API returned an empty completion')
   })
 })
 
@@ -193,7 +193,7 @@ describe('requestReversePrompt failures', () => {
   it('names the tool and vendor when the request itself fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('socket')))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API request failed: TypeError: socket')
+      .toThrow('probe_tool: probe API request failed: TypeError: socket')
   })
 
   it('rethrows an abort from the request unchanged', async () => {
@@ -206,20 +206,20 @@ describe('requestReversePrompt failures', () => {
   it('includes the status and a truncated body for a non-2xx response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 429 })))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API 429: nope')
+      .toThrow('probe_tool: probe API 429: nope')
   })
 
   it('caps the reported body at 400 characters', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('x'.repeat(500), { status: 500 })))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError(`probe_tool: probe API 500: ${'x'.repeat(400)}`)
+      .toThrow(`probe_tool: probe API 500: ${'x'.repeat(400)}`)
   })
 
   it('keeps the HTTP status when the failure body cannot be read', async () => {
     const response = new Response(null, { status: 502 })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError('probe_tool: probe API 502: ')
+      .toThrow('probe_tool: probe API 502: ')
   })
 
   it('does not rewrite an abort raised while reading the failure body', async () => {
@@ -237,13 +237,13 @@ describe('requestReversePrompt failures', () => {
       text: () => Promise.reject(new TypeError('stream torn')),
     } as unknown as Response
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
-    await expect(requestReversePrompt(request())).rejects.toThrowError('probe_tool: probe API 503: ')
+    await expect(requestReversePrompt(request())).rejects.toThrow('probe_tool: probe API 503: ')
   })
 
   it('reports an invalid-JSON body as unprocessable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{not json', { status: 200 })))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError(/^probe_tool: probe API returned an unprocessable response body: /)
+      .toThrow(/^probe_tool: probe API returned an unprocessable response body: /)
   })
 
   it('rethrows an abort raised while decoding the body', async () => {
@@ -257,6 +257,6 @@ describe('requestReversePrompt failures', () => {
   it('reports a schema-invalid envelope as an unprocessable response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ choices: 'nope' })))
     await expect(requestReversePrompt(request())).rejects
-      .toThrowError(/^probe_tool: probe API returned an unprocessable response: /)
+      .toThrow(/^probe_tool: probe API returned an unprocessable response: /)
   })
 })

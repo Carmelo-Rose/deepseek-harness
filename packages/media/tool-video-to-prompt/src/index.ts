@@ -411,7 +411,7 @@ async function callVideoApi(
     vendorLabel: 'video',
     instruction: instruction(focus),
     mediaUrl: videoUrl,
-    userContent: (url) => [{ type: 'video_url', video_url: { url } }],
+    userContent: url => [{ type: 'video_url', video_url: { url } }],
     signal,
   })
 }
