@@ -32,7 +32,7 @@ pre-commit:
       run: node .agents/hooks/run-checked-git-hook-job.mjs pre-commit "node_modules/.bin/tsx scripts/gen-third-party-notices.ts && git add THIRD_PARTY_NOTICES.md"
 
     - name: whitespace (staged)
-      run: node .agents/hooks/run-checked-git-hook-job.mjs pre-commit "git diff --cached --check"
+      run: node .agents/hooks/run-checked-git-hook-job.mjs pre-commit git diff --cached --check
 
     - name: vendor manifest guard
       run: node .agents/hooks/run-checked-git-hook-job.mjs pre-commit "scripts/check-vendor-manifest.sh"
