@@ -7895,6 +7895,16 @@ importers:
         specifier: workspace:^
         version: link:../../typert/protocol
 
+  packages/media/prompt-reverse:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+
   packages/media/tool-generate-image:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -7944,6 +7954,9 @@ importers:
       '@deepseek-ai/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
+      '@deepseek-ai/dsh-prompt-reverse':
+        specifier: workspace:^
+        version: link:../prompt-reverse
       '@deepseek-ai/dsh-system-prompt':
         specifier: workspace:^
         version: link:../../core/system-prompt
@@ -8021,6 +8034,9 @@ importers:
       '@deepseek-ai/dsh-media-upload':
         specifier: workspace:^
         version: link:../media-upload
+      '@deepseek-ai/dsh-prompt-reverse':
+        specifier: workspace:^
+        version: link:../prompt-reverse
       '@deepseek-ai/dsh-system-prompt':
         specifier: workspace:^
         version: link:../../core/system-prompt

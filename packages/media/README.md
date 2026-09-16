@@ -27,6 +27,7 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`ui-image-to-prompt/`](ui-image-to-prompt/README.md) | Web composer chip for `image_to_prompt`: drafts a reverse-prompt request and selects the tool | (browser slot contribution) |
 | [`tool-video-to-prompt/`](tool-video-to-prompt/README.md) | `video_to_prompt`: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through an omni API | (registers on `ctx.tools`) |
 | [`ui-video-to-prompt/`](ui-video-to-prompt/README.md) | Web composer chip for `video_to_prompt`: drafts a reverse-video request and selects the tool | (browser slot contribution) |
+| [`prompt-reverse/`](prompt-reverse/README.md) | Reverse-prompt kernel `image_to_prompt` and `video_to_prompt` share: the vendor chat-completions call, credential resolution, and focus suffix | (library import) |
 | [`media-upload/`](media-upload/README.md) | Media-upload seam: bytes a consumer holds turned into a URL a vendor can fetch | `ctx.mediaUpload` |
 | [`media-upload-tos/`](media-upload-tos/README.md) | Volcengine TOS provider for `ctx.mediaUpload`: signed PUT into a private bucket plus a short-lived presigned URL | (registers on `ctx.mediaUpload`) |
 | [`video-resolve/`](video-resolve/README.md) | Video-resolution seam: platform providers turning a share-page URL into downloadable video bytes | `ctx.videoResolve` |

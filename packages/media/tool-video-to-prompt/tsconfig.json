@@ -27,6 +27,9 @@
       "path": "../media-upload"
     },
     {
+      "path": "../prompt-reverse"
+    },
+    {
       "path": "../video-resolve"
     }
   ]

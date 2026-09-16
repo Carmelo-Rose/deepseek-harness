@@ -3248,7 +3248,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-image-to-prompt/src/index.ts:29`](../packages/media/tool-image-to-prompt/src/index.ts)
+Source: [`packages/media/tool-image-to-prompt/src/index.ts:30`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -3593,7 +3593,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-video-to-prompt/src/index.ts:74`](../packages/media/tool-video-to-prompt/src/index.ts)
+来源：[`packages/media/tool-video-to-prompt/src/index.ts:75`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-web"></a>
 
@@ -4104,6 +4104,7 @@ export interface Config {
 - `@deepseek-ai/dsh-native-command`（[`packages/util/native-command/src/index.ts`](../packages/util/native-command/src/index.ts)）
 - `@deepseek-ai/dsh-output-retention`（[`packages/util/output-retention/src/index.ts`](../packages/util/output-retention/src/index.ts)）
 - `@deepseek-ai/dsh-package-manifest` ([`packages/util/package-manifest/src/index.ts`](../packages/util/package-manifest/src/index.ts))
+- `@deepseek-ai/dsh-prompt-reverse`（[`packages/media/prompt-reverse/src/index.ts`](../packages/media/prompt-reverse/src/index.ts)）
 - `@deepseek-ai/dsh-remote-mock` ([`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts))
 - `@deepseek-ai/dsh-sandbox-windows-acl`（[`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts)）
 - `@deepseek-ai/dsh-scope`（[`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts)）

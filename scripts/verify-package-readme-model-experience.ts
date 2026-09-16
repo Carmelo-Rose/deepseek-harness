@@ -107,6 +107,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/media/media-upload-tos': { kind: 'indirect', reason: 'The provider stores bytes and returns a presigned URL to the seam; the uploading consumer owns every model-visible effect.' },
   'packages/media/video-resolve': { kind: 'indirect', reason: 'The seam holds provider registrations and dispatches by URL; the resolving consumer owns every model-visible effect.' },
   'packages/media/video-resolve-douyin': { kind: 'indirect', reason: 'The provider returns video bytes to the seam; the resolving consumer owns every model-visible effect.' },
+  'packages/media/prompt-reverse': { kind: 'indirect', reason: 'The kernel builds the vendor chat request shared by both reverse-prompt tools; the tool packages own the model-visible tool schema and the returned prompt text.' },
   'packages/client/ui-commands': { kind: 'indirect', reason: 'The dispatch paths trigger the host command.execute RPC; each command handler\'s host package owns any model-visible effect.' },
   'packages/client/ui-model-selection': { kind: 'indirect', reason: 'Selection routes session.selectModel; the Host snapshots the selection at the next prompt-assembly boundary and owns the model-visible effect.' },
   'packages/client/ui-goal': { kind: 'indirect', reason: 'The strip verbs route goal.* mutations; the host GoalService owns the model-visible goal/change context message.' },
