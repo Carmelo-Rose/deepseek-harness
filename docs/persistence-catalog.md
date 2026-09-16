@@ -528,7 +528,7 @@ Source: [`packages/hooks/hook-protocol/src/types.ts:31`](../packages/hooks/hook-
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:365`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:373`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -542,7 +542,7 @@ Source: [`packages/media/image2-mode/src/types.ts:365`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:360`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:368`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -556,7 +556,7 @@ Source: [`packages/media/image2-mode/src/types.ts:360`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:355`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:363`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -570,7 +570,7 @@ Source: [`packages/media/image2-mode/src/types.ts:355`](../packages/media/image2
 'image2/split': Image2SplitEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:370`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:378`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 
