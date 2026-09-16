@@ -148,3 +148,5 @@ These limits define the entitlement surface this package provides. They are curr
 ### Dev Note
 
 Run this package's tests with `pnpm exec vitest run packages/interaction/entitlement-policy/tests/`, and the key gate with `pnpm run verify-entitlement-keys`.
+
+No runtime invariant companion is published because the package derives every answer at read time — `allowedOf` from the live declaration registry and `remainingOf` from the storage domain — so it holds no cached or duplicated relation whose independent observations could diverge; the one cross-package relation, a configured key against the vocabularies consumers declare, is owned by the `verify-entitlement-keys` build gate.

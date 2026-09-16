@@ -148,3 +148,5 @@ config:
 ### 开发备注
 
 用 `pnpm exec vitest run packages/interaction/entitlement-policy/tests/` 运行本包的测试，用 `pnpm run verify-entitlement-keys` 运行键门禁。
+
+本包不发布运行时 invariant companion：所有答案都在读取时推导——`allowedOf` 读实时声明注册表，`remainingOf` 读存储域——因此不存在会被缓存或复制的、可能产生分歧观测的关系；唯一的跨包关系（已配置的键与消费方声明的取值集合）由 `verify-entitlement-keys` 构建门禁拥有。
