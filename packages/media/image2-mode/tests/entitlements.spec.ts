@@ -24,6 +24,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import Image2ModeService from '../src/index.ts'
+import type { Image2ModelSelection } from '../src/types.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_ENTITLEMENT_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
@@ -241,8 +242,8 @@ describe('narrowed default', () => {
 
 describe('retrySlot is not a bypass', () => {
   /** Run one job that succeeds, then widen nothing and retry its slot. */
-  async function jobOn(ctx: Context, sessionName: string, model = {
-    model: 'gpt-image-2.5' as const, quality: 'standard' as const,
+  async function jobOn(ctx: Context, sessionName: string, model: Image2ModelSelection = {
+    model: 'gpt-image-2.5', quality: 'standard',
   }) {
     const session = ctx.sessions.create(SessionId(sessionName))
     const result = await ctx.image2.generate({

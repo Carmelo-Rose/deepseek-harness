@@ -74,7 +74,7 @@ describe('model selection rules', () => {
     expect(image2SelectQuality(standard, '4K'))
       .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' }, 'standard'))
-      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' }, '4K'))
       .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
   })

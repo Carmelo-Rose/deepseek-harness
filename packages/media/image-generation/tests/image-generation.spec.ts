@@ -186,7 +186,7 @@ describe('imageGeneration vendor flow', () => {
 
     const body = requestBody(fetchMock)
     expect(body).toEqual({
-      model: 'gpt-image-2',
+      model: 'gpt-image-2.5',
       prompt: '一只坐在窗台上的橘猫',
       images: [],
       aspectRatio: '1:1',
