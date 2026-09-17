@@ -96,6 +96,9 @@ beforeEach(async () => {
     node: process.execPath,
     searchGapMs: 0,
     reportRoot,
+    // The loop tests stub global fetch for the Ark judge; CDP auto-start probes
+    // the same fetch, so keep it off here (cdp.spec.ts owns that behavior).
+    autoStartChrome: false,
     dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
   }, reportRoot)
 })
@@ -608,6 +611,8 @@ describe('resolveSourcingConfig defaults', () => {
     expect(resolved.devices).toEqual([])
     expect(resolved.defaultLimit).toBe(3)
     expect(resolved.node).toBe('node')
+    expect(resolved.autoStartChrome).toBe(true)
+    expect(resolved.cdpReadyTimeoutMs).toBe(30_000)
     expect(resolveSourcingConfig({ reportRoot: '   ' }, '/tmp/cwd-report').reportRoot).toBe('/tmp/cwd-report')
   })
 })

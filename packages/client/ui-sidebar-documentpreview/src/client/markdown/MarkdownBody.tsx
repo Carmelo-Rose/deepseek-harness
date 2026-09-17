@@ -19,9 +19,18 @@ export function MarkdownBody({ content, t }: MarkdownBodyProps): ReactNode {
   const copyLabel = t('code.copy')
   const copiedLabel = t('code.copied')
   const footnotes = t('footnotes')
+  const imageOpen = t('image.open')
+  const imagePreview = t('image.preview')
+  const imageClose = t('image.closePreview')
   const labels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel, copiedLabel }, footnotes,
-  }), [copyLabel, copiedLabel, footnotes])
+    code: { copyLabel, copiedLabel },
+    footnotes,
+    image: {
+      open: imageOpen,
+      openNamed: label => t('image.openNamed', { label }),
+      lightbox: { dialog: imagePreview, close: imageClose },
+    },
+  }), [copyLabel, copiedLabel, footnotes, imageOpen, imagePreview, imageClose, t])
   if (content.kind !== 'text') return null
   return (
     <div className={css.document} data-document-markdown>

@@ -134,6 +134,14 @@ function QuestionFlow({ pending, t, useStore, actions }: QuestionFlowProps) {
   const markdownLabels = useMemo(() => ({
     code: { copyLabel: t('copy'), copiedLabel: t('copied') },
     footnotes: t('markdown.footnotes'),
+    image: {
+      open: t('markdown.imageOpen'),
+      openNamed: (label: string) => t('markdown.imageOpenNamed', { label }),
+      lightbox: {
+        dialog: t('markdown.imagePreview'),
+        close: t('markdown.imageClosePreview'),
+      },
+    },
   }), [t])
   const initialProgress = useMemo<QuestionDraftProgress>(() => ({
     index: 0,

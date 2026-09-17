@@ -41,6 +41,13 @@ export const inject = ['tools', 'subprocess']
 
 export { Config, resolveDeviceSerials, resolveSourcingConfig } from './config.ts'
 export type { ResolvedSourcingConfig } from './config.ts'
+export type { CdpEnsureResult } from './cdp.ts'
+export {
+  ensureCdpBrowser,
+  launchChromeStartCmd,
+  probeCdpEndpoint,
+  resolveChromeStartCmd,
+} from './cdp.ts'
 export type { CatalogCategory, CatalogItem, CatalogListing } from './catalog.ts'
 export { listCatalogCategories, listCatalogOffers } from './catalog.ts'
 export type { JudgeCandidate, JudgeFailed, JudgeMatch, JudgeNone, JudgeOutcome, JudgeSettings } from './judge.ts'

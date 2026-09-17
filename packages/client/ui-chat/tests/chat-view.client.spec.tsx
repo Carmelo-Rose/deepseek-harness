@@ -1452,6 +1452,35 @@ describe('ChatView', () => {
     expect(reverseRow.getAttribute('hidden')).toBeNull()
   })
 
+  it('keeps a luopan board Tool row visible and uncounted while the Turn process is folded', () => {
+    const h = makeHarness({
+      nodes: [
+        user(1, 'question'),
+        context(2, 'runtime policy changed', 1),
+        // Tool results inherit their Turn from the last preceding assistant, so
+        // the request must come first for the calls to land inside Turn 1.
+        reasoningAssistant(3, 'inspect the repository', 1, 1),
+        toolResult(4, 'hats', 'luopan_events'),
+        toolResult(5, 'b'),
+        assistant(6, 'final answer', 1, 2),
+      ],
+      turnEnds: new Map([[1, 7]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const toggle = turnProcessControl(view.container)!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.getAttribute('data-turn-process-tool-calls')).toBe('1')
+
+    const toolRows = [...view.container.querySelectorAll<HTMLElement>('[data-chat-flow-kind="tool-call"]')]
+    const luopanRow = toolRows.find(row => row.textContent?.includes('luopan_events:hats'))!
+    const bashRow = toolRows.find(row => row.textContent?.includes('bash:b'))!
+
+    expect(luopanRow.hasAttribute('data-turn-process-member')).toBe(false)
+    expect(luopanRow.getAttribute('hidden')).toBeNull()
+    expect(bashRow.getAttribute('data-turn-process-member')).toBe('true')
+    expect(bashRow.getAttribute('hidden')).toBe('until-found')
+  })
+
   it('keeps the first System prompt above User and outside Process through completion and expansion', () => {
     const builder = new ChatSnapshotBuilder()
     const initial = withSystemPrompt(chatSnapshotFixture({

@@ -10,7 +10,7 @@ Assistant Markdown can name diagrams and screenshots with standard image syntax,
 
 ## Decision
 
-`MarkdownText` renders absolute HTTP(S) image destinations as lazy, responsive `<img>` elements with asynchronous decoding and `referrerPolicy="no-referrer"`. Relative paths, absolute local paths, `file:` URLs, and unsupported schemes retain the existing alt-text fallback. Raw HTML stays disabled, so an assistant cannot bypass the Markdown image component with a hand-authored `<img>`.
+`MarkdownText` renders absolute HTTP(S) image destinations as lazy `<img>` elements with asynchronous decoding and `referrerPolicy="no-referrer"`. Thumbnail sizing and click-to-enlarge live in [markdown image thumbnail lightbox](2026-09-17-markdown-image-thumbnail-lightbox.md). Relative paths, absolute local paths, `file:` URLs, and unsupported schemes retain the existing alt-text fallback. Raw HTML stays disabled, so an assistant cannot bypass the Markdown image component with a hand-authored `<img>`.
 
 The image component reuses the renderer's absolute-URL policy without adding a host proxy, local-file route, Session dependency, sanitizer, or image fetcher. Finalized history, streaming output, interrupted partials, and every other `MarkdownText` consumer receive the same behavior.
 

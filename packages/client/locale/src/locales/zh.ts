@@ -37,6 +37,10 @@ export const zh = {
   'json.label': 'JSON',
   'markdown.footnotes': '脚注',
   'markdown.truncatedCharacters': '… 已截断，共 {total} 字符',
+  'markdown.imageOpen': '查看原图',
+  'markdown.imageOpenNamed': '{label}，点击查看原图',
+  'markdown.imagePreview': '原图预览',
+  'markdown.imageClosePreview': '关闭原图预览',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
 } satisfies Record<string, string>

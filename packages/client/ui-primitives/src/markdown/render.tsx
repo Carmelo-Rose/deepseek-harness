@@ -16,7 +16,7 @@
  * may add node types this renderer has no mapping for.
  */
 
-import { Fragment, createElement, useState } from 'react'
+import { Fragment, createElement, useCallback, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import clsx from 'clsx'
 import type * as Md from 'mdast'
@@ -24,6 +24,7 @@ import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import { CodeBlock } from './CodeBlock.tsx'
 import { renderTexToReact } from './katex.tsx'
+import { ImageLightbox, type ImageLightboxLabels } from '../ImageLightbox.tsx'
 import { LinkIcon, classifyLinkPath } from '../LinkIcon.tsx'
 import type { PositionedBlock } from './incremental.ts'
 import css from './MarkdownText.module.css'
@@ -36,10 +37,22 @@ export interface MarkdownCodeLabels {
   copiedLabel: string
 }
 
+/** Localized chrome for markdown image thumbnails and their original-image preview. */
+export interface MarkdownImageLabels {
+  /** Thumbnail tooltip inviting the original-image preview. */
+  open: string
+  /** Accessible thumbnail label; receives the image's alt or destination. */
+  openNamed: (label: string) => string
+  /** Lightbox strings forwarded to the opened preview. */
+  lightbox: ImageLightboxLabels
+}
+
 /** Localized chrome for a Markdown document. */
 export interface MarkdownLabels {
   code: MarkdownCodeLabels
   footnotes: string
+  /** Thumbnail open + lightbox copy for clickable markdown images. */
+  image: MarkdownImageLabels
 }
 
 function sanitizeUrl(url: string): string {
@@ -567,14 +580,35 @@ function renderImage(url: string, alt: string, key: Key, context: MarkdownRender
   if (imageSrc === undefined) {
     return <span key={key} className={css.imageAlt}>{alt}</span>
   }
-  return <MarkdownImage key={`${key}:${imageSrc}`} src={imageSrc} alt={alt} destination={url} />
+  return (
+    <MarkdownImage
+      key={`${key}:${imageSrc}`}
+      src={imageSrc}
+      alt={alt}
+      destination={url}
+      inLink={context.inLink === true}
+      labels={context.labels.image}
+    />
+  )
 }
 
-/** Failed loads retain the authored alt or destination; a new source remounts the image. */
-function MarkdownImage({ src, alt, destination }: { src: string; alt: string; destination: string }): ReactNode {
+/**
+ * Bounded thumbnail for one markdown image. Outside a link it opens
+ * {@link ImageLightbox} on click; inside a link it stays a plain `<img>` so
+ * the surrounding anchor remains the only hit target (no nested button).
+ */
+function MarkdownImage({ src, alt, destination, inLink, labels }: {
+  src: string
+  alt: string
+  destination: string
+  inLink: boolean
+  labels: MarkdownImageLabels
+}): ReactNode {
   const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => { setOpen(false) }, [])
   if (failed) return <span className={css.imageAlt}>{alt || destination}</span>
-  return (
+  const image = (
     <img
       className={css.image}
       src={src}
@@ -584,6 +618,29 @@ function MarkdownImage({ src, alt, destination }: { src: string; alt: string; de
       decoding="async"
       referrerPolicy="no-referrer"
     />
+  )
+  if (inLink) return image
+  const label = alt.trim().length > 0 ? alt : destination
+  return (
+    <>
+      <button
+        type="button"
+        className={css.imageFrame}
+        title={labels.open}
+        aria-label={labels.openNamed(label)}
+        onClick={() => { setOpen(true) }}
+      >
+        {image}
+      </button>
+      {open && (
+        <ImageLightbox
+          src={src}
+          alt={alt}
+          labels={labels.lightbox}
+          onClose={close}
+        />
+      )}
+    </>
   )
 }
 

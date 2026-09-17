@@ -43,6 +43,9 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | `aliBridgeRoot` | `D:\hyk_sort\workspace\ali-bridge` | ali-bridge checkout root holding `catalog.mjs`; child cwd for the CLI. |
 | `node` | `node` | Node executable that runs `catalog.mjs`, resolved via `ctx.subprocess.resolveExecutable`. |
 | `cdpEndpoint` | `http://127.0.0.1:9222` | CDP endpoint of the human-logged-in Chrome, forwarded as `--cdp`. |
+| `autoStartChrome` | `true` | When CDP is down, launch `chromeStartCmd` (default `aliBridgeRoot/start-chrome-1688.cmd`) and wait before running `catalog.mjs`. Login cookies still come from the Chrome profile; a captcha still needs a human. |
+| `chromeStartCmd` | _(empty)_ | Absolute CDP Chrome starter path; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. |
+| `cdpReadyTimeoutMs` | `30000` | How long to wait for CDP after an auto-start attempt. |
 | `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
 | `devices` | `[]` | adb serials to screen in parallel, one worker per phone. Empty uses a single worker with no `--serial` (bridge.py's first online device). Duplicate or blank entries fail at load. |
 | `judgeModel` | `doubao-seed-2.0-lite` | Ark vision model deciding same-product identity. |
@@ -104,7 +107,7 @@ Prefix-stable while the schemas are unchanged. `defaultLimit` and `timeoutMs` ap
 
 #### What the model sees
 
-`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early, then a **合格清单**: up to ten qualified offers as markdown images (`![title](absolute-main-image-path)`) paired with `[title](1688-url)` links. The tool description tells the model to paste that gallery into the assistant reply rather than inventing a title-only table. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
+`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early, then a **合格清单**: up to ten qualified offers as markdown images (`![title](absolute-main-image-path)`) paired with `[title](1688-url)` links. Web chat shows those images as 160px-capped thumbnails that open a lightbox on click. The tool description tells the model to paste that gallery into the assistant reply rather than inventing a title-only table. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
 
 #### Token effect
 

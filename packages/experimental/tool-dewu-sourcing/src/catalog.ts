@@ -17,6 +17,7 @@ import { isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { BridgeCliError, parseBridgeJsonLine } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
+import { ensureCdpBrowser, resolveChromeStartCmd } from './cdp.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 
 /** Cap on each catalog.mjs stdio stream retained for diagnostics. */
@@ -128,6 +129,7 @@ async function runCatalogCommand(
   signal: AbortSignal,
   args: readonly string[],
 ): Promise<Record<string, unknown>> {
+  await ensureCdpBrowser(config, signal)
   const run = await spawnCatalog(ctx, config, signal, args)
   if (run.signal !== null || run.exitCode === null) {
     throw new BridgeCliError(`catalog.mjs 被信号 ${run.signal ?? '(未知)'} 杀掉；检查 ali-bridge 日志后重试`, 1)
@@ -140,7 +142,7 @@ async function runCatalogCommand(
   if (run.exitCode === 3) {
     throw new BridgeCliError(
       `连不上已登录的 Chrome（CDP ${config.cdpEndpoint}）或 1688 未登录：${detail}。`
-      + `请在服务机上运行 ${join(config.aliBridgeRoot, 'start-chrome-1688.cmd')} 并人工登录 1688 后重试`,
+      + `请在服务机上运行 ${resolveChromeStartCmd(config)} 并人工登录 1688 后重试`,
       3,
     )
   }

@@ -11,6 +11,11 @@ import type {
 export const markdownLabels: MarkdownLabels = {
   code: { copyLabel: '复制', copiedLabel: '复制成功' },
   footnotes: 'Footnotes',
+  image: {
+    open: '查看原图',
+    openNamed: label => `${label}，点击查看原图`,
+    lightbox: { dialog: '原图预览', close: '关闭原图预览' },
+  },
 }
 
 export const diffBlockLabels: DiffBlockLabels = {

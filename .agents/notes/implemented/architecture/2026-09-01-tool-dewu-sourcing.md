@@ -30,7 +30,8 @@ Throttling and stopping are explicit. `--post-count 0` removes the paged-result 
 - `BridgeCliError` subclasses `Error` and preserves the existing messages, so callers that only read `message` are unaffected.
 - The report tree and both bridge trees are read and written through `node:fs/promises`, extending the bridge tool's accepted `ctx.fs` bypass to `reportRoot` and the catalog run directories.
 - Risk control remains a human step on both sides, and the run leaves the evidence (screenshot paths, copied result pages) needed to clear it.
-- `job_output` embeds up to ten qualified offers as markdown main-image paths plus 1688 links so the assistant reply can show the gallery in Web chat; Windows report paths use forward slashes inside `![](...)` so CommonMark does not eat backslash escapes, and `AssistantMarkdown.localPathMediaUrl` accepts Host drive paths for `/api/file`.
+- `job_output` embeds up to ten qualified offers as markdown main-image paths plus 1688 links so the assistant reply can show the gallery in Web chat; Windows report paths use forward slashes inside `![](...)` so CommonMark does not eat backslash escapes, and `AssistantMarkdown.localPathMediaUrl` accepts Host drive paths for `/api/file`. Chat renders those images as thumbnails with click-to-enlarge ([note](../feature/2026-09-17-markdown-image-thumbnail-lightbox.md)).
+- Catalog calls with `autoStartChrome` (default on) probe CDP first and may launch `start-chrome-1688.cmd` when the port is down; the Host login scheduled task keeps the same profile warm across reboots. Neither path clears a captcha or creates a fresh 1688 login.
 
 ## Alternatives considered
 

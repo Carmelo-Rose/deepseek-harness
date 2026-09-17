@@ -17,6 +17,16 @@ export interface Config {
   node?: string
   /** Chrome DevTools Protocol endpoint of the human-logged-in browser, forwarded to catalog.mjs. */
   cdpEndpoint?: string
+  /**
+   * When true, a catalog call that finds CDP down launches `chromeStartCmd`
+   * (default `start-chrome-1688.cmd` under `aliBridgeRoot`) and waits for the
+   * endpoint before spawning catalog.mjs.
+   */
+  autoStartChrome?: boolean
+  /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
+  chromeStartCmd?: string
+  /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
+  cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
   dewu?: DewuBridgeConfigType
   /**
@@ -49,6 +59,9 @@ export const Config: Schema<Config> = z.object({
   aliBridgeRoot: z.string().default('D:\\hyk_sort\\workspace\\ali-bridge').description('ali-bridge checkout root; child cwd for catalog.mjs.'),
   node: z.string().default('node').description('Node executable that runs catalog.mjs (bare PATH name or absolute path).'),
   cdpEndpoint: z.string().default('http://127.0.0.1:9222').description('CDP endpoint of the human-logged-in Chrome that catalog.mjs attaches to.'),
+  autoStartChrome: z.boolean().default(true).description('Launch start-chrome-1688.cmd when CDP is down before running catalog.mjs.'),
+  chromeStartCmd: z.string().default('').description('Absolute CDP Chrome starter path; empty uses aliBridgeRoot/start-chrome-1688.cmd.'),
+  cdpReadyTimeoutMs: z.number().default(30_000).description('Wait budget for CDP after an auto-start attempt, in milliseconds.'),
   dewu: DewuBridgeConfig.description('dewu-bridge settings reused for every per-offer Dewu image search.'),
   devices: z.array(z.string()).default([]).description('adb serials to screen in parallel; empty uses the first online device.'),
   judgeModel: z.string().default('doubao-seed-2.0-lite').description('Ark vision model deciding same-product identity.'),
@@ -70,6 +83,12 @@ export interface ResolvedSourcingConfig {
   readonly node: string
   /** CDP endpoint forwarded to catalog.mjs. */
   readonly cdpEndpoint: string
+  /** Whether catalog calls may launch the CDP Chrome starter when the endpoint is down. */
+  readonly autoStartChrome: boolean
+  /** Absolute CDP Chrome starter path, or empty to use `aliBridgeRoot/start-chrome-1688.cmd`. */
+  readonly chromeStartCmd: string
+  /** Wait budget for CDP after an auto-start attempt. */
+  readonly cdpReadyTimeoutMs: number
   /** dewu-bridge settings with that package's own defaults applied. */
   readonly dewu: ResolvedDewuBridgeConfig
   /** adb serials that each own a screening worker; empty means one default-device worker. */
@@ -129,6 +148,9 @@ export function resolveSourcingConfig(config: Config, cwd: string): ResolvedSour
     aliBridgeRoot: config.aliBridgeRoot ?? 'D:\\hyk_sort\\workspace\\ali-bridge',
     node: config.node ?? 'node',
     cdpEndpoint: config.cdpEndpoint ?? 'http://127.0.0.1:9222',
+    autoStartChrome: config.autoStartChrome ?? true,
+    chromeStartCmd: config.chromeStartCmd?.trim() ?? '',
+    cdpReadyTimeoutMs: config.cdpReadyTimeoutMs ?? 30_000,
     dewu: resolveDewuBridgeConfig(config.dewu ?? {}),
     devices: resolveDeviceSerials(config.devices),
     judgeModel: config.judgeModel ?? 'doubao-seed-2.0-lite',

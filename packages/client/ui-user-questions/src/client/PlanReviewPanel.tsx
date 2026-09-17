@@ -28,6 +28,14 @@ export function PlanReviewPanel({ pending, review, t }: PlanReviewPanelProps) {
   const markdownLabels = useMemo(() => ({
     code: { copyLabel: t('copy'), copiedLabel: t('copied') },
     footnotes: t('markdown.footnotes'),
+    image: {
+      open: t('markdown.imageOpen'),
+      openNamed: (label: string) => t('markdown.imageOpenNamed', { label }),
+      lightbox: {
+        dialog: t('markdown.imagePreview'),
+        close: t('markdown.imageClosePreview'),
+      },
+    },
   }), [t])
   // The panel waits for the host's resolved frame before leaving, so repeated
   // clicks must not resubmit. A failed send re-enables it and shows the error.

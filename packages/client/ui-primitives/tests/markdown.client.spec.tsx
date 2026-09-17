@@ -262,7 +262,7 @@ describe('MarkdownText', () => {
     expect(screen.getByRole('button', { name: 'Copy code' })).toBeTruthy()
   })
 
-  it('renders absolute HTTP(S) images with bounded presentation', () => {
+  it('renders absolute HTTP(S) images as clickable thumbnails', () => {
     const markdown = [
       '![secure diagram](https://example.com/secure.png)',
       '![plain diagram](http://example.com/plain.png)',
@@ -277,7 +277,20 @@ describe('MarkdownText', () => {
       expect(image.getAttribute('loading')).toBe('lazy')
       expect(image.getAttribute('decoding')).toBe('async')
       expect(image.getAttribute('referrerpolicy')).toBe('no-referrer')
+      expect(image.closest('button')).not.toBeNull()
     }
+    fireEvent.click(screen.getByRole('button', { name: 'secure diagram，点击查看原图' }))
+    const dialog = screen.getByRole('dialog', { name: '原图预览' })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('https://example.com/secure.png')
+  })
+
+  it('keeps linked markdown images as plain imgs without a nested button', () => {
+    const { container } = render(
+      <MarkdownText text={'[![linked badge](https://example.com/badge.png)](https://example.com/target)'} />,
+    )
+    const image = container.querySelector('img')
+    expect(image?.closest('a')?.getAttribute('href')).toBe('https://example.com/target')
+    expect(image?.closest('button')).toBeNull()
   })
 
   it('neutralizes raw HTML, unsafe or relative links, and unsupported images', () => {
