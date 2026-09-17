@@ -18,6 +18,8 @@ const STORYBOARD = `## 逐镜头拉片
 
 const SUMMARY = `## 总结
 **画面风格：** 暖色调，柔和自然光。
+**音频风格：** 钢琴为主，节奏舒缓。
+**人物与场景锚点：** 短发女孩；黄昏街头霓虹。
 
 ## 可复用视频生成提示词
 ${REUSABLE}`
@@ -25,7 +27,18 @@ ${REUSABLE}`
 const ANALYSIS = `[CN]
 ${STORYBOARD}
 
-${SUMMARY}`
+${SUMMARY}
+
+[EN]
+## Shot Breakdown
+| Shot | Framing/Angle | Movement | Visual Content | Audio | Duration(s) |
+| 1 | close-up/front | static | girl turns | piano | 2.5 |
+
+## Summary
+**Visual Style:** warm tones.
+
+## Reusable Video Generation Prompt
+A short-haired girl turns on a dusk street.`
 
 const META = {
   shots: [
@@ -86,8 +99,35 @@ describe('VideoPromptRow output modules', () => {
     expect(writeText).toHaveBeenCalledWith(SUMMARY)
     expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
 
-    fireEvent.click(view.getByRole('button', { name: '复制逐镜分析' }))
+    fireEvent.click(view.getByRole('button', { name: '复制逐镜' }))
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
+  })
+
+  it('renders labeled summary fields instead of the raw Markdown wall', () => {
+    const view = renderRow(result())
+
+    expect(view.getByText('画面风格')).toBeTruthy()
+    expect(view.getByText('音频风格')).toBeTruthy()
+    expect(view.getByText('人物与场景')).toBeTruthy()
+    expect(view.getByText('可复用提示词')).toBeTruthy()
+    expect(view.getByText('暖色调，柔和自然光。')).toBeTruthy()
+    expect(view.getByText(REUSABLE)).toBeTruthy()
+    expect(view.queryByText(/## 总结/)).toBeNull()
+    expect(view.queryByText(/\*\*画面风格：\*\*/)).toBeNull()
+  })
+
+  it('keeps column headers short and plain', () => {
+    const view = renderRow(result())
+    expect(view.getByRole('columnheader', { name: '画面' })).toBeTruthy()
+    expect(view.getByRole('columnheader', { name: '声音' })).toBeTruthy()
+    expect(view.getByRole('columnheader', { name: '时长(s)' })).toBeTruthy()
+  })
+
+  it('hides the bilingual ToolRow dump when the product modules are present', () => {
+    const view = renderRow(result())
+    fireEvent.click(view.getByText('工具调用'))
+    expect(view.container.textContent).not.toContain('[EN]')
+    expect(view.container.textContent).not.toContain('Shot Breakdown')
   })
 
   it('renders the shot table inside the breakdown module without expanding the row', () => {
@@ -154,7 +194,7 @@ describe('VideoPromptRow output modules', () => {
     expect(view.queryByRole('table')).toBeNull()
     // The block text stands in for the table it could not build.
     expect(view.container.textContent).toContain('女孩转头')
-    fireEvent.click(view.getByRole('button', { name: '复制逐镜分析' }))
+    fireEvent.click(view.getByRole('button', { name: '复制逐镜' }))
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
   })
 })

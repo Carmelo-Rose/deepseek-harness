@@ -1,15 +1,15 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { UserConfig } from 'tsdown'
 import { clientBundle } from '../tsdown.client.ts'
 
 const bundle = clientBundle('@deepseek-ai/dsh-client-ui-sidebar-documentpreview', ['lib/types/index.js'])
 const require = createRequire(import.meta.url)
-const workerSpecifier = 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
-const workerModule = '\0dsh-pdf-worker.mjs'
+const packageRoot = fileURLToPath(new URL('.', import.meta.url))
 
-/** License files for PDF.js and the data embedded beside its runtime. */
+/** License files for PDF.js and the data served beside its runtime. */
 function pdfLicenseFiles(root: string): string[] {
   return ['LICENSE', ...['cmaps', 'standard_fonts', 'wasm'].flatMap(directory =>
     readdirSync(join(root, directory)).filter(name => name.startsWith('LICENSE')).sort()
@@ -26,28 +26,37 @@ function pdfLicenseBanner(): string {
   return ['//! Bundled PDF.js license notices', ...notice.split('\n').map(line => `// ${line}`)].join('\n')
 }
 
-/** Keep font mappings and image decoders in the same artifact as their PDF.js runtime. */
-function pdfAssets(): string {
+/** Original filenames mapped to base64, in the same PDF.js version as the worker. */
+function pdfAssets(): Readonly<Record<string, Readonly<Record<string, string>>>> {
   const root = dirname(require.resolve('pdfjs-dist/package.json'))
-  return JSON.stringify(Object.fromEntries([
+  return Object.fromEntries([
     ['cMapUrl', 'cmaps'], ['standardFontDataUrl', 'standard_fonts'], ['wasmUrl', 'wasm'],
   ].map(([kind, directory]) => [kind, Object.fromEntries(
     readdirSync(join(root, directory!)).filter(name => !name.startsWith('LICENSE')).sort()
       .map(name => [name, readFileSync(join(root, directory!, name)).toString('base64')]),
-  )])))
+  )]))
 }
 
-/** The dynamic client factory has no module URL from which to resolve a Worker file. */
-const pdfWorker: NonNullable<UserConfig['plugins']> = [{
-  name: 'dsh-pdf-worker-source',
-  resolveId(source) {
-    return source === workerSpecifier ? workerModule : null
-  },
-  load(id) {
-    if (id !== workerModule) return null
-    const path = require.resolve('pdfjs-dist/build/pdf.worker.min.mjs')
-    this.addWatchFile(path)
-    return `export default ${JSON.stringify(readFileSync(path, 'utf8'))};`
+/** Emit worker source and decoder files next to client.js; they are not inlined. */
+const pdfPayload: NonNullable<UserConfig['plugins']> = [{
+  name: 'dsh-pdf-payload',
+  buildStart() {
+    const root = dirname(require.resolve('pdfjs-dist/package.json'))
+    const workerPath = require.resolve('pdfjs-dist/build/pdf.worker.min.mjs')
+    this.addWatchFile(workerPath)
+    const assets = pdfAssets()
+    for (const [kind, directory] of [
+      ['cMapUrl', 'cmaps'], ['standardFontDataUrl', 'standard_fonts'], ['wasmUrl', 'wasm'],
+    ] as const) {
+      for (const name of Object.keys(assets[kind]!)) {
+        this.addWatchFile(join(root, directory, name))
+      }
+    }
+    mkdirSync(join(packageRoot, 'lib'), { recursive: true })
+    writeFileSync(join(packageRoot, 'lib', 'pdf-payload.json'), JSON.stringify({
+      workerSource: readFileSync(workerPath, 'utf8'),
+      assets,
+    }))
   },
 }]
 
@@ -55,7 +64,6 @@ export default (options: Parameters<typeof bundle>[0]): UserConfig[] => bundle(o
   config.name?.endsWith('/client') === true ? {
     ...config,
     banner: pdfLicenseBanner(),
-    plugins: [config.plugins, pdfWorker],
-    define: { ...config.define, __DSH_PDFJS_ASSETS__: pdfAssets() },
+    plugins: [config.plugins, pdfPayload],
   } : config,
 )

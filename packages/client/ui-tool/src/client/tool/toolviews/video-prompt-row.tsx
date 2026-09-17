@@ -9,6 +9,11 @@
 // What keeps a twenty-shot table from burying the conversation is the module
 // body's own max-height and scroll, not a collapsed row.
 //
+// The summary module paints labeled fields (画面风格 / 音频风格 / 人物与场景 /
+// 可复用提示词) when those parse; copy still writes the verbatim summary
+// block. When the modules are present the ToolRow expanded output is omitted
+// so the bilingual vendor dump does not appear beside them.
+//
 // The video handoff slot rides the summary module alone: its currency is the
 // reusable generation prompt, and that prompt lives in the summary half.
 
@@ -24,6 +29,7 @@ import { toolRowModel } from '../models/tool-call-model.ts'
 import { videoPromptCardModel } from '../models/video-prompt-card-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { VideoShotTable } from '../components/VideoShotTable.tsx'
+import { VideoSummaryBody } from '../components/VideoSummaryBody.tsx'
 import css from './VideoPromptRow.module.css'
 
 type VideoPromptRowProps = ToolCallViewProps
@@ -122,9 +128,12 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
   const summary = card === null ? '' : card.summary
   const hasStoryboard = card !== null && (card.shots.length > 0 || storyboard.length > 0)
   const hasSummary = summary.length > 0
+  // When the two product modules are present, hide the ToolRow expanded
+  // bilingual dump — the modules already show the Chinese product view.
+  const showModules = hasSummary || hasStoryboard
   // Falls back to the full answer when the vendor's formatting drifted past
   // the parser: the copy action must still hand the user something usable.
-  const fallbackText = hasStoryboard || hasSummary ? null : output
+  const fallbackText = showModules ? null : output
   const suffix = card === null || card.shots.length === 0
     ? null
     : card.totalSeconds === null
@@ -144,12 +153,12 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
         summary={model.summary}
         summarySuffix={suffix}
         bodyRaw={model.bodyRaw}
-        output={model.output}
+        output={showModules ? null : model.output}
         errorSummary={model.errorSummary}
         state={model.state}
         inspect={inspect}
       />
-      {(hasSummary || hasStoryboard) && (
+      {showModules && (
         <div className={css.modules}>
           {hasSummary && (
             <VideoPromptModule
@@ -161,7 +170,19 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
               })}
               t={t}
             >
-              <p className={css.prose}>{summary}</p>
+              <VideoSummaryBody
+                display={card === null
+                  ? {
+                    visualStyle: '',
+                    audioStyle: '',
+                    anchors: '',
+                    reusablePrompt: '',
+                    hasLabeledFields: false,
+                  }
+                  : card.summaryDisplay}
+                fallback={summary}
+                t={t}
+              />
             </VideoPromptModule>
           )}
           {card !== null && hasStoryboard && (

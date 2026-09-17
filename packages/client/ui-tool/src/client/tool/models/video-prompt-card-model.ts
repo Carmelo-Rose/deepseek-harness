@@ -27,6 +27,23 @@ export interface VideoShotRow {
   duration: string
 }
 
+/**
+ * Labeled fields the summary module paints. Copying still uses the verbatim
+ * {@link VideoPromptCardModel.summary} block — these fields are display-only.
+ */
+export interface VideoSummaryDisplay {
+  /** Body after `画面风格` / `Visual Style`; empty when absent. */
+  visualStyle: string
+  /** Body after `音频风格` / `Audio Style`; empty when absent. */
+  audioStyle: string
+  /** Body after the character/scene-anchor label; empty when absent. */
+  anchors: string
+  /** Reusable generation prompt shown under its own label; empty when absent. */
+  reusablePrompt: string
+  /** True when at least one labeled field is non-empty. */
+  hasLabeledFields: boolean
+}
+
 /** Everything the video-prompt row derives from one settled call. */
 export interface VideoPromptCardModel {
   /** Parsed shot rows in table order; empty when the vendor emitted no table. */
@@ -37,8 +54,107 @@ export interface VideoPromptCardModel {
   summary: string
   /** The reusable video-generation prompt alone, handed to the video handoff slot; empty when absent. */
   reusablePrompt: string
+  /** Display projection of the summary: labeled fields when parseable, else empty. */
+  summaryDisplay: VideoSummaryDisplay
   /** Sum of the numeric duration cells, or null when none parsed as a number. */
   totalSeconds: number | null
+}
+
+/** Label markers that open each summary field, Chinese then English. */
+const VISUAL_MARKERS = ['画面风格', 'Visual Style'] as const
+const AUDIO_MARKERS = ['音频风格', 'Audio Style'] as const
+const ANCHOR_MARKERS = [
+  '人物与场景锚点',
+  '人物与场景',
+  'Character & Scene Anchors',
+  'Character and Scene Anchors',
+] as const
+const PROMPT_MARKERS = [
+  '可复用视频生成提示词',
+  'Reusable Video Generation Prompt',
+] as const
+
+/** Escape a literal for use inside a RegExp character class / pattern. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Body of a `**label：**` / `label:` field in the summary block, up to the next
+ * known field label, Markdown heading, or end of text.
+ * @param text - the summary block (or a language region).
+ * @param markers - accepted spellings for this field's label.
+ * @returns the trimmed body, or empty when no label matches.
+ */
+function extractLabeledField(text: string, markers: readonly string[]): string {
+  for (const marker of markers) {
+    const pattern = new RegExp(
+      `(?:^|\\n)\\s*(?:\\*\\*)?${escapeRegExp(marker)}(?:\\*\\*)?\\s*[：:]\\s*(?:\\*\\*)?\\s*`,
+      'i',
+    )
+    const match = pattern.exec(text)
+    if (match === null) continue
+    const after = text.slice(match.index + match[0].length)
+    const next = new RegExp(
+      '(?:^|\\n)\\s*(?:\\*\\*)?'
+      + '(?:画面风格|音频风格|人物与场景锚点|人物与场景|Visual Style|Audio Style'
+      + '|Character\\s*&\\s*Scene Anchors|Character and Scene Anchors'
+      + '|可复用视频生成提示词|Reusable Video Generation Prompt)'
+      + '(?:\\*\\*)?\\s*[：:]|(?:^|\\n)\\s*#{1,3}\\s+',
+      'im',
+    ).exec(after)
+    return (next === null ? after : after.slice(0, next.index)).trim()
+  }
+  return ''
+}
+
+/**
+ * Body of a `## <heading>` section when the reusable prompt was not already
+ * lifted into meta (formatting drift that still kept the heading).
+ * @param text - the summary block.
+ * @param markers - accepted section titles.
+ * @returns the trimmed section body, or empty when absent.
+ */
+function extractPromptSection(text: string, markers: readonly string[]): string {
+  for (const marker of markers) {
+    const pattern = new RegExp(
+      `^[ \\t]*#{1,3}[ \\t]*${escapeRegExp(marker)}[ \\t]*$`,
+      'im',
+    )
+    const match = pattern.exec(text)
+    if (match === null) continue
+    const after = text.slice(match.index + match[0].length)
+    const next = /^[ \t]*#{1,3}[ \t]*\S/m.exec(after)
+    return (next === null ? after : after.slice(0, next.index)).trim()
+  }
+  return ''
+}
+
+/**
+ * Project the summary block into labeled display fields. Prefer the already
+ * parsed `reusablePrompt`; fall back to the heading section inside `summary`.
+ * @param summary - verbatim summary block used for copy.
+ * @param reusablePrompt - prompt already extracted by the host parser.
+ * @returns display fields; `hasLabeledFields` is false when nothing labeled.
+ */
+export function summaryDisplay(summary: string, reusablePrompt: string): VideoSummaryDisplay {
+  const visualStyle = extractLabeledField(summary, VISUAL_MARKERS)
+  const audioStyle = extractLabeledField(summary, AUDIO_MARKERS)
+  const anchors = extractLabeledField(summary, ANCHOR_MARKERS)
+  const prompt = reusablePrompt.trim().length > 0
+    ? reusablePrompt.trim()
+    : extractPromptSection(summary, PROMPT_MARKERS)
+  return {
+    visualStyle,
+    audioStyle,
+    anchors,
+    reusablePrompt: prompt,
+    hasLabeledFields:
+      visualStyle.length > 0
+      || audioStyle.length > 0
+      || anchors.length > 0
+      || prompt.length > 0,
+  }
 }
 
 /** Read a string field off an untyped record, defaulting to empty. */
@@ -97,11 +213,14 @@ export function videoPromptCardModel(block: ToolCallBlock): VideoPromptCardModel
   const raw = record.shots
   if (!Array.isArray(raw)) return null
   const shots = raw.map(shotRow).filter((row): row is VideoShotRow => row !== null)
+  const summary = str(record, 'summary')
+  const reusablePrompt = str(record, 'reusablePrompt')
   return {
     shots,
     storyboard: str(record, 'storyboard'),
-    summary: str(record, 'summary'),
-    reusablePrompt: str(record, 'reusablePrompt'),
+    summary,
+    reusablePrompt,
+    summaryDisplay: summaryDisplay(summary, reusablePrompt),
     totalSeconds: totalSeconds(shots),
   }
 }

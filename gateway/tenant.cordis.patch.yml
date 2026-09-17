@@ -87,3 +87,12 @@
       workspace-write:
         sandbox: workspace-write
         approval: ask
+
+# Keep the HTTP carrier large enough for the default 500 MiB image batch after
+# base64 expansion. Restate trustedHosts: a patch replaces the whole config.
+- id: connection
+  name: '@deepseek-ai/dsh-client-connection'
+  inject: [webRuntime]
+  config:
+    trustedHosts: !!js ctx.webRuntime.trustedHosts
+    maxRequestBodyBytes: 805306368

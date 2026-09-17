@@ -6,7 +6,10 @@ import type { PdfDocument, PdfSession } from '../src/client/pdf/document.ts'
 const api = vi.hoisted(() => ({ getDocument: vi.fn(), createWorker: vi.fn(), destroyBridge: vi.fn() }))
 vi.mock('pdfjs-dist', () => ({ getDocument: api.getDocument, PDFWorker: { create: api.createWorker } }))
 vi.mock('../src/client/pdf/assets.ts', () => ({
-  workerSource: 'export const WorkerMessageHandler = {}',
+  loadPdfPayload: () => Promise.resolve({
+    workerSource: 'export const WorkerMessageHandler = {}',
+    assets: { cMapUrl: {}, standardFontDataUrl: {}, wasmUrl: {} },
+  }),
   createPdfBinaryDataFactory: () => class { fetch() { return Promise.resolve(new Uint8Array()) } },
 }))
 import { openPdf } from '../src/client/pdf/runtime.ts'
@@ -66,14 +69,20 @@ function setup(controller = new AbortController(), failed = vi.fn()) {
   return { loading, entered, destroy, controller, failed, session, data }
 }
 
+async function startedWorker(): Promise<ControlledWorker> {
+  await vi.waitFor(() => { expect(workers[0]).toBeDefined() })
+  return workers[0]!
+}
+
 describe('PDF Worker lifecycle', () => {
   it('starts a real module-worker port before calling getDocument with complete bytes and local assets', async () => {
     const h = setup()
-    expect(workers[0]!.options).toEqual({ type: 'module', name: 'dsh-pdf' })
+    const worker = await startedWorker()
+    expect(worker.options).toEqual({ type: 'module', name: 'dsh-pdf' })
     expect(api.getDocument).not.toHaveBeenCalled()
-    workers[0]!.ready()
+    worker.ready()
     const options = await h.entered.promise as { data: Uint8Array<ArrayBuffer>; BinaryDataFactory: unknown }
-    expect(api.createWorker).toHaveBeenCalledWith({ port: workers[0] })
+    expect(api.createWorker).toHaveBeenCalledWith({ port: worker })
     expect(options).toMatchObject({
       useWorkerFetch: false, enableXfa: false, cMapPacked: true, isEvalSupported: false,
     })
@@ -92,7 +101,7 @@ describe('PDF Worker lifecycle', () => {
     await h.session.dispose()
     expect(h.destroy).toHaveBeenCalledOnce()
     expect(api.destroyBridge).toHaveBeenCalledOnce()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
     expect(revokeURL).toHaveBeenCalledExactlyOnceWith('blob:pdf-worker')
   })
 
@@ -101,15 +110,15 @@ describe('PDF Worker lifecycle', () => {
     h.controller.abort()
     await expect(h.session.document).rejects.toMatchObject({ name: 'AbortError' })
     await h.session.dispose()
-    workers[0]!.ready()
+    expect(workers).toEqual([])
     expect(api.getDocument).not.toHaveBeenCalled()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
-    expect(revokeURL).toHaveBeenCalledOnce()
+    expect(createURL).not.toHaveBeenCalled()
   })
 
   it('awaits document destruction before terminating a healthy worker and rejects a late load', async () => {
     const h = setup()
-    workers[0]!.ready()
+    const worker = await startedWorker()
+    worker.ready()
     await h.entered.promise
     const destruction = Promise.withResolvers<undefined>()
     const destroying = Promise.withResolvers<undefined>()
@@ -117,38 +126,40 @@ describe('PDF Worker lifecycle', () => {
     h.destroy.mockImplementation(async () => { destroying.resolve(undefined); await destruction.promise })
     h.controller.abort()
     await destroying.promise
-    expect(workers[0]!.terminate).not.toHaveBeenCalled()
+    expect(worker.terminate).not.toHaveBeenCalled()
     h.loading.resolve({ numPages: 99, getPage: vi.fn() })
     destruction.resolve(undefined)
     await expect(h.session.document).rejects.toMatchObject({ name: 'AbortError' })
     await h.session.dispose()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
   it('reports worker startup failure and releases its Blob without a fake-worker fallback', async () => {
     const h = setup()
+    const worker = await startedWorker()
     const error = new ErrorEvent('error', { message: 'worker blocked' })
-    workers[0]!.dispatchEvent(error)
+    worker.dispatchEvent(error)
     await expect(h.session.document).rejects.toMatchObject({ kind: 'worker', cause: error })
     expect(h.failed).toHaveBeenCalledOnce()
     expect(api.getDocument).not.toHaveBeenCalled()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
     expect(revokeURL).toHaveBeenCalledOnce()
   })
 
   it('reports a worker crash after loading and releases the document and worker', async () => {
     const h = setup()
-    workers[0]!.ready()
+    const worker = await startedWorker()
+    worker.ready()
     await h.entered.promise
     h.loading.resolve({ numPages: 1, getPage: vi.fn() })
     await h.session.document
     const error = new ErrorEvent('error', { message: 'worker crashed' })
-    workers[0]!.dispatchEvent(error)
+    worker.dispatchEvent(error)
     await h.session.dispose()
     expect(h.failed).toHaveBeenCalledWith(expect.objectContaining({ kind: 'worker', cause: error }))
     expect(h.destroy).toHaveBeenCalledOnce()
     expect(api.destroyBridge).toHaveBeenCalledOnce()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
   it('allocates nothing for an already-ended document lifetime', async () => {
@@ -164,11 +175,12 @@ describe('PDF Worker lifecycle', () => {
 
   it('ignores unrelated Worker wire messages until its own startup acknowledgement', async () => {
     const h = setup()
+    const worker = await startedWorker()
     for (const data of [null, 'noise', { action: 'ready', sourceName: 'worker' }, { type: 'other-worker' }]) {
-      workers[0]!.dispatchEvent(new MessageEvent('message', { data }))
+      worker.dispatchEvent(new MessageEvent('message', { data }))
     }
     expect(api.getDocument).not.toHaveBeenCalled()
-    workers[0]!.ready()
+    worker.ready()
     await h.entered.promise
     h.loading.resolve({ numPages: 1, getPage: vi.fn() })
     await h.session.document
@@ -179,17 +191,19 @@ describe('PDF Worker lifecycle', () => {
     const failed = vi.fn(() => { throw callbackError })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const h = setup(new AbortController(), failed)
-    workers[0]!.dispatchEvent(new MessageEvent('messageerror'))
+    const worker = await startedWorker()
+    worker.dispatchEvent(new MessageEvent('messageerror'))
     await expect(h.session.document).rejects.toBeInstanceOf(PdfWorkerFailure)
     await h.session.dispose()
     expect(log).toHaveBeenCalledExactlyOnceWith('[pdf] failure callback threw', callbackError)
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
     expect(revokeURL).toHaveBeenCalledOnce()
   })
 
   it('suppresses late failure reports and finishes abort cleanup when the worker crashes', async () => {
     const h = setup()
-    workers[0]!.ready()
+    const worker = await startedWorker()
+    worker.ready()
     await h.entered.promise
     h.loading.resolve({ numPages: 1, getPage: vi.fn() })
     await h.session.document
@@ -199,17 +213,18 @@ describe('PDF Worker lifecycle', () => {
     h.destroy.mockImplementation(async () => { destroying.resolve(undefined); await destruction.promise })
     h.controller.abort()
     await destroying.promise
-    workers[0]!.dispatchEvent(new MessageEvent('messageerror'))
+    worker.dispatchEvent(new MessageEvent('messageerror'))
     await h.session.dispose()
     expect(h.failed).not.toHaveBeenCalled()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
     destruction.resolve(undefined)
   })
 
   it('logs a library teardown rejection after releasing the bridge, Worker, and Blob', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const h = setup()
-    workers[0]!.ready()
+    const worker = await startedWorker()
+    worker.ready()
     await h.entered.promise
     h.loading.resolve({ numPages: 1, getPage: vi.fn() })
     await h.session.document
@@ -218,7 +233,7 @@ describe('PDF Worker lifecycle', () => {
     await expect(h.session.dispose()).resolves.toBeUndefined()
     expect(log).toHaveBeenCalledExactlyOnceWith('[pdf] cleanup failed', failure)
     expect(api.destroyBridge).toHaveBeenCalledOnce()
-    expect(workers[0]!.terminate).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
     expect(revokeURL).toHaveBeenCalledOnce()
   })
 

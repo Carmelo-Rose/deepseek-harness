@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-These cards turn a Compass events or board result into a human-readable list: each row shows the product's main image, title, shop, current rank, previous rank, and signed delta, with the climb as the primary number; clicking a thumbnail opens the shared `ImageLightbox` on the original, with arrow keys when several rows have pictures. Choose this package when the product-pipeline overlay already mounts the luopan tools and a person needs to scan adjacent-round movement without opening the generic tool dump. The Host half is empty; the browser half registers the two keyed toolviews. Official Web bundles stay independent of this private experimental package.
+These cards turn Compass events or board results into a readable list: each row shows the main image, title, shop, current and previous ranks, and signed delta; clicking a thumbnail opens the shared `ImageLightbox` with arrow navigation. Choose this package when the product-pipeline overlay mounts the luopan tools and users need to scan adjacent-round movement without opening the generic tool dump. The Host half is empty; the browser half registers the two keyed toolviews. Official Web bundles stay independent of this experimental package.
 
 ## Table of Contents
 

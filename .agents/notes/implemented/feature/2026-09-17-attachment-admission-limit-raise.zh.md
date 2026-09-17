@@ -2,7 +2,7 @@
 
 Status: implemented
 
-中文 | [English](2026-09-17-attachment-admission-limit-raise.md)
+[English](2026-09-17-attachment-admission-limit-raise.md) | 中文
 
 ## 问题
 
@@ -33,4 +33,4 @@ Image2（及其他附件消费方）上传商品图时，源图一旦超过出�
 
 ## 后果
 
-过大的影棚静物可直接附加，不必先手动缩小。峰值解码内存与上传耗时随新上限上升；需关注 Host OOM 与缓慢 Send。markdown-images e2e 的 oversized 夹具必须超过新的字节默认值。配置目录 JSDoc 与附件子系统文案跟踪新数字。
+过大的影棚静物可直接附加，不必先手动缩小。峰值解码内存与上传耗时随新上限上升；需关注 Host OOM 与缓慢 Send。HTTP 载体默认 `maxRequestBodyBytes` 为 768 MiB，使默认 500 MiB 图片总量在 base64 膨胀后仍能装下；网关租户 overlay 若整段替换 Connection `config`，必须把 `trustedHosts` 与该上限一并重写。markdown-images e2e 的 oversized 夹具必须超过新的字节默认值。配置目录 JSDoc 与附件子系统文案跟踪新数字。

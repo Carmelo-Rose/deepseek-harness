@@ -8,10 +8,10 @@ import { Readable } from 'node:stream'
 import type { ConnectionFetchHandler } from './rpc.ts'
 
 /** Default carrier cap for all HTTP RPC bodies: sized for the default
- * aggregate image limit (200 MiB) after base64 expansion plus envelope
- * headroom (~267.7 MiB required), rounded up for slack. The bridge buffers
+ * aggregate image limit (500 MiB) after base64 expansion plus envelope
+ * headroom (~667.9 MiB required), rounded up for slack. The bridge buffers
  * each body in memory, so this cap is also the per-request resident bound. */
-export const DEFAULT_MAX_REQUEST_BODY_BYTES = 300 * 1024 * 1024
+export const DEFAULT_MAX_REQUEST_BODY_BYTES = 768 * 1024 * 1024
 
 /**
  * Bridge one node:http request to the fetch-shaped handler (client close

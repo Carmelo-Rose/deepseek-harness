@@ -33,4 +33,4 @@ Normalization budgets (`normalizedImageMaxPixels` 2048×2048, `normalizedImageMa
 
 ## Consequences
 
-Oversized studio stills can attach without a manual shrink. Peak decode memory and upload time rise with the new caps; watch Host OOM and slow Sends. The markdown-images e2e oversized fixture must exceed the new byte default. Config catalog JSDoc and attachment subsystem prose track the new numbers.
+Oversized studio stills can attach without a manual shrink. Peak decode memory and upload time rise with the new caps; watch Host OOM and slow Sends. The HTTP carrier default `maxRequestBodyBytes` is 768 MiB so the default 500 MiB aggregate still fits after base64 expansion; a gateway tenant overlay that replaces Connection `config` must restate `trustedHosts` together with that cap. The markdown-images e2e oversized fixture must exceed the new byte default. Config catalog JSDoc and attachment subsystem prose track the new numbers.

@@ -83,7 +83,7 @@ export interface ConnectionConfig {
   trustedHosts?: string[]
   /** Absolute browser-session lifetime in days. Default: 30. */
   cookieMaxAgeDays?: number
-  /** Maximum buffered JSON body for every `/api` request. Default: 300 MiB. */
+  /** Maximum buffered JSON body for every `/api` request. Default: 768 MiB. */
   maxRequestBodyBytes?: number
 }
 

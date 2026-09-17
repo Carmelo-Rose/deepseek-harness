@@ -83,6 +83,7 @@ describe('published PDF.js licenses', () => {
         'pack', '--json', '--pack-destination', output,
       ], packageRoot, task.timeout))
       expect(packed.files.map(file => file.path)).toContain('lib/client.js')
+      expect(packed.files.map(file => file.path)).toContain('lib/pdf-payload.json')
       expect(packed.files.some(file => file.path.endsWith('pdfjs-NOTICES.txt'))).toBe(false)
 
       // npm reports the bare tarball name and pnpm its full path, so the
@@ -100,6 +101,9 @@ describe('published PDF.js licenses', () => {
         const commented = [`// ${name}`, '// ', ...source.split('\n').map(line => `// ${line}`)].join('\n')
         expect(client, `${name} must be visible in package/lib/client.js`).toContain(commented)
       }
+      const payload = JSON.parse(run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/pdf-payload.json'], packageRoot, task.timeout)) as { workerSource: string }
+      expect(payload.workerSource.length).toBeGreaterThan(0)
+      expect(client.includes(payload.workerSource)).toBe(false)
     } finally {
       rmSync(output, { recursive: true, force: true })
     }
