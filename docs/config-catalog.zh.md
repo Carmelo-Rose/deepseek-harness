@@ -810,7 +810,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:46`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 
@@ -829,6 +829,11 @@ export interface Config {
   cdpEndpoint?: string
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
   dewu?: DewuBridgeConfigType
+  /**
+   * adb serials to screen in parallel, one worker per phone. Empty means a
+   * single worker that omits `--serial` (bridge.py's first online device).
+   */
+  devices?: string[]
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */
@@ -877,15 +882,16 @@ export interface Config {
   productLimit?: number
   /** Rank observations `luopan_product` keeps per product; the newest are kept. */
   productPoints?: number
-  /** Product images one `luopan_events` call may attach. */
+  /** Product images one events or board call may attach to the conversation card. */
   maxImages?: number
   /** Largest product image accepted, in bytes; the CDN URL states the size before any request. */
   maxImageBytes?: number
   /** Per-image download deadline in milliseconds. */
   imageTimeoutMs?: number
   /**
-   * Whether attached product images reach the model: `auto` gates on the calling route declaring
-   * image input, `always` forces them, `never` skips downloading and attaching entirely.
+   * Whether product images reach the model. The conversation card downloads them unless this is
+   * `never`. `auto` also feeds the model when `withImages` is set and the route declares image
+   * input; `always` feeds the model whenever `withImages` is set; `never` skips download entirely.
    */
   attachImages?: string
   /** How long one statement waits for the collector's write lock, in milliseconds. */
@@ -893,7 +899,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-luopan/src/index.ts:68`](../packages/experimental/tool-luopan/src/index.ts)
+Source: [`packages/experimental/tool-luopan/src/index.ts:70`](../packages/experimental/tool-luopan/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 
@@ -4018,6 +4024,7 @@ export interface Config {
 - `@deepseek-ai/dsh-cordis-client-runner`（[`packages/extensions/cordis-client-runner/src/index.ts`](../packages/extensions/cordis-client-runner/src/index.ts)）
 - `@deepseek-ai/dsh-deepseek-llm-api-extensions`（[`packages/llm/deepseek-llm-api-extensions/src/index.ts`](../packages/llm/deepseek-llm-api-extensions/src/index.ts)）
 - `@deepseek-ai/dsh-experimental-client-ui-agent-team`（[`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts)）
+- `@deepseek-ai/dsh-experimental-ui-tool-luopan`（[`packages/experimental/ui-tool-luopan/src/index.ts`](../packages/experimental/ui-tool-luopan/src/index.ts)）
 - `@deepseek-ai/dsh-fs-e2b` — 需要 `e2b`（[`packages/e2b/fs-e2b/src/index.ts`](../packages/e2b/fs-e2b/src/index.ts)）
 - `@deepseek-ai/dsh-fs-observation-policy`（[`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts)）
 - `@deepseek-ai/dsh-goal-round-driver` — 需要 `agents` · `goals` · `sessions`（[`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts)）

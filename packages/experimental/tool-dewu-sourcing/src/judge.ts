@@ -105,6 +105,7 @@ function parseJudgeJson(text: string): JudgeJson | undefined {
   if (start < 0 || end <= start) return undefined
   try {
     const value: unknown = JSON.parse(trimmed.slice(start, end + 1))
+    /* v8 ignore next -- a `{...}` JSON slice always parses to a non-null object */
     if (value === null || typeof value !== 'object') return undefined
     return value
   } catch {

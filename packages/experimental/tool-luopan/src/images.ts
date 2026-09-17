@@ -48,8 +48,14 @@ export interface ImageCandidate {
   meta?: ImageUrlMeta
 }
 
-/** Durable image metadata carried on one `luopan_events` result. */
-export interface LuopanImageMeta {
+/**
+ * Durable image metadata carried on one `luopan_events` result.
+ *
+ * A type alias rather than an interface: this shape reaches `tool/result.meta`
+ * through `presentationMeta`, whose contract is `JsonValue`, and only
+ * object-literal types carry the implicit index signature `JsonValue` requires.
+ */
+export type LuopanImageMeta = {
   /** Branded attachment id from the durable store. */
   attachmentId: string
   /** Verified media type of the stored image. */

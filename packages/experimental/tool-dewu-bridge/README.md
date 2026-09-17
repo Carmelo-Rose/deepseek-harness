@@ -48,6 +48,8 @@ Give the model `dewu_image_search`: one call pushes a query image, either an exp
 | `lockRetryMs` | `3000` | Delay between phone-lock retries. |
 | `attachImages` | `auto` | `auto` attaches images to the model only when the calling route declares image input; `always` forces them; `never` skips attaching entirely. |
 
+A `dewu_image_search` call may pass `serial` to bind one adb device. Omit it to keep bridge.py's first-online-device default. Exit 3 with `device_unavailable` is not retried as a busy lock.
+
 ```yaml
 - id: tool-dewu-bridge
   name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -92,7 +94,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Single phone, cross-process lock** — bridge.py serializes every caller (tenant Host processes and manual terminal runs) with a lock file under its `out/`; concurrent tool calls queue up to `lockWaitMs` and then fail with an explicit busy error.
+- **Per-device lock, optional serial** — bridge.py serializes callers per adb serial. Concurrent tool calls on the same serial queue up to `lockWaitMs`; a `--serial` that is not online fails immediately (`device_unavailable`) instead of waiting. Omit `serial` to use the first online device.
 - **Human-in-the-loop risk control** — captcha and risk-control screens stop the bridge by design; the tool reports the reason and the `blocked.png` path instead of bypassing them.
 - **Selector staleness** — Dewu app updates can break `selectors.json`; the tool surfaces the bridge's calibration hint (`bridge.py inspect`) rather than auto-healing.
 - **Deliberate sandbox bypass** — `bridgeRoot`/`inboxDir` are read and written through `node:fs/promises` because `ctx.fs` is confined to the tenant sandbox root; the bypass is limited to those two configured directories.

@@ -59,6 +59,7 @@
         bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
     # 批量筛款：1688 目录 → 逐个得物搜款 → 视觉判同款 → 报告落盘。
     # catalog.mjs 附着服务机上人工登录的 Chrome，得物侧复用上面同一份 bridge.py。
+    # 多机并行：DEWU_SERIALS=serial1,serial2（adb devices 第一列）。留空则只用第一台在线手机。
     - id: tool-dewu-sourcing
       name: '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
       config:
@@ -68,6 +69,7 @@
         judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
         judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'doubao-seed-evolving'
         judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
+        devices: !!js (process.env.DEWU_SERIALS || '').split(',').map(s => s.trim()).filter(Boolean)
         dewu:
           bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
     # 罗盘榜单看板：只读采集器的 compass.db，不碰采集、不写库。
@@ -75,3 +77,5 @@
       name: '@deepseek-ai/dsh-experimental-tool-luopan'
       config:
         dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db'
+    - id: ui-tool-luopan
+      name: '@deepseek-ai/dsh-experimental-ui-tool-luopan'

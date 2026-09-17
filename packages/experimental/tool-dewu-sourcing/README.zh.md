@@ -44,6 +44,7 @@ kind: "package-reference"
 | `node` | `node` | 跑 `catalog.mjs` 的 Node 可执行文件，经 `ctx.subprocess.resolveExecutable` 解析。 |
 | `cdpEndpoint` | `http://127.0.0.1:9222` | 已人工登录的 Chrome 的 CDP 端点，以 `--cdp` 转发。 |
 | `dewu` | （桥接包自身的默认值） | 逐个搜款时原样复用的 `dsh-experimental-tool-dewu-bridge` 配置：`bridgeRoot`、`python`、`waitTimeoutSec`、`lockWaitMs`、`lockRetryMs`。 |
+| `devices` | `[]` | 并行筛款的 adb serial 列表，一部手机一个工人。空列表则单工人且不传 `--serial`（bridge.py 的第一台在线设备）。空白或重复项在加载时失败。 |
 | `judgeModel` | `doubao-seed-2.0-lite` | 判定同款的 Ark 视觉模型。 |
 | `judgeApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API key 的环境变量；未设置时整批在第一次搜款前就明确失败。 |
 | `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | 兼容 OpenAI 的 Ark base URL。 |
@@ -117,8 +118,8 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **结构性串行** — 只有一部物理手机，因此一次只能搜一个款，一批的耗时约为每个商品一次完整 bridge 搜款加上 `searchGapMs`。`catalog.mjs` 没有批量子命令；大品类放量留待当前的逐个节奏被证明稳定之后。
-- **风控即停批** — 任一命令行退出码 `2` 都会立刻结束整批并带回截图路径。不重试、不换号、不处理验证码；由人处理掉后重跑同一条命令，已完成的商品会被跳过。
+- **一部手机一个工人** — `devices` 为空时只有一路工人，用第一台在线手机。非空则每个 serial 一路工人，各自在两次搜款之间等待 `searchGapMs` ±40%。`catalog.mjs` 没有批量子命令；1688 拉目录仍是一个 Chrome。
+- **得物风控只停那一路** — 退出码 `2` 或 `device_unavailable` 的退出码 `3` 只让那部手机的工人退下，并把进行中的商品退回队列给其余手机。不处理验证码。1688 目录侧的 `2` 仍会使整批失败。人处理完被拦的手机后重跑同一条命令，已完成的商品会被跳过。
 - **二元判定，失败不算合格** — 判定没有「存疑」档。请求失败、回复无法解析、或缺少 Top5 裁图，都把该商品记为 `失败`，因此存疑时它绝不会进 `qualified.txt`。
 - **启发式页面解析** — 1688 改版频繁，`catalog.mjs` 靠文本与 URL 模式而不是写死选择器来定位目录链接、品类清单与商品卡。版面变化会以退出码 `2` 暴露，而不是静默产出错误的行。
 - **有意的沙箱旁路** — 报告目录树与两个桥接目录树经 `node:fs/promises` 读写，因为 `ctx.fs` 被钉在租户沙箱根内；旁路仅限 `reportRoot`、`aliBridgeRoot` 与配置的 `dewu.bridgeRoot` 下的 run 目录。

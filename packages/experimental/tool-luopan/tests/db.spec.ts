@@ -13,6 +13,7 @@ import {
   listEvents,
   listRuns,
   openCompassDatabase,
+  rankChange,
   readBoards,
   roundLabel,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
@@ -20,7 +21,9 @@ import type { BoardQuery } from '@deepseek-ai/dsh-experimental-tool-luopan/src/d
 import {
   IMAGE_SMALL,
   PRODUCT_CLIMBER,
+  PRODUCT_DROPPER,
   PRODUCT_NEWCOMER,
+  PRODUCT_STAYER,
   RUN_CARD,
   RUN_LATEST,
   RUN_OLDEST,
@@ -128,21 +131,21 @@ describe('readBoards', () => {
     const slices = readBoards(db, boardQuery())
     expect(slices.map(slice => [slice.scopeKey, slice.size, slice.maxRank])).toEqual([
       ['video_acc_帽子', 1, 88],
-      ['video_acc_面罩', 3, 199],
+      ['video_acc_面罩', 5, 199],
     ])
-    expect(ranks(slices)).toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [10, 55, 199]]])
+    expect(ranks(slices)).toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [10, 55, 70, 80, 199]]])
   })
 
   it('takes the tail of each board by row order, not by subtracting from the highest rank', () => {
     expect(ranks(readBoards(db, boardQuery({ range: { kind: 'tail', tail: 2 } })))).toEqual([
       ['video_acc_帽子', [88]],
-      ['video_acc_面罩', [55, 199]],
+      ['video_acc_面罩', [80, 199]],
     ])
   })
 
   it('reads one board when a category names it, matching the scope key itself', () => {
     const slices = readBoards(db, boardQuery({ category: '面罩', range: { kind: 'tail', tail: 2 } }))
-    expect(ranks(slices)).toEqual([['video_acc_面罩', [55, 199]]])
+    expect(ranks(slices)).toEqual([['video_acc_面罩', [80, 199]]])
     expect(slices[0]?.rows.map(row => row.leafCategory)).toEqual(['面罩', '丝巾/披肩/头巾'])
   })
 
@@ -152,7 +155,7 @@ describe('readBoards', () => {
     expect(ranks(readBoards(db, boardQuery({ range: { kind: 'range', rankTo: 20 } }))))
       .toEqual([['video_acc_面罩', [10]]])
     expect(ranks(readBoards(db, boardQuery({ range: { kind: 'range', rankFrom: 50, rankTo: 100 } }))))
-      .toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [55]]])
+      .toEqual([['video_acc_帽子', [88]], ['video_acc_面罩', [55, 70, 80]]])
   })
 
   it('projects a full board row', () => {
@@ -173,6 +176,9 @@ describe('readBoards', () => {
       categoryL3: '服装配饰',
       category: '服装',
       industry: '服饰内衣',
+      rankPrevious: 60,
+      rankDelta: 50,
+      change: 'up',
     })
   })
 
@@ -181,11 +187,12 @@ describe('readBoards', () => {
     expect(slice?.rows[0]).toMatchObject({
       rank: 88, title: '', shop: '', url: '', image: '',
       priceRange: '', payAmount: '', clicks: '', cardOrderCount: '',
+      change: 'new',
     })
   })
 
   it('excludes a row whose rank is not a number, and the board it was alone on', () => {
-    expect(ranks(readBoards(db, boardQuery({ runId: RUN_WIDE })))).toEqual([['video_acc_面罩', [60]]])
+    expect(ranks(readBoards(db, boardQuery({ runId: RUN_WIDE })))).toEqual([['video_acc_面罩', [20, 60, 80]]])
   })
 
   it('truncates to the row limit across boards', () => {
@@ -200,13 +207,32 @@ describe('readBoards', () => {
   it('returns nothing for a round it does not hold', () => {
     expect(readBoards(db, boardQuery({ runId: 'absent' }))).toEqual([])
   })
+
+  it('fills previous rank, signed delta, and movement from the newest earlier snapshot', () => {
+    const [slice] = readBoards(db, boardQuery({ category: '面罩' }))
+    expect(slice?.rows.map(row => [row.productId, row.rank, row.rankPrevious, row.rankDelta, row.change])).toEqual([
+      [PRODUCT_CLIMBER, 10, 60, 50, 'up'],
+      ['3822222222222222222', 55, undefined, undefined, 'new'],
+      [PRODUCT_DROPPER, 70, 20, -50, 'down'],
+      [PRODUCT_STAYER, 80, 80, 0, 'unchanged'],
+      [PRODUCT_NEWCOMER, 199, undefined, undefined, 'new'],
+    ])
+  })
+})
+
+describe('rankChange', () => {
+  it('treats a smaller current number as a climb', () => {
+    expect(rankChange(10, 60)).toBe('up')
+    expect(rankChange(70, 20)).toBe('down')
+    expect(rankChange(80, 80)).toBe('unchanged')
+  })
 })
 
 describe('countBoardRows', () => {
   it('counts every row the slice holds, past the row limit', () => {
-    expect(countBoardRows(db, boardQuery({ limit: 2 }))).toBe(4)
+    expect(countBoardRows(db, boardQuery({ limit: 2 }))).toBe(6)
     expect(countBoardRows(db, boardQuery({ range: { kind: 'tail', tail: 1 }, limit: 1 }))).toBe(2)
-    expect(countBoardRows(db, boardQuery({ category: '面罩' }))).toBe(3)
+    expect(countBoardRows(db, boardQuery({ category: '面罩' }))).toBe(5)
   })
 })
 

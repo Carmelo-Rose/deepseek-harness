@@ -44,6 +44,7 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | `node` | `node` | Node executable that runs `catalog.mjs`, resolved via `ctx.subprocess.resolveExecutable`. |
 | `cdpEndpoint` | `http://127.0.0.1:9222` | CDP endpoint of the human-logged-in Chrome, forwarded as `--cdp`. |
 | `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
+| `devices` | `[]` | adb serials to screen in parallel, one worker per phone. Empty uses a single worker with no `--serial` (bridge.py's first online device). Duplicate or blank entries fail at load. |
 | `judgeModel` | `doubao-seed-2.0-lite` | Ark vision model deciding same-product identity. |
 | `judgeApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key; a run fails loud before its first search when it is unset. |
 | `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible Ark base URL. |
@@ -117,8 +118,8 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Serial by construction** — one physical phone means one search at a time, so a batch costs roughly `searchGapMs` plus one full bridge search per offer. `catalog.mjs` has no batch subcommand; screening large categories is deferred until the current per-offer cadence proves stable.
-- **Risk control stops the batch** — a `2` exit from either CLI ends the run immediately with the screenshot path. There is no retry, no second account, and no captcha handling; a human clears it and reruns the same command, which skips the offers already concluded.
+- **One worker per phone** — an empty `devices` list is one serial worker on the first online phone. A non-empty list starts one worker per serial; each waits `searchGapMs` ±40% between its own searches. `catalog.mjs` has no batch subcommand; 1688 listing stays a single Chrome.
+- **Dewu risk control stops that phone only** — a `2` exit or a `device_unavailable` exit 3 retires that worker and returns its in-flight offer to the remaining phones. There is no captcha handling. A 1688 catalog `2` still fails the whole run. A human clears the blocked phone and reruns the same command, which skips the offers already concluded.
 - **Binary verdict, failures are not qualified** — the judge has no "unsure" bucket. A transport failure, an unparseable reply, or a missing Top5 crop records the offer as `失败`, so it never reaches `qualified.txt` on a doubt.
 - **Heuristic page parsing** — `catalog.mjs` locates the catalog link, the category list, and the offer cards by text and URL patterns rather than pinned selectors, because 1688 redesigns often. A layout change surfaces as a `2` exit, not as silently wrong rows.
 - **Deliberate sandbox bypass** — the report tree and both bridge trees are read and written through `node:fs/promises` because `ctx.fs` is confined to the tenant sandbox root; the bypass is limited to `reportRoot`, `aliBridgeRoot`, and the configured `dewu.bridgeRoot` run directories.

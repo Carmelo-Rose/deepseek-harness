@@ -20,12 +20,12 @@ Same-product identity is decided by one Ark vision request per offer carrying si
 
 Durability is inverted relative to a log: `state.json` is the source of truth and `report.csv` plus `qualified.txt` are rewritten from it after every offer. The run directory is derived from the source URL and category rather than a timestamp, so re-running the same command resumes the same report and skips the offers already concluded — the recovery path a risk-control stop requires.
 
-Throttling and stopping are explicit. `--post-count 0` removes the paged-result scroll from every search, the loop waits `searchGapMs` ±40% between offers, and a `2` exit from either CLI ends the whole batch with the report intact and the reason on the job output. Nothing retries a block, switches accounts, or touches a captcha.
+Throttling and stopping are explicit. `--post-count 0` removes the paged-result scroll from every search. Each device worker waits `searchGapMs` ±40% between its own offers. A Dewu `2` exit or a missing serial retires only that worker and returns the in-flight offer to the remaining phones. A 1688 catalog `2` still fails the whole run. Nothing retries a block or touches a captcha.
 
 ## Consequences
 
 - A deployment enabling this plugin must host both bridge checkouts, the USB phone, and a browser someone keeps logged into 1688; other installs never compose it.
-- A batch costs one full bridge search plus one Ark request per offer, strictly serially. `defaultLimit` is `3` while the cadence is being proven; raising it is a cordis.yml change, not a code change.
+- A batch costs one full bridge search plus one Ark request per offer. An empty `devices` list stays one serial worker; a list of serials runs that many workers. `defaultLimit` is `3` while the cadence is being proven.
 - `runBridgeSearch`'s signature changed from `ToolRunContext` to `AbortSignal`. Its only in-repo caller is the bridge tool's own `execute()`, updated in the same change; the exit-2 and exit-3 messages the bridge tool surfaces are unchanged, so its behavior tests still pin the same text.
 - `BridgeCliError` subclasses `Error` and preserves the existing messages, so callers that only read `message` are unaffected.
 - The report tree and both bridge trees are read and written through `node:fs/promises`, extending the bridge tool's accepted `ctx.fs` bypass to `reportRoot` and the catalog run directories.

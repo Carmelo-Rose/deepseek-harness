@@ -19,6 +19,11 @@ export interface Config {
   cdpEndpoint?: string
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
   dewu?: DewuBridgeConfigType
+  /**
+   * adb serials to screen in parallel, one worker per phone. Empty means a
+   * single worker that omits `--serial` (bridge.py's first online device).
+   */
+  devices?: string[]
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */
@@ -45,6 +50,7 @@ export const Config: Schema<Config> = z.object({
   node: z.string().default('node').description('Node executable that runs catalog.mjs (bare PATH name or absolute path).'),
   cdpEndpoint: z.string().default('http://127.0.0.1:9222').description('CDP endpoint of the human-logged-in Chrome that catalog.mjs attaches to.'),
   dewu: DewuBridgeConfig.description('dewu-bridge settings reused for every per-offer Dewu image search.'),
+  devices: z.array(z.string()).default([]).description('adb serials to screen in parallel; empty uses the first online device.'),
   judgeModel: z.string().default('doubao-seed-2.0-lite').description('Ark vision model deciding same-product identity.'),
   judgeApiKeyEnv: z.string().default('ARK_API_KEY').description('Environment variable holding the Ark API key.'),
   judgeBaseUrl: z.string().default('https://ark.cn-beijing.volces.com/api/v3').description('OpenAI-compatible Ark base URL.'),
@@ -66,6 +72,8 @@ export interface ResolvedSourcingConfig {
   readonly cdpEndpoint: string
   /** dewu-bridge settings with that package's own defaults applied. */
   readonly dewu: ResolvedDewuBridgeConfig
+  /** adb serials that each own a screening worker; empty means one default-device worker. */
+  readonly devices: readonly string[]
   /** Ark vision model deciding same-product identity. */
   readonly judgeModel: string
   /** Environment variable holding the Ark API key. */
@@ -87,6 +95,27 @@ export interface ResolvedSourcingConfig {
 }
 
 /**
+ * Trim, reject blanks, and reject duplicate adb serials.
+ * @param raw - configured serial list, possibly undefined.
+ * @returns the unique serials, empty when the deployment uses the default device.
+ * @throws when an entry is blank or a serial appears twice.
+ */
+export function resolveDeviceSerials(raw: readonly string[] | undefined): readonly string[] {
+  const list = (raw ?? []).map(entry => entry.trim())
+  if (list.some(entry => entry.length === 0)) {
+    throw new Error('tool-dewu-sourcing: devices entries must be non-empty adb serials')
+  }
+  const seen = new Set<string>()
+  for (const serial of list) {
+    if (seen.has(serial)) {
+      throw new Error(`tool-dewu-sourcing: duplicate device serial ${JSON.stringify(serial)}`)
+    }
+    seen.add(serial)
+  }
+  return list
+}
+
+/**
  * Resolve the post-default config: fill `reportRoot` from the Host process
  * working directory and delegate the nested dewu block to the bridge package
  * that owns those defaults.
@@ -101,6 +130,7 @@ export function resolveSourcingConfig(config: Config, cwd: string): ResolvedSour
     node: config.node ?? 'node',
     cdpEndpoint: config.cdpEndpoint ?? 'http://127.0.0.1:9222',
     dewu: resolveDewuBridgeConfig(config.dewu ?? {}),
+    devices: resolveDeviceSerials(config.devices),
     judgeModel: config.judgeModel ?? 'doubao-seed-2.0-lite',
     judgeApiKeyEnv: config.judgeApiKeyEnv ?? 'ARK_API_KEY',
     judgeBaseUrl: config.judgeBaseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3',

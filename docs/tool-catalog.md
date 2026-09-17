@@ -2453,7 +2453,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
 
 ### `dewu_image_search`
 
-把一张商品图推到 USB 连接的安卓手机，驱动得物 App 做以图搜图，返回 Top5 和翻页后商品的标题/价格/销量及结果截图。用户已在本会话贴图时直接调用且不要填写 imagePath；只有用户明确给出这台机器上的图片路径时才传 imagePath。不要向用户索取路径，不要编造路径，不要改用 bash 找文件。同一时间只能跑一次搜款；被风控/验证码拦下时会返回原因，需要人到手机上处理后重试。返回后把商品列表整理成清单输出给用户。
+把一张商品图推到 USB 连接的安卓手机，驱动得物 App 做以图搜图，返回 Top5 和翻页后商品的标题/价格/销量及结果截图。用户已在本会话贴图时直接调用且不要填写 imagePath；只有用户明确给出这台机器上的图片路径时才传 imagePath。不要向用户索取路径，不要编造路径，不要改用 bash 找文件。同一台手机同一时间只能跑一次搜款；多机时可传 serial 指定 adb 设备。被风控/验证码拦下时会返回原因，需要人到那台手机上处理后重试。返回后把商品列表整理成清单输出给用户。
 
 ```json
 {
@@ -2466,6 +2466,10 @@ generate_image and image_to_prompt share the media group but not a seam: generat
     "postCount": {
       "type": "integer",
       "description": "Optional override of the configured post-Top collection count; 0 disables paging collection."
+    },
+    "serial": {
+      "type": "string",
+      "description": "Optional adb serial of the phone to drive. Omit to use the first online device."
     }
   }
 }
@@ -2510,7 +2514,7 @@ Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/ex
 
 ### `dewu_sourcing_run`
 
-批量筛款：抓 1688 某个品类的商品 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 → 把「合格（得物无同款）/命中/失败」写成 report.csv、qualified.txt 和主图与截图落盘。必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及合格清单（主图 markdown 图片 + 1688 链接）。把合格清单原样写入回复，让用户直接看见主图和可点链接；不要改成只有标题、没有图片、没有链接的表格。不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。被得物或 1688 风控拦下时整批会立刻停并在 job 输出里说明，需要人处理完再重跑同一条命令（已完成的商品会自动跳过）。
+批量筛款：抓 1688 某个品类的商品 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 → 把「合格（得物无同款）/命中/失败」写成 report.csv、qualified.txt 和主图与截图落盘。必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及合格清单（主图 markdown 图片 + 1688 链接）。把合格清单原样写入回复，让用户直接看见主图和可点链接；不要改成只有标题、没有图片、没有链接的表格。不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。得物侧可按配置的多台手机并行；某一台风控/验证码只停那一路，其他账号继续，需要人处理完那台手机后再重跑同一条命令（已完成的商品会自动跳过）。1688 目录被风控拦下时整批立刻停并在 job 输出里说明。
 
 ```json
 {
@@ -2546,7 +2550,7 @@ Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier 
 
 ### `luopan_board`
 
-读一轮罗盘榜单的名次段：按名次列出榜上的商品，带标题、店铺、类目、价格区间、支付金额、点击和商品卡订单数。luopan_events 只给「动了的」商品，问「完整榜单」「第几名是谁」「榜尾几个」必须用这个工具。不传 runId 就读该榜最新一轮；用 category 定位榜单（如「防晒口罩」）。要榜尾传 tail（tail=2 就是最后 2 名），要固定名次段传 rankFrom/rankTo，两者只能选一种。各榜大小不一定是 200、名次也可能不连续，所以「第 199 名」不等于榜尾——返回里每个榜的 size（本轮名次数）和 maxRank（最高名次）才是准的，别自己推算。withImages=true 会把返回行的商品主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。
+读一轮罗盘榜单的名次段：按名次列出榜上的商品，带标题、店铺、类目、价格区间、支付金额、点击和商品卡订单数。luopan_events 只给「动了的」商品，问「完整榜单」「第几名是谁」「榜尾几个」必须用这个工具。不传 runId 就读该榜最新一轮；用 category 定位榜单（如「防晒口罩」）。要榜尾传 tail（tail=2 就是最后 2 名），要固定名次段传 rankFrom/rankTo，两者只能选一种。各榜大小不一定是 200、名次也可能不连续，所以「第 199 名」不等于榜尾——返回里每个榜的 size（本轮名次数）和 maxRank（最高名次）才是准的，别自己推算。每行给出本轮名次、上轮名次和升幅（没动的也在，升幅为 0）。卡片默认挂返回行的商品主图；withImages=true 才把那些图喂给模型（张数与体积有上限，超限的图会跳过）。
 
 ```json
 {
@@ -2582,7 +2586,7 @@ Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier 
     },
     "withImages": {
       "type": "boolean",
-      "description": "Attach the returned rows product main images. Off by default because each image costs context."
+      "description": "Also send the card images to the model. Off by default because each image costs context; the conversation card still shows them."
     }
   }
 }
@@ -2592,7 +2596,7 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 
 ### `luopan_events`
 
-看一轮罗盘榜单的异动明细：新进 TOP200 和排名上升 50/100/150+ 的商品，带标题、店铺、类目、当前与上轮排名、升幅、支付金额、价格和商品链接。不传 runId 就看该榜最新一轮。排名数字越小越好，升幅为正表示排名上升。withImages=true 会额外把前几个商品的主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。返回后把榜单整理成清单输出给用户。
+看一轮罗盘榜单的异动明细：新进 TOP200 和排名上升 50/100/150+ 的商品，带标题、店铺、类目、当前与上轮排名、升幅、支付金额、价格和商品链接。不传 runId 就看该榜最新一轮。排名数字越小越好，升幅为正表示排名上升。每行给出本轮名次、上轮名次和升幅。卡片默认挂靠前商品主图；withImages=true 才把那些图喂给模型（张数与体积有上限，超限的图会跳过）。返回后把榜单整理成清单输出给用户。
 
 ```json
 {
@@ -2626,7 +2630,7 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
     },
     "withImages": {
       "type": "boolean",
-      "description": "Attach the leading products main images. Off by default because each image costs context."
+      "description": "Also send the card images to the model. Off by default because each image costs context; the conversation card still shows them."
     }
   }
 }

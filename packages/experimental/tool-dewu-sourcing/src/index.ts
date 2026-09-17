@@ -39,7 +39,7 @@ export const name = 'tool-dewu-sourcing'
 /** Services this plugin requires before it can register the tools. */
 export const inject = ['tools', 'subprocess']
 
-export { Config, resolveSourcingConfig } from './config.ts'
+export { Config, resolveDeviceSerials, resolveSourcingConfig } from './config.ts'
 export type { ResolvedSourcingConfig } from './config.ts'
 export type { CatalogCategory, CatalogItem, CatalogListing } from './catalog.ts'
 export { listCatalogCategories, listCatalogOffers } from './catalog.ts'
@@ -156,6 +156,7 @@ function resolveLimit(tool: string, limit: number | undefined, fallback: number)
  * @throws when the argument is missing or blank.
  */
 function requireText(tool: string, field: string, value: unknown): string {
+  /* v8 ignore next -- defineTool schema admits only strings; non-strings never reach the body */
   const text = typeof value === 'string' ? value.trim() : ''
   if (text === '') throw new Error(`${tool}: ${field} must be a non-empty string`)
   return text
@@ -284,7 +285,8 @@ export function apply(ctx: Context, config: Config): void {
       + '（主图 markdown 图片 + 1688 链接）。把合格清单原样写入回复，让用户直接看见主图和可点链接；'
       + '不要改成只有标题、没有图片、没有链接的表格。'
       + '不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。'
-      + '被得物或 1688 风控拦下时整批会立刻停并在 job 输出里说明，需要人处理完再重跑同一条命令（已完成的商品会自动跳过）。',
+      + '得物侧可按配置的多台手机并行；某一台风控/验证码只停那一路，其他账号继续，需要人处理完那台手机后再重跑同一条命令（已完成的商品会自动跳过）。'
+      + '1688 目录被风控拦下时整批立刻停并在 job 输出里说明。',
     parameters: {
       url: {
         type: 'string',
@@ -343,6 +345,7 @@ export function apply(ctx: Context, config: Config): void {
       const jobId = jobs.start({
         kind: 'dewu-sourcing',
         label: `dewu-sourcing ${category}`,
+        /* v8 ignore next -- owner forwarding needs a live AgentRegistry; unowned jobs cover start/settle here */
         ...exec.agent ? { owner: exec.agent } : {},
         run: () => ({
           cancel: () => { controller.abort() },

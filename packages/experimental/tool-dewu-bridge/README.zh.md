@@ -48,6 +48,8 @@ kind: "package-reference"
 | `lockRetryMs` | `3000` | 手机锁重试间隔。 |
 | `attachImages` | `auto` | `auto` 仅在当前路由声明图片输入时把图喂给模型；`always` 强制喂；`never` 完全不挂图。 |
 
+`dewu_image_search` 可传 `serial` 绑定一台 adb 设备。省略则沿用 bridge.py 的「第一台在线设备」。带 `device_unavailable` 的退出码 3 不会当成锁占用去重试。
+
 ```yaml
 - id: tool-dewu-bridge
   name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -92,7 +94,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **单手机、跨进程锁** — bridge.py 用其 `out/` 下的锁文件串行化所有调用方（租户 Host 进程与终端手跑）；并发工具调用最多排队 `lockWaitMs`，之后以明确的忙错误失败。
+- **按设备加锁，可选 serial** — bridge.py 按 adb serial 串行化调用方。同一 serial 的并发调用最多排队 `lockWaitMs`；`--serial` 不在线则立即失败（`device_unavailable`），不等锁。省略 `serial` 则用第一台在线设备。
 - **风控人工介入** — 验证码与风控页按设计让 bridge 停下；工具回传原因与 `blocked.png` 路径，不做绕过。
 - **选择器时效** — 得物 App 升级可能使 `selectors.json` 失效；工具透传 bridge 的校准提示（`bridge.py inspect`），不自动修复。
 - **有意的沙箱旁路** — `bridgeRoot`/`inboxDir` 经 `node:fs/promises` 读写，因为 `ctx.fs` 被钉在租户沙箱根内；旁路仅限这两个配置声明的目录。

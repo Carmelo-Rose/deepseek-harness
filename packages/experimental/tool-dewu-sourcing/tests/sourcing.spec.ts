@@ -23,6 +23,7 @@ import {
   renderReportCsv,
   renderSourcingJobOutput,
   resolveReportDir,
+  resolveDeviceSerials,
   resolveSourcingConfig,
   runSourcing,
   sourcingRunSlug,
@@ -280,7 +281,7 @@ describe('renderSourcingJobOutput gallery', () => {
     expect(output).toContain(`![款 1](${gallery[0]!.imagePath})`)
     expect(output).toContain('[款 1](https://detail.1688.com/offer/1.html)')
     expect(output).not.toContain(`![款 ${String(QUALIFIED_GALLERY_LIMIT + 1)}]`)
-    expect(output).toContain(`另有 2 款合格未嵌入主图`)
+    expect(output).toContain('另有 2 款合格未嵌入主图')
     expect(output).not.toContain('已有同款')
   })
 
@@ -295,5 +296,318 @@ describe('renderSourcingJobOutput gallery', () => {
     })
     expect(output).toContain('合格清单：无。')
     expect(output).not.toContain('不要改成只有标题的表格')
+  })
+})
+
+describe('runSourcing device pool', () => {
+  function withDevices(serials: readonly string[]): ResolvedSourcingConfig {
+    return resolveSourcingConfig({
+      aliBridgeRoot: aliRoot,
+      node: process.execPath,
+      searchGapMs: 0,
+      reportRoot,
+      devices: [...serials],
+      dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
+    }, reportRoot)
+  }
+
+  it('rejects blank or duplicate serials at resolve', () => {
+    expect(() => resolveDeviceSerials(['PHONEA', ''])).toThrow(/non-empty/)
+    expect(() => resolveDeviceSerials(['PHONEA', 'PHONEA'])).toThrow(/duplicate/)
+    expect(resolveDeviceSerials([' PHONEA ', 'PHONEB'])).toEqual(['PHONEA', 'PHONEB'])
+    expect(resolveDeviceSerials(undefined)).toEqual([])
+  })
+
+  it('runs two serials in overlapping workers', async () => {
+    setBridgeScenario({ mode: 'success', holdMs: 200 })
+    const result = await runSourcing(
+      ctx,
+      withDevices(['PHONEA', 'PHONEB']),
+      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
+      new AbortController().signal,
+    )
+    expect(result.tally.total).toBe(2)
+    expect(result.stoppedReason).toBeUndefined()
+    expect(readFileSync(join(bridgeRoot, 'peak-inflight'), 'utf8').trim()).toBe('2')
+    const argv = JSON.parse(readFileSync(join(bridgeRoot, 'last-argv.json'), 'utf8')) as string[]
+    expect(argv).toContain('--serial')
+  })
+
+  it('stops only the blocked serial and lets the other finish remaining offers', async () => {
+    setBridgeScenario({ failOnSerial: 'PHONEB' })
+    const result = await runSourcing(
+      ctx,
+      withDevices(['PHONEA', 'PHONEB']),
+      { url: SOURCE_URL, category: CATEGORY, limit: 3 },
+      new AbortController().signal,
+    )
+    expect(result.stoppedReason).toContain('PHONEB')
+    expect(result.stoppedReason).toContain('滑块')
+    expect(result.tally.total).toBe(3)
+    expect(readReport()).toContain('90001')
+    expect(readReport()).toContain('90003')
+  })
+
+  it('retires a missing serial without screening on it', async () => {
+    setBridgeScenario({ unavailableSerial: 'GONE' })
+    const result = await runSourcing(
+      ctx,
+      withDevices(['GONE', 'PHONEA']),
+      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
+      new AbortController().signal,
+    )
+    expect(result.stoppedReason).toContain('GONE')
+    expect(result.stoppedReason).toContain('不在线')
+    expect(result.tally.total).toBe(2)
+  })
+
+  it('labels the default device when an empty devices list hits risk control', async () => {
+    setBridgeScenario({ mode: 'fail' })
+    const result = await screen(1)
+    expect(result.stoppedReason).toContain('默认设备')
+    expect(result.stoppedReason).toContain('滑块')
+    expect(result.tally.total).toBe(0)
+  })
+
+  it('records a busy-lock exit 3 as a failed row instead of stopping the batch', async () => {
+    setBridgeScenario({ mode: 'busy', times: 99 })
+    const busyConfig = resolveSourcingConfig({
+      aliBridgeRoot: aliRoot,
+      node: process.execPath,
+      searchGapMs: 0,
+      reportRoot,
+      dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 10, lockWaitMs: 40 },
+    }, reportRoot)
+    const result = await runSourcing(
+      ctx,
+      busyConfig,
+      { url: SOURCE_URL, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(result.stoppedReason).toBeUndefined()
+    expect(result.tally.failed).toBe(1)
+    expect(readReport()).toContain('占用')
+  })
+
+  it('returns the in-flight offer to the queue when cancelled mid-batch', async () => {
+    const controller = new AbortController()
+    const gapConfig = resolveSourcingConfig({
+      aliBridgeRoot: aliRoot,
+      node: process.execPath,
+      searchGapMs: 5_000,
+      reportRoot,
+      dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
+    }, reportRoot)
+    setBridgeScenario({ mode: 'empty' })
+    const pending = runSourcing(
+      ctx,
+      gapConfig,
+      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
+      controller.signal,
+    )
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      try {
+        if (readReport().includes('90001')) break
+      } catch {
+        // report.csv appears after the first conclusion.
+      }
+      if (Date.now() > deadline) throw new Error('timed out waiting for the first offer')
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    controller.abort()
+    const result = await pending
+    expect(result.stoppedReason).toBe('筛款被取消')
+    expect(result.tally.total).toBe(1)
+  })
+})
+
+describe('runSourcing artifact and judge edges', () => {
+  it('qualifies a result page with no cards and fails unsupported or missing crops', async () => {
+    setBridgeScenario({ mode: 'nocards' })
+    expect((await screen(1)).tally.qualified).toBe(1)
+    expect(readReport()).toContain('结果页未解析到商品卡')
+
+    setCatalogScenario({ mode: 'ok' })
+    setBridgeScenario({ mode: 'badext' })
+    const badExt = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=badext`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(badExt.tally.failed).toBe(1)
+
+    setBridgeScenario({ mode: 'missingcrops' })
+    const missing = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=missingcrops`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(missing.tally.failed).toBe(1)
+  })
+
+  it('tolerates a missing Dewu screenshot and a missing 1688 main image copy', async () => {
+    setBridgeScenario({ mode: 'noscreenshot' })
+    setCatalogScenario({ mode: 'missingimage', items: 1 })
+    const result = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=missing-artifacts`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(result.tally.total).toBe(1)
+    expect(result.qualified[0]?.imagePath).toBeUndefined()
+  })
+
+  it('copies a png main image and uses the empty catalog category fallback', async () => {
+    setCatalogScenario({ mode: 'png', items: 1, emptyCategory: true })
+    setBridgeScenario({ mode: 'empty' })
+    const result = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=png`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(result.tally.qualified).toBe(1)
+    expect(result.qualified[0]?.imagePath).toMatch(/\.png$/)
+  })
+
+  it('records a non-Error throw as a failed row note', async () => {
+    const bridge = await import('@deepseek-ai/dsh-experimental-tool-dewu-bridge')
+    const spy = vi.spyOn(bridge, 'runBridgeSearch').mockRejectedValueOnce('phone melted')
+    try {
+      const result = await screen(1)
+      expect(result.tally.failed).toBe(1)
+      expect(readReport()).toContain('phone melted')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('rethrows non-ENOENT copy and crop read failures', async () => {
+    setCatalogScenario({ mode: 'imagedir', items: 1 })
+    const copyFail = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=imagedir`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(copyFail.tally.failed).toBe(1)
+    expect(readFileSync(join(resolveReportDir(reportRoot, `${SOURCE_URL}&edge=imagedir`, CATEGORY), 'report.csv'), 'utf8'))
+      .toMatch(/EISDIR|ENOTSUP|illegal operation|directory|not supported/i)
+
+    setCatalogScenario({ mode: 'ok', runId: 'cat-run-cropdir' })
+    setBridgeScenario({ mode: 'cropdir' })
+    const cropFail = await runSourcing(
+      ctx,
+      config,
+      { url: `${SOURCE_URL}&edge=cropdir`, category: CATEGORY, limit: 1 },
+      new AbortController().signal,
+    )
+    expect(cropFail.tally.failed).toBe(1)
+    expect(readFileSync(join(resolveReportDir(reportRoot, `${SOURCE_URL}&edge=cropdir`, CATEGORY), 'report.csv'), 'utf8'))
+      .toMatch(/EISDIR|ENOTSUP|illegal operation|directory|not supported/i)
+  })
+
+  it('fills an empty match title when the judge rank is absent from Top5', async () => {
+    const judge = await import('@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/judge.ts')
+    const spy = vi.spyOn(judge, 'judgeSameProduct').mockResolvedValueOnce({ kind: 'match', rank: 99 })
+    try {
+      const result = await screen(1)
+      expect(result.tally.matched).toBe(1)
+      expect(readReport()).toContain('"99"')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('exits workers immediately when the signal is already aborted after catalog', async () => {
+    const catalog = await import('@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/catalog.ts')
+    const controller = new AbortController()
+    const actual = catalog.listCatalogOffers
+    const spy = vi.spyOn(catalog, 'listCatalogOffers').mockImplementation(async (...args) => {
+      const listing = await actual(...args)
+      controller.abort()
+      return listing
+    })
+    try {
+      const result = await runSourcing(
+        ctx,
+        config,
+        { url: `${SOURCE_URL}&edge=preabort`, category: CATEGORY, limit: 2 },
+        controller.signal,
+      )
+      expect(result.stoppedReason).toBe('筛款被取消')
+      expect(result.tally.total).toBe(0)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('projects qualified rows that never saved a main image', () => {
+    expect(projectQualifiedGallery('/tmp/run', [{
+      offerId: '1',
+      title: '无图',
+      productUrl: 'https://detail.1688.com/offer/1.html',
+      status: 'qualified',
+    }])).toEqual([{ title: '无图', productUrl: 'https://detail.1688.com/offer/1.html' }])
+  })
+
+  it('continues after an exclusive report write rejects once', async () => {
+    const reportMod = await import('@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/report.ts')
+    const actual = reportMod.writeSourcingReport
+    let failures = 1
+    const spy = vi.spyOn(reportMod, 'writeSourcingReport').mockImplementation(async (...args) => {
+      if (failures > 0) {
+        failures -= 1
+        throw new Error('disk full')
+      }
+      return actual(...args)
+    })
+    setBridgeScenario({ mode: 'empty' })
+    try {
+      const result = await screen(1)
+      expect(result.tally.total).toBeGreaterThanOrEqual(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('renderSourcingJobOutput extras', () => {
+  it('renders stop reasons, link-only gallery rows, and escaped labels', () => {
+    expect(markdownLocalImagePath('\\\\server\\share\\a.jpg')).toBe('//server/share/a.jpg')
+    const output = renderSourcingJobOutput({
+      reportDir: '/tmp/run',
+      reportPath: '/tmp/run/report.csv',
+      listed: 2,
+      skipped: 0,
+      stoppedReason: '默认设备：滑块',
+      tally: { qualified: 2, matched: 0, failed: 0, total: 2 },
+      qualified: [
+        { title: '', productUrl: 'https://detail.1688.com/offer/1.html' },
+        {
+          title: `${'很长的标题['.repeat(10)}]结尾`,
+          productUrl: 'https://detail.1688.com/offer/2.html',
+          imagePath: '/tmp/run/images/2.jpg',
+        },
+      ],
+    })
+    expect(output).toContain('整批已提前停止：默认设备：滑块')
+    expect(output).toContain('[商品](https://detail.1688.com/offer/1.html)')
+    expect(output).toContain('\\[')
+  })
+})
+
+describe('resolveSourcingConfig defaults', () => {
+  it('fills omitted fields and treats a blank reportRoot as cwd', () => {
+    const resolved = resolveSourcingConfig({}, '/tmp/cwd-report')
+    expect(resolved.reportRoot).toBe('/tmp/cwd-report')
+    expect(resolved.devices).toEqual([])
+    expect(resolved.defaultLimit).toBe(3)
+    expect(resolved.node).toBe('node')
+    expect(resolveSourcingConfig({ reportRoot: '   ' }, '/tmp/cwd-report').reportRoot).toBe('/tmp/cwd-report')
   })
 })

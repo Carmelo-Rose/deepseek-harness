@@ -245,6 +245,8 @@
       "@deepseek-ai/dsh-experimental-tool-dewu-bridge": ["./packages/experimental/tool-dewu-bridge/src"],
       "@deepseek-ai/dsh-experimental-tool-dewu-sourcing": ["./packages/experimental/tool-dewu-sourcing/src"],
       "@deepseek-ai/dsh-experimental-tool-luopan": ["./packages/experimental/tool-luopan/src"],
+      "@deepseek-ai/dsh-experimental-ui-tool-luopan": ["./packages/experimental/ui-tool-luopan/src"],
+      "@deepseek-ai/dsh-experimental-ui-tool-luopan/client": ["./packages/experimental/ui-tool-luopan/src/client"],
       "@deepseek-ai/dsh-tool-product-pipeline": ["./packages/media/tool-product-pipeline/src"],
       "@deepseek-ai/dsh-ui-product-pipeline": ["./packages/media/ui-product-pipeline/src"],
       "@deepseek-ai/dsh-ui-product-pipeline/client": ["./packages/media/ui-product-pipeline/src/client"],
