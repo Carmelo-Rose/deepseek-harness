@@ -223,7 +223,7 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
         : [{ row, image: row.image, title: rowTitle(row) }]
     ))
     : []
-  const [lightbox, setLightbox] = useState<{ index: number, previewSrc: string } | null>(null)
+  const [lightbox, setLightbox] = useState<{ index: number; previewSrc: string } | null>(null)
   useEffect(() => {
     if (lightbox !== null && lightbox.index >= gallery.length) setLightbox(null)
   }, [gallery.length, lightbox])
@@ -270,7 +270,7 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
                       t={t}
                       onOpen={openIndex < 0
                         ? undefined
-                        : (previewSrc) => setLightbox({ index: openIndex, previewSrc })}
+                        : (previewSrc) => { setLightbox({ index: openIndex, previewSrc }) }}
                     />
                   )
                 })}
@@ -288,8 +288,8 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
           previewSrc={lightbox.previewSrc}
           loadImage={loadImage}
           t={t}
-          onClose={() => setLightbox(null)}
-          onMove={(index, previewSrc) => setLightbox({ index, previewSrc })}
+          onClose={() => { setLightbox(null) }}
+          onMove={(index, previewSrc) => { setLightbox({ index, previewSrc }) }}
         />
       ) : null}
     </div>

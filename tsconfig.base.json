@@ -133,6 +133,9 @@
       "@deepseek-ai/dsh-headless/startup": ["./packages/bundle/headless/src/startup.ts"],
       "@deepseek-ai/dsh-web-app/startup": ["./packages/bundle/web-app/src/startup.ts"],
       "@deepseek-ai/dsh-client-*/client": ["./packages/client/*/src/client"],
+      "@deepseek-ai/dsh-ui-image-to-prompt/client": ["./packages/media/ui-image-to-prompt/src/client"],
+      "@deepseek-ai/dsh-ui-product-pipeline/client": ["./packages/media/ui-product-pipeline/src/client"],
+      "@deepseek-ai/dsh-ui-video-to-prompt/client": ["./packages/media/ui-video-to-prompt/src/client"],
       // One wildcard maps every @deepseek-ai/dsh-<name> to its source. Package
       // dir names are unique across groups, so first-on-disk-wins resolution is
       // unambiguous; adding a package under an existing group needs no edit

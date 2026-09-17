@@ -70,7 +70,7 @@ describe('judgeSameProduct', () => {
   })
 
   it('fails on transport errors, HTTP errors, and unusable replies', async () => {
-    vi.stubGlobal('fetch', () => Promise.reject('socket down'))
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('socket down')))
     await expect(judgeSameProduct(settings, 'key', query, candidates, new AbortController().signal))
       .resolves.toEqual({ kind: 'failed', reason: '同款判定请求失败：socket down' })
 

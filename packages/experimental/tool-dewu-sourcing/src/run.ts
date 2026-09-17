@@ -233,9 +233,9 @@ async function screenOffer(
  * queue shifts or `state.json` rewrites.
  * @returns a function that runs one exclusive async job at a time.
  */
-function createExclusive(): <T>(work: () => Promise<T>) => Promise<T> {
+function createExclusive(): <T>(work: () => Promise<T> | T) => Promise<T> {
   let tail: Promise<void> = Promise.resolve()
-  return <T>(work: () => Promise<T>): Promise<T> => {
+  return <T>(work: () => Promise<T> | T): Promise<T> => {
     const run = tail.then(work, work)
     tail = run.then(() => undefined, () => undefined)
     return run
@@ -288,8 +288,8 @@ export async function runSourcing(
   const stopReasons: string[] = []
   const exclusive = createExclusive()
 
-  const takeItem = (): Promise<CatalogItem | undefined> => exclusive(async () => queue.shift())
-  const returnItem = (item: CatalogItem): Promise<void> => exclusive(async () => {
+  const takeItem = (): Promise<CatalogItem | undefined> => exclusive(() => queue.shift())
+  const returnItem = (item: CatalogItem): Promise<void> => exclusive(() => {
     queue.unshift(item)
   })
   const recordRow = (row: SourcingRow): Promise<void> => exclusive(async () => {
@@ -305,7 +305,6 @@ export async function runSourcing(
   const runWorker = async (serial: string | undefined): Promise<void> => {
     let first = true
     for (;;) {
-      if (signal.aborted) return
       const item = await takeItem()
       if (item === undefined) return
       if (!first) await throttle(config.searchGapMs, signal)

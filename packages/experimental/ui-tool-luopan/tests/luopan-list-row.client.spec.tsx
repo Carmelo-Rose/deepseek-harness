@@ -131,7 +131,7 @@ describe('LuopanListRow', () => {
         },
         images: [IMAGE, { ...IMAGE, attachmentId: 'sha256:b', productId: 'p2', name: 'p2.jpg' }],
       },
-    }), { loadImage: loader as LuopanListRowProps['loadImage'] })} />)
+    }), { loadImage: loader })} />)
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' })).toBeTruthy()
     })
@@ -141,7 +141,7 @@ describe('LuopanListRow', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:original')
     })
-    expect(loader).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), 'original')
+    expect(loader).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: 'sha256:a' }), 'original')
     fireEvent.click(screen.getByRole('button', { name: '下一张商品主图' }))
     await waitFor(() => {
       const dialog = screen.getByRole('dialog', { name: '商品主图预览' })
@@ -160,14 +160,14 @@ describe('LuopanListRow', () => {
       }),
       { peek: () => 'blob:thumb' },
     )
-    render(<LuopanListRow {...props(settled(), { loadImage: loader as LuopanListRowProps['loadImage'] })} />)
+    render(<LuopanListRow {...props(settled(), { loadImage: loader })} />)
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' })).toBeTruthy()
     })
     fireEvent.click(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' }))
     expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:thumb')
     await waitFor(() => {
-      expect(loader).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), 'original')
+      expect(loader).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: 'sha256:a' }), 'original')
     })
     expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:thumb')
   })

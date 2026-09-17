@@ -83,7 +83,7 @@ describe('listCatalogCategories edges', () => {
 
   it('maps a signal-killed child and empty diagnostics', async () => {
     const spawn = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(() => ({
-      done: Promise.resolve({ exitCode: null, signal: 'SIGTERM' as NodeJS.Signals }),
+      done: Promise.resolve({ exitCode: null, signal: 'SIGTERM' }),
       collected: {},
     } as SubprocessHandle))
     try {
@@ -159,7 +159,7 @@ describe('listCatalogOffers edges', () => {
       limit: 1,
     })
     expect(isAbsolute(absolute.items[0]!.imagePath)).toBe(true)
-    expect(absolute.items[0]?.imagePath).toContain(`${join('img', '90001.jpg')}`)
+    expect(absolute.items[0]?.imagePath).toContain(join('img', '90001.jpg'))
 
     setCatalogScenario({ mode: 'malformeditems', items: 1 })
     const mixed = await listCatalogOffers(ctx, config, new AbortController().signal, {
