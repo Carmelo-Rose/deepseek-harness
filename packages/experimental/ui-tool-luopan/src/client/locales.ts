@@ -22,6 +22,12 @@ export const zh = {
   'delta.unchanged': '—',
   'image.alt': '{title} 主图',
   'image.missing': '无图',
+  'image.open': '放大查看主图',
+  'image.openNamed': '放大查看 {title} 主图',
+  'lightbox.dialog': '商品主图预览',
+  'lightbox.close': '关闭主图预览',
+  'lightbox.prev': '上一张商品主图',
+  'lightbox.next': '下一张商品主图',
 } satisfies Record<string, string>
 
 /** The luopan namespace key union. */
@@ -53,4 +59,10 @@ export const en = {
   'delta.unchanged': '—',
   'image.alt': '{title} image',
   'image.missing': 'No image',
+  'image.open': 'Enlarge product image',
+  'image.openNamed': 'Enlarge {title} image',
+  'lightbox.dialog': 'Product image preview',
+  'lightbox.close': 'Close product image preview',
+  'lightbox.prev': 'Previous product image',
+  'lightbox.next': 'Next product image',
 } satisfies Record<LuopanKey, string>

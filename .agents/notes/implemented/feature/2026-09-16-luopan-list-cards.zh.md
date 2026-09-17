@@ -17,7 +17,7 @@ V1 的只读工具包决策仍由[只读工具包 Agent Note](2026-09-07-tool-lu
 - **榜单上的相邻轮次列。** 对当前轮每个 `scope_key`，`previousSnapshotRunId` 找到 `run_id < current` 的最新更早 `products_snapshot`，`annotateAdjacentRanks` 把那一轮的名次抄到当前行。`rankDelta = rankPrevious - rankCurrent`（正数表示上升），`change` 为 `up | down | new | unchanged`。异动行在缺少上轮或本轮名次时仍标成 `new`。
 - **卡片下载 vs 模型可见。** 除非 `attachImages` 为 `never`，对话卡片会下载靠前商品主图。`withImages` 默认关闭，是把图也作为模型可见图片块发出的额外开关；`auto` 仍检查调用路由。`maxImages` 默认 24，让一轮典型异动能填满卡片，而不把模型上下文打爆。
 - **可回放的 `list` 加 `images` 写在 `result.meta`。** `eventsPresentationMeta` / `boardPresentationMeta` 为每条返回商品持久化一行（标题、店铺、URL、本轮 / 上轮 / 升幅、`change`、业务带），与已存储的附件放在一起。Web 卡片从该信封重建，并不 import Host 工具包。
-- **仅 overlay 的实验 UI 包。** `@deepseek-ai/dsh-experimental-ui-tool-luopan` 把 `tool.call.toolview` 的 `luopan_events` 与 `luopan_board` 两个 key 注册到同一个列表组件：48px 缩略图、标题/店铺、本轮、上轮，以及醒目的带符号升幅。它不声明 `tool.call.images`（该子槽已由 `read_image` 拥有）。正式 `dsh-web-app` 仍不依赖实验包；`examples/web-cordis/product-pipeline.cordis.yml` 在 `tool-luopan` 旁插入 UI 行。
+- **仅 overlay 的实验 UI 包。** `@deepseek-ai/dsh-experimental-ui-tool-luopan` 把 `tool.call.toolview` 的 `luopan_events` 与 `luopan_board` 两个 key 注册到同一个列表组件：48px 缩略图、标题/店铺、本轮、上轮，以及醒目的带符号升幅；点击缩略图用共享 `ImageLightbox` 放大原图，多图时左右切换。它不声明 `tool.call.images`（该子槽已由 `read_image` 拥有）。正式 `dsh-web-app` 仍不依赖实验包；`examples/web-cordis/product-pipeline.cordis.yml` 在 `tool-luopan` 旁插入 UI 行。
 - **文本名次子句保持紧凑。** 面向模型的行渲染 `#10 ← #200 ↑190`、`#199 ← — 新进`、`#80 ← #80 —`，下降用 `↓`。卡片用列展示同一组事实。
 
 ## Alternatives considered

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconInspectOutline12, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconInspectOutline12, ImageLightbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -7,6 +7,16 @@ import { luopanCardModel, type LuopanCardRow, type LuopanRankChange } from './li
 import css from './LuopanListRow.module.css'
 
 type LuopanListRowProps = ToolCallViewProps & PropsLocale<'luopan'>
+
+/** One product row that has a durable main image ready for the lightbox. */
+interface GalleryEntry {
+  /** Row that owns the picture. */
+  row: LuopanCardRow
+  /** Durable attachment resolved for that row. */
+  image: ImageAttachmentRef
+  /** Alt / open-control label for the product title. */
+  title: string
+}
 
 /** First physical line for the collapsed error summary. */
 function firstLine(text: string): string {
@@ -29,14 +39,20 @@ function deltaLabel(change: LuopanRankChange, rankDelta: number | undefined, t: 
   }
 }
 
-/** Session-authorized thumbnail that resolves through the chat node's loader. */
+/** Display title used for alt text and the missing-title fallback. */
+function rowTitle(row: LuopanCardRow): string {
+  return row.title.length > 0 ? row.title : row.productId
+}
+
+/** Session-authorized thumbnail that opens the original in a lightbox. */
 function ProductThumb({
-  image, title, loadImage, t,
+  image, title, loadImage, t, onOpen,
 }: {
   image: ImageAttachmentRef | undefined
   title: string
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
+  onOpen: (() => void) | undefined
 }) {
   const [src, setSrc] = useState<string | undefined>(
     image === undefined ? undefined : loadImage.peek?.(image, 'display'),
@@ -55,24 +71,39 @@ function ProductThumb({
   if (image === undefined || src === undefined) {
     return <div className={css.thumbMissing}>{t('image.missing')}</div>
   }
-  return <img className={css.thumb} src={src} alt={t('image.alt', { title })} />
+  const alt = t('image.alt', { title })
+  if (onOpen === undefined) {
+    return <img className={css.thumb} src={src} alt={alt} />
+  }
+  return (
+    <button
+      type="button"
+      className={css.thumbButton}
+      title={t('image.open')}
+      aria-label={t('image.openNamed', { title })}
+      onClick={onOpen}
+    >
+      <img className={css.thumb} src={src} alt={alt} />
+    </button>
+  )
 }
 
 /** One product row: thumbnail, title/shop, current, previous, signed delta. */
 function ProductRow({
-  row, loadImage, t,
+  row, loadImage, t, onOpen,
 }: {
   row: LuopanCardRow
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
+  onOpen: (() => void) | undefined
 }) {
-  const title = row.title.length > 0 ? row.title : row.productId
+  const title = rowTitle(row)
   const name = row.url.length > 0
     ? <a className={css.nameLink} href={row.url} target="_blank" rel="noreferrer">{title}</a>
     : <span className={css.name}>{title}</span>
   return (
     <div className={css.item} data-change={row.change}>
-      <ProductThumb image={row.image} title={title} loadImage={loadImage} t={t} />
+      <ProductThumb image={row.image} title={title} loadImage={loadImage} t={t} onOpen={onOpen} />
       <div className={css.body}>
         {name}
         <span className={css.shop}>{[row.shop, row.category].filter(part => part.length > 0).join(' · ')}</span>
@@ -81,6 +112,59 @@ function ProductRow({
       <span className={css.rank}>{rankLabel(row.rankPrevious, t)}</span>
       <span className={css.delta} data-change={row.change}>{deltaLabel(row.change, row.rankDelta, t)}</span>
     </div>
+  )
+}
+
+/**
+ * Original-image lightbox over the rows that carried a durable picture.
+ * Opens on the display URL the tile already holds, then swaps to `original`
+ * when that read lands — the same hand-off transcript galleries use.
+ */
+function ProductLightbox({
+  gallery, index, loadImage, t, onClose, onMove,
+}: {
+  gallery: readonly GalleryEntry[]
+  index: number
+  loadImage: LuopanListRowProps['loadImage']
+  t: LuopanListRowProps['t']
+  onClose: () => void
+  onMove: (next: number) => void
+}) {
+  const entry = gallery[index]
+  const [src, setSrc] = useState<string | undefined>(() => (
+    entry === undefined ? undefined : loadImage.peek?.(entry.image, 'display')
+  ))
+  useEffect(() => {
+    if (entry === undefined) {
+      setSrc(undefined)
+      return
+    }
+    const peeked = loadImage.peek?.(entry.image, 'display')
+      ?? loadImage.peek?.(entry.image, 'original')
+    setSrc(peeked)
+    let cancelled = false
+    void loadImage(entry.image, 'original').then((url) => {
+      if (!cancelled) setSrc(url)
+    })
+    return () => { cancelled = true }
+  }, [entry, loadImage])
+  if (entry === undefined || src === undefined) return null
+  const multi = gallery.length > 1
+  return (
+    <ImageLightbox
+      src={src}
+      alt={t('image.alt', { title: entry.title })}
+      labels={{
+        dialog: t('lightbox.dialog'),
+        close: t('lightbox.close'),
+        ...multi ? { prev: t('lightbox.prev'), next: t('lightbox.next') } : {},
+      }}
+      onClose={onClose}
+      {...multi ? {
+        onPrev: () => onMove((index - 1 + gallery.length) % gallery.length),
+        onNext: () => onMove((index + 1) % gallery.length),
+      } : {}}
+    />
   )
 }
 
@@ -101,6 +185,17 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
     : model.state === 'error' && model.fallbackText !== null ? firstLine(model.fallbackText)
       : model.list?.label ?? (model.fallbackText !== null ? firstLine(model.fallbackText) : '')
   const showList = model.list !== null && model.state !== 'running'
+  const gallery: GalleryEntry[] = showList && model.list !== null
+    ? model.list.rows.flatMap((row): GalleryEntry[] => (
+      row.image === undefined
+        ? []
+        : [{ row, image: row.image, title: rowTitle(row) }]
+    ))
+    : []
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  useEffect(() => {
+    if (lightboxIndex !== null && lightboxIndex >= gallery.length) setLightboxIndex(null)
+  }, [gallery.length, lightboxIndex])
   return (
     <div className={css.card} data-tool={toolName} data-state={model.state}>
       <div className={css.header}>
@@ -130,15 +225,38 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
             ? <p className={css.empty}>{t('row.empty')}</p>
             : (
               <div className={css.list}>
-                {model.list.rows.map(row => (
-                  <ProductRow key={`${row.scopeKey}:${row.productId}`} loadImage={loadImage} row={row} t={t} />
-                ))}
+                {model.list.rows.map((row) => {
+                  const openIndex = row.image === undefined
+                    ? -1
+                    : gallery.findIndex(entry => (
+                      entry.row.productId === row.productId && entry.row.scopeKey === row.scopeKey
+                    ))
+                  return (
+                    <ProductRow
+                      key={`${row.scopeKey}:${row.productId}`}
+                      loadImage={loadImage}
+                      row={row}
+                      t={t}
+                      onOpen={openIndex < 0 ? undefined : () => setLightboxIndex(openIndex)}
+                    />
+                  )
+                })}
               </div>
             )}
         </>
       ) : null}
       {!showList && model.fallbackText !== null ? (
         <pre className={css.fallback} data-error={model.state === 'error' || undefined}>{model.fallbackText}</pre>
+      ) : null}
+      {lightboxIndex !== null ? (
+        <ProductLightbox
+          gallery={gallery}
+          index={lightboxIndex}
+          loadImage={loadImage}
+          t={t}
+          onClose={() => setLightboxIndex(null)}
+          onMove={setLightboxIndex}
+        />
       ) : null}
     </div>
   )

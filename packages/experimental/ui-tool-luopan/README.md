@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-These cards turn a Compass events or board result into a human-readable list: each row shows the product's main image, title, shop, current rank, previous rank, and signed delta, with the climb as the primary number. Choose this package when the product-pipeline overlay already mounts the luopan tools and a person needs to scan adjacent-round movement without opening the generic tool dump. The Host half is empty; the browser half registers the two keyed toolviews. Official Web bundles stay independent of this private experimental package.
+These cards turn a Compass events or board result into a human-readable list: each row shows the product's main image, title, shop, current rank, previous rank, and signed delta, with the climb as the primary number; clicking a thumbnail opens the shared `ImageLightbox` on the original, with arrow keys when several rows have pictures. Choose this package when the product-pipeline overlay already mounts the luopan tools and a person needs to scan adjacent-round movement without opening the generic tool dump. The Host half is empty; the browser half registers the two keyed toolviews. Official Web bundles stay independent of this private experimental package.
 
 ## Table of Contents
 
@@ -86,7 +86,7 @@ No direct effect; `@deepseek-ai/dsh-experimental-tool-luopan` owns the model-vis
 
 - **Overlay only** — the default `dsh-web-app` roster does not insert this row; the product-pipeline overlay mounts it beside the luopan tools.
 - **Events and board only** — `luopan_runs` and `luopan_product` keep the generic tool row.
-- **Original-size downloads** — the Host stores the CDN original; the card displays it as a 48px thumbnail and does not fetch a separate scaled file.
+- **Original-size downloads** — the Host stores the CDN original; the card displays it as a 48px thumbnail, and a click loads the `original` variant into the shared `ImageLightbox`, with left/right navigation when several rows have pictures.
 
 <a id="dev-note"></a>
 ### Dev Note

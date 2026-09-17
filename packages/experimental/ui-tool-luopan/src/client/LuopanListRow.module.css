@@ -95,6 +95,22 @@
   min-width: 0;
 }
 
+.thumbButton {
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.thumbButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-interactive-border-focus);
+  outline-offset: 1px;
+}
+
 .thumb,
 .thumbMissing {
   width: 48px;
@@ -102,6 +118,10 @@
   border-radius: 8px;
   object-fit: cover;
   background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
+.thumbButton .thumb {
+  display: block;
 }
 
 .thumbMissing {

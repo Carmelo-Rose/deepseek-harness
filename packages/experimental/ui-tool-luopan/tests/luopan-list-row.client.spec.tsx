@@ -112,6 +112,45 @@ describe('LuopanListRow', () => {
     })
   })
 
+  it('opens the original in a lightbox and walks neighboring product pictures', async () => {
+    const loader = Object.assign(
+      vi.fn(async (_ref: unknown, variant: string) => variant === 'original' ? 'blob:original' : 'blob:thumb'),
+      { peek: (_ref: unknown, variant: string) => variant === 'display' ? 'blob:thumb' : undefined },
+    )
+    render(<LuopanListRow {...props(settled({
+      meta: {
+        list: {
+          kind: 'events',
+          runId: 'run',
+          label: '2026-07-08 16:17',
+          scopePrefix: 'video',
+          rows: [
+            ROW,
+            { ...ROW, productId: 'p2', title: '护颈防晒面罩', rankCurrent: 80, rankPrevious: 140, rankDelta: 60 },
+          ],
+        },
+        images: [IMAGE, { ...IMAGE, attachmentId: 'sha256:b', productId: 'p2', name: 'p2.jpg' }],
+      },
+    }), { loadImage: loader as LuopanListRowProps['loadImage'] })} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' })).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' }))
+    await waitFor(() => {
+      const dialog = screen.getByRole('dialog', { name: '商品主图预览' })
+      expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:original')
+    })
+    expect(loader).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), 'original')
+    fireEvent.click(screen.getByRole('button', { name: '下一张商品主图' }))
+    await waitFor(() => {
+      const dialog = screen.getByRole('dialog', { name: '商品主图预览' })
+      expect(dialog.querySelector('img')?.getAttribute('alt')).toBe('护颈防晒面罩 主图')
+      expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:original')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '关闭主图预览' }))
+    expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull()
+  })
+
   it('uses a peeked URL immediately and still refreshes after the loader settles', async () => {
     const loader = Object.assign(vi.fn(async () => 'blob:fetched'), { peek: () => 'blob:peek' })
     render(<LuopanListRow {...props(settled(), { loadImage: loader })} />)

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这些卡片把罗盘异动或榜单结果变成可读列表：每行展示商品主图、标题、店铺、本轮名次、上轮名次和带符号的升幅，升幅是最醒目的数字。当 product-pipeline overlay 已经挂上 luopan 工具、并且需要有人扫一眼相邻轮次的名次变化、而不想打开通用工具转储时，选择本包。Host 半侧为空；浏览器半侧注册两个 keyed toolview。正式 Web bundle 不依赖这个私有实验包。
+这些卡片把罗盘异动或榜单结果变成可读列表：每行展示商品主图、标题、店铺、本轮名次、上轮名次和带符号的升幅，升幅是最醒目的数字；点击缩略图用共享的 `ImageLightbox` 放大原图，多图时可用左右键切换。当 product-pipeline overlay 已经挂上 luopan 工具、并且需要有人扫一眼相邻轮次的名次变化、而不想打开通用工具转储时，选择本包。Host 半侧为空；浏览器半侧注册两个 keyed toolview。正式 Web bundle 不依赖这个私有实验包。
 
 ## 目录
 
@@ -86,7 +86,7 @@ Host 工具把 `list` 和 `images` 持久化在 `tool/result.meta` 上。本包�
 
 - **仅 overlay** — 默认 `dsh-web-app` roster 不插入这一行；product-pipeline overlay 会把它与 luopan 工具一起挂载。
 - **只覆盖异动与榜单** — `luopan_runs` 与 `luopan_product` 仍使用通用工具行。
-- **下载的是原图** — Host 存储 CDN 原图；卡片按 48px 缩略图显示，不会另下缩放文件。
+- **下载的是原图** — Host 存储 CDN 原图；卡片按 48px 缩略图显示，点击缩略图用 `ImageLightbox` 读 `original` 变体放大，多图时左右切换。
 
 <a id="dev-note"></a>
 ### 开发备注
