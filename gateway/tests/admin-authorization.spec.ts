@@ -296,6 +296,22 @@ describe('the console writer', () => {
     expect(readFileSync(file, 'utf8')).toBe(before)
   })
 
+  it('accepts a console-created role once its base is passed', () => {
+    const file = usersFile({ ann: 'admin', bob: 'member' })
+    const settings = config({ usersFile: file })
+    const bases = new Map([['designer', 'member']])
+    expect(() => { applyUserRoleChange(settings, 'ann', 'bob', 'designer', bases) }).not.toThrow()
+    expect(loadUsers(file).get('bob')?.role).toBe('designer')
+  })
+
+  it('lists console-created roles alongside harness.rolePatches ones when refusing', () => {
+    const file = usersFile({ ann: 'admin', bob: 'member' })
+    const settings = config({ usersFile: file })
+    const bases = new Map([['designer', 'member']])
+    expect(() => { applyUserRoleChange(settings, 'ann', 'bob', 'designerx', bases) })
+      .toThrow(/known roles are admin, designer, member/u)
+  })
+
   it('accepts any role name when the deployment configures no role table at all', () => {
     const file = usersFile({ ann: 'admin', bob: 'member' })
     const settings = config({ usersFile: file, rolePatches: {} })

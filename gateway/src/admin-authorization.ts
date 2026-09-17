@@ -235,16 +235,21 @@ export function assertAdminSurvives(
  * @param actor - login name from the verified session cookie.
  * @param target - login name whose role changes.
  * @param nextRole - the role to assign, or undefined to fall back to `defaultRole`.
+ * @param consoleRoleBases - console-created roles mapped to the role each
+ *   copies, i.e. {@link resolveRolePatches}'s second source of truth for
+ *   which roles exist. Omitting it validates against `harness.rolePatches`
+ *   only, which is correct for a deployment with no console-created roles.
  * @throws {AdminAuthorizationError} when the actor is not an admin, or when a
  *   lockout guard refuses.
  * @throws {Error} when the target does not exist, or the role is malformed or
- *   undefined in `harness.rolePatches`.
+ *   defined in neither `harness.rolePatches` nor `consoleRoleBases`.
  */
 export function applyUserRoleChange(
   config: GatewayConfig,
   actor: string,
   target: string,
   nextRole: string | undefined,
+  consoleRoleBases: ReadonlyMap<string, string> = new Map(),
 ): void {
   assertAdmin(config, actor)
   const before = loadUsers(config.usersFile)
@@ -253,16 +258,24 @@ export function applyUserRoleChange(
   if (nextRole !== undefined && !isValidRole(nextRole)) {
     throw new Error(`gateway admin: ${JSON.stringify(nextRole)} is not a valid role name`)
   }
-  // A role with no `harness.rolePatches` entry is not a weaker role, it is a
-  // backend that refuses to start (see resolveRolePatches). Catching the typo
-  // here is the difference between a rejected form and a tenant who cannot log
-  // in. An empty table means the deployment predates roles entirely, and every
-  // tenant already runs the one shared composition.
+  // A role with no `harness.rolePatches` entry and no console-created base is
+  // not a weaker role, it is a backend that refuses to start (see
+  // resolveRolePatches, which accepts exactly these two sources — a role the
+  // console created by copying another one is not in `harness.rolePatches` at
+  // all). Catching the typo here is the difference between a rejected form
+  // and a tenant who cannot log in. An empty `rolePatches` table means the
+  // deployment predates roles entirely, and every tenant already runs the one
+  // shared composition.
   const resolved = nextRole ?? config.defaultRole
-  if (Object.keys(config.rolePatches).length > 0 && config.rolePatches[resolved] === undefined) {
+  if (
+    Object.keys(config.rolePatches).length > 0
+    && config.rolePatches[resolved] === undefined
+    && !consoleRoleBases.has(resolved)
+  ) {
+    const known = new Set([...Object.keys(config.rolePatches), ...consoleRoleBases.keys()])
     throw new Error(
       `gateway admin: role ${JSON.stringify(resolved)} has no harness.rolePatches entry;`
-      + ` known roles are ${Object.keys(config.rolePatches).sort().join(', ')}`,
+      + ` known roles are ${[...known].sort().join(', ')}`,
     )
   }
 

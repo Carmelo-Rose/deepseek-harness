@@ -255,7 +255,7 @@ async function putUser(context: AdminContext, name: string, body: Record<string,
     const role = body.role
     if (role !== undefined && typeof role !== 'string') throw new Error('gateway admin: "role" must be a string')
     const before = effectiveRole(config, loadUsers(config.usersFile).get(name))
-    applyUserRoleChange(config, actor, name, role === '' ? undefined : role)
+    applyUserRoleChange(config, actor, name, role === '' ? undefined : role, consoleRoleBases(loadConsoleState(config)))
     const after = effectiveRole(config, loadUsers(config.usersFile).get(name))
     appendAudit(config, {
       actor,

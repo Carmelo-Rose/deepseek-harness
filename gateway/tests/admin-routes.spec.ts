@@ -307,6 +307,22 @@ describe('changing a user', () => {
     }))
     expect(res.status).toBe(400)
   })
+
+  it('assigns a role the console created by copying another one', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const created = await call(config, 'ann', request('POST', '/__gw/admin/api/roles', {
+      origin: `http://${HOST}`,
+      body: { name: 'designer', copyFrom: 'member' },
+    }))
+    expect(created.status).toBe(200)
+
+    const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/users/bob', {
+      origin: `http://${HOST}`,
+      body: { role: 'designer' },
+    }))
+    expect(res.status).toBe(200)
+    expect(readFileSync(config.usersFile, 'utf8')).toMatch(/name: bob\n\s+password: x\n\s+role: designer/u)
+  })
 })
 
 describe('writing entitlements through the API', () => {
