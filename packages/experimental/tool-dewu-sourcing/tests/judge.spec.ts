@@ -155,7 +155,7 @@ describe('judgeSameProduct', () => {
       status: 503,
       text: () => Promise.reject(new Error('body gone')),
     }
-    vi.stubGlobal('fetch', () => Promise.resolve(response as Response))
+    vi.stubGlobal('fetch', () => Promise.resolve(response as unknown as Response))
     await expect(judgeSameProduct(settings, 'key', query, candidates, new AbortController().signal))
       .resolves.toEqual({ kind: 'failed', reason: '同款判定 API 503：' })
   })
@@ -170,7 +170,7 @@ describe('judgeSameProduct', () => {
         controller.abort()
         return Promise.reject(abortError)
       },
-    } as Response))
+    } as unknown as Response))
     await expect(judgeSameProduct(settings, 'key', query, candidates, controller.signal))
       .rejects.toBe(abortError)
   })

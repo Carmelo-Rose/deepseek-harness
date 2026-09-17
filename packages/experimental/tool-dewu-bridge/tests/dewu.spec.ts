@@ -17,6 +17,7 @@ import type { ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType, SaveIma
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 
@@ -445,7 +446,7 @@ describe('dewu_image_search against a stub bridge', () => {
       name: 'dewu_image_search',
       arguments: {},
       token: 'tok' as never,
-    })).rejects.toThrow('aborted before execution')
+    } as unknown as ToolRunContext)).rejects.toThrow('aborted before execution')
   })
 
   it('rejects a postCount outside 0..10', async () => {
