@@ -87,8 +87,8 @@ describe('configured keys', () => {
   config:
     dailyLimits:
       thing.model:
-        gpt-image-2: 50
-        nano-banana-2: 50
+        gpt-image-2.5: 50
+        gpt-image-2.5-sunburst: 50
 `)
     const declared = collectDeclaredEntitlementKeys(root)
     expect(collectUnknownEntitlementKeys(root, declared)).toEqual([])

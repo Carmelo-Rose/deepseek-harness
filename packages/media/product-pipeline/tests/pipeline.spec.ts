@@ -25,6 +25,97 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url
 }
 
+async function prepareOnlySlotProduct(root: string): Promise<{ folder: string; paidJpeg: Buffer }> {
+  const folder = join(root, 'sku-1')
+  const originals = join(folder, '原图')
+  await mkdir(originals, { recursive: true })
+  const product = await sharp({
+    create: { width: 40, height: 40, channels: 3, background: '#202020' },
+  }).png().toBuffer()
+  await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+    .composite([{ input: product, left: 20, top: 20 }])
+    .png()
+    .toFile(join(originals, 'cap1.png'))
+  const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
+    .composite([{
+      input: await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer(),
+      left: 20,
+      top: 20,
+    }])
+    .removeAlpha()
+    .png()
+    .toBuffer()
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input)
+    if (url.includes('/files/raw')) return Response.json({ file_id: 'file-1' })
+    if (url.endsWith('/jobs') && init?.method === 'POST') return Response.json({ id: 'job-1' })
+    if (/\/jobs\/job-1$/u.test(url)) {
+      return Response.json({ status: 'succeeded', artifacts: [{ path: 'mask.png' }] })
+    }
+    if (url.includes('/artifacts/')) return new Response(matte, { status: 200 })
+    if (url.endsWith('/prompt')) throw new Error('WhiteField must not run for onlySlots')
+    return new Response('not found', { status: 404 })
+  }))
+  const paidJpeg = await sharp({
+    create: { width: 32, height: 48, channels: 3, background: '#808080' },
+  }).jpeg().toBuffer()
+  return { folder, paidJpeg }
+}
+
+function paidJpegStore(paidJpeg: Buffer) {
+  return {
+    readImage: vi.fn(async () => ({
+      ref: {
+        attachmentId: AttachmentId('img-1'),
+        mediaType: 'image/jpeg' as const,
+        bytes: paidJpeg.length,
+        width: 32,
+        height: 48,
+      },
+      data: paidJpeg,
+    })),
+  }
+}
+
+function runOnlySlot04(
+  folder: string,
+  stagingRoot: string,
+  imageGeneration: ImageSlotVendor,
+  attachments: ReturnType<typeof paidJpegStore>,
+) {
+  return runProductSet({
+    sourceFolder: folder,
+    relativePath: 'sku-1',
+    workflowId: 'hat-62604171-v1',
+    onlyMain: undefined,
+    retryMain: false,
+    onlySlots: ['04'],
+    stagingRoot,
+    comfy: resolveComfyClient({
+      comfyUrl: 'http://comfy.example',
+      timeoutMs: 5_000,
+      pollIntervalMs: 0,
+    }),
+    workflowsDir,
+    templatesDir,
+    shadowsDir,
+    cutout: resolveCutoutClient({
+      gatewayUrl: 'http://gw.example',
+      token: 't',
+      timeoutMs: 5_000,
+      pollIntervalMs: 0,
+    }),
+    signal: new AbortController().signal,
+    perFolderCutouts: 2,
+    paidSlotConcurrency: 2,
+    paidSlotsEnabled: true,
+    angleVision: DISABLED_ANGLE_VISION_CONFIG,
+    anglePrototype: DISABLED_ANGLE_PROTOTYPE_CONFIG,
+    imageGeneration,
+    attachments,
+  })
+}
+
 describe('prepare + main V1 + SKU over mock HTTP', () => {
   let root: string | undefined
   const originalFetch = globalThis.fetch
@@ -298,97 +389,56 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
 
   it('runs only paid slots when onlySlots is set', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-pipeline-only-slots-'))
-    const folder = join(root, 'sku-1')
-    const originals = join(folder, '原图')
-    await mkdir(originals, { recursive: true })
-    const product = await sharp({
-      create: { width: 40, height: 40, channels: 3, background: '#202020' },
-    }).png().toBuffer()
-    await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
-      .composite([{ input: product, left: 20, top: 20 }])
-      .png()
-      .toFile(join(originals, 'cap1.png'))
-
-    const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
-      .composite([{
-        input: await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer(),
-        left: 20,
-        top: 20,
-      }])
-      .removeAlpha()
-      .png()
-      .toBuffer()
-    const paidJpeg = await sharp({
-      create: { width: 32, height: 48, channels: 3, background: '#808080' },
-    }).jpeg().toBuffer()
-
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = requestUrl(input)
-      if (url.includes('/files/raw')) return Response.json({ file_id: 'file-1' })
-      if (url.endsWith('/jobs') && init?.method === 'POST') return Response.json({ id: 'job-1' })
-      if (/\/jobs\/job-1$/u.test(url)) {
-        return Response.json({ status: 'succeeded', artifacts: [{ path: 'mask.png' }] })
-      }
-      if (url.includes('/artifacts/')) return new Response(matte, { status: 200 })
-      if (url.endsWith('/prompt')) throw new Error('WhiteField must not run for onlySlots')
-      return new Response('not found', { status: 404 })
-    }))
-
+    const { folder, paidJpeg } = await prepareOnlySlotProduct(root)
     const generate = vi.fn(() => ({
       result: Promise.resolve({
         slots: [{ status: 'succeeded', attempt: 1, image: { id: 'img-1' } }],
       }),
     } as never))
-    const imageGeneration: ImageSlotVendor = { generate }
-    const attachments = {
-      readImage: vi.fn(async () => ({
-        ref: {
-          attachmentId: AttachmentId('img-1'),
-          mediaType: 'image/jpeg' as const,
-          bytes: paidJpeg.length,
-          width: 32,
-          height: 48,
-        },
-        data: paidJpeg,
-      })),
-    }
-
-    const stagingRoot = join(root, 'staging')
-    const result = await runProductSet({
-      sourceFolder: folder,
-      relativePath: 'sku-1',
-      workflowId: 'hat-62604171-v1',
-      onlyMain: undefined,
-      retryMain: false,
-      onlySlots: ['04'],
-      stagingRoot,
-      comfy: resolveComfyClient({
-        comfyUrl: 'http://comfy.example',
-        timeoutMs: 5_000,
-        pollIntervalMs: 0,
-      }),
-      workflowsDir,
-      templatesDir,
-      shadowsDir,
-      cutout: resolveCutoutClient({
-        gatewayUrl: 'http://gw.example',
-        token: 't',
-        timeoutMs: 5_000,
-        pollIntervalMs: 0,
-      }),
-      signal: new AbortController().signal,
-      perFolderCutouts: 2,
-      paidSlotConcurrency: 2,
-      paidSlotsEnabled: true,
-      angleVision: DISABLED_ANGLE_VISION_CONFIG,
-      anglePrototype: DISABLED_ANGLE_PROTOTYPE_CONFIG,
-      imageGeneration,
-      attachments,
-    })
-
+    const result = await runOnlySlot04(folder, join(root, 'staging'), { generate }, paidJpegStore(paidJpeg))
     expect(result.mains).toEqual([])
     expect(result.skus).toEqual([])
     expect(result.slots.map(slot => slot.slot)).toEqual(['04'])
     expect(generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed paid slot three times before listing it', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-pipeline-slot-retry-'))
+    const { folder, paidJpeg } = await prepareOnlySlotProduct(root)
+    const generate = vi.fn(() => ({
+      result: Promise.resolve({
+        slots: [{ status: 'failed', attempt: 3, error: 'vendor timeout' }],
+      }),
+    } as never))
+    const result = await runOnlySlot04(folder, join(root, 'staging'), { generate }, paidJpegStore(paidJpeg))
+    expect(generate).toHaveBeenCalledTimes(3)
+    expect(result.failedSlots.map(slot => slot.slot)).toEqual(['04'])
+    expect(result.failedSlots[0]?.reason).toContain('vendor timeout')
+    expect(result.recoveryRoot).toBeUndefined()
+  })
+
+  it('keeps a paid slot that succeeds on the third attempt', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-pipeline-slot-retry-ok-'))
+    const { folder, paidJpeg } = await prepareOnlySlotProduct(root)
+    let calls = 0
+    const generate = vi.fn(() => {
+      calls += 1
+      if (calls < 3) {
+        return {
+          result: Promise.resolve({
+            slots: [{ status: 'failed', attempt: 3, error: 'vendor timeout' }],
+          }),
+        } as never
+      }
+      return {
+        result: Promise.resolve({
+          slots: [{ status: 'succeeded', attempt: 1, image: { id: 'img-1' } }],
+        }),
+      } as never
+    })
+    const result = await runOnlySlot04(folder, join(root, 'staging'), { generate }, paidJpegStore(paidJpeg))
+    expect(generate).toHaveBeenCalledTimes(3)
+    expect(result.slots.map(slot => slot.slot)).toEqual(['04'])
+    expect(result.failedSlots).toEqual([])
   })
 })

@@ -142,14 +142,18 @@ export const image2HistoryDomainSpec = defineDomain({
   // v1 adds sessionId, the compiled generation prompt, and the model
   // selection. v2 drops Nano Banana Pro and the 1K/2K HD sizes, so a v1 row
   // that used either no longer satisfies the model or size schemas.
-  // The v2 -> current widening (five models, 2K/4K HD, per-model capability,
-  // plus the optional `background` / `effort` axes, and — most recently —
-  // per-slot `errorSource` / `errorDetail` / `model` override) keeps version
-  // here: every v2 row's model/quality/size is still legal under the new
-  // schema and old rows simply lack the new optional fields, so media reopen
-  // unchanged instead of being rejected. Pre-release stance: no
-  // compatibleVersions, so an older medium is rejected rather than migrated.
-  version: 2,
+  // v2 then widened in place (optional `background` / `effort`, per-slot
+  // `errorSource` / `errorDetail` / `model` override) while keeping version 2:
+  // every prior v2 row stayed legal and merely lacked the new optional fields.
+  // v3 narrows the UI catalog to `gpt-image-2.5` + `gpt-image-2.5-sunburst`
+  // (drops `gpt-image-2`, flare, nano-banana-2, and the reverted Seedream
+  // models / `3K`), so a v2 row that named a retired selection fails the
+  // schema. Pre-release stance: no compatibleVersions — delete the older
+  // medium rather than migrate.
+  version: 3,
+  // Retired selections from a local Seedream trial (or any other dropped UI
+  // model) are disposable history: move them aside and open the rest.
+  invalidRecords: 'backup-and-skip',
   tables: {
     jobs: domainTable<Image2JobId, Image2HistoryItem>(image2HistoryItemSchema),
   },

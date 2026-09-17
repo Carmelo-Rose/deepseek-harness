@@ -52,22 +52,17 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
 |---|---|---|---|
-| GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
-| GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K`（内核换算成 `aspectRatio` 里的像素尺寸发送）|
 | GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
-| GPT Image 2.5 Flare | 高清 2K / 4K | `gpt-image-2.5-flare` | `2K` / `4K` |
 | GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
-| Nano Banana 2 | 标准 | `nano-banana-fast` | 省略 |
-| Nano Banana 2 | 高清 4K | `nano-banana-2` | `4K` |
 
-`gpt-image-2.5` 只有标准档，`gpt-image-2.5-flare` / `gpt-image-2.5-sunburst` 只有高清档（2K/4K），其余两个模型两者皆可。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（仅 VIP 路由——`gpt-image-2-vip`、flare、sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在非 `auto` 时透传——除了 `gpt-image-2-vip`：它的厂商路由只接受 `medium`，所以选择里没指定档位时会默认补上。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
+`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（当前集合里仅 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。该域为版本 2（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸）。当前的五模型 / 2K-4K 高清表面加上可选的 `background` / `effort` 轴保持版本 2——每条版本 2 行在扩宽后的 schema 下仍合法、旧行只是缺少新的可选字段，所以旧介质无需迁移即可重新打开——且不声明 `compatibleVersions`，因此更旧的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。该域为版本 3（版本 1 为每行新增来源 `sessionId`、编译后的 `generationPrompt` 与 `model` 选择；版本 2 移除了 Nano Banana Pro 与 1K/2K 高清尺寸；版本 3 把 UI 目录收窄为 `gpt-image-2.5` 与 `gpt-image-2.5-sunburst`）。声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -101,7 +96,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 - **修正在客户端做，不在本包做** — `detectPanels` 与 `splitPanels` 只按拿到的框行事，从不征询人的意见；提交前拖动、缩放、新增、重新均分或改指比例，都落在 `ui-image2` 画在图片上的确认层里。
 - **同一张未中断照片里裁出的两块不会被拆分** — 第二遍识别只在画面"整行一起变"的地方切，所以拼图若没有画出来的缝、只是从一张连续图像里裁出来的版式，会读成"无可拆分"。
 - **附件被删后模板会失去配图** — 保存的模板只是指向一张它并不拥有的已落盘图片，配图没了的卡片仍然能应用提示词，只是画成一个空框。
-- **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除版本 2 之前的介质（或含有 Nano Banana Pro、1K/2K 行的介质）。
+- **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除或清洗版本 3 之前的介质（或仍携带 Seedream / `gpt-image-2` / flare / nano-banana-2 等退役 UI 模型的行）；在声明 `invalidRecords: 'backup-and-skip'` 且后端支持时，单条坏记录可被挪开而不拖垮启动。
 
 <a id="dev-note"></a>
 ### 开发备注

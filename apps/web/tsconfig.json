@@ -65,6 +65,7 @@
     "tests/session-unarchive.e2e.ts",
     "tests/replay-round-trip.e2e.ts",
     "tests/hmr-live.e2e.ts",
+    "tests/image2-scarf-live.e2e.ts",
     "tests/preview-boot.e2e.ts",
     "tests/seeded-history.e2e.ts",
     "tests/stats-paged-history.e2e.ts",

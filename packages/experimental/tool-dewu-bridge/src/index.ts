@@ -4,11 +4,12 @@
  * runs the Dewu app's image search, and returns the Top5 plus post-Top product
  * cards together with the result screenshot and cropped product images.
  *
- * The phone is one physical resource shared by every tenant Host process on
- * the deployment machine, so bridge.py owns a cross-process lock file and
- * reports exit 3 while another search holds it; this tool retries within
- * `lockWaitMs` and then fails with an explicit busy message. bridge.py must
- * never run interactively here, hence the mandatory `--auto --json` flags.
+ * Each USB phone is a physical resource. bridge.py holds a lock per adb
+ * serial and reports exit 3 while another search holds that serial, or when
+ * `--serial` names a device that is not online (`device_unavailable`). This
+ * tool retries a busy lock within `lockWaitMs` and fails a missing device
+ * immediately. bridge.py must never run interactively here, hence the
+ * mandatory `--auto --json` flags.
  *
  * Reads and writes under `bridgeRoot` / `inboxDir` deliberately use
  * `node:fs/promises` instead of `ctx.fs`: the filesystem service is confined
@@ -92,6 +93,8 @@ export interface DewuImageSearchArgs {
   imagePath?: string
   /** Overrides the configured post-count for this call; 0 disables post-Top collection. */
   postCount?: number
+  /** adb serial of the phone to drive. Omit to use bridge.py's default first online device. */
+  serial?: string
 }
 
 /** One product card on the search result grid. */
@@ -294,16 +297,20 @@ export class BridgeCliError extends Error {
   readonly exitCode: number
   /** Absolute screenshot path the CLI captured when it stopped at risk control. */
   readonly blockedScreenshot?: string
+  /** True when exit 3 means `--serial` did not match an online device, not a held lock. */
+  readonly deviceUnavailable: boolean
 
   /**
    * @param message - model-facing failure text.
-   * @param exitCode - the CLI exit code that classified the failure.
+   * @param exitCode - the CLI exit code that classified this failure.
    * @param blockedScreenshot - screenshot path reported for a risk-control stop.
+   * @param deviceUnavailable - true when the named serial is not an online device.
    */
-  constructor(message: string, exitCode: number, blockedScreenshot?: string) {
+  constructor(message: string, exitCode: number, blockedScreenshot?: string, deviceUnavailable = false) {
     super(message)
     this.name = 'BridgeCliError'
     this.exitCode = exitCode
+    this.deviceUnavailable = deviceUnavailable
     if (blockedScreenshot !== undefined) this.blockedScreenshot = blockedScreenshot
   }
 }
@@ -334,6 +341,7 @@ export function parseBridgeJsonLine(text: string): Record<string, unknown> | und
     if (!trimmed.startsWith('{')) continue
     try {
       const parsed: unknown = JSON.parse(trimmed)
+      /* v8 ignore next -- JSON object literals cannot parse to null or a non-object. */
       if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
     } catch {
       // Not JSON: keep scanning the remaining lines.
@@ -383,6 +391,7 @@ function abortReason(signal: AbortSignal): Error {
  * @param signal - caller cancellation propagated to the child.
  * @param imagePath - query image path passed to the bridge.
  * @param postCount - post-Top collection count.
+ * @param serial - adb serial to bind, forwarded as `--serial` when set.
  * @returns the settled run with collected output.
  */
 async function spawnBridgeSearch(
@@ -391,6 +400,7 @@ async function spawnBridgeSearch(
   signal: AbortSignal,
   imagePath: string,
   postCount: number,
+  serial?: string,
 ): Promise<BridgeRun> {
   const python = await ctx.subprocess.resolveExecutable(config.python, undefined, signal)
   let handle: SubprocessHandle
@@ -408,6 +418,7 @@ async function spawnBridgeSearch(
         String(postCount),
         '--timeout',
         String(config.waitTimeoutSec),
+        ...serial === undefined ? [] : ['--serial', serial],
       ],
       cwd: config.bridgeRoot,
       stdio: {
@@ -439,6 +450,7 @@ async function spawnBridgeSearch(
  * @param signal - caller cancellation propagated to the child and to the lock retries.
  * @param imagePath - query image path passed to the bridge.
  * @param postCount - post-Top collection count.
+ * @param serial - adb serial to bind; omitted so bridge.py uses the first online device.
  * @returns the validated success line from bridge stdout.
  */
 export async function runBridgeSearch(
@@ -447,10 +459,11 @@ export async function runBridgeSearch(
   signal: AbortSignal,
   imagePath: string,
   postCount: number,
+  serial?: string,
 ): Promise<BridgeSuccess> {
   const deadline = Date.now() + config.lockWaitMs
   for (;;) {
-    const run = await spawnBridgeSearch(ctx, config, signal, imagePath, postCount)
+    const run = await spawnBridgeSearch(ctx, config, signal, imagePath, postCount, serial)
     if (signal.aborted) {
       throw new Error('dewu_image_search: aborted before completion (tool timeout or caller cancellation)')
     }
@@ -458,6 +471,11 @@ export async function runBridgeSearch(
       throw new Error(`dewu_image_search: bridge.py was killed by signal ${run.signal ?? '(unknown)'}; check the bridge log and retry`)
     }
     if (run.exitCode === 3) {
+      const payload = parseBridgeJsonLine(run.stdout)
+      if (payload?.device_unavailable === true) {
+        const error = typeof payload.error === 'string' ? payload.error : '指定的手机不可用'
+        throw new BridgeCliError(`dewu_image_search: ${error}`, 3, undefined, true)
+      }
       if (Date.now() >= deadline) {
         throw new BridgeCliError(`dewu_image_search: 手机正被另一次搜款占用，等待 ${config.lockWaitMs}ms 后仍未释放；请稍后重试`, 3)
       }
@@ -557,6 +575,7 @@ async function collectRunImages(
   postTop3: DewuProductCard[],
 ): Promise<DewuImageMeta[]> {
   const attachments = ctx.get('attachments')
+  /* v8 ignore next -- execute only calls this after confirming attachments is installed. */
   if (attachments === undefined) return []
   const candidates: Array<{ path: string; name: string }> = [
     { path: join(runDir, 'result_page.png'), name: 'result_page.png' },
@@ -656,9 +675,12 @@ function formatSearchText(value: DewuImageSearchValue): string {
     for (const card of value.top5) lines.push(formatCard(card))
   }
   if (value.postTop3.length > 0) {
-    const first = value.postTop3[0]?.rank ?? 6
-    const last = value.postTop3[value.postTop3.length - 1]?.rank ?? first
-    lines.push(`翻页后 rank${first}~${last}：`)
+    // Indexed access stays `T | undefined` under noUncheckedIndexedAccess; length
+    // already proved the ends exist.
+    const first = value.postTop3[0]
+    const last = value.postTop3[value.postTop3.length - 1]
+    /* v8 ignore next -- length > 0 makes both ends defined; ?? satisfies noUncheckedIndexedAccess */
+    lines.push(`翻页后 rank${first?.rank ?? 0}~${last?.rank ?? 0}：`)
     for (const card of value.postTop3) lines.push(formatCard(card))
   }
   if (value.images.length > 0) {
@@ -692,7 +714,8 @@ export function apply(ctx: Context, config: Config): void {
     description: '把一张商品图推到 USB 连接的安卓手机，驱动得物 App 做以图搜图，'
       + '返回 Top5 和翻页后商品的标题/价格/销量及结果截图。用户已在本会话贴图时直接调用且不要填写 imagePath；'
       + '只有用户明确给出这台机器上的图片路径时才传 imagePath。不要向用户索取路径，不要编造路径，不要改用 bash 找文件。'
-      + '同一时间只能跑一次搜款；被风控/验证码拦下时会返回原因，需要人到手机上处理后重试。'
+      + '同一台手机同一时间只能跑一次搜款；多机时可传 serial 指定 adb 设备。'
+      + '被风控/验证码拦下时会返回原因，需要人到那台手机上处理后重试。'
       + '返回后把商品列表整理成清单输出给用户。',
     parameters: {
       imagePath: {
@@ -702,6 +725,10 @@ export function apply(ctx: Context, config: Config): void {
       postCount: {
         type: 'integer',
         description: 'Optional override of the configured post-Top collection count; 0 disables paging collection.',
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional adb serial of the phone to drive. Omit to use the first online device.',
       },
     },
     output: {
@@ -760,7 +787,18 @@ export function apply(ctx: Context, config: Config): void {
         throw new Error(`dewu_image_search: postCount must be an integer between 0 and 10, got ${JSON.stringify(args.postCount)}`)
       }
       const imagePath = await resolveQueryImagePath(ctx, resolved, args, exec)
-      const success = await runBridgeSearch(ctx, resolved, exec.signal, imagePath, postCount)
+      const serial = typeof args.serial === 'string' ? args.serial.trim() : ''
+      if (args.serial !== undefined && serial === '') {
+        throw new Error('dewu_image_search: serial must be a non-empty adb device id when provided')
+      }
+      const success = await runBridgeSearch(
+        ctx,
+        resolved,
+        exec.signal,
+        imagePath,
+        postCount,
+        serial === '' ? undefined : serial,
+      )
       const manifest = await readManifest(success.manifestPath)
       const attach = resolved.attachImages !== 'never' && ctx.get('attachments') !== undefined
       const images = attach ? await collectRunImages(ctx, success.runDir, manifest.postTop3) : []

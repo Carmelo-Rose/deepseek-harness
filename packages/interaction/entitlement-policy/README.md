@@ -74,11 +74,11 @@ A limit counts units of one value per local day. `check` admits a whole request 
 config:
   resetTimezone: Asia/Shanghai
   allow:
-    image2.model: ['gpt-image-2', 'nano-banana-2']
+    image2.model: ['gpt-image-2.5']
     image2.hdSize: []
   dailyLimits:
     image2.model:
-      gpt-image-2: 100
+      gpt-image-2.5: 100
 ```
 
 Configuring a value the consumer does not offer fails this composition's load at `declare()`, naming the offered set. A configured key that nothing declares cannot fail at load — no Cordis hook reports that every plugin has mounted — so [`verify-entitlement-keys`](../../../scripts/verify-entitlement-keys.ts) rejects it at build time instead.
@@ -148,3 +148,5 @@ These limits define the entitlement surface this package provides. They are curr
 ### Dev Note
 
 Run this package's tests with `pnpm exec vitest run packages/interaction/entitlement-policy/tests/`, and the key gate with `pnpm run verify-entitlement-keys`.
+
+No runtime invariant companion is published because the package derives every answer at read time — `allowedOf` from the live declaration registry and `remainingOf` from the storage domain — so it holds no cached or duplicated relation whose independent observations could diverge; the one cross-package relation, a configured key against the vocabularies consumers declare, is owned by the `verify-entitlement-keys` build gate.

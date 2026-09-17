@@ -90,7 +90,7 @@ describe('resolveConfig', () => {
       boardLimit: 30,
       productLimit: 5,
       productPoints: 60,
-      maxImages: 6,
+      maxImages: 24,
       maxImageBytes: 2_097_152,
       imageTimeoutMs: 15_000,
       attachImages: 'auto',
@@ -211,6 +211,28 @@ describe('luopan_events', () => {
     expect(result.value).toMatchObject({ imagesVisibleToModel: false })
     expect(text(result)).toContain('张商品图见工具卡片')
     expect(result.content.some(block => block.type === 'image')).toBe(false)
+    expect(result.meta).toMatchObject({
+      list: { kind: 'events', runId: RUN_LATEST, rows: expect.any(Array) as unknown[] },
+    })
+  })
+
+  it('stores card images without withImages, and keeps them off the model route', async () => {
+    ctx.provide('attachments', {
+      saveImage: (input: { data: Uint8Array; mediaType: string; name?: string }) => Promise.resolve({
+        attachmentId: `att-${input.name ?? ''}`,
+        mediaType: input.mediaType,
+        bytes: input.data.byteLength,
+        width: 100,
+        height: 100,
+        name: input.name,
+      }),
+    } as never)
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JPEG, { status: 200 }))))
+    const result = await call('luopan_events', { limit: 1 })
+    expect(result.value).toMatchObject({ imagesVisibleToModel: false })
+    expect((result.value as { images: unknown[] }).images).toHaveLength(1)
+    expect(result.content.some(block => block.type === 'image')).toBe(false)
+    expect(text(result)).toContain('张商品图见工具卡片')
   })
 
   it('downloads no image when the deployment turned attaching off', async () => {
@@ -250,14 +272,15 @@ describe('luopan_board', () => {
     expect(result.isError).toBe(false)
     expect(result.value).toMatchObject({ runId: RUN_SNAPSHOT_ONLY, total: 1 })
     expect(text(result)).toContain('快照独有商品')
+    expect(result.meta).toMatchObject({ list: { kind: 'board', runId: RUN_SNAPSHOT_ONLY } })
   })
 
   it('answers the tail of one board without assuming it holds 200 ranks', async () => {
     const result = await call('luopan_board', { runId: RUN_LATEST, category: '面罩', tail: 2 })
     expect(text(result)).toContain('类目含「面罩」，榜尾 2 名')
-    expect(text(result)).toContain('video_acc_面罩（本轮 3 个名次，最高 #199）')
-    expect(text(result)).toContain('#55 护颈冰丝袖套')
-    expect(text(result)).toContain('#199 民族风流苏披肩')
+    expect(text(result)).toContain('video_acc_面罩（本轮 5 个名次，最高 #199）')
+    expect(text(result)).toContain('#80 ← #80 — 稳定款口罩')
+    expect(text(result)).toContain('#199 ← — 新进 民族风流苏披肩')
   })
 
   it('carries the business bands of each row', async () => {
@@ -267,7 +290,7 @@ describe('luopan_board', () => {
 
   it('reports the rows a truncated page left out', async () => {
     expect(text(await call('luopan_board', { runId: RUN_LATEST, limit: 1 })))
-      .toContain('共 4 行，本次返回前 1 行')
+      .toContain('共 6 行，本次返回前 1 行')
   })
 
   it('refuses a limit outside the fixed result bound', async () => {
@@ -302,7 +325,9 @@ describe('luopan_board', () => {
     } as never)
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JPEG, { status: 200 }))))
     fiber = await ctx.plugin(ToolPlugin, { dbPath, attachImages: 'always' })
-    const result = await call('luopan_board', { runId: RUN_LATEST, category: '面罩', tail: 2, withImages: true })
+    const result = await call('luopan_board', {
+      runId: RUN_LATEST, category: '面罩', rankFrom: 55, rankTo: 70, withImages: true,
+    })
     expect(result.value).toMatchObject({ imagesVisibleToModel: true })
     expect(text(result)).toContain('1 张商品图见随后的图片块')
     expect(result.content.filter(block => block.type === 'image')).toHaveLength(1)

@@ -104,6 +104,7 @@ function boardRow(patch: Partial<LuopanBoardRow> = {}): LuopanBoardRow {
     categoryL3: '服装配饰',
     category: '服装',
     industry: '服饰内衣',
+    change: 'new',
     ...patch,
   }
 }
@@ -151,10 +152,10 @@ describe('formatEvents', () => {
       total: 2,
     }))
     expect(text).toContain('🚀 升150+（1 条）')
-    expect(text).toContain('1. 冰丝防晒面罩 #10（↑190，上轮#200）｜面罩｜型麦旗舰店｜支付 2500~5000｜¥99')
+    expect(text).toContain('1. 冰丝防晒面罩 #10 ← #200 ↑190｜面罩｜型麦旗舰店｜支付 2500~5000｜¥99')
     expect(text).toContain('   https://haohuo.example/p/1')
     expect(text).toContain('🆕 新进 TOP200（1 条）')
-    expect(text).toContain('1. 民族风流苏披肩 #199（新进榜）')
+    expect(text).toContain('1. 民族风流苏披肩 #199 ← — 新进')
   })
 
   it('reports how many events the page left out', () => {
@@ -183,7 +184,7 @@ describe('formatEvents', () => {
     })
     const text = formatEvents(board({ events: [bare] }))
     expect(text).toContain('❓ 其他事件类型（1 条）')
-    expect(text).toContain('1. 无名商品 #—（新进榜）（RANK_DOWN_50）')
+    expect(text).toContain('1. 无名商品 #— ← — 新进（RANK_DOWN_50）')
     expect(text).not.toContain('https://')
   })
 
@@ -223,7 +224,7 @@ describe('formatBoard', () => {
     expect(text).toContain('run_id=2026-07-08T08:17:41+00:00')
     expect(text).toContain('video_acc_面罩（本轮 3 个名次，最高 #199）')
     expect(text).toContain(
-      '#199 民族风流苏披肩｜丝巾/披肩/头巾｜型麦旗舰店｜¥44.9-¥110｜支付 2500~5000｜点击 500~750｜商品卡 75~100',
+      '#199 ← — 新进 民族风流苏披肩｜丝巾/披肩/头巾｜型麦旗舰店｜¥44.9-¥110｜支付 2500~5000｜点击 500~750｜商品卡 75~100',
     )
     expect(text).toContain('   https://haohuo.example/p/4')
   })
@@ -241,7 +242,7 @@ describe('formatBoard', () => {
     const text = formatBoard(boardResult({
       boards: [{ scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [bare] }],
     }))
-    expect(text).toContain('#199 民族风流苏披肩｜服装')
+    expect(text).toContain('#199 ← — 新进 民族风流苏披肩｜服装')
     expect(text).not.toContain('https://')
   })
 
@@ -250,15 +251,36 @@ describe('formatBoard', () => {
     const text = formatBoard(boardResult({
       boards: [{ scopeKey: 'video_acc_面罩', size: 3, maxRank: 199, rows: [bare] }],
     }))
-    expect(text).toContain('#199 民族风流苏披肩')
+    expect(text).toContain('#199 ← — 新进 民族风流苏披肩')
     expect(text).not.toContain('｜')
+  })
+
+  it('renders a climb, a drop, a hold, and a first-round row as adjacent-rank columns', () => {
+    const text = formatBoard(boardResult({
+      boards: [{
+        scopeKey: 'video_acc_面罩',
+        size: 4,
+        maxRank: 80,
+        rows: [
+          boardRow({ rank: 10, rankPrevious: 200, rankDelta: 190, change: 'up', title: '升' }),
+          boardRow({ rank: 70, rankPrevious: 20, rankDelta: -50, change: 'down', title: '降' }),
+          boardRow({ rank: 80, rankPrevious: 80, rankDelta: 0, change: 'unchanged', title: '平' }),
+          boardRow({ rank: 55, change: 'new', title: '新' }),
+        ],
+      }],
+      total: 4,
+    }))
+    expect(text).toContain('#10 ← #200 ↑190 升')
+    expect(text).toContain('#70 ← #20 ↓50 降')
+    expect(text).toContain('#80 ← #80 — 平')
+    expect(text).toContain('#55 ← — 新进 新')
   })
 
   it('names a row the collector captured without a title', () => {
     const text = formatBoard(boardResult({
       boards: [{ scopeKey: 'video_acc_帽子', size: 1, maxRank: 88, rows: [boardRow({ title: '', rank: 88 })] }],
     }))
-    expect(text).toContain('#88 （无标题）p2｜')
+    expect(text).toContain('#88 ← — 新进 （无标题）p2｜')
   })
 
   it('lists several boards in one result', () => {
@@ -301,8 +323,8 @@ describe('formatProducts', () => {
     expect(text).toContain(
       '    2026-07-06 08:30 video_acc_面罩 #120｜¥44.9-¥110｜支付 2500~5000｜点击 500~750｜商品卡 75~100',
     )
-    expect(text).toContain('    video_acc_面罩 升150+ #10（↑190，上轮#200）')
-    expect(text).toContain('    video_acc_面罩 RANK_DOWN_50 #10（↑190，上轮#200）')
+    expect(text).toContain('    video_acc_面罩 升150+ #10 ← #200 ↑190')
+    expect(text).toContain('    video_acc_面罩 RANK_DOWN_50 #10 ← #200 ↑190')
   })
 
   it('drops the bands an observation left blank', () => {

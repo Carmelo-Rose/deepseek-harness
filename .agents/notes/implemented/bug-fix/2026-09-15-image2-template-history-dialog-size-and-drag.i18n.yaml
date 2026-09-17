@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-15-image2-template-history-dialog-size-and-drag.md
+2026-09-15-image2-template-history-dialog-size-and-drag.md: 6f9efd4d2d2e1e651b7434c64ee1cfa8d1e04fc8
+2026-09-15-image2-template-history-dialog-size-and-drag.zh.md: f53501cf47009c4e977a3e439238f43d26789ae8

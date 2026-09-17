@@ -74,11 +74,11 @@ ctx.inject(['entitlementPolicy'], (scope) => {
 config:
   resetTimezone: Asia/Shanghai
   allow:
-    image2.model: ['gpt-image-2', 'nano-banana-2']
+    image2.model: ['gpt-image-2.5']
     image2.hdSize: []
   dailyLimits:
     image2.model:
-      gpt-image-2: 100
+      gpt-image-2.5: 100
 ```
 
 配置一个消费方并不提供的取值，会在 `declare()` 处让该组合加载失败，并指明提供的集合。而一个没有任何消费方声明的已配置键无法在加载时失败——Cordis 没有任何钩子报告「所有插件都已挂载」——因此改由 [`verify-entitlement-keys`](../../../scripts/verify-entitlement-keys.ts) 在构建期拒绝它。
@@ -148,3 +148,5 @@ config:
 ### 开发备注
 
 用 `pnpm exec vitest run packages/interaction/entitlement-policy/tests/` 运行本包的测试，用 `pnpm run verify-entitlement-keys` 运行键门禁。
+
+本包不发布运行时 invariant companion：所有答案都在读取时推导——`allowedOf` 读实时声明注册表，`remainingOf` 读存储域——因此不存在会被缓存或复制的、可能产生分歧观测的关系；唯一的跨包关系（已配置的键与消费方声明的取值集合）由 `verify-entitlement-keys` 构建门禁拥有。

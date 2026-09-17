@@ -64,12 +64,12 @@ describe('the member role overlay', () => {
         config: {
           resetTimezone: 'Asia/Shanghai',
           allow: {
-            'image2.model': ['gpt-image-2', 'nano-banana-2'],
+            'image2.model': ['gpt-image-2.5'],
             'image2.hdSize': [],
             'image2.variants': [1, 2],
           },
           dailyLimits: {
-            'image2.model': { 'gpt-image-2': 40, 'nano-banana-2': 40 },
+            'image2.model': { 'gpt-image-2.5': 40 },
             'generateImage.images': { default: 20 },
           },
         },

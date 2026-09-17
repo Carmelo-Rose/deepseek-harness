@@ -5,14 +5,14 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
+import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
   DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  IMAGE2_ASPECT_RATIOS, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
+  IMAGE2_ASPECT_RATIOS, IMAGE2_MAX_IMAGES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
   IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import {
@@ -25,7 +25,7 @@ import type { createImage2Store, Image2ModeState } from './stores.ts'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template } from './templates.ts'
+import { applyImage2Template, image2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -51,8 +51,8 @@ export interface Image2ChipInjected {
   dropSubjectsOfImage: (id: DraftAttachmentId) => void
   /**
    * Compile and send one Image2 submission: merge rail images with the
-   * `@subject` pictures, rewrite subject occurrences to `参考图N（name）`, and
-   * call the Host Remote.
+   * `@subject` pictures, rewrite subject occurrences to `参考图N（name）`,
+   * prepend the fixed template base image, and call the Host Remote.
    */
   submit: (request: {
     prompt: string
@@ -62,6 +62,7 @@ export interface Image2ChipInjected {
     model: Image2ModeState['model']
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
+    baseImage?: EncodedImageAttachment
   }) => Promise<{ ok: true } | { ok: false; message: string }>
   /**
    * Release the `@subject` send marks the chip codec set for this attempt and
@@ -143,6 +144,7 @@ export function Image2Chip({
   const stateRef = useRef<Image2SendState>({ active, template, model, aspectRatio, variants })
   stateRef.current = { active, template, model, aspectRatio, variants }
   const structured = template?.structuredMode !== undefined
+  const baseSlots = image2Template(templateId)?.baseImage === undefined ? 0 : 1
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder.generate') : null)
@@ -170,9 +172,9 @@ export function Image2Chip({
   useEffect(() => {
     if (!active) setPresentation({ kind: 'rail' })
     else if (structured) setPresentation({ kind: 'structured' })
-    else setPresentation({ kind: 'rail', maxImages: 6 })
+    else setPresentation({ kind: 'rail', maxImages: IMAGE2_MAX_IMAGES - baseSlots })
     return () => { setPresentation({ kind: 'rail' }) }
-  }, [active, setPresentation, structured])
+  }, [active, setPresentation, structured, baseSlots])
 
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
@@ -201,12 +203,16 @@ export function Image2Chip({
         if (selected?.structuredMode !== undefined && requestImageIds.length !== 2) {
           return { kind: 'error', text: t('submit.error.structuredImages') }
         }
+        if (selected?.minImages !== undefined && requestImageIds.length < selected.minImages) {
+          return { kind: 'error', text: t('submit.error.minImages', { count: selected.minImages }) }
+        }
         // A blank draft filled from the template carries no chips of its own.
         const fromTemplate = request.text.trim() === ''
         // The template track is an empty state: a committed submit retires it
         // right away, without waiting for the vendor run to settle. Templates
         // stay reachable from the chip's template menu.
         actions.markGenerated()
+        const baseImage = image2Template(selected?.id)?.baseImage
         const outcome = await submit({
           prompt,
           draftText: fromTemplate ? prompt : request.draftText,
@@ -215,6 +221,7 @@ export function Image2Chip({
           model: state.model,
           aspectRatio: state.aspectRatio,
           variants: state.variants,
+          ...baseImage === undefined ? {} : { baseImage },
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of requestImageIds) releaseDraftAttachment(id)
@@ -284,6 +291,7 @@ export function Image2Chip({
             setTemplateId: actions.setTemplateId,
             setAspectRatio: actions.setAspectRatio,
             setModel: actions.setModel,
+            setVariants: actions.setVariants,
             setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
           })
           setOpen(null)

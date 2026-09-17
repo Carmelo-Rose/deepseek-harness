@@ -49,6 +49,25 @@ const CLIENT_TYPE_PROGRAM = 'tsconfig.client.json'
 const SHELL_PACKAGE = '@deepseek-ai/dsh-web-frontend'
 
 /**
+ * Pin tsdown's config loader, because its `auto` resolution is unusable in this
+ * process. `auto` reads `process.features.typescript`, which tsx leaves set
+ * (Node's own type-stripping flag), so tsdown takes `nativeImport`; that calls
+ * `import-without-cache`'s `init()`, registering a `module.registerHooks()` load
+ * hook that appends `?no-cache=<uuid>` to every resolved file URL. tsx's loader
+ * does not recognize those URLs, returns `undefined` as the module source, and
+ * Node aborts on `validateLoad` with ERR_INVALID_RETURN_PROPERTY_VALUE before a
+ * single bundle is written.
+ *
+ * `tsx` is not a substitute: its `tsImport` re-enters the loader already running
+ * here under a `?tsx-namespace=` URL, and workspace-member configs then reach
+ * Node's own compiler untransformed — `import type { UserConfig }` fails to
+ * parse. `unrun` bundles each config with rolldown instead of routing it
+ * through the module loader at all, so it is independent of whichever loader
+ * launched this script.
+ */
+const CONFIG_LOADER = 'unrun'
+
+/**
  * Test infrastructure builds through the client preset but never enters the
  * shell's module graph, so it is not a dev-loop artifact.
  */
@@ -132,6 +151,7 @@ export async function watchClientPlugins(
     cwd: root,
     workspace: [...pluginDirs],
     watch: true,
+    configLoader: CONFIG_LOADER,
     hooks: {
       'build:done': ({ options }) => {
         if (initialized.has(options)) return

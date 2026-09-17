@@ -19,14 +19,16 @@ describe('reading the projection', () => {
   })
 
   it('treats a key the projection omits as unrestricted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
-    expect(entitlements.models).toEqual(['gpt-image-2'])
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
+    expect(entitlements.models).toEqual(['gpt-image-2.5'])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
   })
 
   it('narrows in display order, not projection order', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['nano-banana-2', 'gpt-image-2'] })
-    expect(entitlements.models).toEqual(['gpt-image-2', 'nano-banana-2'])
+    const entitlements = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5-sunburst', 'gpt-image-2.5'],
+    })
+    expect(entitlements.models).toEqual(['gpt-image-2.5', 'gpt-image-2.5-sunburst'])
   })
 
   it('matches numeric counts through their stringified wire form', () => {
@@ -41,39 +43,46 @@ describe('reading the projection', () => {
 
 describe('clamping a stored selection', () => {
   it('keeps a selection that is still permitted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
-    expect(isImage2SelectionPermitted({ model: 'gpt-image-2', quality: 'standard' }, entitlements)).toBe(true)
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.5', quality: 'standard' }, entitlements)).toBe(true)
   })
 
   it('rejects a model that is no longer permitted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
-    expect(isImage2SelectionPermitted({ model: 'nano-banana-2', quality: 'standard' }, entitlements)).toBe(false)
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, entitlements))
+      .toBe(false)
   })
 
   it('rejects an HD size that is no longer permitted even when its model is', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['nano-banana-2'], 'image2.hdSize': ['2K'] })
-    expect(isImage2SelectionPermitted({ model: 'nano-banana-2', quality: 'hd', size: '4K' }, entitlements)).toBe(false)
-    expect(isImage2SelectionPermitted({ model: 'nano-banana-2', quality: 'hd', size: '2K' }, entitlements)).toBe(true)
+    const entitlements = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['2K'],
+    })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, entitlements))
+      .toBe(false)
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, entitlements))
+      .toBe(true)
   })
 
   it('falls back to the first permitted model at standard quality', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['nano-banana-2', 'gpt-image-2.5'] })
+    const entitlements = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5-sunburst', 'gpt-image-2.5'],
+    })
     expect(image2FallbackSelection(entitlements)).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
   it('falls back to an HD route when the permitted model takes no standard one', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2.5-flare'],
+      'image2.model': ['gpt-image-2.5-sunburst'],
       'image2.hdSize': ['4K'],
     })
     expect(image2FallbackSelection(entitlements)).toEqual({
-      model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K',
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high',
     })
   })
 
   it('has no fallback when a permitted model has no permitted route', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2.5-flare'],
+      'image2.model': ['gpt-image-2.5-sunburst'],
       'image2.hdSize': [],
     })
     expect(image2FallbackSelection(entitlements)).toBeUndefined()

@@ -1636,7 +1636,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
-        description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`.',
+        description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
         returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
       },

@@ -129,7 +129,7 @@ export type ReplyType = (typeof REPLY_TYPES)[number]
 /** Vendor `replyType` used when config omits it. */
 const DEFAULT_REPLY_TYPE: ReplyType = 'json'
 /** Default vendor model. */
-export const DEFAULT_MODEL = 'gpt-image-2'
+export const DEFAULT_MODEL = 'gpt-image-2.5'
 /** Default whole-run budget in milliseconds. */
 const DEFAULT_TIMEOUT_MS = 180_000
 /** Default poll interval in milliseconds. */
@@ -156,7 +156,7 @@ export interface Config {
   apiKey?: string
   /** Environment variable holding the vendor API key. Defaults to `MONO_IMAGE_API_KEY`. */
   apiKeyEnv?: string
-  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
+  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
    * Vendor `replyType` for the generate call: `json` (synchronous, the

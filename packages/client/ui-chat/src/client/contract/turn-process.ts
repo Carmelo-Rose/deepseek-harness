@@ -35,14 +35,17 @@ export const TURN_PROCESS_INDEPENDENT_KINDS: ReadonlySet<string> = new Set(
 /**
  * Tool-call wire names whose Chat row carries the Turn's reusable product
  * output — a copyable prompt plus its "use this to generate" handoff pinned
- * under the row. The row renders outside the process disclosure and adds no
- * Tool-call count, so its pinned action bar stays reachable while the process
- * is folded. Parallels {@link isSubagentDelegationTool}: this layer already
- * keys a few behaviours off known wire tool names.
+ * under the row, or a human-facing board/list card. The row renders outside
+ * the process disclosure and adds no Tool-call count, so its product surface
+ * stays reachable while the process is folded. Parallels
+ * {@link isSubagentDelegationTool}: this layer already keys a few behaviours
+ * off known wire tool names.
  */
 export const PROCESS_INDEPENDENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   'image_to_prompt',
   'video_to_prompt',
+  'luopan_events',
+  'luopan_board',
 ])
 
 /**

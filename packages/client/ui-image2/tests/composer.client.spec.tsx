@@ -100,7 +100,7 @@ const snapshot: Image2JobSnapshot = {
       mediaType: 'image/png', bytes: 3, width: 64, height: 64,
     },
   }],
-  succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+  succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
 }
 
 describe('composer nested plugin', () => {
@@ -317,67 +317,34 @@ describe('Image2Chip', () => {
       .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
     fireEvent.click(screen.getByRole('menuitem', { name: '8 张' }))
     expect(store.getState().variants).toBe(8)
-    // Five model names, never a vendor variant id.
+    // Two model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Flare', 'GPT Image 2.5 Sunburst', 'Nano Banana 2'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'standard' })
-    // The quality control offers exactly standard and HD 4K for a two-tier model.
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['标准', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // Switching models carries the HD size across.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // A standard-only model drops the HD tier and the menu shows just standard.
-    // gpt-image-2.5's vendor route only ever takes `auto`, so it has no tier
-    // flyout of its own — a plain click selects it like any other model.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+      .toEqual(['GPT Image 2.5', 'GPT Image 2.5 Sunburst'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
-    // An HD-only model shows no standard row and only its two sizes; picking one
-    // clamps the selection onto the 2K/4K pair. Flare does take an effort tier,
-    // but a plain click on its row still selects it outright — landing on
-    // Flare's own default tier (`medium`) since nothing carries into it.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' })
-    // Hovering the model's own row opens its effort flyout in place — no
-    // standalone segment in the toolbar. Flare's vendor route never takes
-    // `auto`, so its flyout offers only low/medium/high.
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    const flareRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' })
-    fireEvent.mouseEnter(flareRow.parentElement as HTMLElement)
-    expect(screen.getAllByRole('menuitem', { name: /^(低|中|高)$/ }).map(item => item.textContent))
-      .toEqual(['低', '中', '高'])
+    const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
+    fireEvent.mouseEnter(sunburstRow.parentElement as HTMLElement)
+    expect(screen.getAllByRole('menuitem', { name: /^(低|中|高|超高|极致)$/ }).map(item => item.textContent))
+      .toEqual(['低', '中', '高', '超高', '极致'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'high' })
-    // Switching models with a plain click still carries the effort tier across
-    // automatically, as long as the target's own flyout still offers it.
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
-    // ...and drops it once the target has no tier of its own to carry it onto.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2', quality: 'hd', size: '4K' })
-    // Landing on Flare fresh again (nothing to carry) takes its own default tier.
-    fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Flare' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' })
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
@@ -396,7 +363,7 @@ describe('Image2Chip', () => {
       draftText: '一只猫',
       references: [],
       imageIds: [],
-      model: { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', effort: 'medium' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' },
       aspectRatio: '4:3',
       variants: 8,
     })
@@ -484,7 +451,7 @@ describe('Image2Dock', () => {
       sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '历史提示',
       generationPrompt: '历史提示',
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '1:1',
       variants: 2,
       snapshot,
@@ -767,6 +734,7 @@ describe('Image2JobNode', () => {
           variants: 1,
           snapshot,
           status,
+          settledOnce: status === 'completed',
         },
       },
       loadImage: vi.fn(async () => 'blob:job'),
@@ -809,7 +777,7 @@ describe('Image2JobNode', () => {
       expect(saveTemplate).toHaveBeenCalledWith({
         title: '猫片',
         prompt: '一只猫',
-        model: { model: 'gpt-image-2', quality: 'standard' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         aspectRatio: '9:16',
         thumbnail: snapshot.slots[0]?.image,
       })
@@ -836,7 +804,7 @@ describe('Image2JobNode', () => {
       expect(saveTemplate).toHaveBeenCalledWith({
         title: '旧比例',
         prompt: '一只猫',
-        model: { model: 'gpt-image-2', quality: 'standard' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         thumbnail: snapshot.slots[0]?.image,
       })
     })
@@ -927,6 +895,17 @@ describe('Image2Chip intercept branches', () => {
     await expect(interceptor?.({ text: '结构化', attachmentIds: ['only-one'] })).resolves.toEqual({
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
+    store.actions.setTemplateId('tpl-scarf-fold')
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 5 }) })
+    await expect(interceptor?.({ text: '围巾', attachmentIds: [] })).resolves.toEqual({
+      kind: 'error', text: 'Image2：此模板需要至少 1 张参考图',
+    })
+    submit.mockResolvedValueOnce({ ok: true })
+    await expect(interceptor?.({ text: '围巾', attachmentIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      imageIds: ['d1'],
+      baseImage: expect.objectContaining({ mediaType: 'image/jpeg' }),
+    }))
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
@@ -1060,11 +1039,11 @@ describe('Image2Dock controls and history actions', () => {
       sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '再生成',
       generationPrompt: '再生成',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
       aspectRatio: '16:9',
       variants: 4,
       snapshot,
-      references: [],
+      references: [snapshot.slots[0]?.image as ImageAttachmentRef],
       favorite: true,
     }
     store.actions.setHistoryOpen(true)
@@ -1103,12 +1082,11 @@ describe('Image2Dock controls and history actions', () => {
     await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
     expect(store.getState().aspectRatio).toBe('16:9')
-    store.actions.setHistoryOpen(true)
-    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '作为参考图' }))
     await waitFor(() => {
       expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     })
+    store.actions.setHistoryOpen(true)
+    await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '电影感三联剧照' }))
     expect(store.getState().aspectRatio).toBe('16:9')
   })
@@ -1226,7 +1204,10 @@ describe('Image2JobNode readings', () => {
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-      data: over,
+      data: {
+        settledOnce: over.status === 'completed',
+        ...over,
+      },
     },
     loadImage: vi.fn(async () => 'blob:job'),
     cancel: vi.fn(async () => undefined),
@@ -1244,7 +1225,7 @@ describe('Image2JobNode readings', () => {
       jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 1, error: '超时' }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1258,7 +1239,7 @@ describe('Image2JobNode readings', () => {
           snapshot.slots[0]!,
           { index: 1, status: 'failed', attempt: 1, error: '503' },
         ],
-        succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1268,7 +1249,7 @@ describe('Image2JobNode readings', () => {
       jobId: 'job-1', prompt: '跑', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'generating', attempt: 1 }],
-        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'running',
     })
@@ -1285,7 +1266,7 @@ describe('Image2JobNode readings', () => {
       jobId: 'job-1', prompt: '空', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'generating', attempt: 1 }],
-        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1298,7 +1279,10 @@ describe('Image2 slot tiles', () => {
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-      data,
+      data: {
+        settledOnce: data.status === 'completed',
+        ...data,
+      },
     },
     loadImage: vi.fn(async () => 'blob:job'),
     cancel: vi.fn(async () => undefined),
@@ -1313,7 +1297,7 @@ describe('Image2 slot tiles', () => {
           { index: 0, status: 'generating', attempt: 1 },
           { index: 1, status: 'retrying', attempt: 2 },
         ],
-        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'running',
     })
@@ -1327,7 +1311,7 @@ describe('Image2 slot tiles', () => {
       jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 1 }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1352,7 +1336,7 @@ describe('Image2 slot tiles', () => {
             image: { attachmentId: 'sha256:b', mediaType: 'image/png', bytes: 3, width: 64, height: 64 },
             // Landed here through a downgrade retry, so this one tile alone
             // differs from the job's own model.
-            model: { model: 'gpt-image-2', quality: 'standard' },
+            model: { model: 'gpt-image-2.5', quality: 'standard' },
           },
         ],
         succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5-sunburst', imageSize: '2K',
@@ -1361,7 +1345,7 @@ describe('Image2 slot tiles', () => {
     })
     await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
     expect(screen.getByText('GPT Image 2.5 Sunburst · 高清 2K')).toBeTruthy()
-    expect(screen.getByText('GPT Image 2 · 标准')).toBeTruthy()
+    expect(screen.getByText('GPT Image 2.5 · 标准')).toBeTruthy()
   })
 })
 
@@ -1371,7 +1355,10 @@ describe('Image2JobNode actions', () => {
       node: {
         key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
         anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-        data,
+        data: {
+          settledOnce: data.status === 'completed',
+          ...data,
+        },
       },
       loadImage: vi.fn(async () => 'blob:job'),
       cancel: vi.fn(async () => undefined),
@@ -1388,9 +1375,10 @@ describe('Image2JobNode actions', () => {
       jobId: 'job-1', prompt: '跑', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'running',
+      settledOnce: false,
     }, { retrySlot })
     // Watchable from the first frame: a run the reader just started scrolls in.
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
@@ -1403,9 +1391,10 @@ describe('Image2JobNode actions', () => {
       jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
+      settledOnce: true,
     }, { retrySlot })
     expect(scrollIntoView).not.toHaveBeenCalled()
     const retry = screen.getByRole('button', { name: '重试第 1 张' })
@@ -1413,6 +1402,27 @@ describe('Image2JobNode actions', () => {
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
     // One request per hole: the tile waits for the job events to answer.
     expect(retry.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('keeps sibling slot re-runs while one slot regenerates in place', () => {
+    const retrySlot = vi.fn(async () => undefined)
+    renderJob({
+      jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'generating', attempt: 2 },
+          { index: 1, status: 'failed', attempt: 3, error: '503' },
+        ],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+      // In-place retry flips status back to running; settledOnce stays true.
+      status: 'running',
+      settledOnce: true,
+    }, { retrySlot })
+    expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
+    const siblingRetry = screen.getByRole('button', { name: '重试第 2 张' })
+    fireEvent.click(siblingRetry)
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 1)
   })
 
   it('offers a downgrade for an unstable model batch with failures, retrying every failed slot on the chosen model', () => {
@@ -1431,18 +1441,18 @@ describe('Image2JobNode actions', () => {
     }, { retrySlot })
     expect(screen.getByText('2 张因供应商模型不稳定而失败')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '切换模型重试' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2 · 标准' }))
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 0, { model: 'gpt-image-2', quality: 'standard' })
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 1, { model: 'gpt-image-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 · 标准' }))
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 0, { model: 'gpt-image-2.5', quality: 'standard' })
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 1, { model: 'gpt-image-2.5', quality: 'standard' })
   })
 
   it('never offers a downgrade for a stable model, even with failures', () => {
     renderJob({
       jobId: 'job-1', prompt: '稳', aspectRatio: '1:1', variants: 1,
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       snapshot: {
         slots: [{ index: 0, status: 'failed', attempt: 3, error: '503' }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2',
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1500,7 +1510,7 @@ describe('Image2JobNode actions', () => {
             },
           },
         ],
-        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1527,7 +1537,7 @@ describe('Image2JobNode actions', () => {
             mediaType: 'image/png', bytes: 9, width: 64, height: 320,
           },
         }],
-        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1574,7 +1584,7 @@ describe('Image2JobNode actions', () => {
               },
             },
           ],
-          succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+          succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5',
         },
         status: 'completed',
       }, { useAsReference })
@@ -1613,9 +1623,10 @@ describe('Image2JobNode actions', () => {
                 mediaType: 'image/png', bytes: 3, width: 64, height: 64, name,
               },
             }],
-            succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
+            succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
           },
           status: 'completed',
+          settledOnce: true,
         },
       },
       loadImage: vi.fn(async () => `blob:${jobId}`),
@@ -1675,7 +1686,7 @@ describe('Image2JobNode actions', () => {
             },
           },
         ],
-        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2',
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
       status: 'completed',
     })
@@ -1769,6 +1780,7 @@ describe('image2JobDefinition match and update', () => {
       view: undefined, role: 'start', location: { kind: 'turn', turn: 1 },
     } as never, {} as never)
     expect(started.ended).toBe(false)
+    expect(started.settledOnce).toBe(false)
     expect(image2JobDefinition.update({ state: started } as never, {
       event: { type: 'tool/call', seq: 2, data: {} },
       view: undefined, role: 'update', location: { kind: 'unresolved' },
@@ -1778,6 +1790,13 @@ describe('image2JobDefinition match and update', () => {
       view: undefined, role: 'update', location: { kind: 'unresolved' },
     } as never)
     expect(ended.ended).toBe(true)
+    expect(ended.settledOnce).toBe(true)
+    const retrying = image2JobDefinition.update({ state: ended } as never, {
+      event: { type: 'image2/job-progress', seq: 4, data },
+      view: undefined, role: 'update', location: { kind: 'unresolved' },
+    } as never)
+    expect(retrying.ended).toBe(false)
+    expect(retrying.settledOnce).toBe(true)
     expect(image2JobDefinition.buildViewNode!({
       key: 'k', kind: 'image2-job', id: 'job-1', matches: [], start: undefined, state: undefined, current: new Map(),
     })).toBeNull()
@@ -1823,12 +1842,12 @@ describe('image2JobDefinition match and update', () => {
   })
 
   it('carries the job model through state and view when the event recorded one', () => {
-    const withModel = { ...data, model: { model: 'gpt-image-2', quality: 'standard' } }
+    const withModel = { ...data, model: { model: 'gpt-image-2.5', quality: 'standard' } }
     const started = image2JobDefinition.start({} as never, {
       event: { type: 'image2/job-start', seq: 1, data: withModel },
       view: undefined, role: 'start', location: { kind: 'unresolved' },
     } as never, {} as never)
-    expect(started.model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(started.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     const view = image2JobDefinition.buildViewNode!({
       key: 'k', kind: 'image2-job', id: 'job-1', matches: [],
       start: {
@@ -1837,7 +1856,7 @@ describe('image2JobDefinition match and update', () => {
       },
       state: started, current: new Map(),
     } as never)
-    expect(view).toMatchObject({ data: { model: { model: 'gpt-image-2', quality: 'standard' } } })
+    expect(view).toMatchObject({ data: { model: { model: 'gpt-image-2.5', quality: 'standard' } } })
   })
 })
 
@@ -1858,7 +1877,11 @@ describe('composer inject closures', () => {
       file: new File(['x'], 'a.png', { type: 'image/png' }),
       previewUrl: 'blob:d1',
     }])
-    const generate = vi.fn(async (): Promise<{ ok: boolean; value?: object; error?: { code: string } }> => ({ ok: true, value: {} }))
+    const generate = vi.fn(async (): Promise<{
+      ok: boolean
+      value?: object
+      error?: { code: string; message?: string }
+    }> => ({ ok: true, value: {} }))
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
@@ -1923,7 +1946,7 @@ describe('composer inject closures', () => {
       draftText: 'p',
       references: [],
       imageIds: [],
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
     }
@@ -1932,12 +1955,46 @@ describe('composer inject closures', () => {
     expect(generate).toHaveBeenCalledWith({
       sessionId: 's1',
       prompt: 'p',
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
     })
+    await expect(left.submit({
+      ...request,
+      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenCalledWith({
+      sessionId: 's1',
+      prompt: 'p',
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      aspectRatio: '9:16',
+      variants: 1,
+      images: [{ mediaType: 'image/jpeg', data: 'AQID' }],
+    })
+    serializeDraftAttachments.mockResolvedValueOnce({ attachments: [
+      { type: 'image', mediaType: 'image/png', data: 'BAUG' },
+    ] } as never)
+    await expect(left.submit({
+      ...request,
+      imageIds: ['d1'],
+      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
+      images: [
+        { mediaType: 'image/jpeg', data: 'AQID' },
+        { mediaType: 'image/png', data: 'BAUG' },
+      ],
+    }))
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
+    generate.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'gateway/internal', message: 'Declared image type does not match its bytes.' },
+    })
+    await expect(left.submit(request)).resolves.toEqual({
+      ok: false,
+      message: 'Declared image type does not match its bytes.',
+    })
 
     const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
     list.mockResolvedValueOnce({ ok: false })
@@ -2022,9 +2079,9 @@ describe('composer inject closures', () => {
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
     // A downgrade retry forwards its model override; an ordinary retry omits it.
     retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
-    await face.retrySlot('job-1', 1, { model: 'gpt-image-2', quality: 'standard' })
+    await face.retrySlot('job-1', 1, { model: 'gpt-image-2.5', quality: 'standard' })
     expect(retrySlot).toHaveBeenLastCalledWith({
-      sessionId: 's1', jobId: 'job-1', index: 1, model: { model: 'gpt-image-2', quality: 'standard' },
+      sessionId: 's1', jobId: 'job-1', index: 1, model: { model: 'gpt-image-2.5', quality: 'standard' },
     })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
@@ -2032,6 +2089,11 @@ describe('composer inject closures', () => {
 })
 
 describe('stores and templates', () => {
+  it('pins the fixed-master editing instructions', async () => {
+    await expect(`${image2Template('tpl-scarf-fold')!.prompt}\n`)
+      .toMatchFileSnapshot('./expected/scarf-fold-prompt.expected.txt')
+  })
+
   it('writes aspect and variant actions and looks up templates', () => {
     const store = makeStore('store-actions')
     store.actions.setAspectRatio('4:3')
@@ -2048,12 +2110,21 @@ describe('stores and templates', () => {
     applyImage2Template(image2Template('tpl-triptych')!, { setTemplateId, setAspectRatio, setDraft })
     expect(setAspectRatio).toHaveBeenCalledWith('16:9')
     expect(setDraft).toHaveBeenCalled()
-    // The transparent-background template forces a VIP route with the background flag.
+    // The transparent-background template forces a sunburst route with the background flag.
     const setModel = vi.fn()
     applyImage2Template(image2Template('tpl-transparent')!, { setTemplateId, setAspectRatio, setModel, setDraft })
     expect(setModel).toHaveBeenCalledWith({
-      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent',
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })
+    const setVariants = vi.fn()
+    applyImage2Template(image2Template('tpl-scarf-fold')!, {
+      setTemplateId, setAspectRatio, setVariants, setDraft,
+    })
+    expect(setAspectRatio).toHaveBeenCalledWith('3:4')
+    expect(setVariants).toHaveBeenCalledWith(4)
+    expect(image2Template('tpl-scarf-fold')?.baseImage?.mediaType).toBe('image/jpeg')
+    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('编辑参考图1这张固定摆拍母版')
+    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('多张输出也保持相同的折法、构图、机位与光线')
   })
 })
 
@@ -2087,7 +2158,43 @@ describe('image2JobDefinition', () => {
     expect(node).toMatchObject({
       kind: 'image2-job',
       anchorSeq: 12,
-      data: { jobId: 'job-1', status: 'running', prompt: '猫' },
+      data: { jobId: 'job-1', status: 'running', settledOnce: false, prompt: '猫' },
+    })
+  })
+
+  it('keeps settledOnce through a progress update after job-end', () => {
+    const data = {
+      jobId: 'job-1' as Image2JobId,
+      prompt: '猫',
+      aspectRatio: '9:16' as const,
+      variants: 1 as const,
+      snapshot,
+    }
+    const ended = image2JobDefinition.update({
+      state: { ...data, ended: true, settledOnce: true },
+    } as never, {
+      event: { type: 'image2/job-progress', seq: 4, data },
+      view: undefined, role: 'update', location: { kind: 'unresolved' },
+    } as never)
+    expect(ended).toMatchObject({ ended: false, settledOnce: true })
+    const fromMatches = image2JobDefinition.buildViewNode!({
+      key: 'k', kind: 'image2-job', id: 'job-1',
+      matches: [
+        {
+          event: { type: 'image2/job-end', seq: 3, data },
+          view: undefined, role: 'update', location: { kind: 'unresolved' },
+        },
+        {
+          event: { type: 'image2/job-progress', seq: 4, data },
+          view: undefined, role: 'update', location: { kind: 'unresolved' },
+        },
+      ],
+      start: undefined,
+      state: undefined,
+      current: new Map(),
+    } as never)
+    expect(fromMatches).toMatchObject({
+      data: { status: 'running', settledOnce: true },
     })
   })
 })

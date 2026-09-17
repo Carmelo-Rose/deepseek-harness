@@ -104,13 +104,14 @@ function metricFields(metrics: LuopanMetrics): string[] {
   ]
 }
 
-/** Render the rank clause of one event: a new entry, or a climb with its previous rank. */
-function rankText(event: LuopanEvent): string {
-  const current = event.rankCurrent === undefined ? '#—' : `#${event.rankCurrent}`
-  const climb: string[] = []
-  if (event.rankDelta !== undefined) climb.push(`↑${event.rankDelta}`)
-  if (event.rankPrevious !== undefined) climb.push(`上轮#${event.rankPrevious}`)
-  return climb.length === 0 ? `${current}（新进榜）` : `${current}（${climb.join('，')}）`
+/** Render the rank clause of one event or board row: current, previous, and signed delta. */
+function rankText(row: { rankCurrent?: number; rankPrevious?: number; rankDelta?: number }): string {
+  const current = row.rankCurrent === undefined ? '#—' : `#${row.rankCurrent}`
+  if (row.rankPrevious === undefined) return `${current} ← — 新进`
+  const previous = `#${row.rankPrevious}`
+  if (row.rankDelta === undefined || row.rankDelta === 0) return `${current} ← ${previous} —`
+  if (row.rankDelta > 0) return `${current} ← ${previous} ↑${row.rankDelta}`
+  return `${current} ← ${previous} ↓${-row.rankDelta}`
 }
 
 /**
@@ -215,7 +216,11 @@ function boardFilterText(result: BoardResult): string {
  */
 export function formatBoardRow(row: LuopanBoardRow): string {
   const category = row.leafCategory.length > 0 ? row.leafCategory : row.category
-  const head = `#${row.rank} ${row.title.length > 0 ? row.title : `（无标题）${row.productId}`}`
+  const head = `${rankText({
+    rankCurrent: row.rank,
+    ...row.rankPrevious === undefined ? {} : { rankPrevious: row.rankPrevious },
+    ...row.rankDelta === undefined ? {} : { rankDelta: row.rankDelta },
+  })} ${row.title.length > 0 ? row.title : `（无标题）${row.productId}`}`
   const detail = joinFields([category, row.shop, ...metricFields(row)])
   const line = detail.length > 0 ? `${head}｜${detail}` : head
   return row.url.length > 0 ? `${line}\n   ${row.url}` : line

@@ -54,7 +54,7 @@ describe('image2TemplateCards', () => {
   it('carries the settings a saved card reproduces', () => {
     const [card] = image2TemplateCards({
       saved: [saved('s1', '带参数', {
-        model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+        model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
         aspectRatio: '16:9',
         thumbnail: {
           attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
@@ -69,7 +69,7 @@ describe('image2TemplateCards', () => {
     })
     expect(card).toMatchObject({
       kind: 'saved',
-      model: { model: 'nano-banana-2', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
       aspectRatio: '16:9',
       thumbnailRef: { attachmentId: 'sha256:a' },
     })
@@ -84,6 +84,10 @@ describe('image2TemplateCard', () => {
     expect(image2TemplateCard(cards, null)).toBeUndefined()
     expect(image2TemplateCard(cards, undefined)).toBeUndefined()
     expect(image2TemplateCard(cards, 'tpl-gone')).toBeUndefined()
+    expect(image2TemplateCard(cards, 'tpl-scarf-fold')).toMatchObject({
+      aspectRatio: '3:4', variants: 4, minImages: 1,
+    })
+    expect(image2TemplateCard(cards, 'tpl-scarf-fold')).not.toHaveProperty('baseImage')
   })
 })
 

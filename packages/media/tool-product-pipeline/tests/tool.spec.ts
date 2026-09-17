@@ -87,6 +87,8 @@ describe('product_set schema', () => {
     expect(schema?.description).toContain('请制作商品套图')
     expect(schema?.description).toContain('notified in-session')
     expect(schema?.description).toContain('Do not busy-poll')
+    expect(schema?.description).toContain('one short sentence')
+    expect(schema?.description).toContain('.dsh-images')
   })
 })
 
@@ -105,8 +107,7 @@ describe('product_set execute', () => {
     expect(call.isError).toBe(false)
     const value = call.value as { jobId: string }
     await ctx.jobs.wait(JobId(value.jobId), 10_000)
-    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('range: images')
-    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('hat-lookbook-v1')
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toBe('sku-1 套图已完成。')
   })
   it('starts a background job and publishes a test-mode result', async () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
@@ -117,12 +118,12 @@ describe('product_set execute', () => {
     expect(text).toContain('started background product-set job')
     expect(text).toContain('completion notice')
     expect(text).toContain('job_output once')
+    expect(text).toContain('开始做了，做好告诉你')
 
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000)
     expect(settled.status).toBe('completed')
     const read = ctx.jobs.read(JobId(value.jobId))
-    expect(read.text).toContain('publishedRoot:')
-    expect(read.text).toContain('sku-1')
+    expect(read.text).toBe('sku-1 套图已完成。')
   })
 
   it('rejects a blank relativePath before starting a job', async () => {
@@ -134,7 +135,23 @@ describe('product_set execute', () => {
 })
 
 describe('renderProductSetJobOutput', () => {
-  it('summarizes published roots and failures', () => {
+  it('summarizes a clean run in one sentence', () => {
+    expect(renderProductSetJobOutput({
+      relativePath: 'sku-1',
+      workflowId: 'hat-lookbook-v1',
+      stagingRoot: '/tmp/stage',
+      publishedRoot: '/tmp/detail/sku-1',
+      warnings: ['product-pipeline test mode'],
+      mains: [],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [],
+      failedBranches: [],
+    })).toBe('sku-1 套图已完成。')
+  })
+
+  it('summarizes mixed main and images failures', () => {
     expect(renderProductSetJobOutput({
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
@@ -145,17 +162,18 @@ describe('renderProductSetJobOutput', () => {
       failedMain: [{ stem: 'a', name: 'a.jpg', reason: 'whitefield' }],
       skus: [],
       slots: [],
-      failedSlots: [{ slot: '01', reason: 'vendor' }],
+      failedSlots: [{ slot: '01', reason: 'vendor timeout' }],
       failedBranches: [{ branch: 'images', reason: 'paid' }],
-    })).toContain('failedSlots: 01=vendor')
+    })).toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout；paid。')
   })
 
-  it('lists per-main actualVersion and fallbackReason', () => {
+  it('hides recovery paths and per-main dumps on a partial images failure', () => {
     const text = renderProductSetJobOutput({
       relativePath: '测试222',
       workflowId: 'hat-62604171-v1',
       stagingRoot: '/tmp/stage',
       publishedRoot: '/tmp/detail/测试222',
+      recoveryRoot: '/tmp/detail/测试222/.dsh-images/hat-lookbook-v1',
       warnings: [],
       mains: [{
         stem: '329A4391_slot3',
@@ -172,11 +190,64 @@ describe('renderProductSetJobOutput', () => {
       failedMain: [],
       skus: [],
       slots: [],
-      failedSlots: [],
+      failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed: timeout' }],
       failedBranches: [],
     })
-    expect(text).toContain('main 329A4391_slot3.png')
-    expect(text).toContain('actualVersion=calibrated-shadow-v2')
-    expect(text).toContain('presetId=hat-angle-slot-3')
+    expect(text).toBe('测试222 主图和 SKU 已完成。详情图没生成成功：timeout。')
+    expect(text).not.toContain('.dsh-images')
+    expect(text).not.toContain('actualVersion')
+    expect(text).not.toContain('329A4391_slot3.png')
+  })
+
+  it('maps an incomplete page reason to 页面不齐', () => {
+    expect(renderProductSetJobOutput({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      stagingRoot: '/tmp/stage',
+      publishedRoot: '/tmp/detail/sku-1',
+      warnings: [],
+      mains: [],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [{ slot: '02', reason: 'page remains incomplete; include it in the next retry' }],
+      failedBranches: [],
+    })).toBe('sku-1 详情图没生成成功：页面不齐。')
+  })
+
+  it('falls back when every brief reason is empty', () => {
+    expect(renderProductSetJobOutput({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      stagingRoot: '/tmp/stage',
+      publishedRoot: '/tmp/detail/sku-1',
+      recoveryRoot: '/tmp/detail/sku-1/.dsh-images/hat-62604171-v1',
+      warnings: [],
+      mains: [],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed:' }],
+      failedBranches: [],
+    })).toBe('sku-1 详情图没生成成功。')
+  })
+
+  it('strips .dsh-images paths and deduplicates identical reasons', () => {
+    expect(renderProductSetJobOutput({
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      stagingRoot: '/tmp/stage',
+      publishedRoot: '/tmp/detail/sku-1',
+      warnings: [],
+      mains: [],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [
+        { slot: '01', reason: 'product-pipeline: /srv/产品/.dsh-images/hat-62604171-v1 model slot 01 failed: vendor timeout' },
+        { slot: '03', reason: 'vendor timeout' },
+      ],
+      failedBranches: [{ branch: 'images', reason: 'vendor timeout' }],
+    })).toBe('sku-1 详情图没生成成功：vendor timeout。')
   })
 })

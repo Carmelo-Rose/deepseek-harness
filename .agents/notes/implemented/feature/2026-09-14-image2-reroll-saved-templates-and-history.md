@@ -43,3 +43,5 @@ Three complaints about the Image2 surface, from the person using it daily:
 - **A saved template does not own its picture.** The card points at a stored attachment; if that attachment is ever removed, the template still applies its prompt and draws an empty frame.
 - **History deletion still only deletes the row.** The pictures a deleted run made stay in the attachment store, which is now stated in the dialog's own copy rather than left to be discovered.
 - **The `cancel` Remote has no caller.** It is kept as a working Host operation for a future consumer that can use it honestly; if none appears, retiring it is a separate, mechanical change.
+- **Dialog card width and Windows drag** live in [the Image2 dialog presentation fix](../bug-fix/2026-09-15-image2-template-history-dialog-size-and-drag.md).
+- **The scarf fold joins the built-in track** in [the scarf studio-fold template](2026-09-15-image2-scarf-studio-fold-template.md).

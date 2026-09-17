@@ -17,6 +17,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
+  image2WithDefaultEffort,
 } from './constants.ts'
 
 /**
@@ -82,17 +83,18 @@ export function isImage2SelectionPermitted(
 /**
  * The selection to fall back to when the stored one is no longer permitted:
  * the first permitted model, at standard quality when it takes one, otherwise
- * at its first permitted HD size. Mirrors the Host's own default narrowing, so
- * the composer opens on the selection the Host would have resolved anyway.
+ * at its first permitted HD size, completed with that model's product default
+ * effort tier. Mirrors the Host's own default narrowing, so the composer opens
+ * on the selection the Host would have resolved anyway.
  * @param entitlements - the permitted vocabularies.
  * @returns the fallback selection, or `undefined` when nothing is runnable.
  */
 export function image2FallbackSelection(entitlements: Image2Entitlements): Image2ModelSelection | undefined {
   for (const model of entitlements.models) {
     const capability = IMAGE2_MODEL_CAPABILITIES[model]
-    if (capability.supportsStandard) return { model, quality: 'standard' }
+    if (capability.supportsStandard) return image2WithDefaultEffort({ model, quality: 'standard' })
     const size = capability.hdSizes.find(candidate => entitlements.hdSizes.includes(candidate))
-    if (size !== undefined) return { model, quality: 'hd', size }
+    if (size !== undefined) return image2WithDefaultEffort({ model, quality: 'hd', size })
   }
   return undefined
 }

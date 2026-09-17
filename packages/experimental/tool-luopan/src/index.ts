@@ -31,6 +31,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import {
   EVENT_TYPES,
+  RANK_CHANGES,
   countBoardRows,
   countEvents,
   findProductTrends,
@@ -53,6 +54,7 @@ import type {
 import { attachProductImages, imageRef, routeAcceptsImages, selectImageCandidates } from './images.ts'
 import type { ImageBudget, ImageSource, LuopanImageMeta } from './images.ts'
 import { formatBoard, formatEvents, formatProducts, formatRuns } from './format.ts'
+import { boardPresentationMeta, eventsPresentationMeta } from './presentation.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-luopan'
@@ -80,15 +82,16 @@ export interface Config {
   productLimit?: number
   /** Rank observations `luopan_product` keeps per product; the newest are kept. */
   productPoints?: number
-  /** Product images one `luopan_events` call may attach. */
+  /** Product images one events or board call may attach to the conversation card. */
   maxImages?: number
   /** Largest product image accepted, in bytes; the CDN URL states the size before any request. */
   maxImageBytes?: number
   /** Per-image download deadline in milliseconds. */
   imageTimeoutMs?: number
   /**
-   * Whether attached product images reach the model: `auto` gates on the calling route declaring
-   * image input, `always` forces them, `never` skips downloading and attaching entirely.
+   * Whether product images reach the model. The conversation card downloads them unless this is
+   * `never`. `auto` also feeds the model when `withImages` is set and the route declares image
+   * input; `always` feeds the model whenever `withImages` is set; `never` skips download entirely.
    */
   attachImages?: string
   /** How long one statement waits for the collector's write lock, in milliseconds. */
@@ -104,10 +107,10 @@ export const Config: Schema<Config> = z.object({
   boardLimit: z.number().default(30).description('Board rows luopan_board returns when the call names no limit.'),
   productLimit: z.number().default(5).description('Products luopan_product resolves from a title match when the call names no limit.'),
   productPoints: z.number().default(60).description('Rank observations luopan_product keeps per product (newest kept).'),
-  maxImages: z.number().default(6).description('Product images one luopan_events call may attach.'),
+  maxImages: z.number().default(24).description('Product images one events or board call may attach to the conversation card.'),
   maxImageBytes: z.number().default(2_097_152).description('Largest product image accepted in bytes, judged from the CDN URL before downloading.'),
   imageTimeoutMs: z.number().default(15_000).description('Per-image download deadline in milliseconds.'),
-  attachImages: z.string().default('auto').description('auto | always | never: whether attached product images reach the model (auto checks the calling route for image input).'),
+  attachImages: z.string().default('auto').description('auto | always | never: card download unless never; model visibility also needs withImages (auto checks the calling route for image input).'),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
 })
 
@@ -135,7 +138,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     boardLimit: config.boardLimit ?? 30,
     productLimit: config.productLimit ?? 5,
     productPoints: config.productPoints ?? 60,
-    maxImages: config.maxImages ?? 6,
+    maxImages: config.maxImages ?? 24,
     maxImageBytes: config.maxImageBytes ?? 2_097_152,
     imageTimeoutMs: config.imageTimeoutMs ?? 15_000,
     attachImages,
@@ -246,6 +249,9 @@ const BOARD_ROW_SCHEMA = {
   properties: {
     scopeKey: { type: 'string', required: true },
     rank: { type: 'integer', required: true },
+    rankPrevious: { type: 'integer' },
+    rankDelta: { type: 'integer' },
+    change: { type: 'string', enum: [...RANK_CHANGES], required: true },
     productId: { type: 'string', required: true },
     title: { type: 'string', required: true },
     shop: { type: 'string', required: true },
@@ -436,11 +442,12 @@ export function apply(ctx: Context, config: Config): void {
    * the stored pictures also reach the model. Shared by the two tools that
    * attach images so a board and an event feed spend the same budget the same
    * way; both take their candidates in result order, so the rows the caller
-   * asked for are the rows that get pictures.
+   * asked for are the rows that get pictures. The card stores the pictures
+   * unless attaching is `never`; `withImages` only gates model-visible blocks.
    */
   const resolveImages = async (
     rows: readonly ImageSource[],
-    wanted: boolean,
+    withImages: boolean,
     exec: ToolRunContext,
   ): Promise<LuopanImageResult> => {
     const budget: ImageBudget = {
@@ -448,10 +455,11 @@ export function apply(ctx: Context, config: Config): void {
       maxImageBytes: resolved.maxImageBytes,
       imageTimeoutMs: resolved.imageTimeoutMs,
     }
-    const images = wanted && resolved.attachImages !== 'never'
+    const images = resolved.attachImages !== 'never'
       ? await attachProductImages(ctx, selectImageCandidates(rows, budget), budget, exec.signal)
       : []
     const imagesVisibleToModel = images.length > 0
+      && withImages
       && (resolved.attachImages === 'always' || await routeAcceptsImages(ctx, exec))
     return { images, imagesVisibleToModel }
   }
@@ -494,7 +502,8 @@ export function apply(ctx: Context, config: Config): void {
     description: '看一轮罗盘榜单的异动明细：新进 TOP200 和排名上升 50/100/150+ 的商品，'
       + '带标题、店铺、类目、当前与上轮排名、升幅、支付金额、价格和商品链接。'
       + '不传 runId 就看该榜最新一轮。排名数字越小越好，升幅为正表示排名上升。'
-      + 'withImages=true 会额外把前几个商品的主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。'
+      + '每行给出本轮名次、上轮名次和升幅。卡片默认挂靠前商品主图；'
+      + 'withImages=true 才把那些图喂给模型（张数与体积有上限，超限的图会跳过）。'
       + '返回后把榜单整理成清单输出给用户。',
     parameters: {
       runId: { type: 'string', description: 'Optional round id from `luopan_runs`. Omit to read the newest round under the scope prefix.' },
@@ -502,7 +511,7 @@ export function apply(ctx: Context, config: Config): void {
       category: { type: 'string', description: 'Optional category substring matched against the first-level, second-level, third-level, and leaf category names.' },
       eventType: { type: 'string', enum: [...EVENT_TYPES], description: 'Optional exact event type.' },
       limit: { type: 'integer', description: 'Optional number of events to return, highest jump first.' },
-      withImages: { type: 'boolean', description: 'Attach the leading products main images. Off by default because each image costs context.' },
+      withImages: { type: 'boolean', description: 'Also send the card images to the model. Off by default because each image costs context; the conversation card still shows them.' },
     },
     output: {
       schema: {
@@ -528,7 +537,9 @@ export function apply(ctx: Context, config: Config): void {
         imageProductIds: value.images.map(image => image.productId),
         imagesVisibleToModel: value.imagesVisibleToModel,
       })), value),
-      presentationMeta: (_args, value) => ({ images: value.images }),
+      presentationMeta: (_args, value) => eventsPresentationMeta(
+        value.runId, value.label, value.scopePrefix, value.events, value.images,
+      ),
     },
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘榜单异动', kind: 'other', rawInput: args.runId ?? '最新一轮' }),
@@ -562,7 +573,9 @@ export function apply(ctx: Context, config: Config): void {
       + '要榜尾传 tail（tail=2 就是最后 2 名），要固定名次段传 rankFrom/rankTo，两者只能选一种。'
       + '各榜大小不一定是 200、名次也可能不连续，所以「第 199 名」不等于榜尾——'
       + '返回里每个榜的 size（本轮名次数）和 maxRank（最高名次）才是准的，别自己推算。'
-      + 'withImages=true 会把返回行的商品主图作为图片附件带回来（张数与体积有上限，超限的图会跳过）。',
+      + '每行给出本轮名次、上轮名次和升幅（没动的也在，升幅为 0）。'
+      + '卡片默认挂返回行的商品主图；withImages=true 才把那些图喂给模型'
+      + '（张数与体积有上限，超限的图会跳过）。',
     parameters: {
       runId: { type: 'string', description: 'Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix.' },
       scopePrefix: { type: 'string', description: 'Optional scope_key prefix restricting the boards read. Defaults to the configured prefix.' },
@@ -571,7 +584,7 @@ export function apply(ctx: Context, config: Config): void {
       rankTo: { type: 'integer', description: 'Optional last rank to return, inclusive. Mutually exclusive with `tail`.' },
       tail: { type: 'integer', description: 'Optional number of rows to take from the end of each board in rank order. Mutually exclusive with `rankFrom`/`rankTo`.' },
       limit: { type: 'integer', description: 'Optional number of rows to return across every matching board.' },
-      withImages: { type: 'boolean', description: 'Attach the returned rows product main images. Off by default because each image costs context.' },
+      withImages: { type: 'boolean', description: 'Also send the card images to the model. Off by default because each image costs context; the conversation card still shows them.' },
     },
     output: {
       schema: {
@@ -597,15 +610,17 @@ export function apply(ctx: Context, config: Config): void {
         imageProductIds: value.images.map(image => image.productId),
         imagesVisibleToModel: value.imagesVisibleToModel,
       })), value),
-      /* jscpd:ignore-start -- every tool that attaches images presents the same completed
-   card (its text plus the stored pictures) through the shared cardContent helper;
-   only the title and the salient-input expression differ per tool. */
-      presentationMeta: (_args, value) => ({ images: value.images }),
+      presentationMeta: (_args, value) => boardPresentationMeta(
+        value.runId,
+        value.label,
+        value.scopePrefix,
+        value.boards.flatMap(slice => slice.rows),
+        value.images,
+      ),
     },
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘榜单名次', kind: 'other', rawInput: args.category ?? args.runId ?? '最新一轮' }),
     presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单名次', content: cardContent(result) }),
-    /* jscpd:ignore-end */
     async execute(args, exec: ToolRunContext): Promise<LuopanBoardValue> {
       const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
       const limit = checkLimit('luopan_board', args.limit ?? resolved.boardLimit, MAX_ROWS)

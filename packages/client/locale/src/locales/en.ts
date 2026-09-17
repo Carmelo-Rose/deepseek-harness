@@ -37,6 +37,10 @@ export const en = {
   'json.label': 'JSON',
   'markdown.footnotes': 'Footnotes',
   'markdown.truncatedCharacters': '… truncated at {total} characters',
+  'markdown.imageOpen': 'View original',
+  'markdown.imageOpenNamed': '{label}, click to view original',
+  'markdown.imagePreview': 'Original image preview',
+  'markdown.imageClosePreview': 'Close original image preview',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
 } satisfies Record<CommonKey, string>

@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-media-upload'
 import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
 import { instruction } from './prompt.ts'
 import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
 
@@ -379,53 +380,6 @@ async function resolveVideoUrl(
 }
 
 /**
- * Resolve the Bearer token: non-empty `apiKey`, then a non-empty `$apiKeyEnv`.
- * Missing credentials fail before any vendor request.
- * @param config - resolved plugin configuration.
- * @returns a non-empty API key.
- */
-function resolveVideoApiKey(config: ResolvedConfig): string {
-  if (config.apiKey !== undefined && config.apiKey.length > 0) return config.apiKey
-  const fromEnv = process.env[config.apiKeyEnv]
-  if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
-  throw new Error(`video_to_prompt: missing video-analysis API key (set ${config.apiKeyEnv})`)
-}
-
-/** One OpenAI-compatible message content part this tool reads from a completion. */
-const chatContentPartSchema = z.object({
-  type: z.string(),
-  text: z.string(),
-})
-
-/** Schemastery validator for the fields of an OpenAI-compatible chat-completions response this tool reads. */
-const chatCompletionSchema = z.object({
-  choices: z.array(z.object({
-    message: z.object({
-      content: z.union([z.string(), z.array(chatContentPartSchema)]).required(),
-    }).required(),
-  })).required(),
-}).required()
-
-/**
- * Trim the completion text from a string or a list of `{ type, text }` parts.
- * @param content - vendor `message.content`.
- * @returns the joined, trimmed answer, or empty when no text is present.
- */
-function analysisFromContent(content: string | Array<{ type: string; text: string }>): string {
-  if (typeof content === 'string') return content.trim()
-  return content
-    .filter(part => part.type === 'text')
-    .map(part => part.text)
-    .join('')
-    .trim()
-}
-
-/** True for a fetch/`AbortSignal` abort that must not be rewritten as a vendor failure. */
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
-}
-
-/**
  * Send the reverse-engineering request to the configured omni endpoint and
  * return the trimmed bilingual answer. Non-2xx status, an unprocessable or
  * invalid-JSON body, and an empty completion all throw (the tool registry
@@ -435,7 +389,7 @@ function isAbortError(error: unknown): boolean {
  * The request is a bare `fetch` on purpose: the `video_url` content block is
  * not part of the `@ai-sdk/openai-compatible` message model.
  * @param config - resolved plugin configuration (every field defaulted).
- * @param apiKey - API key from {@link resolveVideoApiKey}.
+ * @param apiKey - API key from {@link resolveReversePromptApiKey}.
  * @param videoUrl - the URL the vendor fetches or decodes.
  * @param focus - optional emphasis appended to the instruction.
  * @param signal - cooperative cancellation signal from the caller.
@@ -448,62 +402,18 @@ async function callVideoApi(
   focus: string | undefined,
   signal: AbortSignal,
 ): Promise<string> {
-  let response: Response
-  try {
-    response = await fetch(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: config.maxTokens,
-        messages: [
-          { role: 'system', content: instruction(focus) },
-          { role: 'user', content: [{ type: 'video_url', video_url: { url: videoUrl } }] },
-        ],
-      }),
-      signal,
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    throw new Error(`video_to_prompt: video API request failed: ${String(error)}`)
-  }
-
-  if (!response.ok) {
-    let text = ''
-    try {
-      text = await response.text()
-    } catch (error: unknown) {
-      if (isAbortError(error)) throw error
-      // Body unread: keep the HTTP status as the failure.
-    }
-    throw new Error(`video_to_prompt: video API ${response.status}: ${text.slice(0, 400)}`)
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    throw new Error(`video_to_prompt: video API returned an unprocessable response body: ${String(error)}`)
-  }
-  let completion: { choices: Array<{ message: { content: string | Array<{ type: string; text: string }> } }> }
-  try {
-    // Schemastery validates the shape at runtime; the cast only widens the
-    // wire-decoded `unknown` to the schema's expected input type.
-    completion = chatCompletionSchema(json as Parameters<typeof chatCompletionSchema>[0])
-  } catch (error: unknown) {
-    throw new Error(`video_to_prompt: video API returned an unprocessable response: ${String(error)}`)
-  }
-
-  const analysis = analysisFromContent(completion.choices[0]?.message.content ?? '')
-  if (analysis.length === 0) {
-    throw new Error('video_to_prompt: video API returned an empty completion')
-  }
-  return analysis
+  return requestReversePrompt({
+    baseUrl: config.baseUrl,
+    apiKey,
+    model: config.model,
+    maxTokens: config.maxTokens,
+    toolName: 'video_to_prompt',
+    vendorLabel: 'video',
+    instruction: instruction(focus),
+    mediaUrl: videoUrl,
+    userContent: url => [{ type: 'video_url', video_url: { url } }],
+    signal,
+  })
 }
 
 /**
@@ -578,7 +488,7 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     async execute(args, exec) {
-      const apiKey = resolveVideoApiKey(resolved)
+      const apiKey = resolveReversePromptApiKey(resolved, 'video_to_prompt', 'video-analysis')
       const videoUrl = await resolveVideoUrl(ctx, resolved, args, exec.signal)
       const analysis = await callVideoApi(resolved, apiKey, videoUrl, args.focus, exec.signal)
       return { video: compactVideoRef(args), analysis }

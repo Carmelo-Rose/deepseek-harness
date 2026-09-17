@@ -14,6 +14,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { instructionWithFocus, requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
 
 /** Cordis plugin name. */
 export const name = 'tool-image-to-prompt'
@@ -158,67 +159,15 @@ async function resolveVisionImageUrl(
 }
 
 /**
- * Resolve the Bearer token: non-empty `apiKey`, then a non-empty `$apiKeyEnv`.
- * Missing credentials fail before any vendor request.
- * @param config - resolved plugin configuration.
- * @returns a non-empty API key.
- */
-function resolveVisionApiKey(config: ResolvedConfig): string {
-  if (config.apiKey !== undefined && config.apiKey.length > 0) return config.apiKey
-  const fromEnv = process.env[config.apiKeyEnv]
-  if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
-  throw new Error(`image_to_prompt: missing vision API key (set ${config.apiKeyEnv})`)
-}
-
-/**
  * Fixed reverse-engineering instruction for the vision model: always Chinese,
  * one prompt only, covering subject, style, composition, lighting, tone, and
  * lens/texture.
- * @param focus - optional aspect to emphasize; empty/absent adds no suffix.
- * @returns the instruction text.
  */
-function instruction(focus?: string): string {
-  const base = `请仔细观察这张图片，反推出可用于 AI 文生图（如 Midjourney / 可灵 / 即梦）的高质量中文提示词。
+const VISION_INSTRUCTION = `请仔细观察这张图片，反推出可用于 AI 文生图（如 Midjourney / 可灵 / 即梦）的高质量中文提示词。
 要求：
 1. 只输出一段完整的中文提示词，不要输出英文版本。
 2. 覆盖主体、风格、构图、光影、色调、镜头/质感等要素，具体、可复现。
 3. 只输出提示词本身，不要额外解释。`
-  return focus === undefined || focus.length === 0 ? base : `${base}\n特别侧重：${focus}`
-}
-
-/** One OpenAI-compatible message content part this tool reads from a completion. */
-const chatContentPartSchema = z.object({
-  type: z.string(),
-  text: z.string(),
-})
-
-/** Schemastery validator for the fields of an OpenAI-compatible chat-completions response this tool reads. */
-const chatCompletionSchema = z.object({
-  choices: z.array(z.object({
-    message: z.object({
-      content: z.union([z.string(), z.array(chatContentPartSchema)]).required(),
-    }).required(),
-  })).required(),
-}).required()
-
-/**
- * Trim the completion text from a string or a list of `{ type, text }` parts.
- * @param content - vendor `message.content`.
- * @returns the joined, trimmed prompt, or empty when no text is present.
- */
-function promptFromContent(content: string | Array<{ type: string; text: string }>): string {
-  if (typeof content === 'string') return content.trim()
-  return content
-    .filter(part => part.type === 'text')
-    .map(part => part.text)
-    .join('')
-    .trim()
-}
-
-/** True for a fetch/`AbortSignal` abort that must not be rewritten as a vendor failure. */
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
-}
 
 /**
  * Send the reverse-engineering request to the configured vision endpoint and
@@ -227,7 +176,7 @@ function isAbortError(error: unknown): boolean {
  * turns a throw into `isError: true`). An abort is rethrown unchanged so the
  * caller still sees cancellation rather than a vendor outage.
  * @param config - resolved plugin configuration (every field defaulted).
- * @param apiKey - vision API key from {@link resolveVisionApiKey}.
+ * @param apiKey - vision API key from {@link resolveReversePromptApiKey}.
  * @param args - validated tool arguments.
  * @param signal - cooperative cancellation signal from the caller.
  * @returns the reverse-engineered text-to-image prompt and its source image URL.
@@ -238,68 +187,24 @@ async function callVisionApi(
   args: ImageToPromptArgs & { imageUrl: string },
   signal: AbortSignal,
 ): Promise<ImageToPromptResult> {
-  const userContent: unknown[] = [
-    { type: 'image_url', image_url: { url: args.imageUrl } },
-  ]
-  if (args.focus !== undefined && args.focus.length > 0) {
-    userContent.push({ type: 'text', text: args.focus })
-  }
-
-  let response: Response
-  try {
-    response = await fetch(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: config.maxTokens,
-        messages: [
-          { role: 'system', content: instruction(args.focus) },
-          { role: 'user', content: userContent },
-        ],
-      }),
-      signal,
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    throw new Error(`image_to_prompt: vision API request failed: ${String(error)}`)
-  }
-
-  if (!response.ok) {
-    let text = ''
-    try {
-      text = await response.text()
-    } catch (error: unknown) {
-      if (isAbortError(error)) throw error
-      // Body unread: keep the HTTP status as the failure.
-    }
-    throw new Error(`image_to_prompt: vision API ${response.status}: ${text.slice(0, 400)}`)
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch (error: unknown) {
-    if (isAbortError(error)) throw error
-    throw new Error(`image_to_prompt: vision API returned an unprocessable response body: ${String(error)}`)
-  }
-  let completion: { choices: Array<{ message: { content: string | Array<{ type: string; text: string }> } }> }
-  try {
-    // Schemastery validates the shape at runtime; the cast only widens the
-    // wire-decoded `unknown` to the schema's expected input type.
-    completion = chatCompletionSchema(json as Parameters<typeof chatCompletionSchema>[0])
-  } catch (error: unknown) {
-    throw new Error(`image_to_prompt: vision API returned an unprocessable response: ${String(error)}`)
-  }
-
-  const prompt = promptFromContent(completion.choices[0]?.message.content ?? '')
-  if (prompt.length === 0) {
-    throw new Error('image_to_prompt: vision API returned an empty completion')
-  }
+  const prompt = await requestReversePrompt({
+    baseUrl: config.baseUrl,
+    apiKey,
+    model: config.model,
+    maxTokens: config.maxTokens,
+    toolName: 'image_to_prompt',
+    vendorLabel: 'vision',
+    instruction: instructionWithFocus(VISION_INSTRUCTION, args.focus),
+    mediaUrl: args.imageUrl,
+    userContent: (imageUrl) => {
+      const content: unknown[] = [{ type: 'image_url', image_url: { url: imageUrl } }]
+      if (args.focus !== undefined && args.focus.length > 0) {
+        content.push({ type: 'text', text: args.focus })
+      }
+      return content
+    },
+    signal,
+  })
   return { imageUrl: args.imageUrl, prompt }
 }
 
@@ -361,7 +266,7 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     async execute(args, exec) {
-      const apiKey = resolveVisionApiKey(resolved)
+      const apiKey = resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
       const imageUrl = await resolveVisionImageUrl(ctx, args, exec)
       const value = await callVisionApi(resolved, apiKey, { ...args, imageUrl }, exec.signal)
       return { imageUrl: compactImageRef(args.imageUrl), prompt: value.prompt }

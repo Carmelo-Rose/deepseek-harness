@@ -314,6 +314,8 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 /**
  * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
  * slots and layouts, then atomically publish into `detailRoot`.
+ * Incomplete detail pages are attempted three times in this run before they
+ * are listed as failed; `images/` is replaced only when the set is complete.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.
  * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
  */

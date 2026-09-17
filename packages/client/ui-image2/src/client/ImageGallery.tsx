@@ -655,10 +655,10 @@ function FailedTile({ slot, onRetry, t }: {
  * Vendor models unstable enough that a batch failure there should offer a
  * downgrade, rather than only the ordinary per-slot retry.
  */
-const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'])
+const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-sunburst'])
 
-/** Downgrade targets offered when an unstable model's batch has failures — both standard-quality, never flare/sunburst. */
-const DOWNGRADE_TARGETS = ['gpt-image-2', 'gpt-image-2.5'] as const
+/** Downgrade targets offered when an unstable model's batch has failures — standard-quality only. */
+const DOWNGRADE_TARGETS = ['gpt-image-2.5'] as const
 
 /**
  * Offered when the job's own model is in {@link UNSTABLE_MODELS} and at least

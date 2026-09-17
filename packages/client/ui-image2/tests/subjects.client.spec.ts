@@ -58,27 +58,29 @@ const REF: ImageAttachmentRef = {
 
 describe('model selection rules', () => {
   it('carries the standard quality across a model switch', () => {
-    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
-    expect(image2SelectModel(standard, 'nano-banana-2'))
-      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    const standard = { model: 'gpt-image-2.5', quality: 'standard' } as const
+    expect(image2SelectModel(standard, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
-  it('carries the HD size across a model switch', () => {
-    const hd = { model: 'nano-banana-2', quality: 'hd', size: '4K' } as const
-    expect(image2SelectModel(hd, 'gpt-image-2'))
-      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+  it('carries the HD size across a model switch when the target accepts it', () => {
+    const hd = { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' } as const
+    expect(image2SelectModel(hd, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
-  it('toggles one model between standard and HD 4K', () => {
-    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
+  it('toggles one model between standard and HD sizes it accepts', () => {
+    const standard = { model: 'gpt-image-2.5', quality: 'standard' } as const
     expect(image2SelectQuality(standard, '4K'))
-      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
-    expect(image2SelectQuality({ model: 'nano-banana-2', quality: 'hd', size: '4K' }, 'standard'))
-      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' }, 'standard'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' }, '4K'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
   })
 
   it('clamps to standard when the target model has no HD tier', () => {
-    const hd = { model: 'gpt-image-2', quality: 'hd', size: '4K' } as const
+    const hd = { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' } as const
     expect(image2SelectModel(hd, 'gpt-image-2.5'))
       .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     expect(image2SelectQuality({ model: 'gpt-image-2.5', quality: 'standard' }, '2K'))
@@ -86,11 +88,7 @@ describe('model selection rules', () => {
   })
 
   it('clamps to the first HD size when the target model has no standard tier', () => {
-    const standard = { model: 'gpt-image-2', quality: 'standard' } as const
-    // Landing on an effort-capable model with nothing to carry takes its own
-    // default tier: `medium` for Flare, `high` for Sunburst.
-    expect(image2SelectModel(standard, 'gpt-image-2.5-flare'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
+    const standard = { model: 'gpt-image-2.5', quality: 'standard' } as const
     expect(image2SelectModel(standard, 'gpt-image-2.5-sunburst'))
       .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     expect(image2SelectQuality({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'standard'))
@@ -98,19 +96,15 @@ describe('model selection rules', () => {
   })
 
   it('carries an HD size the target offers, and falls back to default otherwise', () => {
-    const flare4k = { model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K' } as const
-    expect(image2SelectModel(flare4k, 'gpt-image-2.5-sunburst'))
+    const sunburst4k = { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' } as const
+    expect(image2SelectModel(sunburst4k, 'gpt-image-2.5-sunburst'))
       .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
-    // Switching a 4K HD selection to another model that offers 4K keeps it.
-    // gpt-image-2 takes no effort tier of its own, so none rides along.
-    expect(image2SelectModel(flare4k, 'gpt-image-2'))
-      .toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
-    // A 2K selection switches to a model that does not offer 2K, so it clamps
-    // to that model's default rather than a guessed size.
-    expect(image2SelectModel({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K' }, 'gpt-image-2'))
-      .toEqual({ model: 'gpt-image-2', quality: 'standard' })
-    expect(image2SelectQuality(flare4k, '2K'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'medium' })
+    expect(image2SelectModel(sunburst4k, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    expect(image2SelectModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    expect(image2SelectQuality(sunburst4k, '2K'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
   })
 
   it('sets the effort tier, and treats auto as clearing it', () => {
@@ -122,20 +116,22 @@ describe('model selection rules', () => {
 
   it('carries the effort tier across a switch only to another effort-capable model', () => {
     const withEffort = { model: 'gpt-image-2.5', quality: 'standard', effort: 'high' } as const
-    // gpt-image-2.5-flare also takes effort: the tier survives (clamped to its route).
-    expect(image2SelectModel(withEffort, 'gpt-image-2.5-flare'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '2K', effort: 'high' })
-    // nano-banana-2 does not: the tier is dropped.
-    expect(image2SelectModel(withEffort, 'nano-banana-2'))
-      .toEqual({ model: 'nano-banana-2', quality: 'standard' })
+    expect(image2SelectModel(withEffort, 'gpt-image-2.5-sunburst'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    expect(image2SelectModel(withEffort, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
   it('carries a transparent background across every switch and quality change', () => {
-    const transparent = { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' } as const
-    expect(image2SelectModel(transparent, 'gpt-image-2.5-flare'))
-      .toEqual({ model: 'gpt-image-2.5-flare', quality: 'hd', size: '4K', background: 'transparent', effort: 'medium' })
+    const transparent = {
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
+    } as const
+    expect(image2SelectModel(transparent, 'gpt-image-2.5'))
+      .toEqual({ model: 'gpt-image-2.5', quality: 'standard', background: 'transparent' })
     expect(image2SelectQuality(transparent, 'standard'))
-      .toEqual({ model: 'gpt-image-2', quality: 'standard', background: 'transparent' })
+      .toEqual({
+        model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', background: 'transparent', effort: 'high',
+      })
   })
 })
 
@@ -302,6 +298,19 @@ describe('planImage2Submission', () => {
     ])
     expect(plan.subjectSlots).toBe(1)
     expect(plan.generationPrompt).toBe(`把 参考图2（帽子） 放到桌上\n\n${note(2)}`)
+
+    const withBase = planImage2Submission({
+      draftText,
+      references: [subjectRef(draftText.indexOf('@帽子'), subject.id, '@帽子')],
+      imageIds: ['d1' as DraftAttachmentId],
+      subjectOf: ref => registry.get(ref),
+      mention,
+      note,
+      leadingSlotCount: 1,
+    })
+    expect(withBase.ok).toBe(true)
+    if (!withBase.ok) return
+    expect(withBase.generationPrompt).toBe(`把 参考图3（帽子） 放到桌上\n\n${note(3)}`)
   })
 
   it('reuses the rail slot of a subject already attached and keeps other codecs verbatim', () => {
@@ -377,6 +386,17 @@ describe('planImage2Submission', () => {
       note,
     })
     expect(overflow).toEqual({ ok: false, reason: 'too-many-images', count: 7 })
+
+    const reserved = planImage2Submission({
+      draftText: '围巾',
+      references: [],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      subjectOf: () => undefined,
+      mention,
+      note,
+      leadingSlotCount: 1,
+    })
+    expect(reserved).toEqual({ ok: false, reason: 'too-many-images', count: 7 })
   })
 })
 

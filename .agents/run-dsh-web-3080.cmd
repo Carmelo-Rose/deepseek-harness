@@ -1,3 +1,17 @@
 @echo off
+setlocal
 cd /d D:\hyk_sort\apps\deepseek-harness
-"C:\Program Files\nodejs\node.exe" --import tsx apps/cli/src/bin.ts web --patch examples/web-cordis/product-pipeline.cordis.yml --no-open --trusted-host 192.168.1.198 > D:\hyk_sort\apps\deepseek-harness\._web_lan_restart.log 2>&1
+title dsh web 3080
+echo.
+echo === dsh web 3080: prepare + restart ===
+echo.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0restart-dsh-web-3080.ps1"
+set ERR=%ERRORLEVEL%
+echo.
+if %ERR% neq 0 (
+  echo FAILED with exit code %ERR%.
+  pause
+  exit /b %ERR%
+)
+echo OK. Window can be closed; server keeps running in background.
+pause

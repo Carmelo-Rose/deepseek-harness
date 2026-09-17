@@ -20,16 +20,18 @@ Status: implemented
 
 持久化的方向与日志相反：`state.json` 是唯一权威来源，`report.csv` 与 `qualified.txt` 在每个商品之后从它重写。运行目录由来源 URL 与品类推导而不是时间戳，因此重跑同一条命令会续用同一份报告并跳过已完成的商品——这正是风控停批之后需要的恢复路径。
 
-节流与停批都是显式的。`--post-count 0` 去掉了每次搜款的翻页滚动，循环在商品之间等待 `searchGapMs` ±40%，任一命令行的退出码 `2` 都会结束整批、保住报告，并把原因写进 job 输出。不对拦截做任何重试、换号或碰验证码的事。
+节流与停批都是显式的。`--post-count 0` 去掉了每次搜款的翻页滚动。每个设备工人在自己的两次搜款之间等待 `searchGapMs` ±40%。得物退出码 `2` 或设备不在线只让那一路工人退下，并把进行中的商品退回队列给其余手机。1688 目录侧的 `2` 仍会使整批失败。不处理验证码。
 
 ## 后果
 
 - 启用本插件的部署机必须同机承载两个桥接检出、USB 手机，以及一个有人保持 1688 登录态的浏览器；其他安装根本不组合它。
-- 一批的成本是每个商品一次完整 bridge 搜款加一次 Ark 请求，严格串行。节奏被证明稳定之前 `defaultLimit` 为 `3`；放量是改 cordis.yml，不是改代码。
+- 一批的成本是每个商品一次完整 bridge 搜款加一次 Ark 请求。`devices` 为空时仍是一路串行工人；列出 serial 则按台并行。节奏被证明稳定之前 `defaultLimit` 为 `3`。
 - `runBridgeSearch` 的签名从 `ToolRunContext` 改为 `AbortSignal`。它在仓库内唯一的调用方是桥接工具自己的 `execute()`，已在同一次改动里更新；桥接工具对外呈现的 exit 2 与 exit 3 文本没有变化，因此它的行为测试仍然钉住同样的文本。
 - `BridgeCliError` 继承 `Error` 并保留原有消息，因此只读 `message` 的调用方不受影响。
 - 报告目录树与两个桥接目录树经 `node:fs/promises` 读写，把桥接工具已被接受的 `ctx.fs` 旁路扩展到 `reportRoot` 与目录 run 目录。
 - 风控在两侧都仍是人工步骤，运行会留下清掉它所需的证据（截图路径、拷出的结果页）。
+- `job_output` 最多嵌入十个合格款的 markdown 主图路径与 1688 链接，方便助手在 Web 聊天里直接展示图库；Windows 报告路径在 `![](...)` 内使用正斜杠，避免 CommonMark 吃掉反斜杠转义，且 `AssistantMarkdown.localPathMediaUrl` 接受 Host 盘符路径以走 `/api/file`。聊天侧以缩略图展示这些图片并可点击放大（[记录](../feature/2026-09-17-markdown-image-thumbnail-lightbox.zh.md)）。
+- 默认开启的 `autoStartChrome` 会在 catalog 调用前探测 CDP，端口不通时拉起 `start-chrome-1688.cmd`；服务机登录计划任务用同一 profile 保持常热。两者都不能代过验证码或新建 1688 登录。
 
 ## 考虑过的其他方案
 

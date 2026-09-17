@@ -1,7 +1,12 @@
-import type { Image2AspectRatio, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
+import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type {
+  Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
+} from '@deepseek-ai/dsh-image2-mode/types'
+import { image2WithDefaultEffort } from './constants.ts'
+import { SCARF_FOLD_BASE_IMAGE } from './scarf-fold-pose.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
-/** Image2 template ids, matching the Workbench 组图器 set. */
+/** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
 export const IMAGE2_TEMPLATE_IDS = [
   'tpl-ecommerce',
   'tpl-transparent',
@@ -10,6 +15,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-night-flash',
   'tpl-mid-century',
   'tpl-triptych',
+  'tpl-scarf-fold',
 ] as const
 
 /** One Image2 template id. */
@@ -33,12 +39,24 @@ export interface Image2Template {
    * for a transparent background, say. Overrides the composer's current model.
    */
   readonly model?: Image2ModelSelection
+  /** Parallel slot count this template forces when applied. */
+  readonly variants?: Image2VariantCount
+  /**
+   * Minimum rail images Send requires. Absent means the template does not
+   * impose a floor; structured dual-slot templates still require exactly two.
+   */
+  readonly minImages?: number
+  /**
+   * Fixed base image sent before all product images. The rail
+   * never shows it; Send still requires `minImages` product photos.
+   */
+  readonly baseImage?: EncodedImageAttachment
 }
 
 /**
- * Seven Workbench templates. Array order is the order the chip's template menu
- * and the dock rail present them in. Thumbnails are UI chrome only; generate
- * references stay user-attached.
+ * Eight Workbench templates. Array order is the order the chip's template menu
+ * and the dock rail present them in. Thumbnails are UI chrome only; templates
+ * with a base image prepend it to the user-attached product references.
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   {
@@ -53,9 +71,8 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
-    // Transparent output is VIP-tier only: GPT Image 2 at HD 4K resolves to
-    // `gpt-image-2-vip`, which the vendor confirmed accepts `background`.
-    model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' },
+    // Transparent output targets sunburst at HD 4K, which accepts `background`.
+    model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {
@@ -98,6 +115,17 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     aspectRatio: '16:9',
     prompt: '把上传的图片转成电影感的三联连续剧照（横向画幅纵向堆叠），全出血铺满边缘。每一帧都呈现同一场景中的不同时刻，并有清晰推进。通过变化构图、机位和景别来营造运动感与叙事感。采用电影感、偏冷调、高对比、黑位深邃的胶片质感，并保持自然调色。加入细微胶片颗粒、轻微动态模糊和自然瑕疵，模拟胶片摄影。保持抓拍式、情绪真实的构图，带有运动感和安静叙事。整体美学：电影感、怀旧、自然，像未经修饰的原始胶片剧照。',
   },
+  {
+    id: 'tpl-scarf-fold',
+    titleKey: 'template.tpl-scarf-fold.title',
+    descriptionKey: 'template.tpl-scarf-fold.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-scarf-fold'],
+    aspectRatio: '3:4',
+    variants: 4,
+    minImages: 1,
+    baseImage: SCARF_FOLD_BASE_IMAGE,
+    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、顶部环口形状、前面横压布段的宽度角度和位置、两层布的前后遮挡、折痕、下摆展开范围、流苏分布、背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色、边缘以及流苏的颜色和捻绳质感；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版的纯色不代表商品颜色。不得添加吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果；多张输出也保持相同的折法、构图、机位与光线。',
+  },
 ]
 
 /**
@@ -110,10 +138,10 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply one template card to the composer mode: id, optional aspect override,
- * optional forced model selection, and draft prompt. Built-in templates and
- * the cards a reader saved apply through this one path, so a saved prompt
- * reaches the composer exactly as a shipped one does.
+ * Apply one template card to the composer mode: id, optional aspect, model,
+ * and count overrides, and draft prompt. Built-in templates and the cards a
+ * reader saved apply through this one path, so a saved prompt reaches the
+ * composer exactly as a shipped one does.
  * @param template - the selected card's id, prompt, and forced settings.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
@@ -124,16 +152,22 @@ export function applyImage2Template(
     readonly prompt: string
     readonly aspectRatio?: Image2AspectRatio
     readonly model?: Image2ModelSelection
+    readonly variants?: Image2VariantCount
   },
   write: {
     setTemplateId: (id: string) => void
     setAspectRatio: (ratio: Image2AspectRatio) => void
     setModel?: (model: Image2ModelSelection) => void
+    setVariants?: (count: Image2VariantCount) => void
     setDraft?: (prompt: string) => void
   },
 ): void {
   write.setTemplateId(template.id)
   if (template.aspectRatio !== undefined) write.setAspectRatio(template.aspectRatio)
-  if (template.model !== undefined) write.setModel?.(template.model)
+  // A forced route is materialized here, not carried across from the live
+  // selection, so it gets the same product default effort the model switcher
+  // applies — a template naming a tier-taking model never opens without a tier.
+  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(template.model))
+  if (template.variants !== undefined) write.setVariants?.(template.variants)
   write.setDraft?.(template.prompt)
 }

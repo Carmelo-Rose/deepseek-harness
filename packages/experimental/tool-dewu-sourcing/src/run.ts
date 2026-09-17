@@ -3,12 +3,15 @@
  * through the Dewu bridge, ask the Ark judge whether any Top5 result is the
  * same product, and append the conclusion to the durable report.
  *
- * Offers are screened strictly one at a time. The phone is a single physical
- * resource and both sides run risk control, so the loop adds a jittered gap
- * between searches and stops the whole batch the moment either bridge reports
- * a risk-control block (exit 2) — no retry, no second account, no attempt to
- * clear a captcha. Everything concluded so far is already on disk, and
- * re-running the same command resumes from `state.json`.
+ * Offers are screened one at a time per phone. A configured `devices` list
+ * runs one worker per adb serial; an empty list is one worker on bridge.py's
+ * default first device. Each worker waits a jittered gap between its own
+ * searches. A Dewu risk-control block (exit 2) or a missing serial (exit 3
+ * `device_unavailable`) stops only that worker and returns its in-flight
+ * offer to the queue for the remaining phones — no retry on the blocked
+ * account, no captcha handling. A 1688 catalog block still fails the whole
+ * run. Everything concluded so far is already on disk, and re-running the
+ * same command resumes from `state.json`.
  *
  * Images are copied through `node:fs/promises` rather than `ctx.fs`, because
  * the sources are the two external bridge trees outside the tenant sandbox
@@ -50,6 +53,19 @@ export interface SourcingRequest {
   readonly limit: number
 }
 
+/** How many qualified offers `renderSourcingJobOutput` embeds with main-image markdown. */
+export const QUALIFIED_GALLERY_LIMIT = 10
+
+/** One qualified offer projected into the job-output gallery. */
+export interface QualifiedGalleryItem {
+  /** Offer title from the 1688 card. */
+  readonly title: string
+  /** Canonical 1688 detail link. */
+  readonly productUrl: string
+  /** Absolute path of the copied 1688 main image, when the run saved one. */
+  readonly imagePath?: string
+}
+
 /** Settled outcome of one screening run. */
 export interface SourcingRunResult {
   /** Absolute report directory holding `report.csv`, `qualified.txt`, and `state.json`. */
@@ -62,6 +78,11 @@ export interface SourcingRunResult {
   readonly skipped: number
   /** Per-status counts across every concluded offer, including earlier runs. */
   readonly tally: SourcingTally
+  /**
+   * Qualified offers in screening order, for the job-output gallery the model
+   * pastes into the assistant reply (main image + 1688 link).
+   */
+  readonly qualified: readonly QualifiedGalleryItem[]
   /** Why the batch stopped before screening every listed offer. */
   readonly stoppedReason?: string
 }
@@ -140,6 +161,7 @@ async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCar
  * @param reportDir - absolute report directory receiving the copied artifacts.
  * @param item - the offer being screened, with its main image already on disk.
  * @param signal - cooperative cancellation.
+ * @param serial - adb serial this offer should run on; omitted for the default device.
  * @returns the offer's durable conclusion.
  */
 async function screenOffer(
@@ -149,6 +171,7 @@ async function screenOffer(
   reportDir: string,
   item: CatalogItem,
   signal: AbortSignal,
+  serial?: string,
 ): Promise<SourcingRow> {
   const base = { offerId: item.offerId, title: item.title, productUrl: item.productUrl }
   const extension = extname(item.imagePath).toLowerCase() === '.png' ? '.png' : '.jpg'
@@ -157,7 +180,7 @@ async function screenOffer(
 
   // --post-count 0: the paged results are not screened, and skipping that
   // scroll is one less risk-control exposure per offer.
-  const search = await runBridgeSearch(ctx, config.dewu, signal, item.imagePath, 0)
+  const search = await runBridgeSearch(ctx, config.dewu, signal, item.imagePath, 0, serial)
   const manifest = await readManifest(search.manifestPath)
   const screenshotFile = join('dewu', `${item.offerId}-result.png`)
   const copiedScreenshot = await copyArtifact(join(search.runDir, 'result_page.png'), join(reportDir, screenshotFile))
@@ -178,7 +201,11 @@ async function screenOffer(
   const outcome = await judgeSameProduct(
     { baseUrl: config.judgeBaseUrl, model: config.judgeModel, timeoutMs: config.judgeTimeoutMs },
     apiKey,
-    { data: query, mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg' },
+    {
+      data: query,
+      /* v8 ignore next -- extension is remapped to `.png` / `.jpg` above, both present in MEDIA_TYPE_BY_EXTENSION */
+      mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg',
+    },
     candidates,
     signal,
   )
@@ -195,22 +222,47 @@ async function screenOffer(
       }
     case 'failed':
       return { ...base, ...evidence, status: 'failed', note: outcome.reason }
+    /* v8 ignore next -- closed JudgeOutcome union; assertNever is the exhaustiveness backstop */
     default:
       return assertNever(outcome, 'judgeSameProduct outcome')
   }
 }
 
 /**
+ * Serialize async report mutations so parallel device workers cannot interleave
+ * queue shifts or `state.json` rewrites.
+ * @returns a function that runs one exclusive async job at a time.
+ */
+function createExclusive(): <T>(work: () => Promise<T> | T) => Promise<T> {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(work: () => Promise<T> | T): Promise<T> => {
+    const run = tail.then(work, work)
+    tail = run.then(() => undefined, () => undefined)
+    return run
+  }
+}
+
+/**
+ * Label one worker for stop-reason text.
+ * @param serial - bound adb serial, or undefined for the default device.
+ * @returns a short Chinese device label.
+ */
+function deviceLabel(serial: string | undefined): string {
+  return serial === undefined ? '默认设备' : `设备 ${serial}`
+}
+
+/**
  * Screen one 1688 category against Dewu and leave a complete report on disk.
  *
  * Offers already concluded by an earlier run of the same URL and category are
- * skipped. A risk-control block on either bridge stops the batch with the
- * report intact and the reason on {@link SourcingRunResult.stoppedReason}.
+ * skipped. A Dewu risk-control block or a missing serial stops only that
+ * phone's worker; remaining phones keep screening. A 1688 catalog failure
+ * still rejects the whole run.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
  * @param request - the URL, category, and offer cap to screen.
  * @param signal - cooperative cancellation.
- * @returns the report location, per-status tally, and any stop reason.
+ * @returns the report location, per-status tally, qualified gallery, and any stop reason.
  * @throws when the Ark key is unset, or when the catalog CLI fails.
  */
 export async function runSourcing(
@@ -230,49 +282,128 @@ export async function runSourcing(
   await mkdir(join(reportDir, 'dewu'), { recursive: true })
 
   const listing = await listCatalogOffers(ctx, config, signal, request)
-  const pending = listing.items.filter(item => !concluded.has(item.offerId))
+  const queue = listing.items.filter(item => !concluded.has(item.offerId))
+  const pendingAtStart = queue.length
   const state = { sourceUrl: request.url, category: listing.category === '' ? request.category : listing.category }
-  let stoppedReason: string | undefined
+  const stopReasons: string[] = []
+  const exclusive = createExclusive()
 
-  for (const [index, item] of pending.entries()) {
-    if (signal.aborted) {
-      stoppedReason = '筛款被取消'
-      break
-    }
-    try {
-      rows.push(await screenOffer(ctx, config, apiKey, reportDir, item, signal))
-    } catch (error: unknown) {
-      if (error instanceof BridgeCliError && error.exitCode === 2) {
-        stoppedReason = error.message
-        await writeSourcingReport(reportDir, { ...state, rows })
-        break
-      }
-      rows.push({
-        offerId: item.offerId,
-        title: item.title,
-        productUrl: item.productUrl,
-        status: 'failed',
-        note: error instanceof Error ? error.message : String(error),
-      })
-    }
+  const takeItem = (): Promise<CatalogItem | undefined> => exclusive(() => queue.shift())
+  const returnItem = (item: CatalogItem): Promise<void> => exclusive(() => {
+    queue.unshift(item)
+  })
+  const recordRow = (row: SourcingRow): Promise<void> => exclusive(async () => {
+    rows.push(row)
     await writeSourcingReport(reportDir, { ...state, rows })
-    if (index < pending.length - 1) await throttle(config.searchGapMs, signal)
+  })
+
+  /**
+   * Drain the offer queue on one phone until it is empty, cancelled, or that
+   * phone hits a risk-control / missing-device stop.
+   * @param serial - adb serial for this worker, or undefined for the default device.
+   */
+  const runWorker = async (serial: string | undefined): Promise<void> => {
+    let first = true
+    for (;;) {
+      const item = await takeItem()
+      if (item === undefined) return
+      if (!first) await throttle(config.searchGapMs, signal)
+      if (signal.aborted) {
+        await returnItem(item)
+        return
+      }
+      first = false
+      try {
+        await recordRow(await screenOffer(ctx, config, apiKey, reportDir, item, signal, serial))
+      } catch (error: unknown) {
+        if (error instanceof BridgeCliError && (error.exitCode === 2 || error.deviceUnavailable)) {
+          await returnItem(item)
+          stopReasons.push(`${deviceLabel(serial)}：${error.message}`)
+          return
+        }
+        await recordRow({
+          offerId: item.offerId,
+          title: item.title,
+          productUrl: item.productUrl,
+          status: 'failed',
+          note: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
   }
-  if (pending.length === 0) await writeSourcingReport(reportDir, { ...state, rows })
+
+  const slots: ReadonlyArray<string | undefined> = config.devices.length === 0
+    ? [undefined]
+    : config.devices
+  if (queue.length === 0) {
+    await writeSourcingReport(reportDir, { ...state, rows })
+  } else {
+    await Promise.all(slots.map(serial => runWorker(serial)))
+    await writeSourcingReport(reportDir, { ...state, rows })
+  }
+
+  const stoppedReason = signal.aborted
+    ? '筛款被取消'
+    : stopReasons.length > 0 ? stopReasons.join('；') : undefined
 
   return {
     reportDir,
     reportPath: join(reportDir, 'report.csv'),
     listed: listing.items.length,
-    skipped: listing.items.length - pending.length,
+    skipped: listing.items.length - pendingAtStart,
     tally: tallySourcing(rows),
+    qualified: projectQualifiedGallery(reportDir, rows),
     ...stoppedReason === undefined ? {} : { stoppedReason },
   }
 }
 
 /**
- * Render one settled run for `job_output` and the in-session completion
- * notice: one statistics line plus the report path.
+ * Project concluded qualified rows into the job-output gallery list.
+ * @param reportDir - absolute run directory holding copied main images.
+ * @param rows - every concluded offer in screening order.
+ * @returns qualified gallery items in the same order.
+ */
+export function projectQualifiedGallery(
+  reportDir: string,
+  rows: readonly SourcingRow[],
+): readonly QualifiedGalleryItem[] {
+  return rows
+    .filter(row => row.status === 'qualified')
+    .map(row => ({
+      title: row.title,
+      productUrl: row.productUrl,
+      ...row.imageFile === undefined ? {} : { imagePath: markdownLocalImagePath(join(reportDir, row.imageFile)) },
+    }))
+}
+
+/**
+ * Normalize a Host filesystem path for markdown image destinations: keep the
+ * drive or UNC root, but use `/` separators so CommonMark does not eat
+ * Windows backslash escapes inside `![](...)`.
+ * @param path - absolute path of a copied main image.
+ * @returns the path spelled for an assistant-markdown image destination.
+ */
+export function markdownLocalImagePath(path: string): string {
+  if (/^[A-Za-z]:/.test(path)) return `${path[0]}:${path.slice(2).replaceAll('\\', '/')}`
+  if (path.startsWith('\\\\')) return `//${path.slice(2).replaceAll('\\', '/')}`
+  return path
+}
+
+/**
+ * Escape characters that would break a markdown link label or image alt.
+ * @param text - raw offer title.
+ * @returns a single-line label safe inside `[...]` / `![...]`.
+ */
+function markdownLabel(text: string): string {
+  const compact = text.replaceAll(/[\r\n]+/g, ' ').trim()
+  const clipped = compact.length > 48 ? `${compact.slice(0, 48)}…` : compact
+  return (clipped.length > 0 ? clipped : '商品').replaceAll('[', '\\[').replaceAll(']', '\\]')
+}
+
+/**
+ * Render one settled run for `job_output`: statistics, then a qualified
+ * gallery the model must paste into the assistant reply (main-image markdown
+ * plus a 1688 link per offer).
  * @param result - the settled screening run.
  * @returns UTF-8 text consumed by the jobs controller.
  */
@@ -285,6 +416,26 @@ export function renderSourcingJobOutput(result: SourcingRunResult): string {
   ]
   if (result.stoppedReason !== undefined) {
     lines.push(`整批已提前停止：${result.stoppedReason}。已完成的结论都已落盘，处理完后重跑同一条命令会跳过它们。`)
+  }
+  if (result.qualified.length === 0) {
+    lines.push('合格清单：无。')
+    return lines.join('\n')
+  }
+  lines.push('合格清单（把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
+  const shown = result.qualified.slice(0, QUALIFIED_GALLERY_LIMIT)
+  shown.forEach((item, index) => {
+    const label = markdownLabel(item.title)
+    const rank = String(index + 1)
+    if (item.imagePath !== undefined) {
+      lines.push(`${rank}. ![${label}](${item.imagePath})`)
+      lines.push(`[${label}](${item.productUrl})`)
+    } else {
+      lines.push(`${rank}. [${label}](${item.productUrl})`)
+    }
+  })
+  const omitted = result.qualified.length - shown.length
+  if (omitted > 0) {
+    lines.push(`另有 ${String(omitted)} 款合格未嵌入主图，见报告 ${result.reportPath}。`)
   }
   return lines.join('\n')
 }

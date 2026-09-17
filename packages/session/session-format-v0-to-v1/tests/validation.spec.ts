@@ -65,7 +65,7 @@ function image2Checkpoint(): SessionFormatJsonObject {
       succeeded: 1,
       failed: 1,
       stopped: false,
-      model: 'gpt-image-2-vip',
+      model: 'gpt-image-2.5-sunburst',
       imageSize: '4K',
     },
   }

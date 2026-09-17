@@ -56,46 +56,64 @@ export interface ProductSetBackgroundValue {
 }
 
 /**
+ * Strip implementation paths and slot-id prefixes from a kernel failure string.
+ * @param reason - kernel or vendor message.
+ * @returns a short phrase safe to show the operator.
+ */
+function briefReason(reason: string): string {
+  return reason
+    .replace(/\S*\.dsh-images\S*/gu, '')
+    .replace(/^product-pipeline:\s*/u, '')
+    .replace(/model slot \d{2} failed:\s*/iu, '')
+    .replace(/page remains incomplete; include it in the next retry/giu, '页面不齐')
+    .replace(/\s+/gu, ' ')
+    .trim()
+}
+
+/**
+ * Deduplicate brief reasons while keeping first-seen order.
+ * @param values - already-shortened reasons.
+ * @returns unique non-empty reasons.
+ */
+function uniqueReasons(values: readonly string[]): string[] {
+  return [...new Set(values.filter(value => value !== ''))]
+}
+
+/**
  * Render a completed pipeline result for `job_output` and completion notices.
+ * One or two short Chinese sentences: success, or what still failed after in-run retries.
+ * Omits recovery directories, absolute paths, slot dumps, and per-main diagnostics.
  * @param result - settled product-pipeline run.
  * @returns UTF-8 text consumed by the jobs controller.
  */
 export function renderProductSetJobOutput(result: ProductPipelineResult): string {
-  const lines = [
-    `product-set finished for ${result.relativePath} (template ${result.workflowId})`,
-    result.publishedRoot === undefined
-      ? 'publishedRoot: (none)'
-      : `publishedRoot: ${result.publishedRoot}`,
-    `mains: ${String(result.mains.length)} ok / ${String(result.failedMain.length)} failed`,
-    `skus: ${String(result.skus.length)}`,
-    `slots: ${String(result.slots.length)} ok / ${String(result.failedSlots.length)} failed`,
-  ]
-  if (result.range !== undefined) lines.push(`range: ${result.range}`)
-  if (result.recoveryRoot !== undefined) lines.push(`images pending; successful pages retained at: ${result.recoveryRoot}`)
-  if (result.failedBranches.length > 0) {
-    lines.push(`failedBranches: ${result.failedBranches.map(branch => `${branch.branch}=${branch.reason}`).join('; ')}`)
+  const imagesFailed = result.failedSlots.length > 0
+    || result.recoveryRoot !== undefined
+    || result.failedBranches.some(branch => branch.branch === 'images')
+  const mainFailed = result.failedMain.length > 0
+    || result.failedBranches.some(branch => branch.branch === 'main')
+  const skuFailed = result.failedBranches.some(branch => branch.branch === 'sku')
+  if (!imagesFailed && !mainFailed && !skuFailed) {
+    return `${result.relativePath} 套图已完成。`
   }
-  if (result.failedMain.length > 0) {
-    lines.push(`failedMain: ${result.failedMain.map(frame => frame.stem).join(', ')}`)
+  const parts: string[] = []
+  if (!mainFailed && !skuFailed && result.range !== 'images' && (result.mains.length > 0 || result.skus.length > 0)) {
+    parts.push('主图和 SKU 已完成')
+  } else if (mainFailed) {
+    parts.push(result.failedMain.length > 0
+      ? `主图失败 ${String(result.failedMain.length)} 张`
+      : '主图失败')
   }
-  if (result.failedSlots.length > 0) {
-    lines.push(`failedSlots: ${result.failedSlots.map(slot => `${slot.slot}=${slot.reason}`).join('; ')}`)
+  if (skuFailed) parts.push('SKU 失败')
+  if (imagesFailed) {
+    const fromSlots = result.failedSlots.map(slot => briefReason(slot.reason))
+    const fromBranch = result.failedBranches
+      .filter(branch => branch.branch === 'images')
+      .map(branch => briefReason(branch.reason))
+    const reasons = uniqueReasons([...fromSlots, ...fromBranch])
+    parts.push(reasons.length === 0 ? '详情图没生成成功' : `详情图没生成成功：${reasons.join('；')}`)
   }
-  if (result.warnings.length > 0) {
-    lines.push(`warnings: ${result.warnings.join(' | ')}`)
-  }
-  for (const main of result.mains) {
-    lines.push([
-      `main ${main.fileName}`,
-      `actualVersion=${main.actualVersion}`,
-      main.presetId === undefined ? undefined : `presetId=${main.presetId}`,
-      main.angleSlot === undefined ? undefined : `angleSlot=${String(main.angleSlot)}`,
-      main.angleSource === undefined ? undefined : `angleSource=${main.angleSource}`,
-      main.detectedAngleLabel === undefined ? undefined : `detectedAngleLabel=${main.detectedAngleLabel}`,
-      main.fallbackReason === undefined ? undefined : `fallbackReason=${main.fallbackReason}`,
-    ].filter(part => part !== undefined).join(' '))
-  }
-  return lines.join('\n')
+  return `${result.relativePath} ${parts.join('。')}。`
 }
 
 /**
@@ -110,10 +128,13 @@ export function apply(ctx: Context, _config: Config): void {
       'Start one product-set image pipeline for a relative product folder under the Host '
       + 'source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, '
       + 'including prompts like `请制作商品套图：<relativePath>`. Returns a background job id '
-      + 'immediately — acknowledge that start and stop; a multi-frame run can take many minutes. '
-      + 'You are notified in-session when the job finishes; then call job_output once to read '
-      + 'the published root and failure summary. Do not busy-poll job_output, do not sleep on '
-      + 'the job, and do not set wait:true (the default wait is far shorter than a product-set).',
+      + 'immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) '
+      + 'and stop; a run can take many minutes. Failed detail pages retry up to three times inside '
+      + 'the job; do not start another product_set for the same failure unless the user asks. '
+      + 'You are notified in-session when the job finishes; then call job_output once and relay '
+      + 'that text in one or two short sentences. Do not mention .dsh-images, recovery folders, '
+      + 'slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep '
+      + 'on the job, and do not set wait:true (the default wait is far shorter than a product-set).',
     parameters: {
       range: {
         type: 'string',
@@ -156,7 +177,9 @@ export function apply(ctx: Context, _config: Config): void {
       render: (_args, value) => [{
         type: 'text',
         text: `started background product-set job ${value.jobId}; `
-          + 'wait for the in-session completion notice, then call job_output once',
+          + 'wait for the in-session completion notice, then call job_output once. '
+          + 'Tell the user one short sentence such as 「开始做了，做好告诉你」. '
+          + 'Do not mention folders, slot ids, or logs.',
       }],
     },
     presentCall: args => ({
@@ -212,10 +235,15 @@ export function apply(ctx: Context, _config: Config): void {
             }),
             (error: unknown) => {
               if (controller.signal.aborted) {
-                return { status: 'killed' as const, detail: 'cancelled', output: 'product-set cancelled' }
+                return { status: 'killed' as const, detail: 'cancelled', output: '商品套图已取消。' }
               }
               const failure = error instanceof Error ? error : new Error(String(error))
-              return { status: 'failed' as const, detail: failure.message, output: failure.message }
+              const reason = briefReason(failure.message) || '未知错误'
+              return {
+                status: 'failed' as const,
+                detail: failure.message,
+                output: `${relativePath} 套图没生成成功：${reason}。`,
+              }
             },
           ),
         }),

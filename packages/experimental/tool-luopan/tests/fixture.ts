@@ -29,6 +29,10 @@ export const RUN_SNAPSHOT_ONLY = '2026-07-09T00:00:00+00:00'
 export const PRODUCT_CLIMBER = '3829057741566116251'
 /** Product that only ever appears as a new entry. */
 export const PRODUCT_NEWCOMER = '3829867482412351868'
+/** Product that holds the same rank on two successive 面罩 boards. */
+export const PRODUCT_STAYER = '3877777777777777777'
+/** Product that drops between the wide round and the latest 面罩 board. */
+export const PRODUCT_DROPPER = '3888888888888888888'
 
 /** CDN-style image URL whose suffix states 1000 bytes at 100x100. */
 export const IMAGE_SMALL = 'https://cdn.example/obj/ecom-shop-material/jpeg_m_aaa_sx_1000_www100-100'
@@ -136,15 +140,23 @@ const EVENTS: Value[][] = [
     RUN_CARD, '智能家居', '五金/工具', '', ''],
 ]
 
-// The latest round's `video_acc_面罩` board holds ranks 10, 55 and 199, so its
-// row count (3) and its highest rank (199) disagree the way the production
-// boards do: nothing may derive the tail of a board from its highest rank.
+// The latest round's `video_acc_面罩` board holds ranks 10, 55, 70, 80 and 199,
+// so its row count (5) and its highest rank (199) disagree the way the
+// production boards do: nothing may derive the tail of a board from its highest
+// rank. The wide round of the same board holds a climber, a dropper, and a
+// stayer so the latest read can fill previous rank, delta, and movement.
 const SNAPSHOTS: Value[][] = [
   [RUN_OLDEST, 'video_acc_面罩', 120, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
     'https://haohuo.example/p/1', IMAGE_SMALL, '¥89-¥99', '750~1000', '500~750', '50~75',
     RUN_OLDEST, '服饰内衣', '服装', '服装配饰', '面罩'],
   [RUN_WIDE, 'video_acc_面罩', 60, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
     'https://haohuo.example/p/1', IMAGE_SMALL, '¥89-¥99', '1000~2500', '750~1000', '75~100',
+    RUN_WIDE, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_WIDE, 'video_acc_面罩', 20, PRODUCT_DROPPER, '下滑款口罩', '',
+    'https://haohuo.example/p/8', IMAGE_SMALL, '¥29-¥39', '500~750', '', '25~50',
+    RUN_WIDE, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_WIDE, 'video_acc_面罩', 80, PRODUCT_STAYER, '稳定款口罩', '',
+    'https://haohuo.example/p/7', IMAGE_SMALL, '¥15-¥25', '250~500', '', '25~50',
     RUN_WIDE, '服饰内衣', '服装', '服装配饰', '面罩'],
   [RUN_LATEST, 'video_acc_面罩', 10, PRODUCT_CLIMBER, '冰丝防晒面罩', '型麦旗舰店',
     'https://haohuo.example/p/1', IMAGE_SMALL, '¥44.9-¥110', '2500~5000', '500~750', '75~100',
@@ -157,6 +169,12 @@ const SNAPSHOTS: Value[][] = [
   // attaches pictures has one candidate to skip before it finds a usable one.
   [RUN_LATEST, 'video_acc_面罩', 55, '3822222222222222222', '护颈冰丝袖套', '',
     'https://haohuo.example/p/3', IMAGE_HUGE, '¥19-¥29', '750~1000', '', '50~75',
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_LATEST, 'video_acc_面罩', 70, PRODUCT_DROPPER, '下滑款口罩', '',
+    'https://haohuo.example/p/8', IMAGE_SMALL, '¥29-¥39', '500~750', '', '25~50',
+    RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
+  [RUN_LATEST, 'video_acc_面罩', 80, PRODUCT_STAYER, '稳定款口罩', '',
+    'https://haohuo.example/p/7', IMAGE_SMALL, '¥15-¥25', '250~500', '', '25~50',
     RUN_LATEST, '服饰内衣', '服装', '服装配饰', '面罩'],
   // The board's last row, and the one whose business columns are all blank.
   [RUN_LATEST, 'video_acc_面罩', 199, PRODUCT_NEWCOMER, '民族风流苏披肩', '',

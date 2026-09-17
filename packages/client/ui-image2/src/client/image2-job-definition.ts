@@ -15,6 +15,12 @@ export interface Image2JobChatData {
   readonly variants: number
   readonly snapshot: Image2JobSnapshot
   readonly status: 'running' | 'completed'
+  /**
+   * True once any `image2/job-end` has been folded for this job. Stays true
+   * through a later in-place `retrySlot` (which emits progress again), so
+   * sibling tiles keep their re-run actions while one slot is regenerating.
+   */
+  readonly settledOnce: boolean
   /** The model + quality selection this job ran with; absent on events written before model choice existed. */
   readonly model?: Image2ModelSelection
 }
@@ -32,6 +38,8 @@ interface Image2JobState {
   readonly variants: number
   readonly snapshot: Image2JobSnapshot
   readonly ended: boolean
+  /** See {@link Image2JobChatData.settledOnce}. */
+  readonly settledOnce: boolean
   readonly model?: Image2ModelSelection
 }
 
@@ -44,13 +52,18 @@ function payloadOf(event: { readonly type: string; readonly data: unknown }): Im
   return event.data as Image2JobEventData
 }
 
-function stateOf(data: Image2JobEventData, ended: boolean): Image2JobState {
+function stateOf(
+  data: Image2JobEventData,
+  ended: boolean,
+  settledOnce: boolean,
+): Image2JobState {
   return {
     prompt: data.prompt,
     aspectRatio: data.aspectRatio,
     variants: data.variants,
     snapshot: data.snapshot,
     ended,
+    settledOnce,
     ...data.model === undefined ? {} : { model: data.model },
   }
 }
@@ -64,7 +77,8 @@ function fallbackState(context: ConversationNodeContext<Image2JobState>): Image2
   if (last === undefined) return undefined
   const data = payloadOf(last.event)
   if (data === undefined) return undefined
-  return stateOf(data, last.event.type === 'image2/job-end')
+  const settledOnce = context.matches.some(match => match.event.type === 'image2/job-end')
+  return stateOf(data, last.event.type === 'image2/job-end', settledOnce)
 }
 
 function viewData(jobId: Image2JobId, state: Image2JobState): Image2JobChatData {
@@ -75,6 +89,7 @@ function viewData(jobId: Image2JobId, state: Image2JobState): Image2JobChatData 
     variants: state.variants,
     snapshot: state.snapshot,
     status: state.ended ? 'completed' : 'running',
+    settledOnce: state.settledOnce,
     ...state.model === undefined ? {} : { model: state.model },
   }
 }
@@ -95,12 +110,14 @@ export const image2JobDefinition: ConversationNodeDefinition<Image2JobState> = {
     if (data === undefined) {
       throw new Error('image2-job: start match is not an image2/job event')
     }
-    return stateOf(data, false)
+    return stateOf(data, false, false)
   },
   update: (_context, match) => {
     const data = payloadOf(match.event)
     if (data === undefined) return _context.state
-    return stateOf(data, match.event.type === 'image2/job-end')
+    const ended = match.event.type === 'image2/job-end'
+    const settledOnce = (_context.state?.settledOnce === true) || ended
+    return stateOf(data, ended, settledOnce)
   },
   buildViewNode: (context): ChatConversationViewNode | null => {
     const state = context.state ?? fallbackState(context)

@@ -28,6 +28,8 @@
   color: var(--dsw-alias-label-primary);
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-drag: element;
   transition: border-color 100ms ease, background-color 100ms ease;
 }
 
@@ -89,9 +91,18 @@
   line-height: 16px;
 }
 
+/* Width belongs on the Modal card (`className`), not the inner content: the
+   primitive card is `min(380px, 100%)` with overflow hidden, so a wider inner
+   region is clipped — including the per-row delete control. */
+.manageDialog {
+  width: min(720px, calc(100vw - 48px));
+  max-height: min(80vh, 840px);
+}
+
 .manageContent {
-  width: min(560px, 84vw);
-  max-height: min(560px, 70vh);
+  min-height: 0;
+  max-height: min(calc(80vh - 24px), 816px);
+  overflow-y: auto;
 }
 
 .manageList {
@@ -110,6 +121,8 @@
   padding: 8px;
   border: 0.5px solid transparent;
   border-radius: 10px;
+  user-select: none;
+  -webkit-user-drag: element;
 }
 
 .manageRow:hover,
@@ -144,6 +157,8 @@
 .manageActions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 4px;
 }

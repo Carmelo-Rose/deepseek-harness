@@ -30,13 +30,13 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
 /**
- * The five models Image2 shows, in display order. These are UI identities, not
+ * The two models Image2 shows, in display order. These are UI identities, not
  * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
- * model (`-fast` / `-vip` variants included), so the UI never has to name a
- * variant the user did not ask for.
+ * model (`-vip` variants included), so the UI never has to name a variant the
+ * user did not ask for.
  */
 export const IMAGE2_MODEL_CHOICES = [
-  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'nano-banana-2',
+  'gpt-image-2.5', 'gpt-image-2.5-sunburst',
 ] as const
 
 /** One model the Image2 UI offers. */
@@ -50,10 +50,10 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
 
 /**
  * The quality tiers one model can take. Models differ: `gpt-image-2.5` is
- * standard-only, `gpt-image-2.5-flare` / `-sunburst` are HD-only, and the other
- * two take both. `IMAGE2_MODEL_CAPABILITIES` keys this per model; every
- * validator and the vendor resolver read from it, so a capability cannot drift
- * from the routes a wire or history row may carry.
+ * standard-only; `gpt-image-2.5-sunburst` is HD-only (2K/4K).
+ * `IMAGE2_MODEL_CAPABILITIES` keys this per model; every validator and the
+ * vendor resolver read from it, so a capability cannot drift from the routes a
+ * wire or history row may carry.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -64,11 +64,8 @@ export interface Image2ModelCapability {
 
 /** Per-model quality capabilities, mirroring {@link IMAGE2_MODEL_CHOICES} order. */
 export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
-  'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
   'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
-  'gpt-image-2.5-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
-  'nano-banana-2': { supportsStandard: true, hdSizes: ['4K'] },
 }
 
 /**
@@ -88,36 +85,59 @@ export type Image2Background = 'transparent'
 /**
  * Models whose vendor route takes a user-chosen `effort` tier; the chip hides
  * the effort flyout for every other model. Vendor-confirmed: plain
- * `gpt-image-2` / `gpt-image-2.5` only ever take `auto` (nothing to choose),
- * and `gpt-image-2-vip` (HD `gpt-image-2`) takes only `medium` — both routes
- * are handled without a user-facing choice, see {@link resolveImage2Model}.
+ * `gpt-image-2.5` only ever takes `auto` (nothing to choose).
  */
 export const IMAGE2_EFFORT_MODELS: readonly Image2ModelChoice[] = [
-  'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+  'gpt-image-2.5-sunburst',
 ]
 
 /**
  * Per-model legal effort tiers for the ones in {@link IMAGE2_EFFORT_MODELS};
  * every other model takes none. Vendor-confirmed subset of
- * {@link IMAGE2_EFFORT_TIERS} — `flare` has no `xhigh`/`max`, neither takes
- * `auto` (their vendor route requires an explicit tier; the UI's "no tier
- * chosen yet" state simply sends none, which the vendor defaults itself).
+ * {@link IMAGE2_EFFORT_TIERS} — sunburst has no `auto` (its vendor route
+ * requires an explicit tier; the UI's "no tier chosen yet" state simply sends
+ * none, which the vendor defaults itself).
  */
 export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
-  'gpt-image-2': [],
   'gpt-image-2.5': [],
-  'gpt-image-2.5-flare': ['low', 'medium', 'high'],
   'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
-  'nano-banana-2': [],
+}
+
+/**
+ * The effort tier a selection starts on when nothing named one — a product
+ * default, not a vendor requirement (the vendor tolerates the field being
+ * absent). Sunburst is the one route that takes no `auto`, so every selection
+ * this Host materializes for it must carry a tier the chip can show. Mirrors
+ * `IMAGE2_MODEL_DEFAULT_EFFORT` in the Web client.
+ */
+export const IMAGE2_MODEL_DEFAULT_EFFORT: Readonly<Partial<Record<Image2ModelChoice, Image2Effort>>> = {
+  'gpt-image-2.5-sunburst': 'high',
+}
+
+/**
+ * Complete a selection with the product default effort tier. A selection that
+ * already named one is returned as-is, and a model with no default is returned
+ * unchanged too, so this never invents an axis for a route that takes none.
+ * Every materialization path (an omitted wire selection, an entitlement-narrowed
+ * default) runs through here, which is why a sunburst row never records a
+ * selection without a tier while {@link resolveImage2Model} still forwards the
+ * axes it is given verbatim.
+ * @param selection - the selection to complete.
+ * @returns the same selection, or a frozen copy carrying the default tier.
+ */
+export function withDefaultImage2Effort(selection: Image2ModelSelection): Image2ModelSelection {
+  if (selection.effort !== undefined) return selection
+  const effort = IMAGE2_MODEL_DEFAULT_EFFORT[selection.model]
+  return effort === undefined ? selection : Object.freeze({ ...selection, effort })
 }
 
 /**
  * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
- * `gpt-image-2-vip` is confirmed; the two 2.5 entries are provisional pending a
- * vendor check. `image2SupportsBackground` resolves a selection and tests this.
+ * sunburst is confirmed in the current model set. `image2SupportsBackground`
+ * resolves a selection and tests this.
  */
 const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
-  'gpt-image-2-vip', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst',
+  'gpt-image-2.5-sunburst',
 ])
 
 /**
@@ -139,9 +159,9 @@ export type Image2ModelSelection =
   | ({ readonly model: Image2ModelChoice; readonly quality: 'standard' } & Image2ModelAxes)
   | ({ readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
 
-/** The Image2 default: GPT Image 2 at standard quality, opaque, vendor-default effort. */
+/** The Image2 default: GPT Image 2.5 at standard quality, opaque, vendor-default effort. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2',
+  model: 'gpt-image-2.5',
   quality: 'standard',
 })
 
@@ -159,20 +179,14 @@ export interface Image2ResolvedModel {
 
 /** Vendor model id for one UI model at standard quality; absent when it has none. */
 const IMAGE2_STANDARD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
-  'gpt-image-2': 'gpt-image-2',
   'gpt-image-2.5': 'gpt-image-2.5',
-  'gpt-image-2.5-flare': undefined,
   'gpt-image-2.5-sunburst': undefined,
-  'nano-banana-2': 'nano-banana-fast',
 }
 
 /** Vendor model id for one UI model at HD quality; absent when it has none. */
 const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
-  'gpt-image-2': 'gpt-image-2-vip',
   'gpt-image-2.5': undefined,
-  'gpt-image-2.5-flare': 'gpt-image-2.5-flare',
   'gpt-image-2.5-sunburst': 'gpt-image-2.5-sunburst',
-  'nano-banana-2': 'nano-banana-2',
 }
 
 /**
@@ -199,13 +213,7 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
   if (model === undefined) {
     throw new Error(`image2: model ${selection.model} has no HD vendor model`)
   }
-  // gpt-image-2-vip's vendor route takes only `quality: 'medium'` (vendor
-  // parameter doc) and exposes no effort control of its own for the user to
-  // pick one, so force it whenever the selection did not already name a tier.
-  const vipDefault = model === 'gpt-image-2-vip' && axes.quality === undefined
-    ? { quality: 'medium' as const }
-    : {}
-  return Object.freeze({ model, imageSize: selection.size, ...axes, ...vipDefault })
+  return Object.freeze({ model, imageSize: selection.size, ...axes })
 }
 
 /**
@@ -719,7 +727,7 @@ export type Image2SplitPanelsResult =
 
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
-    /** Which of the five Image2 models this composition may run. */
+    /** Which of the Image2 models this composition may run. */
     'image2.model': Image2ModelChoice
     /** Which high-definition output sizes it may ask for. */
     'image2.hdSize': Image2HdSize

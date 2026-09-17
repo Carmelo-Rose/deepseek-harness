@@ -31,6 +31,12 @@ export const EVENT_TYPES = ['RANK_UP_150', 'RANK_UP_100', 'RANK_UP_50', 'NEW_ENT
 /** One ranking-event type from {@link EVENT_TYPES}. */
 export type LuopanEventType = typeof EVENT_TYPES[number]
 
+/** Adjacent-round movement of one product on one board. */
+export const RANK_CHANGES = ['up', 'down', 'new', 'unchanged'] as const
+
+/** One adjacent-round movement from {@link RANK_CHANGES}. */
+export type LuopanRankChange = typeof RANK_CHANGES[number]
+
 /** One collection round summarized across every scope it touched. */
 export interface LuopanRun {
   /** Round identifier: the collector's ISO-8601 UTC start timestamp. */
@@ -137,6 +143,12 @@ export interface LuopanBoardRow extends LuopanMetrics {
   category: string
   /** First-level category name. */
   industry: string
+  /** Rank in the previous captured round of this board; absent when the product was not on it. */
+  rankPrevious?: number
+  /** `rankPrevious - rank`; positive means the product climbed. Absent when there is no previous rank. */
+  rankDelta?: number
+  /** Adjacent-round movement against the previous snapshot of this board. */
+  change: LuopanRankChange
 }
 
 /** One board's requested slice, plus how large the whole board is this round. */
@@ -302,7 +314,6 @@ function intOf(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined
 }
 
-
 /**
  * Open the collector's database for reading only.
  * @param path - absolute path to `compass.db` on the deployment machine.
@@ -363,7 +374,84 @@ function readBoardRow(row: Record<string, unknown>): LuopanBoardRow {
     categoryL3: textOf(row.category_l3_name),
     category: textOf(row.category_name),
     industry: textOf(row.industry_name),
+    change: 'new',
   }
+}
+
+/**
+ * Classify one adjacent-round movement. Rank is a position, so a smaller
+ * current number is a climb.
+ * @param current - rank this round.
+ * @param previous - rank on the previous snapshot of the same board.
+ * @returns the movement label the board list and the Web card share.
+ */
+export function rankChange(current: number, previous: number): LuopanRankChange {
+  if (previous > current) return 'up'
+  if (previous < current) return 'down'
+  return 'unchanged'
+}
+
+/**
+ * Resolve the newest earlier snapshot round of one board.
+ * @param db - open read-only connection.
+ * @param scopeKey - exact board key.
+ * @param runId - the round whose predecessor is wanted.
+ * @returns that earlier `run_id`, or undefined when this is the board's first ranked snapshot.
+ */
+function previousSnapshotRunId(db: DatabaseSync, scopeKey: string, runId: string): string | undefined {
+  const row = db.prepare(
+    `SELECT run_id FROM products_snapshot WHERE scope_key = ? AND run_id < ? AND ${RANKED_ONLY}`
+    + ' ORDER BY run_id DESC LIMIT 1',
+  ).get(scopeKey, runId) as Record<string, unknown> | undefined
+  return row === undefined ? undefined : textOf(row.run_id)
+}
+
+/**
+ * Read one round's ranks for one board, keyed by product id.
+ * @param db - open read-only connection.
+ * @param runId - snapshot round.
+ * @param scopeKey - exact board key.
+ * @returns rank by product id.
+ */
+function snapshotRanks(db: DatabaseSync, runId: string, scopeKey: string): Map<string, number> {
+  const rows = db.prepare(
+    `SELECT product_id, rank FROM products_snapshot WHERE run_id = ? AND scope_key = ? AND ${RANKED_ONLY}`,
+  ).all(runId, scopeKey) as Array<Record<string, unknown>>
+  const ranks = new Map<string, number>()
+  for (const row of rows) ranks.set(textOf(row.product_id), Number(row.rank))
+  return ranks
+}
+
+/**
+ * Fill each board row's previous rank, delta, and movement from the newest
+ * earlier snapshot of the same board.
+ * @param db - open read-only connection.
+ * @param runId - the round the slices belong to.
+ * @param slices - board slices whose rows still carry `change: 'new'` from the raw read.
+ * @returns the same slices, with adjacent-round fields filled in place.
+ */
+function annotateAdjacentRanks(db: DatabaseSync, runId: string, slices: LuopanBoardSlice[]): LuopanBoardSlice[] {
+  const previousByScope = new Map<string, Map<string, number>>()
+  for (const slice of slices) {
+    const previousRunId = previousSnapshotRunId(db, slice.scopeKey, runId)
+    if (previousRunId === undefined) continue
+    previousByScope.set(slice.scopeKey, snapshotRanks(db, previousRunId, slice.scopeKey))
+  }
+  for (const slice of slices) {
+    const previous = previousByScope.get(slice.scopeKey)
+    if (previous === undefined) continue
+    slice.rows = slice.rows.map((row) => {
+      const rankPrevious = previous.get(row.productId)
+      if (rankPrevious === undefined) return row
+      return {
+        ...row,
+        rankPrevious,
+        rankDelta: rankPrevious - row.rank,
+        change: rankChange(row.rank, rankPrevious),
+      }
+    })
+  }
+  return slices
 }
 
 /** One rendered `WHERE` clause plus the bindings it consumes, in order. */
@@ -562,7 +650,8 @@ export function readBoards(db: DatabaseSync, query: BoardQuery): LuopanBoardSlic
     slices.set(scopeKey, { scopeKey, size: Number(size.size), maxRank: Number(size.max_rank), rows: [] })
   }
   for (const row of selected) slices.get(textOf(row.scope_key))?.rows.push(readBoardRow(row))
-  return [...slices.values()].filter(slice => slice.rows.length > 0)
+  const filled = [...slices.values()].filter(slice => slice.rows.length > 0)
+  return annotateAdjacentRanks(db, query.runId, filled)
 }
 
 /**

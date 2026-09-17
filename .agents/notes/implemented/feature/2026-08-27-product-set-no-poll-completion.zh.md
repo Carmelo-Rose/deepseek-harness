@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-沿用现有 jobs 路径：启动 → 会话内完成通知 → 一次 `job_output`。收紧 `product_set` 描述与启动确认文案：模型确认启动后收手，不轮询、不用 `wait:true`，收到通知后再收集一次。不以 Image2 式「模型看不见终点」的 Job Conversation Node 作为主路径；那样会挡住同会话 `onlyMain` / `onlySlots` 追问所需的终态摘要。
+沿用现有 jobs 路径：启动 → 会话内完成通知 → 一次 `job_output`。收紧 `product_set` 描述与启动确认文案：模型确认启动后收手，不轮询、不用 `wait:true`，收到通知后再收集一次。后续的[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)再次收紧该描述，并接管完成文案。不以 Image2 式「模型看不见终点」的 Job Conversation Node 作为主路径；那样会挡住同会话 `onlyMain` / `onlySlots` 追问所需的终态摘要。
 
 ## 备选方案
 
