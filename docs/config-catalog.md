@@ -272,15 +272,15 @@ Source: [`packages/api/workspace-files/src/index.ts:69`](../packages/api/workspa
 export interface Config {
   /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
   dshHome?: string
-  /** Maximum encoded bytes accepted for one submitted image. Default: 20 MiB. */
+  /** Maximum encoded bytes accepted for one submitted image. Default: 100 MiB. */
   maxImageBytes?: number
   /** Maximum image count accepted in one submitted message. Default: 20. */
   maxImagesPerMessage?: number
-  /** Maximum aggregate encoded image bytes accepted in one submitted message. Default: 200 MiB. */
+  /** Maximum aggregate encoded image bytes accepted in one submitted message. Default: 500 MiB. */
   maxMessageImageBytes?: number
-  /** Maximum intrinsic width multiplied by height accepted for one submitted image. Default: 64,000,000. */
+  /** Maximum intrinsic width multiplied by height accepted for one submitted image. Default: 268,435,456. */
   maxImagePixels?: number
-  /** Maximum intrinsic width and maximum intrinsic height accepted for one submitted image. Default: 8192px. */
+  /** Maximum intrinsic width and maximum intrinsic height accepted for one submitted image. Default: 16384px. */
   maxImageDimension?: number
   /** Total-pixel budget of the stored provider-independent normalized image. */
   normalizedImageMaxPixels?: number
@@ -825,6 +825,16 @@ export interface Config {
   node?: string
   /** Chrome DevTools Protocol endpoint of the human-logged-in browser, forwarded to catalog.mjs. */
   cdpEndpoint?: string
+  /**
+   * When true, a catalog call that finds CDP down launches `chromeStartCmd`
+   * (default `start-chrome-1688.cmd` under `aliBridgeRoot`) and waits for the
+   * endpoint before spawning catalog.mjs.
+   */
+  autoStartChrome?: boolean
+  /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
+  chromeStartCmd?: string
+  /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
+  cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
   dewu?: DewuBridgeConfigType
   /**

@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-17-attachment-admission-limit-raise.md
+2026-09-17-attachment-admission-limit-raise.md: cd21a51c5facbe6a5601999575522a2f1d561021
+2026-09-17-attachment-admission-limit-raise.zh.md: 961387fa6fca7733a349f7c183c5e7f3c1b6ba9f
