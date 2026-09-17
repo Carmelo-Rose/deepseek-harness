@@ -311,15 +311,15 @@ Source: [`packages/api/workspace-files/src/index.ts:69`](../packages/api/workspa
 export interface Config {
   /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
   dshHome?: string
-  /** Maximum encoded bytes accepted for one submitted image. Default: 20 MiB. */
+  /** Maximum encoded bytes accepted for one submitted image. Default: 100 MiB. */
   maxImageBytes?: number
   /** Maximum image count accepted in one submitted message. Default: 20. */
   maxImagesPerMessage?: number
-  /** Maximum aggregate encoded image bytes accepted in one submitted message. Default: 200 MiB. */
+  /** Maximum aggregate encoded image bytes accepted in one submitted message. Default: 500 MiB. */
   maxMessageImageBytes?: number
-  /** Maximum intrinsic width multiplied by height accepted for one submitted image. Default: 64,000,000. */
+  /** Maximum intrinsic width multiplied by height accepted for one submitted image. Default: 268,435,456. */
   maxImagePixels?: number
-  /** Maximum intrinsic width and maximum intrinsic height accepted for one submitted image. Default: 8192px. */
+  /** Maximum intrinsic width and maximum intrinsic height accepted for one submitted image. Default: 16384px. */
   maxImageDimension?: number
   /** Total-pixel budget of the stored provider-independent normalized image. */
   normalizedImageMaxPixels?: number
@@ -887,7 +887,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:46`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 
@@ -904,8 +904,23 @@ export interface Config {
   node?: string
   /** Chrome DevTools Protocol endpoint of the human-logged-in browser, forwarded to catalog.mjs. */
   cdpEndpoint?: string
+  /**
+   * When true, a catalog call that finds CDP down launches `chromeStartCmd`
+   * (default `start-chrome-1688.cmd` under `aliBridgeRoot`) and waits for the
+   * endpoint before spawning catalog.mjs.
+   */
+  autoStartChrome?: boolean
+  /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
+  chromeStartCmd?: string
+  /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
+  cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
   dewu?: DewuBridgeConfigType
+  /**
+   * adb serials to screen in parallel, one worker per phone. Empty means a
+   * single worker that omits `--serial` (bridge.py's first online device).
+   */
+  devices?: string[]
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */
@@ -954,15 +969,16 @@ export interface Config {
   productLimit?: number
   /** Rank observations `luopan_product` keeps per product; the newest are kept. */
   productPoints?: number
-  /** Product images one `luopan_events` call may attach. */
+  /** Product images one events or board call may attach to the conversation card. */
   maxImages?: number
   /** Largest product image accepted, in bytes; the CDN URL states the size before any request. */
   maxImageBytes?: number
   /** Per-image download deadline in milliseconds. */
   imageTimeoutMs?: number
   /**
-   * Whether attached product images reach the model: `auto` gates on the calling route declaring
-   * image input, `always` forces them, `never` skips downloading and attaching entirely.
+   * Whether product images reach the model. The conversation card downloads them unless this is
+   * `never`. `auto` also feeds the model when `withImages` is set and the route declares image
+   * input; `always` feeds the model whenever `withImages` is set; `never` skips download entirely.
    */
   attachImages?: string
   /** How long one statement waits for the collector's write lock, in milliseconds. */
@@ -970,7 +986,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-luopan/src/index.ts:68`](../packages/experimental/tool-luopan/src/index.ts)
+Source: [`packages/experimental/tool-luopan/src/index.ts:70`](../packages/experimental/tool-luopan/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 
@@ -1241,7 +1257,7 @@ export interface Config {
   apiKey?: string
   /** Environment variable holding the vendor API key. Defaults to `MONO_IMAGE_API_KEY`. */
   apiKeyEnv?: string
-  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2`. */
+  /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
    * Vendor `replyType` for the generate call: `json` (synchronous, the
@@ -3397,7 +3413,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-image-to-prompt/src/index.ts:29`](../packages/media/tool-image-to-prompt/src/index.ts)
+Source: [`packages/media/tool-image-to-prompt/src/index.ts:30`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -3742,7 +3758,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/media/tool-video-to-prompt/src/index.ts:74`](../packages/media/tool-video-to-prompt/src/index.ts)
+Source: [`packages/media/tool-video-to-prompt/src/index.ts:75`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-web"></a>
 
@@ -4168,6 +4184,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@deepseek-ai/dsh-experimental-auto-review` — requires `llm` · `permissionPresets` · `sessions` · `tools` ([`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts))
 - `@deepseek-ai/dsh-experimental-client-ui-agent-team` ([`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts))
 - `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` — requires `computerUse` · `tools` · `systemPrompt` ([`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts))
+- `@deepseek-ai/dsh-experimental-ui-tool-luopan` ([`packages/experimental/ui-tool-luopan/src/index.ts`](../packages/experimental/ui-tool-luopan/src/index.ts))
 - `@deepseek-ai/dsh-fs-observation-policy` ([`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts))
 - `@deepseek-ai/dsh-fs-ssh` — requires `ssh` · `sandboxPolicy` ([`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts))
 - `@deepseek-ai/dsh-goal-round-driver` — requires `agents` · `goals` · `sessions` ([`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts))
@@ -4260,6 +4277,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 - `@deepseek-ai/dsh-native-command` ([`packages/util/native-command/src/index.ts`](../packages/util/native-command/src/index.ts))
 - `@deepseek-ai/dsh-output-retention` ([`packages/util/output-retention/src/index.ts`](../packages/util/output-retention/src/index.ts))
 - `@deepseek-ai/dsh-package-manifest` ([`packages/util/package-manifest/src/index.ts`](../packages/util/package-manifest/src/index.ts))
+- `@deepseek-ai/dsh-prompt-reverse` ([`packages/media/prompt-reverse/src/index.ts`](../packages/media/prompt-reverse/src/index.ts))
 - `@deepseek-ai/dsh-remote-mock` ([`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts))
 - `@deepseek-ai/dsh-sandbox-windows-acl` ([`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts))
 - `@deepseek-ai/dsh-scope` ([`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts))

@@ -237,6 +237,7 @@ flowchart TD
     pkg_experimental_tool_dewu_bridge["experimental-tool-dewu-bridge"]
     pkg_experimental_tool_dewu_sourcing["experimental-tool-dewu-sourcing"]
     pkg_experimental_tool_luopan["experimental-tool-luopan"]
+    pkg_experimental_ui_tool_luopan["experimental-ui-tool-luopan"]
     pkg_experimental_webworker_packer["experimental-webworker-packer"]
     pkg_experimental_webworker_runtime["experimental-webworker-runtime"]
   end
@@ -296,6 +297,7 @@ flowchart TD
     pkg_media_upload["media-upload"]
     pkg_media_upload_tos["media-upload-tos"]
     pkg_product_pipeline["product-pipeline"]
+    pkg_prompt_reverse["prompt-reverse"]
     pkg_tool_generate_image["tool-generate-image"]
     pkg_tool_image_to_prompt["tool-image-to-prompt"]
     pkg_tool_product_pipeline["tool-product-pipeline"]
@@ -943,6 +945,7 @@ flowchart TD
   pkg_tool_generate_image --> pkg_tools
   pkg_tool_image_to_prompt --> pkg_attachment
   pkg_tool_image_to_prompt --> pkg_invariants
+  pkg_tool_image_to_prompt --> pkg_prompt_reverse
   pkg_tool_image_to_prompt --> pkg_tools
   pkg_tool_product_pipeline --> pkg_invariants
   pkg_tool_product_pipeline --> pkg_jobs
@@ -952,6 +955,7 @@ flowchart TD
   pkg_tool_video_to_prompt --> pkg_fs
   pkg_tool_video_to_prompt --> pkg_invariants
   pkg_tool_video_to_prompt --> pkg_media_upload
+  pkg_tool_video_to_prompt --> pkg_prompt_reverse
   pkg_tool_video_to_prompt --> pkg_tools
   pkg_tool_video_to_prompt --> pkg_video_resolve
   pkg_agent_presets --> pkg_agent
@@ -1446,6 +1450,7 @@ flowchart TD
 | [`client-web`](../packages/client/web) | `client` | — |
 | [`experimental-agent-team-profile`](../packages/experimental/agent-team-profile) | `experimental` | — |
 | [`experimental-agent-team-web-profile`](../packages/experimental/agent-team-web-profile) | `experimental` | — |
+| [`experimental-ui-tool-luopan`](../packages/experimental/ui-tool-luopan) | `experimental` | — |
 | [`experimental-webworker-packer`](../packages/experimental/webworker-packer) | `experimental` | — |
 | [`client-ui-cordis`](../packages/extensions/ui-cordis) | `extensions` | — |
 | [`cordis-client-runner`](../packages/extensions/cordis-client-runner) | `extensions` | — |
@@ -1455,6 +1460,7 @@ flowchart TD
 | [`host-open-in-app`](../packages/host/open-in-app) | `host` | — |
 | [`host-webserver`](../packages/host/webserver) | `host` | — |
 | [`media-upload`](../packages/media/media-upload) | `media` | — |
+| [`prompt-reverse`](../packages/media/prompt-reverse) | `media` | — |
 | [`ui-image-to-prompt`](../packages/media/ui-image-to-prompt) | `media` | — |
 | [`ui-product-pipeline`](../packages/media/ui-product-pipeline) | `media` | — |
 | [`ui-video-to-prompt`](../packages/media/ui-video-to-prompt) | `media` | — |
@@ -1610,9 +1616,9 @@ flowchart TD
 | [`tool-lsp`](../packages/lsp/tool-lsp) | `lsp` | [`llm`](../packages/llm/llm), [`lsp`](../packages/lsp/lsp), [`system-prompt`](../packages/core/system-prompt), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |
 | [`mcp-resources`](../packages/mcp/mcp-resources) | `mcp` | [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`tool-generate-image`](../packages/media/tool-generate-image) | `media` | [`attachment`](../packages/attachment/attachment), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`tools`](../packages/core/tools) |
-| [`tool-image-to-prompt`](../packages/media/tool-image-to-prompt) | `media` | [`attachment`](../packages/attachment/attachment), [`invariants`](../packages/runtime-diagnostics/invariants), [`tools`](../packages/core/tools) |
+| [`tool-image-to-prompt`](../packages/media/tool-image-to-prompt) | `media` | [`attachment`](../packages/attachment/attachment), [`invariants`](../packages/runtime-diagnostics/invariants), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools) |
 | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | `media` | [`invariants`](../packages/runtime-diagnostics/invariants), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`product-pipeline`](../packages/media/product-pipeline), [`tools`](../packages/core/tools) |
-| [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | `media` | [`fs`](../packages/fs/fs), [`invariants`](../packages/runtime-diagnostics/invariants), [`media-upload`](../packages/media/media-upload), [`tools`](../packages/core/tools), [`video-resolve`](../packages/media/video-resolve) |
+| [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | `media` | [`fs`](../packages/fs/fs), [`invariants`](../packages/runtime-diagnostics/invariants), [`media-upload`](../packages/media/media-upload), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools), [`video-resolve`](../packages/media/video-resolve) |
 | [`agent-presets`](../packages/preset/agent-presets) | `preset` | [`agent`](../packages/core/agent), [`atomic-write`](../packages/util/atomic-write), [`home-paths`](../packages/util/home-paths), [`invariants`](../packages/runtime-diagnostics/invariants), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`settings`](../packages/settings/settings), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
 | [`schedule`](../packages/schedule/schedule) | `schedule` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-projection`](../packages/session/session-projection), [`tools`](../packages/core/tools) |
 | [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy) | `session` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`tools`](../packages/core/tools) |
