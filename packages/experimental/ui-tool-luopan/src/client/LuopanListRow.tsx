@@ -52,7 +52,7 @@ function ProductThumb({
   title: string
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
-  onOpen: (() => void) | undefined
+  onOpen: ((previewSrc: string) => void) | undefined
 }) {
   const [src, setSrc] = useState<string | undefined>(
     image === undefined ? undefined : loadImage.peek?.(image, 'display'),
@@ -65,6 +65,8 @@ function ProductThumb({
     let cancelled = false
     void loadImage(image, 'display').then((url) => {
       if (!cancelled) setSrc(url)
+    }, () => {
+      // Leave the missing placeholder when the display read fails.
     })
     return () => { cancelled = true }
   }, [image, loadImage])
@@ -81,9 +83,13 @@ function ProductThumb({
       className={css.thumbButton}
       title={t('image.open')}
       aria-label={t('image.openNamed', { title })}
-      onClick={onOpen}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onOpen(src)
+      }}
     >
-      <img className={css.thumb} src={src} alt={alt} />
+      <img className={css.thumb} src={src} alt={alt} draggable={false} />
     </button>
   )
 }
@@ -95,7 +101,7 @@ function ProductRow({
   row: LuopanCardRow
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
-  onOpen: (() => void) | undefined
+  onOpen: ((previewSrc: string) => void) | undefined
 }) {
   const title = rowTitle(row)
   const name = row.url.length > 0
@@ -121,34 +127,41 @@ function ProductRow({
  * when that read lands — the same hand-off transcript galleries use.
  */
 function ProductLightbox({
-  gallery, index, loadImage, t, onClose, onMove,
+  gallery, index, previewSrc, loadImage, t, onClose, onMove,
 }: {
   gallery: readonly GalleryEntry[]
   index: number
+  /** Display URL the opener already resolved — keeps the dialog visible while original loads. */
+  previewSrc: string
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
   onClose: () => void
-  onMove: (next: number) => void
+  onMove: (next: number, previewSrc: string) => void
 }) {
   const entry = gallery[index]
-  const [src, setSrc] = useState<string | undefined>(() => (
-    entry === undefined ? undefined : loadImage.peek?.(entry.image, 'display')
-  ))
+  const [src, setSrc] = useState(previewSrc)
   useEffect(() => {
-    if (entry === undefined) {
-      setSrc(undefined)
-      return
-    }
-    const peeked = loadImage.peek?.(entry.image, 'display')
-      ?? loadImage.peek?.(entry.image, 'original')
-    setSrc(peeked)
+    setSrc(previewSrc)
+  }, [previewSrc, index])
+  useEffect(() => {
+    if (entry === undefined) return
     let cancelled = false
+    const peeked = loadImage.peek?.(entry.image, 'original')
+      ?? loadImage.peek?.(entry.image, 'display')
+    if (peeked !== undefined) setSrc(peeked)
     void loadImage(entry.image, 'original').then((url) => {
       if (!cancelled) setSrc(url)
+    }, () => {
+      // Keep the tile's display URL when the original read fails.
+      void loadImage(entry.image, 'display').then((url) => {
+        if (!cancelled) setSrc(url)
+      }, () => {
+        // The opener already supplied previewSrc; leave it on screen.
+      })
     })
     return () => { cancelled = true }
   }, [entry, loadImage])
-  if (entry === undefined || src === undefined) return null
+  if (entry === undefined) return null
   const multi = gallery.length > 1
   return (
     <ImageLightbox
@@ -161,8 +174,26 @@ function ProductLightbox({
       }}
       onClose={onClose}
       {...multi ? {
-        onPrev: () => onMove((index - 1 + gallery.length) % gallery.length),
-        onNext: () => onMove((index + 1) % gallery.length),
+        onPrev: () => {
+          const next = (index - 1 + gallery.length) % gallery.length
+          const nextEntry = gallery[next]
+          const nextSrc = nextEntry === undefined
+            ? previewSrc
+            : loadImage.peek?.(nextEntry.image, 'display')
+              ?? loadImage.peek?.(nextEntry.image, 'original')
+              ?? previewSrc
+          onMove(next, nextSrc)
+        },
+        onNext: () => {
+          const next = (index + 1) % gallery.length
+          const nextEntry = gallery[next]
+          const nextSrc = nextEntry === undefined
+            ? previewSrc
+            : loadImage.peek?.(nextEntry.image, 'display')
+              ?? loadImage.peek?.(nextEntry.image, 'original')
+              ?? previewSrc
+          onMove(next, nextSrc)
+        },
       } : {}}
     />
   )
@@ -192,10 +223,10 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
         : [{ row, image: row.image, title: rowTitle(row) }]
     ))
     : []
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const [lightbox, setLightbox] = useState<{ index: number, previewSrc: string } | null>(null)
   useEffect(() => {
-    if (lightboxIndex !== null && lightboxIndex >= gallery.length) setLightboxIndex(null)
-  }, [gallery.length, lightboxIndex])
+    if (lightbox !== null && lightbox.index >= gallery.length) setLightbox(null)
+  }, [gallery.length, lightbox])
   return (
     <div className={css.card} data-tool={toolName} data-state={model.state}>
       <div className={css.header}>
@@ -237,7 +268,9 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
                       loadImage={loadImage}
                       row={row}
                       t={t}
-                      onOpen={openIndex < 0 ? undefined : () => setLightboxIndex(openIndex)}
+                      onOpen={openIndex < 0
+                        ? undefined
+                        : (previewSrc) => setLightbox({ index: openIndex, previewSrc })}
                     />
                   )
                 })}
@@ -248,14 +281,15 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
       {!showList && model.fallbackText !== null ? (
         <pre className={css.fallback} data-error={model.state === 'error' || undefined}>{model.fallbackText}</pre>
       ) : null}
-      {lightboxIndex !== null ? (
+      {lightbox !== null ? (
         <ProductLightbox
           gallery={gallery}
-          index={lightboxIndex}
+          index={lightbox.index}
+          previewSrc={lightbox.previewSrc}
           loadImage={loadImage}
           t={t}
-          onClose={() => setLightboxIndex(null)}
-          onMove={setLightboxIndex}
+          onClose={() => setLightbox(null)}
+          onMove={(index, previewSrc) => setLightbox({ index, previewSrc })}
         />
       ) : null}
     </div>

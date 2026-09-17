@@ -136,9 +136,10 @@ describe('LuopanListRow', () => {
       expect(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' })).toBeTruthy()
     })
     fireEvent.click(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' }))
+    // The dialog must open on the tile URL immediately — do not wait for original.
+    expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:thumb')
     await waitFor(() => {
-      const dialog = screen.getByRole('dialog', { name: '商品主图预览' })
-      expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:original')
+      expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:original')
     })
     expect(loader).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), 'original')
     fireEvent.click(screen.getByRole('button', { name: '下一张商品主图' }))
@@ -149,6 +150,26 @@ describe('LuopanListRow', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '关闭主图预览' }))
     expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull()
+  })
+
+  it('keeps the display URL when the original read rejects', async () => {
+    const loader = Object.assign(
+      vi.fn(async (_ref: unknown, variant: string) => {
+        if (variant === 'original') throw new Error('original denied')
+        return 'blob:thumb'
+      }),
+      { peek: () => 'blob:thumb' },
+    )
+    render(<LuopanListRow {...props(settled(), { loadImage: loader as LuopanListRowProps['loadImage'] })} />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' })).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole('button', { name: '放大查看 冰丝防晒面罩 主图' }))
+    expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:thumb')
+    await waitFor(() => {
+      expect(loader).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1' }), 'original')
+    })
+    expect(screen.getByRole('dialog', { name: '商品主图预览' }).querySelector('img')?.getAttribute('src')).toBe('blob:thumb')
   })
 
   it('uses a peeked URL immediately and still refreshes after the loader settles', async () => {
