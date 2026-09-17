@@ -160,6 +160,58 @@ function isValidTimeZone(zone: string): boolean {
 }
 
 /**
+ * Coerce one submitted `allow` value to the JS type the catalog declares for
+ * its key (`valueKind`). A browser form only ever hands back strings — an
+ * HTML `dataset` attribute has no numeric type — so a slot-count axis like
+ * `image2.variants` arrives as `'1'`, `'2'`, … even though the consumer
+ * declared the numbers `1`, `2`, … . `entitlementPolicy.declare()` compares
+ * configured values against the vocabulary with `===`, which a string never
+ * satisfies against a number, so writing the raw string through would pass
+ * this module's own checks (see below) yet throw at the next tenant spawn and
+ * silently drop every entitlement declared alongside it. Coercing here, once,
+ * is what keeps the generated overlay's value types matching the vocabulary
+ * that will actually compare them.
+ * @param value - the submitted value, of whatever type JSON produced.
+ * @param valueKind - the catalog's declared type for this axis.
+ * @returns the coerced value, or undefined when it cannot be represented as
+ *   that kind (e.g. a non-numeric string for a number axis).
+ */
+function coerceEntitlementValue(value: unknown, valueKind: 'string' | 'number'): EntitlementValue | undefined {
+  if (valueKind === 'number') {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
+    return undefined
+  }
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  return undefined
+}
+
+/**
+ * Rebuild a draft's `allow` values through {@link coerceEntitlementValue}, so
+ * whatever a caller wrote to disk carries the exact JS types the runtime
+ * vocabulary uses. Call only after {@link validateEntitlements} reports no
+ * problems: every value is assumed coercible, and one that is not falls back
+ * to itself unchanged rather than being dropped, so a bug here fails loud (a
+ * stray string in the generated YAML) instead of silently narrowing an axis
+ * to fewer values than the operator asked for.
+ * @param catalog - the generated catalog, the only authority on value kinds.
+ * @param draft - a draft already checked by {@link validateEntitlements}.
+ * @returns the same draft with every `allow` value in its declared type.
+ */
+function normalizeEntitlementDraft(catalog: EntitlementCatalog, draft: EntitlementDraft): EntitlementDraft {
+  const byKey = new Map(catalog.keys.map(entry => [entry.key, entry]))
+  const allow: Record<string, readonly EntitlementValue[]> = {}
+  for (const [key, values] of Object.entries(draft.allow)) {
+    const entry = byKey.get(key)
+    allow[key] = entry === undefined
+      ? values
+      : values.map(value => coerceEntitlementValue(value, entry.valueKind) ?? value)
+  }
+  return { ...draft, allow }
+}
+
+/**
  * Check a draft against the catalog before anything is written.
  *
  * Every problem is collected rather than thrown on the first one: an operator
@@ -187,7 +239,13 @@ export function validateEntitlements(catalog: EntitlementCatalog, draft: Entitle
     }
     const vocabulary = new Set(entry.values.map(value => String(value)))
     for (const value of values) {
-      if (!vocabulary.has(String(value))) {
+      // Membership is checked on the coerced value so a type mismatch (a
+      // string where the vocabulary is numbers) is rejected the same as an
+      // unknown value would be, rather than passing because `String(value)`
+      // happens to match — that leniency is exactly what let a bad type reach
+      // the generated overlay and fail at the runtime `===` check instead.
+      const coerced = coerceEntitlementValue(value, entry.valueKind)
+      if (coerced === undefined || !vocabulary.has(String(coerced))) {
         problems.push({
           path: `allow.${key}`,
           message: `${JSON.stringify(String(value))} is not one of ${entry.values.join(', ')}`,
@@ -495,14 +553,21 @@ export function writeRoleEntitlements(
   if (problems.length > 0) {
     throw new Error(`gateway admin: refusing the draft:\n${problems.map(problem => `  ${problem.path}: ${problem.message}`).join('\n')}`)
   }
+  // Retype `allow` values to the vocabulary's own kind before either write: a
+  // browser form hands back strings for a numeric axis (an HTML `dataset` has
+  // no numeric type), and validation above only checked those values are
+  // legal, not that they will still match at runtime. Writing the raw string
+  // would round-trip into the generated overlay looking correct and then fail
+  // `entitlementPolicy.declare()`'s `===` check on the next tenant spawn.
+  const normalized = normalizeEntitlementDraft(catalog, draft)
 
   const file = join(config.consoleOverlayDir, `${role}.cordis.patch.yml`)
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, renderRoleOverlay(role, draft))
+  writeFileSync(file, renderRoleOverlay(role, normalized))
 
   const roles = state.roles.some(entry => entry.name === role)
-    ? state.roles.map(entry => (entry.name === role ? { ...entry, entitlements: draft } : entry))
-    : [...state.roles, { name: role, isProtected: Object.hasOwn(config.rolePatches, role), entitlements: draft }]
+    ? state.roles.map(entry => (entry.name === role ? { ...entry, entitlements: normalized } : entry))
+    : [...state.roles, { name: role, isProtected: Object.hasOwn(config.rolePatches, role), entitlements: normalized }]
   saveConsoleState(config, { roles })
 
   const axes = Object.keys(draft.allow).length

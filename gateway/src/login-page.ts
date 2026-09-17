@@ -38,6 +38,7 @@ const STYLE = `
   button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff;
     font: inherit; font-weight: 600; cursor: pointer; }
   button.danger { background: var(--danger); }
+  button:disabled { opacity: .6; cursor: default; }
   .error { margin: 0 0 14px; padding: 9px 11px; border-radius: 8px; font-size: 13px; color: var(--danger);
     border: 1px solid currentColor; }
   .foot { margin: 18px 0 0; font-size: 12px; color: var(--muted); }
@@ -61,7 +62,7 @@ function page(title: string, body: string): string {
 export function renderLoginPage(error?: string): string {
   return page('DSH 登录', `
   ${error === undefined ? '' : `<p class="error">${escapeHtml(error)}</p>`}
-  <form method="post" action="/__gw/login">
+  <form method="post" action="/__gw/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='登录中…'">
     <label for="user">用户名</label>
     <input id="user" name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
     <label for="password">密码</label>
