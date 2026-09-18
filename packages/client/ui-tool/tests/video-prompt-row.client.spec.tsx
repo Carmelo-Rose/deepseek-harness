@@ -116,7 +116,10 @@ describe('VideoPromptRow output modules', () => {
     const view = renderRow(result())
 
     fireEvent.click(view.getByRole('button', { name: '复制总结' }))
-    expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
+    // Flush the clipboard promise without relying on waitFor's setTimeout
+    // (this case fakes setTimeout to pin the 1500ms echo).
+    await act(async () => { await Promise.resolve() })
+    expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
 
     act(() => { vi.advanceTimersByTime(1499) })
     expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
