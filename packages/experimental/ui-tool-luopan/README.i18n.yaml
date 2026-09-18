@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/ui-tool-luopan/README.md
 README.md: dcc9c54aa85263ee610d7de5ed54bb0d700ce04b
-README.zh.md: 93141e9eb43262a844411b721d454664b3ee9bd8
+README.zh.md: 8f60fb6814c446461811918c868f2aa0c6c6d2dc

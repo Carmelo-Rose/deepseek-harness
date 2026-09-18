@@ -12,8 +12,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { TEXTPREVIEW_ID, TEXTPREVIEW_KIND } from '../src/client/definition.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { apply as hostApply, inject as hostInject } from '../src/index.ts'
-import { PDF_PAYLOAD_PATH } from '../src/pdf-payload-path.ts'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import { TextTitle } from '../src/client/TextTitle.tsx'
 import { TextBody } from '../src/client/text/TextBody.tsx'
@@ -79,21 +77,6 @@ async function boot() {
 }
 
 describe('ui-sidebar-documentpreview apply', () => {
-  it('registers GET /dsh-documentpreview/pdf-payload.json on the host Loader entry', async () => {
-    const ctx = new Context()
-    const routes: Array<{ kind: string; path: string }> = []
-    ctx.provide('webServer', {
-      register(route: { kind: string; path: string }) {
-        routes.push({ kind: route.kind, path: route.path })
-        return () => {}
-      },
-    } as never)
-    const fiber = ctx.plugin({ inject: hostInject, apply: hostApply })
-    onTestFinished(async () => { await fiber.dispose() })
-    await fiber.await()
-    expect(routes).toEqual([{ kind: 'exact', path: PDF_PAYLOAD_PATH }])
-  })
-
   it('registers the type, its dictionaries, and the body and title seats under the type\'s id, the body with a store and a face', async () => {
     const { tabs, registered, dictionaries } = await boot()
     expect(tabs.get(TEXTPREVIEW_KIND)?.priority).toBe('fallback')

@@ -10,8 +10,11 @@ set ERR=%ERRORLEVEL%
 echo.
 if %ERR% neq 0 (
   echo FAILED with exit code %ERR%.
+  echo Window stays open so you can read the error above.
   pause
   exit /b %ERR%
 )
-echo OK. Window can be closed; server keeps running in background.
-pause
+echo OK. Server is running in background on port 3080.
+echo Closing automatically in 3 seconds - press any key to close now.
+timeout /t 3 >nul 2>&1
+exit /b 0

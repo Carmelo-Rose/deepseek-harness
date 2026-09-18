@@ -123,17 +123,17 @@ describe('runSourcing conclusions', () => {
       imagePath: markdownLocalImagePath(join(reportDir(), 'images', '90001.jpg')),
     }])
     const output = renderSourcingJobOutput(result)
-    expect(output).toContain('合格 1 / 命中 1 / 失败 1')
+    expect(output).toContain('✅ 无同款 1 / ⚠️ 有同款 1 / ❌ 筛选异常 1')
     expect(output).toContain(`![测试帽子 1](${result.qualified[0]!.imagePath})`)
     expect(output).toContain('[测试帽子 1](https://detail.1688.com/offer/90001.html)')
     expect(output).toContain('不要改成只有标题的表格')
 
     const csv = readReport()
     expect(csv.startsWith('﻿')).toBe(true)
-    expect(csv).toContain('"1","合格","90001"')
-    expect(csv).toContain('"2","命中","90002"')
+    expect(csv).toContain('"1","无同款","90001"')
+    expect(csv).toContain('"2","有同款","90002"')
     expect(csv).toContain('得物商品 2')
-    expect(csv).toContain('"3","失败","90003"')
+    expect(csv).toContain('"3","筛选异常","90003"')
     expect(csv).toContain('无法解析的 JSON')
 
     expect(readFileSync(join(reportDir(), 'qualified.txt'), 'utf8'))
@@ -284,7 +284,7 @@ describe('renderSourcingJobOutput gallery', () => {
     expect(output).toContain(`![款 1](${gallery[0]!.imagePath})`)
     expect(output).toContain('[款 1](https://detail.1688.com/offer/1.html)')
     expect(output).not.toContain(`![款 ${String(QUALIFIED_GALLERY_LIMIT + 1)}]`)
-    expect(output).toContain('另有 2 款合格未嵌入主图')
+    expect(output).toContain('另有 2 款无同款未嵌入主图')
     expect(output).not.toContain('已有同款')
   })
 
@@ -297,7 +297,7 @@ describe('renderSourcingJobOutput gallery', () => {
       tally: { qualified: 0, matched: 1, failed: 0, total: 1 },
       qualified: [],
     })
-    expect(output).toContain('合格清单：无。')
+    expect(output).toContain('无同款清单：无。')
     expect(output).not.toContain('不要改成只有标题的表格')
   })
 })

@@ -128,10 +128,29 @@ function Stop-WebOnPort {
 }
 
 function Write-LaunchCmd {
+  # This helper regenerates the launcher on every run. Carry over any manually added
+  # `set VAR=value` lines (e.g. DEWU_SERIALS, consumed by examples/web-cordis/product-pipeline.cordis.yml)
+  # so a restart does not silently drop local environment overrides.
+  $envLines = @()
+  try {
+    if (Test-Path -LiteralPath $LaunchCmd) {
+      $envLines = @(Get-Content -LiteralPath $LaunchCmd -ErrorAction Stop | Where-Object { $_ -match '^\s*set\s+\w+=' })
+    }
+  }
+  catch {
+    Write-Step "Could not carry over launcher env lines: $($_.Exception.Message)"
+    $envLines = @()
+  }
+  if ($envLines.Count -gt 0) {
+    $names = ($envLines | ForEach-Object { (($_ -split '=', 2)[0]).Trim() }) -join ', '
+    Write-Step "Preserving launcher env: $names"
+  }
+
   $lines = @(
     '@echo off'
     "cd /d $Repo"
-    ('"{0}" --import tsx apps/cli/src/bin.ts web --patch examples/web-cordis/product-pipeline.cordis.yml --no-open --trusted-host 192.168.1.198 --port {1} > "{2}" 2>&1' -f $NodeExe, $Port, $LogPath)
+  ) + $envLines + @(
+    ('"{0}" --import tsx apps/cli/src/bin.ts web --patch examples/web-cordis/product-pipeline.cordis.yml --host 127.0.0.1 --port {1} > "{2}" 2>&1' -f $NodeExe, $Port, $LogPath)
   )
   Set-Content -LiteralPath $LaunchCmd -Value $lines -Encoding ASCII
 }
