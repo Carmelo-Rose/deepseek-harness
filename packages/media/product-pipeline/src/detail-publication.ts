@@ -14,15 +14,15 @@ import { atomicPublish } from './publish.ts'
 const execFileAsync = promisify(execFile)
 
 /**
- * Mark the recovery root hidden in Explorer. A leading dot only hides it on
+ * Mark a file or directory hidden in Explorer. A leading dot only hides it on
  * POSIX; on Windows it otherwise sits in the operator's delivery folder
  * looking like a stray artifact. Best-effort: visibility is not worth failing
  * a run over.
- * @param dir - recovery root to hide.
+ * @param target - file or directory to hide.
  */
-async function hideOnWindows(dir: string): Promise<void> {
+async function hideOnWindows(target: string): Promise<void> {
   if (process.platform !== 'win32') return
-  await execFileAsync('attrib', ['+h', dir]).catch(() => {})
+  await execFileAsync('attrib', ['+h', target]).catch(() => {})
 }
 
 const recordSchema = z.object({
@@ -133,6 +133,7 @@ export async function openDetailPublication(input: {
       }
       await writeFile(path.join(stage, '.dsh-template.json'), JSON.stringify(identity))
       await atomicPublish(stage, path.join(destination, 'images'))
+      await hideOnWindows(path.join(destination, 'images', '.dsh-template.json'))
       await rm(root, { recursive: true, force: true })
       return true
     },

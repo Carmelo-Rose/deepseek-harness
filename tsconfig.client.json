@@ -33,7 +33,11 @@
     "scripts/bundle-input-isolation.ts",
     "scripts/*.client.spec.ts",
     "scripts/client-bundle-css.spec.ts",
-    "scripts/client-bundle-purity.spec.ts"
+    "scripts/client-bundle-purity.spec.ts",
+    // Package generators are not in their package's own `include` (which is `src`
+    // only); the spec that gates one lives under the tests glob below, so the
+    // generator it imports is named here explicitly, matching tsconfig.host.json.
+    "packages/client/ui-image2/scripts/author-pose-master.ts"
   ],
   // A `*.host.spec.ts` covers the Host half of a split client package and
   // belongs to the host aggregate, which excludes this program's `*.client.*`

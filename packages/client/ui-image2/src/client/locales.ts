@@ -187,7 +187,7 @@ export const zh = {
   'template.tpl-transparent.title': '透明底图',
   'template.tpl-transparent.description': '抠图/贴纸/商品 PNG，透明背景',
   'template.tpl-scarf-fold.title': '围巾标准摆拍',
-  'template.tpl-scarf-fold.description': '一次四摆法各一：环扣横压、环扣结、叠方、披绕',
+  'template.tpl-scarf-fold.description': '一次四摆法各一：环扣横压、环扣盘绕、卷领垂幅、环扣结',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -387,5 +387,5 @@ export const en = {
   'template.tpl-transparent.title': 'Transparent background',
   'template.tpl-transparent.description': 'Cutout / sticker / product PNG, alpha background',
   'template.tpl-scarf-fold.title': 'Scarf studio fold',
-  'template.tpl-scarf-fold.description': 'Four fixed poses in one send: loop press, knot loop, stacked square, drape wrap',
+  'template.tpl-scarf-fold.description': 'Four fixed poses in one send: loop press, coil band, roll collar, knot',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>

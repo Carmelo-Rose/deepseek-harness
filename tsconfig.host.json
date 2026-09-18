@@ -133,6 +133,9 @@
     "apps/web/stress-tests/reasoning-chunks.stress.ts",
     "apps/cli/tests/**/*.ts",
     "apps/desktop/scripts/**/*.ts",
+    // Package generators are not in their package's own `include` (which is `src`
+    // only), so a generator covered by a gated spec is named here explicitly.
+    "packages/client/ui-image2/scripts/author-pose-master.ts",
     "apps/desktop/tests/**/*.ts",
     "apps/desktop-host/tests/**/*.ts",
     "benchmarks/**/*.ts",
