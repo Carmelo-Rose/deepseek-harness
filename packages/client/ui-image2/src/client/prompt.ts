@@ -7,9 +7,10 @@
  * follow in the order they appear in the text. A subject whose picture is
  * already on the rail (or already appended by an earlier chip) reuses that
  * slot instead of sending the same image twice, so `参考图N` always names the
- * position the vendor actually sees. A template base image precedes
- * these planned slots; its position counts toward subject numbering, the
- * six-image cap, and the numbering note.
+ * position the vendor actually sees. Template base images precede
+ * these planned slots; each vendor call sees one leading master, and that
+ * position counts toward subject numbering, the six-image cap, and the
+ * numbering note.
  */
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {
@@ -59,7 +60,7 @@ export interface Image2PlanInput {
   readonly note: (count: number) => string
   /**
    * Template images preceding the planned slots, counted in subject positions
-   * and against the six-image cap. Scarf-fold uses one fixed base image.
+   * and against the six-image cap. Each vendor call sees one leading master.
    */
   readonly leadingSlotCount?: number
 }

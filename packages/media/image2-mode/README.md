@@ -29,7 +29,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }` (a new job) | `session-not-found`, `job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }` (merged) | `session-not-found`, `job-not-found`, `slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |

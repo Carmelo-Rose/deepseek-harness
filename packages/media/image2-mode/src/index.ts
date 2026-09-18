@@ -23,8 +23,8 @@ import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, isImage2ModelSelection, resolveImage2Model,
-  withDefaultImage2Effort,
+  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2SlotReferences, isImage2ModelSelection,
+  resolveImage2Model, withDefaultImage2Effort,
 } from './types.ts'
 import type {
   Image2AspectRatio,
@@ -86,8 +86,8 @@ export type * from './types.ts'
 export {
   IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_TEMPLATE_TITLE_MAX,
-  IMAGE2_VARIANT_COUNTS, image2SupportsBackground, image2SupportsEffort, isImage2ModelSelection,
-  resolveImage2Model,
+  IMAGE2_VARIANT_COUNTS, image2SlotReferences, image2SupportsBackground, image2SupportsEffort,
+  isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 export {
   image2HistoryDomainSpec, image2HistoryItemSchema, image2SavedTemplateSchema,
@@ -324,6 +324,38 @@ function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
 }
 
 /**
+ * Kernel reference fields for one Image2 run: a shared list, or one list per
+ * slot when the job stored leading masters.
+ * @param input - admitted references, slot count, and optional master count.
+ * @returns the kernel generate fields; empty when the run has no references.
+ */
+function kernelReferenceFields(input: {
+  readonly references: readonly ImageAttachmentRef[]
+  readonly variants: Image2VariantCount
+  readonly slotMasterCount?: Image2VariantCount
+}): { readonly referenceImages: readonly ImageAttachmentRef[] }
+  | { readonly slotReferenceImages: readonly (readonly ImageAttachmentRef[])[] }
+  | Record<string, never> {
+  if (input.references.length === 0) return {}
+  const masters = input.slotMasterCount
+  if (masters === undefined) return { referenceImages: input.references }
+  if (masters !== input.variants) {
+    throw new Error(`image2: slotMasterCount must equal variants (${String(input.variants)}), got ${String(masters)}`)
+  }
+  if (input.references.length < masters) {
+    throw new Error(`image2: slotMasterCount ${String(masters)} needs at least that many images, got ${String(input.references.length)}`)
+  }
+  const perSlot = 1 + (input.references.length - masters)
+  if (perSlot > MAX_REFERENCE_IMAGES) {
+    throw new Error(`image2: each slot accepts at most ${String(MAX_REFERENCE_IMAGES)} reference images, got ${String(perSlot)}`)
+  }
+  return {
+    slotReferenceImages: Array.from({ length: masters }, (_, index) =>
+      image2SlotReferences(input.references, masters, index)),
+  }
+}
+
+/**
  * Check one saved template's title. The composer enforces the same bounds
  * before it calls, so a blank or over-long title here is a caller defect
  * rather than a business outcome and is refused loudly.
@@ -486,14 +518,17 @@ export class Image2ModeService extends TypertRemoteService {
   /**
    * Start one generation: admit references, append start, drive the kernel,
    * append progress/end, persist history, and return the terminal snapshot.
-   * @param request - live Session, prompt, aspect ratio, variants, and images.
+   * @param request - live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.
    * @returns the terminal snapshot or `session-not-found`.
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
-    const references = await this.admitImages(request.images)
+    if (request.slotMasterCount !== undefined && request.slotMasterCount !== request.variants) {
+      throw new Error(`image2: slotMasterCount must equal variants (${String(request.variants)}), got ${String(request.slotMasterCount)}`)
+    }
+    const references = await this.admitImages(request.images, request.slotMasterCount)
     return this.startJob({
       session,
       sessionId: request.sessionId,
@@ -503,6 +538,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       references,
+      slotMasterCount: request.slotMasterCount,
     })
   }
 
@@ -531,6 +567,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: row.aspectRatio,
       variants: row.variants,
       references: row.references,
+      slotMasterCount: row.slotMasterCount,
     })
   }
 
@@ -550,6 +587,7 @@ export class Image2ModeService extends TypertRemoteService {
     aspectRatio: Image2AspectRatio
     variants: Image2VariantCount
     references: readonly ImageAttachmentRef[]
+    slotMasterCount?: Image2VariantCount
   }): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const quotaDenial = this.admitEntitlements(selection, input.variants)
@@ -575,6 +613,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: input.variants,
       snapshot,
       references: input.references,
+      ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
       favorite: false,
     }))
     if (quotaDenial !== undefined) {
@@ -595,7 +634,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: input.variants,
       model: resolved.model,
       ...kernelModelFields(resolved),
-      ...input.references.length === 0 ? {} : { referenceImages: input.references },
+      ...kernelReferenceFields(input),
     }, {
       onUpdate: (kernelSnapshot) => {
         const checkpoint = snapshotOf(kernelSnapshot)
@@ -677,13 +716,14 @@ export class Image2ModeService extends TypertRemoteService {
       // and references it re-runs with are the ones that produced the hole in
       // this grid. The model is the row's own, unless `override` names a
       // downgrade target for this one slot.
+      const slotRefs = image2SlotReferences(row.references, row.slotMasterCount, request.index)
       const run = this.ctx.imageGeneration.generate({
         prompt: row.generationPrompt,
         aspectRatio: row.aspectRatio,
         variants: 1,
         model: resolved.model,
         ...kernelModelFields(resolved),
-        ...row.references.length === 0 ? {} : { referenceImages: row.references },
+        ...slotRefs.length === 0 ? {} : { referenceImages: slotRefs },
       }, {
         onUpdate: (kernelSnapshot) => {
           const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), override)
@@ -923,10 +963,22 @@ export class Image2ModeService extends TypertRemoteService {
   /** Admit uploads and pass through already-admitted attachment references. */
   private async admitImages(
     images: readonly Image2GenerateImage[] | undefined,
+    slotMasterCount?: Image2VariantCount,
   ): Promise<readonly ImageAttachmentRef[]> {
-    if (images === undefined || images.length === 0) return EMPTY_REFS
-    if (images.length > MAX_REFERENCE_IMAGES) {
-      throw new Error(`image2: at most ${String(MAX_REFERENCE_IMAGES)} reference images, got ${String(images.length)}`)
+    if (images === undefined || images.length === 0) {
+      if (slotMasterCount !== undefined) {
+        throw new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got 0`)
+      }
+      return EMPTY_REFS
+    }
+    const max = slotMasterCount === undefined
+      ? MAX_REFERENCE_IMAGES
+      : slotMasterCount + (MAX_REFERENCE_IMAGES - 1)
+    if (images.length > max) {
+      throw new Error(`image2: at most ${String(max)} reference images, got ${String(images.length)}`)
+    }
+    if (slotMasterCount !== undefined && images.length < slotMasterCount) {
+      throw new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got ${String(images.length)}`)
     }
     const refs: ImageAttachmentRef[] = []
     const uploads: EncodedImageAttachment[] = []

@@ -4,6 +4,9 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2WithDefaultEffort } from './constants.ts'
 import { SCARF_FOLD_BASE_IMAGE } from './scarf-fold-pose.ts'
+import { SCARF_FOLD_POSE_DRAPE_WRAP } from './scarf-fold-pose-drape-wrap.ts'
+import { SCARF_FOLD_POSE_KNOT_LOOP } from './scarf-fold-pose-knot-loop.ts'
+import { SCARF_FOLD_POSE_STACKED_RECT } from './scarf-fold-pose-stacked-rect.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
@@ -47,16 +50,18 @@ export interface Image2Template {
    */
   readonly minImages?: number
   /**
-   * Fixed base image sent before all product images. The rail
-   * never shows it; Send still requires `minImages` product photos.
+   * Fixed base images sent before all product images. The rail never shows
+   * them; Send still requires `minImages` product photos. One image is shared
+   * by every slot; several images are per-slot masters in this array's order
+   * and lock the run to that many outputs.
    */
-  readonly baseImage?: EncodedImageAttachment
+  readonly baseImages?: readonly EncodedImageAttachment[]
 }
 
 /**
  * Eight Workbench templates. Array order is the order the chip's template menu
  * and the dock rail present them in. Thumbnails are UI chrome only; templates
- * with a base image prepend it to the user-attached product references.
+ * with base images prepend them to the user-attached product references.
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   {
@@ -123,8 +128,13 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     aspectRatio: '3:4',
     variants: 4,
     minImages: 1,
-    baseImage: SCARF_FOLD_BASE_IMAGE,
-    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、顶部环口形状、前面横压布段的宽度角度和位置、两层布的前后遮挡、折痕、下摆展开范围、流苏分布、背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色、边缘以及流苏的颜色和捻绳质感；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版的纯色不代表商品颜色。不得添加吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果；多张输出也保持相同的折法、构图、机位与光线。',
+    baseImages: [
+      SCARF_FOLD_BASE_IMAGE,
+      SCARF_FOLD_POSE_KNOT_LOOP,
+      SCARF_FOLD_POSE_STACKED_RECT,
+      SCARF_FOLD_POSE_DRAPE_WRAP,
+    ],
+    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围、流苏分布、背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色、边缘以及流苏的颜色和捻绳质感；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版上的颜色与吊牌不代表商品外观。不得添加母版以外的吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣结摆、叠方摆、披绕摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
   },
 ]
 

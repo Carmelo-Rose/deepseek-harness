@@ -63,6 +63,11 @@ const pngResponse = (bytes: readonly number[] = [1, 2, 3]): Response =>
 const requestBody = (fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> =>
   JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as Record<string, unknown>
 
+const generateBodies = (fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown>[] =>
+  fetchMock.mock.calls
+    .filter(call => String(call[0]).endsWith('/generate'))
+    .map(call => JSON.parse((call[1] as { body: string }).body) as Record<string, unknown>)
+
 const directResult = (url: string): Record<string, unknown> => ({ results: [{ url }] })
 
 const REQUEST = {
@@ -129,6 +134,89 @@ describe('imageGeneration request validation', () => {
     const referenceImages = Array.from({ length: 7 }, (_, i) => `https://img.example/${String(i)}.png`)
     await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages }).result)
       .rejects.toThrow('referenceImages')
+  })
+
+  it('rejects mixing shared and per-slot reference lists', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      referenceImages: ['https://img.example/a.png'],
+      slotReferenceImages: [['https://img.example/b.png']],
+    }).result).rejects.toThrow('either referenceImages or slotReferenceImages')
+  })
+
+  it('rejects slotReferenceImages that is not an array of lists', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      slotReferenceImages: 'https://img.example/a.png' as never,
+    }).result).rejects.toThrow('slotReferenceImages must be an array')
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      slotReferenceImages: ['https://img.example/a.png'] as never,
+    }).result).rejects.toThrow('slotReferenceImages[0] must be an array')
+  })
+
+  it('rejects slotReferenceImages whose length is not variants', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      variants: 2,
+      slotReferenceImages: [['https://img.example/a.png']],
+    }).result).rejects.toThrow('slotReferenceImages length')
+  })
+
+  it('rejects a per-slot list longer than six', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const list = Array.from({ length: 7 }, (_, i) => `https://img.example/${String(i)}.png`)
+    await expect(ctx.imageGeneration.generate({
+      ...REQUEST,
+      slotReferenceImages: [list],
+    }).result).rejects.toThrow('slotReferenceImages[0]')
+  })
+
+  it('sends a different reference list per slot', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/s.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      variants: 2,
+      slotReferenceImages: [
+        ['https://img.example/master-0.png', 'https://img.example/product.png'],
+        ['https://img.example/master-1.png', 'https://img.example/product.png'],
+      ],
+    }).result
+    expect(snapshot.succeeded).toBe(2)
+    expect(generateBodies(fetchMock).map(body => body.images)).toEqual([
+      ['https://img.example/master-0.png', 'https://img.example/product.png'],
+      ['https://img.example/master-1.png', 'https://img.example/product.png'],
+    ])
+  })
+
+  it('encodes a shared attachment once across per-slot lists', async () => {
+    const master0: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'image/png', bytes: 3, width: 1, height: 1,
+    }
+    const master1: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'b'.repeat(64)}`),
+      mediaType: 'image/png', bytes: 3, width: 1, height: 1,
+    }
+    const product: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'c'.repeat(64)}`),
+      mediaType: 'image/png', bytes: 3, width: 1, height: 1,
+    }
+    const read = vi.spyOn(ctx.attachments, 'readImage')
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/s.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    await ctx.imageGeneration.generate({
+      ...REQUEST,
+      variants: 2,
+      slotReferenceImages: [[master0, product], [master1, product]],
+    }).result
+    expect(read).toHaveBeenCalledTimes(3)
   })
 
   it('rejects a reference that is not an http(s) or data URL', async () => {

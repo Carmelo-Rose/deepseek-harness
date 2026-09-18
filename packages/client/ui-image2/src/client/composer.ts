@@ -385,7 +385,7 @@ export function apply(ctx: Context): void {
   }
 
   /**
-   * Compile and send one Image2 submission. A template base image comes first.
+   * Compile and send one Image2 submission. Template base images come first.
    * Rail images keep their composer order; `@subject` pictures follow in the
    * order their chips appear, and a
    * subject already on the rail reuses that slot instead of sending the same
@@ -393,7 +393,8 @@ export function apply(ctx: Context): void {
    * position it actually occupies.
    * @param sessionId - session that receives the job events.
    * @param request - the interceptor's view of the attempt plus the mode settings;
-   *   optional `baseImage` occupies the first image position.
+   *   optional `baseImages` occupy the first image positions. Several base
+   *   images are per-slot masters and set `slotMasterCount`.
    * @returns success, or the localized refusal the composer shows.
    */
   const submitImage2 = async (
@@ -406,9 +407,10 @@ export function apply(ctx: Context): void {
       model: Image2ModelSelection
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
-      baseImage?: EncodedImageAttachment
+      baseImages?: readonly EncodedImageAttachment[]
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
+    const bases = request.baseImages ?? []
     const plan = planImage2Submission({
       draftText: request.draftText,
       references: request.references,
@@ -420,7 +422,7 @@ export function apply(ctx: Context): void {
       subjectOf: ref => resolveSubject(ref)?.subject,
       mention: (index, name) => t('subject.mention', { index, name }),
       note: count => t('subject.note', { count }),
-      ...(request.baseImage === undefined ? {} : { leadingSlotCount: 1 }),
+      ...(bases.length === 0 ? {} : { leadingSlotCount: 1 }),
     })
     if (!plan.ok) {
       return {
@@ -441,7 +443,7 @@ export function apply(ctx: Context): void {
       const { type: _type, ...image } = payload
       byDraft.set(id, image)
     })
-    const images: Image2GenerateImage[] = request.baseImage === undefined ? [] : [request.baseImage]
+    const images: Image2GenerateImage[] = [...bases]
     for (const slot of plan.slots) {
       if (slot.kind === 'attachment') {
         images.push(slot.ref)
@@ -466,6 +468,7 @@ export function apply(ctx: Context): void {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...images.length === 0 ? {} : { images },
+      ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},
     })
     if (!result.ok) {
       // Prefer the Host message when present: AttachmentError text (e.g. type

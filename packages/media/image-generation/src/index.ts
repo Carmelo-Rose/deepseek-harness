@@ -211,8 +211,17 @@ export interface ImageGenerationRequest {
   readonly aspectRatio: AspectRatio
   /** Parallel result slots. */
   readonly variants: VariantCount
-  /** Reference images, at most {@link MAX_REFERENCE_IMAGES}; never deduplicated here. */
+  /**
+   * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
+   * never deduplicated here. Omit when {@link slotReferenceImages} is set.
+   */
   readonly referenceImages?: readonly ReferenceImage[]
+  /**
+   * Per-slot reference lists, one list per variant, each at most
+   * {@link MAX_REFERENCE_IMAGES}. When set, {@link referenceImages} must be
+   * omitted; slot `i` sends `slotReferenceImages[i]`.
+   */
+  readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
@@ -314,7 +323,8 @@ interface SlotRun {
   readonly prompt: string
   /** Vendor `aspectRatio` body value: a ratio tag, or `WIDTHxHEIGHT` for `gpt-image-2-vip`. */
   readonly aspectRatio: string
-  readonly referenceImages: readonly string[]
+  /** Vendor `images` body value for each slot, indexed like the run's variants. */
+  readonly slotImages: readonly (readonly string[])[]
   readonly model: string
   /** Vendor `imageSize` body value; `undefined` when the size is encoded in `aspectRatio` or the run is standard. */
   readonly imageSize: ImageSize | undefined
@@ -511,6 +521,26 @@ function vendorFailureMessage(status: number, vendorMessage: string | undefined)
   return `图片生成请求被供应商拒绝（HTTP ${String(status)}）`
 }
 
+/**
+ * Validate one vendor-bound reference list.
+ * @param references - http(s)/data URLs or admitted attachments.
+ * @param label - field name used in the thrown message.
+ * @returns nothing; throws on the first violation.
+ */
+function assertReferenceList(references: readonly ReferenceImage[], label: string): void {
+  if (!Array.isArray(references)) {
+    throw new Error(`image-generation: ${label} must be an array`)
+  }
+  if (references.length > MAX_REFERENCE_IMAGES) {
+    throw new Error(`image-generation: ${label} accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
+  }
+  for (const reference of references) {
+    if (typeof reference === 'string' && !isFetchableImageUrl(reference)) {
+      throw new Error(`image-generation: reference image must be an http(s) or data URL, got ${shortRef(reference)}`)
+    }
+  }
+}
+
 /** Validate one request at the service boundary; throws on the first violation. */
 function validateRequest(request: ImageGenerationRequest): ImageGenerationRequest {
   if (typeof request.prompt !== 'string' || request.prompt.trim().length === 0
@@ -523,19 +553,22 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (!(VARIANT_COUNTS as readonly number[]).includes(request.variants)) {
     throw new Error(`image-generation: variants must be one of ${VARIANT_COUNTS.join(' / ')}`)
   }
-  const references = request.referenceImages
-  if (references !== undefined) {
-    if (!Array.isArray(references)) {
-      throw new Error('image-generation: referenceImages must be an array')
+  const shared = request.referenceImages
+  const perSlot = request.slotReferenceImages
+  if (shared !== undefined && perSlot !== undefined) {
+    throw new Error('image-generation: pass either referenceImages or slotReferenceImages, not both')
+  }
+  if (shared !== undefined) assertReferenceList(shared, 'referenceImages')
+  if (perSlot !== undefined) {
+    if (!Array.isArray(perSlot)) {
+      throw new Error('image-generation: slotReferenceImages must be an array')
     }
-    if (references.length > MAX_REFERENCE_IMAGES) {
-      throw new Error(`image-generation: referenceImages accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
+    if (perSlot.length !== request.variants) {
+      throw new Error(`image-generation: slotReferenceImages length must equal variants (${String(request.variants)}), got ${String(perSlot.length)}`)
     }
-    for (const reference of references) {
-      if (typeof reference === 'string' && !isFetchableImageUrl(reference)) {
-        throw new Error(`image-generation: reference image must be an http(s) or data URL, got ${shortRef(reference)}`)
-      }
-    }
+    perSlot.forEach((list, index) => {
+      assertReferenceList(list, `slotReferenceImages[${String(index)}]`)
+    })
   }
   if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
     throw new Error('image-generation: model must be a non-empty string when provided')
@@ -625,7 +658,7 @@ export class ImageGenerationService extends Service {
     const quality = request.quality
     const background = request.background
     const sizing = vendorSizing(model, request.aspectRatio, imageSize)
-    const referenceImages = await this.resolveReferenceImages(request.referenceImages, options.signal)
+    const slotImages = await this.resolveSlotImages(request, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
       index,
       status: 'generating',
@@ -650,7 +683,7 @@ export class ImageGenerationService extends Service {
     const run: SlotRun = {
       prompt: request.prompt,
       aspectRatio: sizing.aspectRatio,
-      referenceImages,
+      slotImages,
       model,
       imageSize: sizing.imageSize,
       quality,
@@ -704,7 +737,7 @@ export class ImageGenerationService extends Service {
       this.clearSlotFailure(slot)
       run.notify()
       try {
-        providerUrl = await this.runSingleGeneration(run)
+        providerUrl = await this.runSingleGeneration(run, slot.index)
         break
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
@@ -737,7 +770,7 @@ export class ImageGenerationService extends Service {
   }
 
   /** One vendor attempt: submit, extract a direct URL or poll the async result. */
-  private async runSingleGeneration(run: SlotRun): Promise<string> {
+  private async runSingleGeneration(run: SlotRun, slotIndex: number): Promise<string> {
     const generateUrl = endpointUrl(run.baseUrl, this.resolved.generatePath)
     let response: Response
     try {
@@ -751,7 +784,7 @@ export class ImageGenerationService extends Service {
         body: JSON.stringify({
           model: run.model,
           prompt: run.prompt,
-          images: run.referenceImages,
+          images: run.slotImages[slotIndex],
           aspectRatio: run.aspectRatio,
           ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
           ...run.quality === undefined ? {} : { quality: run.quality },
@@ -833,22 +866,32 @@ export class ImageGenerationService extends Service {
     })
   }
 
-  /** Resolve reference inputs to vendor-ready URLs, encoding attachments as data URLs. */
-  private async resolveReferenceImages(
-    references: readonly ReferenceImage[] | undefined,
+  /**
+   * Resolve shared or per-slot references to vendor-ready URLs. Attachment
+   * bytes are encoded once per `attachmentId` and reused across slots.
+   * @param request - the validated generate request.
+   * @param signal - hard-cancel signal forwarded to attachment reads.
+   * @returns one URL list per variant slot.
+   */
+  private async resolveSlotImages(
+    request: ImageGenerationRequest,
     signal: AbortSignal | undefined,
-  ): Promise<string[]> {
-    if (references === undefined) return []
-    const urls: string[] = []
-    for (const reference of references) {
-      if (typeof reference === 'string') {
-        urls.push(reference)
-        continue
-      }
-      const stored = await this.ctx.attachments.readImage(reference, signal)
-      urls.push(`data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`)
+  ): Promise<readonly (readonly string[])[]> {
+    const cache = new Map<string, Promise<string>>()
+    const resolveOne = (reference: ReferenceImage): Promise<string> => {
+      if (typeof reference === 'string') return Promise.resolve(reference)
+      const hit = cache.get(reference.attachmentId)
+      if (hit !== undefined) return hit
+      const pending = this.ctx.attachments.readImage(reference, signal).then(stored =>
+        `data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`)
+      cache.set(reference.attachmentId, pending)
+      return pending
     }
-    return urls
+    if (request.slotReferenceImages !== undefined) {
+      return Promise.all(request.slotReferenceImages.map(list => Promise.all(list.map(resolveOne))))
+    }
+    const shared = await Promise.all((request.referenceImages ?? []).map(resolveOne))
+    return Array.from({ length: request.variants }, () => shared)
   }
 
   /** Fail loud at call time when the vendor base URL is unconfigured. */

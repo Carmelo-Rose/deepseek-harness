@@ -904,8 +904,11 @@ describe('Image2Chip intercept branches', () => {
     await expect(interceptor?.({ text: '围巾', attachmentIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       imageIds: ['d1'],
-      baseImage: expect.objectContaining({ mediaType: 'image/jpeg' }),
+      variants: 4,
+      baseImages: expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]),
     }))
+    expect(submit.mock.calls.at(-1)?.[0].baseImages).toHaveLength(4)
+    expect(screen.getByRole('button', { name: '生成张数' })).toBeDisabled()
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
@@ -1961,7 +1964,7 @@ describe('composer inject closures', () => {
     })
     await expect(left.submit({
       ...request,
-      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+      baseImages: [{ mediaType: 'image/jpeg', data: 'AQID' }],
     })).resolves.toEqual({ ok: true })
     expect(generate).toHaveBeenCalledWith({
       sessionId: 's1',
@@ -1977,7 +1980,32 @@ describe('composer inject closures', () => {
     await expect(left.submit({
       ...request,
       imageIds: ['d1'],
-      baseImage: { mediaType: 'image/jpeg', data: 'AQID' },
+      variants: 4,
+      baseImages: [
+        { mediaType: 'image/jpeg', data: 'AAAA' },
+        { mediaType: 'image/jpeg', data: 'AQID' },
+        { mediaType: 'image/jpeg', data: 'AgME' },
+        { mediaType: 'image/jpeg', data: 'AwQF' },
+      ],
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
+      variants: 4,
+      slotMasterCount: 4,
+      images: [
+        { mediaType: 'image/jpeg', data: 'AAAA' },
+        { mediaType: 'image/jpeg', data: 'AQID' },
+        { mediaType: 'image/jpeg', data: 'AgME' },
+        { mediaType: 'image/jpeg', data: 'AwQF' },
+        { mediaType: 'image/png', data: 'BAUG' },
+      ],
+    }))
+    serializeDraftAttachments.mockResolvedValueOnce({ attachments: [
+      { type: 'image', mediaType: 'image/png', data: 'BAUG' },
+    ] } as never)
+    await expect(left.submit({
+      ...request,
+      imageIds: ['d1'],
+      baseImages: [{ mediaType: 'image/jpeg', data: 'AQID' }],
     })).resolves.toEqual({ ok: true })
     expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
       images: [
@@ -1985,6 +2013,7 @@ describe('composer inject closures', () => {
         { mediaType: 'image/png', data: 'BAUG' },
       ],
     }))
+    expect(generate.mock.calls.at(-1)?.[0]).not.toHaveProperty('slotMasterCount')
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
     generate.mockResolvedValueOnce({
@@ -2122,9 +2151,11 @@ describe('stores and templates', () => {
     })
     expect(setAspectRatio).toHaveBeenCalledWith('3:4')
     expect(setVariants).toHaveBeenCalledWith(4)
-    expect(image2Template('tpl-scarf-fold')?.baseImage?.mediaType).toBe('image/jpeg')
+    expect(image2Template('tpl-scarf-fold')?.baseImages).toHaveLength(4)
+    expect(image2Template('tpl-scarf-fold')?.baseImages?.[0]?.mediaType).toBe('image/jpeg')
     expect(image2Template('tpl-scarf-fold')?.prompt).toContain('编辑参考图1这张固定摆拍母版')
-    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('多张输出也保持相同的折法、构图、机位与光线')
+    expect(image2Template('tpl-scarf-fold')?.prompt).toContain('四摆法各一')
+    expect(image2Template('tpl-scarf-fold')?.prompt).not.toContain('多张输出也保持相同的折法')
   })
 })
 
