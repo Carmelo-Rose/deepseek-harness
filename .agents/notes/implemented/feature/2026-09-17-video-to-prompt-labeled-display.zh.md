@@ -36,3 +36,7 @@ Status: implemented
 
 - `packages/client/ui-tool/tests/video-prompt-row.client.spec.tsx` 覆盖分区绘制、缩短表头、复制载荷不变，以及模块在场时双语展开体不出现。
 - 实机 `dsh --profile web` 审查前，重建 `ui-tool` / `ui-conversation` 客户端包（或承载它们的 web dist）。
+
+## 相关
+
+可见复制文案、1500ms 成功回显，以及可复用提示词的强调色面板，见[模板 A 控件外观说明](2026-09-18-video-to-prompt-result-ui-chrome.zh.md)。

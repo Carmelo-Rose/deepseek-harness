@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  IconCheckOutline16, IconCopyOutline16, IconSparkle16, Tooltip, writeClipboard,
+  Button, IconCheckOutline16, IconCopyOutline16, IconSparkle16, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
@@ -36,9 +36,12 @@ type VideoPromptRowProps = ToolCallViewProps
   & PropsLocale<'conversation'>
   & PropsRenderSlots<'tool.call.videoPrompt.actions'>
 
+/** How long a successful copy keeps the `copied` label, in ms. */
+const COPIED_FEEDBACK_MS = 1500
+
 function PromptCopyButton({ text, label, t }: {
   text: string
-  /** Accessible name for this module's copy action, before the copied echo. */
+  /** Visible label for this module's copy action, before the copied echo. */
   label: string
   t: VideoPromptRowProps['t']
 }) {
@@ -65,21 +68,20 @@ function PromptCopyButton({ text, label, t }: {
       copyTimer.current = window.setTimeout(() => {
         copyTimer.current = null
         setCopied(false)
-      }, 1000)
+      }, COPIED_FEEDBACK_MS)
     })
   }, [copied, text])
 
   return (
-    <Tooltip label={copied ? t('copied') : label} side="top">
-      <button
-        type="button"
-        className={css.copyButton}
-        aria-label={copied ? t('copied') : label}
-        onClick={onCopy}
-      >
-        {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
-      </button>
-    </Tooltip>
+    <Button
+      variant="outline"
+      size="sm"
+      className={css.copyButton}
+      icon={copied ? <IconCheckOutline16 size={14} /> : <IconCopyOutline16 size={14} />}
+      onClick={onCopy}
+    >
+      {copied ? t('copied') : label}
+    </Button>
   )
 }
 

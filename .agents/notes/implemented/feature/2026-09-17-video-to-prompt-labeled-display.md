@@ -36,3 +36,7 @@ Client-only display projection lives in `video-prompt-card-model.ts` (`summaryDi
 
 - `packages/client/ui-tool/tests/video-prompt-row.client.spec.tsx` covers labeled painting, shortened headers, unchanged copy payloads, and absence of the bilingual dump when modules are present.
 - Rebuild the `ui-tool` and `ui-conversation` client bundles (or the web dist that serves them) before a live `dsh --profile web` review.
+
+## Related
+
+Visible copy labels, the 1500ms success echo, and the accent reusable-prompt panel are in [the template A chrome note](2026-09-18-video-to-prompt-result-ui-chrome.md).

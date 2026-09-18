@@ -35,21 +35,29 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent);
 }
 
 .promptLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
   font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.promptMark {
+  display: inline-flex;
+  flex: none;
 }
 
 .promptBody {
   margin: 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-bg-layer-1);
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 1.65;
   color: var(--dsw-alias-label-secondary);
