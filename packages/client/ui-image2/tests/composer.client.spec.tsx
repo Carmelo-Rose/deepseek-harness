@@ -2013,7 +2013,7 @@ describe('composer inject closures', () => {
         { mediaType: 'image/png', data: 'BAUG' },
       ],
     }))
-    expect(generate.mock.calls.at(-1)?.[0]).not.toHaveProperty('slotMasterCount')
+    expect((generate.mock.calls.at(-1) as unknown[] | undefined)?.[0]).not.toHaveProperty('slotMasterCount')
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
     generate.mockResolvedValueOnce({
