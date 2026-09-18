@@ -19,7 +19,10 @@ interface ImageGenerationRequest {
   readonly aspectRatio: AspectRatio
   /** Parallel result slots. */
   readonly variants: VariantCount
-  /** Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES}; never deduplicated here. Omit when {@link slotReferenceImages} is set. */
+  /**
+   * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
+   * never deduplicated here. Omit when {@link slotReferenceImages} is set.
+   */
   readonly referenceImages?: readonly ReferenceImage[]
   /**
    * Per-slot reference lists, one list per variant, each at most

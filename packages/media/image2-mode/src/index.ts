@@ -538,7 +538,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       references,
-      slotMasterCount: request.slotMasterCount,
+      ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
     })
   }
 
@@ -567,7 +567,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: row.aspectRatio,
       variants: row.variants,
       references: row.references,
-      slotMasterCount: row.slotMasterCount,
+      ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
     })
   }
 

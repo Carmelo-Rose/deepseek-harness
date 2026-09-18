@@ -908,7 +908,7 @@ describe('Image2Chip intercept branches', () => {
       baseImages: expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]),
     }))
     expect(submit.mock.calls.at(-1)?.[0].baseImages).toHaveLength(4)
-    expect(screen.getByRole('button', { name: '生成张数' })).toBeDisabled()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' }).disabled).toBe(true)
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
