@@ -106,13 +106,18 @@ describe('published PDF.js licenses', () => {
       expect(client).not.toContain('//! Bundled PDF.js license notices')
       expect(client).not.toContain('/pdfjs-dist/')
       expect(pdf).toContain('//! Bundled PDF.js license notices')
+      // The Worker source and the decoder files travel in the payload the
+      // browser fetches at runtime, so that artifact names the same terms.
+      const payload = JSON.parse(run(
+        'tar', ['-xOf', basename(tarball), 'package/lib/pdf-payload.json'], dirname(tarball), task.timeout,
+      )) as { notices: string, workerSource: string }
       const pdfRoot = dirname(require.resolve('pdfjs-dist/package.json'))
       for (const name of licenseNames) {
         const source = readFileSync(join(pdfRoot, name), 'utf8').trimEnd()
         const commented = [`// ${name}`, '// ', ...source.split('\n').map(line => `// ${line}`)].join('\n')
         expect(pdf, `${name} must be visible in package/lib/client.pdf.js`).toContain(commented)
+        expect(payload.notices, `${name} must be visible in package/lib/pdf-payload.json`).toContain(`${name}\n\n${source}`)
       }
-      const payload = JSON.parse(run('tar', ['-xOf', basename(tarball), 'package/lib/pdf-payload.json'], dirname(tarball), task.timeout)) as { workerSource: string }
       expect(payload.workerSource.length).toBeGreaterThan(0)
       expect(client.includes(payload.workerSource)).toBe(false)
     } finally {

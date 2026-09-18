@@ -918,7 +918,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/experimental/tool-dewu-bridge/src/index.ts:46`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+来源：[`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 
@@ -1017,7 +1017,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/experimental/tool-luopan/src/index.ts:68`](../packages/experimental/tool-luopan/src/index.ts)
+来源：[`packages/experimental/tool-luopan/src/index.ts:70`](../packages/experimental/tool-luopan/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 
@@ -3570,7 +3570,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-image-to-prompt/src/index.ts:29`](../packages/media/tool-image-to-prompt/src/index.ts)
+来源：[`packages/media/tool-image-to-prompt/src/index.ts:30`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -3916,7 +3916,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-video-to-prompt/src/index.ts:74`](../packages/media/tool-video-to-prompt/src/index.ts)
+来源：[`packages/media/tool-video-to-prompt/src/index.ts:75`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 <a id="deepseek-aidsh-tool-web"></a>
 

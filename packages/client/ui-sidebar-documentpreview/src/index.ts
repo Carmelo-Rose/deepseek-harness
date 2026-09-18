@@ -2,8 +2,10 @@
  * Host half: serve the lazily loaded PDF.js worker and decoder payload.
  *
  * The browser plugin combo must not carry those bytes; the first PDF open
- * fetches them from this exact route. Missing `lib/pdf-payload.json` is a
- * build gap and answers 503 until the client bundle runs.
+ * fetches them from this exact route. The artifact comes from this package's
+ * own lib build, so a Host half that loads without it is a broken install:
+ * the payload is read once here, before any request, rather than answered
+ * with a failure the browser cannot act on.
  */
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -11,26 +13,33 @@ import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { Config } from './config.ts'
-import { PDF_PAYLOAD_PATH } from './pdf-payload-path.ts'
+import { PDF_PAYLOAD_FILE, PDF_PAYLOAD_PATH } from './pdf-payload-path.ts'
 
 export { Config } from './config.ts'
 
 /** Cordis function-plugin name. */
-export const name = 'ui-sidebar-documentpreview'
+export const name = 'client-ui-sidebar-documentpreview'
 
 /** The route registry that serves the PDF.js payload. */
 export const inject = ['webServer']
 
-const PAYLOAD_FILE = fileURLToPath(new URL('../lib/pdf-payload.json', import.meta.url))
+const PAYLOAD_FILE = fileURLToPath(new URL(`../lib/${PDF_PAYLOAD_FILE}`, import.meta.url))
 
-let cached: Buffer | undefined
-
+/**
+ * Read the build-owned payload.
+ * @returns the artifact bytes every request is answered from.
+ * @throws {Error} when the artifact is unreadable, which means this package's
+ *   lib build did not run or its `lib` tree was edited by hand.
+ */
 function payloadBytes(): Buffer {
-  return cached ??= readFileSync(PAYLOAD_FILE)
-}
-
-function isEnoent(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+  try {
+    return readFileSync(PAYLOAD_FILE)
+  } catch (error) {
+    throw new Error(
+      `PDF.js payload ${PAYLOAD_FILE} is unreadable; build @deepseek-ai/dsh-client-ui-sidebar-documentpreview before serving the Web host`,
+      { cause: error },
+    )
+  }
 }
 
 /**
@@ -42,6 +51,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('webserver/index-inject', (table) => {
     table.push({ kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: config })
   })
+  const body = payloadBytes()
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: PDF_PAYLOAD_PATH,
@@ -51,18 +61,6 @@ export function apply(ctx: Context, config: Config): void {
         res.end()
         return
       }
-      let body: Buffer
-      try {
-        body = payloadBytes()
-      } catch (error) {
-        // ENOENT: tsdown has not written lib/pdf-payload.json yet.
-        if (isEnoent(error)) {
-          res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' })
-          res.end('PDF.js payload is not built')
-          return
-        }
-        throw error
-      }
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Length': String(body.byteLength),
@@ -70,5 +68,5 @@ export function apply(ctx: Context, config: Config): void {
       })
       res.end(req.method === 'HEAD' ? undefined : body)
     },
-  }), 'ui-sidebar-documentpreview: PDF.js payload')
+  }), 'client-ui-sidebar-documentpreview: PDF.js payload')
 }

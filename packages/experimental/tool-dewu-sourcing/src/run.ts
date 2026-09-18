@@ -410,7 +410,7 @@ function markdownLabel(text: string): string {
 export function renderSourcingJobOutput(result: SourcingRunResult): string {
   const { tally } = result
   const lines = [
-    `筛款完成：合格 ${String(tally.qualified)} / 命中 ${String(tally.matched)} / 失败 ${String(tally.failed)}`
+    `筛款完成：✅ 无同款 ${String(tally.qualified)} / ⚠️ 有同款 ${String(tally.matched)} / ❌ 筛选异常 ${String(tally.failed)}`
     + `（本次列出 ${String(result.listed)} 个，跳过已完成 ${String(result.skipped)} 个，报告累计 ${String(tally.total)} 行）。`
     + `报告：${result.reportPath}`,
   ]
@@ -418,10 +418,10 @@ export function renderSourcingJobOutput(result: SourcingRunResult): string {
     lines.push(`整批已提前停止：${result.stoppedReason}。已完成的结论都已落盘，处理完后重跑同一条命令会跳过它们。`)
   }
   if (result.qualified.length === 0) {
-    lines.push('合格清单：无。')
+    lines.push('无同款清单：无。')
     return lines.join('\n')
   }
-  lines.push('合格清单（把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
+  lines.push('无同款清单（✅ 可做。把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
   const shown = result.qualified.slice(0, QUALIFIED_GALLERY_LIMIT)
   shown.forEach((item, index) => {
     const label = markdownLabel(item.title)
@@ -435,7 +435,7 @@ export function renderSourcingJobOutput(result: SourcingRunResult): string {
   })
   const omitted = result.qualified.length - shown.length
   if (omitted > 0) {
-    lines.push(`另有 ${String(omitted)} 款合格未嵌入主图，见报告 ${result.reportPath}。`)
+    lines.push(`另有 ${String(omitted)} 款无同款未嵌入主图，见报告 ${result.reportPath}。`)
   }
   return lines.join('\n')
 }

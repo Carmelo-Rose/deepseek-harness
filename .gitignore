@@ -55,14 +55,25 @@ worktrees/
 .workbuddy-ai/
 .workbuddy-product-*.log
 
+# Local operator scratch: root-level `_`-prefixed scripts, logs, dumps, and run
+# directories (`_op_*.ps1`, `_dual_phone_run/`, `_time_home.ps1`, …). They are
+# worktree-local, and some embed commit hashes — `verify-repository-references`
+# scans `git ls-files --others --exclude-standard`, so leaving them unignored
+# reds `doc-sync` even though no repository file changed.
+/_*
+
 # Local llama-swap / gateway operation scripts and logs
 .llama-setup/
 
 # Ephemeral runtime diagnostics
 ._diag_index.html
-._web_lan_restart.log
 _change_scope_main.json
 .trae/
+
+# Local dsh web test-server artifacts written by .agents/restart-dsh-web-3080.ps1:
+# the prepare stamp, its run log, and the generated scheduled-task launcher.
+._web_lan_*
+._run_web_3080.cmd
 
 # LAN multi-tenant gateway: local user table, cookie-signing secret, run logs.
 gateway/users.yaml
@@ -70,7 +81,6 @@ gateway/.secret
 gateway/tenants/
 ._gateway.stdout.log
 ._gateway.stderr.log
-._web_lan.*
 # Admin console: deployment-local state and the overlays it generates. These
 # describe one deployment's people and quotas, not the product, so they are
 # local the way users.yaml is. The hand-written gateway/roles/*.cordis.patch.yml

@@ -238,7 +238,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBeUndefined()
-    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('合格 1')
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('无同款 1')
   })
 
   it('stringifies a non-Error job failure', async () => {
@@ -264,7 +264,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBe('partial-success')
-    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('失败 1')
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('筛选异常 1')
   })
 
   it('marks the job failed when the catalog CLI rejects the whole batch', async () => {
