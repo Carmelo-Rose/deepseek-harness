@@ -623,7 +623,7 @@ Source: [`packages/compaction/compaction-image-offload/src/projection.ts:25`](..
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:373`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:394`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -637,7 +637,7 @@ Source: [`packages/media/image2-mode/src/types.ts:373`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:368`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:389`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -651,7 +651,7 @@ Source: [`packages/media/image2-mode/src/types.ts:368`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:363`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:384`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -665,7 +665,7 @@ Source: [`packages/media/image2-mode/src/types.ts:363`](../packages/media/image2
 'image2/split': Image2SplitEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:378`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:399`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 
@@ -5999,7 +5999,7 @@ One of:
 
 SHA-256: `9038a3356d0a135739976276077e83d351b3a3cb21c8e7e072a5997b975239e7`
 
-Sources: [`packages/media/image2-mode/src/types.ts:308`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:329`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6017,7 +6017,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:308`](../packages/media/image
 
 SHA-256: `e755919b20937474904e5c9197fae1e3b3f8d0b60ebdf28cf332d1249509bc15`
 
-Sources: [`packages/media/image2-mode/src/types.ts:267`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:288`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6036,7 +6036,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:267`](../packages/media/image
 
 SHA-256: `9e0d09eb86a5c27e60cfbe06576e8c94d86c96d7308c191da8bac6b1c899dee8`
 
-Sources: [`packages/media/image2-mode/src/types.ts:292`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:313`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6066,7 +6066,7 @@ One of:
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-Sources: [`packages/media/image2-mode/src/types.ts:334`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:355`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6081,7 +6081,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:334`](../packages/media/image
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-Sources: [`packages/media/image2-mode/src/types.ts:346`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:367`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

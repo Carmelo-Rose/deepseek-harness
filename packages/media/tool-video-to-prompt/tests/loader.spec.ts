@@ -32,6 +32,7 @@ interface VideoToPromptLoaderReport {
   schemaRequired: string[]
   toolInAssembly: boolean
   isError: boolean
+  concludesTurn: boolean
   errorText: string
   video: string
   renderedText: string
@@ -63,6 +64,7 @@ describe('tool-video-to-prompt through a real Loader composition', () => {
       schemaRequired: [],
       toolInAssembly: true,
       isError: false,
+      concludesTurn: true,
     })
     expect(report?.errorText).toBe('')
     expect(report?.video).toBe('https://cdn.example/loader-clip.mp4')

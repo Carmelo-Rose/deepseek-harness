@@ -93,7 +93,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 #### 模型看到什么
 
-调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致。随后 agent 循环带着这份答复继续，但工具描述要求会话模型只回一句简短说明，而不是逐字复述：结果本身已经呈现给用户，再把一份双语拉片抄一遍只会让同样的内容出现两次。失败时，描述要求它转述错误并停下，而不是转头用 `web_fetch` 或 shell 自己去抓页面。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`storyboard`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
+调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致，随后调用 `exec.concludeTurn()`，因此 agent 循环不会再向会话模型发一次后续请求：Web 卡片已经呈现结构化拉片，再复述一遍只会重复（[结束轮次](../../../.agents/notes/implemented/bug-fix/2026-09-18-video-to-prompt-conclude-turn.zh.md)）。失败时，描述要求它转述错误并停下，而不是转头用 `web_fetch` 或 shell 自己去抓页面。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`storyboard`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
 
 #### Token 影响
 

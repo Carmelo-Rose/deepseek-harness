@@ -107,6 +107,8 @@ describe('video_to_prompt schema', () => {
     const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(parameters.required ?? []).toEqual([])
     expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'videoPath', 'videoUrl'])
+    expect(schema!.description).toContain('失败时把错误原文转述给用户并停下')
+    expect(schema!.description).not.toContain('只回一句')
   })
 })
 
@@ -160,6 +162,7 @@ describe('video_to_prompt source arguments', () => {
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
     expect(out.isError).toBeFalsy()
+    expect(out.concludesTurn).toBe(true)
     expect(fs.resolve).not.toHaveBeenCalled()
     expect(fs.readBytes).not.toHaveBeenCalled()
     const body = requestBody(fetchMock)
@@ -557,6 +560,7 @@ describe('video_to_prompt vendor failures', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('quota exhausted', { status: 429 })))
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
     expect(out.isError).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(text(out)).toContain('video API 429: quota exhausted')
   })
 
@@ -662,6 +666,7 @@ describe('video_to_prompt result projection', () => {
 
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
+    expect(out.concludesTurn).toBe(true)
     expect(text(out)).toBe(ANSWER)
     const meta = out.meta as {
       shots: unknown[]

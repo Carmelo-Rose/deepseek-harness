@@ -1221,7 +1221,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
-        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, and images.' }],
+        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.' }],
         returns: 'the terminal snapshot or `session-not-found`.',
       },
       {
@@ -5223,7 +5223,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
   },
   {
     name: 'Image2GenerateResult',
@@ -5239,7 +5239,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2JobId',
@@ -5423,7 +5423,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageGenerationRun',

@@ -38,6 +38,7 @@ try {
     schemaRequired: (schema.parameters as { required?: string[] }).required ?? [],
     toolInAssembly: assembly.tools.some(tool => tool.name === 'video_to_prompt'),
     isError: result.isError,
+    concludesTurn: result.concludesTurn === true,
     errorText: result.isError ? result.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join('') : '',
     video: result.isError ? '' : (result.value as { video: string }).video,
     renderedText: result.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join(''),

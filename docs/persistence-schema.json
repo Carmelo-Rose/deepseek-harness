@@ -48820,7 +48820,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:308"
+        "packages/media/image2-mode/src/types.ts:329"
       ]
     },
     {
@@ -50338,7 +50338,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobSnapshot"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:292"
+        "packages/media/image2-mode/src/types.ts:313"
       ]
     },
     {
@@ -61897,7 +61897,7 @@
         "packages/media/image2-mode/src/types.ts#Image2PanelBox"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:334"
+        "packages/media/image2-mode/src/types.ts:355"
       ]
     },
     {
@@ -63392,7 +63392,7 @@
         "packages/media/image2-mode/src/types.ts#Image2SplitEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:346"
+        "packages/media/image2-mode/src/types.ts:367"
       ]
     },
     {
@@ -66220,7 +66220,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobSlot"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:267"
+        "packages/media/image2-mode/src/types.ts:288"
       ]
     },
     {
