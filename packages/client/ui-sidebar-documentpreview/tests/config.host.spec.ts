@@ -16,6 +16,9 @@ it('exposes only Client reuse limits on the Host entry', () => {
 it('embeds YAML cache settings in browser pages and withdraws them on disposal', async () => {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
+  // The Host half injects `webServer`, so the plugin applies only once that
+  // service exists; a structural stub is enough to exercise the injection.
+  ctx.provide('webServer', { register: () => () => {} } as never)
   const config = Config({ office: { maxCachedEntries: 2 } })
   const fiber = ctx.plugin(host, config)
   await fiber.await()
