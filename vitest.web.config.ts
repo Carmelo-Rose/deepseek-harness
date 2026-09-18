@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
@@ -7,10 +8,14 @@ import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 // pins DSH_SNAPSHOT=replay and compares committed goldens; record/refresh remain
 // explicit local workflows. Real-model cases self-skip without DEEPSEEK_API_KEY.
 try {
-  // Node >= 21.7 native; throws when the file does not exist.
-  process.loadEnvFile(new URL('.env', import.meta.url).pathname)
-} catch {
-  // No .env — fine, the environment may already carry the variables.
+  // Node >= 21.7 native; throws when the file does not exist. fileURLToPath, not
+  // `pathname`: on Windows that yields a leading-slash '/D:/…' and any path carries
+  // percent-encoding, so both read a file that is not there.
+  process.loadEnvFile(fileURLToPath(new URL('.env', import.meta.url)))
+} catch (error) {
+  // ENOENT (no .env) is fine — the environment may already carry the variables.
+  // Surface any other failure rather than running against a half-loaded environment.
+  if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error
 }
 
 export default defineConfig({

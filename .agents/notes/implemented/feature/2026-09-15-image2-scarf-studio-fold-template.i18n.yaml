@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-15-image2-scarf-studio-fold-template.md
-2026-09-15-image2-scarf-studio-fold-template.md: 14215e86f827d1d536626fcec3db509b9e9a7eb3
-2026-09-15-image2-scarf-studio-fold-template.zh.md: c70f63164b9d5a0e83ca74bd7fe2a36f2a1741c5
+2026-09-15-image2-scarf-studio-fold-template.md: 053242f40b194e39fe9c0763f5819d8f701758d3
+2026-09-15-image2-scarf-studio-fold-template.zh.md: be8a78dacee49b67809272ee680143511cc3a189
