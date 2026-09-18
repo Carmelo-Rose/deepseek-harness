@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -53,6 +53,7 @@ const META = {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
@@ -95,12 +96,36 @@ describe('VideoPromptRow output modules', () => {
     expect(view.getByText('音画总结')).toBeTruthy()
     expect(view.getByText('逐镜分析')).toBeTruthy()
 
-    fireEvent.click(view.getByRole('button', { name: '复制总结' }))
+    const summaryCopy = view.getByRole('button', { name: '复制总结' })
+    expect(summaryCopy.textContent).toContain('复制总结')
+    const shotsCopy = view.getByRole('button', { name: '复制逐镜' })
+    expect(shotsCopy.textContent).toContain('复制逐镜')
+
+    fireEvent.click(summaryCopy)
     expect(writeText).toHaveBeenCalledWith(SUMMARY)
     expect(await view.findByRole('button', { name: '复制成功' })).toBeTruthy()
 
-    fireEvent.click(view.getByRole('button', { name: '复制逐镜' }))
+    fireEvent.click(shotsCopy)
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
+  })
+
+  it('holds copy success feedback for 1500ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = renderRow(result())
+
+    fireEvent.click(view.getByRole('button', { name: '复制总结' }))
+    // Flush the clipboard promise without relying on waitFor's setTimeout
+    // (this case fakes setTimeout to pin the 1500ms echo).
+    await act(async () => { await Promise.resolve() })
+    expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
+
+    act(() => { vi.advanceTimersByTime(1499) })
+    expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
+
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(view.getByRole('button', { name: '复制总结' })).toBeTruthy()
   })
 
   it('renders labeled summary fields instead of the raw Markdown wall', () => {
@@ -112,6 +137,7 @@ describe('VideoPromptRow output modules', () => {
     expect(view.getByText('可复用提示词')).toBeTruthy()
     expect(view.getByText('暖色调，柔和自然光。')).toBeTruthy()
     expect(view.getByText(REUSABLE)).toBeTruthy()
+    expect(view.getByText('可复用提示词').querySelector('svg')).toBeTruthy()
     expect(view.queryByText(/## 总结/)).toBeNull()
     expect(view.queryByText(/\*\*画面风格：\*\*/)).toBeNull()
   })

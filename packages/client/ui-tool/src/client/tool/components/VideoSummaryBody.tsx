@@ -3,6 +3,7 @@
 // prose. Clipboard copy stays on the parent module and still uses the full
 // summary block.
 
+import { IconSparkle16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { VideoSummaryDisplay } from '../models/video-prompt-card-model.ts'
 import css from './VideoSummaryBody.module.css'
@@ -47,7 +48,12 @@ export function VideoSummaryBody({ display, fallback, t }: VideoSummaryBodyProps
       )}
       {display.reusablePrompt.length > 0 && (
         <div className={css.prompt}>
-          <span className={css.promptLabel}>{t('videoPrompt.field.prompt')}</span>
+          <span className={css.promptLabel}>
+            <span className={css.promptMark} aria-hidden>
+              <IconSparkle16 size={14} />
+            </span>
+            {t('videoPrompt.field.prompt')}
+          </span>
           <p className={css.promptBody}>{display.reusablePrompt}</p>
         </div>
       )}
