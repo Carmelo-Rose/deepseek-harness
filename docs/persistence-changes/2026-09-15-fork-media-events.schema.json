@@ -6,7 +6,7 @@
       "kind": "event",
       "event": "image2/job-end",
       "surface": false,
-      "digest": "7a6ea33ca46dd368588c3ff86a1c53545156041046c0f452df6f8d6344a18147",
+      "digest": "211a9b8350006d7d65ca07665a2d636d3a626786e222dc73e9db3113c3b64315",
       "schema": {
         "root": 0,
         "nodes": [
@@ -20,22 +20,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 57,
+                "type": 54,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 58,
+                "type": 55,
                 "optional": false
               }
             ],
@@ -71,12 +71,12 @@
               },
               {
                 "name": "snapshot",
-                "type": 31,
+                "type": 28,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 51,
+                "type": 48,
                 "optional": false
               }
             ],
@@ -120,7 +120,7 @@
             "kind": "union",
             "types": [
               10,
-              29
+              26
             ]
           },
           {
@@ -143,12 +143,12 @@
               },
               {
                 "name": "quality",
-                "type": 25,
+                "type": 22,
                 "optional": false
               },
               {
                 "name": "size",
-                "type": 26,
+                "type": 23,
                 "optional": false
               }
             ],
@@ -197,27 +197,12 @@
             "kind": "union",
             "types": [
               20,
-              21,
-              22,
-              23,
-              24
+              21
             ]
           },
           {
             "kind": "literal",
-            "value": "nano-banana-2"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
-            "kind": "literal",
             "value": "gpt-image-2.5"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2.5-flare"
           },
           {
             "kind": "literal",
@@ -230,8 +215,8 @@
           {
             "kind": "union",
             "types": [
-              27,
-              28
+              24,
+              25
             ]
           },
           {
@@ -262,7 +247,7 @@
               },
               {
                 "name": "quality",
-                "type": 30,
+                "type": 27,
                 "optional": false
               }
             ],
@@ -277,12 +262,12 @@
             "properties": [
               {
                 "name": "failed",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "imageSize",
-                "type": 26,
+                "type": 23,
                 "optional": true
               },
               {
@@ -292,17 +277,17 @@
               },
               {
                 "name": "slots",
-                "type": 33,
+                "type": 30,
                 "optional": false
               },
               {
                 "name": "stopped",
-                "type": 50,
+                "type": 47,
                 "optional": false
               },
               {
                 "name": "succeeded",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -314,14 +299,14 @@
           },
           {
             "kind": "array",
-            "element": 34
+            "element": 31
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -336,17 +321,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 35,
+                "type": 32,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 38,
+                "type": 35,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -356,7 +341,7 @@
               },
               {
                 "name": "status",
-                "type": 45,
+                "type": 42,
                 "optional": false
               }
             ],
@@ -365,8 +350,8 @@
           {
             "kind": "union",
             "types": [
-              36,
-              37
+              33,
+              34
             ]
           },
           {
@@ -387,17 +372,17 @@
               },
               {
                 "name": "bytes",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 39,
+                "type": 36,
                 "optional": false
               },
               {
@@ -407,12 +392,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 44,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -421,19 +406,11 @@
           {
             "kind": "union",
             "types": [
-              40,
-              41,
-              42,
-              43
+              37,
+              38,
+              39,
+              40
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "image/jpeg"
-          },
-          {
-            "kind": "literal",
-            "value": "image/png"
           },
           {
             "kind": "literal",
@@ -444,16 +421,24 @@
             "value": "image/gif"
           },
           {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -462,15 +447,11 @@
           {
             "kind": "union",
             "types": [
-              46,
-              47,
-              48,
-              49
+              43,
+              44,
+              45,
+              46
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "generating"
           },
           {
             "kind": "literal",
@@ -479,6 +460,10 @@
           {
             "kind": "literal",
             "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
           },
           {
             "kind": "literal",
@@ -491,11 +476,11 @@
           {
             "kind": "union",
             "types": [
+              49,
+              50,
+              51,
               52,
-              53,
-              54,
-              55,
-              56
+              53
             ]
           },
           {
@@ -534,7 +519,7 @@
       "kind": "event",
       "event": "image2/job-progress",
       "surface": false,
-      "digest": "35054327c94e07c75ae14d3e4ef849b47c7a5aacc5d736092f4af5a3357e1367",
+      "digest": "10eb29ce5067f99c6ad10cf0b0ae7d1e5f085e9f8f71519ef66fec2fe2cf2f2b",
       "schema": {
         "root": 0,
         "nodes": [
@@ -548,22 +533,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 57,
+                "type": 54,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 58,
+                "type": 55,
                 "optional": false
               }
             ],
@@ -599,12 +584,12 @@
               },
               {
                 "name": "snapshot",
-                "type": 31,
+                "type": 28,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 51,
+                "type": 48,
                 "optional": false
               }
             ],
@@ -648,7 +633,7 @@
             "kind": "union",
             "types": [
               10,
-              29
+              26
             ]
           },
           {
@@ -671,12 +656,12 @@
               },
               {
                 "name": "quality",
-                "type": 25,
+                "type": 22,
                 "optional": false
               },
               {
                 "name": "size",
-                "type": 26,
+                "type": 23,
                 "optional": false
               }
             ],
@@ -725,27 +710,12 @@
             "kind": "union",
             "types": [
               20,
-              21,
-              22,
-              23,
-              24
+              21
             ]
           },
           {
             "kind": "literal",
-            "value": "nano-banana-2"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
-            "kind": "literal",
             "value": "gpt-image-2.5"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2.5-flare"
           },
           {
             "kind": "literal",
@@ -758,8 +728,8 @@
           {
             "kind": "union",
             "types": [
-              27,
-              28
+              24,
+              25
             ]
           },
           {
@@ -790,7 +760,7 @@
               },
               {
                 "name": "quality",
-                "type": 30,
+                "type": 27,
                 "optional": false
               }
             ],
@@ -805,12 +775,12 @@
             "properties": [
               {
                 "name": "failed",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "imageSize",
-                "type": 26,
+                "type": 23,
                 "optional": true
               },
               {
@@ -820,17 +790,17 @@
               },
               {
                 "name": "slots",
-                "type": 33,
+                "type": 30,
                 "optional": false
               },
               {
                 "name": "stopped",
-                "type": 50,
+                "type": 47,
                 "optional": false
               },
               {
                 "name": "succeeded",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -842,14 +812,14 @@
           },
           {
             "kind": "array",
-            "element": 34
+            "element": 31
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -864,17 +834,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 35,
+                "type": 32,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 38,
+                "type": 35,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -884,7 +854,7 @@
               },
               {
                 "name": "status",
-                "type": 45,
+                "type": 42,
                 "optional": false
               }
             ],
@@ -893,8 +863,8 @@
           {
             "kind": "union",
             "types": [
-              36,
-              37
+              33,
+              34
             ]
           },
           {
@@ -915,17 +885,17 @@
               },
               {
                 "name": "bytes",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 39,
+                "type": 36,
                 "optional": false
               },
               {
@@ -935,12 +905,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 44,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -949,19 +919,11 @@
           {
             "kind": "union",
             "types": [
-              40,
-              41,
-              42,
-              43
+              37,
+              38,
+              39,
+              40
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "image/jpeg"
-          },
-          {
-            "kind": "literal",
-            "value": "image/png"
           },
           {
             "kind": "literal",
@@ -972,16 +934,24 @@
             "value": "image/gif"
           },
           {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -990,15 +960,11 @@
           {
             "kind": "union",
             "types": [
-              46,
-              47,
-              48,
-              49
+              43,
+              44,
+              45,
+              46
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "generating"
           },
           {
             "kind": "literal",
@@ -1007,6 +973,10 @@
           {
             "kind": "literal",
             "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
           },
           {
             "kind": "literal",
@@ -1019,11 +989,11 @@
           {
             "kind": "union",
             "types": [
+              49,
+              50,
+              51,
               52,
-              53,
-              54,
-              55,
-              56
+              53
             ]
           },
           {
@@ -1062,7 +1032,7 @@
       "kind": "event",
       "event": "image2/job-start",
       "surface": false,
-      "digest": "f0a055b2aa15092d9f5d84fbf691af5774af914007408a942e2fc7321b2e6557",
+      "digest": "d7017b590884a68195b90d2c433a1d250976940eef9a94818e37a8725a1f8091",
       "schema": {
         "root": 0,
         "nodes": [
@@ -1076,22 +1046,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 57,
+                "type": 54,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 58,
+                "type": 55,
                 "optional": false
               }
             ],
@@ -1127,12 +1097,12 @@
               },
               {
                 "name": "snapshot",
-                "type": 31,
+                "type": 28,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 51,
+                "type": 48,
                 "optional": false
               }
             ],
@@ -1176,7 +1146,7 @@
             "kind": "union",
             "types": [
               10,
-              29
+              26
             ]
           },
           {
@@ -1199,12 +1169,12 @@
               },
               {
                 "name": "quality",
-                "type": 25,
+                "type": 22,
                 "optional": false
               },
               {
                 "name": "size",
-                "type": 26,
+                "type": 23,
                 "optional": false
               }
             ],
@@ -1253,27 +1223,12 @@
             "kind": "union",
             "types": [
               20,
-              21,
-              22,
-              23,
-              24
+              21
             ]
           },
           {
             "kind": "literal",
-            "value": "nano-banana-2"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
-            "kind": "literal",
             "value": "gpt-image-2.5"
-          },
-          {
-            "kind": "literal",
-            "value": "gpt-image-2.5-flare"
           },
           {
             "kind": "literal",
@@ -1286,8 +1241,8 @@
           {
             "kind": "union",
             "types": [
-              27,
-              28
+              24,
+              25
             ]
           },
           {
@@ -1318,7 +1273,7 @@
               },
               {
                 "name": "quality",
-                "type": 30,
+                "type": 27,
                 "optional": false
               }
             ],
@@ -1333,12 +1288,12 @@
             "properties": [
               {
                 "name": "failed",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "imageSize",
-                "type": 26,
+                "type": 23,
                 "optional": true
               },
               {
@@ -1348,17 +1303,17 @@
               },
               {
                 "name": "slots",
-                "type": 33,
+                "type": 30,
                 "optional": false
               },
               {
                 "name": "stopped",
-                "type": 50,
+                "type": 47,
                 "optional": false
               },
               {
                 "name": "succeeded",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -1370,14 +1325,14 @@
           },
           {
             "kind": "array",
-            "element": 34
+            "element": 31
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -1392,17 +1347,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 35,
+                "type": 32,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 38,
+                "type": 35,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
@@ -1412,7 +1367,7 @@
               },
               {
                 "name": "status",
-                "type": 45,
+                "type": 42,
                 "optional": false
               }
             ],
@@ -1421,8 +1376,8 @@
           {
             "kind": "union",
             "types": [
-              36,
-              37
+              33,
+              34
             ]
           },
           {
@@ -1443,17 +1398,17 @@
               },
               {
                 "name": "bytes",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 39,
+                "type": 36,
                 "optional": false
               },
               {
@@ -1463,12 +1418,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 44,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -1477,19 +1432,11 @@
           {
             "kind": "union",
             "types": [
-              40,
-              41,
-              42,
-              43
+              37,
+              38,
+              39,
+              40
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "image/jpeg"
-          },
-          {
-            "kind": "literal",
-            "value": "image/png"
           },
           {
             "kind": "literal",
@@ -1500,16 +1447,24 @@
             "value": "image/gif"
           },
           {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "height",
-                "type": 32,
+                "type": 29,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 32,
+                "type": 29,
                 "optional": false
               }
             ],
@@ -1518,15 +1473,11 @@
           {
             "kind": "union",
             "types": [
-              46,
-              47,
-              48,
-              49
+              43,
+              44,
+              45,
+              46
             ]
-          },
-          {
-            "kind": "literal",
-            "value": "generating"
           },
           {
             "kind": "literal",
@@ -1535,6 +1486,10 @@
           {
             "kind": "literal",
             "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
           },
           {
             "kind": "literal",
@@ -1547,11 +1502,11 @@
           {
             "kind": "union",
             "types": [
+              49,
+              50,
+              51,
               52,
-              53,
-              54,
-              55,
-              56
+              53
             ]
           },
           {

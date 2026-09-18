@@ -32,11 +32,14 @@ describe('HistoricalImageCache', () => {
       id: 's1',
       session: { readAttachment: () => read.promise },
     })
+    const reference = runtime.sessions.retain(sessionId)
+    await reference.ready
     const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, LIMITS)
     const attachment = imageRef('image-1')
 
     const pending = cache.resolve(sessionId, attachment, 'display')
-    await runtime.sessions.remove(sessionId)
+    reference.release()
+    await runtime.flush()
     read.resolve(bytes(attachment, 1))
 
     await expect(pending).rejects.toThrow('ui-conversation image scope was released before loading completed')
@@ -52,6 +55,8 @@ describe('HistoricalImageCache', () => {
       const read = Promise.withResolvers<Read>()
       const runtime = await SlotTestRuntime.create()
       const sessionId = await runtime.sessions.add({ id: 's1', session: { readAttachment: () => read.promise } })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, LIMITS)
       const attachment = imageRef('image-seeded')
 
@@ -64,8 +69,8 @@ describe('HistoricalImageCache', () => {
       expect(cache.peek(sessionId, attachment, 'display')).toBe('blob:canonical')
       expect(revoked).toContain('blob:seeded')
 
-      await runtime.sessions.remove(sessionId)
-      await Promise.resolve()
+      reference.release()
+      await runtime.flush()
       expect(revoked).toContain('blob:canonical')
       await runtime.dispose()
     } finally {
@@ -87,6 +92,8 @@ describe('HistoricalImageCache', () => {
           } as never),
         },
       })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, LIMITS)
       const attachment = imageRef('image-missing')
 
@@ -94,6 +101,7 @@ describe('HistoricalImageCache', () => {
       await expect(cache.resolve(sessionId, attachment, 'display')).rejects.toThrow('attachment-invalid: missing')
       expect(cache.peek(sessionId, attachment, 'display')).toBeUndefined()
       expect(revoked).toHaveBeenCalledWith('blob:seeded')
+      reference.release()
       await runtime.dispose()
     } finally {
       revoked.mockRestore()
@@ -132,6 +140,8 @@ describe('HistoricalImageCache', () => {
       const readAttachment = vi.fn((_id: unknown, variant: unknown) =>
         Promise.resolve(bytes(imageRef('image-1'), variant === 'original' ? 4096 : 64)))
       const sessionId = await runtime.sessions.add({ id: 's1', session: { readAttachment } })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, LIMITS)
       const attachment = imageRef('image-1')
 
@@ -141,6 +151,7 @@ describe('HistoricalImageCache', () => {
       expect(await cache.resolve(sessionId, attachment, 'display')).toBe(display)
       expect(readAttachment.mock.calls.map(call => call[1])).toEqual(['display', 'original'])
       expect(cache.peek(sessionId, attachment, 'original')).toBe(original)
+      reference.release()
       await runtime.dispose()
     } finally {
       created.mockRestore()
@@ -157,6 +168,8 @@ describe('HistoricalImageCache', () => {
         id: 's1',
         session: { readAttachment: () => pending[started++]?.promise ?? Promise.reject(new Error('unexpected read')) },
       })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, {
         ...LIMITS,
         maxConcurrentReads: 1,
@@ -172,6 +185,7 @@ describe('HistoricalImageCache', () => {
       pending[1]?.resolve(bytes(imageRef('image-2'), 16))
       await second
       expect(started).toBe(2)
+      reference.release()
       await runtime.dispose()
     } finally {
       created.mockRestore()
@@ -192,6 +206,8 @@ describe('HistoricalImageCache', () => {
             Promise.resolve(bytes(imageRef(String(id)), sizes[String(id)] ?? 50)),
         },
       })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const cache = new HistoricalImageCache(runtime.ctx, runtime.ctx.sessions, {
         maxConcurrentReads: 4,
         originalBudgetBytes: 1000,
@@ -211,6 +227,7 @@ describe('HistoricalImageCache', () => {
       expect(revoked).toHaveBeenCalledWith('blob:url-2')
       // Only full-resolution versions are evicted; the tile keeps its picture.
       expect(cache.peek(sessionId, tile!, 'display')).toBe(kept)
+      reference.release()
       await runtime.dispose()
     } finally {
       created.mockRestore()
@@ -227,6 +244,8 @@ describe('HistoricalImageCache', () => {
         id: 's1',
         session: { readAttachment: () => held.promise },
       })
+      const reference = runtime.sessions.retain(sessionId)
+      await reference.ready
       const owner = runtime.ctx.plugin(() => {})
       await owner.await()
       const cache = new HistoricalImageCache(owner.ctx, runtime.ctx.sessions, {
@@ -241,6 +260,7 @@ describe('HistoricalImageCache', () => {
 
       await expect(first).rejects.toThrow(/disposed|released/)
       await expect(queued).rejects.toThrow(/disposed|released/)
+      reference.release()
       await runtime.dispose()
     } finally {
       created.mockRestore()

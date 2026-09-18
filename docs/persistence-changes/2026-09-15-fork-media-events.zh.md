@@ -28,15 +28,15 @@ baseline: false
 changes:
   - root: "event:image2/job-end"
     previous: null
-    after: "7a6ea33ca46dd368588c3ff86a1c53545156041046c0f452df6f8d6344a18147"
+    after: "211a9b8350006d7d65ca07665a2d636d3a626786e222dc73e9db3113c3b64315"
     decision: same-version
   - root: "event:image2/job-progress"
     previous: null
-    after: "35054327c94e07c75ae14d3e4ef849b47c7a5aacc5d736092f4af5a3357e1367"
+    after: "10eb29ce5067f99c6ad10cf0b0ae7d1e5f085e9f8f71519ef66fec2fe2cf2f2b"
     decision: same-version
   - root: "event:image2/job-start"
     previous: null
-    after: "f0a055b2aa15092d9f5d84fbf691af5774af914007408a942e2fc7321b2e6557"
+    after: "d7017b590884a68195b90d2c433a1d250976940eef9a94818e37a8725a1f8091"
     decision: same-version
   - root: "event:image2/split"
     previous: null

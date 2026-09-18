@@ -10,7 +10,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
+import type { Config } from './config.ts'
 import { PDF_PAYLOAD_PATH } from './pdf-payload-path.ts'
+
+export { Config } from './config.ts'
 
 /** Cordis function-plugin name. */
 export const name = 'ui-sidebar-documentpreview'
@@ -31,10 +34,14 @@ function isEnoent(error: unknown): boolean {
 }
 
 /**
- * Register the same-origin PDF.js payload route.
+ * Register the same-origin PDF.js payload route and embed validated preview settings.
  * @param ctx - host context carrying `webServer`.
+ * @param config - cache limits adopted when the page loads.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: Config): void {
+  ctx.on('webserver/index-inject', (table) => {
+    table.push({ kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: config })
+  })
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: PDF_PAYLOAD_PATH,

@@ -1,14 +1,14 @@
 /** Session-scoped durable image URL cache shared by Conversation targets. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
+import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
 
 interface ImageUrlEntry {
-  readonly sessionId: SessionId
+  readonly binding: SessionBinding
   readonly variant: ImageDisplayVariant
-  readonly generation: number
   current?: string
   /** Encoded byte length behind `current`, known only after a canonical read. */
   bytes: number
@@ -35,9 +35,8 @@ export interface HistoricalImageLimits {
  * order once the retained total passes its budget.
  */
 export class HistoricalImageCache {
-  private readonly entries = new Map<string, ImageUrlEntry>()
-  private readonly generations = new Map<SessionId, number>()
-  private readonly scopeDisposers = new Map<SessionId, () => void>()
+  private readonly entries = new WeakMapWithValues<SessionBinding, Map<string, ImageUrlEntry>>()
+  private readonly scopeDisposers = new WeakMapWithValues<SessionBinding, () => void>()
   private readonly urls = new Set<string>()
   private readonly waiting: (() => void)[] = []
   private active = 0
@@ -70,26 +69,25 @@ export class HistoricalImageCache {
     variant: ImageDisplayVariant,
   ): Promise<string> {
     if (this.disposed) return Promise.reject(new Error('ui-conversation image cache is disposed'))
-    const key = this.key(sessionId, attachment, variant)
-    const cached = this.entries.get(key)
-    if (cached !== undefined) {
-      cached.used = this.uses += 1
-      return cached.pending
-    }
     const binding = this.sessions.binding(sessionId)
     if (binding === undefined) {
       return Promise.reject(new Error(`ui-conversation: unknown session "${sessionId}"`))
     }
-    this.bindScope(sessionId, binding.ctx)
+    const entries = this.bindScope(binding)
+    const key = this.key(attachment, variant)
+    const cached = entries.get(key)
+    if (cached !== undefined) {
+      cached.used = this.uses += 1
+      return cached.pending
+    }
     const entry: ImageUrlEntry = {
-      sessionId,
+      binding,
       variant,
-      generation: this.generations.get(sessionId) ?? 0,
       bytes: 0,
       used: this.uses += 1,
       pending: Promise.resolve(''),
     }
-    this.entries.set(key, entry)
+    entries.set(key, entry)
     entry.pending = this.loadCanonical(key, entry, attachment)
     return entry.pending
   }
@@ -106,7 +104,10 @@ export class HistoricalImageCache {
     attachment: ImageAttachmentRef,
     variant: ImageDisplayVariant,
   ): string | undefined {
-    const entry = this.entries.get(this.key(sessionId, attachment, variant))
+    const binding = this.sessions.binding(sessionId)
+    const entry = binding === undefined
+      ? undefined
+      : this.entries.get(binding)?.get(this.key(attachment, variant))
     if (entry === undefined) return undefined
     entry.used = this.uses += 1
     return entry.current
@@ -124,25 +125,24 @@ export class HistoricalImageCache {
    */
   seed(sessionId: SessionId, attachment: ImageAttachmentRef, url: string): boolean {
     if (this.disposed) return false
-    const key = this.key(sessionId, attachment, 'display')
-    if (this.entries.has(key)) return false
     const binding = this.sessions.binding(sessionId)
     if (binding === undefined) return false
-    this.bindScope(sessionId, binding.ctx)
+    const entries = this.bindScope(binding)
+    const key = this.key(attachment, 'display')
+    if (entries.has(key)) return false
     const entry: ImageUrlEntry = {
-      sessionId,
+      binding,
       variant: 'display',
-      generation: this.generations.get(sessionId) ?? 0,
       current: url,
       bytes: 0,
       used: this.uses += 1,
       pending: Promise.resolve(url),
     }
     this.urls.add(url)
-    this.entries.set(key, entry)
+    entries.set(key, entry)
     entry.pending = this.loadCanonical(key, entry, attachment).catch((error: unknown) => {
-      if (this.entries.get(key) === entry && entry.current === url) {
-        this.entries.delete(key)
+      if (entries.get(key) === entry && entry.current === url) {
+        entries.delete(key)
         this.releaseUrl(url)
       }
       throw error
@@ -155,21 +155,17 @@ export class HistoricalImageCache {
   }
 
   private key(
-    sessionId: SessionId,
     attachment: ImageAttachmentRef,
     variant: ImageDisplayVariant,
   ): string {
-    return `${sessionId}:${variant}:${attachment.attachmentId}`
+    return `${variant}:${attachment.attachmentId}`
   }
-
   private loadCanonical(
     key: string,
     entry: ImageUrlEntry,
     attachment: ImageAttachmentRef,
   ): Promise<string> {
-    const binding = this.sessions.binding(entry.sessionId)
-    if (binding === undefined) return Promise.reject(new Error(`ui-conversation: unknown session "${entry.sessionId}"`))
-    return this.gated(() => binding.session.readAttachment(attachment.attachmentId, entry.variant))
+    return this.gated(() => entry.binding.session.readAttachment(attachment.attachmentId, entry.variant))
       .then((result) => {
         if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
         this.assertLive(key, entry)
@@ -188,11 +184,12 @@ export class HistoricalImageCache {
         entry.bytes = result.value.data.byteLength
         entry.used = this.uses += 1
         if (previous !== undefined && previous !== url) this.releaseUrl(previous)
-        this.evictOriginals(key)
+        this.evictOriginals(entry)
         return url
       })
       .catch((error: unknown) => {
-        if (this.entries.get(key) === entry && entry.current === undefined) this.entries.delete(key)
+        const entries = this.entries.get(entry.binding)
+        if (entries?.get(key) === entry && entry.current === undefined) entries.delete(key)
         throw error
       })
   }
@@ -219,48 +216,53 @@ export class HistoricalImageCache {
   }
 
   /** Release full-resolution versions in least-recently-used order, keeping the newest one. */
-  private evictOriginals(keep: string): void {
+  private evictOriginals(keep: ImageUrlEntry): void {
     const originals: { key: string; entry: ImageUrlEntry }[] = []
     let retained = 0
-    for (const [key, entry] of this.entries) {
-      if (entry.variant !== 'original' || entry.current === undefined) continue
-      retained += entry.bytes
-      if (key !== keep) originals.push({ key, entry })
+    for (const entries of this.entries.values) {
+      for (const [key, entry] of entries) {
+        if (entry.variant !== 'original' || entry.current === undefined) continue
+        retained += entry.bytes
+        if (entry !== keep) originals.push({ key, entry })
+      }
     }
     if (retained <= this.limits.originalBudgetBytes) return
     originals.sort((left, right) => left.entry.used - right.entry.used)
     for (const candidate of originals) {
       if (retained <= this.limits.originalBudgetBytes) return
       retained -= candidate.entry.bytes
-      this.entries.delete(candidate.key)
+      this.entries.get(candidate.entry.binding)?.delete(candidate.key)
       if (candidate.entry.current !== undefined) this.releaseUrl(candidate.entry.current)
     }
   }
 
   private assertLive(key: string, entry: ImageUrlEntry): void {
     if (this.disposed) throw new Error('ui-conversation image cache was disposed before loading completed')
-    if (this.entries.get(key) !== entry
-      || (this.generations.get(entry.sessionId) ?? 0) !== entry.generation) {
+    if (this.entries.get(entry.binding)?.get(key) !== entry) {
       throw new Error('ui-conversation image scope was released before loading completed')
     }
   }
 
-  private bindScope(sessionId: SessionId, scope: Context): void {
-    if (this.scopeDisposers.has(sessionId)) return
-    const dispose = scope.effect(() => () => {
-      this.scopeDisposers.delete(sessionId)
-      this.release(sessionId)
+  private bindScope(binding: SessionBinding): Map<string, ImageUrlEntry> {
+    const existing = this.entries.get(binding)
+    if (existing !== undefined) return existing
+    const entries = new Map<string, ImageUrlEntry>()
+    this.entries.set(binding, entries)
+    const dispose = binding.ctx.effect(() => () => {
+      this.scopeDisposers.delete(binding)
+      this.release(binding, entries)
     }, 'ui-conversation historical image scope')
-    this.scopeDisposers.set(sessionId, () => { void dispose() })
+    const release = (): void => { void dispose() }
+    this.scopeDisposers.set(binding, release)
+    return entries
   }
 
-  private release(sessionId: SessionId): void {
-    this.generations.set(sessionId, (this.generations.get(sessionId) ?? 0) + 1)
-    for (const [key, entry] of this.entries) {
-      if (entry.sessionId !== sessionId) continue
-      this.entries.delete(key)
+  private release(binding: SessionBinding, entries: Map<string, ImageUrlEntry>): void {
+    if (this.entries.get(binding) === entries) this.entries.delete(binding)
+    for (const entry of entries.values()) {
       if (entry.current !== undefined) this.releaseUrl(entry.current)
     }
+    entries.clear()
   }
 
   private releaseUrl(url: string): void {
@@ -271,10 +273,11 @@ export class HistoricalImageCache {
   private dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    for (const dispose of [...this.scopeDisposers.values()]) dispose()
+    for (const dispose of [...this.scopeDisposers.values]) dispose()
     this.scopeDisposers.clear()
     for (const url of this.urls) revokeUrl(url)
     this.urls.clear()
+    for (const entries of this.entries.values) entries.clear()
     this.entries.clear()
     for (const waiter of this.waiting.splice(0)) waiter()
   }
