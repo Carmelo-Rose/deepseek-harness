@@ -6,21 +6,23 @@ English | [中文](2026-09-15-image2-scarf-studio-fold-template.zh.md)
 
 ## Problem
 
-Artists need the same scarf fold and composition across products without arranging every piece for another photograph. A prompt describing a rounded loop, even with a pose reference, allows different loop openings, cross-band positions, hems, and camera angles.
+Artists need four catalog poses of the same scarf SKU from one send, without arranging every piece for another photograph. A prompt describing a rounded loop, even with a pose reference, allows different loop openings, cross-band positions, hems, and camera angles. Four parallel variants of one master only resample the same fold.
 
 ## Decision
 
-The built-in `tpl-scarf-fold` card prepends a fixed neutral scarf master as reference image 1. The master derives from the supplied catalog photograph with its plaid and label removed; it is a generated reference, not a measured reconstruction. Product flat-lays follow in rail order, then subject-only images. Subject numbering includes the leading master. Send requires at least one product rail image and counts the master toward the six-image limit, leaving five product slots.
+The built-in `tpl-scarf-fold` card prepends four fixed scarf masters. Slot 0 uses the existing neutral loop-press master (plaid and label removed). Slots 1–3 use catalog photographs of the knot-loop, stacked-square, and drape-wrap poses, tags included. Product flat-lays follow in rail order, then subject-only images. Subject numbering includes the leading master each vendor call actually sees. Send requires at least one product rail image and counts that one master toward the six-image cap, leaving five product slots.
 
-Applying the card selects `3:4` and four results. The prompt requests material replacement on the master while preserving its silhouette, fold overlaps, framing, background, camera, and light for every result. Product images supply pattern scale relative to cloth width, colors, weave, and fringe appearance. The prompt does not request camera or lighting variations.
+Applying the card selects `3:4` and four results and locks the count control. One send maps output slot `i` onto master `i`: the composer sends `slotMasterCount: 4` with the four masters then the product photos; the Host stores that count on the history row; the kernel sends `slotReferenceImages[i] = [master_i, ...products]`. A slot retry and a whole-job re-roll replay the same mapping. The prompt requests fabric replacement on that slot's master while preserving its silhouette, fold overlaps, framing, background, camera, and light, and states four fixed poses in one send. Product images supply pattern scale relative to cloth width, colors, weave, and fringe appearance.
 
-The [Image2 client compilation rule](2026-08-21-generate-image-and-image2-mode.md) remains unchanged: the Host receives ordinary images and text, admits the master into attachment storage, and preserves its position in history for re-rolls and slot retries. Saved inspiration cards retain text and settings, not the built-in master or minimum-image rule; the built-in card owns this workflow.
+The [Image2 client compilation rule](2026-08-21-generate-image-and-image2-mode.md) still holds: the Host receives ordinary images and text. Saved inspiration cards retain text and settings, not the built-in masters or the locked four-pose rule; the built-in card owns this workflow.
 
 ## Alternatives considered
 
 **Longer pose descriptions.** They constrain a class of folds without specifying fixed geometry. Requests for extra volume or slight camera variations conflict with the intended consistency.
 
-**A colored pose image after product photos.** It requires the model to separate the original product's plaid and label from its geometry. A neutral master placed first makes the intended edit target explicit, without claiming the vendor gives the first image a guaranteed priority.
+**A colored pose image after product photos.** It requires the model to separate the original product's plaid and label from its geometry. A master placed first makes the intended edit target explicit, without claiming the vendor gives the first image a guaranteed priority.
+
+**Four stochastic variants of one master.** That was the previous `variants: 4` behavior. It cannot produce four poses, because every slot shares one prompt and one reference list.
 
 **Mask or depth parameters.** The current MONO_IMAGE request supports neither. Adding unused fields would not constrain the result. A provider with verified structural controls is required before exposing such settings.
 
@@ -28,8 +30,6 @@ The [Image2 client compilation rule](2026-08-21-generate-image-and-image2-mode.m
 
 ## Consequences
 
-The master and prompt provide visual guidance, not a pixel lock. Generated master geometry and product pattern scale, yarn texture, and fringes require visual review. One successful sample does not establish batch reliability; the built-in image-tool trial is not evidence for the configured MONO_IMAGE vendor.
+The masters and prompt provide visual guidance, not a pixel lock. Generated geometry and product pattern scale, yarn texture, and fringes require visual review. One successful sample does not establish batch reliability; the built-in image-tool trial is not evidence for the configured MONO_IMAGE vendor.
 
-Composer tests cover the leading master, subject numbering, missing product rejection, and the six-image cap. The opt-in [live acceptance test](../../../../apps/web/tests/image2-scarf-live.e2e.ts) uses the shipped Host composition and configured vendor to save two results for manual review; its assertions prove generation and persisted reference order, not visual fidelity.
-
-Two live GPT Image 2.5 results complete through MONO_IMAGE and preserve the master as the first stored reference. Visual inspection still finds different motif scales, yarn textures, fringes, and local folds between the outputs; this is not acceptance evidence for identical product shots.
+Composer tests cover the four leading masters, locked count, subject numbering, missing product rejection, and the six-image cap per vendor call. The opt-in [live acceptance test](../../../../apps/web/tests/image2-scarf-live.e2e.ts) uses the shipped Host composition and configured vendor to save four pose results for manual review; its assertions prove generation, `slotMasterCount`, and persisted reference order, not visual fidelity.

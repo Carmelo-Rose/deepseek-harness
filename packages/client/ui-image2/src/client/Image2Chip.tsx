@@ -52,7 +52,7 @@ export interface Image2ChipInjected {
   /**
    * Compile and send one Image2 submission: merge rail images with the
    * `@subject` pictures, rewrite subject occurrences to `参考图N（name）`,
-   * prepend the fixed template base image, and call the Host Remote.
+   * prepend the fixed template base images, and call the Host Remote.
    */
   submit: (request: {
     prompt: string
@@ -62,7 +62,7 @@ export interface Image2ChipInjected {
     model: Image2ModeState['model']
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
-    baseImage?: EncodedImageAttachment
+    baseImages?: readonly EncodedImageAttachment[]
   }) => Promise<{ ok: true } | { ok: false; message: string }>
   /**
    * Release the `@subject` send marks the chip codec set for this attempt and
@@ -127,9 +127,14 @@ export function Image2Chip({
       const fallback = image2FallbackSelection(entitlements)
       if (fallback !== undefined) actions.setModel(fallback)
     }
+    const lockedVariants = image2Template(templateId)?.variants
+    if (lockedVariants !== undefined) {
+      if (variants !== lockedVariants) actions.setVariants(lockedVariants)
+      return
+    }
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
-  }, [model, variants, entitlements, actions])
+  }, [model, variants, entitlements, actions, templateId])
   const saved = useSavedTemplates(state => state)
   const cards = useMemo(
     () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
@@ -144,7 +149,8 @@ export function Image2Chip({
   const stateRef = useRef<Image2SendState>({ active, template, model, aspectRatio, variants })
   stateRef.current = { active, template, model, aspectRatio, variants }
   const structured = template?.structuredMode !== undefined
-  const baseSlots = image2Template(templateId)?.baseImage === undefined ? 0 : 1
+  const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
+  const lockedVariants = image2Template(templateId)?.variants
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder.generate') : null)
@@ -212,7 +218,8 @@ export function Image2Chip({
         // right away, without waiting for the vendor run to settle. Templates
         // stay reachable from the chip's template menu.
         actions.markGenerated()
-        const baseImage = image2Template(selected?.id)?.baseImage
+        const builtin = image2Template(selected?.id)
+        const baseImages = builtin?.baseImages
         const outcome = await submit({
           prompt,
           draftText: fromTemplate ? prompt : request.draftText,
@@ -220,8 +227,8 @@ export function Image2Chip({
           imageIds: requestImageIds,
           model: state.model,
           aspectRatio: state.aspectRatio,
-          variants: state.variants,
-          ...baseImage === undefined ? {} : { baseImage },
+          variants: builtin?.variants ?? state.variants,
+          ...baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of requestImageIds) releaseDraftAttachment(id)
@@ -380,22 +387,32 @@ export function Image2Chip({
           setOpen(null)
         }}
       />
-      <QuickMenu
-        open={open === 'variants'}
-        label={t('control.variants')}
-        value={t('control.variants.value', { count: variants })}
-        icon={<IconCopyOutline16 />}
-        selectedId={String(variants)}
-        items={entitlements.variants.map(count => ({
-          id: String(count),
-          label: t('control.variants.value', { count }),
-        }))}
-        onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
-        onSelect={(id) => {
-          actions.setVariants(Number(id) as Image2ModeState['variants'])
-          setOpen(null)
-        }}
-      />
+      {lockedVariants === undefined ? (
+        <QuickMenu
+          open={open === 'variants'}
+          label={t('control.variants')}
+          value={t('control.variants.value', { count: variants })}
+          icon={<IconCopyOutline16 />}
+          selectedId={String(variants)}
+          items={entitlements.variants.map(count => ({
+            id: String(count),
+            label: t('control.variants.value', { count }),
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+          onSelect={(id) => {
+            actions.setVariants(Number(id) as Image2ModeState['variants'])
+            setOpen(null)
+          }}
+        />
+      ) : (
+        <ModeChip.Segment
+          kind="param"
+          label={t('control.variants')}
+          icon={<IconCopyOutline16 />}
+        >
+          {t('control.variants.value', { count: lockedVariants })}
+        </ModeChip.Segment>
+      )}
       <ModeChip.Exit
         label={t('chip.on.aria')}
         onClick={() => {

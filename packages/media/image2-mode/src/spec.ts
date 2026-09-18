@@ -133,6 +133,7 @@ export const image2HistoryItemSchema = z.object({
   variants: variantsSchema,
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
+  slotMasterCount: variantsSchema.optional(),
   favorite: z.boolean(),
 }) as unknown as z.ZodType<Image2HistoryItem>
 
@@ -148,8 +149,10 @@ export const image2HistoryDomainSpec = defineDomain({
   // v3 narrows the UI catalog to `gpt-image-2.5` + `gpt-image-2.5-sunburst`
   // (drops `gpt-image-2`, flare, nano-banana-2, and the reverted Seedream
   // models / `3K`), so a v2 row that named a retired selection fails the
-  // schema. Pre-release stance: no compatibleVersions — delete the older
-  // medium rather than migrate.
+  // schema. v3 then widened in place (optional `slotMasterCount` for per-slot
+  // masters) while keeping version 3: every prior v3 row stayed legal and
+  // merely lacked the new optional field. Pre-release stance: no
+  // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI
   // model) are disposable history: move them aside and open the rest.

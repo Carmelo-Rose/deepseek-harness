@@ -14,7 +14,9 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
-import Image2ModeService, { isImage2ModelSelection, resolveImage2Model } from '../src/index.ts'
+import Image2ModeService, {
+  image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
+} from '../src/index.ts'
 import { image2HistoryItemSchema } from '../src/spec.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
@@ -480,6 +482,144 @@ describe('Image2ModeService', () => {
       variants: 1,
       images: Array.from({ length: 7 }, () => admitted),
     })).rejects.toThrow(/at most 6/u)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '母版过多',
+      aspectRatio: '3:4',
+      variants: 4,
+      slotMasterCount: 4,
+      images: Array.from({ length: 10 }, () => admitted),
+    })).rejects.toThrow(/at most 9/u)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '母版过少',
+      aspectRatio: '3:4',
+      variants: 4,
+      slotMasterCount: 4,
+      images: [admitted, admitted],
+    })).rejects.toThrow(/slotMasterCount 4 needs at least that many images/u)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '母版缺图',
+      aspectRatio: '3:4',
+      variants: 4,
+      slotMasterCount: 4,
+    })).rejects.toThrow(/slotMasterCount 4 needs at least that many images/u)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '张数不符',
+      aspectRatio: '3:4',
+      variants: 2,
+      slotMasterCount: 4,
+      images: [admitted, admitted],
+    })).rejects.toThrow(/slotMasterCount must equal variants/u)
+  })
+
+  it('maps leading masters onto one vendor list per slot and retries that slot master', async () => {
+    const terminal: ImageGenerationSnapshot = {
+      slots: [
+        { index: 0, status: 'succeeded', attempt: 1 },
+        { index: 1, status: 'failed', attempt: 1, error: 'hole' },
+        { index: 2, status: 'succeeded', attempt: 1 },
+        { index: 3, status: 'succeeded', attempt: 1 },
+      ],
+      succeeded: 3,
+      failed: 1,
+      stopped: false,
+      model: 'gpt-image-2.5',
+    }
+    const retried: ImageGenerationSnapshot = {
+      slots: [{ index: 0, status: 'succeeded', attempt: 1 }],
+      succeeded: 1,
+      failed: 0,
+      stopped: false,
+      model: 'gpt-image-2.5',
+    }
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    spy.mockReturnValueOnce({
+      result: Promise.resolve(terminal),
+      cancel() {},
+    })
+    spy.mockReturnValueOnce({
+      result: Promise.resolve(retried),
+      cancel() {},
+    })
+    const session = ctx.sessions.create(SessionId('image2-slot-masters'))
+    const masters = Array.from({ length: 4 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'aa'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+      name: `master-${String(index)}.png`,
+    }))
+    const product = {
+      attachmentId: AttachmentId(`sha256:${'bb'.repeat(32)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+      name: 'product.png',
+    }
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '四摆',
+      aspectRatio: '3:4',
+      variants: 4,
+      slotMasterCount: 4,
+      images: [...masters, product],
+    })
+    expect(generated.ok).toBe(true)
+    const first = spy.mock.calls[0]?.[0] as {
+      slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[]
+      referenceImages?: readonly ImageAttachmentRef[]
+    }
+    expect(first.referenceImages).toBeUndefined()
+    expect(first.slotReferenceImages).toEqual([
+      [masters[0], product],
+      [masters[1], product],
+      [masters[2], product],
+      [masters[3], product],
+    ])
+    if (!generated.ok) return
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.slotMasterCount).toBe(4)
+    await ctx.image2.retrySlot({
+      sessionId: session.id,
+      jobId: generated.value.jobId,
+      index: 1,
+    })
+    const second = spy.mock.calls[1]?.[0] as {
+      variants: number
+      referenceImages?: readonly ImageAttachmentRef[]
+      slotReferenceImages?: unknown
+    }
+    expect(second.variants).toBe(1)
+    expect(second.slotReferenceImages).toBeUndefined()
+    expect(second.referenceImages).toEqual([masters[1], product])
+    spy.mockReturnValueOnce({
+      result: Promise.resolve(terminal),
+      cancel() {},
+    })
+    await ctx.image2.regenerate({ sessionId: session.id, jobId: generated.value.jobId })
+    const reroll = spy.mock.calls[2]?.[0] as {
+      slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[]
+    }
+    expect(reroll.slotReferenceImages).toEqual(first.slotReferenceImages)
+  })
+
+  it('image2SlotReferences prepends the slot master and keeps product photos', () => {
+    const masters = [
+      { attachmentId: AttachmentId('sha256:m0'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+      { attachmentId: AttachmentId('sha256:m1'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+    ] as const
+    const product = {
+      attachmentId: AttachmentId('sha256:p0'), mediaType: 'image/png' as const, bytes: 1, width: 1, height: 1,
+    }
+    const refs = [...masters, product]
+    expect(image2SlotReferences(refs, undefined, 0)).toBe(refs)
+    expect(image2SlotReferences(refs, 2, 1)).toEqual([masters[1], product])
+    expect(() => image2SlotReferences(refs, 2, 5)).toThrow(/slot 5 has no master/u)
   })
 
   it('records start from the terminal snapshot when the kernel never calls onUpdate', async () => {
