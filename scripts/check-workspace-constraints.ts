@@ -157,7 +157,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // unpublished, as everywhere else in the repository.
   '@deepseek-ai/dsh-client-ui-primitives': ['lib/**/*.css'],
   '@deepseek-ai/dsh-client-ui-dockkit': ['lib/**/*.css'],
-  '@deepseek-ai/dsh-client-ui-sidebar-documentpreview': ['lib/client.*.js'],
+  // The lazy pdfjs payload ships beside the client bundle: tsdown writes it into
+  // `lib/`, the page fetches it by URL, and the Host half reads it back from disk.
+  '@deepseek-ai/dsh-client-ui-sidebar-documentpreview': ['lib/client.*.js', 'lib/pdf-payload.json'],
   '@deepseek-ai/dsh-client-ui-sidebar-terminal': ['lib/client.*.js'],
   '@deepseek-ai/dsh-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
   '@deepseek-ai/dsh-client-ui-theme': ['lib/styles'],

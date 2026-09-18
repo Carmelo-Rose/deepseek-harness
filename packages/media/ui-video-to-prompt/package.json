@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-ui-video-to-prompt",
   "description": "Web composer chip that prepares a reverse-video request for the video_to_prompt tool",
-  "version": "0.1.5-rc.2",
+  "version": "0.1.6-alpha.2",
   "publishConfig": {
     "access": "public"
   },

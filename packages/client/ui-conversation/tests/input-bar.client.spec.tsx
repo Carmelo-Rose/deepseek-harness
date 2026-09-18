@@ -1720,12 +1720,16 @@ describe('command launcher chrome and control seats', () => {
   it('opening the command menu from the button puts the keyboard in the editor first', () => {
     const toggleCommandMenu = vi.fn()
     const { view, textarea } = bench({ toggleCommandMenu })
-    // Tab to the button and activate it: the keyboard is on the button, and the
-    // menu is a combobox whose arrows live on the editor.
+    const launcher = view.getByLabelText('添加')
+    // Activating the launcher must not leave the keyboard on the button: the
+    // command menu is a combobox whose arrows live on the editor, so the pointer
+    // press restores the keyboard before the click toggles the plus menu.
     textarea.blur()
     expect(document.activeElement).not.toBe(textarea)
-    fireEvent.click(view.getByLabelText('添加文件或调用指令'))
+    fireEvent.mouseDown(launcher)
+    fireEvent.click(launcher)
     expect(document.activeElement).toBe(textarea)
+    fireEvent.click(view.getByRole('menuitem', { name: '指令' }))
     expect(toggleCommandMenu).toHaveBeenCalledTimes(1)
   })
 
