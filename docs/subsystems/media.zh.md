@@ -19,8 +19,17 @@ interface ImageGenerationRequest {
   readonly aspectRatio: AspectRatio
   /** Parallel result slots. */
   readonly variants: VariantCount
-  /** Reference images, at most {@link MAX_REFERENCE_IMAGES}; never deduplicated here. */
+  /**
+   * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
+   * never deduplicated here. Omit when {@link slotReferenceImages} is set.
+   */
   readonly referenceImages?: readonly ReferenceImage[]
+  /**
+   * Per-slot reference lists, one list per variant, each at most
+   * {@link MAX_REFERENCE_IMAGES}. When set, {@link referenceImages} must be
+   * omitted; slot `i` sends `slotReferenceImages[i]`.
+   */
+  readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
@@ -104,7 +113,7 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 /**
  * Start one generation: admit references, append start, drive the kernel,
  * append progress/end, persist history, and return the terminal snapshot.
- * @param request - live Session, prompt, aspect ratio, variants, and images.
+ * @param request - live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.
  * @returns the terminal snapshot or `session-not-found`.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>

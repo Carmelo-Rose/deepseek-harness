@@ -132,6 +132,27 @@ export function withDefaultImage2Effort(selection: Image2ModelSelection): Image2
 }
 
 /**
+ * Vendor reference list for one slot when the job stored per-slot masters
+ * at the front of `references`.
+ * @param references - admitted images: `slotMasterCount` masters, then product photos.
+ * @param slotMasterCount - leading master count; omit to reuse the whole list.
+ * @param index - zero-based slot, equal to the master index when masters are set.
+ * @returns the images that slot sends: one master plus every product photo.
+ */
+export function image2SlotReferences(
+  references: readonly ImageAttachmentRef[],
+  slotMasterCount: number | undefined,
+  index: number,
+): readonly ImageAttachmentRef[] {
+  if (slotMasterCount === undefined) return references
+  const master = references[index]
+  if (master === undefined) {
+    throw new Error(`image2: slot ${String(index)} has no master among ${String(slotMasterCount)} leading masters`)
+  }
+  return [master, ...references.slice(slotMasterCount)]
+}
+
+/**
  * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
  * sunburst is confirmed in the current model set. `image2SupportsBackground`
  * resolves a selection and tests this.
@@ -400,7 +421,14 @@ export interface Image2GenerateRequest {
   readonly aspectRatio: Image2AspectRatio
   /** Parallel result slots. */
   readonly variants: Image2VariantCount
-  /** Reference images in order; at most 6 after admission. */
+  /**
+   * Leading images in `images` / history `references` that are per-slot
+   * masters. When set, it must equal `variants`; slot `i` uses
+   * `references[i]` plus every image after the masters. Omit to send the
+   * whole list to every slot.
+   */
+  readonly slotMasterCount?: Image2VariantCount
+  /** Reference images in order; at most 6 after admission, or `slotMasterCount + 5` when masters are set. */
   readonly images?: readonly Image2GenerateImage[]
 }
 
@@ -515,6 +543,11 @@ export interface Image2HistoryItem {
   readonly snapshot: Image2JobSnapshot
   /** Reference images admitted for this run, when any were supplied. */
   readonly references: readonly ImageAttachmentRef[]
+  /**
+   * Leading master count in {@link references} when this run mapped one
+   * master per slot. Omit on rows that sent the whole list to every slot.
+   */
+  readonly slotMasterCount?: Image2VariantCount
   readonly favorite: boolean
 }
 

@@ -88,6 +88,7 @@ describe('image2TemplateCard', () => {
       aspectRatio: '3:4', variants: 4, minImages: 1,
     })
     expect(image2TemplateCard(cards, 'tpl-scarf-fold')).not.toHaveProperty('baseImage')
+    expect(image2TemplateCard(cards, 'tpl-scarf-fold')).not.toHaveProperty('baseImages')
   })
 })
 
