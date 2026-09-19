@@ -25,9 +25,9 @@ Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `product_set` | `range?` (`main-sku` / `images` / `all`); `relativePath` (required); `range?`; `workflowId?`; `onlyMain?`; `retryMain?`; `onlySlots?` | Validates a non-empty relative path, defaults `workflowId` to `hat-62604171-v1`, starts `ctx.productPipeline.run` through `ctx.jobs`, and returns `{ kind: 'background', jobId }`. `range` selects which deliverables the run produces and is forwarded to the kernel unchanged; its parameter description tells the model to honour the user's selection and to pass the user's exact template id when the run is `images`. The model must wait for the job completion notice, then call `job_output` once — not poll or `wait:true`. Completion output is one or two short Chinese sentences (done, or what still failed after three in-run page attempts). It does not include `publishedRoot`, `recoveryRoot`, slot dumps, or per-main diagnostics. |
+| `product_set` | `range?` (`main-sku` / `images` / `all`); `relativePath` (required); `range?`; `workflowId?`; `onlyMain?`; `retryMain?`; `onlySlots?` | Validates a non-empty relative path, defaults `workflowId` to `hat-62604171-v1`, starts `ctx.productPipeline.run` through `ctx.jobs`, and returns `{ kind: 'background', jobId }`. `range` selects which deliverables the run produces and is forwarded to the kernel unchanged; its parameter description tells the model to honour the user's selection and to pass the user's exact template id when the run is `images`. The model must wait for the job completion notice, then call `job_output` once — not poll or `wait:true`. Completion output is one or two short Chinese sentences (done, or what still failed after three in-run page attempts), followed — whenever at least one branch published — by the published detail tree in a `text` fence. The chat renders every fence with a copy button, so the operator opens the network drive in one click; the model is told to reproduce that block verbatim. It does not include `recoveryRoot`, staging paths, slot dumps, or per-main diagnostics. |
 
-`range` accepts `main-sku`, `images`, or `all`. The tool passes the operator's template ID and scope to the kernel unchanged; omission keeps the legacy defaults. The start ack tells the model to reply with one short sentence; completion text is the brief Chinese summary, not the recovery directory. See the [kernel's template and recovery rules](../product-pipeline/README.md#service).
+`range` accepts `main-sku`, `images`, or `all`. The tool passes the operator's template ID and scope to the kernel unchanged; omission keeps the legacy defaults. The start ack tells the model to reply with one short sentence; completion text is the brief Chinese summary plus the published directory block, not the recovery directory. See the [kernel's template and recovery rules](../product-pipeline/README.md#service).
 
 <a id="config"></a>
 ## Config
@@ -40,7 +40,7 @@ Model-facing `product_set` Consumer of `ctx.productPipeline`: starts one product
 
 #### What the model sees
 
-Generated [`product_set` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-pipeline). The description tells the model to call this tool for prompts such as `请制作商品套图：<relativePath>`, reply in one short sentence, wait for the in-session completion notice, and collect with one `job_output` (no busy-poll, no `wait:true`). Failed detail pages retry inside the job; the model must not start a second `product_set` for the same failure unless the user asks, and must not mention `.dsh-images` or recovery folders. The `range` parameter carries the user's selection through unchanged, and its own description requires an explicit `workflowId` when that selection is `images`.
+Generated [`product_set` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-pipeline). The description tells the model to call this tool for prompts such as `请制作商品套图：<relativePath>`, reply in one short sentence, wait for the in-session completion notice, and collect with one `job_output` (no busy-poll, no `wait:true`). Failed detail pages retry inside the job; the model must not start a second `product_set` for the same failure unless the user asks, and must not mention `.dsh-images` or recovery folders. It must instead reproduce the `成品目录` fence from the completion text verbatim, as the last thing in its reply, so the path reaches the chat unrewritten. The `range` parameter carries the user's selection through unchanged, and its own description requires an explicit `workflowId` when that selection is `images`.
 
 #### Token effect
 
@@ -54,7 +54,7 @@ Prefix-stable while the schema is unchanged. Plugin dispose removes the schema a
 
 #### What the model sees
 
-Successful start renders `started background product-set job <id>; wait for the in-session completion notice, then call job_output once. Tell the user one short sentence such as 「开始做了，做好告诉你」. Do not mention folders, slot ids, or logs.`. Failures such as a blank `relativePath` or missing `ctx.jobs` produce an `Error:` result with `isError`. After the completion notice, `job_output` returns the brief Chinese summary (for example `sku-1 套图已完成。`).
+Successful start renders `started background product-set job <id>; wait for the in-session completion notice, then call job_output once. Tell the user one short sentence such as 「开始做了，做好告诉你」. Do not mention staging folders, slot ids, or logs.`. Failures such as a blank `relativePath` or missing `ctx.jobs` produce an `Error:` result with `isError`. After the completion notice, `job_output` returns the brief Chinese summary followed by the copyable directory block (for example `sku-1 套图已完成。`, then a `text` fence holding the published detail tree under `detailRoot`).
 
 #### Token effect
 

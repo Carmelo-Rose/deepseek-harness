@@ -458,9 +458,17 @@ export interface ToolRuntimeScheduler {
 
 /**
  * Scheduler entry point omitted from the generated named service API.
+ *
+ * Uses `Symbol.for` so agent-loop (tsx path → `src`) and Cordis plugin load
+ * (package exports → `lib`) still share one key when both copies are in memory.
+ * A plain `Symbol(...)` makes `ctx.tools[TOOL_RUNTIME_SCHEDULER]` undefined and
+ * every tool dies with "Cannot read properties of undefined (reading 'prepare')".
+ *
  * @internal
  */
-export const TOOL_RUNTIME_SCHEDULER: unique symbol = Symbol('@deepseek-ai/dsh-tools.scheduler')
+export const TOOL_RUNTIME_SCHEDULER: unique symbol = Symbol.for(
+  '@deepseek-ai/dsh-tools.scheduler',
+)
 
 /** Canonical error code for cancellation after a tool body was invoked. */
 export const TOOL_ABORTED = 'ABORTED'
