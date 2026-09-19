@@ -284,15 +284,6 @@ export async function renderTiledDisplay(
 }
 
 /**
- * Stamp the brand wordmark into the top-left corner of a finished slot.
- *
- * Compositing it here — rather than asking the image model for it — is the only
- * way to get identical letterforms on every slot of every product.
- * @param file - JPEG slot to stamp in place.
- * @param mark - wordmark asset or text.
- * @param assetRoot - template bundle directory.
- */
-/**
  * `shomarne-logo.png` is a wide transparent canvas with the wordmark inset
  * away from every edge, so sizing and placing the canvas itself (as the
  * previous 24%-width / `fontSize`-based placement did) lands the visible
@@ -303,6 +294,12 @@ export async function renderTiledDisplay(
 const BRAND_MARK_ASSET_WIDTH_RATIO = 0.355
 const BRAND_MARK_ASSET_TOP_RATIO = 0.214
 
+/**
+ * Stamp a fixed brand wordmark into the top-left corner of a finished slot.
+ * @param file - JPEG slot to stamp in place.
+ * @param mark - wordmark asset or text.
+ * @param assetRoot - template bundle directory.
+ */
 export async function applyBrandMark(file: string, mark: TemplateBrandMark, assetRoot: string): Promise<void> {
   // Read once into memory. A sharp instance cannot be reused after `metadata()`
   // has consumed it, and re-opening the same path while the earlier handle is

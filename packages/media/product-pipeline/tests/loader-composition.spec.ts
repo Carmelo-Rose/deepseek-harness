@@ -42,7 +42,12 @@ afterEach(async () => {
 })
 
 describe('product-pipeline Loader composition', () => {
-  it.each([undefined, 'main-sku', 'images', 'all'] as const)('publishes the selected %s branches against mocked vendor HTTP', async (range) => {
+  it.each([
+    ...([undefined, 'main-sku', 'images', 'all'] as const).map(range => ({ range, workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-closeup-v1' })),
+    { range: 'images' as const, workflowId: 'scarf-original-v1' },
+    { range: 'images' as const, workflowId: 'scarf-new-model-v1' },
+  ])('publishes $workflowId / $range against mocked vendor HTTP', async ({ range, workflowId }) => {
+    const scarf = workflowId.startsWith('scarf-')
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
     const sourceRoot = join(root, 'source')
     const detailRoot = join(root, 'detail')
@@ -198,7 +203,7 @@ describe('product-pipeline Loader composition', () => {
 
     const result = await context.productPipeline.run({
       relativePath: 'sku-1',
-      workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-closeup-v1',
+      workflowId,
       ...(range === undefined ? {} : { range }),
     })
     expect(result.mains).toHaveLength(range === 'images' ? 0 : 6)
@@ -212,9 +217,9 @@ describe('product-pipeline Loader composition', () => {
       && item.fallbackReason?.startsWith('product-pipeline: V2 native render failed:')))
       .toBe(true)
     expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
-    expect(paidCalls).toBe(range === 'main-sku' ? 0 : 7)
+    expect(paidCalls).toBe(range === 'main-sku' ? 0 : scarf ? 12 : 7)
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
-      range === 'main-sku' ? [] : range === undefined
+      range === 'main-sku' ? [] : scarf ? Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(2, '0')) : range === undefined
         ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
         : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
     )
@@ -227,9 +232,9 @@ describe('product-pipeline Loader composition', () => {
     }
     if (range !== 'main-sku') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: 1243 })
+        .resolves.toMatchObject({ width: 790, height: scarf ? 1330 : 1243 })
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: range === undefined ? 610 : 1026 })
+        .resolves.toMatchObject({ width: 790, height: scarf ? 1324 : range === undefined ? 610 : 1026 })
     }
   }, 60_000)
 })

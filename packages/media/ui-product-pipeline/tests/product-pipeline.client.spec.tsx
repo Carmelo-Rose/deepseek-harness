@@ -37,7 +37,8 @@ const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 const TEMPLATES = [
   { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
   { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'scarf-detail-v1', name: { zh: '围巾详情', en: 'Scarf detail' }, description: { zh: '仅详情页', en: 'Detail pages only' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
 ]
 
 const INPUT_ACTIONS = {
@@ -137,13 +138,28 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /^123/ }))
     fireEvent.click(screen.getByRole('button', { name: '选择详情模板' }))
 
-    fireEvent.click(await screen.findByRole('menuitem', { name: /围巾详情/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /围巾·原模特/ }))
 
     expect(setDraft).toHaveBeenLastCalledWith(
-      '请制作商品套图：123\n生成范围：仅 images（range=images）\n详情模板：围巾详情（workflowId=scarf-detail-v1）',
+      '请制作商品套图：123\n生成范围：仅 images（range=images）\n详情模板：围巾·原模特（workflowId=scarf-original-v1）',
     )
     fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
     expect(screen.getByRole('menuitem', { name: '主图＋SKU（该模板不提供）' })).toHaveProperty('disabled', true)
+  })
+
+  it('selects the new-model scarf independently and keeps both unsupported ranges disabled', async () => {
+    const setDraft = vi.fn()
+    const submit = vi.fn()
+    renderChip({ focusedId: 'product-pipeline', inputActions: { ...INPUT_ACTIONS, setDraft, submit } })
+    openPicker()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^123/ }))
+    fireEvent.click(screen.getByRole('button', { name: '选择详情模板' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /围巾·新模特/ }))
+    expect(setDraft).toHaveBeenLastCalledWith('请制作商品套图：123\n生成范围：仅 images（range=images）\n详情模板：围巾·新模特（workflowId=scarf-new-model-v1）')
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择生成范围' }))
+    expect(screen.getByRole('menuitem', { name: '主图＋SKU（该模板不提供）' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('menuitem', { name: '整套（该模板不提供）' })).toHaveProperty('disabled', true)
   })
 
   it('asks for the composer tool focus, then exposes the picker segment', () => {

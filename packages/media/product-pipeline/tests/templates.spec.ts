@@ -16,7 +16,7 @@ const templates = fileURLToPath(new URL('../templates', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
-it('offers the packaged cap shelf and leaves the eleven-page legacy callable', async () => {
+it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
     'hat-heart-u-v1': [7, 3],
@@ -24,12 +24,14 @@ it('offers the packaged cap shelf and leaves the eleven-page legacy callable', a
     'hat-s-mark-v1': [7, 3],
     'hat-closeup-v1': [7, 3],
     'hat-lookbook-v1': [7, 3],
+    'scarf-original-v1': [12, 1],
+    'scarf-new-model-v1': [12, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', 'cap'])
+    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)

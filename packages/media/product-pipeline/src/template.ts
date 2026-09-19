@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
+import sharp from 'sharp'
 import { z } from 'zod'
 import type { ProductPipelineRange, ProductTemplateChoice, ProductTemplateTaxon } from './types.ts'
 
@@ -14,6 +15,21 @@ const RANGE_IDS = ['main-sku', 'images', 'all'] as const
 
 const fileName = z.string().min(1).refine(value => !/[\\/]/u.test(value) && !value.includes('..'))
 const titleText = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+const photoSchema = z.object({
+  left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
+  width: z.number().int().positive(), height: z.number().int().positive(),
+  background: z.string().regex(/^#[\da-f]{6}$/iu),
+  overlay: fileName.optional(),
+})
+const modelSlotSchema = z.object({
+  framing: z.string().min(1),
+  master: z.object({ asset: fileName, role: z.enum(['pose', 'person']) }).optional(),
+  color: z.enum(['distributed', 'hero']).optional(),
+  photo: photoSchema.optional(),
+})
+
+/** Paid photograph instructions; omitted color distributes across product colourways. */
+export type ProductModelSlot = z.infer<typeof modelSlotSchema>
 /**
  * One shelf axis value. `id` groups bundles and `order` places the shelf;
  * neither 型麦/名创/IT nor their English names sort into the operators' order,
@@ -40,8 +56,8 @@ const detailSchema = z.object({
   ])).min(1),
   photography: z.string().min(1),
   frame: z.object({ margin: z.number().int().nonnegative(), background: z.string().regex(/^#[\da-f]{6}$/iu) }),
-  careAsset: fileName,
-  careHeight: z.number().int().positive(),
+  careAsset: fileName.optional(),
+  careHeight: z.number().int().positive().optional(),
 })
 
 /** Template-owned page order, geometry, and presentation. */
@@ -84,7 +100,7 @@ export interface ProductTemplate {
   readonly framingRule: string
   readonly negative: string
   readonly looks: readonly { readonly id: string; readonly text: string }[]
-  readonly modelSlots: Readonly<Record<string, { readonly framing: string }>>
+  readonly modelSlots: Readonly<Record<string, ProductModelSlot>>
   readonly pages: {
     readonly '10': { readonly title: PageTitle }
     readonly '11': { readonly title: PageTitle; readonly caption: HeroCaption }
@@ -143,10 +159,10 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   if (modelSlotsRaw === null || typeof modelSlotsRaw !== 'object') {
     throw new Error('product-pipeline: template modelSlots are missing')
   }
-  const modelSlots: Record<string, { framing: string }> = {}
+  const modelSlots: Record<string, ProductModelSlot> = {}
   for (const [id, slot] of Object.entries(modelSlotsRaw)) {
     if (slot === null || typeof slot !== 'object') throw new Error(`product-pipeline: template slot ${id} is invalid`)
-    modelSlots[id] = { framing: requireString((slot as Record<string, unknown>).framing, `modelSlots.${id}.framing`) }
+    modelSlots[id] = modelSlotSchema.parse(slot)
   }
   const pagesRaw = data.pages
   if (pagesRaw === null || typeof pagesRaw !== 'object') throw new Error('product-pipeline: template pages are missing')
@@ -248,24 +264,58 @@ export async function validateTemplateBundle(root: string, workflowId: string): 
   const template = await loadProductTemplate(root)
   if (template.version !== workflowId) throw new Error('product-pipeline: template version does not match workflowId')
   const assets = [...Object.values(template.fixedSlots)]
+  for (const [id, paid] of Object.entries(template.modelSlots)) {
+    if ((paid.master !== undefined || paid.photo !== undefined) && template.detail === undefined) {
+      throw new Error(`product-pipeline: slot ${id} requires a detail design`)
+    }
+  }
   if (template.brandMark?.asset !== undefined) assets.push(template.brandMark.asset)
   if (template.detail !== undefined) {
-    assets.push(template.detail.preview, template.detail.careAsset)
+    assets.push(template.detail.preview)
+    if (template.detail.careAsset !== undefined) assets.push(template.detail.careAsset)
     for (const [id, width, height, kind] of template.detail.slots) {
       if (kind === 'model' && template.modelSlots[id] === undefined) throw new Error(`product-pipeline: missing framing for ${id}`)
       if (kind === 'fixed' && template.fixedSlots[id] === undefined) throw new Error(`product-pipeline: missing fixed asset for ${id}`)
-      if (kind === 'care-tiled' && height <= template.detail.careHeight) throw new Error('product-pipeline: care page leaves no tiled area')
+      if (kind === 'care-tiled') {
+        if (template.detail.careAsset === undefined || template.detail.careHeight === undefined) {
+          throw new Error('product-pipeline: care-tiled requires a care asset and height')
+        }
+        if (height <= template.detail.careHeight) throw new Error('product-pipeline: care page leaves no tiled area')
+      }
       if (Math.min(width, height) <= template.detail.frame.margin * 2) throw new Error('product-pipeline: frame consumes image area')
+      const paid = template.modelSlots[id]
+      if (kind === 'model' && paid !== undefined) {
+        if (paid.master !== undefined) assets.push(paid.master.asset)
+        if (paid.photo !== undefined) {
+          const photo = paid.photo
+          if (photo.left + photo.width > width || photo.top + photo.height > height) {
+            throw new Error(`product-pipeline: photo area exceeds page ${id}`)
+          }
+          if (photo.overlay !== undefined) assets.push(photo.overlay)
+        }
+      }
     }
   }
   for (const asset of assets) {
     if (manifest.files[asset] === undefined) throw new Error(`product-pipeline: unverified template asset ${asset}`)
   }
+  for (const [id, width, height, kind] of template.detail?.slots ?? []) {
+    const paid = template.modelSlots[id]
+    if (kind !== 'model' || paid === undefined) continue
+    if (paid.master !== undefined) await sharp(await readFile(path.join(root, paid.master.asset))).metadata()
+    const overlay = paid.photo?.overlay
+    if (overlay !== undefined) {
+      const meta = await sharp(await readFile(path.join(root, overlay))).metadata()
+      if (meta.width !== width || meta.height !== height) {
+        throw new Error(`product-pipeline: overlay size differs from page ${id}`)
+      }
+    }
+  }
   return manifest
 }
 
 /**
- * Assemble one paid-slot prompt. No identity-reference clauses (no model pair).
+ * Assemble a paid-slot prompt, separating an optional master from product references.
  * @param template - loaded category template.
  * @param slotId - two-digit slot id.
  * @param colorRank - colourway rank selecting the look.
@@ -284,11 +334,17 @@ export function buildModelPrompt(
   if (slot === undefined) throw new Error(`product-pipeline: template is missing framing for slot ${slotId}`)
   const look = template.looks[colorRank % template.looks.length]
   if (look === undefined) throw new Error('product-pipeline: template has no looks')
+  const firstProduct = slot.master === undefined ? 1 : 2
   return [
-    'You will receive numbered reference images. Product references start at image 1.',
-    `【Product fidelity · highest priority】\nImage 1 and later images are multiple angles of the same article and are the only authority for its appearance.\n${template.productLock}`,
+    `You will receive numbered reference images. Product references start at image ${firstProduct}.`,
+    `【Product fidelity · highest priority】\nImage ${firstProduct} and later images are multiple angles of the same article and are the only authority for its appearance.\n${template.productLock}`,
+    ...(slot.master === undefined ? [] : [
+      `【Master reference · image 1】\n${slot.master.role === 'person'
+        ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
+        : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
+    ]),
     `【Look】\n${look.text}`,
-    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. Pose and camera obey this section only.`,
+    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
     `【Do not】\n${template.negative}`,
     `【Photography】\n${template.detail?.photography ?? CAMERA_STYLE}`,
   ].join('\n\n')

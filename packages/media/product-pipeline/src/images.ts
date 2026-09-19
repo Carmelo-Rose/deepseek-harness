@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import type { OverlayOptions } from 'sharp'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
   AspectRatio,
@@ -170,8 +171,9 @@ export async function runImagesBranch(input: {
   const { classification, signal } = input
   const allSlots = templateSlots(input.template)
   const paid = allSlots.filter(slot => slot[3] === 'model')
-  const allocation = allocateModelSlots(classification.colors.length, paid.length)
-  const slotColorRank = new Map(paid.map((slot, index) => [slot[0], allocation[index] ?? 0]))
+  const distributed = paid.filter(slot => input.template.modelSlots[slot[0]]?.color !== 'hero')
+  const allocation = allocateModelSlots(classification.colors.length, distributed.length)
+  const slotColorRank = new Map(distributed.map((slot, index) => [slot[0], allocation[index] ?? 0]))
   const completed = new Map(input.completed?.map(record => [record.slot, record]))
   const modelSlots = paid.filter(slot => !completed.has(slot[0])
     && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
@@ -292,27 +294,32 @@ async function generateModelSlot(input: {
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
 }): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
+  const design = input.template.modelSlots[input.slot[0]]
+  const photo = design?.photo
+  const width = photo?.width ?? input.slot[1]
+  const height = photo?.height ?? input.slot[2]
   const prompt = buildModelPrompt(
     input.template,
     input.slot[0],
     input.color.rank,
-    input.slot[1],
-    input.slot[2],
+    width,
+    height,
   )
   const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
     .map(member => input.masterToOriginal.get(member.path) ?? member.path)
   if (productPaths.length < 1) throw new Error('product-pipeline: model slot is missing product references')
-  const references = await Promise.all(productPaths.slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
+  const masterPaths = design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
+  const references = await Promise.all([...masterPaths, ...productPaths].slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
     const bytes = await readFile(file)
     const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
     return `data:image/jpeg;base64,${jpeg.toString('base64')}`
   }))
   const run = input.imageGeneration.generate({
     prompt,
-    aspectRatio: nearestAspectRatio(input.slot[1], input.slot[2]),
+    aspectRatio: nearestAspectRatio(width, height),
     variants: 1,
     referenceImages: references,
-    model: 'gpt-image-2',
+    model: 'gpt-image-2.5',
   }, { signal: input.signal })
   const snapshot = await run.result
   const slotState = snapshot.slots[0]
@@ -322,12 +329,28 @@ async function generateModelSlot(input: {
   }
   const stored = await input.attachments.readImage(image, input.signal)
   const margin = input.template.detail?.frame.margin ?? 0
-  await sharp(Buffer.from(stored.data))
-    .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
-    .extend({ top: margin, bottom: margin, left: margin, right: margin,
-      background: input.template.detail?.frame.background ?? '#ffffff' })
-    .jpeg({ quality: 95 })
-    .toFile(input.output)
+  if (photo === undefined) {
+    await sharp(Buffer.from(stored.data))
+      .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
+      .extend({ top: margin, bottom: margin, left: margin, right: margin,
+        background: input.template.detail?.frame.background ?? '#ffffff' })
+      .jpeg({ quality: 95 })
+      .toFile(input.output)
+  } else {
+    const photograph = await sharp(Buffer.from(stored.data))
+      .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
+    const overlays: OverlayOptions[] = [{ input: photograph, left: photo.left, top: photo.top }]
+    if (photo.overlay !== undefined) {
+      const overlay = await readFile(path.join(input.templateRoot, photo.overlay))
+      const metadata = await sharp(overlay).metadata()
+      if (metadata.width !== input.slot[1] || metadata.height !== input.slot[2]) {
+        throw new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
+      }
+      overlays.push({ input: overlay, left: 0, top: 0 })
+    }
+    await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
+      .composite(overlays).jpeg({ quality: 95 }).toFile(input.output)
+  }
   let warning: string | undefined
   if (input.template.brandMark?.slots.includes(input.slot[0])) {
     try {
@@ -381,6 +404,9 @@ async function renderCompositedSlot(
   if (kind === 'care-tiled') {
     const design = template.detail
     if (design === undefined) throw new Error('product-pipeline: care-tiled requires a detail design')
+    if (design.careAsset === undefined || design.careHeight === undefined) {
+      throw new Error('product-pipeline: care-tiled requires a care asset and height')
+    }
     const tiled = `${output}.tiled.jpg`
     await renderTiledDisplay(
       classification.colors.map(color => color.representative), tiled, width, height - design.careHeight,

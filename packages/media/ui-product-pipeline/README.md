@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-The **Product set** composer entry offers a searchable product-folder picker and three deliverable choices: main + SKU (default), images only, or the complete set. The template segment stays available at every range, grouping the Host catalog into brand and category shelves and defaulting to Heart U (first on the shelf; product close-up and minimal lookbook sit last). Each menu row shows only the template name, not its paid/information page counts. A deliverable the selected template does not serve stays visible but disabled; picking a template that does not serve the current deliverable moves the selection to the first one it does serve. Folder, scope, template name and `workflowId` enter the composer draft without sending it. Progress and results arrive through `product_set` and `job_output`.
+The **Product set** entry selects a product folder, deliverable range, and template from brand/category shelves. Heart U is selected initially. Shomarne’s scarf shelf offers Original model and New model templates, both for images only. Unsupported ranges remain visible but disabled; selecting a template moves an unsupported range to its first supported choice. Selection writes the folder, range, localized template name, and `workflowId` into a composer draft without sending it. Progress and results arrive through `product_set` and `job_output`.
 
 ## Table of Contents
 

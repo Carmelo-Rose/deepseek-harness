@@ -31,13 +31,17 @@ kind: "package-reference"
 | `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把每槽像素尺寸映射到 `imageGeneration` 的封闭宽高比集合，再 cover-fit 成该槽 JPEG。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。
 
 选择器里是一整个型麦棒球帽货架，按货架顺序排列：三套按已发布成品制作的风格——`hat-heart-u-v1`（爱心U，男女混拍，七张付费页）、`hat-rainbow-v1`（彩虹型麦，白色棚景一页一配色，七张付费页）、`hat-s-mark-v1`（S型麦，深灰冷调，七张付费页）——之后是 `hat-closeup-v1`（商品近景）、`hat-lookbook-v1`（极简品牌画册），后两者排在货架末尾。每套都以封面页（`01`）和尺码信息（`02`）开头，中间是付费模特页，结尾是洗护与平铺合页和细节展示——`hat-closeup-v1`／`hat-heart-u-v1`／`hat-lookbook-v1` 编号 `09`／`10`，`hat-rainbow-v1` 与 `hat-s-mark-v1` 沿用其成品原有的 `13`／`14`。三张信息页保留现有文案与渲染，平铺和细节使用当前商品的实拍素材。旧模板 `hat-62604171-v1` 保留十一页。
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。
 
 明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；同一次 run 内每页连续尝试三次，仍失败则记入 `failedSlots` 且不替换 `images/`。以相同原图和模板再跑时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，Host 结果带 `recoveryRoot`，不进入模型可见的 `job_output`。
+
+付费页可声明 `master: { asset, role }`：`pose` 提供褶皱与场景，`person` 还要求保留参考人物与服装。母版排在商品参考图之前，商品外观只以商品参考图为准。`color: hero` 固定使用首个商品配色，并把该页排除在其余付费页的配色分配之外。可选的 `photo: { left, top, width, height, background, overlay? }` 将照片完整缩放到页内区域，再叠加与页面等大的版式素材；此模式不裁切生成照片。母版和版式素材都必须列入哈希清单。照片区域越界、母版无法读取或版式尺寸不符时，模板校验失败。固定页仍逐字节复制。
+
+型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
 
 <a id="config"></a>
 ## 配置
@@ -100,7 +104,7 @@ kind: "package-reference"
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；`/product-set` 仍是非模型的 Remote/slash 路径。
-- **无主体库** — 付费槽不传 `modelPairId` 和身份参考图；不保证各槽模特一致。
+- **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
