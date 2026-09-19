@@ -60,6 +60,7 @@
     "@deepseek-ai/dsh-subprocess-local": "workspace:^",
     "@deepseek-ai/dsh-system-prompt": "workspace:^",
     "@deepseek-ai/dsh-tool-generate-image": "workspace:^",
+    "@deepseek-ai/dsh-tool-generate-video": "workspace:^",
     "@deepseek-ai/dsh-tool-image-to-prompt": "workspace:^",
     "@deepseek-ai/dsh-tool-video-to-prompt": "workspace:^",
     "@deepseek-ai/dsh-tools": "workspace:^",

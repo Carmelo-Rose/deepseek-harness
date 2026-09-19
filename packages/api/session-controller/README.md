@@ -56,6 +56,8 @@ References keep local Session data, scoped Contexts, and history streams alive, 
 
 `SessionMediaReferences` mounts `GET|HEAD /api/file?path=<absolute path>` on the authenticated `connection.fetch` channel when `connection`, `fs`, and `attachments` are composed. It reads ordinary files through `ctx.fs`, including temporary paths outside registered workspaces and files in remote providers. Neither directory containment nor MIME categories restrict access; `mime-types` supplies the response type, with `application/octet-stream` for unknown extensions. GET reuses `readBytes` for preflight and ongoing byte limits; HEAD reads metadata only. All files use `ctx.attachments.imageLimits.maxImageBytes` (normally 20 MiB); exceeding this limit returns 413. Responses contain the complete file, ignore Range, and carry `private, no-store`, `nosniff`, and a sandbox CSP so directly opened HTML/SVG cannot execute with the API origin. The Client rewrite lives in `ui-chat` (`AssistantMarkdown`); audio/video responses are available, while Markdown audio/video player nodes remain separate work.
 
+`GET|HEAD /api/session-attachment?sessionId=<id>&attachmentId=<id>` serves a durable file attachment only after inspecting that Session and finding the exact reference in message content or `tool/result.meta.files`. GET streams through `ctx.attachments.readFileStream`; HEAD performs authorization and returns metadata without opening the file. The response uses the attachment's recorded byte length and filename-derived MIME type, plus the same private response protections as `/api/file`.
+
 -----
 
 <a id="configuration"></a>

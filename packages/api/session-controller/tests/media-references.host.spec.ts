@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { FsError, FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
+import { ApiSessionNotFound } from '../src/agent.ts'
 import { SessionMediaReferences } from '../src/media-references.ts'
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -220,5 +221,90 @@ describe('SessionMediaReferences /api/file', () => {
     const route = await mount()
     await route.dispose()
     expect(route.unregister).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SessionMediaReferences /api/session-attachment', () => {
+  let root: string
+  let ctx: Context
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-session-attachment-')))
+    ctx = new Context()
+  })
+
+  afterEach(async () => {
+    await ctx.fiber.dispose()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  async function mount(referenced = true) {
+    const handlers = new Map<string, (request: Request) => Promise<Response>>()
+    ctx.provide('connection', {
+      fetch: {
+        register: (registered: { path: string; fetch: (request: Request) => Promise<Response> }) => {
+          handlers.set(registered.path, registered.fetch)
+          return () => { handlers.delete(registered.path) }
+        },
+      },
+    } as never)
+    const readFileStream = vi.fn(async function *() { yield PNG_BYTES })
+    ctx.provide('attachments', {
+      imageLimits: { maxImageBytes: DEFAULT_LIMIT },
+      readFileStream,
+    } as never)
+    await ctx.plugin(LocalFileSystem, { cwd: root }).await()
+    const file = { attachmentId: 'video-attachment', name: 'generated.mp4', bytes: PNG_BYTES.byteLength }
+    const inspect = vi.fn(async () => ({
+      meta: { id: 'session-1' },
+      inheritedEventCount: 0,
+      events: referenced
+        ? [{
+          type: 'tool/result',
+          seq: 1,
+          time: 1,
+          data: { meta: { files: [file] } },
+          surfaceOp: 'append',
+        }]
+        : [],
+    }) as never)
+    await ctx.plugin(SessionMediaReferences, { inspect }).await()
+    const call = (params: string, init?: RequestInit) => {
+      const handler = handlers.get('/api/session-attachment')
+      if (handler === undefined) throw new Error('attachment route not registered')
+      return handler(new Request(`http://127.0.0.1/api/session-attachment?${params}`, init))
+    }
+    return { call, inspect, readFileStream }
+  }
+
+  it('streams a Session-referenced MP4 with inline and private response headers', async () => {
+    const route = await mount()
+    const response = await route.call('sessionId=session-1&attachmentId=video-attachment')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('video/mp4')
+    expect(response.headers.get('content-length')).toBe(String(PNG_BYTES.byteLength))
+    expect(response.headers.get('content-disposition')).toContain('generated.mp4')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(await responseBytes(response)).toEqual(PNG_BYTES)
+    expect(route.readFileStream).toHaveBeenCalledOnce()
+  })
+
+  it('authorizes HEAD without opening the attachment stream', async () => {
+    const route = await mount()
+    const response = await route.call('sessionId=session-1&attachmentId=video-attachment', { method: 'HEAD' })
+    expect(response.status).toBe(200)
+    expect(response.body).toBeNull()
+    expect(route.readFileStream).not.toHaveBeenCalled()
+  })
+
+  it('refuses missing parameters, missing Sessions, and unreferenced attachment ids', async () => {
+    const route = await mount(false)
+    expect((await route.call('attachmentId=video-attachment')).status).toBe(400)
+    expect((await route.call('sessionId=session-1&attachmentId=video-attachment')).status).toBe(404)
+    route.inspect.mockRejectedValueOnce(new ApiSessionNotFound('missing'))
+    expect((await route.call('sessionId=missing&attachmentId=video-attachment')).status).toBe(404)
+    route.inspect.mockRejectedValueOnce(new Error('storage unavailable'))
+    await expect(route.call('sessionId=broken&attachmentId=video-attachment')).rejects.toThrow('storage unavailable')
+    expect(route.readFileStream).not.toHaveBeenCalled()
   })
 })

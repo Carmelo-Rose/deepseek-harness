@@ -1,16 +1,19 @@
 /**
- * Authenticated GET/HEAD /api/file reads bounded file responses through
- * the composed filesystem provider. Paths and MIME types do not restrict access;
- * the connection service authenticates requests before this handler.
+ * Authenticated media routes. `/api/file` reads bounded workspace paths;
+ * `/api/session-attachment` streams immutable files only after proving the
+ * requested Session log references the attachment id.
  * @module @deepseek-ai/dsh-api-session-controller/media-references
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import type {} from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { FsError, type FileSystem } from '@deepseek-ai/dsh-fs'
+import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import mime from 'mime-types'
+import { ApiSessionNotFound } from './agent.ts'
 
 const BASE_HEADERS = {
   'Cache-Control': 'private, no-store',
@@ -59,13 +62,128 @@ async function serveFile(request: Request, fs: FileSystem, maxBytes: number): Pr
   }
 }
 
+function fileRef(value: unknown): FileAttachmentRef | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const candidate = value as Partial<FileAttachmentRef>
+  if (typeof candidate.attachmentId !== 'string' || candidate.attachmentId === '') return undefined
+  if (typeof candidate.name !== 'string' || candidate.name === '') return undefined
+  if (typeof candidate.bytes !== 'number' || !Number.isSafeInteger(candidate.bytes) || candidate.bytes < 0) return undefined
+  return candidate as FileAttachmentRef
+}
+
+function fileInContent(content: unknown, attachmentId: string): FileAttachmentRef | undefined {
+  if (!Array.isArray(content)) return undefined
+  for (const value of content) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
+    const block = value as { readonly type?: unknown; readonly attachment?: unknown; readonly content?: unknown }
+    if (block.type === 'file') {
+      const ref = fileRef(block.attachment)
+      if (ref !== undefined && String(ref.attachmentId) === attachmentId) return ref
+    }
+    if (block.type === 'tool-result') {
+      const nested = fileInContent(block.content, attachmentId)
+      if (nested !== undefined) return nested
+    }
+  }
+  return undefined
+}
+
+function fileInEvent(event: SessionEvent, attachmentId: string): FileAttachmentRef | undefined {
+  const data = event.data as {
+    readonly content?: unknown
+    readonly message?: { readonly content?: unknown }
+    readonly inserted?: readonly { readonly content?: unknown }[]
+    readonly meta?: unknown
+  }
+  const direct = fileInContent(data.content, attachmentId) ?? fileInContent(data.message?.content, attachmentId)
+  if (direct !== undefined) return direct
+  for (const inserted of data.inserted ?? []) {
+    const found = fileInContent(inserted.content, attachmentId)
+    if (found !== undefined) return found
+  }
+  if (event.type !== 'tool/result' || typeof data.meta !== 'object' || data.meta === null || Array.isArray(data.meta)) {
+    return undefined
+  }
+  const files = (data.meta as { readonly files?: unknown }).files
+  if (!Array.isArray(files)) return undefined
+  for (const value of files) {
+    const ref = fileRef(value)
+    if (ref !== undefined && String(ref.attachmentId) === attachmentId) return ref
+  }
+  return undefined
+}
+
+function referencedFile(events: readonly SessionEvent[], attachmentId: string): FileAttachmentRef | undefined {
+  for (const event of events) {
+    const ref = fileInEvent(event, attachmentId)
+    if (ref !== undefined) return ref
+  }
+  return undefined
+}
+
+function readableFile(ctx: Context, ref: FileAttachmentRef, signal: AbortSignal): ReadableStream<Uint8Array> {
+  const iterator = ctx.attachments.readFileStream(ref, signal)[Symbol.asyncIterator]()
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await iterator.next()
+        if (next.done) controller.close()
+        else controller.enqueue(next.value)
+      } catch (error) {
+        controller.error(error)
+      }
+    },
+    async cancel() {
+      await iterator.return?.()
+    },
+  })
+}
+
+/** Session inspection needed to authorize a durable attachment read. */
+export interface SessionMediaReferencesConfig {
+  /** Read one Session without activating its Agent. */
+  inspect?: (sessionId: SessionId, signal: AbortSignal) => Promise<SessionInspection>
+}
+
+async function serveSessionAttachment(
+  request: Request,
+  ctx: Context,
+  inspect: NonNullable<SessionMediaReferencesConfig['inspect']>,
+): Promise<Response> {
+  const fail = (status: number, text: string): Response =>
+    new Response(request.method === 'HEAD' ? null : text, { status, headers: BASE_HEADERS })
+  const params = new URL(request.url).searchParams
+  const rawSessionId = params.get('sessionId')
+  const attachmentId = params.get('attachmentId')
+  if (rawSessionId === null || rawSessionId === '' || attachmentId === null || attachmentId === '') {
+    return fail(400, 'missing sessionId or attachmentId')
+  }
+  let inspection: SessionInspection
+  try {
+    inspection = await inspect(SessionId(rawSessionId), request.signal)
+  } catch (error) {
+    if (!(error instanceof ApiSessionNotFound)) throw error
+    return fail(404, 'session not found')
+  }
+  const ref = referencedFile(inspection.events, attachmentId)
+  if (ref === undefined) return fail(404, 'attachment not referenced')
+  const headers = {
+    ...BASE_HEADERS,
+    'Content-Type': mime.lookup(ref.name) || 'application/octet-stream',
+    'Content-Length': String(ref.bytes),
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`,
+  }
+  if (request.method === 'HEAD') return new Response(null, { headers })
+  return new Response(readableFile(ctx, ref, request.signal), { headers })
+}
+
 /**
  * File-display contribution. The connection service supplies authentication;
  * `ctx.fs` supplies the execution world's paths, reads, and access policy.
  */
 export const SessionMediaReferences = {
   inject: ['connection', 'fs', 'attachments'],
-  apply(ctx: Context): void {
+  apply(ctx: Context, config: SessionMediaReferencesConfig = {}): void {
     const maxBytes = ctx.attachments.imageLimits.maxImageBytes
     ctx.effect(() => ctx.connection.fetch.register({
       path: '/api/file',
@@ -73,5 +191,13 @@ export const SessionMediaReferences = {
       requestBody: 'buffered',
       fetch: request => serveFile(request, ctx.fs, maxBytes),
     }), 'session-controller: /api/file')
+    if (config.inspect !== undefined) {
+      ctx.effect(() => ctx.connection.fetch.register({
+        path: '/api/session-attachment',
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: request => serveSessionAttachment(request, ctx, config.inspect as NonNullable<typeof config.inspect>),
+      }), 'session-controller: /api/session-attachment')
+    }
   },
 }

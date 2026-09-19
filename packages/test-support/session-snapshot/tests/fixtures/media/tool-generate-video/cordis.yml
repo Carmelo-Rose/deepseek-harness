@@ -1,0 +1,19 @@
+- id: system-prompt
+  name: '@deepseek-ai/dsh-system-prompt'
+
+- id: tools
+  name: '@deepseek-ai/dsh-tools'
+
+- id: attachment-local
+  name: '@deepseek-ai/dsh-attachment-local'
+
+- id: video-fixture
+  name: './video-fixture-server.mjs'
+
+- id: tool-generate-video
+  name: '@deepseek-ai/dsh-tool-generate-video'
+  config:
+    baseUrl: 'http://127.0.0.1:43126/v1/api/generate'
+    resultUrl: 'http://127.0.0.1:43126/v1/api/result'
+    apiKeyEnv: 'GENERATE_VIDEO_LOADER_KEY'
+    pollIntervalMs: 1

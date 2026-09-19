@@ -48,6 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | `video_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | Reads a local `videoPath` through the optional `ctx.fs` service; a composition without it accepts only `videoUrl`. Schema harvest never executes the tool, so no filesystem or vendor access happens here. |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
+| `@deepseek-ai/dsh-tool-generate-video` | `generate_video` | `ctx.tools`, `ctx.attachments` | `tool/call`, `a durable MP4 attachment`, `tool/result` | - | Calls the MiniMax H3 generation and result endpoints directly as a standalone single-purpose tool, then stores the temporary result URL as a durable MP4 attachment. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`, `dewu_sourcing_run` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`, `luopan_events`, `luopan_product`, `luopan_runs` | `ctx.tools` | `tool/call`, `tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
@@ -2667,6 +2668,72 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
 Source: [`packages/media/tool-generate-image/src/index.ts`](../packages/media/tool-generate-image/src/index.ts)
 
 generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.
+
+<a id="deepseek-aidsh-tool-generate-video"></a>
+
+## `@deepseek-ai/dsh-tool-generate-video`
+
+### `generate_video`
+
+调用 MiniMax H3 生成短视频。prompt 必填；aspectRatio 可选（landscape/portrait，默认 landscape）；resolution 可选（480p/768p/1080p，默认 768p）；duration 可选（默认 5 秒，480p/768p 最多 15 秒，1080p 最多 10 秒）；referenceImageUrls 最多 9 个，可省略并自动复用最近的用户附图；referenceAudioUrls 最多 3 个。生成通常需要数分钟。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string",
+      "description": "Video prompt; Chinese or English."
+    },
+    "aspectRatio": {
+      "type": "string",
+      "description": "Output orientation. Defaults to landscape.",
+      "enum": [
+        "landscape",
+        "portrait"
+      ]
+    },
+    "resolution": {
+      "type": "string",
+      "description": "Output resolution. Defaults to 768p.",
+      "enum": [
+        "480p",
+        "768p",
+        "1080p"
+      ]
+    },
+    "duration": {
+      "type": "number",
+      "description": "Duration in whole seconds. Defaults to 5."
+    },
+    "seed": {
+      "type": "number",
+      "description": "Optional deterministic vendor seed."
+    },
+    "referenceImageUrls": {
+      "type": "array",
+      "description": "Optional image http(s) or data URLs, at most 9.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "referenceAudioUrls": {
+      "type": "array",
+      "description": "Optional audio http(s) or data URLs, at most 3.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "prompt"
+  ]
+}
+```
+
+Source: [`packages/media/tool-generate-video/src/index.ts`](../packages/media/tool-generate-video/src/index.ts)
+
+Calls the MiniMax H3 generation and result endpoints directly as a standalone single-purpose tool, then stores the temporary result URL as a durable MP4 attachment.
 
 <a id="deepseek-aidsh-experimental-tool-dewu-bridge"></a>
 

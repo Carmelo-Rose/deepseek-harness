@@ -1,0 +1,9 @@
+version: 1
+scenario: generate-video-tool-result
+profile: web
+composition: web-default
+recording: authored
+header:
+  class: web-default
+session:
+  source: ../../session/generate-video-tool-result/session.v3.jsonl

@@ -72,6 +72,14 @@
     - id: tool-generate-image
       name: '@deepseek-ai/dsh-tool-generate-image'
 
+    # MiniMax H3 short-video generation. The API key intentionally reuses the
+    # image-generation deployment secret; temporary result URLs are copied to
+    # the durable attachment store before the tool completes.
+    - id: tool-generate-video
+      name: '@deepseek-ai/dsh-tool-generate-video'
+      config:
+        apiKeyEnv: MONO_IMAGE_API_KEY
+
     # Reverse prompting uses the latest attached image when the model omits
     # imageUrl. The deployment owns ARK_API_KEY; calls fail before the vendor
     # request when it is absent.
@@ -351,6 +359,9 @@
     # the dedicated composer mode over the image2 Remote).
     - id: ui-image2
       name: '@deepseek-ai/dsh-client-ui-image2'
+
+    - id: ui-generate-video
+      name: '@deepseek-ai/dsh-client-ui-generate-video'
 
     - id: ui-image-to-prompt
       name: '@deepseek-ai/dsh-ui-image-to-prompt'

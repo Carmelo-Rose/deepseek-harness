@@ -76,6 +76,7 @@ import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflo
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
+import * as ToolGenerateVideo from '@deepseek-ai/dsh-tool-generate-video'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
@@ -740,6 +741,19 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-generate-video',
+    dir: 'tool-generate-video',
+    source: 'packages/media/tool-generate-video/src/index.ts',
+    requires: ['ctx.tools', 'ctx.attachments'],
+    writes: ['tool/call', 'a durable MP4 attachment', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(CatalogAttachmentStore)
+      await ctx.plugin(ToolGenerateVideo, { apiKey: 'catalog-only' })
+    },
+    note:
+      'Calls the MiniMax H3 generation and result endpoints directly as a standalone single-purpose tool, then stores the temporary result URL as a durable MP4 attachment.',
   },
   {
     pkg: '@deepseek-ai/dsh-experimental-tool-dewu-bridge',

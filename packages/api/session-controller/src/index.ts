@@ -166,7 +166,9 @@ export class SessionController extends TypertRemoteService {
     this.canOpenPath = internals.canOpenPath
       ?? (() => config.nativeOpen ?? (internals.openPath !== undefined || canOpenNativePath()))
     ctx.plugin(SessionFileReferences)
-    ctx.plugin(SessionMediaReferences)
+    ctx.plugin(SessionMediaReferences, {
+      inspect: (sessionId: SessionId, signal: AbortSignal) => this.inspect(sessionId, signal),
+    })
     ctx.plugin(SessionSkillCatalog)
 
     ctx.on('session/created', (session) => {

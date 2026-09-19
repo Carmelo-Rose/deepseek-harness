@@ -1,0 +1,10 @@
+version: 1
+scenario: generate-video-tool-result
+profile: headless
+composition: generate-video
+recording: authored
+header:
+  class: generate-video
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

@@ -346,6 +346,7 @@
     { "path": "./packages/media/image-generation" },
     { "path": "./packages/media/image2-mode" },
     { "path": "./packages/media/tool-generate-image" },
+    { "path": "./packages/media/tool-generate-video" },
     { "path": "./packages/media/prompt-reverse" },
     { "path": "./packages/spill/spill" },
     { "path": "./packages/spill/spill-local" },

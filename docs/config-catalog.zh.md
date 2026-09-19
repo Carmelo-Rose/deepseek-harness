@@ -3526,6 +3526,38 @@ export interface Config {
 
 来源：[`packages/media/tool-generate-image/src/index.ts:57`](../packages/media/tool-generate-image/src/index.ts)
 
+<a id="deepseek-aidsh-tool-generate-video"></a>
+
+## `@deepseek-ai/dsh-tool-generate-video`
+
+需要：`attachments` · `tools`
+
+```ts config-catalog
+/** Configuration for the `generate_video` tool. */
+export interface Config {
+  /** Complete vendor generation endpoint. */
+  baseUrl?: string
+  /** Complete vendor asynchronous-result endpoint. */
+  resultUrl?: string
+  /** Literal API key; takes precedence over `apiKeyEnv`. */
+  apiKey?: string
+  /** Environment variable containing the API key. */
+  apiKeyEnv?: string
+  /** Vendor model identifier. */
+  model?: string
+  /** Vendor response mode; asynchronous polling is the default. */
+  replyType?: typeof REPLY_TYPES[number]
+  /** Whole tool-call budget in milliseconds. */
+  timeoutMs?: number
+  /** Delay between asynchronous result requests in milliseconds. */
+  pollIntervalMs?: number
+  /** Maximum downloaded MP4 size. */
+  maxVideoBytes?: number
+}
+```
+
+来源：[`packages/media/tool-generate-video/src/index.ts:35`](../packages/media/tool-generate-video/src/index.ts)
+
 <a id="deepseek-aidsh-tool-goal"></a>
 
 ## `@deepseek-ai/dsh-tool-goal`
@@ -4324,6 +4356,7 @@ export interface Config {
 - `@deepseek-ai/dsh-client-ui-deliverables` — 需要 `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges`（[`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts)）。
 - `@deepseek-ai/dsh-client-ui-directory-picker-browse`（[`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts)）。
 - `@deepseek-ai/dsh-client-ui-directory-picker-native`（[`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts)）。
+- `@deepseek-ai/dsh-client-ui-generate-video`（[`packages/client/ui-generate-video/src/index.ts`](../packages/client/ui-generate-video/src/index.ts)）。
 - `@deepseek-ai/dsh-client-ui-goal`（[`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts)）。
 - `@deepseek-ai/dsh-client-ui-image2`（[`packages/client/ui-image2/src/index.ts`](../packages/client/ui-image2/src/index.ts)）。
 - `@deepseek-ai/dsh-client-ui-input-trigger`（[`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts)）。
