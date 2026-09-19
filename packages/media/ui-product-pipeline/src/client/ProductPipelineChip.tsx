@@ -83,7 +83,6 @@ function templateEntries(
           <img src={template.preview} alt={template.name[language]} className={css.preview} />
           <span className={css.templateText}>
             <strong>{template.name[language]}</strong>
-            <small>{t('template.count', { paid: template.paidCount, information: template.informationCount })}</small>
           </span>
         </span>
       ),

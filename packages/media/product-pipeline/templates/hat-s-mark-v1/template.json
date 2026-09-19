@@ -39,6 +39,12 @@
     },
     "06": {
       "framing": "女模正面近景：画面从帽顶上方到下巴以下，帽冠正面刺绣占画面视觉中心，模特直视镜头。"
+    },
+    "07": {
+      "framing": "男模正面近景：画面从帽顶上方到锁骨，双手插入外套口袋，模特直视镜头，帽檐水平。"
+    },
+    "08": {
+      "framing": "女模正面半身：相机拉远，完整显示帽顶到腰部以上，双手自然垂放，模特直视镜头。"
     }
   },
   "pages": {
@@ -77,8 +83,8 @@
       "en": "S mark"
     },
     "description": {
-      "zh": "深灰冷调棚景，男模主导的黑与酒红双色，五张模特页。",
-      "en": "Cool grey studio, male-led black and burgundy pair, five model pages."
+      "zh": "深灰冷调棚景，男模主导的黑与酒红双色，七张模特页。",
+      "en": "Cool grey studio, male-led black and burgundy pair, seven model pages."
     },
     "taxonomy": {
       "brand": {
@@ -94,6 +100,7 @@
         "order": 0
       }
     },
+    "order": 2,
     "preview": "preview.jpg",
     "slots": [
       [
@@ -130,6 +137,18 @@
         "06",
         790,
         1004,
+        "model"
+      ],
+      [
+        "07",
+        790,
+        1005,
+        "model"
+      ],
+      [
+        "08",
+        790,
+        1008,
         "model"
       ],
       [

@@ -31,6 +31,8 @@ const detailSchema = z.object({
   name: titleText,
   description: titleText,
   taxonomy: z.object({ brand: taxonSchema, category: taxonSchema }),
+  /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
+  order: z.number().int().nonnegative(),
   preview: fileName,
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
@@ -386,11 +388,11 @@ function admitShelfAxis(seen: Map<string, ShelfAxis>, next: ShelfAxis): void {
 /**
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
- * @returns choices in brand, category, then bundle-id order; legacy bundles stay callable but hidden.
+ * @returns choices in brand, category, then authored shelf order, falling back to bundle id; legacy bundles stay callable but hidden.
  */
 export async function listProductTemplates(root: string): Promise<ProductTemplateChoice[]> {
   const entries = await readdir(root, { withFileTypes: true })
-  const choices: ProductTemplateChoice[] = []
+  const rows: { choice: ProductTemplateChoice; order: number }[] = []
   const shelves = new Map<string, ShelfAxis>()
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
@@ -401,19 +403,24 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     if (design === undefined) continue
     admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
     admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
-    choices.push({
-      workflowId: entry.name,
-      name: design.name,
-      description: design.description,
-      brand: design.taxonomy.brand,
-      category: design.taxonomy.category,
-      supportedRanges: template.supportedRanges,
-      preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
-      paidCount: design.slots.filter(slot => slot[3] === 'model').length,
-      informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
+    rows.push({
+      order: design.order,
+      choice: {
+        workflowId: entry.name,
+        name: design.name,
+        description: design.description,
+        brand: design.taxonomy.brand,
+        category: design.taxonomy.category,
+        supportedRanges: template.supportedRanges,
+        preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
+        paidCount: design.slots.filter(slot => slot[3] === 'model').length,
+        informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
+      },
     })
   }
-  return choices.sort((a, b) => a.brand.order - b.brand.order
-    || a.category.order - b.category.order
-    || a.workflowId.localeCompare(b.workflowId))
+  return rows.sort((a, b) => a.choice.brand.order - b.choice.brand.order
+    || a.choice.category.order - b.choice.category.order
+    || a.order - b.order
+    || a.choice.workflowId.localeCompare(b.choice.workflowId))
+    .map(row => row.choice)
 }

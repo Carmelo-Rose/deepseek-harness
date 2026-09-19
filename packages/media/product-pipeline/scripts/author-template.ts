@@ -105,6 +105,7 @@ async function fromPublished(images: string, bundle: string): Promise<void> {
         brand: { id: 'todo-brand', zh: 'TODO: 品牌', en: 'TODO: Brand', order: 0 },
         category: { id: 'todo-category', zh: 'TODO: 品类', en: 'TODO: Category', order: 0 },
       },
+      order: 0,
       preview: 'preview.jpg',
       slots: pages.map(page => [page.id, page.width, page.height, page.kind]),
       photography: 'TODO: 摄影风格',

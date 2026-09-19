@@ -292,6 +292,17 @@ export async function renderTiledDisplay(
  * @param mark - wordmark asset or text.
  * @param assetRoot - template bundle directory.
  */
+/**
+ * `shomarne-logo.png` is a wide transparent canvas with the wordmark inset
+ * away from every edge, so sizing and placing the canvas itself (as the
+ * previous 24%-width / `fontSize`-based placement did) lands the visible
+ * glyph far smaller and higher than the wordmark's real position on a
+ * reference cover shot. This scale instead targets the glyph's own on-page
+ * footprint, and the top offset is derived from it so the two stay in sync.
+ */
+const BRAND_MARK_ASSET_WIDTH_RATIO = 0.355
+const BRAND_MARK_ASSET_TOP_RATIO = 0.214
+
 export async function applyBrandMark(file: string, mark: TemplateBrandMark, assetRoot: string): Promise<void> {
   // Read once into memory. A sharp instance cannot be reused after `metadata()`
   // has consumed it, and re-opening the same path while the earlier handle is
@@ -300,17 +311,19 @@ export async function applyBrandMark(file: string, mark: TemplateBrandMark, asse
   const input = await readFile(file)
   const { width } = await sharp(input).metadata()
   if (!width) throw new Error(`product-pipeline: cannot read image size: ${file}`)
+  const assetWidth = Math.round(width * BRAND_MARK_ASSET_WIDTH_RATIO)
   const overlay = mark.asset
     ? await sharp(await readFile(path.join(assetRoot, mark.asset)))
-      .resize({ width: Math.round(width * 0.24) }).png().toBuffer()
+      .resize({ width: assetWidth }).png().toBuffer()
     : Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${mark.fontSize * 2}">` +
           `<text x="${MARGIN}" y="${Math.round(mark.fontSize * 1.3)}" font-family="Georgia,'Times New Roman',serif" ` +
           `font-size="${mark.fontSize}" letter-spacing="1.5" fill="${mark.color}">${escapeXml(mark.text ?? '')}</text>` +
         '</svg>',
     )
+  const top = mark.asset ? Math.round(assetWidth * BRAND_MARK_ASSET_TOP_RATIO) : Math.round(mark.fontSize * 0.8)
   const stamped = await sharp(input)
-    .composite([{ input: overlay, left: mark.asset ? MARGIN : 0, top: Math.round(mark.fontSize * 0.8) }])
+    .composite([{ input: overlay, left: mark.asset ? MARGIN : 0, top }])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
     .toBuffer()
   await writeFile(file, stamped)

@@ -17,13 +17,13 @@ let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
 it('offers the packaged cap shelf and leaves the eleven-page legacy callable', async () => {
-  /** Paid and information page counts each packaged bundle publishes. */
+  /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
-    'hat-closeup-v1': [7, 3],
     'hat-heart-u-v1': [7, 3],
+    'hat-rainbow-v1': [7, 3],
+    'hat-s-mark-v1': [7, 3],
+    'hat-closeup-v1': [7, 3],
     'hat-lookbook-v1': [7, 3],
-    'hat-rainbow-v1': [6, 3],
-    'hat-s-mark-v1': [5, 3],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
