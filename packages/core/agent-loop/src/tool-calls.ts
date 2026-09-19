@@ -14,7 +14,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { createToolResultMessage, type ToolCallBlock } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
-import { TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type ToolExecutionInput, type ToolExecutionMode, type ToolExecutionResult, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type ToolExecutionInput, type ToolExecutionMode, type ToolExecutionResult, type ToolRunContext, type ToolRuntimeScheduler } from '@deepseek-ai/dsh-tools'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 
 /** One tool call after argument parsing, ready to schedule. */
@@ -111,6 +111,32 @@ function parseArguments(raw: string): unknown {
 }
 
 /**
+ * Resolve the live tools service's internal staged scheduler view. The direct
+ * `tools[TOOL_RUNTIME_SCHEDULER]` access is the fast path and matches under a
+ * single module copy; when a harness loads `dsh-tools` as more than one module
+ * copy (source launch against built profile plugins), the imported symbol no
+ * longer matches the instance's own key, so fall back to that own key by its
+ * fixed description. The view's methods are arrow-closed over their owning
+ * registry, so either copy routes correctly.
+ */
+function toolRuntimeScheduler(tools: Context['tools']): ToolRuntimeScheduler {
+  const direct = tools[TOOL_RUNTIME_SCHEDULER]
+  if (direct !== undefined) return direct
+  const key = Reflect.ownKeys(tools as object).find(
+    (candidate): candidate is symbol =>
+      typeof candidate === 'symbol' && candidate.description === TOOL_RUNTIME_SCHEDULER.description,
+  )
+  const resolved = key === undefined ? undefined : (tools as unknown as Record<symbol, ToolRuntimeScheduler>)[key]
+  if (resolved === undefined) {
+    // Contract invariant, not a caller-recoverable fallback: the tools service
+    // must expose its scheduler view. Surface a precise failure instead of a
+    // runtime "reading 'prepare'" on undefined.
+    throw new Error('tool-call scheduler invariant violated: tools service exposes no scheduler view')
+  }
+  return resolved
+}
+
+/**
  * Run one exclusive barrier or parallel pool. Later calls are reclassified
  * before start; an exclusive reclassification waits for the current pool to
  * drain and remains for the caller's next barrier. Results and contexts commit
@@ -130,6 +156,7 @@ async function runGroup(
 ): Promise<GroupOutcome> {
   const { session } = ctx.agents.requireInitiator()
   const { maxParallelToolCalls } = ctx.agentLoop.config
+  const scheduler = toolRuntimeScheduler(ctx.tools)
   const slots: (Slot | undefined)[] = group.map(() => undefined)
   // Started slots retain their `tool/call` seq so the result can cite it.
   const callSeqs: Array<SessionSeq | undefined> = group.map(() => undefined)
@@ -150,8 +177,8 @@ async function runGroup(
       if (slot === undefined) break
       const call = group[committed]
       const result = slot.needsPost
-        ? await ctx.tools[TOOL_RUNTIME_SCHEDULER].finalize(slot.exec, slot.result)
-        : ctx.tools[TOOL_RUNTIME_SCHEDULER].finish(slot.exec, slot.result)
+        ? await scheduler.finalize(slot.exec, slot.result)
+        : scheduler.finish(slot.exec, slot.result)
       // oxlint-disable-next-line typescript/no-non-null-assertion -- bounded index
       appendToolResult(session, turn, step, call!.block, result, callSeqs[committed]!)
       for (const context of result.additionalContexts ?? []) acceptContext(context)
@@ -167,11 +194,11 @@ async function runGroup(
     const call = group[index]!
     callSeqs[index] = appendToolCall(session, turn, step, call.block)
     started++
-    const prepared = await ctx.tools[TOOL_RUNTIME_SCHEDULER].prepare(call.exec)
+    const prepared = await scheduler.prepare(call.exec)
     throwSchedulerFailure()
     switch (prepared.kind) {
       case 'dispatch': {
-        const promise = ctx.tools[TOOL_RUNTIME_SCHEDULER].dispatch(prepared.exec).then(
+        const promise = scheduler.dispatch(prepared.exec).then(
           (outcome) => {
             slots[index] = { exec: prepared.exec, result: outcome.result, needsPost: outcome.kind === 'post-result' }
             return index
