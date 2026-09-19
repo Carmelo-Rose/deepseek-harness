@@ -12,14 +12,13 @@ export async function apply(ctx) {
   const server = createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/v1/api/generate') {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ code: 0, data: { id: 'loader-video-job', status: 'running' } }))
+      res.end(JSON.stringify({ id: 'loader-video-job', status: 'running' }))
       return
     }
     if (req.method === 'GET' && req.url === '/v1/api/result?id=loader-video-job') {
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({
-        code: 0,
-        data: { status: 'succeeded', results: [{ url: `http://127.0.0.1:${String(PORT)}/generated/video.mp4` }] },
+        status: 'succeeded', results: [{ url: `http://127.0.0.1:${String(PORT)}/generated/video.mp4` }],
       }))
       return
     }

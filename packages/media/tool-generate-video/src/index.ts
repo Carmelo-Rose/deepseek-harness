@@ -103,14 +103,11 @@ export interface GenerateVideoValue {
 }
 
 interface VendorResponse {
-  code?: number
-  msg?: string
-  data?: {
-    id?: string
-    status?: string
-    error?: string
-    results?: Array<{ url?: string }>
-  }
+  id?: string
+  status?: string
+  progress?: number
+  error?: string | null
+  results?: Array<{ url?: string }>
 }
 
 interface VideoRequest {
@@ -209,15 +206,15 @@ async function readVendorResponse(response: Response): Promise<VendorResponse> {
   } catch (error) {
     throw new Error(`generate_video: vendor returned invalid JSON: ${String(error)}`)
   }
-  if (!response.ok || (value.code !== undefined && value.code !== 0 && value.code !== 200)) {
-    throw new Error(`generate_video: vendor HTTP ${String(response.status)}: ${value.msg ?? value.data?.error ?? 'request failed'}`)
+  if (!response.ok) {
+    throw new Error(`generate_video: vendor HTTP ${String(response.status)}: ${value.error ?? 'request failed'}`)
   }
   return value
 }
 
 /** Extract the first completed video URL, if present. */
 function resultUrl(value: VendorResponse): string | undefined {
-  const url = value.data?.results?.find(result => typeof result.url === 'string')?.url
+  const url = value.results?.find(result => typeof result.url === 'string')?.url
   return url === undefined || !/^https?:\/\//u.test(url) ? undefined : url
 }
 
@@ -240,9 +237,9 @@ async function pollVideo(
     }))
     const completed = resultUrl(value)
     if (completed !== undefined) return completed
-    const status = value.data?.status
+    const status = value.status
     if (status === 'failed' || status === 'violation') {
-      throw new Error(`generate_video: vendor ${status}: ${value.data?.error ?? value.msg ?? 'generation failed'}`)
+      throw new Error(`generate_video: vendor ${status}: ${value.error ?? 'generation failed'}`)
     }
   }
   throw new Error(`generate_video: timed out waiting for vendor job ${id}`)
@@ -266,9 +263,9 @@ async function generateVideoUrl(
   }))
   const completed = resultUrl(value)
   if (completed !== undefined) return completed
-  const id = value.data?.id
+  const id = value.id
   if (id === undefined || id.length === 0) {
-    throw new Error(`generate_video: vendor response contained neither a video URL nor a job id: ${value.msg ?? 'unknown response'}`)
+    throw new Error(`generate_video: vendor response contained neither a video URL nor a job id: ${value.error ?? JSON.stringify(value)}`)
   }
   return pollVideo(config, apiKey, id, signal)
 }

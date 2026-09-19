@@ -90,7 +90,7 @@ describe('generate_video', () => {
 
   it('submits defaults, persists the returned MP4, and exposes durable presentation metadata', async () => {
     const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
-      ? json({ code: 0, data: { status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] } })
+      ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] })
       : new Response(VIDEO, { headers: { 'content-type': 'video/mp4' } }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -126,8 +126,8 @@ describe('generate_video', () => {
   it('polls an asynchronous job until it succeeds', async () => {
     const fetchMock = vi.fn(async (input: string | URL) => {
       const url = String(input)
-      if (url === GENERATE_URL) return json({ code: 0, data: { id: 'job-1', status: 'running' } })
-      if (url === `${RESULT_URL}?id=job-1`) return json({ code: 0, data: { status: 'succeeded', results: [{ url: 'https://cdn.example/final.mp4' }] } })
+      if (url === GENERATE_URL) return json({ id: 'job-1', status: 'running' })
+      if (url === `${RESULT_URL}?id=job-1`) return json({ status: 'succeeded', results: [{ url: 'https://cdn.example/final.mp4' }] })
       return new Response(VIDEO)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -152,7 +152,7 @@ describe('generate_video', () => {
 
   it('rejects non-MP4 downloads without publishing an attachment', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input) === GENERATE_URL
-      ? json({ code: 0, data: { results: [{ url: 'https://cdn.example/not-video' }] } })
+      ? json({ results: [{ url: 'https://cdn.example/not-video' }] })
       : new Response('not an mp4')))
     const result = await call({ prompt: '错误下载' })
     expect(result.isError).toBe(true)
