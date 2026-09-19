@@ -12,18 +12,25 @@ import { MarkdownText } from './markdown-test-components.tsx'
 afterEach(cleanup)
 
 /**
+ * Attributes carrying opaque geometry rather than content. An icon's path data
+ * is ~1.6 KB per control and identical across every copy button, so pinning it
+ * would drown the DOM change the fixture exists to show.
+ */
+const OPAQUE_ATTRIBUTES = new Set(['d'])
+
+/**
  * Serialize rendered DOM deterministically: adjacent text nodes coalesced
  * (React renders adjacent string children as separate DOM text nodes while
  * hast merges them — invisible either way), whitespace-only runs dropped
  * outside `pre` (the markdown pipeline injects cosmetic newlines between
- * blocks that HTML rendering collapses), attributes sorted by name, children
- * indented for reviewable diffs.
+ * blocks that HTML rendering collapses), opaque geometry elided, attributes
+ * sorted by name, children indented for reviewable diffs.
  */
 function serialize(node: Node, indent: string, inPre: boolean): string {
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
   const element = node as Element
   const attrs = [...element.attributes]
-    .map(attr => `${attr.name}=${JSON.stringify(attr.value)}`)
+    .map(attr => `${attr.name}=${JSON.stringify(OPAQUE_ATTRIBUTES.has(attr.name) ? '…' : attr.value)}`)
     .sort()
     .join(' ')
   const open = attrs === '' ? element.tagName.toLowerCase() : `${element.tagName.toLowerCase()} ${attrs}`

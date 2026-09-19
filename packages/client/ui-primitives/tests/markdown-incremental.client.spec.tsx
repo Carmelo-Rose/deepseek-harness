@@ -95,14 +95,17 @@ describe('incremental streaming rendering', () => {
 
   it('drops the streaming cache when the copy labels change identity', () => {
     const doc = ['```ts', 'const a = 1', '```', '', 'p1', '', 'p2', '', 'p3'].join('\n')
+    // The control is an icon, so the label it carries is its accessible name.
+    const labels = (container: HTMLElement): (string | null)[] =>
+      [...container.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))
     const live = render(
       <MarkdownText text={doc} streaming codeLabels={{ copyLabel: 'Copy', copiedLabel: 'Copied' }} />,
     )
-    expect([...live.container.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Copy'])
+    expect(labels(live.container)).toEqual(['Copy'])
     live.rerender(
       <MarkdownText text={doc} streaming codeLabels={{ copyLabel: 'Kopieren', copiedLabel: 'Kopiert' }} />,
     )
-    expect([...live.container.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Kopieren'])
+    expect(labels(live.container)).toEqual(['Kopieren'])
     live.unmount()
   })
 

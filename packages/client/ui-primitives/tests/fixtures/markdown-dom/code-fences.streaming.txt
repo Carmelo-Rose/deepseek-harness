@@ -5,8 +5,9 @@
         <div class="_infostring_9aea57">
           #text "ts"
         <div class="_action_9aea57">
-          <button class="_copyButton_9aea57" type="button">
-            #text "复制"
+          <button aria-label="复制" class="_copyButton_9aea57" type="button">
+            <svg fill="none" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" fill="currentColor">
     <div class="_content_9aea57" data-code-block-content="true">
       <pre class="shiki css-variables" style="background-color: var(--shiki-background); color: var(--shiki-foreground);" tabindex="0">
         <code>
@@ -23,13 +24,13 @@
               #text " ="
             <span style="color: var(--shiki-token-constant);">
               #text " 42"
-  <div class="_block_9aea57 md-code-block">
-    <div class="_bannerWrap_9aea57">
-      <div class="_banner_9aea57" data-code-block-banner="true">
-        <div class="_infostring_9aea57">
+  <div class="_block_9aea57 md-code-block" data-code-block-bare="true">
+    <div class="_bannerWrap_9aea57 _bannerWrapBare_9aea57">
+      <div class="_banner_9aea57 _bannerBare_9aea57" data-code-block-banner="true">
         <div class="_action_9aea57">
-          <button class="_copyButton_9aea57" type="button">
-            #text "复制"
+          <button aria-label="复制" class="_copyButton_9aea57" type="button">
+            <svg fill="none" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" fill="currentColor">
     <div class="_content_9aea57" data-code-block-content="true">
       <pre class="_plain_9aea57">
         <code>
@@ -40,8 +41,9 @@
         <div class="_infostring_9aea57">
           #text "unknown-lang"
         <div class="_action_9aea57">
-          <button class="_copyButton_9aea57" type="button">
-            #text "复制"
+          <button aria-label="复制" class="_copyButton_9aea57" type="button">
+            <svg fill="none" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" fill="currentColor">
     <div class="_content_9aea57" data-code-block-content="true">
       <pre class="_plain_9aea57">
         <code>
@@ -52,8 +54,9 @@
         <div class="_infostring_9aea57">
           #text "ts"
         <div class="_action_9aea57">
-          <button class="_copyButton_9aea57" type="button">
-            #text "复制"
+          <button aria-label="复制" class="_copyButton_9aea57" type="button">
+            <svg fill="none" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" fill="currentColor">
     <div class="_content_9aea57" data-code-block-content="true">
       <pre class="shiki css-variables" style="background-color: var(--shiki-background); color: var(--shiki-foreground);" tabindex="0">
         <code>
@@ -71,10 +74,10 @@
   <div class="_block_9aea57 md-code-block">
     <div class="_bannerWrap_9aea57">
       <div class="_banner_9aea57" data-code-block-banner="true">
-        <div class="_infostring_9aea57">
         <div class="_action_9aea57">
-          <button class="_copyButton_9aea57" type="button">
-            #text "复制"
+          <button aria-label="复制" class="_copyButton_9aea57" type="button">
+            <svg fill="none" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" fill="currentColor">
     <div class="_content_9aea57" data-code-block-content="true">
       <pre class="_plain_9aea57">
         <code>
