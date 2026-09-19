@@ -97,6 +97,7 @@ export async function openDetailPublication(input: {
     }
     await writeFile(stateFile, JSON.stringify(identity))
   }
+  await hideOnWindows(path.join(destination, '.dsh-images'))
   await hideOnWindows(root)
   const completed: ImageSlotRecord[] = []
   for (const slot of slots) {
