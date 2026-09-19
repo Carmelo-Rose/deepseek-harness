@@ -78,6 +78,22 @@ function setScenario(scenario: Record<string, unknown>): void {
   writeFileSync(join(bridgeRoot as string, 'fake-scenario.json'), JSON.stringify(scenario))
 }
 
+/** Wait for the stub's first busy emit (times decremented once), so an abort lands in the lock-wait delay, not the spawn. */
+async function waitForBusyEmit(initial: number, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      const scenario = JSON.parse(readFileSync(join(bridgeRoot as string, 'fake-scenario.json'), 'utf8')) as { times?: number }
+      if (scenario.times === initial - 1) break
+    } catch {
+      // ENOENT or mid-write JSON while the stub rewrites the scenario file; keep polling.
+    }
+    if (Date.now() >= deadline) throw new Error('dewu spec: timed out waiting for the first busy spawn to settle')
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  await new Promise(resolve => setTimeout(resolve, 50))
+}
+
 async function mountPlugin(config: Record<string, unknown>): Promise<void> {
   fiber = await ctx.plugin(ToolPlugin, {
     bridgeRoot: bridgeRoot as string,
@@ -307,7 +323,7 @@ describe('dewu_image_search against a stub bridge', () => {
     setScenario({ mode: 'busy', times: 99 })
     const controller = new AbortController()
     const pending = execute({}, { signal: controller.signal })
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await waitForBusyEmit(99)
     controller.abort(new Error('stop waiting'))
     const result = await pending
     expect(result.isError).toBe(true)
@@ -319,7 +335,7 @@ describe('dewu_image_search against a stub bridge', () => {
     setScenario({ mode: 'busy', times: 99 })
     const controller = new AbortController()
     const pending = execute({}, { signal: controller.signal })
-    await new Promise(resolve => setTimeout(resolve, 300))
+    await waitForBusyEmit(99)
     controller.abort('cancelled')
     const result = await pending
     expect(result.isError).toBe(true)
@@ -586,7 +602,7 @@ describe('presentation helpers', () => {
       rawInput: '/tmp/a.jpg',
     })
     expect(tool?.presentCall?.({})).toMatchObject({ rawInput: 'session attachment' })
-    expect(tool?.isConcurrencySafe?.({} as never)).toBe(false)
+    expect(tool?.isConcurrencySafe?.({})).toBe(false)
   })
 
   it('repeats text and meta images on the completed card', () => {

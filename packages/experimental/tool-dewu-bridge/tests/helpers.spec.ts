@@ -165,7 +165,7 @@ describe('runBridgeSearch subprocess failures', () => {
       exitCode: 0,
       stdout: JSON.stringify({ ok: true, run_id: 'r', run_dir: '/r', manifest: '/m' }),
       stderr: '',
-      onSpawn: () => controller.abort(),
+      onSpawn: () => { controller.abort() },
     })
     await expect(runBridgeSearch(ctx, resolved, controller.signal, '/img.jpg', 0))
       .rejects.toThrow(/aborted before completion/)

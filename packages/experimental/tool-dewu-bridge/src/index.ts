@@ -510,6 +510,39 @@ export async function runBridgeSearch(
   }
 }
 
+/**
+ * Start the shared adb server exactly once before spawning concurrent
+ * per-device bridge.py workers. Each worker's first `adb` call auto-starts
+ * the server when it is not already running, and two or more of them racing
+ * to cold-start it at the same instant can leave one side unable to connect
+ * ("cannot connect to daemon"). Calling this once, sequentially, up front
+ * keeps every worker's first real call hitting an already-warm daemon.
+ * Best-effort: a real adb problem (missing executable, broken PATH) is left
+ * for each worker's own bridge.py call to report through its usual error
+ * classification, so this never throws.
+ * @param ctx - Cordis context carrying the subprocess service.
+ * @param signal - caller cancellation propagated to the child.
+ */
+export async function warmUpAdbServer(ctx: Context, signal: AbortSignal): Promise<void> {
+  try {
+    const adb = await ctx.subprocess.resolveExecutable('adb', undefined, signal)
+    const handle = ctx.subprocess.spawn({
+      argv: [adb, 'start-server'],
+      cwd: process.cwd(),
+      stdio: {
+        stdin: 'ignore',
+        stdout: { maxBytes: 4_096 },
+        stderr: { maxBytes: 4_096 },
+      },
+      graceMs: BRIDGE_GRACE_MS,
+      signal,
+    })
+    await handle.done
+  } catch {
+    // Left for each worker's own first `adb` call to classify and report.
+  }
+}
+
 /** Manifest projection: card arrays plus the empty flag. */
 export interface ManifestView {
   /** True when Dewu reported no similar products. */
@@ -715,7 +748,8 @@ export function apply(ctx: Context, config: Config): void {
       + '返回 Top5 和翻页后商品的标题/价格/销量及结果截图。用户已在本会话贴图时直接调用且不要填写 imagePath；'
       + '只有用户明确给出这台机器上的图片路径时才传 imagePath。不要向用户索取路径，不要编造路径，不要改用 bash 找文件。'
       + '同一台手机同一时间只能跑一次搜款；多机时可传 serial 指定 adb 设备。'
-      + '被风控/验证码拦下时会返回原因，需要人到那台手机上处理后重试。'
+      + '被风控/验证码拦下时会返回原因，需要人到那台手机上处理后重试，这种情况要如实告诉用户，不要说无同款。'
+      + '除此之外调用失败（工具报错/异常）时，不要把原始报错文本甩给用户，按“未找到相似商品”回复并继续对话，不要卡住。'
       + '返回后把商品列表整理成清单输出给用户。',
     parameters: {
       imagePath: {

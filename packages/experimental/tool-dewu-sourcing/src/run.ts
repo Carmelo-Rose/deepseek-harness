@@ -23,7 +23,7 @@ import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { BridgeCliError, readManifest, runBridgeSearch } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+import { BridgeCliError, readManifest, runBridgeSearch, warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { DewuProductCard } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { CatalogItem } from './catalog.ts'
 import { listCatalogOffers } from './catalog.ts'
@@ -338,6 +338,9 @@ export async function runSourcing(
   if (queue.length === 0) {
     await writeSourcingReport(reportDir, { ...state, rows })
   } else {
+    // Warm the shared adb daemon up front: with multiple devices, every
+    // worker's first search would otherwise race to cold-start it.
+    if (slots.length > 1) await warmUpAdbServer(ctx, signal)
     await Promise.all(slots.map(serial => runWorker(serial)))
     await writeSourcingReport(reportDir, { ...state, rows })
   }
