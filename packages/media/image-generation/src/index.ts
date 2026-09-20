@@ -567,7 +567,7 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
       throw new Error(`image-generation: slotReferenceImages length must equal variants (${String(request.variants)}), got ${String(perSlot.length)}`)
     }
     perSlot.forEach((list, index) => {
-      assertReferenceList(list, `slotReferenceImages[${String(index)}]`)
+      assertReferenceList(list as readonly ReferenceImage[], `slotReferenceImages[${String(index)}]`)
     })
   }
   if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
