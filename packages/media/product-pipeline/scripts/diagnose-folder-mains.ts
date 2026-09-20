@@ -18,28 +18,7 @@ import {
 } from '../src/calibrated-shadow.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
 import { loadEnv } from './env.ts'
-
-function boxFromMask(data: Buffer, side: number, channels: number): NormalizedBox {
-  let left = side
-  let top = side
-  let right = -1
-  let bottom = -1
-  for (let y = 0; y < side; y += 1) {
-    for (let x = 0; x < side; x += 1) {
-      if (data[(y * side + x) * channels] < 128) continue
-      left = Math.min(left, x)
-      top = Math.min(top, y)
-      right = Math.max(right, x)
-      bottom = Math.max(bottom, y)
-    }
-  }
-  return {
-    left: left / side,
-    top: top / side,
-    width: (right - left + 1) / side,
-    height: (bottom - top + 1) / side,
-  }
-}
+import { boxFromMask } from './shared.ts'
 
 function analyzeAdaptiveWhiteGates(
   rgb: Buffer,

@@ -16,6 +16,7 @@ import {
   selectAdaptiveWhiteSample,
   type NormalizedBox,
 } from '../src/calibrated-shadow.ts'
+import { boxFromMask } from './shared.ts'
 
 const packagedShadowsDir = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
 
@@ -25,29 +26,6 @@ function boxDelta(box: NormalizedBox, gold: NormalizedBox): Record<keyof Normali
     top: box.top - gold.top,
     width: box.width - gold.width,
     height: box.height - gold.height,
-  }
-}
-
-function boxFromMask(data: Buffer, side: number, channels: number): NormalizedBox {
-  let left = side
-  let top = side
-  let right = -1
-  let bottom = -1
-  for (let y = 0; y < side; y += 1) {
-    for (let x = 0; x < side; x += 1) {
-      if (data[(y * side + x) * channels] < 128) continue
-      left = Math.min(left, x)
-      top = Math.min(top, y)
-      right = Math.max(right, x)
-      bottom = Math.max(bottom, y)
-    }
-  }
-  if (right < 0) throw new Error('mask is empty')
-  return {
-    left: left / side,
-    top: top / side,
-    width: (right - left + 1) / side,
-    height: (bottom - top + 1) / side,
   }
 }
 
@@ -75,6 +53,7 @@ const [{ data: rgb, info: rgbInfo }, { data: maskRaw, info: maskInfo }] = await 
   sharp(mask).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true }),
 ])
 const productBox = boxFromMask(maskRaw, side, maskInfo.channels)
+if (productBox.width <= 0) throw new Error('mask is empty')
 const roi = scaleAndClipReferenceRect(preset.roi, side)
 const goldIds = new Set(preset.goldStandardIds)
 const goldStandards = bundle.goldStandards.filter(gold => goldIds.has(gold.id))
