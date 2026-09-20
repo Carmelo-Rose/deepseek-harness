@@ -168,7 +168,7 @@ function RowsSection({ rows, t, toggle, configure }: {
         ? (
           <Input
             type="search"
-            className={css.partsFilter as string}
+            className={css.partsFilter}
             placeholder={t('partsFilter')}
             aria-label={t('partsFilter')}
             value={filter}
@@ -625,7 +625,7 @@ function InstallDialog({
         title={t('installTitle')}
         closeLabel={t('close')}
         description={t('installDescription')}
-        className={css.installDialog as string}
+        className={css.installDialog}
         footer={(
           <Button variant="primary" className={css.wide} disabled={checking || empty} aria-busy={checking} onClick={onRun}>
             {checking ? <span className={css.spinner} aria-hidden="true" /> : null}
@@ -709,7 +709,7 @@ function InstallDialog({
   const approvable = pendingBuilds.length > 0
   const firstRun = install.runs[0]
   return (
-    <Modal open={install.open} onClose={onClose} title={heading} headless className={css.installDialog as string}>
+    <Modal open={install.open} onClose={onClose} title={heading} headless className={css.installDialog}>
       <div className={css.wizard} data-install-phase={phase}>
         <div className={css.wizardHead}>
           {phase === 'done'
