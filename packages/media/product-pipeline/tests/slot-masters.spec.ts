@@ -94,7 +94,7 @@ it('puts the master first, distributes only portrait colours, preserves page lay
   }))
   const data = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#225588' } }).jpeg().toBuffer()
   const ref = { attachmentId: AttachmentId('fixture'), mediaType: 'image/jpeg' as const, bytes: data.length, width: 80, height: 80 }
-    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
   const input = {
     template, templateRoot: folder, baseName: 'scarf', stagingRoot: folder,
     classification: { colors, details: [], warnings: [] }, namedDetails: [],
