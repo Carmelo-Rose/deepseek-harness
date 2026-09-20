@@ -15,9 +15,11 @@ describe('ui-sidebar-documentpreview host apply', () => {
     } as never)
     const fiber = ctx.plugin({
       inject,
-      apply: (hostCtx: Context) => apply(hostCtx, {
-        office: { maxCachedEntries: 8, maxCachedBytes: 64 * 1024 * 1024, maxPending: 8, maxReaders: 32 },
-      }),
+      apply: (hostCtx: Context) => {
+        apply(hostCtx, {
+          office: { maxCachedEntries: 8, maxCachedBytes: 64 * 1024 * 1024, maxPending: 8, maxReaders: 32 },
+        })
+      },
     })
     onTestFinished(async () => { await fiber.dispose() })
     await fiber.await()
