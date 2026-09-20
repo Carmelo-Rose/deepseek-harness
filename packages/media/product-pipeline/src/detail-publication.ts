@@ -4,9 +4,10 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
 import type { ImageSlotRecord } from './images.ts'
 import { atomicPublish } from './publish.ts'
@@ -90,12 +91,12 @@ export async function openDetailPublication(input: {
       for (const slot of slots.filter(id => !onlySlots.includes(id))) {
         const file = `${baseName}_${slot}.jpg`
         const bytes = await readFile(path.join(destination, 'images', file))
-        await writeFile(path.join(root, 'images', file), bytes)
+        await writeFileAtomic(path.join(root, 'images', file), bytes, { mode: 0o644 })
         const record: ImageSlotRecord = { slot, attempts: 0, qa: 'retained', sha256: createHash('sha256').update(bytes).digest('hex') }
-        await writeFile(path.join(root, `${slot}.json`), JSON.stringify(record))
+        await writeFileAtomic(path.join(root, `${slot}.json`), JSON.stringify(record), { mode: 0o644 })
       }
     }
-    await writeFile(stateFile, JSON.stringify(identity))
+    await writeFileAtomic(stateFile, JSON.stringify(identity), { mode: 0o644 })
   }
   await hideOnWindows(path.join(destination, '.dsh-images'))
   await hideOnWindows(root)
@@ -119,9 +120,7 @@ export async function openDetailPublication(input: {
     root,
     completed,
     async save(record) {
-      const file = path.join(root, `${record.slot}.json`)
-      await writeFile(`${file}.tmp`, JSON.stringify(record))
-      await rename(`${file}.tmp`, file)
+      await writeFileAtomic(path.join(root, `${record.slot}.json`), JSON.stringify(record), { mode: 0o644 })
     },
     async publish(records) {
       if (!slots.every(slot => records.some(record => record.slot === slot))) return false
@@ -132,7 +131,7 @@ export async function openDetailPublication(input: {
         const file = `${baseName}_${slot}.jpg`
         await cp(path.join(root, 'images', file), path.join(stage, file))
       }
-      await writeFile(path.join(stage, '.dsh-template.json'), JSON.stringify(identity))
+      await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify(identity), { mode: 0o644 })
       await atomicPublish(stage, path.join(destination, 'images'))
       await hideOnWindows(path.join(destination, 'images', '.dsh-template.json'))
       await rm(root, { recursive: true, force: true })

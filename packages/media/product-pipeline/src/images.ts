@@ -5,10 +5,11 @@
 
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import type { OverlayOptions } from 'sharp'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
   AspectRatio,
@@ -330,12 +331,13 @@ async function generateModelSlot(input: {
   const stored = await input.attachments.readImage(image, input.signal)
   const margin = input.template.detail?.frame.margin ?? 0
   if (photo === undefined) {
-    await sharp(Buffer.from(stored.data))
+    const framed = await sharp(Buffer.from(stored.data))
       .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
       .extend({ top: margin, bottom: margin, left: margin, right: margin,
         background: input.template.detail?.frame.background ?? '#ffffff' })
       .jpeg({ quality: 95 })
-      .toFile(input.output)
+      .toBuffer()
+    await writeFileAtomic(input.output, framed, { mode: 0o644 })
   } else {
     const photograph = await sharp(Buffer.from(stored.data))
       .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
@@ -348,8 +350,9 @@ async function generateModelSlot(input: {
       }
       overlays.push({ input: overlay, left: 0, top: 0 })
     }
-    await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
-      .composite(overlays).jpeg({ quality: 95 }).toFile(input.output)
+    const composed = await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
+      .composite(overlays).jpeg({ quality: 95 }).toBuffer()
+    await writeFileAtomic(input.output, composed, { mode: 0o644 })
   }
   let warning: string | undefined
   if (input.template.brandMark?.slots.includes(input.slot[0])) {
@@ -387,7 +390,8 @@ async function renderCompositedSlot(
   if (kind === 'fixed') {
     const asset = template.fixedSlots[id]
     if (asset === undefined) throw new Error(`product-pipeline: template is missing fixed page ${id}`)
-    await cp(path.join(templateRoot, asset), output)
+    const bytes = await readFile(path.join(templateRoot, asset))
+    await writeFileAtomic(output, bytes, { mode: 0o644 })
     return
   }
   if (kind === 'tiled') {
@@ -413,9 +417,10 @@ async function renderCompositedSlot(
       template.pages['10'].title, tiledForegrounds,
     )
     const care = await sharp(path.join(templateRoot, design.careAsset)).resize(width, design.careHeight).toBuffer()
-    await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+    const composed = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
       .composite([{ input: care, left: 0, top: 0 }, { input: tiled, left: 0, top: design.careHeight }])
-      .jpeg({ quality: 95 }).toFile(output)
+      .jpeg({ quality: 95 }).toBuffer()
+    await writeFileAtomic(output, composed, { mode: 0o644 })
     // output is already written; a locked scratch file (common over an SMB share right
     // after sharp reads it) must not fail a page that otherwise succeeded.
     await rm(tiled, { force: true }).catch(() => {})
