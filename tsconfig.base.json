@@ -281,6 +281,8 @@
       "@deepseek-ai/dsh-experimental-tool-agent-team": ["./packages/experimental/tool-agent-team/src"],
       "@deepseek-ai/dsh-experimental-tool-dewu-bridge": ["./packages/experimental/tool-dewu-bridge/src"],
       "@deepseek-ai/dsh-experimental-tool-dewu-sourcing": ["./packages/experimental/tool-dewu-sourcing/src"],
+      "@deepseek-ai/dsh-experimental-ui-dewu-sourcing": ["./packages/experimental/ui-dewu-sourcing/src"],
+      "@deepseek-ai/dsh-experimental-ui-dewu-sourcing/client": ["./packages/experimental/ui-dewu-sourcing/src/client"],
       "@deepseek-ai/dsh-experimental-tool-luopan": ["./packages/experimental/tool-luopan/src"],
       "@deepseek-ai/dsh-experimental-ui-tool-luopan": ["./packages/experimental/ui-tool-luopan/src"],
       "@deepseek-ai/dsh-tool-product-pipeline": ["./packages/media/tool-product-pipeline/src"],

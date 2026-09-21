@@ -26,7 +26,7 @@ const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.m
 interface DewuSourcingLoaderReport {
   catalogToolInAssembly: boolean
   runToolInAssembly: boolean
-  categoryRequired: boolean
+  sourcesRequired: boolean
   categoriesIsError: boolean
   categoriesText: string
   offersIsError: boolean
@@ -52,7 +52,7 @@ describe('tool-dewu-sourcing through a real Loader composition', () => {
     expect(report).toMatchObject({
       catalogToolInAssembly: true,
       runToolInAssembly: true,
-      categoryRequired: true,
+      sourcesRequired: true,
       categoriesIsError: false,
       offersIsError: false,
     })

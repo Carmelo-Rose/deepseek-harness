@@ -840,6 +840,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'conversation.composer.bar\' (client-ui-conversation), so it exists while that entry is mounted',
     occupants: [
       'client-ui-image2 Image2Chip',
+      'experimental-ui-dewu-sourcing DewuSourcingChip',
       'ui-image-to-prompt ImageToPromptChip',
       'ui-product-pipeline ProductPipelineChip',
       'ui-video-to-prompt VideoToPromptChip',

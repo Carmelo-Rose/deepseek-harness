@@ -79,6 +79,7 @@ interface CatalogRun {
  * @param config - resolved plugin configuration.
  * @param signal - caller cancellation propagated to the child.
  * @param args - catalog.mjs arguments after the script path.
+ * @param stdin - optional JSON request written to stdin before the child runs.
  * @returns the settled run with collected output.
  */
 async function spawnCatalog(
@@ -86,6 +87,7 @@ async function spawnCatalog(
   config: ResolvedSourcingConfig,
   signal: AbortSignal,
   args: readonly string[],
+  stdin?: string,
 ): Promise<CatalogRun> {
   const node = await ctx.subprocess.resolveExecutable(config.node, undefined, signal)
   let handle: SubprocessHandle
@@ -95,7 +97,7 @@ async function spawnCatalog(
       argv: [node, 'catalog.mjs', ...args, '--json', '--cdp', config.cdpEndpoint],
       cwd: config.aliBridgeRoot,
       stdio: {
-        stdin: 'ignore',
+        stdin: stdin === undefined ? 'ignore' : { data: stdin },
         stdout: { maxBytes: CATALOG_OUTPUT_MAX_BYTES },
         stderr: { maxBytes: CATALOG_OUTPUT_MAX_BYTES },
       },
@@ -121,6 +123,7 @@ async function spawnCatalog(
  * @param config - resolved plugin configuration.
  * @param signal - caller cancellation propagated to the child.
  * @param args - catalog.mjs arguments after the script path.
+ * @param stdin - optional JSON request written to stdin.
  * @returns the parsed success line from catalog.mjs stdout.
  */
 async function runCatalogCommand(
@@ -128,9 +131,10 @@ async function runCatalogCommand(
   config: ResolvedSourcingConfig,
   signal: AbortSignal,
   args: readonly string[],
+  stdin?: string,
 ): Promise<Record<string, unknown>> {
   await ensureCdpBrowser(config, signal)
-  const run = await spawnCatalog(ctx, config, signal, args)
+  const run = await spawnCatalog(ctx, config, signal, args, stdin)
   if (run.signal !== null || run.exitCode === null) {
     throw new BridgeCliError(`catalog.mjs 被信号 ${run.signal ?? '(未知)'} 杀掉；检查 ali-bridge 日志后重试`, 1)
   }
@@ -269,6 +273,27 @@ export async function listCatalogOffers(
   ])
   if (typeof payload.catalog !== 'string' || typeof payload.out_dir !== 'string' || typeof payload.run_id !== 'string') {
     throw new BridgeCliError('catalog.mjs list 结果缺少 run_id/out_dir/catalog 字段', 1)
+  }
+  return readCatalogFile(payload.catalog, payload.out_dir, payload.run_id)
+}
+
+/**
+ * Resolve direct 1688 detail URLs into offers and downloaded main images.
+ * @param ctx - Cordis context carrying the subprocess service.
+ * @param config - resolved plugin configuration.
+ * @param signal - caller cancellation propagated to the child.
+ * @param urls - direct 1688 offer URLs in screening order.
+ * @returns the projected listing read back from `catalog.json`.
+ */
+export async function listDirectOffers(
+  ctx: Context,
+  config: ResolvedSourcingConfig,
+  signal: AbortSignal,
+  urls: readonly string[],
+): Promise<CatalogListing> {
+  const payload = await runCatalogCommand(ctx, config, signal, ['offers'], `${JSON.stringify({ urls })}\n`)
+  if (typeof payload.catalog !== 'string' || typeof payload.out_dir !== 'string' || typeof payload.run_id !== 'string') {
+    throw new BridgeCliError('catalog.mjs offers 结果缺少 run_id/out_dir/catalog 字段', 1)
   }
   return readCatalogFile(payload.catalog, payload.out_dir, payload.run_id)
 }

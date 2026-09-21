@@ -26,7 +26,7 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { BridgeCliError, readManifest, runBridgeSearch, warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { DewuProductCard } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { CatalogItem } from './catalog.ts'
-import { listCatalogOffers } from './catalog.ts'
+import { listCatalogOffers, listDirectOffers } from './catalog.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
 import type { JudgeCandidate } from './judge.ts'
@@ -43,15 +43,33 @@ const MEDIA_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.webp': 'image/webp',
 }
 
-/** What one screening run should cover. */
-export interface SourcingRequest {
+/** One catalog source in a mixed screening run. */
+export interface CatalogSourcingSource {
+  readonly kind: 'catalog'
   /** 1688 factory or catalog URL. */
   readonly url: string
   /** Category to screen, matched by inclusion inside catalog.mjs. */
   readonly category: string
-  /** Maximum offers to screen in this run. */
+  /** Maximum offers to screen from this catalog. */
   readonly limit: number
 }
+
+/** One direct 1688 product source in a mixed screening run. */
+export interface ProductSourcingSource {
+  readonly kind: 'product'
+  /** Canonical 1688 detail URL. */
+  readonly url: string
+  /** Numeric offer id extracted at the tool boundary. */
+  readonly offerId: string
+}
+
+/** One source in a mixed screening run. */
+export type SourcingSource = CatalogSourcingSource | ProductSourcingSource
+
+/** What one screening run should cover. */
+export type SourcingRequest =
+  | { readonly url: string; readonly category: string; readonly limit: number }
+  | { readonly sources: readonly SourcingSource[] }
 
 /** How many qualified offers `renderSourcingJobOutput` embeds with main-image markdown. */
 export const QUALIFIED_GALLERY_LIMIT = 10
@@ -275,16 +293,40 @@ export async function runSourcing(
   if (apiKey === undefined) {
     throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
   }
-  const reportDir = resolveReportDir(config.reportRoot, request.url, request.category)
+  const sources: readonly SourcingSource[] = 'sources' in request
+    ? request.sources
+    : [{ kind: 'catalog', url: request.url, category: request.category, limit: request.limit }]
+  const singleCatalog = sources.length === 1 && sources[0]?.kind === 'catalog' ? sources[0] : undefined
+  const sourceIdentity = singleCatalog?.url ?? JSON.stringify(sources)
+  const categoryIdentity = singleCatalog?.category ?? (sources.every(source => source.kind === 'product') ? 'products' : 'mixed')
+  const reportDir = resolveReportDir(config.reportRoot, sourceIdentity, categoryIdentity)
   const rows = [...await readSourcingRows(reportDir)]
   const concluded = new Set(rows.map(row => row.offerId))
   await mkdir(join(reportDir, 'images'), { recursive: true })
   await mkdir(join(reportDir, 'dewu'), { recursive: true })
 
-  const listing = await listCatalogOffers(ctx, config, signal, request)
-  const queue = listing.items.filter(item => !concluded.has(item.offerId))
+  const directSources = sources.filter((source): source is ProductSourcingSource => source.kind === 'product')
+  const directListing = directSources.length === 0
+    ? undefined
+    : await listDirectOffers(ctx, config, signal, directSources.map(source => source.url))
+  const directById = new Map(directListing?.items.map(item => [item.offerId, item]))
+  const items: CatalogItem[] = []
+  const seen = new Set<string>()
+  for (const source of sources) {
+    if (source.kind === 'product') {
+      const item = directById.get(source.offerId)
+      if (item === undefined) throw new Error(`catalog.mjs offers 没有返回商品 ${source.offerId}`)
+      if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
+      continue
+    }
+    const listing = await listCatalogOffers(ctx, config, signal, source)
+    for (const item of listing.items) {
+      if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
+    }
+  }
+  const queue = items.filter(item => !concluded.has(item.offerId))
   const pendingAtStart = queue.length
-  const state = { sourceUrl: request.url, category: listing.category === '' ? request.category : listing.category }
+  const state = { sourceUrl: sourceIdentity, category: categoryIdentity }
   const stopReasons: string[] = []
   const exclusive = createExclusive()
 
@@ -352,8 +394,8 @@ export async function runSourcing(
   return {
     reportDir,
     reportPath: join(reportDir, 'report.csv'),
-    listed: listing.items.length,
-    skipped: listing.items.length - pendingAtStart,
+    listed: items.length,
+    skipped: items.length - pendingAtStart,
     tally: tallySourcing(rows),
     qualified: projectQualifiedGallery(reportDir, rows),
     ...stoppedReason === undefined ? {} : { stoppedReason },
