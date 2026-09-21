@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconFolderOpenOutline16, ModeChip, useAnchoredPosition } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFolderOpenOutline16, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -149,15 +149,6 @@ export function ProductPipelineChip({
 
   const listing = useRef({ getCachedCandidates, listCandidates, listTemplates, resolveCategory })
   listing.current = { getCachedCandidates, listCandidates, listTemplates, resolveCategory }
-
-  const position = useAnchoredPosition({
-    open: active && panelOpen,
-    anchorRef: chipRef,
-    panelRef,
-    side: 'top',
-    gap: 8,
-    margin: 16,
-  })
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -323,9 +314,9 @@ export function ProductPipelineChip({
   if (focusedId !== null && !active) return null
 
   const rangeLabel = t(`range.${range}`)
-  const summary = selectedPath === null
-    ? t('chip.label')
-    : t('chip.summary', { code: selectedPath, range: rangeLabel })
+  // The idle chip only names the entry; the focused chip restates the
+  // confirmed selection on its target segment, so an unopened chip stays clean.
+  const summary = t('chip.label')
   const selectionText = selectedPath === null
     ? t('chip.summary.unset')
     : t('chip.summary.selection', { code: selectedPath, range: rangeLabel })
@@ -396,7 +387,6 @@ export function ProductPipelineChip({
           onDismiss={dismiss}
           panelRef={panelRef}
           anchorRef={chipRef}
-          style={position}
           t={t}
         />,
         document.body,

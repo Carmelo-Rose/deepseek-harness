@@ -309,7 +309,8 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
-    expect(screen.queryByText('详情模板')).toBeNull()
+    // The section holds its place with a guide rather than unmounting.
+    expect(screen.getByText('无需选择模板')).toBeTruthy()
     fireEvent.click(fill())
 
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
@@ -506,6 +507,8 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
     expect(screen.queryByText('请选择详情模板')).toBeNull()
+    // With nothing missing, the footer reads the pending selection back.
+    expect(screen.getByText('123 · 整套 · 极简品牌画册')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', false)
   })
 
@@ -677,7 +680,7 @@ describe('ProductPipelineChip', () => {
 
     expect(setFocus).toHaveBeenCalledWith(null)
     expect(screen.getByRole('button', { name: '打开商品套图设置' }).textContent)
-      .toContain('商品套图 · 123 · 主图＋SKU')
+      .toContain('商品套图')
     expect(setDraft).toHaveBeenCalledTimes(1)
   })
 })

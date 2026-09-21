@@ -2,17 +2,16 @@
  * The product-set configuration panel: one surface holding the product code,
  * the deliverable range, and the detail template, confirmed as a whole.
  *
- * It is a floating layer anchored above the composer tool row, not a menu:
- * the choices form one document with its own validation, so it declares
- * dialog semantics and leaves the shared `Menu`'s arrow-key and Tab
- * arbitration to the menus that need it. Every value it holds is pending —
- * the chip persists the confirmed selection and nothing else, so dismissing
- * the panel (cancel, Escape, or an outside press) restores the last
- * confirmation.
+ * It is a viewport-centered dialog, not a menu: the choices form one document
+ * with its own validation, so it declares dialog semantics and leaves the
+ * shared `Menu`'s arrow-key and Tab arbitration to the menus that need it.
+ * Every value it holds is pending — the chip persists the confirmed selection
+ * and nothing else, so dismissing the panel (cancel, Escape, or an outside
+ * press) restores the last confirmation.
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductPipelinePanel
  */
 
-import { useEffect, useId, useMemo, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
   Button, IconCloseOutline16, IconRefreshOutline14, ImageLightbox,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -107,26 +106,24 @@ export interface ProductPipelinePanelProps {
    *   pointer already chose its own target.
    */
   onDismiss: (restoreFocus: boolean) => void
-  /** The panel element itself: measured for placement and used as the dismiss root. */
+  /** The panel element itself, used as the dismiss root. */
   panelRef: MutableRefObject<HTMLDivElement | null>
   /** The chip that opened the panel: pressing it toggles, it never dismisses. */
   anchorRef: MutableRefObject<HTMLElement | null>
-  /** Placement from the chip anchor, or null before the first measurement. */
-  style: CSSProperties | null
   t: TranslateNS<'productPipeline'>
 }
 
 /**
  * Render the configuration panel.
  * @param props - see {@link ProductPipelinePanelProps}.
- * @returns the anchored dialog surface.
+ * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
   selection, candidates, candidatesLoading, candidatesError, onRefreshCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   categories, onRequestCategory,
-  panelRef, anchorRef, style, t,
+  panelRef, anchorRef, t,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   const [path, setPath] = useState(selection.relativePath)
@@ -299,6 +296,7 @@ export function ProductPipelinePanel({
         <span className={css.codeText}>
           <span className={css.codePath}>{candidate.relativePath}</span>
           <span className={css.status}>
+            <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
             {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
           </span>
         </span>
@@ -360,7 +358,7 @@ export function ProductPipelinePanel({
       const serves = templateServesRange(template, range)
       const name = template.name[language]
       rows.push(
-        <div key={template.workflowId} className={css.templateRow}
+        <div key={template.workflowId} className={css.templateCard}
           data-selected={template.workflowId === workflowId || undefined} data-disabled={!serves || undefined}>
           <button
             type="button"
@@ -401,7 +399,6 @@ export function ProductPipelinePanel({
     <div
       ref={panelRef}
       className={css.panel}
-      style={style ?? undefined}
       role="dialog"
       aria-label={t('panel.aria')}
       tabIndex={-1}
@@ -418,7 +415,7 @@ export function ProductPipelinePanel({
         </button>
       </div>
       <div className={css.body}>
-        <section className={css.section}>
+        <section className={`${css.section} ${css.codePane}`}>
           <div className={css.sectionHead}>
             <span className={css.sectionTitle}>{t('panel.section.code')}</span>
             <span className={css.searchRow}>
@@ -444,54 +441,76 @@ export function ProductPipelinePanel({
           </div>
           <div className={css.codeList} role="radiogroup" aria-label={t('picker.aria')}>{codeRows}</div>
         </section>
-        <section className={css.section}>
-          <div className={css.sectionHead}>
-            <span className={css.sectionTitle}>{t('panel.section.range')}</span>
-          </div>
-          <div className={css.ranges} role="radiogroup" aria-label={t('range.aria')} aria-describedby={`${groupName}-range-hint`}>
-            {RANGE_IDS.map(id => (
-              <label key={id} className={css.rangeRow} data-selected={id === range || undefined}>
-                <input
-                  className={css.radio}
-                  type="radio"
-                  name={`${groupName}-range`}
-                  checked={id === range}
-                  onChange={() => { setRange(id) }}
-                />
-                <span className={css.rangeText}>
-                  <strong className={css.rangeName}>{t(`range.${id}`)}</strong>
-                </span>
-              </label>
-            ))}
-          </div>
-          <p id={`${groupName}-range-hint`} className={css.rangeHint}>{t(`range.${range}.hint`)}</p>
-        </section>
-        {needsTemplate && (
+        <div className={css.cfgPane}>
+          <section className={css.section}>
+            <div className={css.sectionHead}>
+              <span className={css.sectionTitle}>{t('panel.section.range')}</span>
+            </div>
+            <div className={css.ranges} role="radiogroup" aria-label={t('range.aria')}>
+              {RANGE_IDS.map(id => (
+                <label key={id} className={css.rangeCard} data-selected={id === range || undefined}>
+                  <input
+                    className={css.radio}
+                    type="radio"
+                    name={`${groupName}-range`}
+                    checked={id === range}
+                    onChange={() => { setRange(id) }}
+                  />
+                  <span className={css.rangeText}>
+                    <strong className={css.rangeName}>{t(`range.${id}`)}</strong>
+                    <span className={css.rangeHint}>{t(`range.${id}.hint`)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
           <section className={css.section}>
             <div className={css.sectionHead}>
               <span className={css.sectionTitle}>{t('panel.section.template')}</span>
-              <button
-                type="button"
-                className={css.iconButton}
-                aria-label={t('template.refresh')}
-                disabled={templatesLoading}
-                onClick={onRefreshTemplates}
-              >
-                <IconRefreshOutline14 />
-              </button>
+              {needsTemplate && (
+                <button
+                  type="button"
+                  className={css.iconButton}
+                  aria-label={t('template.refresh')}
+                  disabled={templatesLoading}
+                  onClick={onRefreshTemplates}
+                >
+                  <IconRefreshOutline14 />
+                </button>
+              )}
             </div>
-            {resetRange !== null && (
-              <p className={css.reset} role="status">
-                {t('range.reset', { label: t(`range.${resetRange}`) })}
-              </p>
+            {needsTemplate ? (
+              <>
+                {resetRange !== null && (
+                  <p className={css.reset} role="status">
+                    {t('range.reset', { label: t(`range.${resetRange}`) })}
+                  </p>
+                )}
+                {categoryNotice}
+                <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>{templateRows}</div>
+              </>
+            ) : (
+              // The section never leaves the layout: a range that reads no
+              // template shows why the shelf is empty instead of tearing the
+              // panel's height out from under the operator.
+              <div className={css.guide}>
+                <strong className={css.guideTitle}>{t('template.guide.title')}</strong>
+                <span className={css.guideDesc}>{t('template.guide.desc')}</span>
+              </div>
             )}
-            {categoryNotice}
-            <div className={css.list} role="radiogroup" aria-label={t('template.aria')}>{templateRows}</div>
           </section>
-        )}
+        </div>
       </div>
       <div className={css.footer}>
-        {missing !== null && <span className={css.missing} role="status">{missing}</span>}
+        {missing !== null ? (
+          <span className={css.missing} role="status">{missing}</span>
+        ) : (
+          <span className={css.summary} role="status">
+            {[path, t(`range.${range}`), needsTemplate && chosen !== undefined ? chosen.name[language] : null]
+              .filter((part): part is string => part !== null)
+              .join(' · ')}
+          </span>
+        )}
         {replaceOpen ? (
           <div className={css.replace}>
             <span className={css.replaceBody}>{t('panel.replace.body')}</span>
