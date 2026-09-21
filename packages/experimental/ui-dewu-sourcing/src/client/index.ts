@@ -1,0 +1,42 @@
+/** Browser entry for the Dewu sourcing composer chip. */
+
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { DEWU_SOURCING_TOOL_ID } from './constants.ts'
+import { DewuSourcingChip, type DewuSourcingChipInjected } from './DewuSourcingChip.tsx'
+import { en, zh } from './locales.ts'
+
+export type { DewuSourcingKey } from './locales.ts'
+export type { DewuSourcingSource, DewuSourcingSourceSummary } from './sources.ts'
+export { parseDewuSourcingSources } from './sources.ts'
+
+const NS = 'dewuSourcing'
+
+/** Services required by the browser entry. */
+export const inject = ['slots', 'conversation', 'locale']
+
+/** Register the Dewu sourcing composer chip. */
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-dewu-sourcing: dictionaries')
+  const t = ctx.locale.bind(NS)
+  const toolRoster = ctx.conversation.composerToolRoster()
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: DEWU_SOURCING_TOOL_ID,
+    order: 42,
+    locale: NS,
+    label: () => t('chip.label'),
+    inject: (sessionId: SessionId): DewuSourcingChipInjected => ({
+      hooks: {
+        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+        toolRoster,
+      },
+      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+      registerSubmitInterceptor: interceptor => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
+    }),
+  }, DewuSourcingChip))
+}

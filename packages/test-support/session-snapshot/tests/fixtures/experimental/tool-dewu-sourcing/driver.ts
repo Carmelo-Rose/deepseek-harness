@@ -59,7 +59,7 @@ try {
   await writeFile('./dewu-sourcing-loader-report.json', JSON.stringify({
     catalogToolInAssembly: assembly.tools.some(tool => tool.name === 'alibaba_catalog'),
     runToolInAssembly: assembly.tools.some(tool => tool.name === 'dewu_sourcing_run'),
-    categoryRequired: ((runSchema.parameters as { required?: string[] }).required ?? []).includes('category'),
+    sourcesRequired: ((runSchema.parameters as { required?: string[] }).required ?? []).includes('sources'),
     categoriesIsError: categories.isError,
     categoriesText: text(categories),
     offersIsError: offers.isError,

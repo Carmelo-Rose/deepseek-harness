@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/tool-dewu-sourcing/README.md
-README.md: 980dabcb364d74bc6b4058fe4755a949b46e1c5c
-README.zh.md: b4f83ed6a1142f07f9f24caf30442ab859fc9aef
+README.md: 929636e469ce54f6786b5672a7ff9f0fae92366a
+README.zh.md: 80a5729c074a0ac5d4068bf499bc712fc655f482

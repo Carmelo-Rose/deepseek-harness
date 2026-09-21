@@ -43,9 +43,10 @@ if (scenario.mode === 'nocdp') {
   emit({ ok: true, cdp: true, logged_in: true }, 0)
 } else if (argv[0] === 'categories') {
   emit({ ok: true, categories: [{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }, { bad: 'row' }] }, 0)
-} else if (argv[0] === 'list') {
+} else if (argv[0] === 'list' || argv[0] === 'offers') {
+  const directUrls = argv[0] === 'offers' ? JSON.parse(readFileSync(0, 'utf8')).urls : undefined
   const limitIndex = argv.indexOf('--limit')
-  const limit = limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])
+  const limit = directUrls === undefined ? (limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])) : directUrls.length
   const total = typeof scenario.items === 'number' ? scenario.items : limit
   const categoryIndex = argv.indexOf('--category')
   const runId = typeof scenario.runId === 'string' ? scenario.runId : 'cat-run-1'
@@ -53,7 +54,9 @@ if (scenario.mode === 'nocdp') {
   mkdirSync(join(outDir, 'img'), { recursive: true })
   const items = []
   for (let index = 1; index <= Math.min(total, limit); index += 1) {
-    const offerId = `9000${String(index)}`
+    const offerId = typeof directUrls?.[index - 1] === 'string'
+      ? (/\/offer\/(\d+)\.html/.exec(directUrls[index - 1])?.[1] ?? `9000${String(index)}`)
+      : `9000${String(index)}`
     writeFileSync(join(outDir, 'img', `${offerId}.jpg`), Buffer.from('ffd8ffe000104a464946', 'hex'))
     items.push({
       offer_id: offerId,
