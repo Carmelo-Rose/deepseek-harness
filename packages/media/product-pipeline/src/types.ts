@@ -136,7 +136,46 @@ export interface ProductPipelineCandidate {
   readonly relativePath: string
   /** True when `detailRoot/<relativePath>` already exists as a directory. */
   readonly hasPublishedOutput: boolean
+  /**
+   * Remembered taxonomy id matching `ProductTemplateChoice.category.id`.
+   * Absent until this folder has been classified: the listing never calls the
+   * classifier, so a folder no one has picked yet arrives without one.
+   */
+  readonly category?: string
 }
+
+/** Where a served category verdict came from. */
+export type ProductCategorySource = 'cache' | 'vision' | 'unavailable'
+
+/** Classify one product folder, or serve its remembered verdict. */
+export interface ProductPipelineResolveCategoryRequest {
+  /** Product folder path relative to the configured `sourceRoot`. */
+  readonly relativePath: string
+  /** Ignore any remembered verdict and classify again. */
+  readonly refresh?: boolean
+}
+
+/**
+ * One folder's category. A resolution without `category` is not an error: the
+ * picker's documented fallback is to offer every template and say why.
+ */
+export interface ProductPipelineResolveCategoryValue {
+  /** Echoed so a late answer can be matched to the folder that asked. */
+  readonly relativePath: string
+  /** Taxonomy id matching `ProductTemplateChoice.category.id`, when named. */
+  readonly category?: string
+  /** Confidence in `category`; 0 when none was named. */
+  readonly confidence: number
+  /** Whether the verdict was remembered, freshly asked, or never obtainable. */
+  readonly source: ProductCategorySource
+  /** Why no category was named. */
+  readonly reason?: string
+}
+
+/** Result returned by the `resolveCategory` Remote operation. */
+export type ProductPipelineResolveCategoryResult =
+  | ProductPipelineSuccess<ProductPipelineResolveCategoryValue>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest>
 
 /** Successful candidate listing. */
 export interface ProductPipelineListCandidatesValue {

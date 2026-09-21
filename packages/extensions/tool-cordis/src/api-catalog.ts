@@ -1798,6 +1798,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'choices or a template validation failure.',
       },
       {
+        signature: '@Remote(\'resolveCategory\') async resolveCategory( request: ProductPipelineResolveCategoryRequest, ): Promise<ProductPipelineResolveCategoryResult>',
+        description: 'Resolve one product folder\'s category so the picker can narrow its template shelves to the ones that article can actually use.\n\nThis is the only path that spends an Ark call, and it spends at most one per folder: a remembered verdict is served without a request, and two callers racing the same folder share one classification. A folder with no readable frame, a disabled classifier, a missing key, and a vendor outage are all successful results carrying no category and a reason — the picker falls back to offering every template rather than blocking the operator.',
+        parameters: [{ name: 'request', description: 'product folder relative to `sourceRoot`, and whether to re-ask.' }],
+        returns: 'the category verdict, or `invalid-request` for an unusable path.',
+      },
+      {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
         description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
@@ -6054,6 +6060,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n    info?: ToolErrorInfo;\n} | {\n    kind: \'cancel\';\n} | {\n    kind: \'ask\';\n    reason?: string;\n};',
   },
   {
+    name: 'ProductCategorySource',
+    declaration: 'export type ProductCategorySource = \'cache\' | \'vision\' | \'unavailable\';',
+  },
+  {
     name: 'ProductPipelineCancelRequest',
     declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
   },
@@ -6067,7 +6077,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineCandidate',
-    declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n}',
+    declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n    readonly category?: string;\n}',
   },
   {
     name: 'ProductPipelineFailure',
@@ -6112,6 +6122,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineRequest',
     declaration: 'export interface ProductPipelineRequest {\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+  },
+  {
+    name: 'ProductPipelineResolveCategoryRequest',
+    declaration: 'export interface ProductPipelineResolveCategoryRequest {\n    readonly relativePath: string;\n    readonly refresh?: boolean;\n}',
+  },
+  {
+    name: 'ProductPipelineResolveCategoryResult',
+    declaration: 'export type ProductPipelineResolveCategoryResult = ProductPipelineSuccess<ProductPipelineResolveCategoryValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineResolveCategoryValue',
+    declaration: 'export interface ProductPipelineResolveCategoryValue {\n    readonly relativePath: string;\n    readonly category?: string;\n    readonly confidence: number;\n    readonly source: ProductCategorySource;\n    readonly reason?: string;\n}',
   },
   {
     name: 'ProductPipelineResult',

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
 
 import type {
-  ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineRange, ProductPipelineResolveCategoryValue,
+  ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
 import { apply, inject } from '../src/client/index.ts'
@@ -56,6 +57,22 @@ interface ChipOverrides {
   listCandidates?: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
   getCachedCandidates?: () => readonly ProductPipelineCandidate[] | null
+  resolveCategory?: (relativePath: string) => Promise<ProductPipelineResolveCategoryValue>
+}
+
+/** The verdict a bench uses when it does not care about the category. */
+const NO_CATEGORY = async (relativePath: string): Promise<ProductPipelineResolveCategoryValue> => ({
+  relativePath,
+  confidence: 0,
+  source: 'unavailable',
+  reason: 'no classifier in this bench',
+})
+
+/** A verdict naming one taxonomy id, as a classified folder returns it. */
+function categoryIs(id: string, confidence = 0.93) {
+  return async (relativePath: string): Promise<ProductPipelineResolveCategoryValue> => ({
+    relativePath, category: id, confidence, source: 'vision',
+  })
 }
 
 /**
@@ -75,6 +92,7 @@ function renderChip(over: ChipOverrides = {}) {
     listCandidates = vi.fn(async () => CANDIDATES),
     listTemplates = vi.fn(async () => TEMPLATES),
     getCachedCandidates = () => CANDIDATES,
+    resolveCategory = vi.fn(NO_CATEGORY),
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -111,6 +129,7 @@ function renderChip(over: ChipOverrides = {}) {
         listCandidates,
         listTemplates,
         getCachedCandidates,
+        resolveCategory,
         setFocus: (id: string | null) => {
           setFocus(id)
           setFocusedId(id)
@@ -120,7 +139,7 @@ function renderChip(over: ChipOverrides = {}) {
     )
   }
   const view = render(<Harness />)
-  return { view, store, setFocus, setDraft, submit, composer, listCandidates, listTemplates }
+  return { view, store, setFocus, setDraft, submit, composer, listCandidates, listTemplates, resolveCategory }
 }
 
 /** Open the panel from the idle chip's entry. */
@@ -330,6 +349,119 @@ describe('ProductPipelineChip', () => {
     expect(radio('围巾·新模特')).toHaveProperty('disabled', false)
     fireEvent.click(radio('围巾·甜美同模特（实验）'))
     expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('checked', true)
+  })
+
+  it('narrows the shelves to the product code\'s own category', async () => {
+    const { resolveCategory } = renderChip({ resolveCategory: vi.fn(categoryIs('scarf')) })
+    openPanel()
+
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+
+    await waitFor(() => { expect(screen.getByText('已按品类「围巾」筛选模板。')).toBeTruthy() })
+    expect(resolveCategory).toHaveBeenCalledWith('123')
+    expect(radio('围巾·原模特')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
+    expect(screen.queryByRole('radio', { name: /^商品近景/ })).toBeNull()
+  })
+
+  it('keeps every template one press away from a narrowed shelf', async () => {
+    renderChip({ resolveCategory: vi.fn(categoryIs('scarf')) })
+    openPanel()
+
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByRole('button', { name: '显示全部模板' }))
+
+    expect(screen.getByText('当前显示全部模板，该货号识别为「围巾」。')).toBeTruthy()
+    expect(radio('极简品牌画册')).toBeTruthy()
+    expect(radio('围巾·原模特')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '只看「围巾」' }))
+    expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
+  })
+
+  it('offers every template when no category could be identified', async () => {
+    renderChip()
+    openPanel()
+
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+
+    await waitFor(() => {
+      expect(screen.getByText('未识别到该货号的品类，已显示全部模板。')).toBeTruthy()
+    })
+    expect(radio('极简品牌画册')).toBeTruthy()
+    expect(radio('围巾·原模特')).toBeTruthy()
+  })
+
+  it('asks once per product code, and re-narrows on the way back for free', async () => {
+    const resolveCategory = vi.fn(async (relativePath: string) => ({
+      relativePath,
+      category: relativePath === '123' ? 'cap' : 'scarf',
+      confidence: 0.9,
+      source: 'vision' as const,
+    }))
+    renderChip({ resolveCategory })
+    openPanel()
+
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(radio('123'))
+    await waitFor(() => { expect(screen.getByText('已按品类「棒球帽」筛选模板。')).toBeTruthy() })
+
+    fireEvent.click(radio('brand/456'))
+    await waitFor(() => { expect(screen.getByText('已按品类「围巾」筛选模板。')).toBeTruthy() })
+
+    fireEvent.click(radio('123'))
+    await waitFor(() => { expect(screen.getByText('已按品类「棒球帽」筛选模板。')).toBeTruthy() })
+    expect(resolveCategory).toHaveBeenCalledTimes(2)
+  })
+
+  it('widens rather than hiding a stored template the category excludes', async () => {
+    renderChip({
+      seed: { relativePath: '123', range: 'images', workflowId: 'scarf-original-v1' },
+      resolveCategory: vi.fn(categoryIs('cap')),
+    })
+    openPanel()
+
+    // The stored scarf template belongs to another shelf, so the panel shows
+    // everything and says so rather than dropping the operator's pick.
+    await waitFor(() => {
+      expect(screen.getByText('当前显示全部模板，该货号识别为「棒球帽」。')).toBeTruthy()
+    })
+    expect(radio('围巾·原模特')).toHaveProperty('checked', true)
+    expect(fill()).toHaveProperty('disabled', false)
+  })
+
+  it('narrows with no round trip when the listing already knew the category', async () => {
+    const seeded = [
+      { relativePath: '123', hasPublishedOutput: false, category: 'scarf' },
+      { relativePath: 'brand/456', hasPublishedOutput: true },
+    ] as const
+    // The listing answers instantly; the classification never settles, so only
+    // the seeded verdict can be what narrowed the shelves.
+    renderChip({
+      listCandidates: vi.fn(async () => seeded),
+      getCachedCandidates: () => seeded,
+      resolveCategory: vi.fn(() => new Promise<ProductPipelineResolveCategoryValue>(() => undefined)),
+    })
+    openPanel()
+
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+
+    await waitFor(() => { expect(screen.getByText('已按品类「围巾」筛选模板。')).toBeTruthy() })
+    expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
+  })
+
+  it('leaves the shelves alone for 主图＋SKU, which reads no template', async () => {
+    const { resolveCategory } = renderChip({ resolveCategory: vi.fn(categoryIs('scarf')) })
+    openPanel()
+
+    fireEvent.click(radio('123'))
+
+    expect(screen.queryByText('已按品类「围巾」筛选模板。')).toBeNull()
+    expect(resolveCategory).not.toHaveBeenCalled()
   })
 
   it('clears a template the new range cannot use and asks for another', async () => {

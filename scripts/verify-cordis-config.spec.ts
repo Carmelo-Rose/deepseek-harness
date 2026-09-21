@@ -14,6 +14,7 @@ import {
   metadataExpressionErrors,
   packageTestFixtureDependencyErrors,
   packageTestPluginDependencyErrors,
+  readCordisConfigSource,
 } from './verify-cordis-config.ts'
 
 describe('verify-cordis-config metadata expressions', () => {
@@ -148,6 +149,46 @@ describe('package-owned Loader test dependency closures', () => {
       expect(packageTestFixtureDependencyErrors(fixture)).toEqual([
         'package test fixture dependency scan found no package-owned Loader configs',
       ])
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('verify-cordis-config symlinked config source resolution', () => {
+  it('resolves a Windows-materialized git symlink through its stored target path', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-cordis-symlink-'))
+    try {
+      const profiles = join(fixture, 'apps/cli/tests/profiles/acp')
+      const shared = join(fixture, 'snapshots/acp/escalation-approved')
+      const target = '- id: tool\n  name: \'@deepseek-ai/dsh-tool\'\n'
+      mkdirSync(profiles, { recursive: true })
+      mkdirSync(shared, { recursive: true })
+      writeFileSync(join(shared, 'cordis.yml'), target)
+      // core.symlinks=false materializes the link as a text file holding the target.
+      writeFileSync(join(profiles, 'cordis.yml'), '../../../../../snapshots/acp/escalation-approved/cordis.yml')
+      expect(readCordisConfigSource(fixture, 'apps/cli/tests/profiles/acp/cordis.yml')).toBe(target)
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
+  })
+
+  it('returns a normal config unchanged', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-cordis-source-'))
+    try {
+      writeFileSync(join(fixture, 'cordis.yml'), '- id: tool\n  name: \'@deepseek-ai/dsh-tool\'\n')
+      expect(readCordisConfigSource(fixture, 'cordis.yml'))
+        .toBe('- id: tool\n  name: \'@deepseek-ai/dsh-tool\'\n')
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps a single-line path whose target is absent, rather than misreading it', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-cordis-missing-'))
+    try {
+      writeFileSync(join(fixture, 'cordis.yml'), 'no-such-file.yml\n')
+      expect(readCordisConfigSource(fixture, 'cordis.yml')).toBe('no-such-file.yml\n')
     } finally {
       rmSync(fixture, { recursive: true, force: true })
     }

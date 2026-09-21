@@ -344,6 +344,32 @@
   line-height: 18px;
 }
 
+/* The category notice explains why the shelf list is short, so it sits with
+   the list rather than with the warnings: informative, not alarming. */
+.category {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.categoryAction {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.categoryAction:hover {
+  text-decoration: underline;
+}
+
 .footer {
   display: flex;
   align-items: center;
