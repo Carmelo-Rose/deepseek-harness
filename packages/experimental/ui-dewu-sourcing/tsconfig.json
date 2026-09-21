@@ -8,7 +8,7 @@
     { "path": "../../core/session" },
     { "path": "../../client/locale" },
     { "path": "../../client/ui-slots" },
-    { "path": "../../client/ui-conversation" }
+    { "path": "../../client/ui-conversation" },
+    { "path": "../../client/ui-tool" }
   ]
 }
-

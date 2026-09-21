@@ -1,11 +1,13 @@
-/** Browser entry for the Dewu sourcing composer chip. */
+/** Browser entry for the 1688 sourcing composer chip and catalog-result card. */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import { DEWU_SOURCING_TOOL_ID } from './constants.ts'
+import { DewuCatalogCard, type DewuCatalogCardInjected } from './DewuCatalogCard.tsx'
 import { DewuSourcingChip, type DewuSourcingChipInjected } from './DewuSourcingChip.tsx'
 import { en, zh } from './locales.ts'
 
@@ -18,7 +20,7 @@ const NS = 'dewuSourcing'
 /** Services required by the browser entry. */
 export const inject = ['slots', 'conversation', 'locale']
 
-/** Register the Dewu sourcing composer chip. */
+/** Register the Dewu sourcing composer chip and catalog-selection tool card. */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-dewu-sourcing: dictionaries')
   const t = ctx.locale.bind(NS)
@@ -39,4 +41,12 @@ export function apply(ctx: Context): void {
       registerSubmitInterceptor: interceptor => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
     }),
   }, DewuSourcingChip))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview',
+    key: 'alibaba_catalog',
+    locale: NS,
+    inject: (sessionId: SessionId): DewuCatalogCardInjected => ({
+      clearSourcingFocus: () => { ctx.conversation.toolFocus.set(sessionId, null) },
+    }),
+  }, DewuCatalogCard))
 }

@@ -9,6 +9,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DewuCatalogCard } from '../src/client/DewuCatalogCard.tsx'
 import { DewuSourcingChip } from '../src/client/DewuSourcingChip.tsx'
 import * as DewuSourcingClient from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
@@ -55,7 +56,10 @@ async function loadComposition(): Promise<Context> {
       })
       ctx.slots.register({
         name: 'root',
-        children: { 'conversation.input.left': { kind: 'list', scope: 'session' } },
+        children: {
+          'conversation.input.left': { kind: 'list', scope: 'session' },
+          'tool.call.toolview': { kind: 'keyed', scope: 'session' },
+        },
       } as never, (() => null) as never)
     },
   }
@@ -87,6 +91,12 @@ function entry(ctx: Context): StoredEntry {
   return matched
 }
 
+function catalogEntry(ctx: Context): StoredEntry {
+  const matched = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'alibaba_catalog')
+  if (matched === undefined) throw new Error('expected alibaba_catalog entry')
+  return matched
+}
+
 afterEach(async () => {
   await context?.fiber.dispose()
   context = undefined
@@ -96,14 +106,20 @@ afterEach(async () => {
 })
 
 describe('real Loader composition', () => {
-  it('registers the production chip and routes focus for the active session', async () => {
+  it('registers the production chip and catalog card for the active session', async () => {
     const ctx = await loadComposition()
     const chip = entry(ctx)
     expect(chip.component).toBe(DewuSourcingChip)
-    expect(typeof chip.options.label === 'function' ? chip.options.label() : chip.options.label).toBe('得物筛款')
+    expect(typeof chip.options.label === 'function' ? chip.options.label() : chip.options.label).toBe('1688 筛款')
     const face = (chip.inject as (sessionId: string) => { setFocus: (id: string | null) => void })('session-1')
     face.setFocus('dewu-sourcing')
     expect(setToolFocus).toHaveBeenCalledWith('session-1', 'dewu-sourcing')
+
+    const card = catalogEntry(ctx)
+    expect(card.component).toBe(DewuCatalogCard)
+    const cardFace = (card.inject as (sessionId: string) => { clearSourcingFocus: () => void })('session-1')
+    cardFace.clearSourcingFocus()
+    expect(setToolFocus).toHaveBeenCalledWith('session-1', null)
   })
 
   it('removes the entry when its Loader fiber unloads', async () => {
@@ -112,5 +128,6 @@ describe('real Loader composition', () => {
     if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
     await uiEntry.fiber.dispose()
     expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(0)
   })
 })

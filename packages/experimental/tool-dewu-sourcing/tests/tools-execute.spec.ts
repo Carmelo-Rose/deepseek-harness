@@ -119,6 +119,13 @@ describe('alibaba_catalog execute', () => {
     const value = result.value as { mode: string; categories: Array<{ name: string; count?: number }> }
     expect(value.mode).toBe('categories')
     expect(value.categories).toEqual([{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }])
+    expect((result as { readonly meta?: unknown }).meta).toEqual({
+      dewuSourcing: {
+        kind: 'categories',
+        url: SOURCE_URL,
+        categories: [{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }],
+      },
+    })
     expect(resultText(result)).toContain('该店铺共 2 个品类')
     expect(resultText(result)).toContain('帽子/头巾（1043 个商品）')
     expect(resultText(result)).toContain('围巾')

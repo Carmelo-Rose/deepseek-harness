@@ -63,16 +63,49 @@ describe('DewuSourcingChip', () => {
     }
 
     render(<Harness />)
-    fireEvent.click(screen.getByRole('button', { name: '打开得物筛款' }))
+    fireEvent.click(screen.getByRole('button', { name: '打开 1688 筛款' }))
     expect(setFocus).toHaveBeenCalledWith('dewu-sourcing')
-    expect(setPlaceholder).toHaveBeenCalledWith('粘贴 1688 目录页或商品链接，每行一条')
+    expect(setPlaceholder).toHaveBeenCalledWith('粘贴 1688 店铺、目录或商品链接，每行一条')
 
     setDraft.mock.calls.length = 0
     setDraft('https://sale.1688.com/factory/card.html\nhttps://detail.1688.com/offer/123.html')
 
     await waitFor(() => {
-      expect(setDraft).toHaveBeenLastCalledWith(expect.stringContaining(zh['prompt.default']))
+      expect(setDraft).toHaveBeenLastCalledWith(expect.stringContaining(zh['prompt.mixed']))
     })
-    expect(await screen.findByText('1 个目录 · 1 个商品')).toBeTruthy()
+    expect(await screen.findByText('已识别 1 个店铺 · 1 个商品')).toBeTruthy()
+  })
+
+  it('keeps a shop-link entry focused on the next step instead of empty product and limit internals', async () => {
+    const setDraft = vi.fn()
+
+    function Harness() {
+      const [focusedId, setFocusedId] = useState<string | null>(null)
+      const [draft, setDraftState] = useState('')
+      setDraft.mockImplementation(setDraftState)
+      return <DewuSourcingChip {...{
+        inputActions: {
+          setDraft,
+          addAttachments: () => false,
+          removeAttachment: () => undefined,
+          pruneAttachments: () => undefined,
+          submit: () => undefined,
+        },
+        useInput: (select: (state: { draft: string }) => unknown): unknown => select({ draft }),
+        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+        setFocus: setFocusedId,
+        setPlaceholder: () => undefined,
+        registerSubmitInterceptor: () => () => undefined,
+        t,
+      } as unknown as DewuSourcingChipProps} />
+    }
+
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '打开 1688 筛款' }))
+    setDraft('https://sale.1688.com/factory/card.html?memberId=1')
+
+    expect(await screen.findByText('已识别 1 个店铺')).toBeTruthy()
+    expect(screen.queryByText('0 个商品')).toBeNull()
+    expect(screen.queryByText('目录默认')).toBeNull()
   })
 })

@@ -282,6 +282,15 @@ export function apply(ctx: Context, config: Config): void {
         },
       },
       render: (_args, value) => [{ type: 'text', text: formatCatalogText(value) }],
+      presentationMeta: (args, value) => value.mode === 'categories'
+        ? {
+          dewuSourcing: {
+            kind: 'categories',
+            url: args.url.trim(),
+            categories: value.categories,
+          },
+        }
+        : {},
     },
     timeoutMs: resolved.timeoutMs,
     presentCall: args => ({

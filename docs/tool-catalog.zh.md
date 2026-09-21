@@ -2825,21 +2825,43 @@ Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/ex
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "kind": { "type": "string", "const": "catalog" },
-              "url": { "type": "string" },
-              "category": { "type": "string" },
-              "limit": { "type": "integer", "description": "Maximum offers from this catalog. Defaults to 3." }
+              "kind": {
+                "type": "string",
+                "const": "catalog"
+              },
+              "url": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum offers from this catalog. Defaults to 3."
+              }
             },
-            "required": ["kind", "url", "category"]
+            "required": [
+              "kind",
+              "url",
+              "category"
+            ]
           },
           {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "kind": { "type": "string", "const": "product" },
-              "url": { "type": "string" }
+              "kind": {
+                "type": "string",
+                "const": "product"
+              },
+              "url": {
+                "type": "string"
+              }
             },
-            "required": ["kind", "url"]
+            "required": [
+              "kind",
+              "url"
+            ]
           }
         ]
       }

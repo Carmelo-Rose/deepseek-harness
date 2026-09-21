@@ -28,8 +28,6 @@ export type DewuSourcingChipProps =
   & InjectFace<DewuSourcingChipInjected>
   & PropsLocale<'dewuSourcing'>
 
-const LIMITS = [3, 5, 10, 20] as const
-
 /** Composer entry for mixed 1688 catalog and direct-product sourcing. */
 export function DewuSourcingChip({
   inputActions, useInput, useToolFocus, setFocus, setPlaceholder, registerSubmitInterceptor, t,
@@ -39,11 +37,13 @@ export function DewuSourcingChip({
   const draft = useInput(state => state.draft)
   const summary = useMemo(() => parseDewuSourcingSources(draft), [draft])
   const [summaryOpen, setSummaryOpen] = useState(false)
-  const [limitOpen, setLimitOpen] = useState(false)
-  const [limit, setLimit] = useState<number | null>(null)
   const previousPrompt = useRef<string | null>(null)
 
-  const prompt = limit === null ? t('prompt.default') : t('prompt.limit', { count: limit })
+  const prompt = summary.catalogs.length === 0
+    ? t('prompt.products')
+    : summary.products.length === 0
+      ? t('prompt.catalogs')
+      : t('prompt.mixed')
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder') : null)
@@ -56,11 +56,8 @@ export function DewuSourcingChip({
     const parsed = parseDewuSourcingSources(request.text)
     if (parsed.catalogs.length + parsed.products.length === 0) return { kind: 'error', text: t('submit.noSources') }
     if (parsed.invalidUrls.length > 0) return { kind: 'error', text: t('submit.invalidUrls') }
-    if (limit !== null && parsed.products.length + parsed.catalogs.length * limit > 200) {
-      return { kind: 'error', text: t('submit.tooMany') }
-    }
     return null
-  }), [active, limit, registerSubmitInterceptor, t])
+  }), [active, registerSubmitInterceptor, t])
 
   useEffect(() => {
     if (!active || summary.catalogs.length + summary.products.length === 0) return
@@ -112,10 +109,11 @@ export function DewuSourcingChip({
       disabled: true,
     }],
   ]
-  const counts = t('summary.counts', {
-    catalogs: summary.catalogs.length,
-    products: summary.products.length,
-  })
+  const summaryLabel = summary.catalogs.length > 0 && summary.products.length > 0
+    ? t('summary.mixed', { catalogs: summary.catalogs.length, products: summary.products.length })
+    : summary.catalogs.length > 0
+      ? t('summary.catalogs', { count: summary.catalogs.length })
+      : t('summary.products', { count: summary.products.length })
 
   return (
     <ModeChip focused>
@@ -132,28 +130,7 @@ export function DewuSourcingChip({
         anchor={(
           <ModeChip.Segment kind="target" label={t('summary.aria')} expanded={summaryOpen}
             onClick={() => { setSummaryOpen(value => !value) }}>
-            {summary.catalogs.length + summary.products.length === 0 ? t('summary.empty') : counts}
-          </ModeChip.Segment>
-        )}
-      />
-      <Menu
-        open={limitOpen}
-        portal
-        side="top"
-        selectedId={limit === null ? 'default' : String(limit)}
-        items={[
-          { id: 'default', label: t('limit.menu.default') },
-          ...LIMITS.map(value => ({ id: String(value), label: t('limit.value', { count: value }) })),
-        ]}
-        onSelect={(id) => {
-          setLimit(id === 'default' ? null : Number(id))
-          setLimitOpen(false)
-        }}
-        onClose={() => { setLimitOpen(false) }}
-        anchor={(
-          <ModeChip.Segment kind="param" label={t('limit.aria')} expanded={limitOpen}
-            onClick={() => { setLimitOpen(value => !value) }}>
-            {limit === null ? t('limit.default') : t('limit.value', { count: limit })}
+            {summary.catalogs.length + summary.products.length === 0 ? t('summary.empty') : summaryLabel}
           </ModeChip.Segment>
         )}
       />
