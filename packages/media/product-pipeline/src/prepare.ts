@@ -16,10 +16,8 @@ import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
 
-/** Raster extensions `原图` may hold; everything else in the folder is ignored. */
-export const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
-/** `x_N` names a macro crop rather than a whole-article frame. */
-export const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
+const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
 
 /** One readable file under `原图/`. */
 export interface SourceImage {

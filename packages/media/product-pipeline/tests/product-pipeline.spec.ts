@@ -3,9 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import ProductPipeline, { Config } from '../src/index.ts'
 import { computeTemplateManifest } from '../src/template.ts'
 
@@ -35,11 +32,6 @@ async function mount(config: Config = {}): Promise<{
   await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
   await ctx.plugin(SessionRegistryStub)
-  // The kernel opens its category-verdict domain at init, so a mount needs a
-  // real storage stack rather than a stub.
-  await ctx.plugin(Storage)
-  await ctx.plugin(StorageJson, { root: mkdtempSync(join(tmpdir(), 'dsh-product-storage-')) })
-  await ctx.plugin(StorageDomain, { backend: 'json' })
   const fiber = await ctx.plugin(ProductPipeline, config)
   return { ctx, fiber }
 }

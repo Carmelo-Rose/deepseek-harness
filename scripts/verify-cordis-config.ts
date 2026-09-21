@@ -10,8 +10,8 @@
  * Loader fixtures resolve from their package manifest.
  */
 
-import { globSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { globSync, readFileSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 import { Script } from 'node:vm'
 import ts from 'typescript'
 import { cordisConfigFiles } from './cordis-config-files.ts'
@@ -28,41 +28,6 @@ export interface PackageManifest {
 export interface PluginReference {
   file: string
   name: string
-}
-
-/**
- * Read a Loader config's source, resolving tracked symlinks in either form:
- * a real link on native worktrees (`readlinkSync`, matching the repo's other
- * gates) or, on Windows with `core.symlinks=false`, a text file whose whole
- * content is the stored target path. The snapshots/acp profile with adapter
- * aliases relies on this resolution, so a bare path string must not surface
- * as a spurious `root must be a Loader entry array` shape error.
- * @param repoRoot - Repository root the config path is relative to.
- * @param repoFile - Repository-relative Loader config path.
- * @returns The config's YAML source, following a tracked symlink target.
- */
-export function readCordisConfigSource(repoRoot: string, repoFile: string): string {
-  const path = resolve(repoRoot, repoFile)
-  const stat = lstatSync(path, { throwIfNoEntry: false })
-  if (stat?.isSymbolicLink() === true) {
-    return readFileSync(resolve(dirname(path), readlinkSync(path)), 'utf8')
-  }
-  const text = readFileSync(path, 'utf8')
-  const target = materializedSymlinkTarget(repoRoot, repoFile, text)
-  return target === undefined ? text : readFileSync(resolve(repoRoot, target), 'utf8')
-}
-
-/**
- * Recognize a git symlink that Windows materialized as a text file: a single
- * line naming the stored target path. Returns the repository-relative target
- * only when that line resolves to an existing regular file, so a normally
- * short but genuine config is never misread.
- */
-function materializedSymlinkTarget(repoRoot: string, repoFile: string, text: string): string | undefined {
-  const line = text.trim()
-  if (line === '' || line.includes('\n') || isAbsolute(line)) return undefined
-  const target = relative(repoRoot, resolve(dirname(resolve(repoRoot, repoFile)), line)).replaceAll('\\', '/')
-  return lstatSync(resolve(repoRoot, target), { throwIfNoEntry: false })?.isFile() === true ? target : undefined
 }
 
 const root = resolve(import.meta.dirname, '..')
@@ -96,7 +61,7 @@ if (import.meta.main) {
   const files = cordisConfigFiles(root)
 
   for (const file of files) {
-    const document = loadCordisYaml(readCordisConfigSource(root, file))
+    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
     if (!isUnknownArray(document)) {
       errors.push(`${file}: root must be a Loader entry array`)
       continue

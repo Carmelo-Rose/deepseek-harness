@@ -321,21 +321,6 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 @Remote('listTemplates') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>
 
 /**
- * Resolve one product folder's category so the picker can narrow its
- * template shelves to the ones that article can actually use.
- *
- * This is the only path that spends an Ark call, and it spends at most one
- * per folder: a remembered verdict is served without a request, and two
- * callers racing the same folder share one classification. A folder with no
- * readable frame, a disabled classifier, a missing key, and a vendor outage
- * are all successful results carrying no category and a reason — the picker
- * falls back to offering every template rather than blocking the operator.
- * @param request - product folder relative to `sourceRoot`, and whether to re-ask.
- * @returns the category verdict, or `invalid-request` for an unusable path.
- */
-@Remote('resolveCategory') async resolveCategory( request: ProductPipelineResolveCategoryRequest, ): Promise<ProductPipelineResolveCategoryResult>
-
-/**
  * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
  * slots and layouts, then atomically publish into `detailRoot`.
  * Incomplete detail pages are attempted three times in this run before they

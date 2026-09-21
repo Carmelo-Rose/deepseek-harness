@@ -1,13 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import sharp from 'sharp'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
 
@@ -69,11 +65,6 @@ async function mount(config: Config, options: { commands?: boolean } = {}): Prom
   await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
   await ctx.plugin(SessionRegistryStub)
-  // The kernel opens its category-verdict domain at init, so a mount needs a
-  // real storage stack rather than a stub.
-  await ctx.plugin(Storage)
-  await ctx.plugin(StorageJson, { root: mkdtempSync(join(tmpdir(), 'dsh-product-storage-')) })
-  await ctx.plugin(StorageDomain, { backend: 'json' })
   const sessions = ctx.get('sessions') as unknown as SessionRegistryStub
   let commands: CommandsStub | undefined
   if (options.commands) {
@@ -126,7 +117,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates', 'listTemplates', 'resolveCategory'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -300,136 +291,6 @@ describe('productPipeline Remote', () => {
     const mounted = await mount({})
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
-      ok: false,
-      error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string },
-    })
-  })
-
-  it('lists candidates without classifying any of them', async () => {
-    // Opening the picker must not spend one vendor call per product folder;
-    // the listing serves remembered verdicts only, and this folder has none.
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
-    const fetchMock = vi.fn(async () => Response.json({ choices: [] }))
-    vi.stubGlobal('fetch', fetchMock)
-    const mounted = await mount({ sourceRoot, detailRoot })
-    fiber = mounted.fiber
-
-    const listed = await mounted.ctx.productPipeline.listCandidates({})
-    expect(listed).toMatchObject({ ok: true })
-    expect(listed.ok && listed.value.candidates[0]).not.toHaveProperty('category')
-    expect(fetchMock).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
-  })
-
-  it('resolves a category and remembers it for the next ask', async () => {
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    const originals = join(sourceRoot, 'sku-1', '原图')
-    mkdirSync(originals, { recursive: true })
-    writeFileSync(join(originals, 'front.jpg'), await sharp({
-      create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 20, b: 30 } },
-    }).jpeg().toBuffer())
-    const fetchMock = vi.fn(async () => Response.json({
-      choices: [{ message: { content: '{"category":"scarf","confidence":0.96}' } }],
-    }))
-    vi.stubGlobal('fetch', fetchMock)
-    process.env.DSH_TEST_ARK_KEY = 'test-key'
-    const mounted = await mount({
-      sourceRoot,
-      detailRoot,
-      categoryVisionApiKeyEnv: 'DSH_TEST_ARK_KEY',
-      categoryVisionBaseUrl: 'https://ark.example/v3',
-    })
-    fiber = mounted.fiber
-
-    const first = await mounted.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' })
-    expect(first).toMatchObject({
-      ok: true,
-      value: { relativePath: 'sku-1', category: 'scarf', source: 'vision' },
-    })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    // The second ask is served from the domain, and so is the listing.
-    const second = await mounted.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' })
-    expect(second).toMatchObject({ ok: true, value: { category: 'scarf', source: 'cache' } })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    const listed = await mounted.ctx.productPipeline.listCandidates({})
-    expect(listed).toMatchObject({
-      ok: true,
-      value: { candidates: [{ relativePath: 'sku-1', category: 'scarf' }] },
-    })
-
-    delete process.env.DSH_TEST_ARK_KEY
-    vi.unstubAllGlobals()
-  })
-
-  it('buys one classification for callers racing the same folder', async () => {
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    const originals = join(sourceRoot, 'sku-1', '原图')
-    mkdirSync(originals, { recursive: true })
-    writeFileSync(join(originals, 'front.jpg'), await sharp({
-      create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 20, b: 30 } },
-    }).jpeg().toBuffer())
-    const fetchMock = vi.fn(async () => Response.json({
-      choices: [{ message: { content: '{"category":"cap","confidence":0.9}' } }],
-    }))
-    vi.stubGlobal('fetch', fetchMock)
-    process.env.DSH_TEST_ARK_KEY = 'test-key'
-    const mounted = await mount({
-      sourceRoot,
-      detailRoot,
-      categoryVisionApiKeyEnv: 'DSH_TEST_ARK_KEY',
-      categoryVisionBaseUrl: 'https://ark.example/v3',
-    })
-    fiber = mounted.fiber
-
-    const [left, right] = await Promise.all([
-      mounted.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' }),
-      mounted.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' }),
-    ])
-    expect(left).toMatchObject({ ok: true, value: { category: 'cap' } })
-    expect(right).toMatchObject({ ok: true, value: { category: 'cap' } })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    delete process.env.DSH_TEST_ARK_KEY
-    vi.unstubAllGlobals()
-  })
-
-  it('answers a folder it cannot classify without failing the request', async () => {
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
-    const mounted = await mount({ sourceRoot, detailRoot, categoryVisionEnabled: false })
-    fiber = mounted.fiber
-
-    const resolved = await mounted.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' })
-    expect(resolved).toMatchObject({ ok: true, value: { source: 'unavailable', confidence: 0 } })
-    expect(resolved.ok && resolved.value).not.toHaveProperty('category')
-  })
-
-  it('rejects a resolveCategory path that escapes sourceRoot, and an unset root', async () => {
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    const mounted = await mount({ sourceRoot, detailRoot })
-    fiber = mounted.fiber
-
-    await expect(mounted.ctx.productPipeline.resolveCategory({ relativePath: '../escape' })).resolves.toEqual({
-      ok: false,
-      error: { code: 'invalid-request', message: expect.stringContaining('escapes sourceRoot') as string },
-    })
-    await expect(mounted.ctx.productPipeline.resolveCategory({ relativePath: '  ' })).resolves.toEqual({
-      ok: false,
-      error: { code: 'invalid-request', message: expect.stringContaining('non-empty string') as string },
-    })
-
-    await fiber.dispose()
-    const rootless = await mount({})
-    fiber = rootless.fiber
-    await expect(rootless.ctx.productPipeline.resolveCategory({ relativePath: 'sku-1' })).resolves.toEqual({
       ok: false,
       error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string },
     })

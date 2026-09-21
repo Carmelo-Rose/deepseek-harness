@@ -49,17 +49,6 @@ import {
   DEFAULT_ANGLE_VISION_MODEL,
   type AngleVisionConfig,
 } from './vision-angle.ts'
-import {
-  DEFAULT_CATEGORY_VISION_API_KEY_ENV,
-  DEFAULT_CATEGORY_VISION_BASE_URL,
-  DEFAULT_CATEGORY_VISION_MIN_CONFIDENCE,
-  DEFAULT_CATEGORY_VISION_MODEL,
-  DEFAULT_CATEGORY_VISION_TIMEOUT_MS,
-  type CategoryVisionConfig,
-  type ProductCategoryOption,
-} from './vision-category.ts'
-import { readCachedCategory, resolveProductCategory } from './category.ts'
-import { productCategoryDomainSpec, type ProductCategoryRecord } from './category-store.ts'
 import type {
   ProductPipelineCancelRequest,
   ProductPipelineCancelResult,
@@ -73,9 +62,6 @@ import type {
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
-  ProductPipelineResolveCategoryRequest,
-  ProductPipelineResolveCategoryResult,
-  ProductPipelineResolveCategoryValue,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
   ProductPipelineStartValue,
@@ -203,18 +189,6 @@ export interface Config {
   anglePrototypeMinMargin?: number
   /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
   anglePrototypeMinSimilarity?: number
-  /** When true, classify a picked product folder's category through Ark vision. Defaults to true. */
-  categoryVisionEnabled?: boolean
-  /** Ark OpenAI-compatible base URL for category classification. Defaults to the public Ark endpoint. */
-  categoryVisionBaseUrl?: string
-  /** Ark vision model id for per-folder category classification. Defaults to doubao-seed-2.0-lite. */
-  categoryVisionModel?: string
-  /** Environment variable holding the Ark API key for category classification. Defaults to ARK_API_KEY. */
-  categoryVisionApiKeyEnv?: string
-  /** Minimum confidence before a category is served to the picker. Defaults to 0.7. */
-  categoryVisionMinConfidence?: number
-  /** Per-folder category classification budget in milliseconds. Defaults to 30000. */
-  categoryVisionTimeoutMs?: number
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -247,12 +221,6 @@ export const Config: Schema<Config> = z.object({
   angleReferenceRoot: z.string().description('Absolute path to slot1–slot6 reference folders. No default: prototype matching stays disabled until set.'),
   anglePrototypeMinMargin: z.number().min(0).default(DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN).description('Minimum top1−top2 prototype cosine margin before Ark vision.'),
   anglePrototypeMinSimilarity: z.number().min(0).max(1).default(DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY).description('Minimum top1 prototype cosine similarity to accept without Ark.'),
-  categoryVisionEnabled: z.boolean().default(true).description('When true, classify a picked product folder into a template category through Ark vision.'),
-  categoryVisionBaseUrl: z.string().default(DEFAULT_CATEGORY_VISION_BASE_URL).description('Ark OpenAI-compatible base URL for category classification; /chat/completions is appended.'),
-  categoryVisionModel: z.string().default(DEFAULT_CATEGORY_VISION_MODEL).description('Ark vision model id for per-folder category classification.'),
-  categoryVisionApiKeyEnv: z.string().default(DEFAULT_CATEGORY_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key for category classification.'),
-  categoryVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_CATEGORY_VISION_MIN_CONFIDENCE).description('Minimum confidence before a category is served to the picker.'),
-  categoryVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_CATEGORY_VISION_TIMEOUT_MS).description('Per-folder category classification budget in milliseconds.'),
 })
 
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
@@ -277,7 +245,6 @@ export interface ResolvedConfig {
   readonly timeoutMs: number
   readonly angleVision: AngleVisionConfig
   readonly anglePrototype: AnglePrototypeConfig
-  readonly categoryVision: CategoryVisionConfig
 }
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
@@ -339,14 +306,6 @@ function resolveConfig(config: Config): ResolvedConfig {
       anglePrototypeMinMargin: config.anglePrototypeMinMargin,
       anglePrototypeMinSimilarity: config.anglePrototypeMinSimilarity,
     }),
-    categoryVision: {
-      enabled: config.categoryVisionEnabled ?? true,
-      baseUrl: config.categoryVisionBaseUrl ?? DEFAULT_CATEGORY_VISION_BASE_URL,
-      model: config.categoryVisionModel ?? DEFAULT_CATEGORY_VISION_MODEL,
-      apiKeyEnv: config.categoryVisionApiKeyEnv ?? DEFAULT_CATEGORY_VISION_API_KEY_ENV,
-      minConfidence: config.categoryVisionMinConfidence ?? DEFAULT_CATEGORY_VISION_MIN_CONFIDENCE,
-      timeoutMs: config.categoryVisionTimeoutMs ?? DEFAULT_CATEGORY_VISION_TIMEOUT_MS,
-    },
   }
 }
 
@@ -466,12 +425,8 @@ function parseProductSetInput(rawInput: string): ProductPipelineJobRequest | und
  * cutout scheduler plus folder gate. Each `run` still owns its staging directory.
  */
 export class ProductPipeline extends Service {
-  /**
-   * Paid slots read generation results through the attachment store, and
-   * `storageDomain` remembers category verdicts so picking a product folder
-   * costs one Ark call per folder rather than one per picker open.
-   */
-  static inject = ['imageGeneration', 'attachments', 'sessions', 'storageDomain']
+  /** Paid slots read generation results through the attachment store. */
+  static inject = ['imageGeneration', 'attachments', 'sessions']
 
   /** Visible binding consumed by Typert Gateway source-mode discovery. */
   readonly typertRemote = bindTypertRemote(this, 'productPipeline')
@@ -485,18 +440,6 @@ export class ProductPipeline extends Service {
   private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
   private readonly jobTails = new Set<Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
-  /** Remembered category verdicts; absent until {@link Service.init} opens the domain. */
-  private categoryCache: {
-    get(key: string): ProductCategoryRecord | undefined
-    put(key: string, value: ProductCategoryRecord): Promise<void>
-  } | undefined
-  /**
-   * One classification per folder at a time. Selecting the same product folder
-   * twice before the first answer lands must not buy a second Ark call.
-   */
-  private readonly categoryTails = new Map<string, Promise<ProductPipelineResolveCategoryValue>>()
-  /** Memoized template-catalog categories; see {@link ProductPipeline.categoryOptions}. */
-  private categoryOptionsTail: Promise<readonly ProductCategoryOption[]> | undefined
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -515,50 +458,6 @@ export class ProductPipeline extends Service {
       for (const { controller } of this.liveJobs.values()) controller.abort()
       await Promise.all(this.jobTails)
     }, 'productPipeline.liveJobs')
-  }
-
-  /** Open and own the workspace-level category cache. */
-  protected async [Service.init](): Promise<void> {
-    const domain = await this.ctx.storageDomain.open(productCategoryDomainSpec)
-    this.categoryCache = domain.table('folders')
-    this.ctx.effect(() => async () => {
-      this.categoryCache = undefined
-      // Classification tails never reject, so waiting on them cannot fail the
-      // teardown; they only have to finish before the domain closes under them.
-      await Promise.all(this.categoryTails.values())
-      await domain.close()
-    }, 'productPipeline.categoryCache')
-  }
-
-  /**
-   * Read the categories the verified template catalog currently offers.
-   *
-   * Memoized because `listCandidates` consults it on every picker open while
-   * the packaged bundles do not change under a running Host; `resolveCategory`
-   * with `refresh` drops the memo so a newly dropped bundle is picked up.
-   * @returns one option per distinct `detail.taxonomy.category`, in catalog order.
-   */
-  private async categoryOptions(): Promise<readonly ProductCategoryOption[]> {
-    this.categoryOptionsTail ??= listProductTemplates(this.resolved.templatesDir).then((templates) => {
-      const options = new Map<string, ProductCategoryOption>()
-      for (const template of templates) {
-        if (options.has(template.category.id)) continue
-        options.set(template.category.id, {
-          id: template.category.id,
-          zh: template.category.zh,
-          en: template.category.en,
-        })
-      }
-      return [...options.values()]
-    })
-    try {
-      return await this.categoryOptionsTail
-    } catch (error: unknown) {
-      // A broken bundle must not poison every later read; the picker's own
-      // `listTemplates` call is what reports it loudly.
-      this.categoryOptionsTail = undefined
-      throw asError(error)
-    }
   }
 
   /**
@@ -610,19 +509,8 @@ export class ProductPipeline extends Service {
     }
     try {
       const candidates = await listProductCandidates(sourceRoot, this.resolved.detailRoot)
-      // Categories come from the cache only. Classifying here would spend one
-      // Ark call per folder every time the picker opens; the picker asks for
-      // the folder it actually selected through `resolveCategory`.
-      const options = await this.categoryOptions().catch(() => [])
       return success<ProductPipelineListCandidatesValue>(Object.freeze({
-        candidates: Object.freeze(candidates.map((candidate) => {
-          const cached = readCachedCategory(this.categoryCache, candidate.relativePath, options)
-          const category = cached?.category
-          return Object.freeze({
-            ...candidate,
-            ...category === undefined || category === null ? {} : { category },
-          })
-        })),
+        candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
       }))
     } catch (error: unknown) {
       return rejected<ProductPipelineInvalidRequest>({
@@ -643,106 +531,6 @@ export class ProductPipeline extends Service {
       return success({ templates: await listProductTemplates(this.resolved.templatesDir) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
-    }
-  }
-
-  /**
-   * Resolve one product folder's category so the picker can narrow its
-   * template shelves to the ones that article can actually use.
-   *
-   * This is the only path that spends an Ark call, and it spends at most one
-   * per folder: a remembered verdict is served without a request, and two
-   * callers racing the same folder share one classification. A folder with no
-   * readable frame, a disabled classifier, a missing key, and a vendor outage
-   * are all successful results carrying no category and a reason — the picker
-   * falls back to offering every template rather than blocking the operator.
-   * @param request - product folder relative to `sourceRoot`, and whether to re-ask.
-   * @returns the category verdict, or `invalid-request` for an unusable path.
-   */
-  @Remote('resolveCategory')
-  async resolveCategory(
-    request: ProductPipelineResolveCategoryRequest,
-  ): Promise<ProductPipelineResolveCategoryResult> {
-    const sourceRoot = this.resolved.sourceRoot
-    if (sourceRoot === undefined || sourceRoot.length === 0) {
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: 'product-pipeline: sourceRoot is not configured',
-      })
-    }
-    const relativePath = request.relativePath
-    if (typeof relativePath !== 'string' || relativePath.trim().length === 0) {
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: 'product-pipeline: relativePath must be a non-empty string',
-      })
-    }
-
-    let folder: string
-    try {
-      folder = resolveContained(sourceRoot, relativePath, 'sourceRoot')
-    } catch (error: unknown) {
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: asError(error).message,
-      })
-    }
-
-    const refresh = request.refresh === true
-    if (refresh) this.categoryOptionsTail = undefined
-    const pending = this.categoryTails.get(relativePath)
-    if (pending !== undefined && !refresh) return success(await pending)
-
-    const tail = this.classifyFolder(folder, relativePath, refresh)
-    this.categoryTails.set(relativePath, tail)
-    try {
-      return success(await tail)
-    } finally {
-      if (this.categoryTails.get(relativePath) === tail) this.categoryTails.delete(relativePath)
-    }
-  }
-
-  /**
-   * Classify one folder, turning every failure into a reasoned non-answer.
-   * @param folder - absolute product folder inside `sourceRoot`.
-   * @param relativePath - the same folder as the caller named it.
-   * @param refresh - ignore any remembered verdict.
-   * @returns the verdict; this promise never rejects.
-   */
-  private async classifyFolder(
-    folder: string,
-    relativePath: string,
-    refresh: boolean,
-  ): Promise<ProductPipelineResolveCategoryValue> {
-    const unavailable = (reason: string): ProductPipelineResolveCategoryValue =>
-      Object.freeze({ relativePath, confidence: 0, source: 'unavailable' as const, reason })
-
-    let options: readonly ProductCategoryOption[]
-    try {
-      options = await this.categoryOptions()
-    } catch (error: unknown) {
-      return unavailable(asError(error).message)
-    }
-
-    try {
-      const resolution = await resolveProductCategory({
-        originalDir: path.join(folder, '原图'),
-        relativePath,
-        options,
-        config: this.resolved.categoryVision,
-        table: this.categoryCache,
-        signal: mergeTimeout(undefined, this.resolved.categoryVision.timeoutMs),
-        refresh,
-      })
-      return Object.freeze({
-        relativePath,
-        ...resolution.category === null ? {} : { category: resolution.category },
-        confidence: resolution.confidence,
-        source: resolution.source,
-        ...resolution.reason === undefined ? {} : { reason: resolution.reason },
-      })
-    } catch (error: unknown) {
-      return unavailable(asError(error).message)
     }
   }
 

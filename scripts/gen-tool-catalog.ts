@@ -81,9 +81,6 @@ import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import * as ToolLuopan from '@deepseek-ai/dsh-experimental-tool-luopan'
@@ -696,11 +693,6 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(CatalogProductAttachments)
       await ctx.plugin(CatalogProductImageGeneration)
       await ctx.plugin(CatalogProductSessions)
-      // ProductPipeline opens its category-verdict domain through `storageDomain`;
-      // a dedicated /tmp root keeps the collector's boot writes off shared state.
-      await ctx.plugin(Storage)
-      await ctx.plugin(StorageJson, { root: '/tmp/dsh-tool-catalog-storage' })
-      await ctx.plugin(StorageDomain, { backend: 'json' })
       await ctx.plugin(ProductPipeline, {
         sourceRoot: '/tmp/product-source',
         detailRoot: '/tmp/product-detail',

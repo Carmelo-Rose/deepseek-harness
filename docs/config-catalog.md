@@ -2210,7 +2210,7 @@ Source: [`packages/llm/plugin-package-inventory-deepseek/src/index.ts:32`](../pa
 
 ## `@deepseek-ai/dsh-product-pipeline`
 
-Requires: `imageGeneration` · `attachments` · `sessions` · `storageDomain`
+Requires: `imageGeneration` · `attachments` · `sessions`
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -2301,22 +2301,10 @@ export interface Config {
   anglePrototypeMinMargin?: number
   /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
   anglePrototypeMinSimilarity?: number
-  /** When true, classify a picked product folder's category through Ark vision. Defaults to true. */
-  categoryVisionEnabled?: boolean
-  /** Ark OpenAI-compatible base URL for category classification. Defaults to the public Ark endpoint. */
-  categoryVisionBaseUrl?: string
-  /** Ark vision model id for per-folder category classification. Defaults to doubao-seed-2.0-lite. */
-  categoryVisionModel?: string
-  /** Environment variable holding the Ark API key for category classification. Defaults to ARK_API_KEY. */
-  categoryVisionApiKeyEnv?: string
-  /** Minimum confidence before a category is served to the picker. Defaults to 0.7. */
-  categoryVisionMinConfidence?: number
-  /** Per-folder category classification budget in milliseconds. Defaults to 30000. */
-  categoryVisionTimeoutMs?: number
 }
 ```
 
-Source: [`packages/media/product-pipeline/src/index.ts:119`](../packages/media/product-pipeline/src/index.ts)
+Source: [`packages/media/product-pipeline/src/index.ts:105`](../packages/media/product-pipeline/src/index.ts)
 
 <a id="deepseek-aidsh-ptc-runtime-node"></a>
 

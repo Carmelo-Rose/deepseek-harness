@@ -10,9 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
-import type {
-  ProductPipelineCandidate, ProductPipelineResolveCategoryValue, ProductTemplateChoice,
-} from '@deepseek-ai/dsh-product-pipeline/types'
+import type { ProductPipelineCandidate, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
 import productPipelineRemote from '@deepseek-ai/dsh-product-pipeline/remote'
 import {
   ProductPipelineChip,
@@ -79,16 +77,6 @@ export async function apply(ctx: Context): Promise<void> {
       if (!response.ok) throw new Error(response.error.message)
       if (!response.value.ok) throw new Error(response.value.error.message)
       return response.value.value.templates
-    },
-    // Not cached here: the Host already serves a remembered verdict without a
-    // vendor call, and it is the only side that can tell a stale one from a
-    // fresh one.
-    resolveCategory: async (relativePath: string): Promise<ProductPipelineResolveCategoryValue> => {
-      const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
-      const response = await remote.resolveCategory({ relativePath })
-      if (!response.ok) throw new Error(response.error.message)
-      if (!response.value.ok) throw new Error(response.value.error.message)
-      return response.value.value
     },
     listCandidates,
     getCachedCandidates: () => cached,
