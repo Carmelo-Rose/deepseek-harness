@@ -7,4 +7,3 @@ export const name = 'ui-dewu-sourcing'
 export const inject: readonly string[] = []
 /** Keep the Host half empty; the browser entry owns the visible behavior. */
 export function apply(_ctx: Context): void {}
-

@@ -20,6 +20,7 @@ No runtime invariant companion is published; the package owns two disposable bro
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
 
+<a id="use-this-package"></a>
 ## Use this package
 
 Mount the package in a Web client beside `@deepseek-ai/dsh-experimental-tool-dewu-sourcing`. The example composition at [`examples/web-cordis/product-pipeline.cordis.yml`](../../../examples/web-cordis/product-pipeline.cordis.yml) includes both.
@@ -28,9 +29,10 @@ The focused chip accepts any number of editable lines. URLs whose host is `1688.
 
 After the Agent calls `alibaba_catalog` without a category, its durable category metadata renders a card that offers the returned categories. Choosing one reveals 3, 5, 10, and 20 product choices; **Start sourcing** writes and sends one ordinary follow-up message. The card never invokes a Host tool from the browser. Direct-product URLs stay on the normal sourcing path and do not need a category choice.
 
+<a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through ordinary user messages. Once the draft contains a recognized source, the chip prepends a concise localized sourcing request. A confirmed category and product count becomes a second normal message, so the Agent still selects `dewu_sourcing_run` and owns execution.
+Indirectly, through an ordinary composer draft; the Agent selects `dewu_sourcing_run` and owns execution.
 
 #### KV Cache effect
 
@@ -38,10 +40,13 @@ None until the user sends the draft. The instruction and URLs then enter request
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - The chip validates and summarizes URLs but does not resolve categories in the browser. The Agent uses `alibaba_catalog`; malformed or non-category result metadata falls back to its raw tool-result text.
 - The card deliberately does not invent percentage progress or a result summary. The background Job and the Agent's completion response remain the source of task state and reports.
 - Direct-product execution requires an `ali-bridge` version that implements the batch detail-URL command consumed by the Host tool.
 
+<a id="dev-note"></a>
 ### Dev Note
 
 <details>

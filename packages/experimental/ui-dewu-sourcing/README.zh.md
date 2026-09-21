@@ -20,6 +20,7 @@ kind: "package-reference"
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
+<a id="use-this-package"></a>
 ## 使用本包
 
 在 Web 客户端中把本包与 `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` 一起挂载。[`examples/web-cordis/product-pipeline.cordis.yml`](../../../examples/web-cordis/product-pipeline.cordis.yml) 示例同时包含两者。
@@ -28,9 +29,10 @@ kind: "package-reference"
 
 Agent 未传品类调用 `alibaba_catalog` 后，持久化的品类元数据会渲染成选择卡，列出工具返回的品类。选择品类后才显示 3、5、10、20 款；点击**开始筛款**会写入并发送一条普通后续消息。该卡不会从浏览器直接调用 Host 工具。商品详情链接走普通筛款路径，不需要选择品类。
 
+<a id="model-experience"></a>
 ## 模型体验
 
-本包只通过普通用户消息间接影响模型。草稿出现可识别来源后，chip 会前置一条简洁的本地化筛款请求。确认的品类和商品数量会成为第二条普通消息，因此仍由 Agent 选择 `dewu_sourcing_run` 并负责执行。
+Indirectly，通过普通会话输入；由 Agent 选择 `dewu_sourcing_run` 并负责执行。
 
 #### KV Cache 影响
 
@@ -38,10 +40,13 @@ Agent 未传品类调用 `alibaba_catalog` 后，持久化的品类元数据会�
 
 ## 已知限制与延期工作
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - chip 只校验和概括 URL，不在浏览器里解析品类。Agent 调用 `alibaba_catalog`；元数据损坏或并非品类结果时，卡片回退显示原始工具结果文本。
 - 卡片不会凭空生成百分比进度或结果摘要。后台 Job 和 Agent 的完成回复仍是任务状态与报告的事实来源。
 - 商品详情直链的执行依赖 `ali-bridge` 提供 Host 工具消费的批量详情 URL 命令。
 
+<a id="dev-note"></a>
 ### 开发备注
 
 <details>
