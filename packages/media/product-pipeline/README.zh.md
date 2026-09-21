@@ -43,6 +43,8 @@ kind: "package-reference"
 
 型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
 
+实验模板 `scarf-sweet-model-v1`（围巾·甜美同模特（实验））采用甜美亲和的成年东亚女性与暖白棚拍。第 01 页确定人物，04/05/08/09/10 页把其已完成 JPEG 作为第一张参考，保持脸部与发型，变化姿势和协调穿搭。`identityFrom` 指向没有母版或其他人物来源的付费人物页；拒绝自引用、链式引用、缺失页面和主配色商品页。后续人物页等待来源完成，来源失败时不发起付费请求。重试复用保留的人物来源；重做已发布的来源页会同时选择其关联人物页。人物参考不提供商品外观。人物相似度仍需人工验收，预览图展示目标风格，不代表保证生成的结果。
+
 <a id="config"></a>
 ## 配置
 
@@ -104,7 +106,7 @@ kind: "package-reference"
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；`/product-set` 仍是非模型的 Remote/slash 路径。
-- **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版可以提供身份参考，但不保证各槽模特一致。
+- **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。

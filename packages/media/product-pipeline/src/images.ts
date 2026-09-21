@@ -26,7 +26,7 @@ import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt } from './template.ts'
 
-/** Product angles sent as references (identity refs are never added). */
+/** Maximum product angles, in addition to an optional pose or person reference. */
 const PRODUCT_REFERENCE_COUNT = 3
 const COLOR_PRESENCE_DELTA_E = 20
 const COLOR_PRESENCE_MIN_RATIO = 0.02
@@ -176,6 +176,9 @@ export async function runImagesBranch(input: {
   const allocation = allocateModelSlots(classification.colors.length, distributed.length)
   const slotColorRank = new Map(distributed.map((slot, index) => [slot[0], allocation[index] ?? 0]))
   const completed = new Map(input.completed?.map(record => [record.slot, record]))
+  for (const [id, design] of Object.entries(input.template.modelSlots)) {
+    if (design.identityFrom !== undefined && !completed.has(design.identityFrom)) completed.delete(id)
+  }
   const modelSlots = paid.filter(slot => !completed.has(slot[0])
     && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
   const warnings: string[] = []
@@ -196,7 +199,12 @@ export async function runImagesBranch(input: {
     records.push(record)
   }
   const failedSlots: FailedModelSlot[] = []
-  await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
+  const generateSlot = async (slot: DetailSlot): Promise<void> => {
+    const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
+    if (identityFrom !== undefined && !records.some(record => record.slot === identityFrom)) {
+      failedSlots.push({ slot: slot[0], reason: `person reference page ${identityFrom} is incomplete; retry it with this page` })
+      return
+    }
     let lastReason: string | undefined
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
@@ -215,6 +223,7 @@ export async function runImagesBranch(input: {
           imageGeneration: input.imageGeneration,
           attachments: input.attachments,
           masterToOriginal,
+          ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
         })
         if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
         await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
@@ -228,7 +237,11 @@ export async function runImagesBranch(input: {
       slot: slot[0],
       reason: lastReason ?? 'product-pipeline: model slot failed',
     })
-  })
+  }
+  const identitySources = new Set(Object.values(input.template.modelSlots).flatMap(slot =>
+    slot.identityFrom === undefined ? [] : [slot.identityFrom]))
+  await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
+  await runWithConcurrency(modelSlots.filter(slot => !identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
   const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
@@ -294,6 +307,7 @@ async function generateModelSlot(input: {
   readonly imageGeneration: ImageSlotVendor
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
+  readonly identityPath?: string
 }): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
   const design = input.template.modelSlots[input.slot[0]]
   const photo = design?.photo
@@ -309,7 +323,8 @@ async function generateModelSlot(input: {
   const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
     .map(member => input.masterToOriginal.get(member.path) ?? member.path)
   if (productPaths.length < 1) throw new Error('product-pipeline: model slot is missing product references')
-  const masterPaths = design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
+  const masterPaths = input.identityPath !== undefined ? [input.identityPath]
+    : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
   const references = await Promise.all([...masterPaths, ...productPaths].slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
     const bytes = await readFile(file)
     const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()

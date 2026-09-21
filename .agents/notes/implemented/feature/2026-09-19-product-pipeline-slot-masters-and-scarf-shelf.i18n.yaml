@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md
-2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md: 347bd6d9ac02e5b65742b7b20188f31ba897d82d
-2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.zh.md: 15ad2949c5bf4b59127737c63b6c8769e180c748
+2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md: f5657ba37594a5a83c53e84f9d443f3b0d8ab5ed
+2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.zh.md: e2b6aabbabf07e69d50e0ee7386cfc56cdb3b76d

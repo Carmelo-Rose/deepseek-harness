@@ -63,6 +63,8 @@ export async function openDetailPublication(input: {
   readonly baseName: string
   readonly slots: readonly string[]
   readonly onlySlots?: readonly string[]
+  /** Dependent page to person-source page; invalidate dependents when that source is lost. */
+  readonly identitySources?: Readonly<Record<string, string>>
 }): Promise<DetailPublication> {
   const { destination, workflowId, fingerprint, baseName, slots, onlySlots } = input
   if (!/^[\w-]+$/u.test(workflowId) || path.basename(baseName) !== baseName || slots.some(slot => !/^\d{2}$/u.test(slot))) {
@@ -115,6 +117,13 @@ export async function openDetailPublication(input: {
         ...(colorPresence === undefined ? {} : { colorPresence }),
       })
     }
+  }
+  for (const [dependent, source] of Object.entries(input.identitySources ?? {})) {
+    if (completed.some(record => record.slot === source)) continue
+    const index = completed.findIndex(record => record.slot === dependent)
+    if (index < 0) continue
+    await rm(path.join(root, `${dependent}.json`), { force: true })
+    completed.splice(index, 1)
   }
   return {
     root,

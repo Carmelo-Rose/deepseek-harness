@@ -42,6 +42,7 @@ const TEMPLATES: readonly ProductTemplateChoice[] = [
   { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
   { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
   { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
 ]
 
 /** Everything one bench may override; the rest comes from the fixtures above. */
@@ -319,13 +320,16 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('整套'))
     await waitFor(() => { expect(radio('围巾·原模特')).toHaveProperty('disabled', true) })
     expect(radio('围巾·新模特')).toHaveProperty('disabled', true)
-    expect(screen.getAllByText('不适用于「整套」')).toHaveLength(2)
+    expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('disabled', true)
+    expect(screen.getAllByText('不适用于「整套」')).toHaveLength(3)
     expect(radio('极简品牌画册')).toHaveProperty('disabled', false)
 
     fireEvent.click(radio('详情图'))
 
     expect(radio('围巾·原模特')).toHaveProperty('disabled', false)
     expect(radio('围巾·新模特')).toHaveProperty('disabled', false)
+    fireEvent.click(radio('围巾·甜美同模特（实验）'))
+    expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('checked', true)
   })
 
   it('clears a template the new range cannot use and asks for another', async () => {
