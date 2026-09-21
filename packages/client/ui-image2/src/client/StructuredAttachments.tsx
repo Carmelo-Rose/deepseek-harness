@@ -1,28 +1,30 @@
 import { useRef } from 'react'
 import { IconCloseOutline16, IconPlusOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { createImage2Store } from './stores.ts'
+import { image2Template } from './templates.ts'
 import css from './StructuredAttachments.module.css'
 
 type StructuredAttachmentsProps =
-  PropsRuntime<'conversation.input.attachments.structured'> & PropsLocale<'image2'>
+  PropsRuntime<'conversation.input.attachments.structured'> & PropsLocale<'image2'> & PropsStore<ReturnType<typeof createImage2Store>>
 
 /**
- * Two labeled slots for structured Image2 templates. Slot 0 is the product;
- * slot 1 is the scene or inspiration reference. Filling is ordered.
+ * Two template-labeled image slots, filled in order. Removing a slot also
+ * clears later slots so a reference cannot silently become the product.
  */
 export function StructuredAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, t,
+  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, useStore, t,
 }: StructuredAttachmentsProps) {
+  const templateId = useStore(state => state.templateId)
+  const keys = image2Template(templateId)?.slotKeys ?? ['slot.product', 'slot.reference'] as const
   const input0 = useRef<HTMLInputElement>(null)
   const input1 = useRef<HTMLInputElement>(null)
   const images = attachments.filter((attachment): attachment is ComposerImageAttachment => attachment.kind === 'image')
 
   const setSlot = (index: 0 | 1, file: File | null): void => {
     if (file === null) {
-      const existing = images[index]
-      /* v8 ignore next -- dense-array guard: images is a filter result, so index 0 and 1 exist when read. */
-      if (existing !== undefined) onRemoveAttachment(existing.id)
+      for (const image of images.slice(index).reverse()) onRemoveAttachment(image.id)
       return
     }
     const kept: File[] = []
@@ -78,7 +80,7 @@ export function StructuredAttachments({
           onChange={(event) => {
             const file = event.target.files?.[0]
             event.target.value = ''
-            setSlot(index, file ?? null)
+            if (file !== undefined) setSlot(index, file)
           }}
         />
       </div>
@@ -87,8 +89,8 @@ export function StructuredAttachments({
 
   return (
     <div className={css.row}>
-      {slot(0, t('slot.product'), input0)}
-      {slot(1, t('slot.reference'), input1)}
+      {slot(0, t(keys[0]), input0)}
+      {slot(1, t(keys[1]), input1)}
     </div>
   )
 }

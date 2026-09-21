@@ -14,6 +14,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-ecommerce',
   'tpl-transparent',
   'tpl-replace-product',
+  'tpl-design-to-photo',
   'tpl-ref-gen',
   'tpl-night-flash',
   'tpl-mid-century',
@@ -25,7 +26,10 @@ export const IMAGE2_TEMPLATE_IDS = [
 export type Image2TemplateId = (typeof IMAGE2_TEMPLATE_IDS)[number]
 
 /** Structured dual-slot mode compiled only in the UI. */
-export type Image2StructuredMode = 'replace-product' | 'reference-generate'
+export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
+
+/** Locale keys naming structured image roles. */
+export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' | 'slot.design' | 'slot.photo'
 
 /** One client-compiled template. */
 export interface Image2Template {
@@ -36,7 +40,7 @@ export interface Image2Template {
   readonly thumbnail: string
   readonly aspectRatio?: Image2AspectRatio
   readonly structuredMode?: Image2StructuredMode
-  readonly slotKeys?: readonly [string, string]
+  readonly slotKeys?: readonly [Image2SlotKey, Image2SlotKey]
   /**
    * A complete model selection this template forces when applied — a VIP route
    * for a transparent background, say. Overrides the composer's current model.
@@ -59,7 +63,7 @@ export interface Image2Template {
 }
 
 /**
- * Eight Workbench templates. Array order is the order the chip's template menu
+ * Built-in Image2 templates. Array order is the order the chip's template menu
  * and the dock rail present them in. Thumbnails are UI chrome only; templates
  * with base images prepend them to the user-attached product references.
  */
@@ -88,6 +92,15 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     prompt: '参考图1是产品图，参考图2是场景参考图。使用参考图2作为最终画面的背景、构图、机位、视角、光线、色调和画幅。将参考图1中的产品完整替换到参考图2里原本对应的产品位置，只替换产品本身，不改变参考图2的背景、空间结构、人物姿态、道具关系和整体构图。保持产品外观、材质、颜色、logo和关键细节准确，边缘融合自然，阴影、透视、接触关系与参考图2一致，输出真实商业摄影质感。',
     structuredMode: 'replace-product',
     slotKeys: ['slot.product', 'slot.scene'],
+  },
+  {
+    id: 'tpl-design-to-photo',
+    titleKey: 'template.tpl-design-to-photo.title',
+    descriptionKey: 'template.tpl-design-to-photo.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-design-to-photo'],
+    prompt: '参考图1是目标设计稿，参考图2是同结构商品的实拍底图。请在参考图2的照片上完成目标款的局部修色与必要的图案替换。实拍决定产品结构、轮廓、软硬与塌陷程度、褶皱、不对称、磨损、破洞、接缝、五金、纹理尺度，以及构图、机位、透视、背景和光影；设计稿仅决定各部位的目标配色、图案和文字内容。忽略设计稿的描边、辅助线、尺寸标注、说明文字与插画阴影。逐部位对应后，只修改明确不同的配色和图案，未要求变化的部分沿用实拍。相同图案仅配色不同时，只改变颜色，保留实拍中的尺寸、位置、轮廓、针脚和工艺厚度；图案或文字不同时，按设计稿替换并贴合实拍表面的弯曲、褶皱和透视，沿用实拍对应区域的工艺表现，不把印花变成立体刺绣，不放大或加厚刺绣。改变材质本色时保留自然明暗和纹理，浅色区域保留灰阶阴影，深色区域保留可辨识细节。不要撑起、抚平、对称化或重塑产品，不增加均匀密集的布纹，不过度锐化。设计稿与实拍的造型比例有差异时，沿用实拍结构，不根据设计稿增加或删除结构。输出一张目标款商品照片，不输出拼图、说明或额外物品。',
+    structuredMode: 'design-to-photo',
+    slotKeys: ['slot.design', 'slot.photo'],
   },
   {
     id: 'tpl-ref-gen',
