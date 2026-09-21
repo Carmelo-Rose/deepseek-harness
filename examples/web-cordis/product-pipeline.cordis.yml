@@ -48,6 +48,16 @@
         anglePrototypeEnabled: !!js process.env.PRODUCT_ANGLE_PROTOTYPE_ENABLED !== 'false'
         anglePrototypeMinMargin: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_MARGIN || 0.02)
         anglePrototypeMinSimilarity: !!js Number(process.env.PRODUCT_ANGLE_PROTOTYPE_MIN_SIMILARITY || 0.75)
+        # 品类识别：选中货号后判断它是帽子还是围巾，把详情模板收敛到对应货架。
+        # 与角度分类共用 agent-plan 端点和 ARK_API_KEY；默认跟随角度分类的
+        # base URL，因为套餐端点不是公共 /api/v3，两处必须指向同一个账号。
+        # 候选品类由模板包的 detail.taxonomy.category 决定，新增品类不改这里。
+        categoryVisionEnabled: !!js process.env.PRODUCT_CATEGORY_VISION_ENABLED !== 'false'
+        categoryVisionBaseUrl: !!js process.env.PRODUCT_CATEGORY_VISION_BASE_URL || process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        categoryVisionModel: !!js process.env.PRODUCT_CATEGORY_VISION_MODEL || 'doubao-seed-2.0-lite'
+        categoryVisionApiKeyEnv: ARK_API_KEY
+        categoryVisionMinConfidence: !!js Number(process.env.PRODUCT_CATEGORY_VISION_MIN_CONFIDENCE || 0.7)
+        categoryVisionTimeoutMs: !!js Number(process.env.PRODUCT_CATEGORY_VISION_TIMEOUT_MS || 30000)
     - id: tool-product-pipeline
       name: '@deepseek-ai/dsh-tool-product-pipeline'
     - id: ui-product-pipeline

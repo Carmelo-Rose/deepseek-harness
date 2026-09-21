@@ -23,6 +23,8 @@ Choose a product code, deliverables, and a detail template in one panel. Preview
 
 The **Product set** chip is a summary, not an editor: pressing it opens one configuration panel above the composer holding the product code, the deliverable range, and the detail template. The range is one of 主图＋SKU, 详情图, or 整套 — the complete set covers main images, SKU images, and detail pages. Templates are shelved by brand and category with their name, description, and a full-ratio preview that opens enlarged; a template the current range cannot use is dimmed and says why. Picking a template never moves the range, and switching to a range the template cannot serve clears it and asks for another. Confirming writes the folder, the range, the localized template name, and `workflowId` into a composer draft without sending it, and the chip then reads 商品套图 · 货号 · 范围; pressing it edits the selection again, while the close control leaves the mode with the selection and the draft kept. Replacing a draft the operator typed asks first. Progress and results arrive through `product_set` and `job_output`.
 
+Picking a product code narrows the shelves to that article's own category, so a scarf code offers the scarf templates rather than every bundle in the catalog. The Host classifies the folder once and remembers the answer, and the listing carries verdicts it already holds, so a code classified earlier narrows instantly. One line above the shelves says what happened — identifying, filtered to a named category, or no category identified — and the line's control widens the list to every template and narrows it again. Nothing here blocks a choice: an unidentified code offers everything, the widening control is always one press away, and a stored template the new category excludes widens the list rather than disappearing. The narrowing resets with the product code, and 主图＋SKU reads no template at all, so it neither classifies nor narrows.
+
 The compact range selector shows one explanation for the selected range; the product-code list scrolls independently. Enlarged previews appear above the configuration panel. Changing the selection, draft, or template catalog cancels pending draft-replacement confirmation; confirmation remains unavailable while required templates are loading or missing.
 
 <a id="model-experience"></a>
@@ -42,6 +44,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under `sourceRoot` and skips hidden directory names; very deep trees may omit folders.
 - **Listing cache** — the browser keeps the list only for the page lifetime; refresh it from the panel after network-drive changes.
 - **No retry picker** — the panel carries the range and the template, but `onlyMain` / `onlySlots` retries still happen through follow-up conversation with the agent tool, not a structured picker.
+- **Category narrowing is advisory** — a misread category costs one press of the widening control, never a refused run; the kernel accepts any product code with any template. The panel has no control that re-asks the classifier, so a folder whose `原图` changed is re-read the next time it is picked.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -5,12 +5,14 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineResolveCategoryValue, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
-  ProductPipelinePanel, type ProductPipelineSelection,
+  ProductPipelinePanel,
+  type ProductPipelineCategoryState,
+  type ProductPipelineSelection,
 } from './ProductPipelinePanel.tsx'
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
@@ -26,6 +28,12 @@ export interface ProductPipelineCandidateListing {
   listCandidates: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
   /** Last successful listing, or `null` before the first fetch completes. */
   getCachedCandidates: () => readonly ProductPipelineCandidate[] | null
+  /**
+   * Classify one product folder, or read its remembered verdict. The Host
+   * spends at most one vendor call per folder, so this is safe to call every
+   * time a product code is selected.
+   */
+  resolveCategory: (relativePath: string) => Promise<ProductPipelineResolveCategoryValue>
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -53,6 +61,32 @@ function failureMessage(reason: unknown): string {
 }
 
 /**
+ * Fold the listing's remembered categories into what the chip already knows.
+ *
+ * A candidate arrives without a category when the Host has never classified
+ * it, which is not the same as "classified into nothing" — only a row that
+ * names one seeds a verdict. An answer already on screen wins, but a folder
+ * still waiting for one does not: a listing that lands mid-flight should
+ * narrow the shelves now rather than hold them behind the slower request.
+ * @param current - verdicts the chip holds.
+ * @param candidates - the listing that just arrived.
+ * @returns the same object when nothing was added, so React can skip a render.
+ */
+function seedCategories(
+  current: Readonly<Record<string, ProductPipelineCategoryState>>,
+  candidates: readonly ProductPipelineCandidate[],
+): Readonly<Record<string, ProductPipelineCategoryState>> {
+  let next: Record<string, ProductPipelineCategoryState> | undefined
+  for (const candidate of candidates) {
+    const category = candidate.category
+    if (category === undefined || current[candidate.relativePath]?.status === 'resolved') continue
+    next ??= { ...current }
+    next[candidate.relativePath] = { status: 'resolved', category, reason: null }
+  }
+  return next ?? current
+}
+
+/**
  * The product-set composer tool chip.
  *
  * The chip is a summary, never an editor: it shows the confirmed selection
@@ -67,7 +101,7 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, setFocus, t,
+  listCandidates, getCachedCandidates, listTemplates, resolveCategory, setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -85,6 +119,10 @@ export function ProductPipelineChip({
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
+  // Category verdicts by product folder. They live here rather than in the
+  // panel so reopening the panel, or stepping back to a code already
+  // classified, narrows the shelves without another round trip.
+  const [categories, setCategories] = useState<Readonly<Record<string, ProductPipelineCategoryState>>>({})
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
   const [templatesLoading, setTemplatesLoading] = useState(false)
   const [templatesError, setTemplatesError] = useState<string | null>(null)
@@ -105,8 +143,12 @@ export function ProductPipelineChip({
   // The injected face is recreated by the slot host on its own schedule; the
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
-  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates }
+  // Folders this mount has already asked about, so repeated selections of one
+  // product code cost one request rather than one per render.
+  const categoryAsked = useRef(new Set<string>())
+
+  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates, resolveCategory })
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, resolveCategory }
 
   const position = useAnchoredPosition({
     open: active && panelOpen,
@@ -133,6 +175,11 @@ export function ProductPipelineChip({
       (next) => {
         if (cancelled) return
         setCandidates(next)
+        // Verdicts the Host already remembers ride along with the listing, so
+        // a code classified earlier narrows its shelves the moment it is
+        // picked. Selecting it still asks: this seed is the remembered answer,
+        // and only the ask re-reads `原图` to notice it has changed.
+        setCategories(current => seedCategories(current, next))
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
@@ -213,6 +260,38 @@ export function ProductPipelineChip({
   }, [])
   const refreshCandidates = useCallback((): void => {
     setCodeRequest(current => ({ seq: current.seq + 1, force: true }))
+  }, [])
+
+  // Stable for the same reason as the catalog requests: the panel calls it
+  // from an effect keyed on the pending product code.
+  const requestCategory = useCallback((relativePath: string): void => {
+    if (categoryAsked.current.has(relativePath)) return
+    categoryAsked.current.add(relativePath)
+    // A seeded verdict stays on screen while its re-read is in flight; only a
+    // code with nothing known yet shows the pending line.
+    setCategories(current => current[relativePath] !== undefined
+      ? current
+      : { ...current, [relativePath]: { status: 'pending', category: null, reason: null } })
+    void listing.current.resolveCategory(relativePath).then(
+      (value) => {
+        setCategories(current => ({
+          ...current,
+          [relativePath]: {
+            status: 'resolved',
+            category: value.category ?? null,
+            reason: value.reason ?? null,
+          },
+        }))
+      },
+      (reason: unknown) => {
+        // A failed classification is not a failed panel: the shelves widen and
+        // the notice says no category is known.
+        setCategories(current => ({
+          ...current,
+          [relativePath]: { status: 'resolved', category: null, reason: failureMessage(reason) },
+        }))
+      },
+    )
   }, [])
 
   const confirm = (selection: ProductPipelineSelection): void => {
@@ -309,6 +388,8 @@ export function ProductPipelineChip({
           templatesError={templatesError}
           onRequestTemplates={ensureTemplates}
           onRefreshTemplates={refreshTemplates}
+          categories={categories}
+          onRequestCategory={requestCategory}
           draft={draft}
           lastFilled={lastFilled.current}
           onConfirm={confirm}

@@ -28,14 +28,17 @@ kind: "package-reference"
 | `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。同一次 run 内每页连续尝试三次，仍失败才记入失败列表。调用者信号与配置的超时共同限制运行。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
-| `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
+| `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。已有品类判定的货号会带上 `category`；本方法从不做判定，因此打开选择器不产生任何厂商调用。未配置 `sourceRoot` 时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
+| `resolveCategory(request)` | 判定单个货号的品类，供选择器把详情模板收敛到该品类的货架。已记住的结论直接返回，不调用厂商；否则取该货号 `原图/` 下第一张整件图交给 Ark 视觉判定，并记住结论。并发请求同一货号只买一次判定。文件夹不可读、分类器关闭、缺少 API Key、厂商故障，都算成功结果，只是不带 `category` 并附上 `reason`；只有 `sourceRoot` 未配置或路径越界才会被拒绝。 |
 
 没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。
 
 选择器里是一整个型麦棒球帽货架，按货架顺序排列：三套按已发布成品制作的风格——`hat-heart-u-v1`（爱心U，男女混拍，七张付费页）、`hat-rainbow-v1`（彩虹型麦，白色棚景一页一配色，七张付费页）、`hat-s-mark-v1`（S型麦，深灰冷调，七张付费页）——之后是 `hat-closeup-v1`（商品近景）、`hat-lookbook-v1`（极简品牌画册），后两者排在货架末尾。每套都以封面页（`01`）和尺码信息（`02`）开头，中间是付费模特页，结尾是洗护与平铺合页和细节展示——`hat-closeup-v1`／`hat-heart-u-v1`／`hat-lookbook-v1` 编号 `09`／`10`，`hat-rainbow-v1` 与 `hat-s-mark-v1` 沿用其成品原有的 `13`／`14`。三张信息页保留现有文案与渲染，平铺和细节使用当前商品的实拍素材。旧模板 `hat-62604171-v1` 保留十一页。
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。
+
+`detail.taxonomy.category` 同时也是品类分类器的词表。`resolveCategory` 按「当前已校验目录里有哪些品类」现场拼出提问，所以一个声明了新品类的模板包，靠存在本身就扩展了这个问题：新增产品线是模板创作改动，不是代码改动。某个品类出现之前记下的「判不出来」结论，会在该品类上架后重新判定一次，新货架不会被旧结论挡住。
 
 明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；同一次 run 内每页连续尝试三次，仍失败则记入 `failedSlots` 且不替换 `images/`。以相同原图和模板再跑时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，Host 结果带 `recoveryRoot`，该路径不进入模型可见的 `job_output`；进入的是 `publishedRoot`。
 
@@ -78,6 +81,12 @@ kind: "package-reference"
 | `anglePrototypeEnabled` | `true` | 是否在 Ark 之前用参考库做 prototype 匹配。 |
 | `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调 Ark。 |
 | `anglePrototypeMinSimilarity` | `0.75` | top1 原型余弦相似度低于此值时改调 Ark。 |
+| `categoryVisionEnabled` | `true` | `resolveCategory` 是否可以对尚未记住的货号调 Ark 视觉判定品类。 |
+| `categoryVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI 兼容端点（自动追加 `/chat/completions`）。用套餐端点的部署必须把它设成与角度分类相同的 URL。 |
+| `categoryVisionModel` | `doubao-seed-2.0-lite` | 逐货号品类判定的视觉模型。 |
+| `categoryVisionApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API Key 的环境变量名。 |
+| `categoryVisionMinConfidence` | `0.7` | 置信度低于此值时不给出品类。 |
+| `categoryVisionTimeoutMs` | `30000` | 单个货号的品类判定预算（毫秒）。 |
 
 ```yaml
 - id: product-pipeline
@@ -90,7 +99,7 @@ kind: "package-reference"
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
-该服务 inject `imageGeneration`、`attachments` 和 `sessions`。缺少前两者的组合不会激活它。可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。
+该服务 inject `imageGeneration`、`attachments`、`sessions` 和 `storageDomain`（最后一个持有已记住的品类判定）。缺少这些服务的组合不会激活它。可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -109,6 +118,8 @@ kind: "package-reference"
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。
+- **品类只做导航，不做约束** — `run` 与 `start` 接受任意货号×模板组合。分类器把围巾读成帽子，代价只是在选择器上多点一次「显示全部模板」，而不是一次被拒绝的运行。没有人工覆盖入口：货号的 `原图` 变化时会自动重判，`resolveCategory` 带 `refresh` 可按需重判。
+- **品类判定存在 Host 侧 domain** — 由 `product_category` 存储域记住，共享盘零写入，也不需要任何人维护标记文件。记录按货号相对路径的摘要做键，改名或移动文件夹的代价是重判一次。不再满足 schema 的旧记录会被备份跳过，而不是让打开失败。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
 
 <a id="dev-note"></a>

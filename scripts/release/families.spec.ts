@@ -62,6 +62,10 @@ describe('release families', () => {
       '@deepseek-ai/dsh-experimental-inspector',
       '@deepseek-ai/dsh-experimental-ptc-runtime-python',
       '@deepseek-ai/dsh-experimental-tool-agent-team',
+      '@deepseek-ai/dsh-experimental-tool-dewu-bridge',
+      '@deepseek-ai/dsh-experimental-tool-dewu-sourcing',
+      '@deepseek-ai/dsh-experimental-tool-luopan',
+      '@deepseek-ai/dsh-experimental-ui-tool-luopan',
       '@deepseek-ai/dsh-experimental-webworker-packer',
       '@deepseek-ai/dsh-experimental-webworker-runtime',
     ])
