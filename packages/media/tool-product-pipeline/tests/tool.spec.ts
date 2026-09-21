@@ -10,9 +10,6 @@ import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
-import Storage from '@deepseek-ai/dsh-storage'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import * as ToolPlugin from '../src/index.ts'
 import { renderProductSetJobOutput } from '../src/index.ts'
 
@@ -58,10 +55,6 @@ beforeEach(async () => {
   await ctx.plugin(SessionRegistryStub)
   await ctx.plugin(LocalJobRegistry)
   await ctx.plugin(ToolJobs)
-  // The kernel opens its category-verdict domain at init.
-  await ctx.plugin(Storage)
-  await ctx.plugin(StorageJson, { root: mkdtempSync(join(tmpdir(), 'dsh-tool-product-storage-')) })
-  await ctx.plugin(StorageDomain, { backend: 'json' })
   await ctx.plugin(ProductPipeline, {
     sourceRoot,
     detailRoot,

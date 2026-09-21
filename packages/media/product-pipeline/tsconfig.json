@@ -37,15 +37,6 @@
     },
     {
       "path": "../../typert/protocol"
-    },
-    {
-      "path": "../../storage/storage"
-    },
-    {
-      "path": "../../storage/storage-domain"
-    },
-    {
-      "path": "../../storage/storage-json"
     }
   ]
 }

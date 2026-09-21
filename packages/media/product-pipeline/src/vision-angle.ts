@@ -3,10 +3,7 @@
  * @module @deepseek-ai/dsh-product-pipeline/vision-angle
  */
 
-import {
-  ARK_VISION_ATTEMPTS, readVisionApiKey, requestArkVision, visionFields,
-  type ArkVisionResponse,
-} from './ark-vision.ts'
+import sharp from 'sharp'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
 /** OpenAI-compatible Ark endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
@@ -17,6 +14,8 @@ export const DEFAULT_ANGLE_VISION_MODEL = 'doubao-seed-2.0-lite'
 export const DEFAULT_ANGLE_VISION_API_KEY_ENV = 'ARK_API_KEY'
 /** Default per-frame vision call budget in milliseconds. */
 export const DEFAULT_ANGLE_VISION_TIMEOUT_MS = 30_000
+/** Longest edge sent to Ark vision; larger `原图` bytes are downscaled first. */
+const ANGLE_VISION_MAX_EDGE_PX = 800
 
 /** Runtime knobs for per-frame Ark angle classification. */
 export interface AngleVisionConfig {
@@ -58,13 +57,20 @@ slot 5 右侧主图斜视角：帽檐朝右下方，正面刺绣可读，整体�
 slot 6 右斜视角：右侧帽身侧面更宽，帽檐更朝右前方，正面只露斜带。
 只在这两个角度之间选择。`
 
+type VisionJson = {
+  slot?: number | null
+  label?: string
+  confidence?: number
+}
+
 /**
  * Read the Ark API key from the configured environment variable.
  * @param config - resolved angle-vision configuration.
  * @returns the key when set and non-empty.
  */
 export function resolveAngleVisionApiKey(config: AngleVisionConfig): string | undefined {
-  return readVisionApiKey(config.apiKeyEnv)
+  const value = process.env[config.apiKeyEnv]
+  return value !== undefined && value.length > 0 ? value : undefined
 }
 
 /** Cordis plugin config fields backed by `PRODUCT_ANGLE_VISION_*` and `ARK_API_KEY`. */
@@ -99,8 +105,208 @@ export function readAngleVisionPluginConfigFromEnv(): AngleVisionPluginConfigFro
   }
 }
 
-/** Attempts spent on one classification; the angle tests assert on it. */
-export const ANGLE_VISION_ATTEMPTS = ARK_VISION_ATTEMPTS
+async function encodeVisionImage(
+  imageBytes: Buffer,
+  mimeType: string,
+): Promise<{ bytes: Buffer; mimeType: string }> {
+  try {
+    const image = sharp(imageBytes)
+    const meta = await image.metadata()
+    const maxEdge = Math.max(meta.width, meta.height)
+    if (maxEdge <= ANGLE_VISION_MAX_EDGE_PX) {
+      return { bytes: imageBytes, mimeType }
+    }
+    const bytes = await image
+      .resize(ANGLE_VISION_MAX_EDGE_PX, ANGLE_VISION_MAX_EDGE_PX, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 85 })
+      .toBuffer()
+    return { bytes, mimeType: 'image/jpeg' }
+  } catch {
+    return { bytes: imageBytes, mimeType }
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+function parseVisionJson(text: string): VisionJson | undefined {
+  const trimmed = text.trim()
+  const start = trimmed.indexOf('{')
+  const end = trimmed.lastIndexOf('}')
+  if (start < 0 || end <= start) return undefined
+  try {
+    const value = JSON.parse(trimmed.slice(start, end + 1)) as unknown
+    if (!value || typeof value !== 'object') return undefined
+    return value
+  } catch {
+    return undefined
+  }
+}
+
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return (content as unknown[])
+    .filter((part): part is { type: string; text: string } =>
+      part !== null && typeof part === 'object'
+      && 'type' in part && part.type === 'text'
+      && 'text' in part && typeof part.text === 'string')
+    .map(part => part.text)
+    .join('')
+}
+
+/**
+ * Attempts spent on one classification. Ark tail latency on a single draw can
+ * exceed the whole budget while a retry answers in seconds, so `timeoutMs` is
+ * the total per-frame budget split evenly across attempts.
+ */
+export const ANGLE_VISION_ATTEMPTS = 2
+
+/** What distinguishes the three Ark classifiers on the wire. */
+interface AngleVisionPrompt {
+  readonly instruction: string
+  readonly userText: string
+  readonly maxTokens: number
+}
+
+/** One classifier round trip: a well-formed body, or a diagnosed failure. */
+type AngleVisionResponse =
+  | { readonly ok: true; readonly parsed: VisionJson | undefined }
+  | { readonly ok: false; readonly retryable: boolean; readonly reason: string }
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500
+}
+
+async function attemptAngleVision(
+  config: AngleVisionConfig,
+  apiKey: string,
+  url: string,
+  body: string,
+  signal: AbortSignal,
+  classifier: string,
+): Promise<AngleVisionResponse> {
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body,
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(Math.max(1, Math.ceil(config.timeoutMs / ANGLE_VISION_ATTEMPTS))),
+      ]),
+    })
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      ok: false,
+      retryable: true,
+      reason: `product-pipeline: ${classifier} request failed: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+
+  if (!response.ok) {
+    let detail = ''
+    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
+    return {
+      ok: false,
+      retryable: isRetryableStatus(response.status),
+      reason: `product-pipeline: ${classifier} API ${response.status}: ${detail}`,
+    }
+  }
+
+  let json: unknown
+  try {
+    json = await response.json()
+  } catch (error: unknown) {
+    if (isAbortError(error)) throw error
+    return {
+      ok: false,
+      retryable: true,
+      reason: `product-pipeline: ${classifier} API returned an unprocessable body`,
+    }
+  }
+
+  const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
+  return { ok: true, parsed: parseVisionJson(contentText(choices?.[0]?.message?.content)) }
+}
+
+/**
+ * Call one Ark classifier, retrying transport failures within the frame budget.
+ * A per-attempt timeout or a 408/429/5xx is retried; a 4xx, a parsed body, and
+ * caller cancellation are not.
+ * @param config - Ark endpoint, model, and total per-frame budget.
+ * @param apiKey - Bearer token.
+ * @param imageBytes - original `原图` bytes.
+ * @param mimeType - image/jpeg or image/png.
+ * @param signal - cooperative cancellation.
+ * @param prompt - classifier instruction, user turn, and token ceiling.
+ * @param classifier - diagnostic name used in fallback reasons.
+ * @returns the last attempt's response.
+ */
+async function requestAngleVision(
+  config: AngleVisionConfig,
+  apiKey: string,
+  imageBytes: Buffer,
+  mimeType: string,
+  signal: AbortSignal,
+  prompt: AngleVisionPrompt,
+  classifier: string,
+): Promise<AngleVisionResponse> {
+  const encoded = await encodeVisionImage(imageBytes, mimeType)
+  const dataUrl = `data:${encoded.mimeType};base64,${encoded.bytes.toString('base64')}`
+  const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`
+  const body = JSON.stringify({
+    model: config.model,
+    max_tokens: prompt.maxTokens,
+    messages: [
+      { role: 'system', content: prompt.instruction },
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: dataUrl } },
+          { type: 'text', text: prompt.userText },
+        ],
+      },
+    ],
+  })
+
+  let last = await attemptAngleVision(config, apiKey, url, body, signal, classifier)
+  for (
+    let attempt = 2;
+    attempt <= ANGLE_VISION_ATTEMPTS && !last.ok && last.retryable && !signal.aborted;
+    attempt += 1
+  ) {
+    last = await attemptAngleVision(config, apiKey, url, body, signal, classifier)
+  }
+  return last
+}
+
+/**
+ * Read the shared confidence and label fields off one classifier body.
+ * @param parsed - parsed classifier JSON, when the body carried any.
+ * @returns normalized confidence and label.
+ */
+function visionFields(parsed: VisionJson | undefined): {
+  readonly confidence: number | undefined
+  readonly label: string | undefined
+} {
+  return {
+    confidence: typeof parsed?.confidence === 'number' && Number.isFinite(parsed.confidence)
+      ? Math.min(1, Math.max(0, parsed.confidence))
+      : undefined,
+    label: typeof parsed?.label === 'string' && parsed.label.length > 0 ? parsed.label : undefined,
+  }
+}
 
 /**
  * Turn one binary classifier response into a resolved angle.
@@ -112,7 +318,7 @@ export const ANGLE_VISION_ATTEMPTS = ARK_VISION_ATTEMPTS
  */
 function binaryVisionAngle(
   config: AngleVisionConfig,
-  response: ArkVisionResponse,
+  response: AngleVisionResponse,
   slots: readonly [number, number],
   classifier: string,
 ): ResolvedProductAngle {
@@ -165,7 +371,7 @@ export async function classifyProductAngleVision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const response = await requestArkVision(config, apiKey, imageBytes, mimeType, signal, {
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
     instruction: CLASSIFIER_INSTRUCTION,
     userText: '分类这张帽子主图的角度。',
     maxTokens: 128,
@@ -227,7 +433,7 @@ export async function classifyProductAngleSlot12Vision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const response = await requestArkVision(config, apiKey, imageBytes, mimeType, signal, {
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
     instruction: SLOT12_CLASSIFIER_INSTRUCTION,
     userText: '这是 slot 1 还是 slot 2？',
     maxTokens: 64,
@@ -251,7 +457,7 @@ export async function classifyProductAngleSlot56Vision(
   mimeType: string,
   signal: AbortSignal,
 ): Promise<ResolvedProductAngle> {
-  const response = await requestArkVision(config, apiKey, imageBytes, mimeType, signal, {
+  const response = await requestAngleVision(config, apiKey, imageBytes, mimeType, signal, {
     instruction: SLOT56_CLASSIFIER_INSTRUCTION,
     userText: '这是 slot 5 还是 slot 6？',
     maxTokens: 64,

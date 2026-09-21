@@ -61,15 +61,6 @@ export const zh = {
   'template.preview.dialog': '模板预览',
   'template.preview.close': '关闭预览',
 
-  // Category narrowing. The shelf label is the template bundle's own
-  // `taxonomy.category` copy, so these lines never spell a category themselves.
-  'category.pending': '正在识别该货号的品类…',
-  'category.unknown': '未识别到该货号的品类，已显示全部模板。',
-  'category.filtered': '已按品类「{label}」筛选模板。',
-  'category.widened': '当前显示全部模板，该货号识别为「{label}」。',
-  'category.showAll': '显示全部模板',
-  'category.showMatched': '只看「{label}」',
-
   // Product-code list.
   'picker.aria': '待生成货号',
   'picker.choose': '未选择',
@@ -151,13 +142,6 @@ export const en = {
   'template.preview.aria': 'Enlarge preview: {name}',
   'template.preview.dialog': 'Template preview',
   'template.preview.close': 'Close the preview',
-
-  'category.pending': 'Identifying this product code\'s category…',
-  'category.unknown': 'No category identified for this product code; every template is shown.',
-  'category.filtered': 'Filtered to the "{label}" category.',
-  'category.widened': 'Showing every template; this product code reads as "{label}".',
-  'category.showAll': 'Show every template',
-  'category.showMatched': 'Show only "{label}"',
 
   'picker.aria': 'Product code to generate',
   'picker.choose': 'None selected',

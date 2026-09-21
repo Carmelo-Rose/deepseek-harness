@@ -53,16 +53,6 @@ export function templateServesRange(template: ProductTemplateChoice, range: Prod
   return template.supportedRanges.includes(range)
 }
 
-/** What the panel knows about one product folder's category. */
-export interface ProductPipelineCategoryState {
-  /** `pending` while the Host is still answering for this folder. */
-  readonly status: 'pending' | 'resolved'
-  /** Taxonomy id matching `ProductTemplateChoice.category.id`, or null. */
-  readonly category: string | null
-  /** Why no category was named, when the Host or the transport said. */
-  readonly reason: string | null
-}
-
 /** Panel props: the confirmed selection, both catalogs, and the draft guard. */
 export interface ProductPipelinePanelProps {
   /** Confirmed selection the panel opens on; pending edits never come from here. */
@@ -83,16 +73,6 @@ export interface ProductPipelinePanelProps {
   onRequestTemplates: () => void
   /** Re-read the catalog, replacing whatever is cached. */
   onRefreshTemplates: () => void
-  /**
-   * Category verdicts by product folder, owned by the chip so switching back
-   * to a folder already classified narrows the shelves with no round trip.
-   */
-  categories: Readonly<Record<string, ProductPipelineCategoryState>>
-  /**
-   * Ask the owner to classify one product folder if it has not asked yet. The
-   * panel knows which folder is pending; the owner keeps the verdicts.
-   */
-  onRequestCategory: (relativePath: string) => void
   /** Live composer draft, read through `useInput` by the chip. */
   draft: string
   /** The exact draft this chip last wrote; equal means the draft is still ours. */
@@ -122,7 +102,6 @@ export function ProductPipelinePanel({
   selection, candidates, candidatesLoading, candidatesError, onRefreshCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
-  categories, onRequestCategory,
   panelRef, anchorRef, t,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
@@ -135,15 +114,9 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
-  // The category narrows the shelves; it never removes the operator's ability
-  // to reach a template, so the widening is one press away and never sticky
-  // across product codes.
-  const [showAllTemplates, setShowAllTemplates] = useState(false)
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
-  const category = path === null ? undefined : categories[path]
-  const categoryId = category?.status === 'resolved' ? category.category : null
 
   // The template is never swapped for another one: a branch the stored
   // template cannot serve clears it and says so, which is the one behavior a
@@ -162,47 +135,6 @@ export function ProductPipelinePanel({
   useEffect(() => {
     if (needsTemplate) onRequestTemplates()
   }, [needsTemplate, onRequestTemplates])
-
-  // Classifying is only worth a round trip once a branch that reads templates
-  // is on screen: `main-sku` never shows a shelf to narrow.
-  useEffect(() => {
-    if (needsTemplate && path !== null) onRequestCategory(path)
-  }, [needsTemplate, onRequestCategory, path])
-
-  // A different product code asks its own question, so the widening it may
-  // have needed does not carry over to the next one.
-  useEffect(() => {
-    setShowAllTemplates(false)
-  }, [path])
-
-  /**
-   * Shelves this product code's category can use, or null when no category is
-   * known. An empty match is treated as no match: a category whose shelf the
-   * catalog no longer carries must not empty the picker.
-   */
-  const matched = useMemo(() => {
-    if (categoryId === null || templates === null) return null
-    const rows = templates.filter(item => item.category.id === categoryId)
-    return rows.length === 0 ? null : rows
-  }, [categoryId, templates])
-
-  const narrowed = matched !== null && !showAllTemplates
-  const shown = narrowed ? matched : templates
-
-  // The localized shelf label comes from the catalog rather than from a
-  // dictionary: the template bundles own their category names, and the picker
-  // must not invent a second spelling of one.
-  const categoryLabel = matched?.[0]?.category[language] ?? categoryId
-
-  // A stored template the new category hides would otherwise vanish without
-  // explanation. Widening keeps it on screen and says what happened, which is
-  // the same stance the range reset takes: never a silent substitution.
-  useEffect(() => {
-    if (workflowId === null || categoryId === null || templates === null) return
-    const stored = templates.find(item => item.workflowId === workflowId)
-    if (stored === undefined || stored.category.id === categoryId) return
-    setShowAllTemplates(true)
-  }, [categoryId, templates, workflowId])
 
   // The panel is a dialog: take the keyboard on open, and treat Escape as a
   // dismissal. The enlarged preview owns Escape while it is showing — its own
@@ -304,34 +236,6 @@ export function ProductPipelinePanel({
     ))
   })()
 
-  /**
-   * One line above the shelves saying why they look the way they do, and the
-   * control that widens or re-narrows them. Nothing here blocks the operator:
-   * an unclassified code simply says so and leaves every shelf on screen.
-   */
-  const categoryNotice = ((): ReactNode => {
-    if (path === null || templatesError !== null || templates === null) return null
-    if (category?.status === 'pending') {
-      return <p className={css.category} role="status">{t('category.pending')}</p>
-    }
-    if (category === undefined) return null
-    if (categoryLabel === null || matched === null) {
-      return <p className={css.category} role="status">{t('category.unknown')}</p>
-    }
-    return (
-      <p className={css.category} role="status">
-        <span>{t(narrowed ? 'category.filtered' : 'category.widened', { label: categoryLabel })}</span>
-        <button
-          type="button"
-          className={css.categoryAction}
-          onClick={() => { setShowAllTemplates(current => !current) }}
-        >
-          {t(narrowed ? 'category.showAll' : 'category.showMatched', { label: categoryLabel })}
-        </button>
-      </p>
-    )
-  })()
-
   const templateRows = ((): ReactNode => {
     if (templatesError !== null) {
       return (
@@ -341,11 +245,11 @@ export function ProductPipelinePanel({
         </div>
       )
     }
-    if (templates === null || shown === null) return <p className={css.note}>{t('template.loading')}</p>
+    if (templates === null) return <p className={css.note}>{t('template.loading')}</p>
     if (templates.length === 0) return <p className={css.note}>{t('template.empty')}</p>
     const rows: ReactNode[] = []
     let shelf: string | null = null
-    for (const template of shown) {
+    for (const template of templates) {
       const next = `${template.brand.id}|${template.category.id}`
       if (next !== shelf) {
         rows.push(
@@ -486,7 +390,6 @@ export function ProductPipelinePanel({
                     {t('range.reset', { label: t(`range.${resetRange}`) })}
                   </p>
                 )}
-                {categoryNotice}
                 <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>{templateRows}</div>
               </>
             ) : (
