@@ -82,6 +82,15 @@ describe('writeFileAtomic', () => {
     }
   })
 
+  it('writes and replaces raw byte content', async () => {
+    const dir = await scratch()
+    const target = join(dir, 'image.bin')
+    await writeFileAtomic(target, Buffer.from([0, 1, 2, 255]), { mode: 0o644 })
+    expect(await readFile(target)).toEqual(Buffer.from([0, 1, 2, 255]))
+    await writeFileAtomic(target, Buffer.from([9, 8]), { mode: 0o644 })
+    expect(await readFile(target)).toEqual(Buffer.from([9, 8]))
+  })
+
   it('replaces existing content and narrows a wider-permission file to the stated mode', async () => {
     const dir = await scratch()
     const target = join(dir, 'doc.yaml')

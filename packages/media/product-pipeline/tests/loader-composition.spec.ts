@@ -46,6 +46,7 @@ describe('product-pipeline Loader composition', () => {
     ...([undefined, 'main-sku', 'images', 'all'] as const).map(range => ({ range, workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-closeup-v1' })),
     { range: 'images' as const, workflowId: 'scarf-original-v1' },
     { range: 'images' as const, workflowId: 'scarf-new-model-v1' },
+    { range: 'images' as const, workflowId: 'scarf-sweet-model-v1' },
   ])('publishes $workflowId / $range against mocked vendor HTTP', async ({ range, workflowId }) => {
     const scarf = workflowId.startsWith('scarf-')
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
@@ -235,6 +236,13 @@ describe('product-pipeline Loader composition', () => {
         .resolves.toMatchObject({ width: 790, height: scarf ? 1330 : 1243 })
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
         .resolves.toMatchObject({ width: 790, height: scarf ? 1324 : range === undefined ? 610 : 1026 })
+    }
+    if (workflowId === 'scarf-sweet-model-v1') {
+      const previousCalls = paidCalls
+      const retry = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images', onlySlots: ['01'] })
+      expect(retry.failedBranches).toEqual([])
+      expect(paidCalls - previousCalls).toBe(6)
+      expect(retry.slots).toHaveLength(13)
     }
   }, 60_000)
 })

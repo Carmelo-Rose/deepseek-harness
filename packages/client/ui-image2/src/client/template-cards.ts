@@ -3,7 +3,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_TEMPLATES, type Image2StructuredMode } from './templates.ts'
+import { IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode } from './templates.ts'
 
 /**
  * One card of the inspiration-template track, whether it ships in this build
@@ -32,7 +32,7 @@ export interface Image2TemplateCard {
   /** Dual-slot mode; built-in cards only, since the save action never records one. */
   readonly structuredMode?: Image2StructuredMode
   /** Locale keys naming the two structured slots. */
-  readonly slotKeys?: readonly [string, string]
+  readonly slotKeys?: readonly [Image2SlotKey, Image2SlotKey]
   /** Bundled data URL shown on a built-in card. */
   readonly thumbnail?: string
   /** Stored image shown on a saved card, resolved through the Session loader. */

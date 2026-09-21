@@ -259,7 +259,7 @@ async function main(argv: readonly string[]): Promise<void> {
     await writeFile(file, module)
     console.log(`${file}: ${String(master.width)}x${String(master.height)}, ${String(Math.round(module.length / 1024))} KB module`)
   }
-  console.log(`wire the constants into IMAGE2_TEMPLATE_IDS / IMAGE2_TEMPLATES.baseImages, then regenerate the prompt snapshot`)
+  console.log('wire the constants into IMAGE2_TEMPLATE_IDS / IMAGE2_TEMPLATES.baseImages, then regenerate the prompt snapshot')
 }
 
 if (process.argv[1] !== undefined && import.meta.filename === path.resolve(process.argv[1])) {

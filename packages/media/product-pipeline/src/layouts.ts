@@ -3,9 +3,10 @@
  * @module @deepseek-ai/dsh-product-pipeline/layouts
  */
 
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { cropToProduct } from './classify.ts'
 import type { MeasuredSource } from './classify.ts'
 import type { TemplateBrandMark } from './template.ts'
@@ -277,10 +278,11 @@ export async function renderTiledDisplay(
       top: rect.top,
     }
   }))
-  await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+  const tiled = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
     .composite([{ input: titleSvg(width, title), left: 0, top: 0 }, ...layers])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
-    .toFile(output)
+    .toBuffer()
+  await writeFileAtomic(output, tiled, { mode: 0o644 })
 }
 
 /**
@@ -323,7 +325,7 @@ export async function applyBrandMark(file: string, mark: TemplateBrandMark, asse
     .composite([{ input: overlay, left: mark.asset ? MARGIN : 0, top }])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
     .toBuffer()
-  await writeFile(file, stamped)
+  await writeFileAtomic(file, stamped, { mode: 0o644 })
 }
 
 /** Height of the darkened band that guarantees the caption stays readable. */
@@ -428,7 +430,7 @@ export async function renderDetailPresentation(
   }
   const heroLayer = await placeZoomed(hero, heroRect, DETAIL_ZOOM.hero, HERO_ANCHOR_Y)
   const scrim = await scrimStrength(heroLayer.input, heroRect)
-  await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+  const presentation = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
     .composite([
       { input: titleSvg(width, title), left: 0, top: 0 },
       heroLayer,
@@ -436,5 +438,6 @@ export async function renderDetailPresentation(
       ...layers,
     ])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
-    .toFile(output)
+    .toBuffer()
+  await writeFileAtomic(output, presentation, { mode: 0o644 })
 }

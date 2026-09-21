@@ -706,11 +706,29 @@ describe('Image2Dock template management', () => {
 })
 
 describe('StructuredAttachments', () => {
+  it('tracks each template’s image roles in both slots', async () => {
+    const store = makeStore('structured-labels')
+    render(<StructuredAttachments {...{
+      attachments: [], canAcceptDrop: true, presentation: { kind: 'structured' },
+      onAddFiles: vi.fn(), onRemoveAttachment: vi.fn(), useStore: store.useStore, t,
+    } as unknown as StructuredAttachmentsProps} />)
+    for (const [id, first, second] of [
+      ['tpl-design-to-photo', '目标设计稿', '同款实拍参考'],
+      ['tpl-replace-product', '产品图', '场景参考图'],
+      ['tpl-ref-gen', '产品图', '灵感参考图'],
+    ] as const) {
+      store.actions.setTemplateId(id)
+      await waitFor(() => { expect(screen.getByRole('button', { name: first })).toBeTruthy() })
+      expect(screen.getByRole('button', { name: second }).hasAttribute('disabled')).toBe(true)
+    }
+  })
+
   it('keeps slot 1 disabled until slot 0 is filled', () => {
     const onAddFiles = vi.fn()
     render(<StructuredAttachments {...{
       attachments: [],
       presentation: { kind: 'structured' },
+      useStore: makeStore('structured-test').useStore,
       canAcceptDrop: true,
       onAddFiles,
       onRemoveAttachment: vi.fn(),
@@ -905,9 +923,14 @@ describe('Image2Chip intercept branches', () => {
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       imageIds: ['d1'],
       variants: 4,
-      baseImages: expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]),
     }))
-    expect(submit.mock.calls.at(-1)?.[0].baseImages).toHaveLength(4)
+    const submitArg = submit.mock.calls.at(-1)?.[0] as {
+      imageIds: readonly string[]
+      variants: number
+      baseImages: readonly { mediaType: string }[]
+    } | undefined
+    expect(submitArg?.baseImages).toEqual(expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]))
+    expect(submitArg?.baseImages).toHaveLength(4)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' }).disabled).toBe(true)
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
@@ -1153,6 +1176,7 @@ describe('StructuredAttachments filling', () => {
     const { rerender, container } = render(<StructuredAttachments {...{
       attachments: [],
       presentation: { kind: 'structured' },
+      useStore: makeStore('structured-test').useStore,
       canAcceptDrop: true,
       onAddFiles,
       onRemoveAttachment,
@@ -1167,6 +1191,7 @@ describe('StructuredAttachments filling', () => {
         kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0',
       }],
       presentation: { kind: 'structured' },
+      useStore: makeStore('structured-test').useStore,
       canAcceptDrop: true,
       onAddFiles,
       onRemoveAttachment,
@@ -1180,19 +1205,23 @@ describe('StructuredAttachments filling', () => {
         { kind: 'image', id: 'd1', file: file1, previewUrl: 'blob:1' },
       ],
       presentation: { kind: 'structured' },
+      useStore: makeStore('structured-test').useStore,
       canAcceptDrop: true,
       onAddFiles,
       onRemoveAttachment,
       t,
     } as unknown as StructuredAttachmentsProps} />)
     fireEvent.click(screen.getAllByRole('button', { name: '移除' })[0]!)
-    expect(onRemoveAttachment).toHaveBeenCalledWith('d0')
+    expect(onRemoveAttachment.mock.calls).toEqual([['d1'], ['d0']])
+    onRemoveAttachment.mockClear()
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [] } })
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
-    expect(onRemoveAttachment).toHaveBeenCalledWith('d1')
+    expect(onRemoveAttachment.mock.calls).toEqual([['d1'], ['d0']])
+    expect(onAddFiles).toHaveBeenLastCalledWith([file0, file1])
     rerender(<StructuredAttachments {...{
       attachments: [{ kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' }],
       presentation: { kind: 'structured' },
+      useStore: makeStore('structured-test').useStore,
       canAcceptDrop: false,
       onAddFiles,
       onRemoveAttachment,
@@ -2118,6 +2147,41 @@ describe('composer inject closures', () => {
 })
 
 describe('stores and templates', () => {
+  it('pins the design-to-photo editing instructions', async () => {
+    await expect(`${image2Template('tpl-design-to-photo')!.prompt}\n`)
+      .toMatchFileSnapshot('./expected/design-to-photo-prompt.expected.txt')
+  })
+
+  it('requires two ordered images and keeps the selected generation settings', async () => {
+    const store = makeStore('design-submit')
+    store.actions.setTemplateId('tpl-design-to-photo')
+    store.actions.setAspectRatio('4:3')
+    store.actions.setVariants(2)
+    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
+      setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(),
+      registerSubmitInterceptor: (fn: typeof interceptor) => {
+        interceptor = fn
+        return () => undefined
+      },
+    })} />)
+    await waitFor(() => { expect(interceptor).toBeDefined() })
+    for (const ids of [[], ['design'], ['design', 'photo', 'extra']]) {
+      await expect(interceptor?.({ text: '', attachmentIds: ids }))
+        .resolves.toEqual({ kind: 'error', text: t('submit.error.structuredImages') })
+    }
+    expect(submit).not.toHaveBeenCalled()
+    await expect(interceptor?.({ text: '', attachmentIds: ['design', 'photo'] }))
+      .resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: image2Template('tpl-design-to-photo')!.prompt,
+      imageIds: ['design', 'photo'], aspectRatio: '4:3', variants: 2,
+      model: store.getState().model,
+    }))
+  })
+
   it('pins the fixed-master editing instructions', async () => {
     await expect(`${image2Template('tpl-scarf-fold')!.prompt}\n`)
       .toMatchFileSnapshot('./expected/scarf-fold-prompt.expected.txt')

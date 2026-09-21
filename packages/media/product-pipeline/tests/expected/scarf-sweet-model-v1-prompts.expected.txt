@@ -1,0 +1,260 @@
+PAGE 01
+You will receive numbered reference images. Product references start at image 1.
+
+【Product fidelity · highest priority】
+Image 1 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：封面中近景，从完整头部取到围巾垂落端，身体微侧，脸自然朝向镜头，浅浅微笑，双肩放松。围巾自然绕颈，完整呈现主要花纹与流苏，围法符合实物长度和厚度。画面上方左侧和底部保留低干扰区域，供叠加品牌及说明，不生成文字。 Output ratio 790:1330. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 02
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：横幅俯拍面料旋涡特写：保留中央凹陷和布料向中央卷入的层次。画面只有布料，不出现人物、织唛或流苏。 Output ratio 479:303. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 03
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：纵向超近景面料：左下向中部拱起的布边，右下向前卷起的圆弧折边，后方柔和虚化，展示细密织物和绒感。不要人物、标签或流苏。 Output ratio 651:986. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 04
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【人物一致性 · 参考图1】
+参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：自然佩戴中景，从完整头部取到围巾两端流苏。身体轻转向侧前方，目光看向画外，轻松浅笑，一只手轻扶围巾外缘，不遮挡花纹与织唛；突出真实垂坠感。 Output ratio 790:1340. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 05
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【人物一致性 · 参考图1】
+参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：正面佩戴中景，从完整头部到围巾下端。视线轻轻向下，像在查看刚整理好的围巾，双手自然放低。围巾松绕一圈，两端错落垂下，遵循实物长度，不强行加厚或拉长。 Output ratio 594:974. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 06
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：围巾静物俯拍：上方椭圆领圈，前方宽带横穿，两侧布端分开下垂，流苏完整自然散落；暖米色布景，右下浅色针织垫布、左上干燥植物。不出现人物。 Output ratio 790:1229. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 08
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【人物一致性 · 参考图1】
+参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：亲和人像近景，完整保留头部，取景至胸前，模特看向镜头自然微笑。围巾靠近脸部，突出肤色与商品配色的协调，清楚展示织纹和自然褶皱，不用头发遮盖围巾。 Output ratio 790:1226. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 09
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【人物一致性 · 参考图1】
+参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：侧向中近景，身体略侧，轻轻回望镜头，表情自然温柔。展示围巾侧面体积、搭肩及垂落层次，肩颈姿态放松，围法可随商品厚薄变化但不改变商品结构。 Output ratio 594:1060. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 10
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【人物一致性 · 参考图1】
+参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：佩戴细节近景，完整脸部与颈肩围巾同框，视线微偏离镜头，柔和浅笑。以围巾纹理与靠近颈部的自然层次为重点，避免手和头发遮住布面，不夸大绒感或体积。 Output ratio 790:1229. Pose and camera obey this section only.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 11
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：面料近景：斜向起伏的柔软布面，折脊从左上向右下延伸，前后布层轻微虚化，展示新商品的织纹；不出现人物、标签或额外物件。 Output ratio 790:762. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 12
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：正方近景俯拍布料旋涡：保留中心凹陷、环绕卷入方向与交叠明暗，画面只有布料，不能改成花朵、绳结或别的折法。 Output ratio 790:762. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。
+
+PAGE 13
+You will receive numbered reference images. Product references start at image 2.
+
+【Product fidelity · highest priority】
+Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
+商品参考图是颜色、图案、织纹、绒感、布边、流苏、织唛内容和位置的唯一依据。保留新商品可见的真实细节；禁止复制母版的中性灰、织纹或标签。商品照片看不清的细节不要擅自发明。织唛仅在商品原图确有时出现，文字和外形以实拍为准；无织唛的商品不要添加。
+
+【Master reference · image 1】
+Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
+
+【Look】
+人物页为同一位25岁左右的成年东亚女性，黑色或深棕色自然长发，柔和五官，甜美亲和的浅笑，清透淡妆，保留真实皮肤纹理。整体审美固定为干净温暖的秋冬棚拍，不根据围巾花色改变人物气质。首张确定人物与发型，后续人物页遵循人物参考，不更换模特或发型。纯色羊毛大衣或简洁针织作为穿搭，颜色可在米白、燕麦、浅灰、深咖中选择，与围巾保留明度区分；不增加帽子、包、首饰或手持道具。动作自然放松，围巾为视觉主体，头发置于肩后或一侧，不遮挡商品主体与织唛。纯商品页不出现人物。
+
+【Framing】
+只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：流苏与围巾布边微距：上方斜向布边，长短自然的扭绳流苏向下散落，浅色背景与接触阴影。流苏颜色、长度比例和结构以当前商品实拍为准，不复制母版的纤维结构。 Output ratio 790:762. Preserve the master geometry while following this framing. Product details always come from the product references.
+
+【Do not】
+禁止原参考千鸟格残留（除非当前商品自身为千鸟格）；禁止改变商品颜色或材质、添加不存在的织唛、把围巾改成衣服、额外增加围巾或道具；不写页面文字。
+
+【Photography】
+暖白或浅米灰无缝棚拍背景，柔和大面积侧光，阴影轻柔，肤色自然，保留真实皮肤和织物纹理。干净明亮、甜美亲和的秋冬商业人像，同组照片保持统一白平衡与光线方向，围巾颜色准确；不使用夸张磨皮、浓重妆容、冷峻时装大片表情或复杂场景。

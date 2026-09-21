@@ -24,6 +24,8 @@ const photoSchema = z.object({
 const modelSlotSchema = z.object({
   framing: z.string().min(1),
   master: z.object({ asset: fileName, role: z.enum(['pose', 'person']) }).optional(),
+  /** Generated page supplying person identity only; cannot be combined with a master. */
+  identityFrom: z.string().regex(/^\d{2}$/u).optional(),
   color: z.enum(['distributed', 'hero']).optional(),
   photo: photoSchema.optional(),
 })
@@ -163,6 +165,17 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   for (const [id, slot] of Object.entries(modelSlotsRaw)) {
     if (slot === null || typeof slot !== 'object') throw new Error(`product-pipeline: template slot ${id} is invalid`)
     modelSlots[id] = modelSlotSchema.parse(slot)
+  }
+  for (const [id, slot] of Object.entries(modelSlots)) {
+    if (slot.identityFrom === undefined) continue
+    const source = modelSlots[slot.identityFrom]
+    const paidIds = new Set(detail?.slots.filter(page => page[3] === 'model').map(page => page[0]))
+    if (!paidIds.has(id) || !paidIds.has(slot.identityFrom) || source === undefined
+      || slot.identityFrom === id || source.identityFrom !== undefined
+      || slot.master !== undefined || source.master !== undefined
+      || slot.color === 'hero' || source.color === 'hero') {
+      throw new Error(`product-pipeline: invalid identity source for page ${id}`)
+    }
   }
   const pagesRaw = data.pages
   if (pagesRaw === null || typeof pagesRaw !== 'object') throw new Error('product-pipeline: template pages are missing')
@@ -334,10 +347,13 @@ export function buildModelPrompt(
   if (slot === undefined) throw new Error(`product-pipeline: template is missing framing for slot ${slotId}`)
   const look = template.looks[colorRank % template.looks.length]
   if (look === undefined) throw new Error('product-pipeline: template has no looks')
-  const firstProduct = slot.master === undefined ? 1 : 2
+  const firstProduct = slot.master === undefined && slot.identityFrom === undefined ? 1 : 2
   return [
     `You will receive numbered reference images. Product references start at image ${firstProduct}.`,
     `【Product fidelity · highest priority】\nImage ${firstProduct} and later images are multiple angles of the same article and are the only authority for its appearance.\n${template.productLock}`,
+    ...(slot.identityFrom === undefined ? [] : [
+      '【人物一致性 · 参考图1】\n参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。',
+    ]),
     ...(slot.master === undefined ? [] : [
       `【Master reference · image 1】\n${slot.master.role === 'person'
         ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'

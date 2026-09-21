@@ -26,6 +26,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-lookbook-v1': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
+    'scarf-sweet-model-v1': [12, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))

@@ -669,7 +669,7 @@ describe('UiWorkspaceService', () => {
       ctx,
       undefined,
       workspaces,
-      sessions as unknown as ISessions,
+      sessions,
     )
     ctx.provide('remote.directoryPicker', directoryPicker.remote as never)
 
@@ -684,7 +684,7 @@ describe('UiWorkspaceService', () => {
       ctx,
       undefined,
       workspaces,
-      sessions as unknown as ISessions,
+      sessions,
     )
 
     await expect(uiWorkspace.pickDirectory())

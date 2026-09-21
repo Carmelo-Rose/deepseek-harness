@@ -74,6 +74,25 @@ it('rejects damaged and missing master files before generation', async () => {
   await expect(validateTemplateBundle(folder, template.version)).rejects.toThrow()
 })
 
+it('validates person references and rejects missing, chained, self, fixed and master-conflicting sources', async () => {
+  const { folder, template } = await fixture()
+  const modelSlots = { ...template.modelSlots, '01': { framing: 'Same person.', identityFrom: '03' } }
+  await save(folder, { ...template, modelSlots })
+  expect((await loadProductTemplate(folder)).modelSlots['01']?.identityFrom).toBe('03')
+  for (const identityFrom of ['99', '01', '07', '02']) {
+    await save(folder, { ...template, modelSlots: { ...modelSlots, '01': { framing: 'Same person.', identityFrom } } })
+    await expect(loadProductTemplate(folder)).rejects.toThrow('invalid identity source')
+  }
+  for (const change of [
+    { ...modelSlots, '03': { framing: 'Chained.', identityFrom: '01' } },
+    { ...modelSlots, '01': { ...template.modelSlots['01']!, identityFrom: '03' } },
+    { ...modelSlots, '01': { ...modelSlots['01'], color: 'hero' as const } },
+  ]) {
+    await save(folder, { ...template, modelSlots: change })
+    await expect(loadProductTemplate(folder)).rejects.toThrow('invalid identity source')
+  }
+})
+
 it('separates the master role from product authority and retains product-first prompts without a master', async () => {
   const { template } = await fixture()
   expect(buildModelPrompt(template, '01', 0, 80, 80)).toContain('Product references start at image 2')
@@ -94,7 +113,7 @@ it('puts the master first, distributes only portrait colours, preserves page lay
   }))
   const data = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#225588' } }).jpeg().toBuffer()
   const ref = { attachmentId: AttachmentId('fixture'), mediaType: 'image/jpeg' as const, bytes: data.length, width: 80, height: 80 }
-    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
   const input = {
     template, templateRoot: folder, baseName: 'scarf', stagingRoot: folder,
     classification: { colors, details: [], warnings: [] }, namedDetails: [],
