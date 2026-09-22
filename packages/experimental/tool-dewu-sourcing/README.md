@@ -126,6 +126,7 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 - **Binary verdict, failures are not qualified** — the judge has no "unsure" bucket. A transport failure, an unparseable reply, or a missing Top5 crop records the offer as `失败`, so it never reaches `qualified.txt` on a doubt.
 - **Heuristic page parsing** — `catalog.mjs` locates the catalog link, the category list, and the offer cards by text and URL patterns rather than pinned selectors, because 1688 redesigns often. A layout change surfaces as a `2` exit, not as silently wrong rows.
 - **Deliberate sandbox bypass** — the report tree and both bridge trees are read and written through `node:fs/promises` because `ctx.fs` is confined to the tenant sandbox root; the bypass is limited to `reportRoot`, `aliBridgeRoot`, and the configured `dewu.bridgeRoot` run directories.
+- **The adb daemon is warmed before every run, never owned by one** — each run calls the bridge package's `warmUpAdbServer` first, whatever `devices` holds. Concurrent workers would otherwise race to cold-start the daemon, and a single worker would cold-start it from inside its own bridge.py child, whose kill-on-close Job then owns a daemon meant to outlive every search and keeps that child's runner alive for as long as the daemon runs.
 - **No UI panel** — progress is visible only through the job and the report files; a live sourcing panel stays deferred.
 
 <a id="dev-note"></a>
