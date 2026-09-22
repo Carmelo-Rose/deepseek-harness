@@ -37,10 +37,10 @@ export const zh = {
   'range.main-sku': '主图＋SKU',
   'range.images': '详情图',
   'range.all': '整套',
-  'range.main-sku.hint': '只生成主图与 SKU 图，不需要详情模板。',
-  'range.images.hint': '生成详情图，需要选择详情模板。',
-  'range.all.hint': '整套包含主图、SKU 和详情图。',
-  'range.reset': '当前模板不适用于「{label}」，已清空模板，请重新选择。',
+  'range.main-sku.hint': '仅主图、SKU 图',
+  'range.images.hint': '仅详情图',
+  'range.all.hint': '主图＋SKU＋详情图',
+  'range.reset': '模板已清空，请为「{label}」重新选择。',
 
   // Detail template catalog, shelved by brand and category.
   'template.aria': '详情模板',
@@ -56,7 +56,6 @@ export const zh = {
   // The guide that holds the template section's place for `main-sku`, so the
   // panel keeps its shape instead of growing a section mid-conversation.
   'template.guide.title': '无需选择模板',
-  'template.guide.desc': '当前范围只生成主图与 SKU 图，确认后即可填入。',
   'template.preview.aria': '放大预览：{name}',
   'template.preview.dialog': '模板预览',
   'template.preview.close': '关闭预览',
@@ -122,10 +121,10 @@ export const en = {
   'range.main-sku': 'Main + SKU',
   'range.images': 'Detail pages',
   'range.all': 'Complete set',
-  'range.main-sku.hint': 'Main and SKU images only; no detail template is needed.',
-  'range.images.hint': 'Detail pages; a detail template is required.',
-  'range.all.hint': 'The complete set covers main images, SKU images, and detail pages.',
-  'range.reset': 'This template does not serve "{label}"; it was cleared — pick another.',
+  'range.main-sku.hint': 'Main & SKU images only',
+  'range.images.hint': 'Detail pages only',
+  'range.all.hint': 'Main, SKU & detail',
+  'range.reset': 'Template cleared — pick one for "{label}".',
 
   'template.aria': 'Detail template',
   'template.choose': 'None selected',
@@ -138,7 +137,6 @@ export const en = {
   'template.empty': 'No templates available',
   'template.disabled': 'Does not serve "{label}"',
   'template.guide.title': 'No detail template needed',
-  'template.guide.desc': 'This range produces main and SKU images only — confirm to fill the composer.',
   'template.preview.aria': 'Enlarge preview: {name}',
   'template.preview.dialog': 'Template preview',
   'template.preview.close': 'Close the preview',

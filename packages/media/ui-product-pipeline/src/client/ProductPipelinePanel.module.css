@@ -304,8 +304,8 @@
   line-height: 18px;
 }
 
-/* The template shelf is a grid of visual cards: the preview is what the
- * operator actually chooses by, so it leads the card. */
+/* The template shelf is a grid of cards: the preview is what the operator
+ * actually chooses by, so it leads each card. */
 .tplGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -324,7 +324,7 @@
 
 .templateCard {
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
@@ -337,12 +337,11 @@
 }
 
 .previewButton {
-  display: block;
   flex: none;
-  width: 100%;
+  width: 64px;
   padding: 0;
   border: none;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
   background: #fff;
   cursor: zoom-in;
   overflow: hidden;
@@ -352,28 +351,29 @@
   cursor: not-allowed;
 }
 
-/* Card-top preview: the operator chooses by the page's look, so the whole
- * page shows uncropped and fills the card edge to edge. The box carries the
- * detail page's own portrait ratio, so an uncropped page leaves no empty side
- * gutters; the white backing keeps any residual letterbox invisible. The
+/* A detail page is a tall composite, so the thumbnail sits beside the name
+ * rather than above it: the card keeps the page's own proportions without
+ * growing to them, and the white backing hides any residual letterbox. The
  * lightbox still carries the full page. */
 .preview {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 0.636;
+  height: 100px;
   object-fit: contain;
-  background: #fff;
 }
 
 .templateBody {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
   padding: 8px;
   cursor: pointer;
+}
+
+.templateBody .radio {
+  margin: 0;
 }
 
 .templateText {
@@ -388,16 +388,9 @@
   font-weight: 500;
 }
 
-.templateDesc {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
 /* Dimmed, never hidden: the reason stays legible at full contrast. */
 .templateCard[data-disabled] .preview,
-.templateCard[data-disabled] .templateName,
-.templateCard[data-disabled] .templateDesc {
+.templateCard[data-disabled] .templateName {
   opacity: 0.45;
 }
 
@@ -408,25 +401,17 @@
 }
 
 /* The template section never unmounts: a range that reads no template gets
- * a quiet guide instead of a hole in the layout. */
+ * a quiet one-line guide instead of a hole in the layout. */
 .guide {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 14px;
+  padding: 10px 12px;
   border: 0.5px dashed var(--dsw-alias-border-l3);
   border-radius: 10px;
 }
 
 .guideTitle {
+  display: block;
   font-size: 12px;
   font-weight: 500;
-  line-height: 18px;
-}
-
-.guideDesc {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
   line-height: 18px;
 }
 

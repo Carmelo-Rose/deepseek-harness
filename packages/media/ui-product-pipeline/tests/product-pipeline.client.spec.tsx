@@ -342,7 +342,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(radio('整套'))
 
-    expect(screen.getByText('当前模板不适用于「整套」，已清空模板，请重新选择。')).toBeTruthy()
+    expect(screen.getByText('模板已清空，请为「整套」重新选择。')).toBeTruthy()
     expect(radio('围巾·原模特')).toHaveProperty('checked', false)
     expect(screen.getByText('请选择详情模板')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
@@ -356,7 +356,7 @@ describe('ProductPipelineChip', () => {
     })
     openPanel()
 
-    expect(await screen.findByText('当前模板不适用于「整套」，已清空模板，请重新选择。')).toBeTruthy()
+    expect(await screen.findByText('模板已清空，请为「整套」重新选择。')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
     fireEvent.click(fill())
     expect(setDraft).not.toHaveBeenCalled()

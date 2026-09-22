@@ -287,7 +287,6 @@ export function ProductPipelinePanel({
             />
             <span className={css.templateText}>
               <strong className={css.templateName}>{name}</strong>
-              <span className={css.templateDesc}>{template.description[language]}</span>
               {!serves && (
                 <span className={css.templateReason}>{t('template.disabled', { label: t(`range.${range}`) })}</span>
               )}
@@ -398,7 +397,6 @@ export function ProductPipelinePanel({
               // panel's height out from under the operator.
               <div className={css.guide}>
                 <strong className={css.guideTitle}>{t('template.guide.title')}</strong>
-                <span className={css.guideDesc}>{t('template.guide.desc')}</span>
               </div>
             )}
           </section>
