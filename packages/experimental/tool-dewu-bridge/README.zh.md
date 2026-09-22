@@ -50,6 +50,8 @@ kind: "package-reference"
 
 `dewu_image_search` 可传 `serial` 绑定一台 adb 设备。省略则沿用 bridge.py 的「第一台在线设备」。带 `device_unavailable` 的退出码 3 不会当成锁占用去重试。
 
+bridge.py 带 `PYTHONIOENCODING=utf-8` 与 `PYTHONUTF8=1` 启动，固定不可配置：收集到的流按 UTF-8 解码，而 CPython 子进程在管道里默认用宿主机 ANSI 代码页编码输出，会把 bridge 诊断信息里的每个非 ASCII 字符变成 U+FFFD，模型读到的已经不是原文。
+
 ```yaml
 - id: tool-dewu-bridge
   name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -98,6 +100,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变更或插件生命
 - **风控人工介入** — 验证码与风控页按设计让 bridge 停下；工具回传原因与 `blocked.png` 路径，不做绕过。
 - **选择器时效** — 得物 App 升级可能使 `selectors.json` 失效；工具透传 bridge 的校准提示（`bridge.py inspect`），不自动修复。
 - **有意的沙箱旁路** — `bridgeRoot`/`inboxDir` 经 `node:fs/promises` 读写，因为 `ctx.fs` 被钉在租户沙箱根内；旁路仅限这两个配置声明的目录。
+- **adb 守护进程有意绕开子进程接缝** — `warmUpAdbServer` 用 `node:child_process` 以 detached 方式启动 `adb start-server`，不走 `ctx.subprocess`。托管 spawn 通过一个 kill-on-close 的 Windows Job 持有目标，其 runner 要等 Job 清空才退出；在这种 Job 里 fork 出的机器级守护进程会把该 runner 钉住整个守护进程生命周期，而终止该句柄又会把守护进程从其余工人脚下杀掉。没走预热的调用方——守护进程未运行的主机上单发一次 `dewu_image_search`——仍会在 bridge.py 内部冷启动守护进程并留下那一个常驻 runner；把守护进程跟随宿主进程一起启动即可避免。
 - **无 Chip/Dock UI、批量扫描与持久索引** — 留待后续阶段（`ui-dewu-bridge` 等）。
 
 <a id="dev-note"></a>

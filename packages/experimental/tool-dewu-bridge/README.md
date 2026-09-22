@@ -50,6 +50,8 @@ Give the model `dewu_image_search`: one call pushes a query image, either an exp
 
 A `dewu_image_search` call may pass `serial` to bind one adb device. Omit it to keep bridge.py's first-online-device default. Exit 3 with `device_unavailable` is not retried as a busy lock.
 
+bridge.py runs with `PYTHONIOENCODING=utf-8` and `PYTHONUTF8=1`, which are fixed rather than configurable: the collected streams are decoded as UTF-8, and a CPython child would otherwise encode its piped output with the host ANSI code page, replacing every non-ASCII character of a bridge diagnostic with U+FFFD before the model reads it.
+
 ```yaml
 - id: tool-dewu-bridge
   name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -98,6 +100,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 - **Human-in-the-loop risk control** — captcha and risk-control screens stop the bridge by design; the tool reports the reason and the `blocked.png` path instead of bypassing them.
 - **Selector staleness** — Dewu app updates can break `selectors.json`; the tool surfaces the bridge's calibration hint (`bridge.py inspect`) rather than auto-healing.
 - **Deliberate sandbox bypass** — `bridgeRoot`/`inboxDir` are read and written through `node:fs/promises` because `ctx.fs` is confined to the tenant sandbox root; the bypass is limited to those two configured directories.
+- **Deliberate subprocess-seam bypass for the adb daemon** — `warmUpAdbServer` starts `adb start-server` detached through `node:child_process`, not through `ctx.subprocess`. A managed spawn owns its target through a kill-on-close Windows Job and its runner stays alive until that Job is empty, so a machine-scoped daemon forked inside one pins that runner for the daemon's whole lifetime, and terminating the handle would kill the daemon out from under every other worker. A caller that never runs the warm-up — a lone `dewu_image_search` on a host whose daemon is down — still cold-starts the daemon from inside bridge.py and leaves that one runner resident; start the daemon with the host process to avoid it.
 - **No Chip/Dock UI, batch scan, or persistent search index** — those stay deferred to a later phase (`ui-dewu-bridge` and friends).
 
 <a id="dev-note"></a>

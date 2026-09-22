@@ -150,6 +150,11 @@ function Write-LaunchCmd {
     '@echo off'
     "cd /d $Repo"
   ) + $envLines + @(
+    # Bring the shared adb daemon up before node, so no per-call subprocess ever
+    # forks it. A managed spawn owns its target through a kill-on-close Job whose
+    # runner waits for that Job to empty, and a daemon started inside one pins the
+    # runner for as long as the daemon lives. Harmless no-op when it is running.
+    'adb start-server'
     ('"{0}" --import tsx apps/cli/src/bin.ts web --patch examples/web-cordis/product-pipeline.cordis.yml --host 127.0.0.1 --port {1} > "{2}" 2>&1' -f $NodeExe, $Port, $LogPath)
   )
   Set-Content -LiteralPath $LaunchCmd -Value $lines -Encoding ASCII
