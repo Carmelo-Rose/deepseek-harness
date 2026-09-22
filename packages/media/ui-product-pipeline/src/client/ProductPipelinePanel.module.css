@@ -343,7 +343,7 @@
   padding: 0;
   border: none;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: #fff;
   cursor: zoom-in;
   overflow: hidden;
 }
@@ -352,15 +352,18 @@
   cursor: not-allowed;
 }
 
-/* Card-top preview: the operator chooses by the page's look, so the image
- * fills the card edge to edge (top-anchored, so the cover of the page is
- * what shows). The lightbox still carries the full page. */
+/* Card-top preview: the operator chooses by the page's look, so the whole
+ * page shows uncropped and fills the card edge to edge. The box carries the
+ * detail page's own portrait ratio, so an uncropped page leaves no empty side
+ * gutters; the white backing keeps any residual letterbox invisible. The
+ * lightbox still carries the full page. */
 .preview {
   display: block;
   width: 100%;
-  height: 96px;
-  object-fit: cover;
-  object-position: top;
+  height: auto;
+  aspect-ratio: 0.636;
+  object-fit: contain;
+  background: #fff;
 }
 
 .templateBody {
