@@ -16,6 +16,7 @@ import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
 import {
   listCatalogCategories,
   listCatalogOffers,
+  listDirectOffers,
   resolveSourcingConfig,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import type { ResolvedSourcingConfig } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
@@ -127,6 +128,14 @@ describe('listCatalogCategories edges', () => {
 })
 
 describe('listCatalogOffers edges', () => {
+  it('resolves direct offer URLs through batch stdin', async () => {
+    const listing = await listDirectOffers(ctx, config, new AbortController().signal, [
+      'https://detail.1688.com/offer/778899.html',
+    ])
+    expect(listing.items.map(item => item.offerId)).toEqual(['778899'])
+    expect(listing.items[0]?.productUrl).toBe('https://detail.1688.com/offer/778899.html')
+  })
+
   it('rejects a success line missing catalog fields', async () => {
     setCatalogScenario({ mode: 'listmissing' })
     await expect(listCatalogOffers(ctx, config, new AbortController().signal, {

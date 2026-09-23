@@ -7,7 +7,7 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Two model-facing tools screen a 1688 supplier catalog for products nobody sells on Dewu yet. `alibaba_catalog` reads a factory or catalog page through the external `catalog.mjs` CLI, which attaches over CDP to a Chrome a human already logged into 1688. `dewu_sourcing_run` starts the whole batch as a `ctx.jobs` task: catalog → one `dewu-bridge` image search per offer → one Ark vision judgement per offer → report files on disk. Experimental and private: it exists for the LAN deployment whose machine hosts both bridge checkouts, the USB phone, and the logged-in browser.
+Two model-facing tools screen 1688 supplier catalogs and direct product links for products nobody sells on Dewu yet. `alibaba_catalog` reads a factory or catalog page through the external `catalog.mjs` CLI, which attaches over CDP to a Chrome a human already logged into 1688. `dewu_sourcing_run` starts one mixed-source batch as a `ctx.jobs` task: resolve offers → one `dewu-bridge` image search per offer → one Ark vision judgement per offer → report files on disk. Experimental and private: it exists for the LAN deployment whose machine hosts both bridge checkouts, the USB phone, and the logged-in browser.
 
 ## Summary
 
@@ -31,7 +31,7 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | Tool | Args | Behavior |
 |---|---|---|
 | `alibaba_catalog` | `url` (required), `category` (optional), `limit` (optional integer) | Spawns `node catalog.mjs categories\|list … --json --cdp <cdpEndpoint>` under `aliBridgeRoot`. Without `category` it returns the category rows and the result text tells the model to hand that list to the user instead of guessing. With `category` it returns the offers read back from the run's `catalog.json`, including the absolute main-image path of each. Returns synchronously. |
-| `dewu_sourcing_run` | `url` (required), `category` (required), `limit` (optional integer) | Starts one background `ctx.jobs` task of kind `dewu-sourcing` and returns its job id immediately. The task runs the catalog, then per offer: Dewu image search, Ark same-product judgement, and an appended report row. Read the result with one `job_output` after the in-session completion notice. |
+| `dewu_sourcing_run` | `sources` (required array) | Starts one background `ctx.jobs` task of kind `dewu-sourcing` and returns its job id immediately. A catalog source carries `url`, `category`, and an optional per-catalog `limit`; a product source carries its detail `url` and needs no category. The normalized batch may resolve at most 200 offers. Read the result with one `job_output` after the in-session completion notice. |
 
 -----
 
@@ -74,7 +74,7 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 <a id="report-files"></a>
 ## Report files
 
-One run writes `<reportRoot>\dewu-sourcing\<slug>\`, where `<slug>` is derived from the source URL and category so a rerun of the same command lands in the same directory.
+One run writes `<reportRoot>\dewu-sourcing\<slug>\`. A single catalog preserves the URL-and-category slug; a mixed or product-only run derives a stable slug from the ordered normalized sources, so an identical rerun resumes the same report.
 
 | File | Content |
 |---|---|
@@ -121,7 +121,7 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **One worker per phone** — an empty `devices` list is one serial worker on the first online phone. A non-empty list starts one worker per serial; each waits `searchGapMs` ±40% between its own searches. `catalog.mjs` has no batch subcommand; 1688 listing stays a single Chrome.
+- **One worker per phone** — an empty `devices` list is one serial worker on the first online phone. A non-empty list starts one worker per serial; each waits `searchGapMs` ±40% between its own searches. Catalog pages are listed sequentially through one Chrome; direct product URLs use one `catalog.mjs offers` call with a JSON stdin body.
 - **Dewu risk control stops that phone only** — a `2` exit or a `device_unavailable` exit 3 retires that worker and returns its in-flight offer to the remaining phones. There is no captcha handling. A 1688 catalog `2` still fails the whole run. A human clears the blocked phone and reruns the same command, which skips the offers already concluded.
 - **Binary verdict, failures are not qualified** — the judge has no "unsure" bucket. A transport failure, an unparseable reply, or a missing Top5 crop records the offer as `失败`, so it never reaches `qualified.txt` on a doubt.
 - **Heuristic page parsing** — `catalog.mjs` locates the catalog link, the category list, and the offer cards by text and URL patterns rather than pinned selectors, because 1688 redesigns often. A layout change surfaces as a `2` exit, not as silently wrong rows.
@@ -135,7 +135,7 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs (one as `catalog.mjs`, one as a `.py` name executed by node) and stub `fetch` for Ark, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
+Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `catalog.mjs offers --json --cdp <endpoint>` must accept `{ "urls": [...] }` on stdin and return the same `run_id` / `out_dir` / `catalog` fields as `list`. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs and stub `fetch` for Ark, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
 
 No runtime invariant companion is published; the tools' side effects — two external CLI subprocesses, the Ark HTTP judgement, and report files under one run directory — are each owned by their own service or by the external tree, beyond the tool and job registries' own contracts.
 

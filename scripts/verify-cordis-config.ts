@@ -10,8 +10,9 @@
  * Loader fixtures resolve from their package manifest.
  */
 
-import { globSync, readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { globSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { Script } from 'node:vm'
 import ts from 'typescript'
 import { cordisConfigFiles } from './cordis-config-files.ts'
@@ -56,12 +57,18 @@ const CHOOSER_BACKEND_PACKAGES = [
 ]
 const errors: string[] = []
 const pluginReferences: PluginReference[] = []
+const trackedSymlinks = new Set<string>()
 
 if (import.meta.main) {
+  for (const file of trackedSymlinkPathsFromIndex(execFileSync('git', ['ls-files', '--stage', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  }))) trackedSymlinks.add(file)
   const files = cordisConfigFiles(root)
 
   for (const file of files) {
-    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+    const document = loadCordisYaml(readCordisConfig(file, root, trackedSymlinks))
     if (!isUnknownArray(document)) {
       errors.push(`${file}: root must be a Loader entry array`)
       continue
@@ -162,8 +169,44 @@ function validatePresetPlaneSeparation(): string[] {
 
 /** Every entry of one config file, or an empty list when it is not an entry array. */
 function loadEntries(file: string): unknown[] {
-  const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+  const document = loadCordisYaml(readCordisConfig(file, root, trackedSymlinks))
   return isUnknownArray(document) ? document : []
+}
+
+/**
+ * Read a Cordis config, following Git symlinks represented as target text on
+ * Windows checkouts configured with `core.symlinks=false`.
+ * @param file - repository-relative config path.
+ * @param repoRoot - repository root containing the config.
+ * @param symlinks - repository-relative paths recorded by Git as symlinks.
+ * @returns the config source text.
+ */
+export function readCordisConfig(file: string, repoRoot: string, symlinks: ReadonlySet<string>): string {
+  const normalized = file.replaceAll('\\', '/')
+  const path = resolve(repoRoot, file)
+  if (!symlinks.has(normalized)) return readFileSync(path, 'utf8')
+  const target = lstatSync(path).isSymbolicLink() ? readlinkSync(path) : readFileSync(path, 'utf8')
+  const resolvedTarget = resolve(dirname(path), target)
+  const relativeTarget = relative(resolve(repoRoot), resolvedTarget)
+  if (relativeTarget === '..' || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) {
+    throw new Error(`${normalized}: tracked symlink target leaves the repository`)
+  }
+  return readFileSync(resolvedTarget, 'utf8')
+}
+
+/**
+ * Extract Git's tracked symbolic-link paths from `ls-files --stage -z` output.
+ * @param index - NUL-delimited Git index records.
+ * @returns slash-normalized paths whose index mode is `120000`.
+ */
+export function trackedSymlinkPathsFromIndex(index: string): Set<string> {
+  const paths = new Set<string>()
+  for (const record of index.split('\0')) {
+    const separator = record.indexOf('\t')
+    if (separator < 0 || !/^120000 [^ ]+ \d+$/.test(record.slice(0, separator))) continue
+    paths.add(record.slice(separator + 1).replaceAll('\\', '/'))
+  }
+  return paths
 }
 
 /**

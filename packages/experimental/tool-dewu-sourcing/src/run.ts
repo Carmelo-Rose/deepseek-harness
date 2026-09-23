@@ -8,10 +8,11 @@
  * default first device. Each worker waits a jittered gap between its own
  * searches. A Dewu risk-control block (exit 2) or a missing serial (exit 3
  * `device_unavailable`) stops only that worker and returns its in-flight
- * offer to the queue for the remaining phones — no retry on the blocked
- * account, no captcha handling. A 1688 catalog block still fails the whole
- * run. Everything concluded so far is already on disk, and re-running the
- * same command resumes from `state.json`.
+ * offer to the shared queue. Remaining workers drain returned offers after
+ * current searches settle; stopped devices are not retried and captchas are
+ * not handled. A 1688 catalog block still fails the whole run. Everything
+ * concluded so far is already on disk, and re-running the same command
+ * resumes from `state.json`.
  *
  * Images are copied through `node:fs/promises` rather than `ctx.fs`, because
  * the sources are the two external bridge trees outside the tenant sandbox
@@ -26,7 +27,7 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { BridgeCliError, readManifest, runBridgeSearch, warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { DewuProductCard } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { CatalogItem } from './catalog.ts'
-import { listCatalogOffers } from './catalog.ts'
+import { listCatalogOffers, listDirectOffers } from './catalog.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
 import type { JudgeCandidate } from './judge.ts'
@@ -43,15 +44,33 @@ const MEDIA_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.webp': 'image/webp',
 }
 
-/** What one screening run should cover. */
-export interface SourcingRequest {
+/** One catalog source in a mixed screening run. */
+export interface CatalogSourcingSource {
+  readonly kind: 'catalog'
   /** 1688 factory or catalog URL. */
   readonly url: string
   /** Category to screen, matched by inclusion inside catalog.mjs. */
   readonly category: string
-  /** Maximum offers to screen in this run. */
+  /** Maximum offers to screen from this catalog. */
   readonly limit: number
 }
+
+/** One direct 1688 product source in a mixed screening run. */
+export interface ProductSourcingSource {
+  readonly kind: 'product'
+  /** Canonical 1688 detail URL. */
+  readonly url: string
+  /** Numeric offer id extracted at the tool boundary. */
+  readonly offerId: string
+}
+
+/** One source in a mixed screening run. */
+export type SourcingSource = CatalogSourcingSource | ProductSourcingSource
+
+/** What one screening run should cover. */
+export type SourcingRequest =
+  | { readonly url: string; readonly category: string; readonly limit: number }
+  | { readonly sources: readonly SourcingSource[] }
 
 /** How many qualified offers `renderSourcingJobOutput` embeds with main-image markdown. */
 export const QUALIFIED_GALLERY_LIMIT = 10
@@ -256,8 +275,8 @@ function deviceLabel(serial: string | undefined): string {
  *
  * Offers already concluded by an earlier run of the same URL and category are
  * skipped. A Dewu risk-control block or a missing serial stops only that
- * phone's worker; remaining phones keep screening. A 1688 catalog failure
- * still rejects the whole run.
+ * phone's worker; remaining phones drain the shared queue after current
+ * searches settle. A 1688 catalog failure still rejects the whole run.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
  * @param request - the URL, category, and offer cap to screen.
@@ -275,17 +294,43 @@ export async function runSourcing(
   if (apiKey === undefined) {
     throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
   }
-  const reportDir = resolveReportDir(config.reportRoot, request.url, request.category)
+  const sources: readonly SourcingSource[] = 'sources' in request
+    ? request.sources
+    : [{ kind: 'catalog', url: request.url, category: request.category, limit: request.limit }]
+  const singleCatalog = sources.length === 1 && sources[0]?.kind === 'catalog' ? sources[0] : undefined
+  const sourceIdentity = singleCatalog?.url ?? JSON.stringify(sources)
+  const categoryIdentity = singleCatalog?.category ?? (sources.every(source => source.kind === 'product') ? 'products' : 'mixed')
+  const reportDir = resolveReportDir(config.reportRoot, sourceIdentity, categoryIdentity)
   const rows = [...await readSourcingRows(reportDir)]
   const concluded = new Set(rows.map(row => row.offerId))
   await mkdir(join(reportDir, 'images'), { recursive: true })
   await mkdir(join(reportDir, 'dewu'), { recursive: true })
 
-  const listing = await listCatalogOffers(ctx, config, signal, request)
-  const queue = listing.items.filter(item => !concluded.has(item.offerId))
+  const directSources = sources.filter((source): source is ProductSourcingSource => source.kind === 'product')
+  const directListing = directSources.length === 0
+    ? undefined
+    : await listDirectOffers(ctx, config, signal, directSources.map(source => source.url))
+  const directById = new Map(directListing?.items.map(item => [item.offerId, item]))
+  const items: CatalogItem[] = []
+  const seen = new Set<string>()
+  for (const source of sources) {
+    if (source.kind === 'product') {
+      const item = directById.get(source.offerId)
+      if (item === undefined) throw new Error(`catalog.mjs offers 没有返回商品 ${source.offerId}`)
+      if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
+      continue
+    }
+    const listing = await listCatalogOffers(ctx, config, signal, source)
+    for (const item of listing.items) {
+      if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
+    }
+  }
+  const queue = items.filter(item => !concluded.has(item.offerId))
   const pendingAtStart = queue.length
-  const state = { sourceUrl: request.url, category: listing.category === '' ? request.category : listing.category }
+  const state = { sourceUrl: sourceIdentity, category: categoryIdentity }
   const stopReasons: string[] = []
+  const stoppedSerials = new Set<string | undefined>()
+  const searchedSerials = new Set<string | undefined>()
   const exclusive = createExclusive()
 
   const takeItem = (): Promise<CatalogItem | undefined> => exclusive(() => queue.shift())
@@ -303,22 +348,22 @@ export async function runSourcing(
    * @param serial - adb serial for this worker, or undefined for the default device.
    */
   const runWorker = async (serial: string | undefined): Promise<void> => {
-    let first = true
     for (;;) {
       const item = await takeItem()
       if (item === undefined) return
-      if (!first) await throttle(config.searchGapMs, signal)
+      if (searchedSerials.has(serial)) await throttle(config.searchGapMs, signal)
       if (signal.aborted) {
         await returnItem(item)
         return
       }
-      first = false
+      searchedSerials.add(serial)
       try {
         await recordRow(await screenOffer(ctx, config, apiKey, reportDir, item, signal, serial))
       } catch (error: unknown) {
         if (error instanceof BridgeCliError && (error.exitCode === 2 || error.deviceUnavailable)) {
           await returnItem(item)
           stopReasons.push(`${deviceLabel(serial)}：${error.message}`)
+          stoppedSerials.add(serial)
           return
         }
         await recordRow({
@@ -343,7 +388,12 @@ export async function runSourcing(
     // bridge.py child, whose managed Job then owns a daemon meant to outlive
     // every search.
     await warmUpAdbServer(ctx, signal)
-    await Promise.all(slots.map(serial => runWorker(serial)))
+    let activeSlots = slots
+    while (queue.length > 0 && activeSlots.length > 0 && !signal.aborted) {
+      await Promise.all(activeSlots.map(serial => runWorker(serial)))
+      // A stopped device may return its item after another worker saw an empty queue.
+      activeSlots = activeSlots.filter(serial => !stoppedSerials.has(serial))
+    }
     await writeSourcingReport(reportDir, { ...state, rows })
   }
 
@@ -354,8 +404,8 @@ export async function runSourcing(
   return {
     reportDir,
     reportPath: join(reportDir, 'report.csv'),
-    listed: listing.items.length,
-    skipped: listing.items.length - pendingAtStart,
+    listed: items.length,
+    skipped: items.length - pendingAtStart,
     tally: tallySourcing(rows),
     qualified: projectQualifiedGallery(reportDir, rows),
     ...stoppedReason === undefined ? {} : { stoppedReason },

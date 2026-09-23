@@ -81,7 +81,7 @@ describe('summary blank = conversation not started', () => {
       vi.setSystemTime(new Date(1_000))
       const { ctx, remote, attach } = await harness()
       const session = ctx.sessions.create()
-      attach(session)
+      await attach(session)
       vi.setSystemTime(new Date(2_000))
       session.append('image2/job-start', {} as never)
 

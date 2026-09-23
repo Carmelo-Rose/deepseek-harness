@@ -116,7 +116,7 @@ export const image2JobDefinition: ConversationNodeDefinition<Image2JobState> = {
     const data = payloadOf(match.event)
     if (data === undefined) return _context.state
     const ended = match.event.type === 'image2/job-end'
-    const settledOnce = (_context.state?.settledOnce === true) || ended
+    const settledOnce = _context.state.settledOnce || ended
     return stateOf(data, ended, settledOnce)
   },
   buildViewNode: (context): ChatConversationViewNode | null => {

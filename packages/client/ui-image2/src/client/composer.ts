@@ -584,6 +584,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.attachments.structured', () => ctx.slots.register({
     name: 'conversation.input.attachments.structured',
     locale: NS,
+    store: image2Store,
   }, StructuredAttachments))
 
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({

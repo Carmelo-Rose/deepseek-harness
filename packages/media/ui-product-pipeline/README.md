@@ -1,5 +1,5 @@
 ---
-description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a composer tool chip whose product-code picker fills the composer with a product-set prompt for the agent to send."
+description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a composer tool chip whose configuration panel fills the composer with a product-set prompt for the agent to send."
 kind: "package-reference"
 ---
 
@@ -9,14 +9,21 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-
-The **Product set** entry selects a product folder, deliverable range, and template from brand/category shelves. Heart U is selected initially. Shomarne’s scarf shelf offers Original model and New model templates, both for images only. Unsupported ranges remain visible but disabled; selecting a template moves an unsupported range to its first supported choice. Selection writes the folder, range, localized template name, and `workflowId` into a composer draft without sending it. Progress and results arrive through `product_set` and `job_output`.
+Choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation.
 
 ## Table of Contents
 
+- [Configure a product set](#configure-a-product-set)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
+
+<a id="configure-a-product-set"></a>
+## Configure a product set
+
+The **Product set** chip is a summary, not an editor: pressing it opens one centered configuration dialog holding the product code, the deliverable range, and the detail template. The range is one of 主图＋SKU, 详情图, or 整套 — the complete set covers main images, SKU images, and detail pages. Templates are shelved by brand and category, each card pairing a thumbnail with its name; the thumbnail opens enlarged, and a template the current range cannot use is dimmed and says why. Picking a template never moves the range, and switching to a range the template cannot serve clears it and asks for another. Confirming writes the folder, the range, the localized template name, and `workflowId` into a composer draft without sending it. The idle chip then reads just 商品套图, and restates the confirmed 货号 · 范围 on its target segment once focused; pressing it edits the selection again, while the close control leaves the mode with the selection and the draft kept. Replacing a draft the operator typed asks first. Progress and results arrive through `product_set` and `job_output`.
+
+Each range card carries a one-line hint naming what it produces; the product-code list scrolls independently. Enlarged previews appear above the configuration panel. Changing the selection, draft, or template catalog cancels pending draft-replacement confirmation; confirmation remains unavailable while required templates are loading or missing.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -33,8 +40,8 @@ No direct effect. After the operator sends, the user message enters the next mod
 
 - **Overlay only** — the default `dsh-web-app` and `dsh-api-remotes` rosters do not insert this row; the product-pipeline overlay mounts it with the kernel.
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under `sourceRoot` and skips hidden directory names; very deep trees may omit folders.
-- **Listing cache** — the browser keeps the list only for the page lifetime; refresh after network-drive changes.
-- **No retry picker** — the chip carries the range and the template, but `onlyMain` / `onlySlots` retries still happen through follow-up conversation with the agent tool, not a structured picker.
+- **Listing cache** — the browser keeps the list only for the page lifetime; refresh it from the panel after network-drive changes.
+- **No retry picker** — the panel carries the range and the template, but `onlyMain` / `onlySlots` retries still happen through follow-up conversation with the agent tool, not a structured picker.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -42,7 +49,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers the selected product, scope, and template, range, and template id. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes, and keep the template picker's copy consistent with `listTemplates` — the picker renders the bundle's own localized `name` and its packaged preview under a shelf heading built from the bundle's brand and category labels, leaving the bundle's paid / information counts and `description` to the catalog rather than the row, and a failed listing surfaces as a disabled error row rather than an empty menu. Shelf order is the Host's: the picker opens a heading wherever the brand or category id changes and renders rows within one shelf in the order the Host returned them, never re-sorting the catalog.
+The chip is built on the shared `ModeChip` primitive and holds no engaged flag of its own: `ctx.conversation.toolFocus` owns whether the mode is on, and the store remembers the selected product, range, and template id. The panel is portaled to the body and centered in the viewport, so the complete configuration stays visually separate from the composer; it declares dialog semantics and uses native radios rather than the `Menu` primitive's arrow-key and Tab arbitration, so a range or template row behaves the way a form's does. Every value it holds is pending: only confirmation moves the store and the composer, so cancel, Escape, and an outside press all restore the last confirmed state. The draft guard compares the live draft against the exact string this chip last wrote during the current mount — an empty draft, or its own previous fill, is overwritten directly, and anything else asks first instead of guessing at edits from string comparison. Keep the chip label, prompt template, and the refresh behavior consistent with the product-pipeline kernel's `listCandidates` contract when either side changes, and keep the panel's copy consistent with `listTemplates` — it renders the bundle's own localized `name` and `description` and its packaged preview under a shelf heading built from the bundle's brand and category labels, leaving the bundle's paid / information counts to the catalog, and a failed listing surfaces as a retry rather than an empty section. Shelf order is the Host's: the panel opens a heading wherever the brand or category id changes and renders rows within one shelf in the order the Host returned them, never re-sorting the catalog. `main-sku` shows no template section and writes no template parameter; switching to it keeps the stored template for the way back, because that branch never consults one.
 
 No runtime invariant companion is published; browser slot registrations are effects owned by the browser client, and this package contributes no Host event or data relation.
 

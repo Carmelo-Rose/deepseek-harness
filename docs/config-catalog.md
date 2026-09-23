@@ -801,6 +801,32 @@ export interface InspectorOptions {
 
 Source: [`packages/experimental/inspector/src/index.ts:66`](../packages/experimental/inspector/src/index.ts)
 
+<a id="deepseek-aidsh-experimental-luopan-report"></a>
+
+## `@deepseek-ai/dsh-experimental-luopan-report`
+
+Requires: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
+
+```ts config-catalog
+/** Plugin config for the luopan report host plugin. */
+export interface Config {
+  /**
+   * Shared internal token file. Relative paths resolve against the backend's
+   * working directory, which the gateway supervisor sets to the repository
+   * root. Must name the same file the gateway's `luopan.tokenFile` names.
+   */
+  tokenFile?: string
+  /** Absolute path of the luopan collector's `compass.db` on this machine. */
+  dbPath?: string
+  /** How long one statement waits for the collector's write lock, in milliseconds. */
+  busyTimeoutMs?: number
+  /** Workspace registry id or path used when a delivery names no workspace. */
+  defaultWorkspace?: string
+}
+```
+
+Source: [`packages/experimental/luopan-report/src/index.ts:95`](../packages/experimental/luopan-report/src/index.ts)
+
 <a id="deepseek-aidsh-experimental-ptc-runtime-python"></a>
 
 ## `@deepseek-ai/dsh-experimental-ptc-runtime-python`
@@ -918,7 +944,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:56`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 
@@ -990,6 +1016,8 @@ export interface Config {
   dbPath?: string
   /** `scope_key` prefix used when a call names none; `video` excludes the retired `card_order_*` boards. */
   defaultScopePrefix?: string
+  /** Prefixes this deployment permits; an empty list denies every query. */
+  allowedScopePrefixes?: string[]
   /** Rounds `luopan_runs` returns when the call names no limit. */
   runsLimit?: number
   /** Events `luopan_events` returns when the call names no limit. */
@@ -1017,7 +1045,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-luopan/src/index.ts:70`](../packages/experimental/tool-luopan/src/index.ts)
+Source: [`packages/experimental/tool-luopan/src/index.ts:74`](../packages/experimental/tool-luopan/src/index.ts)
 
 <a id="deepseek-aidsh-file-reference-local"></a>
 
@@ -1282,7 +1310,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/host/webserver/src/index.ts:59`](../packages/host/webserver/src/index.ts)
+Source: [`packages/host/webserver/src/index.ts:79`](../packages/host/webserver/src/index.ts)
 
 <a id="deepseek-aidsh-image-generation"></a>
 
@@ -4030,7 +4058,7 @@ export interface Config {
 export type ToolPresentationMode = 'native' | 'ptc' | 'both'
 ```
 
-Source: [`packages/core/tools/src/index.ts:656`](../packages/core/tools/src/index.ts)
+Source: [`packages/core/tools/src/index.ts:664`](../packages/core/tools/src/index.ts)
 
 <a id="deepseek-aidsh-typert-loader"></a>
 
@@ -4403,6 +4431,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 - `@deepseek-ai/dsh-experimental-auto-review` — requires `llm` · `permissionPresets` · `sessions` · `tools` ([`packages/experimental/auto-review/src/index.ts`](../packages/experimental/auto-review/src/index.ts))
 - `@deepseek-ai/dsh-experimental-client-ui-agent-team` ([`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts))
 - `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` — requires `computerUse` · `tools` · `systemPrompt` ([`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts))
+- `@deepseek-ai/dsh-experimental-ui-dewu-sourcing` ([`packages/experimental/ui-dewu-sourcing/src/index.ts`](../packages/experimental/ui-dewu-sourcing/src/index.ts))
+- `@deepseek-ai/dsh-experimental-ui-luopan-report` ([`packages/experimental/ui-luopan-report/src/index.ts`](../packages/experimental/ui-luopan-report/src/index.ts))
 - `@deepseek-ai/dsh-experimental-ui-tool-luopan` ([`packages/experimental/ui-tool-luopan/src/index.ts`](../packages/experimental/ui-tool-luopan/src/index.ts))
 - `@deepseek-ai/dsh-fs-observation-policy` ([`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts))
 - `@deepseek-ai/dsh-fs-ssh` — requires `ssh` · `sandboxPolicy` ([`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts))

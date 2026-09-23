@@ -8,13 +8,29 @@
     "rewriteRelativeImportExtensions": false
   },
   "files": [
-    "packages/client/ui-settings-general/src/client/desktop-update-bridge.ts"
+    "packages/client/ui-settings-general/src/client/desktop-update-bridge.ts",
+    // `apps/web/tests/image2-scarf-live.e2e.ts` boots the host spine and drives
+    // `ctx.image2.generate` with the client template's prompt, aspect ratio and pose
+    // masters, so these plane-neutral data modules (they import only host-plane types,
+    // never a cordis Context) are named here like the bridge above. `files` entries
+    // bypass the `packages/client/*/src/**` exclude below, which is what the host
+    // program needs to resolve the test's relative import.
+    "packages/client/ui-image2/src/client/templates.ts",
+    "packages/client/ui-image2/src/client/constants.ts",
+    "packages/client/ui-image2/src/client/thumbnails.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-coil-band.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-knot.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-roll-collar.ts"
   ],
   "include": [
     "apps/web/product-isolation.ts",
     "apps/web/tests/default-product-isolation.e2e.ts",
     "apps/web/tests/diff-context.e2e.ts",
     "apps/web/tests/scaffold.ts",
+    "apps/web/tests/luopan-report.e2e.ts",
+    "apps/web/tests/image2-design-to-photo-live.e2e.ts",
+    "apps/web/tests/image2-design-to-photo.e2e.ts",
     "apps/web/tests/auto-review-fixture.ts",
     "apps/web/tests/auto-review-denial.e2e.ts",
     "apps/web/tests/scaffold-generation.spec.ts",
@@ -131,6 +147,11 @@
     "apps/web/tests/complex-history.perf.ts",
     "apps/web/tests/pwsh-terminal.e2e.ts",
     "apps/web/tests/workflow-run.e2e.ts",
+    // Excluded from the Client project but never named here, so no program owned it:
+    // `tsc -b` skipped it and Oxlint's type-aware rules degraded to `error` types
+    // across the file. `desktop-updates.e2e.ts` is missing from this list for the same
+    // reason but cannot be added yet — it carries four unseen TS2554 call-site errors.
+    "apps/web/tests/image2-scarf-live.e2e.ts",
     "apps/web/stress-tests/reasoning-chunks.stress.ts",
     "apps/cli/tests/**/*.ts",
     "apps/desktop/scripts/**/*.ts",
@@ -393,6 +414,7 @@
     { "path": "./packages/experimental/tool-dewu-bridge" },
     { "path": "./packages/experimental/tool-dewu-sourcing" },
     { "path": "./packages/experimental/tool-luopan" },
+    { "path": "./packages/experimental/luopan-report" },
     { "path": "./packages/experimental/agent-team-web-profile" },
     { "path": "./packages/workflow/workflow" },
     { "path": "./packages/workflow/workflow-ptc" },

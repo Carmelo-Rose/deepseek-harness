@@ -191,7 +191,7 @@ describe('MessageImage', () => {
     expect(opener.getAttribute('aria-busy')).toBeNull()
     expect(opener.getAttribute('title')).toBe(statusLabels.open)
     expect(load).toHaveBeenCalledTimes(2)
-    expect(load).toHaveBeenLastCalledWith(attachment)
+    expect(load).toHaveBeenLastCalledWith(attachment, 'display')
   })
 
   it('uses the owner display name for an unnamed thumbnail and its original-image viewer', async () => {
@@ -208,7 +208,7 @@ describe('MessageImage', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(view.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(opener)
-    expect(load).toHaveBeenLastCalledWith(unnamed)
+    expect(load).toHaveBeenLastCalledWith(unnamed, 'original')
     expect(unnamed).not.toHaveProperty('name')
   })
 

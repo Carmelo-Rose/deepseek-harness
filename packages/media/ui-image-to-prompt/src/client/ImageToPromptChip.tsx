@@ -1,4 +1,4 @@
-import { IconSparkle16, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconImagePromptOutline16, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -49,7 +49,7 @@ export function ImageToPromptChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconSparkle16 size={14} />}
+          icon={<IconImagePromptOutline16 size={14} />}
           onClick={activate}
         >
           {t('chip.label')}
@@ -60,7 +60,7 @@ export function ImageToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconSparkle16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconImagePromptOutline16 size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <ModeChip.Exit label={t('chip.close.aria')} onClick={() => { setFocus(null) }} />

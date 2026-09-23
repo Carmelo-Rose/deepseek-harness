@@ -104,7 +104,7 @@ describe('ui-sidebar-documentpreview host half', () => {
     expect(PDF_PAYLOAD_PATH).toBe('/dsh-documentpreview/pdf-payload.json')
 
     const get = recordResponse()
-    route?.handler({ method: 'GET' } as IncomingMessage, get.res)
+    await route?.handler({ method: 'GET' } as IncomingMessage, get.res)
     expect(get.state.status).toBe(200)
     expect(get.state.headers).toEqual({
       'Content-Type': 'application/json; charset=utf-8',
@@ -122,7 +122,7 @@ describe('ui-sidebar-documentpreview host half', () => {
     const [route] = await bootHost()
 
     const head = recordResponse()
-    route?.handler({ method: 'HEAD' } as IncomingMessage, head.res)
+    await route?.handler({ method: 'HEAD' } as IncomingMessage, head.res)
     expect(head.state.status).toBe(200)
     expect(head.state.headers?.['Content-Length']).toBe(String(reader.bytes.byteLength))
     expect(head.state.body).toBeUndefined()
@@ -136,7 +136,7 @@ describe('ui-sidebar-documentpreview host half', () => {
     const [route] = await bootHost()
 
     const post = recordResponse()
-    route?.handler({ method: 'POST' } as IncomingMessage, post.res)
+    await route?.handler({ method: 'POST' } as IncomingMessage, post.res)
     expect(post.state.status).toBe(405)
     expect(post.state.headers).toEqual({ Allow: 'GET, HEAD' })
     expect(post.state.body).toBeUndefined()
@@ -156,7 +156,7 @@ describe('ui-sidebar-documentpreview host half', () => {
     } as never)
 
     expect(() => { apply(ctx, Config({})) }).toThrow(
-      new RegExp(`PDF\\.js payload .* is unreadable; build @deepseek-ai/dsh-client-ui-sidebar-documentpreview`, 'u'),
+      new RegExp('PDF\\.js payload .* is unreadable; build @deepseek-ai/dsh-client-ui-sidebar-documentpreview', 'u'),
     )
     expect(reader.paths).toEqual([ARTIFACT])
     expect(routes).toEqual([])

@@ -786,6 +786,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result.',
   },
   {
+    key: 'luopanReportAccess',
+    pkg: 'tool-luopan',
+    title: 'Tenant-authorized luopan report resolution',
+    mode: 'seam',
+    implementations: ['experimental-luopan-report'],
+    consumers: ['experimental-tool-luopan'],
+    note: 'The report-delivery plugin resolves a published report for the owning Session; the board tools consume the resolution to pin queries to a frozen collector batch.',
+  },
+  {
     key: 'dynamicCordisRunner',
     pkg: 'cordis-host-runner',
     title: 'Dynamic Cordis package host runner',

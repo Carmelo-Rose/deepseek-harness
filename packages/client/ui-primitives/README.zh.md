@@ -29,6 +29,8 @@ kind: "package-library"
 
 只要 Web 客户端需要标准控件或 agent 输出渲染器，就用这些原子组件拼装功能 UI。它们只经 React 渲染，并从主题取得 `--dsw-*` 设计 token，因此无需导入主题或 slot 系统即可适配任意插件。
 
+自定义工具卡片可使用 `toolCallResultText(block)` 按顺序格式化已完成结果内容，在内容为空时显示错误名称与代码，并对运行中或空结果返回 `null`。
+
 <a id="component-catalog"></a>
 ### 组件目录
 

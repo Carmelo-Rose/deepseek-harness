@@ -14,11 +14,12 @@ Composition was a single cover-fit crop. Scarf page layouts are plate artwork fi
 
 ## Decision
 
-`modelSlots[id]` extends from `{ framing }` to a validated `ProductModelSlot` with three optional members, all checked by bundle validation before generation:
+`modelSlots[id]` extends from `{ framing }` to a validated `ProductModelSlot` with four optional members, all checked by bundle validation before generation:
 
 - `master: { asset, role: 'pose' | 'person' }` — the asset is read at validation time and must be manifest-hashed. The master becomes reference image 1, ahead of the product references, and only establishes geometry: the prompt keeps "product fidelity highest priority" and products stay the sole authority for appearance. `role: 'person'` additionally instructs preserving the reference person, face, hair, clothing, pose, background and lighting; `role: 'pose'` instructs preserving fold geometry, camera, backdrop and lighting while never sourcing colour, pattern, weave, label or fringe from the master.
 - `color: 'distributed' | 'hero'` — colourway distribution covers `distributed` slots only; a `hero` slot stays on the primary colourway.
 - `photo: { left, top, width, height, background, overlay? }` — contain-mode photograph placed at the page region on the given background, then a page-sized overlay composited on top; the overlay asset is manifest-hashed and must match the slot page dimensions exactly. In this mode the generated image is never cropped. Without `photo`, the legacy cover-fit + frame-extend path is unchanged.
+- `identityFrom: '<page id>'` — names another paid portrait whose completed JPEG becomes this page's reference image 1; [the generated-page identity note](2026-09-20-product-pipeline-generated-page-identity.md) owns that decision, its two-pass ordering, and its invalidation rules.
 
 `buildModelPrompt` shifts product references to start at image 2 when a master is present and prepends a master-reference clause; without a master the prompt is byte-identical to the previous product-first form. `validateTemplateBundle` additionally requires a detail design for any slot declaring `master` or `photo`, rejects off-page photo regions, unreadable masters, missing manifest entries, and wrong-size overlays, and makes `careAsset`/`careHeight` optional except where a `care-tiled` slot demands them (scarf bundles have no tiled display page).
 
@@ -28,7 +29,7 @@ The Shomarne / Scarf shelf ships `scarf-original-v1` (Scarf · Original model) a
 
 **Give hero pages no special colourway and keep every slot in the distribution.** Rejected: a hero or detail page would take a non-primary colourway and fight the primary-colour still life on adjacent pages.
 
-**Reuse the generated model image as identity for later pages (a per-slot subject).** Rejected in this decision: the kernel still makes no cross-page identity promise, and only an external master keeps the product references the sole authority for appearance. The README limitation now reads "a per-slot person master can supply an identity reference; model consistency across slots is not guaranteed" instead of forbidding identity references entirely.
+**Reuse the generated model image as identity for later pages (a per-slot subject).** Rejected in this decision and [shipped later](2026-09-20-product-pipeline-generated-page-identity.md) as `identityFrom`, once a style with no supplied person needed it: this decision promised no cross-page identity, and only an external master kept the product references the sole authority for appearance. The README limitation now reads "a per-slot person master or a paid portrait named by `identityFrom` can supply an identity reference; model consistency across slots is not guaranteed" instead of forbidding identity references entirely.
 
 **Fold masters into the product reference set.** Rejected: the product-fidelity clauses would then treat the person's clothing and colours as product authority; the master must precede the products and be explicitly non-authoritative for product appearance.
 
@@ -42,7 +43,7 @@ The Shomarne / Scarf shelf ships `scarf-original-v1` (Scarf · Original model) a
 - Colourways distribute only over the six model photos; still life and details stay on the primary colourway. `hero` pages exclude themselves from `allocateModelSlots` input and never consume a ranking slot.
 - Page 07 is identical bytes for every product on both scarf models, pins `fixed-07.jpg` in `manifest.json`, and its copy (article number, material, dimensions) is a fixed business output, not model-visible generation.
 - `validateTemplateBundle` now decodes master and overlay assets, so `listTemplates` pays a sharp decode for bundles that declare them.
-- Original-model sets preserve one person across pages; new-model sets make no identity promise. Both keep product fidelity as the hierarchy top — a master never supplies product colour, pattern, weave, label or fringe.
+- Original-model sets preserve one person across pages; new-model sets make no identity promise; sweet-model sets reuse a completed paid portrait as their identity source. All keep product fidelity as the hierarchy top — a person reference never supplies product colour, pattern, weave, label or fringe.
 - Detail publication scopes recovery by workflowId, so original-model and new-model runs of the same product keep separate staging trees and never mix pages.
 
 ## Testing

@@ -2,6 +2,8 @@ import { Fragment, useCallback, useMemo, useRef, useState, useSyncExternalStore 
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import clsx from 'clsx'
 import { writeClipboard } from '../clipboard.ts'
+import { IconCheckOutline16, IconCopyOutline16 } from '../icons/index.tsx'
+import { Tooltip } from '../Tooltip.tsx'
 import {
   StreamingHighlightSession, grammarLoadCount, highlightToHtml, subscribeGrammarLoaded,
 } from './highlight.ts'
@@ -51,6 +53,14 @@ const SHIKI_PRE_PROPS = {
 
 /** Completed-line group size; React reconciles groups while the DOM remains line-for-line identical. */
 const STREAMING_LINE_GROUP_SIZE = 32
+
+/**
+ * Info strings that name the absence of a grammar rather than a language.
+ * Printing one in the banner tells a reader nothing they can act on — a
+ * plain-text fence is the default state, not a fact about the block — so these
+ * get no label and keep only the copy control.
+ */
+const UNLABELLED_INFOSTRINGS = new Set(['text', 'txt', 'plain', 'plaintext'])
 
 function renderLine(line: readonly HighlightSpan[], index: number): ReactNode {
   return (
@@ -177,20 +187,39 @@ export function CodeBlock({
         <div dangerouslySetInnerHTML={{ __html: html }} />
       )
 
+  const bannerLabel = lang !== undefined && !UNLABELLED_INFOSTRINGS.has(lang.toLowerCase())
+    ? lang
+    : undefined
+
+  // A one-line fence with no grammar worth naming — a path, a URL, a single
+  // command — is content, not a listing. It keeps the banner elements (owners
+  // style and measure them) but floats the control over the content's top-right
+  // corner instead of spending a band of its own above a single row of text.
+  const bare = !lineNumbers && !trimmed.includes('\n') && bannerLabel === undefined
+
   return (
-    <div ref={rootRef} className={clsx(css.block, 'md-code-block', lineNumbers && css.numbered, className)}
+    <div ref={rootRef}
+      className={clsx(css.block, 'md-code-block', lineNumbers && css.numbered, className)}
       data-line-numbers={lineNumbers || undefined}
+      data-code-block-bare={bare || undefined}
       style={sourceLines === undefined ? undefined : {
         '--dsl-code-block-line-number-width': `${Math.max(2, String(sourceLines.length).length)}ch`,
       } as CSSProperties}>
       {/* These paired attributes are stable semantic hooks for owner styling and DOM tests. */}
-      {showHeader && <div className={css.bannerWrap}>
-        <div className={css.banner} data-code-block-banner>
-          <div className={css.infostring}>{lang ?? ''}</div>
+      {showHeader && <div className={clsx(css.bannerWrap, bare && css.bannerWrapBare)}>
+        <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
+          {bannerLabel !== undefined && <div className={css.infostring}>{bannerLabel}</div>}
           <div className={css.action}>
-            <button type="button" className={css.copyButton} onClick={onCopy}>
-              {copied ? copiedLabel : copyLabel}
-            </button>
+            <Tooltip label={copied ? copiedLabel : copyLabel} side="bottom">
+              <button
+                type="button"
+                className={css.copyButton}
+                aria-label={copied ? copiedLabel : copyLabel}
+                onClick={onCopy}
+              >
+                {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
+              </button>
+            </Tooltip>
           </div>
         </div>
       </div>}

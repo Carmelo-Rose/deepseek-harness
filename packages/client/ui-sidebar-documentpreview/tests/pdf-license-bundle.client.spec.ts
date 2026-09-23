@@ -110,7 +110,7 @@ describe('published PDF.js licenses', () => {
       // browser fetches at runtime, so that artifact names the same terms.
       const payload = JSON.parse(run(
         'tar', ['-xOf', basename(tarball), 'package/lib/pdf-payload.json'], dirname(tarball), task.timeout,
-      )) as { notices: string, workerSource: string }
+      )) as { notices: string; workerSource: string }
       const pdfRoot = dirname(require.resolve('pdfjs-dist/package.json'))
       for (const name of licenseNames) {
         const source = readFileSync(join(pdfRoot, name), 'utf8').trimEnd()

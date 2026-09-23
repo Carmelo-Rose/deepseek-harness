@@ -1,0 +1,28 @@
+.card, .panel { color: var(--fg, inherit); font-size: 13px; line-height: 1.5; }
+.card { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 16px; margin: 12px 0; }
+.card small, .panel small { display: block; opacity: .65; overflow-wrap: anywhere; }
+.card p, .panel p { margin: 6px 0; }
+.card button, .panel button, .message button { cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 6px; padding: 6px 10px; color: inherit; background: transparent; }
+.card button { margin-top: 12px; }
+.badge { display: inline-block; margin: 2px 8px 2px 0; opacity: .8; }
+.panel { height: 100%; min-height: 0; overflow: auto; padding: 16px; box-sizing: border-box; }
+.panel h2 { font-size: 16px; margin: 0 0 6px; }
+.tabs, .pager { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.tabs button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); font-weight: 600; }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.filters label, .ask label { display: flex; flex-direction: column; gap: 4px; }
+.filters input, .filters select, .ask textarea { color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 6px; min-width: 0; padding: 6px; font: inherit; }
+.rows { height: 48vh; min-height: 220px; overflow: auto; margin-top: 8px; }
+.row { position: absolute; width: 100%; top: 0; left: 0; box-sizing: border-box; display: flex; align-items: start; gap: 12px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.row img { width: 64px; height: 64px; flex-shrink: 0; object-fit: contain; border-radius: 6px; }
+.details { min-width: 0; overflow-wrap: anywhere; }
+.details a { color: inherit; font-weight: 600; }
+.details p { font-size: 12px; }
+.pager { justify-content: space-between; }
+.panel button:disabled { opacity: .4; cursor: default; }
+.ask { margin-top: 16px; display: grid; gap: 8px; }
+.ask textarea { min-height: 64px; resize: vertical; }
+.message { padding: 16px; display: flex; gap: 12px; align-items: center; }
+.overlay { position: fixed; inset: 0; z-index: 10000; background: rgb(0 0 0 / 45%); display: grid; place-items: center; padding: 24px; }
+.dialog { background: var(--background-primary, Canvas); color: CanvasText; border-radius: 12px; padding: 24px; max-width: 420px; }
+.dialog button, .dialog a { margin-right: 12px; }

@@ -26,6 +26,7 @@ const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.
 const fakeBridge = fileURLToPath(new URL('./fixtures/fake-bridge.py', import.meta.url))
 const SOURCE_URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-execute'
 const CATEGORY = '帽子'
+const SOURCES = [{ kind: 'catalog', url: SOURCE_URL, category: CATEGORY, limit: 1 }] as const
 
 let ctx: Context
 let fiber: Awaited<ReturnType<Context['plugin']>>
@@ -118,6 +119,13 @@ describe('alibaba_catalog execute', () => {
     const value = result.value as { mode: string; categories: Array<{ name: string; count?: number }> }
     expect(value.mode).toBe('categories')
     expect(value.categories).toEqual([{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }])
+    expect((result as { readonly meta?: unknown }).meta).toEqual({
+      dewuSourcing: {
+        kind: 'categories',
+        url: SOURCE_URL,
+        categories: [{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }],
+      },
+    })
     expect(resultText(result)).toContain('该店铺共 2 个品类')
     expect(resultText(result)).toContain('帽子/头巾（1043 个商品）')
     expect(resultText(result)).toContain('围巾')
@@ -172,17 +180,17 @@ describe('alibaba_catalog execute', () => {
 describe('dewu_sourcing_run execute', () => {
   it('fails loud when the jobs service is not mounted', async () => {
     await mountSourcing(false)
-    const result = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY })
+    const result = await execute('dewu_sourcing_run', { sources: SOURCES })
     expect(result.isError).toBe(true)
     expect(resultText(result)).toContain('background jobs unavailable')
   })
 
   it('rejects blank fields, a bad limit, and an already-aborted tool body', async () => {
     await mountSourcing(true)
-    const blank = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: '  ' })
+    const blank = await execute('dewu_sourcing_run', { sources: [{ kind: 'catalog', url: SOURCE_URL, category: '  ' }] })
     expect(blank.isError).toBe(true)
     expect(resultText(blank)).toContain('category must be a non-empty string')
-    const badLimit = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 201 })
+    const badLimit = await execute('dewu_sourcing_run', { sources: [{ kind: 'catalog', url: SOURCE_URL, category: CATEGORY, limit: 201 }] })
     expect(badLimit.isError).toBe(true)
     expect(resultText(badLimit)).toContain('limit must be an integer')
 
@@ -191,7 +199,7 @@ describe('dewu_sourcing_run execute', () => {
     const controller = new AbortController()
     controller.abort()
     await expect(tool!.execute(
-      { url: SOURCE_URL, category: CATEGORY },
+      { sources: SOURCES.map(source => ({ ...source })) },
       {
         signal: controller.signal,
         callId: ToolCallId('aborted-body'),
@@ -222,16 +230,16 @@ describe('dewu_sourcing_run execute', () => {
   it('starts a background job and settles a clean completed run', async () => {
     await mountSourcing(true)
     setBridgeScenario({ mode: 'empty' })
-    const call = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 1 })
+    const call = await execute('dewu_sourcing_run', { sources: SOURCES })
     expect(call.isError).toBe(false)
     const value = call.value as { kind: string; jobId: string }
     expect(value.kind).toBe('background')
     expect(value.jobId).toMatch(/^dewu-sourcing-\d+$/)
     expect(resultText(call)).toContain(`已启动后台筛款任务 ${value.jobId}`)
-    expect(ctx.tools.get('dewu_sourcing_run')?.presentCall?.({ url: SOURCE_URL, category: CATEGORY }))
-      .toMatchObject({ title: '得物筛款', rawInput: `${SOURCE_URL} · ${CATEGORY}` })
+    expect(ctx.tools.get('dewu_sourcing_run')?.presentCall?.({ sources: SOURCES }))
+      .toMatchObject({ title: '得物筛款', rawInput: '1 个来源' })
     expect(ctx.tools.get('dewu_sourcing_run')?.presentResult?.(
-      { url: SOURCE_URL, category: CATEGORY },
+      { sources: SOURCES },
       { content: call.content, isError: false },
     )).toMatchObject({ title: '得物筛款' })
 
@@ -241,12 +249,27 @@ describe('dewu_sourcing_run execute', () => {
     expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('无同款 1')
   })
 
+  it('screens a catalog and direct product in one background job', async () => {
+    await mountSourcing(true)
+    setBridgeScenario({ mode: 'empty' })
+    const call = await execute('dewu_sourcing_run', {
+      sources: [
+        { kind: 'catalog', url: SOURCE_URL, category: CATEGORY, limit: 1 },
+        { kind: 'product', url: 'https://detail.1688.com/offer/778899.html' },
+      ],
+    })
+    const value = call.value as { jobId: string }
+    const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
+    expect(settled.status).toBe('completed')
+    expect(ctx.jobs.read(JobId(value.jobId)).text).toContain('本次列出 2 个')
+  })
+
   it('stringifies a non-Error job failure', async () => {
     await mountSourcing(true)
     const runMod = await import('@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/run.ts')
     const spy = vi.spyOn(runMod, 'runSourcing').mockRejectedValueOnce('catalog exploded')
     try {
-      const call = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 1 })
+      const call = await execute('dewu_sourcing_run', { sources: SOURCES })
       const value = call.value as { jobId: string }
       const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
       expect(settled.status).toBe('failed')
@@ -259,7 +282,7 @@ describe('dewu_sourcing_run execute', () => {
   it('marks partial-success when the run records a failed offer', async () => {
     await mountSourcing(true)
     setBridgeScenario({ mode: 'nocrops' })
-    const call = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 1 })
+    const call = await execute('dewu_sourcing_run', { sources: SOURCES })
     const value = call.value as { jobId: string }
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
@@ -270,7 +293,7 @@ describe('dewu_sourcing_run execute', () => {
   it('marks the job failed when the catalog CLI rejects the whole batch', async () => {
     await mountSourcing(true)
     setCatalogScenario({ mode: 'blocked' })
-    const call = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 1 })
+    const call = await execute('dewu_sourcing_run', { sources: SOURCES })
     const value = call.value as { jobId: string }
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('failed')
@@ -281,7 +304,7 @@ describe('dewu_sourcing_run execute', () => {
   it('marks the job cancelled when kill aborts a long catalog hold', async () => {
     await mountSourcing(true)
     setCatalogScenario({ mode: 'ok', holdMs: 5_000 })
-    const call = await execute('dewu_sourcing_run', { url: SOURCE_URL, category: CATEGORY, limit: 1 })
+    const call = await execute('dewu_sourcing_run', { sources: SOURCES })
     const value = call.value as { jobId: string }
     expect(ctx.jobs.kill(JobId(value.jobId))).toBe('requested')
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)

@@ -14,6 +14,8 @@ import {
   metadataExpressionErrors,
   packageTestFixtureDependencyErrors,
   packageTestPluginDependencyErrors,
+  readCordisConfig,
+  trackedSymlinkPathsFromIndex,
 } from './verify-cordis-config.ts'
 
 describe('verify-cordis-config metadata expressions', () => {
@@ -44,6 +46,45 @@ describe('verify-cordis-config metadata expressions', () => {
       '[0]',
     )
     expect(problems.some(problem => problem.includes('[0].disabled: disabled expression does not parse'))).toBe(true)
+  })
+})
+
+describe('tracked Cordis config symlinks', () => {
+  it('reads a tracked symlink placeholder as the target config on Windows', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-cordis-symlink-'))
+    try {
+      const source = join(fixture, 'snapshots/acp/cordis.yml')
+      const link = join(fixture, 'apps/cli/tests/profiles/acp/cordis.yml')
+      mkdirSync(join(fixture, 'snapshots/acp'), { recursive: true })
+      mkdirSync(join(fixture, 'apps/cli/tests/profiles/acp'), { recursive: true })
+      writeFileSync(source, '- name: example\n')
+      writeFileSync(link, '../../../../../snapshots/acp/cordis.yml')
+      const symlinks = trackedSymlinkPathsFromIndex(
+        '120000 0123456789abcdef0123456789abcdef01234567 0\tapps/cli/tests/profiles/acp/cordis.yml\0',
+      )
+
+      expect(readCordisConfig(
+        'apps/cli/tests/profiles/acp/cordis.yml',
+        fixture,
+        symlinks,
+      )).toBe('- name: example\n')
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves ordinary files untouched and rejects targets outside the repository', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-cordis-symlink-scope-'))
+    try {
+      writeFileSync(join(fixture, 'config.yml'), '[]\n')
+      expect(readCordisConfig('config.yml', fixture, new Set())).toBe('[]\n')
+
+      writeFileSync(join(fixture, 'outside-link.yml'), '..')
+      expect(() => readCordisConfig('outside-link.yml', fixture, new Set(['outside-link.yml'])))
+        .toThrow('tracked symlink target leaves the repository')
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
   })
 })
 

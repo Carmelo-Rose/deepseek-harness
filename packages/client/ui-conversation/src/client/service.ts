@@ -246,12 +246,14 @@ function sniffImageMediaType(data: Uint8Array): ImageMediaType | undefined {
     return 'image/png'
   }
   if (data.length >= 6) {
-    const head = String.fromCharCode(data[0]!, data[1]!, data[2]!, data[3]!, data[4]!, data[5]!)
+    const head = String.fromCharCode(
+      data[0] ?? 0, data[1] ?? 0, data[2] ?? 0, data[3] ?? 0, data[4] ?? 0, data[5] ?? 0,
+    )
     if (head === 'GIF87a' || head === 'GIF89a') return 'image/gif'
   }
   if (data.length >= 12
-    && String.fromCharCode(data[0]!, data[1]!, data[2]!, data[3]!) === 'RIFF'
-    && String.fromCharCode(data[8]!, data[9]!, data[10]!, data[11]!) === 'WEBP') {
+    && String.fromCharCode(data[0] ?? 0, data[1] ?? 0, data[2] ?? 0, data[3] ?? 0) === 'RIFF'
+    && String.fromCharCode(data[8] ?? 0, data[9] ?? 0, data[10] ?? 0, data[11] ?? 0) === 'WEBP') {
     return 'image/webp'
   }
   return undefined

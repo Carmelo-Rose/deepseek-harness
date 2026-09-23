@@ -49,12 +49,15 @@ export {
   resolveChromeStartCmd,
 } from './cdp.ts'
 export type { CatalogCategory, CatalogItem, CatalogListing } from './catalog.ts'
-export { listCatalogCategories, listCatalogOffers } from './catalog.ts'
+export { listCatalogCategories, listCatalogOffers, listDirectOffers } from './catalog.ts'
 export type { JudgeCandidate, JudgeFailed, JudgeMatch, JudgeNone, JudgeOutcome, JudgeSettings } from './judge.ts'
 export { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
 export type { SourcingRow, SourcingState, SourcingStatus, SourcingTally } from './report.ts'
 export { readSourcingRows, renderReportCsv, resolveReportDir, sourcingRunSlug, tallySourcing, writeSourcingReport } from './report.ts'
-export type { QualifiedGalleryItem, SourcingRequest, SourcingRunResult } from './run.ts'
+export type {
+  CatalogSourcingSource, ProductSourcingSource, QualifiedGalleryItem,
+  SourcingRequest, SourcingRunResult, SourcingSource,
+} from './run.ts'
 export {
   QUALIFIED_GALLERY_LIMIT,
   markdownLocalImagePath,
@@ -75,12 +78,11 @@ export interface AlibabaCatalogArgs {
 
 /** `dewu_sourcing_run` tool arguments. */
 export interface DewuSourcingRunArgs {
-  /** 1688 factory or catalog URL. */
-  url: string
-  /** Category to screen. */
-  category: string
-  /** Maximum offers to screen; defaults to the configured `defaultLimit`. */
-  limit?: number
+  /** Catalogs and direct products to screen in source order. */
+  sources: Array<
+    | { kind: 'catalog'; url: string; category: string; limit?: number }
+    | { kind: 'product'; url: string }
+  >
 }
 
 /** One offer on the `alibaba_catalog` output value. */
@@ -169,6 +171,48 @@ function requireText(tool: string, field: string, value: unknown): string {
   return text
 }
 
+/** Validate, canonicalize, and deduplicate one mixed sourcing request. */
+function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): import('./run.ts').SourcingSource[] {
+  if (!Array.isArray(args.sources) || args.sources.length === 0) {
+    throw new Error('dewu_sourcing_run: sources must contain at least one source')
+  }
+  const sources: import('./run.ts').SourcingSource[] = []
+  const seenCatalogs = new Set<string>()
+  const seenProducts = new Set<string>()
+  let estimated = 0
+  for (const [index, source] of args.sources.entries()) {
+    const urlText = requireText('dewu_sourcing_run', `sources[${String(index)}].url`, source.url)
+    let url: URL
+    try { url = new URL(urlText) } catch { throw new Error(`dewu_sourcing_run: sources[${String(index)}].url must be a valid URL`) }
+    const host = url.hostname.toLowerCase()
+    if (url.protocol !== 'https:' || (host !== '1688.com' && !host.endsWith('.1688.com'))) {
+      throw new Error(`dewu_sourcing_run: sources[${String(index)}].url must be an HTTPS 1688 URL`)
+    }
+    url.hash = ''
+    if (source.kind === 'product') {
+      const match = url.pathname.match(/\/offer\/(\d+)\.html\/?$/u)
+      if (match === null) throw new Error(`dewu_sourcing_run: product source ${String(index)} must end in /offer/<id>.html`)
+      const offerId = match[1] as string
+      if (seenProducts.has(offerId)) continue
+      seenProducts.add(offerId)
+      sources.push({ kind: 'product', offerId, url: `https://detail.1688.com/offer/${offerId}.html` })
+      estimated += 1
+      continue
+    }
+    const category = requireText('dewu_sourcing_run', `sources[${String(index)}].category`, source.category)
+    const limit = resolveLimit('dewu_sourcing_run', source.limit, fallbackLimit)
+    const key = `${url.toString()}\0${category}`
+    if (seenCatalogs.has(key)) continue
+    seenCatalogs.add(key)
+    sources.push({ kind: 'catalog', url: url.toString(), category, limit })
+    estimated += limit
+  }
+  if (estimated > 200) {
+    throw new Error(`dewu_sourcing_run: the batch may resolve ${String(estimated)} offers; reduce it to 200 or fewer`)
+  }
+  return sources
+}
+
 /**
  * Register `alibaba_catalog` and `dewu_sourcing_run` into `ctx.tools`.
  * @param ctx - Cordis context carrying the tool registry and the optional job registry.
@@ -237,6 +281,15 @@ export function apply(ctx: Context, config: Config): void {
         },
       },
       render: (_args, value) => [{ type: 'text', text: formatCatalogText(value) }],
+      presentationMeta: (args, value) => value.mode === 'categories'
+        ? {
+          dewuSourcing: {
+            kind: 'categories',
+            url: args.url.trim(),
+            categories: value.categories,
+          },
+        }
+        : {},
     },
     timeoutMs: resolved.timeoutMs,
     presentCall: args => ({
@@ -284,9 +337,9 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'dewu_sourcing_run',
-    description: '批量筛款：抓 1688 某个品类的商品 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 '
+    description: '批量筛款：读取多个 1688 目录或商品详情链接 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 '
       + '→ 把「无同款（可做）/有同款（不建议做）/筛选异常（可重跑）」写成 report.csv、qualified.txt 和主图与截图落盘。'
-      + '必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。'
+      + '商品详情链接不需要品类并且全部筛选；每个目录来源必须先确定品类。目录只有一个品类时直接使用；有多个时用 alibaba_catalog 查清后一次性问用户，不要自己猜。'
       + '立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。'
       + '任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及无同款清单'
       + '（主图 markdown 图片 + 1688 链接）。把无同款清单原样写入回复，让用户直接看见主图和可点链接；'
@@ -295,19 +348,32 @@ export function apply(ctx: Context, config: Config): void {
       + '得物侧可按配置的多台手机并行；某一台风控/验证码只停那一路，其他账号继续，需要人处理完那台手机后再重跑同一条命令（已完成的商品会自动跳过）。'
       + '1688 目录被风控拦下时整批立刻停并在 job 输出里说明。',
     parameters: {
-      url: {
-        type: 'string',
+      sources: {
+        type: 'array',
         required: true,
-        description: '1688 factory or catalog page URL to screen.',
-      },
-      category: {
-        type: 'string',
-        required: true,
-        description: 'Category to screen, matched by inclusion (`帽子` matches `帽子/头巾`). Ask the user when they did not name one.',
-      },
-      limit: {
-        type: 'integer',
-        description: `Maximum offers to screen. Defaults to ${String(resolved.defaultLimit)}.`,
+        description: 'Catalog and direct-product sources in screening order. The estimated total must not exceed 200 offers.',
+        items: {
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                kind: { type: 'string', required: true, const: 'catalog' },
+                url: { type: 'string', required: true },
+                category: { type: 'string', required: true },
+                limit: { type: 'integer', description: `Maximum offers from this catalog. Defaults to ${String(resolved.defaultLimit)}.` },
+              },
+            },
+            {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                kind: { type: 'string', required: true, const: 'product' },
+                url: { type: 'string', required: true },
+              },
+            },
+          ],
+        },
       },
     },
     output: {
@@ -328,7 +394,7 @@ export function apply(ctx: Context, config: Config): void {
       card: 'generic',
       title: '得物筛款',
       kind: 'other',
-      rawInput: `${args.url} · ${args.category}`,
+      rawInput: `${String(args.sources.length)} 个来源`,
     }),
     presentResult: (_args, result) => ({
       card: 'generic',
@@ -336,9 +402,7 @@ export function apply(ctx: Context, config: Config): void {
       content: result.content,
     }),
     execute(args: DewuSourcingRunArgs, exec) {
-      const url = requireText('dewu_sourcing_run', 'url', args.url)
-      const category = requireText('dewu_sourcing_run', 'category', args.category)
-      const limit = resolveLimit('dewu_sourcing_run', args.limit, resolved.defaultLimit)
+      const sources = resolveSources(args, resolved.defaultLimit)
       const jobs = ctx.get('jobs')
       if (jobs === undefined) {
         throw new Error('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
@@ -349,14 +413,16 @@ export function apply(ctx: Context, config: Config): void {
         throw error
       }
       const controller = new AbortController()
+      const catalogs = sources.filter(source => source.kind === 'catalog').length
+      const products = sources.length - catalogs
       const jobId = jobs.start({
         kind: 'dewu-sourcing',
-        label: `dewu-sourcing ${category}`,
+        label: `dewu-sourcing ${String(catalogs)} catalogs ${String(products)} products`,
         /* v8 ignore next -- owner forwarding needs a live AgentRegistry; unowned jobs cover start/settle here */
         ...exec.agent ? { owner: exec.agent } : {},
         run: () => ({
           cancel: () => { controller.abort() },
-          done: runSourcing(ctx, resolved, { url, category, limit }, controller.signal).then(
+          done: runSourcing(ctx, resolved, { sources }, controller.signal).then(
             result => ({
               status: 'completed' as const,
               output: renderSourcingJobOutput(result),

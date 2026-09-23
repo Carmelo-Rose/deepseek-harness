@@ -176,6 +176,7 @@ describe('real Loader composition', () => {
       useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
         useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
       actions: store.actions,
+      useInput: <T,>(select: (state: { draft: string }) => T): T => select({ draft: '' }),
       useToolFocus: (select: (id: string | null) => string | null): string | null => select('product-pipeline'),
       useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
         select([{ id: 'product-pipeline', label: '商品套图' }]),
@@ -184,9 +185,10 @@ describe('real Loader composition', () => {
       inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
     } as unknown as ProductPipelineChipProps} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '选择待生成货号' }))
-    await waitFor(() => { expect(screen.getByRole('menuitem', { name: /sku-1/ })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('menuitem', { name: /sku-1/ }))
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    await waitFor(() => { expect(screen.getByRole('radio', { name: /^sku-1/ })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('radio', { name: /^sku-1/ }))
+    fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
 
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1\n生成范围：主图＋SKU（range=main-sku）')
     expect(submit).not.toHaveBeenCalled()

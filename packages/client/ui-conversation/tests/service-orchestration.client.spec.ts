@@ -557,7 +557,7 @@ describe('sendSession submission echo', () => {
       ])
       const encoded = await b.root.serializeDraftAttachments([attachment!.id])
       expect(encoded.attachments).toEqual([
-        { type: 'image', mediaType: 'image/jpeg', data: expect.any(String), name: 'renamed.png' },
+        { type: 'image', mediaType: 'image/jpeg', data: expect.any(String) as string, name: 'renamed.png' },
       ])
     } finally {
       b.restore()

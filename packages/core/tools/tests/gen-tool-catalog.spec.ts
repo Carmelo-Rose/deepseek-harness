@@ -28,7 +28,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     expect(names).toEqual([
       'alibaba_catalog', 'ask_user_question', 'bash', 'bash', 'cordis_inspect_list',
       'cordis_inspect_query', 'create_goal', 'dewu_image_search', 'dewu_sourcing_run', 'edit',
-      'exit_plan_mode', 'generate_image', 'get_goal', 'glob', 'grep', 'image_to_prompt',
+      'exit_plan_mode', 'generate_image', 'generate_video', 'get_goal', 'glob', 'grep', 'image_to_prompt',
       'interrupt_agent', 'interrupt_agent', 'job_kill', 'job_list', 'job_output',
       'list_agents', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
       'list_subagent_models', 'lsp', 'luopan_board', 'luopan_events',

@@ -38,6 +38,8 @@ kind: "package-reference"
 
 -----
 
+四个工具都接受可选 `reportId`，指向调用 Agent 所在任务中已发布的报告卡。指定后，异动读取固化批次，轮次和榜单快照限定在报告记录的轮次内，商品历史截止于报告最新轮次。未知报告和报告外轮次会被拒绝；不指定时保留普通的最新轮次查询行为。所有工具（包括按商品 ID 和标题查询）都在 SQL 读取时受 `allowedScopePrefixes` 限制，默认 `['video']`，空列表拒绝访问；显式 `scopePrefix` 只能收窄授权范围。按报告查询需要 [luopan-report](../luopan-report/README.zh.md) 提供 `luopanReportAccess`；`./db` 导出为该提供方提供只读查询。
+
 <a id="config"></a>
 ## 配置
 

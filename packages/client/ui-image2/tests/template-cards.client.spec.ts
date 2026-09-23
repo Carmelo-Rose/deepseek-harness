@@ -84,6 +84,10 @@ describe('image2TemplateCard', () => {
     expect(image2TemplateCard(cards, null)).toBeUndefined()
     expect(image2TemplateCard(cards, undefined)).toBeUndefined()
     expect(image2TemplateCard(cards, 'tpl-gone')).toBeUndefined()
+    expect(image2TemplateCard(cards, 'tpl-design-to-photo')).toMatchObject({
+      title: '设计稿转实拍', structuredMode: 'design-to-photo', slotKeys: ['slot.design', 'slot.photo'],
+    })
+    expect(image2TemplateCard(cards, 'tpl-design-to-photo')).not.toHaveProperty('variants')
     expect(image2TemplateCard(cards, 'tpl-scarf-fold')).toMatchObject({
       aspectRatio: '3:4', variants: 4, minImages: 1,
     })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  IconLinkOutline16, IconPaperclipOutline16, IconSparkle16, Menu, ModeChip,
+  IconLinkOutline16, IconPaperclipOutline16, IconVideoPromptOutline16, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -92,7 +92,7 @@ export function VideoToPromptChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconSparkle16 size={14} />}
+          icon={<IconVideoPromptOutline16 size={14} />}
           onClick={activate}
         >
           {t('chip.label')}
@@ -119,7 +119,7 @@ export function VideoToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconSparkle16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutline16 size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <Menu

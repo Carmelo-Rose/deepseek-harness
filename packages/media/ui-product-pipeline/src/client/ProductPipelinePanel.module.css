@@ -1,0 +1,519 @@
+/* The configuration panel: one floating surface holding the three choices.
+ * Chrome follows the menu card (surface token, prominent elevation, 12px
+ * radius); the inside is a two-pane configurator — product codes on the
+ * left, range and template on the right — so picking a code and shaping its
+ * run read as one task rather than one long form. Native radios carry every
+ * selection, so the keyboard behaves the way a form's does. */
+
+.panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  /* Desktop: a wide two-pane card. Narrow viewports take the full width
+   * minus the placement margin, so the anchored-position clamp always has
+   * room and the panel never runs off the edge. */
+  width: min(880px, calc(100vw - 32px));
+  max-height: min(72vh, 620px);
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 12px;
+  background: var(--dsw-specific-menu);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens. */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  padding: 10px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The two scrolling panes, so the footer's actions stay visible at any
+ * height. Each pane scrolls its own overflow rather than the whole body. */
+.body {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.sectionTitle {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---- Left pane: the product-code list. ---- */
+.codePane {
+  padding: 12px;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.search {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  max-width: 240px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.search::placeholder {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.search:hover,
+.search:focus-visible {
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.iconButton:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.codeList {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Native radio, redrawn: the control keeps its own keyboard behavior, the
+ * fill carries the business selection the rest of the composer uses. */
+.radio {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 50%;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.radio:checked {
+  border-color: var(--dsw-alias-state-business-primary);
+  background-image: radial-gradient(circle, var(--dsw-alias-state-business-primary) 0 3px, transparent 3px);
+}
+
+.radio:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.codeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.codeRow:hover,
+.templateBody:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.codeRow[data-selected] {
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.codeText {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Product paths are long and hierarchical: wrap them instead of truncating,
+ * so the row always shows the code the operator is about to generate. */
+.codePath {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* A dot, not a badge: the status is ambient information, so it whispers. */
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-border-l3);
+}
+
+.statusDot[data-state='output'] {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+/* ---- Right pane: range cards and the template shelf. ---- */
+.cfgPane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+/* The pane scrolls as one document: its sections keep their content height
+ * (flex children would otherwise shrink to the pane and paint over each
+ * other), unlike the code pane, whose list owns the shrinking. */
+.cfgPane > .section {
+  flex: none;
+}
+
+.ranges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* The range is the run's biggest lever, so it is a card with its own
+ * explanation rather than one radio in a row. */
+.rangeCard {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.rangeCard:hover {
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.rangeCard[data-selected] {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-tertiary);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+}
+
+.rangeCard .radio {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  margin: 0;
+}
+
+.rangeText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-right: 20px;
+}
+
+.rangeName {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rangeHint {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The template shelf is a grid of cards: the preview is what the operator
+ * actually chooses by, so it leads each card. */
+.tplGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.shelf {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  padding: 0 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.templateCard {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.templateCard[data-selected] {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-state-business-primary);
+}
+
+.previewButton {
+  flex: none;
+  width: 64px;
+  padding: 0;
+  border: none;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+  background: #fff;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.previewButton:disabled {
+  cursor: not-allowed;
+}
+
+/* A detail page is a tall composite, so the thumbnail sits beside the name
+ * rather than above it: the card keeps the page's own proportions without
+ * growing to them, and the white backing hides any residual letterbox. The
+ * lightbox still carries the full page. */
+.preview {
+  display: block;
+  width: 100%;
+  height: 100px;
+  object-fit: contain;
+}
+
+.templateBody {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.templateBody .radio {
+  margin: 0;
+}
+
+.templateText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.templateName {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Dimmed, never hidden: the reason stays legible at full contrast. */
+.templateCard[data-disabled] .preview,
+.templateCard[data-disabled] .templateName {
+  opacity: 0.45;
+}
+
+.templateReason {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The template section never unmounts: a range that reads no template gets
+ * a quiet one-line guide instead of a hole in the layout. */
+.guide {
+  padding: 10px 12px;
+  border: 0.5px dashed var(--dsw-alias-border-l3);
+  border-radius: 10px;
+}
+
+.guideTitle {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.note {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.reset {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 10px 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* The left slot of the footer is the operator's last glance before
+ * confirming: either what is still missing, or the pending selection
+ * read back as one line. */
+.missing,
+.summary {
+  margin-right: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.summary {
+  color: var(--dsw-alias-label-primary);
+}
+
+.replace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.replaceBody {
+  flex: 1 1 auto;
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.radio:focus-visible,
+.iconButton:focus-visible,
+.previewButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  /* Narrow viewports stack the panes back into one column. */
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .codePane {
+    border-right: 0;
+    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  }
+
+  .codeList {
+    flex: none;
+    max-height: 160px;
+  }
+
+  .cfgPane {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 480px) {
+  .cfgPane { padding: 12px; }
+  .footer { flex-wrap: wrap; }
+  .missing,
+  .summary { flex-basis: 100%; }
+  .rangeName { font-size: 12px; }
+}

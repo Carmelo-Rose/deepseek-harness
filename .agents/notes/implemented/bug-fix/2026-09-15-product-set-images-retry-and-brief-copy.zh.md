@@ -14,7 +14,7 @@ Status: implemented
 
 **缺页在同一次 `run` 内连续试三次。** `runImagesBranch` 对一次付费 generate 或一次非付费拼版最多尝试 `DETAIL_SLOT_ATTEMPTS`（3）次，然后才记入 `failedSlots`。已成功的页面仍积在 `.dsh-images/<workflowId>`，整套齐了才替换 `images/`。内核不会另开一个 `product_set` 任务；除非操作者要求，模型也不得另开。
 
-**`job_output` 是一两句中文短句。** 成功是 `{relativePath} 套图已完成。` 三次仍失败则写简短原因（厂商超时、页面不齐），不提 `.dsh-images`、`recoveryRoot`、绝对路径、槽位清单或逐张主图字段。全部支路抛错时按同样方式映射。启动确认仍要求模型等待完成通知，然后对用户只说一句短话，例如「开始做了，做好告诉你」。
+**`job_output` 是一两句中文短句。** 成功是 `{relativePath} 套图已完成。` 三次仍失败则写简短原因（厂商超时、页面不齐），不提 `.dsh-images`、`recoveryRoot`、暂存路径、槽位清单或逐张主图字段。[「成品目录可复制」的决定](../feature/2026-09-19-product-set-output-directory-copy.zh.md)后来重新放回了唯一一条绝对路径——已发布的详情目录，以可复制的围栏块附在后面——此处其余省略全部保留。全部支路抛错时按同样方式映射。启动确认仍要求模型等待完成通知，然后对用户只说一句短话，例如「开始做了，做好告诉你」。
 
 Host 的 `ProductPipelineResult.recoveryRoot` 仍供暂存与测试使用，不是模型面路径。
 

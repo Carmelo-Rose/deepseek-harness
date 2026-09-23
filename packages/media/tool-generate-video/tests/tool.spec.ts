@@ -146,7 +146,7 @@ describe('generate_video', () => {
     expect(result.isError).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(result.content).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: 'text', text: expect.stringContaining('1080p duration') }),
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('1080p duration') as string }),
     ]))
   })
 

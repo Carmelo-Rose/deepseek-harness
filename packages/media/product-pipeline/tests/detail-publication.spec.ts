@@ -66,6 +66,18 @@ it('treats changed JPEG bytes as incomplete instead of retaining corrupted paid 
   expect((await openDetailPublication(input)).completed).toEqual([])
 })
 
+it('durably invalidates dependent portraits when their person reference is damaged', async () => {
+  const input = { ...await setup(), identitySources: { '02': '01' } }
+  const first = await openDetailPublication(input)
+  await save(first, '01')
+  await save(first, '02')
+  await writeFile(join(first.root, 'images', 'cap_01.jpg'), 'damaged')
+  const resumed = await openDetailPublication(input)
+  expect(resumed.completed).toEqual([])
+  await save(resumed, '01', Buffer.from('new person'))
+  expect((await openDetailPublication(input)).completed.map(record => record.slot)).toEqual(['01'])
+})
+
 it('retains completed images when the destination volume cannot publish', async () => {
   const input = await setup()
   const first = await openDetailPublication(input)

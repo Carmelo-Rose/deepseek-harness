@@ -27,6 +27,8 @@ kind: "package-reference"
 
 工具调用在对话中显示为卡片：一个根调用树带其嵌套子调用，每个原子调用由所属视图渲染。用户看到运行中、成功、失败与中断状态，这些状态只来自冻结的调用/结果切片，并可通过宿主回调打开文件或检查调用。
 
+自定义卡片可使用 `dsh-client-ui-primitives` 中的 `toolCallResultText(block)` helper，按顺序合并已完成结果的内容、将结构化块格式化为 JSON、在内容为空时显示错误名称与代码，并对运行中或空结果返回 `null`。
+
 ### 注册业务工具视图
 
 拥有该视图的业务包将其 wire 工具名称注册进 `tool.call.toolview`：

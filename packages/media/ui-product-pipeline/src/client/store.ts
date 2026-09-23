@@ -15,7 +15,8 @@ export interface ProductPipelineState {
 type ProductPipelineActions = {
   select: (draft: ProductPipelineState, selectedPath: string | null) => void
   setRange: (draft: ProductPipelineState, range: ProductPipelineRange) => void
-  setTemplate: (draft: ProductPipelineState, workflowId: string) => void
+  /** `null` clears the template — a range change can leave the stored one unsupported. */
+  setTemplate: (draft: ProductPipelineState, workflowId: string | null) => void
 }
 
 /**
@@ -33,7 +34,7 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
     actions: {
       select: (draft, selectedPath: string | null) => { draft.selectedPath = selectedPath },
       setRange: (draft, range: ProductPipelineRange) => { draft.range = range },
-      setTemplate: (draft, workflowId: string) => { draft.workflowId = workflowId },
+      setTemplate: (draft, workflowId: string | null) => { draft.workflowId = workflowId },
     },
   })
 }

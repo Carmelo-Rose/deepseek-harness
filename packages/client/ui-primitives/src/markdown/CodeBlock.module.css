@@ -56,17 +56,58 @@
 .action {
   display: flex;
   align-items: center;
+  /* The label is optional, so the control keeps the trailing edge on its own
+     rather than relying on space-between with two children. */
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 
 .copyButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* An icon needs a hit target the text label used to provide. */
+  width: 22px;
+  height: 22px;
   background-color: rgb(255 255 255 / 0);
   border: none;
+  border-radius: 6px;
   padding: 0;
   margin: 0;
-  color: inherit;
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: inherit;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.copyButton:hover {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.copyButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+
+/* A bare single-line fence keeps the banner elements (owners style and measure
+   them) but floats the control over the content's top-right corner, so a path
+   reads as one row instead of a band above a row. */
+.bannerWrapBare {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  background-color: transparent;
+}
+
+.bannerBare {
+  background: none;
+  padding: 6px 8px;
+}
+
+.block[data-code-block-bare] :where(pre) {
+  /* Room for the floated control, which sits over the first line's trailing edge. */
+  padding-inline-end: 38px;
 }
 
 /* Consumers may turn the stable content node into a viewport without changing

@@ -19,7 +19,7 @@ import {
   warmUpAdbServer,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 
-const detachedSpawns: { file: string, args: readonly string[], options: Record<string, unknown> }[] = []
+const detachedSpawns: { file: string; args: readonly string[]; options: Record<string, unknown> }[] = []
 
 vi.mock('node:child_process', () => ({
   spawn: (file: string, args: readonly string[], options: Record<string, unknown>) => {

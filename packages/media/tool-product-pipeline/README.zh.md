@@ -25,9 +25,9 @@ kind: "package-reference"
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `product_set` | `range?`（`main-sku` / `images` / `all`）；`relativePath`（必填）；`range?`；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。`range` 选择本次运行产出哪些交付物，并原样转发给内核；它自己的参数描述要求模型遵从用户的选择，并在选择为 `images` 时传入用户指定的确切模板 id。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出是一两句中文短句（已完成，或三次页内重试后仍失败的原因）。不含 `publishedRoot`、`recoveryRoot`、槽位清单或逐张主图诊断。 |
+| `product_set` | `range?`（`main-sku` / `images` / `all`）；`relativePath`（必填）；`range?`；`workflowId?`；`onlyMain?`；`retryMain?`；`onlySlots?` | 校验非空相对路径，默认 `workflowId` 为 `hat-62604171-v1`，经 `ctx.jobs` 启动 `ctx.productPipeline.run`，返回 `{ kind: 'background', jobId }`。`range` 选择本次运行产出哪些交付物，并原样转发给内核；它自己的参数描述要求模型遵从用户的选择，并在选择为 `images` 时传入用户指定的确切模板 id。模型须等待作业完成通知后再调用一次 `job_output`，不得轮询或使用 `wait:true`。完成输出是一两句中文短句（已完成，或三次页内重试后仍失败的原因）；只要有任一支路发布成功，后面再附上成品详情目录的 `text` 围栏块。聊天对每个围栏块都渲染复制按钮，运营一键即可打开网络盘，模型被要求原样照抄该块。不含 `recoveryRoot`、暂存路径、槽位清单或逐张主图诊断。 |
 
-`range` 接受 `main-sku`、`images` 或 `all`。工具把操作者选择的模板 ID 与范围原样传给内核，省略时保留旧默认值。启动确认要求模型只回一句短话；完成文本是简短中文摘要，不是恢复目录。参见[内核的模板与恢复规则](../product-pipeline/README.zh.md#service)。
+`range` 接受 `main-sku`、`images` 或 `all`。工具把操作者选择的模板 ID 与范围原样传给内核，省略时保留旧默认值。启动确认要求模型只回一句短话；完成文本是简短中文摘要加成品目录块，不是恢复目录。参见[内核的模板与恢复规则](../product-pipeline/README.zh.md#service)。
 
 <a id="config"></a>
 ## 配置
@@ -40,7 +40,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，用一句短话确认后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。失败的详情页在任务内重试；除非用户要求，模型不得为同一次失败再开 `product_set`，也不得提及 `.dsh-images` 或恢复目录。`range` 参数把用户的选择原样带下去，它自身的描述要求在该选择为 `images` 时传入确切的 `workflowId`。
+生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，用一句短话确认后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。失败的详情页在任务内重试；除非用户要求，模型不得为同一次失败再开 `product_set`，也不得提及 `.dsh-images` 或恢复目录；而须把完成文本里的 `成品目录` 围栏块原样照抄到回复末尾，保证路径不经改写地到达聊天。`range` 参数把用户的选择原样带下去，它自身的描述要求在该选择为 `images` 时传入确切的 `workflowId`。
 
 #### Token effect
 
@@ -54,7 +54,7 @@ schema 不变时前缀可复用。插件 dispose 移除 schema 后，从首个�
 
 #### What the model sees
 
-成功启动渲染为 `started background product-set job <id>; wait for the in-session completion notice, then call job_output once. Tell the user one short sentence such as 「开始做了，做好告诉你」. Do not mention folders, slot ids, or logs.`。空白 `relativePath` 或缺少 `ctx.jobs` 等失败产生带 `isError` 的 `Error:` 结果。收到完成通知后，`job_output` 返回简短中文摘要（例如 `sku-1 套图已完成。`）。
+成功启动渲染为 `started background product-set job <id>; wait for the in-session completion notice, then call job_output once. Tell the user one short sentence such as 「开始做了，做好告诉你」. Do not mention staging folders, slot ids, or logs.`。空白 `relativePath` 或缺少 `ctx.jobs` 等失败产生带 `isError` 的 `Error:` 结果。收到完成通知后，`job_output` 返回简短中文摘要，并附上可复制的成品目录块（例如先 `sku-1 套图已完成。`，再一个装着 `detailRoot` 下已发布详情目录的 `text` 围栏）。
 
 #### Token effect
 

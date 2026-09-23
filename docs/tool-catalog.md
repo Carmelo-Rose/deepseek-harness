@@ -2503,7 +2503,7 @@ web_search and web_fetch keep provider selection behind ctx.web so model-visible
 
 ### `product_set`
 
-Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
+Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
 
 ```json
 {
@@ -2802,28 +2802,65 @@ Source: [`packages/experimental/tool-dewu-sourcing/src/index.ts`](../packages/ex
 
 ### `dewu_sourcing_run`
 
-批量筛款：抓 1688 某个品类的商品 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 → 把「无同款（可做）/有同款（不建议做）/筛选异常（可重跑）」写成 report.csv、qualified.txt 和主图与截图落盘。必须先知道用户要筛哪个品类；用户没说时先用 alibaba_catalog 列品类并问他，不要自己猜。立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及无同款清单（主图 markdown 图片 + 1688 链接）。把无同款清单原样写入回复，让用户直接看见主图和可点链接；不要改成只有标题、没有图片、没有链接的表格。不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。得物侧可按配置的多台手机并行；某一台风控/验证码只停那一路，其他账号继续，需要人处理完那台手机后再重跑同一条命令（已完成的商品会自动跳过）。1688 目录被风控拦下时整批立刻停并在 job 输出里说明。
+批量筛款：读取多个 1688 目录或商品详情链接 → 每个商品的主图推到手机上做得物以图搜图 → 视觉模型判断得物 Top5 里有没有同款 → 把「无同款（可做）/有同款（不建议做）/筛选异常（可重跑）」写成 report.csv、qualified.txt 和主图与截图落盘。商品详情链接不需要品类并且全部筛选；每个目录来源必须先确定品类。目录只有一个品类时直接使用；有多个时用 alibaba_catalog 查清后一次性问用户，不要自己猜。立即返回一个后台 job id——确认已开始就停下，一批要跑好几分钟。任务结束时会在会话里通知你，那时候调一次 job_output 读结果：输出含统计行、报告路径，以及无同款清单（主图 markdown 图片 + 1688 链接）。把无同款清单原样写入回复，让用户直接看见主图和可点链接；不要改成只有标题、没有图片、没有链接的表格。不要反复 poll job_output、不要 sleep 等它、不要传 wait:true。得物侧可按配置的多台手机并行；某一台风控/验证码只停那一路，其他账号继续，需要人处理完那台手机后再重跑同一条命令（已完成的商品会自动跳过）。1688 目录被风控拦下时整批立刻停并在 job 输出里说明。
 
 ```json
 {
   "type": "object",
   "properties": {
-    "url": {
-      "type": "string",
-      "description": "1688 factory or catalog page URL to screen."
-    },
-    "category": {
-      "type": "string",
-      "description": "Category to screen, matched by inclusion (`帽子` matches `帽子/头巾`). Ask the user when they did not name one."
-    },
-    "limit": {
-      "type": "integer",
-      "description": "Maximum offers to screen. Defaults to 3."
+    "sources": {
+      "type": "array",
+      "description": "Catalog and direct-product sources in screening order. The estimated total must not exceed 200 offers.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "catalog"
+              },
+              "url": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum offers from this catalog. Defaults to 3."
+              }
+            },
+            "required": [
+              "kind",
+              "url",
+              "category"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "product"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "url"
+            ]
+          }
+        ]
+      }
     }
   },
   "required": [
-    "url",
-    "category"
+    "sources"
   ]
 }
 ```
@@ -2844,6 +2881,10 @@ Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier 
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "runId": {
       "type": "string",
       "description": "Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix."
@@ -2890,6 +2931,10 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "runId": {
       "type": "string",
       "description": "Optional round id from `luopan_runs`. Omit to read the newest round under the scope prefix."
@@ -2934,6 +2979,14 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
+    "scopePrefix": {
+      "type": "string",
+      "description": "Optional authorized scope prefix; defaults to this report or deployment scope."
+    },
     "productId": {
       "type": "string",
       "description": "Exact Douyin product id. Mutually exclusive with `title`."
@@ -2960,6 +3013,10 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "scopePrefix": {
       "type": "string",
       "description": "Optional scope_key prefix, e.g. `video_order` (overall boards), `video_acc` (apparel-accessory leaf boards), or `card_order` (the retired product-card boards). Defaults to the configured prefix."

@@ -29,6 +29,8 @@ This package is a Web-shell build input. Its static ESM retains third-party impo
 
 Compose feature UI from these atoms whenever the web client needs a standard control or an agent-output renderer. They render through React only and take `--dsw-*` design tokens from the theme, so they fit any plugin without importing the theme or the slot system.
 
+Custom tool cards can use `toolCallResultText(block)` to format settled result content in order, show the error name and code when content is empty, and return `null` for running or empty calls.
+
 <a id="component-catalog"></a>
 ### Component catalog
 

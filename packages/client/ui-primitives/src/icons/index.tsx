@@ -5,8 +5,23 @@
  * extracts; the product glyphs at the end are hand-authored.
  */
 import type { IconProps } from './props.ts'
+import type { ReactNode } from 'react'
 
 export type { IconProps } from './props.ts'
+
+function IconCanvas({ size = 16, className, children }: IconProps & { children: ReactNode }) {
+  return <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    {children}
+  </svg>
+}
+
+function PromptLines() {
+  return <>
+    <path d="M10.4 5.7H14.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M10.4 8H14.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M10.4 10.3H12.9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </>
+}
 
 /** ic_ds_new_chat_outline_16 */
 export const IconNewChatOutline16 = ({ size = 16, className }: IconProps) => (
@@ -1026,4 +1041,46 @@ export const IconPluginPinwheelOutline16 = ({ size = 16, className }: IconProps)
     <path d="M8.02457 10.6802C4.20865 10.8034 1.07294 9.5937 1.02077 7.97821C0.981678 6.76758 2.68535 5.67262 5.14763 5.14798" stroke="currentColor" strokeWidth="1.2" />
     <path d="M10.7476 7.89535C10.8708 11.7113 9.66109 14.847 8.0456 14.8991C6.83496 14.9382 5.74 13.2346 5.21536 10.7723" stroke="currentColor" strokeWidth="1.2" />
   </svg>
+)
+
+/**
+ * Composer-chip glyphs. The tool row shows one chip per `conversation.input.left`
+ * entry, and three of them used to share {@link IconSparkle16} — identical
+ * leading glyphs in one row, so nothing told 生成图片 from 图片反推. Each chip
+ * now owns a domain glyph: a frame for the picture modes, the same frame with
+ * the prompt lines it yields for the reverse modes. Hand-authored, so they keep
+ * the set's 1.15–1.2 stroke on the 16 grid and ride currentColor only.
+ */
+
+/** ic_ds_image_outline_16 (hand-authored): photo frame holding the generation sparkle. */
+export const IconImageOutline16 = ({ size = 16, className }: IconProps) => (
+  <IconCanvas size={size} className={className}>
+    <rect x="1.6" y="2.9" width="12.8" height="10.2" rx="1.9" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M8 5.5Q8.35 7.65 10.5 8Q8.35 8.35 8 10.5Q7.65 8.35 5.5 8Q7.65 7.65 8 5.5Z" fill="currentColor" />
+  </IconCanvas>
+)
+
+/** ic_ds_image_prompt_outline_16 (hand-authored): a picture, and the prompt lines it reverse-engineers into. */
+export const IconImagePromptOutline16 = ({ size = 16, className }: IconProps) => (
+  <IconCanvas size={size} className={className}>
+    <rect x="1.2" y="4.3" width="6.6" height="6.6" rx="1.5" stroke="currentColor" strokeWidth="1.15" />
+    <path d="M2.3 9.6 4.2 7.7 5.5 9" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" strokeLinejoin="round" />
+    <PromptLines />
+  </IconCanvas>
+)
+
+/** ic_ds_video_prompt_outline_16 (hand-authored): a playing clip, and the prompt lines it reverse-engineers into. */
+export const IconVideoPromptOutline16 = ({ size = 16, className }: IconProps) => (
+  <IconCanvas size={size} className={className}>
+    <rect x="1.2" y="4.3" width="6.6" height="6.6" rx="1.7" stroke="currentColor" strokeWidth="1.15" />
+    <path d="M4.3 6.5 6.7 7.6 4.3 8.7Z" fill="currentColor" />
+    <PromptLines />
+  </IconCanvas>
+)
+
+/** ic_ds_funnel_outline_16 (hand-authored): the sourcing funnel, leading glyph of the 得物筛款 chip. */
+export const IconFunnelOutline16 = ({ size = 16, className }: IconProps) => (
+  <IconCanvas size={size} className={className}>
+    <path d="M2.2 3.5H13.8L9.7 8.4V12.7L6.3 11.1V8.4Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </IconCanvas>
 )

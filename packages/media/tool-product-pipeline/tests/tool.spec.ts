@@ -80,6 +80,26 @@ function callProductSet(arguments_: unknown) {
   })
 }
 
+/**
+ * Append the copyable directory block the tool adds after a published run.
+ * @param summary - the one-sentence Chinese completion text.
+ * @param publishedRoot - published detail tree the block carries verbatim.
+ * @returns the full `job_output` text.
+ */
+function withDirectory(summary: string, publishedRoot: string): string {
+  return `${summary}\n成品目录：\n\`\`\`text\n${publishedRoot}\n\`\`\``
+}
+
+/**
+ * Resolve the published folder for one product code under the test detail root.
+ * @param relativePath - product code the run published.
+ * @returns the absolute detail folder the tool echoes in its directory block.
+ */
+function publishedFolder(relativePath: string): string {
+  if (detailRoot === undefined) throw new Error('detailRoot is not configured')
+  return join(detailRoot, relativePath)
+}
+
 describe('product_set schema', () => {
   it('registers the product_set tool', () => {
     const schema = ctx.tools.schemas().find(s => s.name === 'product_set')
@@ -89,6 +109,10 @@ describe('product_set schema', () => {
     expect(schema?.description).toContain('Do not busy-poll')
     expect(schema?.description).toContain('one short sentence')
     expect(schema?.description).toContain('.dsh-images')
+    // The copyable directory block only reaches the chat if the model is told
+    // to reproduce it instead of paraphrasing the path.
+    expect(schema?.description).toContain('成品目录')
+    expect(schema?.description).toContain('verbatim')
   })
 })
 
@@ -107,7 +131,8 @@ describe('product_set execute', () => {
     expect(call.isError).toBe(false)
     const value = call.value as { jobId: string }
     await ctx.jobs.wait(JobId(value.jobId), 10_000)
-    expect(ctx.jobs.read(JobId(value.jobId)).text).toBe('sku-1 套图已完成。')
+    expect(ctx.jobs.read(JobId(value.jobId)).text)
+      .toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
   })
   it('starts a background job and publishes a test-mode result', async () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
@@ -123,7 +148,8 @@ describe('product_set execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000)
     expect(settled.status).toBe('completed')
     const read = ctx.jobs.read(JobId(value.jobId))
-    expect(read.text).toBe('sku-1 套图已完成。')
+    expect(read.text).toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
+    expect(read.text).toContain('```text')
   })
 
   it('rejects a blank relativePath before starting a job', async () => {
@@ -135,7 +161,7 @@ describe('product_set execute', () => {
 })
 
 describe('renderProductSetJobOutput', () => {
-  it('summarizes a clean run in one sentence', () => {
+  it('summarizes a clean run and appends the copyable directory block', () => {
     expect(renderProductSetJobOutput({
       relativePath: 'sku-1',
       workflowId: 'hat-lookbook-v1',
@@ -148,7 +174,48 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [],
       failedBranches: [],
-    })).toBe('sku-1 套图已完成。')
+    })).toBe(withDirectory('sku-1 套图已完成。', '/tmp/detail/sku-1'))
+  })
+
+  it('keeps a UNC published root verbatim in the directory block', () => {
+    const publishedRoot = '\\\\192.168.1.99\\picture\\型麦-得物-品牌\\【详情页】-待审\\测试333'
+    const text = renderProductSetJobOutput({
+      relativePath: '测试333',
+      workflowId: 'hat-s-mark-v1',
+      stagingRoot: 'C:\\stage',
+      publishedRoot,
+      warnings: [],
+      mains: [],
+      failedMain: [],
+      skus: [],
+      slots: [],
+      failedSlots: [],
+      failedBranches: [],
+    })
+    expect(text).toBe(withDirectory('测试333 套图已完成。', publishedRoot))
+    // The fence is what gives the chat its copy button; a plain sentence is not enough.
+    expect(text.split('\n').at(-1)).toBe('```')
+    expect(text).toContain('```text')
+  })
+
+  it('omits the directory block when nothing was published', () => {
+    const failed = {
+      relativePath: 'sku-1',
+      workflowId: 'hat-62604171-v1',
+      stagingRoot: '/tmp/stage',
+      warnings: [],
+      mains: [],
+      failedMain: [{ stem: 'a', name: 'a.jpg', reason: 'whitefield' }],
+      skus: [],
+      slots: [],
+      failedSlots: [{ slot: '01', reason: 'vendor timeout' }],
+      failedBranches: [],
+    }
+    expect(renderProductSetJobOutput(failed))
+      .toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout。')
+    // An empty root is treated as absent rather than emitting an empty fence.
+    expect(renderProductSetJobOutput({ ...failed, publishedRoot: '  ' }))
+      .toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout。')
   })
 
   it('summarizes mixed main and images failures', () => {
@@ -164,7 +231,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '01', reason: 'vendor timeout' }],
       failedBranches: [{ branch: 'images', reason: 'paid' }],
-    })).toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout；paid。')
+    })).toBe(withDirectory('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout；paid。', '/tmp/detail/sku-1'))
   })
 
   it('hides recovery paths and per-main dumps on a partial images failure', () => {
@@ -193,7 +260,7 @@ describe('renderProductSetJobOutput', () => {
       failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed: timeout' }],
       failedBranches: [],
     })
-    expect(text).toBe('测试222 主图和 SKU 已完成。详情图没生成成功：timeout。')
+    expect(text).toBe(withDirectory('测试222 主图和 SKU 已完成。详情图没生成成功：timeout。', '/tmp/detail/测试222'))
     expect(text).not.toContain('.dsh-images')
     expect(text).not.toContain('actualVersion')
     expect(text).not.toContain('329A4391_slot3.png')
@@ -212,7 +279,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '02', reason: 'page remains incomplete; include it in the next retry' }],
       failedBranches: [],
-    })).toBe('sku-1 详情图没生成成功：页面不齐。')
+    })).toBe(withDirectory('sku-1 详情图没生成成功：页面不齐。', '/tmp/detail/sku-1'))
   })
 
   it('falls back when every brief reason is empty', () => {
@@ -229,7 +296,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed:' }],
       failedBranches: [],
-    })).toBe('sku-1 详情图没生成成功。')
+    })).toBe(withDirectory('sku-1 详情图没生成成功。', '/tmp/detail/sku-1'))
   })
 
   it('strips .dsh-images paths and deduplicates identical reasons', () => {
@@ -248,6 +315,6 @@ describe('renderProductSetJobOutput', () => {
         { slot: '03', reason: 'vendor timeout' },
       ],
       failedBranches: [{ branch: 'images', reason: 'vendor timeout' }],
-    })).toBe('sku-1 详情图没生成成功：vendor timeout。')
+    })).toBe(withDirectory('sku-1 详情图没生成成功：vendor timeout。', '/tmp/detail/sku-1'))
   })
 })

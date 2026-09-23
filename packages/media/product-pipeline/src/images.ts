@@ -5,10 +5,11 @@
 
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import type { OverlayOptions } from 'sharp'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
   AspectRatio,
@@ -25,7 +26,7 @@ import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt } from './template.ts'
 
-/** Product angles sent as references (identity refs are never added). */
+/** Maximum product angles, in addition to an optional pose or person reference. */
 const PRODUCT_REFERENCE_COUNT = 3
 const COLOR_PRESENCE_DELTA_E = 20
 const COLOR_PRESENCE_MIN_RATIO = 0.02
@@ -175,6 +176,9 @@ export async function runImagesBranch(input: {
   const allocation = allocateModelSlots(classification.colors.length, distributed.length)
   const slotColorRank = new Map(distributed.map((slot, index) => [slot[0], allocation[index] ?? 0]))
   const completed = new Map(input.completed?.map(record => [record.slot, record]))
+  for (const [id, design] of Object.entries(input.template.modelSlots)) {
+    if (design.identityFrom !== undefined && !completed.has(design.identityFrom)) completed.delete(id)
+  }
   const modelSlots = paid.filter(slot => !completed.has(slot[0])
     && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
   const warnings: string[] = []
@@ -195,7 +199,12 @@ export async function runImagesBranch(input: {
     records.push(record)
   }
   const failedSlots: FailedModelSlot[] = []
-  await runWithConcurrency(modelSlots, input.paidSlotConcurrency, async (slot) => {
+  const generateSlot = async (slot: DetailSlot): Promise<void> => {
+    const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
+    if (identityFrom !== undefined && !records.some(record => record.slot === identityFrom)) {
+      failedSlots.push({ slot: slot[0], reason: `person reference page ${identityFrom} is incomplete; retry it with this page` })
+      return
+    }
     let lastReason: string | undefined
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
@@ -214,6 +223,7 @@ export async function runImagesBranch(input: {
           imageGeneration: input.imageGeneration,
           attachments: input.attachments,
           masterToOriginal,
+          ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
         })
         if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
         await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
@@ -227,7 +237,11 @@ export async function runImagesBranch(input: {
       slot: slot[0],
       reason: lastReason ?? 'product-pipeline: model slot failed',
     })
-  })
+  }
+  const identitySources = new Set(Object.values(input.template.modelSlots).flatMap(slot =>
+    slot.identityFrom === undefined ? [] : [slot.identityFrom]))
+  await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
+  await runWithConcurrency(modelSlots.filter(slot => !identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
   const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
@@ -293,6 +307,7 @@ async function generateModelSlot(input: {
   readonly imageGeneration: ImageSlotVendor
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
+  readonly identityPath?: string
 }): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
   const design = input.template.modelSlots[input.slot[0]]
   const photo = design?.photo
@@ -308,7 +323,8 @@ async function generateModelSlot(input: {
   const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
     .map(member => input.masterToOriginal.get(member.path) ?? member.path)
   if (productPaths.length < 1) throw new Error('product-pipeline: model slot is missing product references')
-  const masterPaths = design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
+  const masterPaths = input.identityPath !== undefined ? [input.identityPath]
+    : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
   const references = await Promise.all([...masterPaths, ...productPaths].slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
     const bytes = await readFile(file)
     const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
@@ -330,12 +346,13 @@ async function generateModelSlot(input: {
   const stored = await input.attachments.readImage(image, input.signal)
   const margin = input.template.detail?.frame.margin ?? 0
   if (photo === undefined) {
-    await sharp(Buffer.from(stored.data))
+    const framed = await sharp(Buffer.from(stored.data))
       .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
       .extend({ top: margin, bottom: margin, left: margin, right: margin,
         background: input.template.detail?.frame.background ?? '#ffffff' })
       .jpeg({ quality: 95 })
-      .toFile(input.output)
+      .toBuffer()
+    await writeFileAtomic(input.output, framed, { mode: 0o644 })
   } else {
     const photograph = await sharp(Buffer.from(stored.data))
       .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
@@ -348,8 +365,9 @@ async function generateModelSlot(input: {
       }
       overlays.push({ input: overlay, left: 0, top: 0 })
     }
-    await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
-      .composite(overlays).jpeg({ quality: 95 }).toFile(input.output)
+    const composed = await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
+      .composite(overlays).jpeg({ quality: 95 }).toBuffer()
+    await writeFileAtomic(input.output, composed, { mode: 0o644 })
   }
   let warning: string | undefined
   if (input.template.brandMark?.slots.includes(input.slot[0])) {
@@ -387,7 +405,8 @@ async function renderCompositedSlot(
   if (kind === 'fixed') {
     const asset = template.fixedSlots[id]
     if (asset === undefined) throw new Error(`product-pipeline: template is missing fixed page ${id}`)
-    await cp(path.join(templateRoot, asset), output)
+    const bytes = await readFile(path.join(templateRoot, asset))
+    await writeFileAtomic(output, bytes, { mode: 0o644 })
     return
   }
   if (kind === 'tiled') {
@@ -413,9 +432,10 @@ async function renderCompositedSlot(
       template.pages['10'].title, tiledForegrounds,
     )
     const care = await sharp(path.join(templateRoot, design.careAsset)).resize(width, design.careHeight).toBuffer()
-    await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+    const composed = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
       .composite([{ input: care, left: 0, top: 0 }, { input: tiled, left: 0, top: design.careHeight }])
-      .jpeg({ quality: 95 }).toFile(output)
+      .jpeg({ quality: 95 }).toBuffer()
+    await writeFileAtomic(output, composed, { mode: 0o644 })
     // output is already written; a locked scratch file (common over an SMB share right
     // after sharp reads it) must not fail a page that otherwise succeeded.
     await rm(tiled, { force: true }).catch(() => {})

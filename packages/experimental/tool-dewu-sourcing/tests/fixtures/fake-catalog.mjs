@@ -76,13 +76,16 @@ if (scenario.mode === 'nocdp') {
   } else {
     emit({ ok: true, categories: [{ name: '帽子/头巾', count: 1043 }, { name: '围巾' }, { bad: 'row' }, null, 'x'] }, 0)
   }
-} else if (argv[0] === 'list') {
+} else if (argv[0] === 'list' || argv[0] === 'offers') {
   if (scenario.mode === 'listmissing') {
     emit({ ok: true, run_id: 'cat-run-1' }, 0)
     // Missing out_dir/catalog on purpose.
   } else {
+    const directUrls = argv[0] === 'offers'
+      ? JSON.parse(readFileSync(0, 'utf8')).urls
+      : undefined
     const limitIndex = argv.indexOf('--limit')
-    const limit = limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])
+    const limit = directUrls === undefined ? (limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])) : directUrls.length
     const total = typeof scenario.items === 'number' ? scenario.items : limit
     const categoryIndex = argv.indexOf('--category')
     const runId = typeof scenario.runId === 'string' ? scenario.runId : 'cat-run-1'
@@ -99,7 +102,10 @@ if (scenario.mode === 'nocdp') {
       )
     }
     for (let index = 1; index <= Math.min(total, limit); index += 1) {
-      const offerId = `9000${String(index)}`
+      const directMatch = typeof directUrls?.[index - 1] === 'string'
+        ? /\/offer\/(\d+)\.html/.exec(directUrls[index - 1])
+        : null
+      const offerId = directMatch?.[1] ?? `9000${String(index)}`
       const relative = join('img', `${offerId}${usePng ? '.png' : '.jpg'}`)
       const absolute = join(outDir, relative)
       if (scenario.mode === 'imagedir') {
@@ -133,7 +139,7 @@ if (scenario.mode === 'nocdp') {
     } else {
       writeFileSync(catalogPath, JSON.stringify({
         run_id: typeof scenario.omitRunId === 'boolean' && scenario.omitRunId ? undefined : runId,
-        source_url: scenario.badMeta === true ? 12 : (argv[1] ?? ''),
+        source_url: scenario.badMeta === true ? 12 : (argv[0] === 'offers' ? 'direct-products' : (argv[1] ?? '')),
         category: scenario.badMeta === true
           ? 12
           : (scenario.emptyCategory === true ? '' : (categoryIndex < 0 ? '' : argv[categoryIndex + 1])),

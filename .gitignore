@@ -40,6 +40,9 @@ packages/**/__pycache__/
 apps/web/dist/
 .artifacts/
 .dsh-build/
+# Local-only opt-in overlay for running the experimental dewu-sourcing packages
+# in the Web app; the bundle does not ship experimental packages.
+.dsh-dewu.patch.yml
 .playwright-mcp/
 .orig
 .worktrees/
@@ -61,6 +64,25 @@ worktrees/
 # scans `git ls-files --others --exclude-standard`, so leaving them unignored
 # reds `doc-sync` even though no repository file changed.
 /_*
+
+# Same for the `._`-prefixed scratch written by ad-hoc 3080 / gateway work
+# (logs, one-off scripts, launchers, stamps), stray `.bak` files, history
+# backups, and gateway run logs.
+/._*
+*.bak
+/image2_history.v2.backup.json
+gateway/*.log
+
+# Runtime output directories local tools recreate at the repo root; the
+# current copies live in ../dsh-local-archive/.
+/dewu-sourcing/
+/tenant-profile-backups/
+
+# tsc emit that leaked into package src trees; the source plane stays .ts-only.
+packages/**/src/**/*.js
+packages/**/src/**/*.js.map
+packages/**/src/**/*.d.ts
+packages/**/src/**/*.d.ts.map
 
 # Local llama-swap / gateway operation scripts and logs
 .llama-setup/

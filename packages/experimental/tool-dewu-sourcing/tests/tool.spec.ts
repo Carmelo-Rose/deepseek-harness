@@ -44,7 +44,7 @@ describe('sourcing tool schemas', () => {
     expect(schema?.description).toContain('job_output')
     expect(schema?.description).toContain('不要反复 poll')
     expect(schema?.description).toContain('wait:true')
-    expect((schema?.parameters as { required?: string[] }).required).toContain('category')
+    expect((schema?.parameters as { required?: string[] }).required).toContain('sources')
   })
 })
 

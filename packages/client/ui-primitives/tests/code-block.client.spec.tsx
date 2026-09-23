@@ -133,6 +133,26 @@ describe('CodeBlock', () => {
     expect(view.getByText('plain text')).toBeTruthy()
   })
 
+  it('leaves the banner unlabelled when the info string only names plain text', () => {
+    const path = '\\\\192.168.1.99\\picture\\型麦-得物-品牌\\【详情页】-待审\\测试333'
+    const view = render(<CodeBlock code={`${path}\n`} lang="text" />)
+    // The word said nothing a reader could act on; the control still needs its banner.
+    expect(screen.queryByText('text')).toBeNull()
+    expect(view.container.querySelector('[data-code-block-banner]')).not.toBeNull()
+    expect(view.container.querySelector('[data-code-block-content]')?.textContent).toBe(path)
+  })
+
+  it('floats the control on a single-line unlabelled fence', () => {
+    const single = render(<CodeBlock code={'/srv/detail/测试333\n'} lang="text" />)
+    expect(single.container.querySelector('[data-code-block-bare]')).not.toBeNull()
+    // A labelled fence keeps its own banner band however short it is.
+    const labelled = render(<CodeBlock code={'const a = 1\n'} lang="ts" />)
+    expect(labelled.container.querySelector('[data-code-block-bare]')).toBeNull()
+    // So does a multi-line unlabelled one, whose control would cover text.
+    const wrapped = render(<CodeBlock code={'first\nsecond\n'} lang="text" />)
+    expect(wrapped.container.querySelector('[data-code-block-bare]')).toBeNull()
+  })
+
   it('shows the language banner and copies the pre textContent', async () => {
     vi.useFakeTimers()
     const writeText = vi.fn().mockResolvedValue(undefined)

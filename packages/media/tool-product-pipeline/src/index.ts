@@ -79,10 +79,34 @@ function uniqueReasons(values: readonly string[]): string[] {
   return [...new Set(values.filter(value => value !== ''))]
 }
 
+/** Fence info string for the copyable output-directory block. */
+const OUTPUT_DIRECTORY_FENCE = 'text'
+
+/** Label introducing the copyable output-directory block. */
+const OUTPUT_DIRECTORY_LABEL = '成品目录：'
+
+/**
+ * Append the published detail tree as a fenced block.
+ *
+ * The chat renders every fence with a copy button, so the operator gets the
+ * network-drive directory in one click instead of selecting it out of a
+ * sentence. The path is given verbatim — never shortened, joined, or
+ * re-normalized — because it is pasted into a file manager.
+ * @param summary - one- or two-sentence Chinese completion text.
+ * @param publishedRoot - published detail tree, absent when nothing landed.
+ * @returns the summary, plus the directory block when a tree was published.
+ */
+function withOutputDirectory(summary: string, publishedRoot: string | undefined): string {
+  if (publishedRoot === undefined || publishedRoot.trim() === '') return summary
+  return [summary, OUTPUT_DIRECTORY_LABEL, `\`\`\`${OUTPUT_DIRECTORY_FENCE}`, publishedRoot, '```'].join('\n')
+}
+
 /**
  * Render a completed pipeline result for `job_output` and completion notices.
- * One or two short Chinese sentences: success, or what still failed after in-run retries.
- * Omits recovery directories, absolute paths, slot dumps, and per-main diagnostics.
+ * One or two short Chinese sentences — success, or what still failed after
+ * in-run retries — followed by the published directory as a fenced, copyable
+ * block whenever at least one branch published. Omits recovery directories,
+ * staging paths, slot dumps, and per-main diagnostics.
  * @param result - settled product-pipeline run.
  * @returns UTF-8 text consumed by the jobs controller.
  */
@@ -94,7 +118,7 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
     || result.failedBranches.some(branch => branch.branch === 'main')
   const skuFailed = result.failedBranches.some(branch => branch.branch === 'sku')
   if (!imagesFailed && !mainFailed && !skuFailed) {
-    return `${result.relativePath} 套图已完成。`
+    return withOutputDirectory(`${result.relativePath} 套图已完成。`, result.publishedRoot)
   }
   const parts: string[] = []
   if (!mainFailed && !skuFailed && result.range !== 'images' && (result.mains.length > 0 || result.skus.length > 0)) {
@@ -113,7 +137,7 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
     const reasons = uniqueReasons([...fromSlots, ...fromBranch])
     parts.push(reasons.length === 0 ? '详情图没生成成功' : `详情图没生成成功：${reasons.join('；')}`)
   }
-  return `${result.relativePath} ${parts.join('。')}。`
+  return withOutputDirectory(`${result.relativePath} ${parts.join('。')}。`, result.publishedRoot)
 }
 
 /**
@@ -132,9 +156,13 @@ export function apply(ctx: Context, _config: Config): void {
       + 'and stop; a run can take many minutes. Failed detail pages retry up to three times inside '
       + 'the job; do not start another product_set for the same failure unless the user asks. '
       + 'You are notified in-session when the job finishes; then call job_output once and relay '
-      + 'that text in one or two short sentences. Do not mention .dsh-images, recovery folders, '
-      + 'slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep '
-      + 'on the job, and do not set wait:true (the default wait is far shorter than a product-set).',
+      + 'that text in one or two short sentences. When it carries a 成品目录 fenced block, copy '
+      + 'that block verbatim into your reply, as the last thing you say: the operator opens the '
+      + 'network drive by copying the path out of it, so never rewrite, shorten, translate, or '
+      + 'reformat the path, and never replace the block with prose. Do not mention .dsh-images, '
+      + 'recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll '
+      + 'job_output, do not sleep on the job, and do not set wait:true (the default wait is far '
+      + 'shorter than a product-set).',
     parameters: {
       range: {
         type: 'string',
@@ -179,7 +207,7 @@ export function apply(ctx: Context, _config: Config): void {
         text: `started background product-set job ${value.jobId}; `
           + 'wait for the in-session completion notice, then call job_output once. '
           + 'Tell the user one short sentence such as 「开始做了，做好告诉你」. '
-          + 'Do not mention folders, slot ids, or logs.',
+          + 'Do not mention staging folders, slot ids, or logs.',
       }],
     },
     presentCall: args => ({

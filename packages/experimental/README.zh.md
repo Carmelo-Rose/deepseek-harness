@@ -40,6 +40,7 @@ kind: "package-group"
 | [`tool-agent-team`](tool-agent-team/README.zh.md) | 让模型创建、发消息与协调 teammate 的十个工具 | 按作用域注册工具到 `ctx.tools` |
 | [`tool-dewu-bridge`](tool-dewu-bridge/README.zh.md) | 经外部 bridge.py 命令行驱动 USB 连接手机做得物以图搜图 | 在 `ctx.tools` 上注册 `dewu_image_search` |
 | [`tool-dewu-sourcing`](tool-dewu-sourcing/README.zh.md) | 批量筛款：抓 1688 供应商目录、逐个搜款、Ark 判同款、报告落盘 | 在 `ctx.tools` 上注册 `alibaba_catalog` 与 `dewu_sourcing_run` |
+| [`ui-dewu-sourcing`](ui-dewu-sourcing/README.zh.md) | 混合输入 1688 目录与商品链接的输入框入口 | 注册一个 `conversation.input.left` chip |
 | [`tool-luopan`](tool-luopan/README.zh.md) | 只读外部 luopan 采集器的 compass.db 看抖音罗盘榜单：采集轮次、单轮排名异动、带上轮名次的整榜切片与单商品走势 | 在 `ctx.tools` 上注册 `luopan_runs`、`luopan_events`、`luopan_board` 与 `luopan_product` |
 | [`ui-tool-luopan`](ui-tool-luopan/README.zh.md) | `luopan_events` 与 `luopan_board` 的 Web 列表卡片：每行主图加上本轮、上轮与升幅列 | — |
 | [`webworker-packer`](webworker-packer/README.zh.md) | 构建浏览器 worker 预览所消费的 gzip 压缩 VFS 镜像 | 库与 CLI，不使用 ctx key |

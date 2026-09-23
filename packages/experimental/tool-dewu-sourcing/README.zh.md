@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-两个面向模型的工具用来从 1688 供应商目录里筛出得物上还没人卖的款。`alibaba_catalog` 经外部 `catalog.mjs` 命令行读取工厂页或商品目录页，该命令行通过 CDP 附着到一台已被人工登录 1688 的 Chrome。`dewu_sourcing_run` 把整批作为 `ctx.jobs` 任务跑：抓目录 → 每个商品一次 `dewu-bridge` 以图搜图 → 每个商品一次 Ark 视觉判定 → 报告文件落盘。实验性且私有：它服务于同机承载两个桥接仓库、USB 手机与已登录浏览器的局域网部署。
+两个面向模型的工具用来从 1688 供应商目录和商品详情链接里筛出得物上还没人卖的款。`alibaba_catalog` 经外部 `catalog.mjs` 命令行读取工厂页或商品目录页，该命令行通过 CDP 附着到一台已被人工登录 1688 的 Chrome。`dewu_sourcing_run` 把混合来源作为一个 `ctx.jobs` 任务跑：解析商品 → 每个商品一次 `dewu-bridge` 以图搜图 → 每个商品一次 Ark 视觉判定 → 报告文件落盘。实验性且私有：它服务于同机承载两个桥接仓库、USB 手机与已登录浏览器的局域网部署。
 
 ## 概述
 
@@ -31,7 +31,7 @@ kind: "package-reference"
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `alibaba_catalog` | `url`（必填）、`category`（可选）、`limit`（可选整数） | 在 `aliBridgeRoot` 下执行 `node catalog.mjs categories\|list … --json --cdp <cdpEndpoint>`。不传 `category` 时返回品类行，结果文本会要求模型把清单交给用户而不要自己猜。传了 `category` 时返回从该次 run 的 `catalog.json` 读回的商品，含每个商品主图的绝对路径。同步返回。 |
-| `dewu_sourcing_run` | `url`（必填）、`category`（必填）、`limit`（可选整数） | 启动一个 kind 为 `dewu-sourcing` 的后台 `ctx.jobs` 任务并立即返回 job id。任务先抓目录，然后逐个商品：得物以图搜图、Ark 判同款、追加一行报告。会话内收到完成通知后调一次 `job_output` 读结果。 |
+| `dewu_sourcing_run` | `sources`（必填数组） | 启动一个 kind 为 `dewu-sourcing` 的后台 `ctx.jobs` 任务并立即返回 job id。目录来源携带 `url`、`category` 与可选的逐目录 `limit`；商品来源只携带详情 `url`，无需品类。规范化后的批次预计商品数不得超过 200。会话内收到完成通知后调一次 `job_output` 读结果。 |
 
 -----
 
@@ -74,7 +74,7 @@ kind: "package-reference"
 <a id="report-files"></a>
 ## 报告文件
 
-一次运行写入 `<reportRoot>\dewu-sourcing\<slug>\`，其中 `<slug>` 由来源 URL 与品类推导，因此重跑同一条命令会落到同一个目录。
+一次运行写入 `<reportRoot>\dewu-sourcing\<slug>\`。单目录继续使用 URL 与品类推导 slug；混合来源或纯商品直链根据规范化后的有序来源生成稳定 slug，因此相同批次重跑会续写同一份报告。
 
 | 文件 | 内容 |
 |---|---|
@@ -121,7 +121,7 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **一部手机一个工人** — `devices` 为空时只有一路工人，用第一台在线手机。非空则每个 serial 一路工人，各自在两次搜款之间等待 `searchGapMs` ±40%。`catalog.mjs` 没有批量子命令；1688 拉目录仍是一个 Chrome。
+- **一部手机一个工人** — `devices` 为空时只有一路工人，用第一台在线手机。非空则每个 serial 一路工人，各自在两次搜款之间等待 `searchGapMs` ±40%。多个目录经同一个 Chrome 顺序读取；商品直链通过一次带 JSON stdin 的 `catalog.mjs offers` 调用解析。
 - **得物风控只停那一路** — 退出码 `2` 或 `device_unavailable` 的退出码 `3` 只让那部手机的工人退下，并把进行中的商品退回队列给其余手机。不处理验证码。1688 目录侧的 `2` 仍会使整批失败。人处理完被拦的手机后重跑同一条命令，已完成的商品会被跳过。
 - **二元判定，失败不算合格** — 判定没有「存疑」档。请求失败、回复无法解析、或缺少 Top5 裁图，都把该商品记为 `失败`，因此存疑时它绝不会进 `qualified.txt`。
 - **启发式页面解析** — 1688 改版频繁，`catalog.mjs` 靠文本与 URL 模式而不是写死选择器来定位目录链接、品类清单与商品卡。版面变化会以退出码 `2` 暴露，而不是静默产出错误的行。
@@ -135,7 +135,7 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 <details>
 <summary>维护者的工作上下文 — 点击展开</summary>
 
-两个命令行都保持独立目录树：本包只以 `--json` 调用它们，从不解析其人读输出，并且复用 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch`、`readManifest`、`parseBridgeJsonLine` 与 `BridgeCliError`，不重新实现退出码契约。`bridge.py` 必须把 Top5 裁到 `top5/rank<N>.jpg` 并在 manifest 里写出这些裁图路径，因为判定比的是图而不是标题。测试为两个命令行各起一个 JavaScript 替身（一个叫 `catalog.mjs`，一个是由 node 执行的 `.py` 名字）并打桩 `fetch` 顶掉 Ark，因此整个循环无需手机、浏览器与 key 即可复现；端到端验证需要部署机器。
+两个命令行都保持独立目录树：本包只以 `--json` 调用它们，从不解析其人读输出，并且复用 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch`、`readManifest`、`parseBridgeJsonLine` 与 `BridgeCliError`，不重新实现退出码契约。`catalog.mjs offers --json --cdp <endpoint>` 必须从 stdin 接受 `{ "urls": [...] }`，并返回与 `list` 相同的 `run_id` / `out_dir` / `catalog` 字段。`bridge.py` 必须把 Top5 裁到 `top5/rank<N>.jpg` 并在 manifest 里写出这些裁图路径，因为判定比的是图而不是标题。测试为两个命令行各起一个 JavaScript 替身并打桩 `fetch` 顶掉 Ark，因此整个循环无需手机、浏览器与 key 即可复现；端到端验证需要部署机器。
 
 不发布运行时不变式伴生入口；这些工具的副作用——两个外部 CLI 子进程、Ark HTTP 判定，以及单次运行目录下的报告文件——各自由对应的服务或外部代码树拥有，工具与 job registry 自身的契约除外。
 

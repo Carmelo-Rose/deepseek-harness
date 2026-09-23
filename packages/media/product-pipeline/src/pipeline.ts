@@ -219,6 +219,12 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model')))) {
             throw new Error('product-pipeline: retry contains an unsupported template page')
           }
+          // Replacing a person reference also replaces every portrait that used it.
+          const onlySlots = run.onlySlots === undefined ? undefined : [...new Set([
+            ...run.onlySlots,
+            ...Object.entries(template.modelSlots).filter(([, slot]) =>
+              slot.identityFrom !== undefined && run.onlySlots?.includes(slot.identityFrom)).map(([id]) => id),
+          ])]
           const fingerprint = createHash('sha256')
             .update(await readFile(path.join(templateRoot, 'manifest.json')))
             .update(JSON.stringify([...prepared.article, ...prepared.namedDetails].map(source => [source.name, source.hash])))
@@ -227,7 +233,9 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             : await openDetailPublication({
               destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
               baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
-              ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+              identitySources: Object.fromEntries(Object.entries(template.modelSlots).flatMap(([id, slot]) =>
+                slot.identityFrom === undefined ? [] : [[id, slot.identityFrom]])),
+              ...(onlySlots === undefined ? {} : { onlySlots }),
             })
           recoveryRoot = publication?.root
           const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
@@ -242,7 +250,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             attachments,
             signal: run.signal,
             paidSlotConcurrency: run.paidSlotConcurrency,
-            ...(run.onlySlots === undefined ? {} : { onlySlots: run.onlySlots }),
+            ...(onlySlots === undefined ? {} : { onlySlots }),
             ...(publication === undefined ? {} : { completed: publication.completed, onRecord: publication.save }),
           }))
           slots = [...images.records]

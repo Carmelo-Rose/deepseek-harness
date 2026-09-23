@@ -120,7 +120,7 @@ function parseArguments(raw: string): unknown {
  * registry, so either copy routes correctly.
  */
 function toolRuntimeScheduler(tools: Context['tools']): ToolRuntimeScheduler {
-  const direct = tools[TOOL_RUNTIME_SCHEDULER]
+  const direct = tools[TOOL_RUNTIME_SCHEDULER] as ToolRuntimeScheduler | undefined
   if (direct !== undefined) return direct
   const key = Reflect.ownKeys(tools as object).find(
     (candidate): candidate is symbol =>

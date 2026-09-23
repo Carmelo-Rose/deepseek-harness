@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCopyOutline16, IconFullscreenOutline16, IconSparkle16, Menu, ModeChip,
+  IconCopyOutline16, IconFullscreenOutline16, IconImageOutline16, IconSparkle16, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -252,7 +252,7 @@ export function Image2Chip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.off.aria')}
-          icon={<IconSparkle16 size={14} />}
+          icon={<IconImageOutline16 size={14} />}
           onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
         >
           {t('chip.label')}

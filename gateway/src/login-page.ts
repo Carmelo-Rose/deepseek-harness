@@ -56,13 +56,15 @@ function page(title: string, body: string): string {
 
 /**
  * Render the login form.
+ * @param returnTo - signed report destination preserved in the form.
  * @param error - message to show above the form, when a previous attempt failed.
  * @returns a complete HTML document.
  */
-export function renderLoginPage(error?: string): string {
+export function renderLoginPage(error?: string, returnTo = ''): string {
   return page('DSH 登录', `
   ${error === undefined ? '' : `<p class="error">${escapeHtml(error)}</p>`}
   <form method="post" action="/__gw/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='登录中…'">
+    <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">
     <label for="user">用户名</label>
     <input id="user" name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
     <label for="password">密码</label>
@@ -73,13 +75,16 @@ export function renderLoginPage(error?: string): string {
 
 /**
  * Render the "already signed in" page: who you are, and the way out.
+ * @param returnTo - signed report destination preserved through logout.
+ * @param reportDenied - show the account-switch explanation.
  * @param user - the current session subject.
  * @returns a complete HTML document.
  */
-export function renderAccountPage(user: string): string {
+export function renderAccountPage(user: string, returnTo = '', reportDenied = false): string {
   return page('DSH 账户', `
+  ${reportDenied ? '<p class="error">此账号无法查看该报告，请切换账号。</p>' : ''}
   <p>当前登录：<strong>${escapeHtml(user)}</strong></p>
-  <form method="post" action="/__gw/logout">
+  <form method="post" action="/__gw/logout?returnTo=${encodeURIComponent(returnTo)}">
     <button type="submit" class="danger">退出登录</button>
   </form>
   <p class="foot"><a href="/">← 返回工作区</a></p>`)

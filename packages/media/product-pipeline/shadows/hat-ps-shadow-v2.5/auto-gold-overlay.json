@@ -247,6 +247,19 @@
         "height": 0.45
       },
       "enrolledAt": "2026-09-08T09:02:07.676Z"
+    },
+    {
+      "id": "329a1283-slot5",
+      "presetId": "hat-angle-slot-5",
+      "templateGoldId": "1-slot5",
+      "sourceStem": "329A1283",
+      "productBox": {
+        "left": 0.05125,
+        "top": 0.18875,
+        "width": 0.8975,
+        "height": 0.62625
+      },
+      "enrolledAt": "2026-09-18T07:57:40.728Z"
     }
   ]
 }

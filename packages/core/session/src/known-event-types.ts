@@ -47,6 +47,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'image2/split',
   'llm/retry',
   'llm/retry-started',
+  'luopan/report-published',
   'model/selection',
   'permission/preset',
   'plan/mode',

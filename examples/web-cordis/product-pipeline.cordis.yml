@@ -52,6 +52,8 @@
       name: '@deepseek-ai/dsh-tool-product-pipeline'
     - id: ui-product-pipeline
       name: '@deepseek-ai/dsh-ui-product-pipeline'
+    - id: ui-dewu-sourcing
+      name: '@deepseek-ai/dsh-experimental-ui-dewu-sourcing'
     - id: tool-dewu-bridge
       name: '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
       config:

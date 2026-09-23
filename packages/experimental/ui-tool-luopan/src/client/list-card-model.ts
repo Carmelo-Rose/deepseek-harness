@@ -9,6 +9,7 @@
 
 import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** Adjacent-round movement labels the Host list persists. */
 export const RANK_CHANGES = ['up', 'down', 'new', 'unchanged'] as const
@@ -93,23 +94,6 @@ function isInteger(value: unknown): value is number {
 /** Whether a wire value is a usable pixel or byte measure. */
 function positiveInteger(value: unknown): value is number {
   return isInteger(value) && value > 0
-}
-
-/**
- * Flatten durable result blocks under the generic tool-row text contract.
- * @param block - settled or running call slice.
- * @returns joined text, or null when the call is still running or carried none.
- */
-function resultText(block: CallBlock): string | null {
-  if (!('kind' in block)) return null
-  const parts: string[] = []
-  for (const item of block.content) {
-    parts.push(item.type === 'text' ? item.text : JSON.stringify(item, null, 2))
-  }
-  if (parts.length === 0 && block.error !== undefined) {
-    parts.push(`${block.error.name}: ${block.error.code}`)
-  }
-  return parts.join('\n') || null
 }
 
 /**
@@ -248,6 +232,6 @@ export function luopanCardModel(block: CallBlock): LuopanCardModel {
   return {
     state,
     list: settled ? parseLuopanList(block.meta) : null,
-    fallbackText: resultText(block),
+    fallbackText: toolCallResultText(block),
   }
 }
