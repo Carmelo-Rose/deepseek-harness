@@ -106,10 +106,10 @@ admin:
 # and keep the file readable only by the gateway's Windows account.
 #
 # Every recipient gets its own daily report Session; a batch counts as
-# delivered only once all of a lane's recipients hold it. `workspace` must be
-# a workspace already registered in that tenant (its id or its directory
-# path); create it from the web UI first. One inline `user:` + `workspace:`
-# pair still works for a single-recipient lane.
+# delivered only once all of a lane's recipients hold it. `workspace` is a
+# workspace id or an absolute directory path in that tenant; a path nobody
+# registered yet is created and registered on the first delivery. One inline
+# `user:` + `workspace:` pair still works for a single-recipient lane.
 luopan:
   # Shared internal token. Relative paths resolve against harness.repoRoot.
   tokenFile: gateway/.luopan-internal-token

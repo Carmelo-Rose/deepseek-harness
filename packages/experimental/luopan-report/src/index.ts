@@ -40,7 +40,8 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { basename, isAbsolute, resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@deepseek-ai/cordis'
 import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
@@ -53,7 +54,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-persistence'
-import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import { WorkspaceId, type Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   getReportBatch,
   getReportBatchRunIds,
@@ -206,6 +207,25 @@ function reportDeepLink(sessionId: string, reportId: string): string {
 }
 
 /**
+ * Resolve the report workspace: a registered id, or a directory path. An
+ * absolute path nobody registered yet is created and registered on first
+ * delivery (the same mkdir + register the web UI performs), so a recipient
+ * needs no manual setup. The path only ever comes from the gateway's pinned
+ * lane table, never from the collector.
+ * @param ctx - plugin context carrying the workspace registry.
+ * @param name - workspace id or directory path.
+ * @returns the workspace, or absence for an unknown relative name.
+ */
+async function reportWorkspace(ctx: Context, name: string): Promise<Workspace | undefined> {
+  const byId = ctx.workspaceRegistry.get(WorkspaceId(name))
+  if (byId !== undefined) return byId
+  if (!isAbsolute(name)) return undefined
+  await mkdir(name, { recursive: true })
+  return await ctx.workspaceRegistry.resolveByPath(name)
+    ?? await ctx.workspaceRegistry.create(name, basename(name))
+}
+
+/**
  * Fold one validated delivery into the tenant's daily report Session.
  * @param ctx - plugin context carrying the injected services.
  * @param resolved - post-default configuration.
@@ -234,9 +254,7 @@ async function deliver(
   const sessionId = brandString<SessionId>(`luopan-${delivery.lane}-${date}`)
 
   const workspaceName = delivery.workspace !== '' ? delivery.workspace : resolved.defaultWorkspace
-  const workspace = workspaceName === ''
-    ? undefined
-    : ctx.workspaceRegistry.get(WorkspaceId(workspaceName)) ?? await ctx.workspaceRegistry.resolveByPath(workspaceName)
+  const workspace = workspaceName === '' ? undefined : await reportWorkspace(ctx, workspaceName)
   if (workspaceName !== '' && workspace === undefined) {
     throw new DeliveryError(400, `workspace ${JSON.stringify(workspaceName)} resolves to nothing in this tenant`)
   }

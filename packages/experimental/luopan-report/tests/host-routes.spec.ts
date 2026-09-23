@@ -5,7 +5,7 @@
  * both the live event log and the durable Session artifact.
  */
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +37,7 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(): Promise<{
+async function boot(options: { workspaceRegistry?: object; created?: unknown[] } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
@@ -100,7 +100,9 @@ async function boot(): Promise<{
   context = ctx
   ctx.baseUrl = pathToFileURL(root).href + '/'
   const sessionController = {
-    create: async ({ sessionId }: { sessionId: string }) => {
+    create: async (request: { sessionId: string; workspaceId?: string }) => {
+      const { sessionId } = request
+      options.created?.push(request)
       if (ctx.sessions.get(SessionId(sessionId)) === undefined) {
         const session = ctx.sessions.create(SessionId(sessionId))
         // The production agent loop acquires this write handle before publishing
@@ -118,7 +120,7 @@ async function boot(): Promise<{
 
   ctx.provide('connection', { requestRejection: () => undefined } as never)
   ctx.provide('sessionController', sessionController as never)
-  ctx.provide('workspaceRegistry', { get: () => undefined, resolveByPath: async () => undefined } as never)
+  ctx.provide('workspaceRegistry', (options.workspaceRegistry ?? { get: () => undefined, resolveByPath: async () => undefined }) as never)
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
@@ -213,6 +215,33 @@ describe('luopan report delivery route (real Loader composition)', () => {
     await expect(repeated.json()).resolves.toMatchObject({ reportId: '1', duplicate: true })
     expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(1)
     expect(app.flush).toHaveBeenCalledTimes(2)
+  })
+
+  it('creates and registers a configured workspace directory on the first delivery', async () => {
+    const registered: Array<{ path: string; title: string | undefined }> = []
+    const created: unknown[] = []
+    const workspaceRegistry = {
+      get: () => undefined,
+      resolveByPath: async () => undefined,
+      create: async (path: string, title?: string) => {
+        registered.push({ path, title })
+        return { id: 'ws-report', path, title: title ?? path }
+      },
+    }
+    const app = await boot({ workspaceRegistry, created })
+    const workspacePath = join(root!, 'workspaces', '罗盘报告')
+    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: workspacePath, scopePrefixes: ['video'],
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    expect((await stat(workspacePath)).isDirectory()).toBe(true)
+    expect(registered).toEqual([{ path: workspacePath, title: '罗盘报告' }])
+    expect(created).toEqual([{ sessionId: 'luopan-main-2026-09-22', workspaceId: 'ws-report' }])
   })
 
   it('enforces the internal token before parsing or opening the report database', async () => {
