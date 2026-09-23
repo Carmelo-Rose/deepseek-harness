@@ -50,6 +50,7 @@ export function DewuSourcingChip({
     return () => { setPlaceholder(null) }
   }, [active, setPlaceholder, t])
 
+  // oxlint-disable-next-line typescript/require-await -- the interceptor face requires a Promise; every check here is synchronous
   useEffect(() => registerSubmitInterceptor(async (request) => {
     if (!active) return null
     if (request.attachmentIds.length > 0) return { kind: 'error', text: t('submit.attachments') }

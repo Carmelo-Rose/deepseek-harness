@@ -181,7 +181,7 @@ function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): impor
   const seenProducts = new Set<string>()
   let estimated = 0
   for (const [index, source] of args.sources.entries()) {
-    const urlText = requireText('dewu_sourcing_run', `sources[${String(index)}].url`, source?.url)
+    const urlText = requireText('dewu_sourcing_run', `sources[${String(index)}].url`, source.url)
     let url: URL
     try { url = new URL(urlText) } catch { throw new Error(`dewu_sourcing_run: sources[${String(index)}].url must be a valid URL`) }
     const host = url.hostname.toLowerCase()
@@ -199,7 +199,6 @@ function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): impor
       estimated += 1
       continue
     }
-    if (source.kind !== 'catalog') throw new Error(`dewu_sourcing_run: sources[${String(index)}].kind must be catalog or product`)
     const category = requireText('dewu_sourcing_run', `sources[${String(index)}].category`, source.category)
     const limit = resolveLimit('dewu_sourcing_run', source.limit, fallbackLimit)
     const key = `${url.toString()}\0${category}`
