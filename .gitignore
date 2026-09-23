@@ -100,6 +100,7 @@ _change_scope_main.json
 # LAN multi-tenant gateway: local user table, cookie-signing secret, run logs.
 gateway/users.yaml
 gateway/.secret
+gateway/.luopan-internal-token
 gateway/tenants/
 ._gateway.stdout.log
 ._gateway.stderr.log
