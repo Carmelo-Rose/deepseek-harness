@@ -470,9 +470,9 @@ describe('Image2Dock', () => {
       includeReferenceModels: true,
       snapshot: {
         ...snapshot,
-        referenceModels: [
+        referenceModels: ([
           'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
-        ].map((model, index) => ({
+        ] as const).map((model, index) => ({
           model,
           status: 'succeeded' as const,
           image: {
