@@ -293,6 +293,73 @@ describe('retrySlot is not a bypass', () => {
   })
 })
 
+describe('reference-model entitlement and usage', () => {
+  it('charges each saved reference image once and charges Nano Banana 2 as 4K', async () => {
+    const ctx = await mount({
+      dailyLimits: {
+        'image2.referenceModel': {
+          'gpt-image-2': 1,
+          'nano-banana-fast': 1,
+          'nano-banana-2-lite': 1,
+          'nano-banana-2': 1,
+        },
+        'image2.hdSize': { '4K': 1 },
+      },
+    })
+    const session = ctx.sessions.create(SessionId('e-reference-metered'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '桌上的蓝色花瓶',
+      aspectRatio: '4:3',
+      variants: 2,
+      includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.succeeded).toBe(2)
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite']) {
+      expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
+    }
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
+  })
+
+  it('skips only reference models whose model or 4K balance is unavailable', async () => {
+    const ctx = await mount({
+      allow: {
+        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2'],
+      },
+      dailyLimits: { 'image2.hdSize': { '4K': 0 } },
+    })
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('e-reference-narrowed'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '林间小屋',
+      aspectRatio: '1:1',
+      variants: 1,
+      includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
+      'succeeded', 'failed', 'succeeded', 'failed',
+    ])
+    expect(bodies.map(body => body.model).sort()).toEqual([
+      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
+    ].sort())
+    expect(result.value.snapshot.referenceModels?.[1]?.error).toMatch(/not available/u)
+    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/daily limit reached/u)
+  })
+})
+
 describe('daily quota', () => {
   it('bills committed images, not requested ones', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 10 } } })

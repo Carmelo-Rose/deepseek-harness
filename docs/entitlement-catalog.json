@@ -50,6 +50,24 @@
       ]
     },
     {
+      "key": "image2.referenceModel",
+      "group": "media",
+      "groupName": "Media",
+      "groupNameZh": "媒体",
+      "module": "image2",
+      "moduleName": "Image workbench",
+      "moduleNameZh": "图片工作台",
+      "axisName": "Reference models",
+      "axisNameZh": "参考模型",
+      "valueKind": "string",
+      "values": [
+        "gpt-image-2",
+        "nano-banana-fast",
+        "nano-banana-2-lite",
+        "nano-banana-2"
+      ]
+    },
+    {
       "key": "image2.variants",
       "group": "media",
       "groupName": "Media",

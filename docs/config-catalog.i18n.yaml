@@ -3,4 +3,4 @@
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/config-catalog.md
 config-catalog.md: 57e9f33864402282f9c0fc25d1f39660591ec67a
-config-catalog.zh.md: 1137d381e91c33cf9f06ad1fd33c616759256fc5
+config-catalog.zh.md: ca9a7ed50126daa4a841b2ed02acefbeca62e0d2

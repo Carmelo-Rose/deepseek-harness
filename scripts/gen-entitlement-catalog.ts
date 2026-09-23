@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_REFERENCE_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
 } from '../packages/media/image2-mode/src/types.ts'
 import { GENERATE_IMAGE_ROUTE } from '../packages/media/tool-generate-image/src/index.ts'
 import { collectDeclaredEntitlementKeys } from './verify-entitlement-keys.ts'
@@ -101,6 +101,16 @@ const KEY_METADATA: Readonly<Record<string, KeyMetadata>> = {
     axisName: 'Models',
     axisNameZh: '可用模型',
   },
+  'image2.referenceModel': {
+    group: 'media',
+    groupName: 'Media',
+    groupNameZh: '媒体',
+    module: 'image2',
+    moduleName: 'Image workbench',
+    moduleNameZh: '图片工作台',
+    axisName: 'Reference models',
+    axisNameZh: '参考模型',
+  },
   'image2.variants': {
     group: 'media',
     groupName: 'Media',
@@ -122,6 +132,7 @@ const KEY_VOCABULARIES: Readonly<Record<string, Vocabulary>> = {
   'generateImage.images': GENERATE_IMAGE_ROUTE,
   'image2.hdSize': IMAGE2_HD_SIZES,
   'image2.model': IMAGE2_MODEL_CHOICES,
+  'image2.referenceModel': IMAGE2_REFERENCE_MODEL_CHOICES,
   'image2.variants': IMAGE2_VARIANT_COUNTS,
 }
 

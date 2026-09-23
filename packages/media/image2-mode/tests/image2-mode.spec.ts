@@ -135,10 +135,12 @@ describe('Image2ModeService', () => {
   })
 
   it('writes start/progress/end events and persists history', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
     const session = ctx.sessions.create(SessionId('image2-live'))
     const result = await ctx.image2.generate({
       sessionId: session.id,
@@ -152,12 +154,126 @@ describe('Image2ModeService', () => {
     expect(types).toContain('image2/job-start')
     expect(types).toContain('image2/job-progress')
     expect(types).toContain('image2/job-end')
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]?.model).toBe('gpt-image-2.5')
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.includeReferenceModels : undefined).toBeUndefined()
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
     expect(listed.value.items).toHaveLength(1)
     expect(listed.value.items[0]?.jobId).toBe(result.value.jobId)
     expect(listed.value.items[0]?.prompt).toBe('一只猫')
+  })
+
+  it('runs four hidden reference models once each beside every primary slot', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-reference-models'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '纸船在海面上',
+      generationPrompt: '参考图1中的纸船在海面上',
+      aspectRatio: '16:9',
+      variants: 2,
+      includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies).toHaveLength(6)
+    expect(bodies.every(body => body.prompt === '参考图1中的纸船在海面上' && body.aspectRatio === '16:9')).toBe(true)
+    expect(bodies.filter(body => body.model === 'gpt-image-2.5')).toHaveLength(2)
+    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']) {
+      expect(bodies.filter(body => body.model === model)).toHaveLength(1)
+      const body = bodies.find(candidate => candidate.model === model)
+      if (body === undefined) continue
+      if (model === 'nano-banana-2') expect(body.imageSize).toBe('4K')
+      else expect(body).not.toHaveProperty('imageSize')
+      expect(body).not.toHaveProperty('quality')
+    }
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModels?.map(item => item.status) : undefined)
+      .toEqual(Array(4).fill('generating'))
+    const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
+    expect(end?.type === 'image2/job-end' ? end.data.includeReferenceModels : undefined).toBe(true)
+    const history = await ctx.image2.list({})
+    expect(history.ok && history.value.items[0]?.includeReferenceModels).toBe(true)
+    const retry = await ctx.image2.retrySlot({ sessionId: session.id, jobId: result.value.jobId, index: 0 })
+    expect(retry.ok).toBe(true)
+    const retryEvent = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
+    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.includeReferenceModels : undefined).toBe(true)
+    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModels?.length : undefined).toBe(4)
+  })
+
+  it('uses the first primary slot master for all four reference-model requests', async () => {
+    const masters: ImageAttachmentRef[] = [1, 2].map(index => ({
+      attachmentId: AttachmentId(`ref-master-${String(index)}`),
+      mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+    }))
+    const bodyList: Record<string, unknown>[] = []
+    const bytesById = new Map(masters.map((master, index) => [master.attachmentId, index + 1]))
+    vi.spyOn(ctx.attachments, 'readImage').mockImplementation(async requested => ({
+      data: new Uint8Array([bytesById.get(requested.attachmentId) ?? 0]),
+      ref: requested,
+    }))
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodyList.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-reference-slot-master'))
+    await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '以首张图为主体',
+      aspectRatio: '3:4',
+      variants: 2,
+      includeReferenceModels: true,
+      slotMasterCount: 2,
+      images: masters,
+    })
+    const mainBodies = bodyList.filter(body => body.model === 'gpt-image-2.5')
+    const refBodies = bodyList.filter(body => body.model !== 'gpt-image-2.5')
+    expect(mainBodies.map(body => body.images)).toEqual([
+      ['data:image/png;base64,AQ=='],
+      ['data:image/png;base64,Ag=='],
+    ])
+    expect(refBodies).toHaveLength(4)
+    expect(refBodies.map(body => body.images)).toEqual(Array(4).fill(['data:image/png;base64,AQ==']))
+    expect(bodyList.every(body => body.prompt === '以首张图为主体' && body.aspectRatio === '3:4')).toBe(true)
+  })
+
+  it('keeps one vendor reference-model failure separate from other results', async () => {
+    const called: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>
+      called.push(String(body.model))
+      if (body.model === 'nano-banana-fast') return new Response('busy', { status: 503 })
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-reference-failure'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '海边的灯塔',
+      aspectRatio: '9:16',
+      variants: 1,
+      includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(called.filter(model => model === 'nano-banana-fast')).toHaveLength(3)
+    expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
+      'succeeded', 'failed', 'succeeded', 'succeeded',
+    ])
+    expect(result.value.snapshot.referenceModels?.[1]).toMatchObject({
+      model: 'nano-banana-fast', status: 'failed', errorSource: 'vendor',
+    })
   })
 
   it('titles a standalone session on job start and never overwrites an existing title', async () => {
@@ -746,6 +862,7 @@ describe('Image2ModeService', () => {
     expect(parsed.snapshot.slots[0]?.image?.name).toBe('out.png')
     expect(parsed.snapshot.imageSize).toBe('4K')
     expect(parsed.model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' })
+    expect(parsed.includeReferenceModels).toBeUndefined()
   })
 
   it('parses a history row carrying the optional background and effort axes', () => {
@@ -998,6 +1115,36 @@ describe('Image2 regenerate', () => {
     if (!listed.ok) return
     expect(listed.value.items.map(item => item.jobId).sort())
       .toEqual([first.value.jobId, again.value.jobId].sort())
+  })
+
+  it('repeats the saved reference-model switch when history is regenerated', async () => {
+    const models: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      models.push(String((JSON.parse(init?.body ?? '{}') as Record<string, unknown>).model))
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-reroll-references'))
+    const first = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '夕阳下的房子',
+      aspectRatio: '4:3',
+      variants: 1,
+      includeReferenceModels: true,
+    })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(models).toHaveLength(5)
+    models.length = 0
+    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
+    expect(again.ok).toBe(true)
+    expect(models).toHaveLength(5)
+    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']) {
+      expect(models.filter(actual => actual === model)).toHaveLength(1)
+    }
+    const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
+    expect(starts).toHaveLength(2)
+    expect(starts[1]?.type === 'image2/job-start' ? starts[1].data.includeReferenceModels : undefined).toBe(true)
   })
 
   it('rejects a re-roll of a job no history row answers to', async () => {

@@ -381,6 +381,41 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('authorizes an Image2 reference-model image', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    const ref = {
+      attachmentId: 'att-image2-reference', mediaType: 'image/png' as const, bytes: 2, width: 1, height: 1,
+    }
+    const readImage = vi.fn(() => Promise.resolve({ ref, data: Uint8Array.of(1, 2) }))
+    ctx.provide('attachments', { readImage } as never)
+    const remote = createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
+      cwd: '/tmp',
+    })
+    agent.session.append('image2/job-end', {
+      jobId: '00000000-0000-4000-8000-000000000002',
+      prompt: '商品详情页',
+      aspectRatio: '16:9',
+      variants: 1,
+      includeReferenceModels: true,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 1, error: 'primary model failed' }],
+        succeeded: 0,
+        failed: 1,
+        stopped: false,
+        model: 'gpt-image-2.5',
+        referenceModels: [{ model: 'nano-banana-2', status: 'succeeded', image: ref }],
+      },
+    } as never)
+
+    const allowed = await remote.attachment(request({
+      sessionId, attachmentId: 'att-image2-reference' as never, variant: 'original',
+    }))
+    expect(allowed).toMatchObject({ ok: true, value: { attachment: ref, data: 'AQI=' } })
+    expect(readImage).toHaveBeenCalledOnce()
+    await ctx.fiber.dispose()
+  })
+
   it('authorizes an image listed on generate_image tool/result meta', async () => {
     const { ctx, agent, sessionId } = await harness()
     const ref = {

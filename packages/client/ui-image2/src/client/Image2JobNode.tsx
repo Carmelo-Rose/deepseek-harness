@@ -7,6 +7,7 @@ import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { image2AspectRatioOf, IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
+import { ReferenceModelResults } from './ReferenceModelResults.tsx'
 import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { galleryFromSnapshot } from './meta.ts'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
@@ -108,7 +109,16 @@ export function Image2JobNode({
   }, [status])
 
   return (
-    <div ref={cardRef} className={`${css.card} ${jobCss.job}`} data-single={variants === 1 || undefined} data-image2-job={jobId} data-state={reading}>
+    <div
+      ref={cardRef}
+      className={`${css.card} ${jobCss.job}`}
+      // Keep the card compact for a lone primary tile; once reference models
+      // join, unlock the full 960px width so their 4-column row can match the
+      // main gallery instead of sitting in a 560px strip with empty space.
+      data-single={(variants === 1 && snapshot.referenceModels === undefined) || undefined}
+      data-image2-job={jobId}
+      data-state={reading}
+    >
       <BatchPromptHeader
         prompt={prompt}
         fallbackTitle={t('job.title')}
@@ -168,6 +178,14 @@ export function Image2JobNode({
               void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
             }
             : undefined}
+          t={t}
+        />
+      )}
+      {snapshot.referenceModels !== undefined && (
+        <ReferenceModelResults
+          models={snapshot.referenceModels}
+          loadImage={loadImage}
+          onUseAsReference={(images) => { void useAsReference(images) }}
           t={t}
         />
       )}

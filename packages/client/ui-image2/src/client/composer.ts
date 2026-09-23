@@ -405,6 +405,7 @@ export function apply(ctx: Context): void {
       references: readonly ComposerSubmitReference[]
       imageIds: readonly DraftAttachmentId[]
       model: Image2ModelSelection
+      includeReferenceModels?: boolean
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
       baseImages?: readonly EncodedImageAttachment[]
@@ -465,6 +466,7 @@ export function apply(ctx: Context): void {
       prompt: request.prompt,
       ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
       model: request.model,
+      ...(request.includeReferenceModels ? { includeReferenceModels: true } : {}),
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...images.length === 0 ? {} : { images },

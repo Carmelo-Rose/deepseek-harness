@@ -42,6 +42,14 @@ export const IMAGE2_MODEL_CHOICES = [
 /** One model the Image2 UI offers. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
+/** Fixed comparison models offered only through the reference-model entitlement. */
+export const IMAGE2_REFERENCE_MODEL_CHOICES = [
+  'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
+] as const
+
+/** One hidden reference model the Image2 comparison run may call. */
+export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number]
+
 /** High-definition output sizes the Image2 HD tier accepts, in display order. */
 export const IMAGE2_HD_SIZES = ['2K', '4K'] as const
 
@@ -323,6 +331,18 @@ export interface Image2JobSnapshot {
   readonly model: string
   /** Vendor output size actually sent, present only for high-definition runs. */
   readonly imageSize?: Image2HdSize
+  /** One independent result per requested reference model; absent on older and ordinary runs. */
+  readonly referenceModels?: readonly Image2ReferenceModelResult[]
+}
+
+/** Independent state and committed image for one hidden reference model. */
+export interface Image2ReferenceModelResult {
+  readonly model: Image2ReferenceModelChoice
+  readonly status: 'generating' | 'succeeded' | 'failed'
+  readonly image?: ImageAttachmentRef
+  readonly error?: string
+  readonly errorSource?: 'vendor' | 'local'
+  readonly errorDetail?: string
 }
 
 /** Shared payload of start, progress, and end events. */
@@ -339,6 +359,8 @@ export interface Image2JobEventData {
   readonly generationPrompt?: string
   /** Model selection this run used; absent on events written before model choice existed. */
   readonly model?: Image2ModelSelection
+  /** Whether this run also called all four fixed reference models. */
+  readonly includeReferenceModels?: boolean
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
   /** Variant count used for this run. */
@@ -421,6 +443,8 @@ export interface Image2GenerateRequest {
   readonly aspectRatio: Image2AspectRatio
   /** Parallel result slots. */
   readonly variants: Image2VariantCount
+  /** Also call the four fixed comparison models once each; omitted means off. */
+  readonly includeReferenceModels?: boolean
   /**
    * Leading images in `images` / history `references` that are per-slot
    * masters. When set, it must equal `variants`; slot `i` uses
@@ -540,6 +564,8 @@ export interface Image2HistoryItem {
   readonly model: Image2ModelSelection
   readonly aspectRatio: Image2AspectRatio
   readonly variants: Image2VariantCount
+  /** Whether regeneration should repeat the reference-model calls. Omitted on older rows. */
+  readonly includeReferenceModels?: boolean
   readonly snapshot: Image2JobSnapshot
   /** Reference images admitted for this run, when any were supplied. */
   readonly references: readonly ImageAttachmentRef[]
@@ -762,6 +788,8 @@ declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
     /** Which of the Image2 models this composition may run. */
     'image2.model': Image2ModelChoice
+    /** Which hidden reference models an Image2 comparison may call. */
+    'image2.referenceModel': Image2ReferenceModelChoice
     /** Which high-definition output sizes it may ask for. */
     'image2.hdSize': Image2HdSize
     /** How many parallel slots one generation may open. */

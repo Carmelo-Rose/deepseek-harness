@@ -133,6 +133,7 @@ export function Image2Dock({
     actions.restore({
       templateId: null,
       model: item.model,
+      includeReferenceModels: item.includeReferenceModels === true,
       aspectRatio: item.aspectRatio,
       variants: item.variants,
     })

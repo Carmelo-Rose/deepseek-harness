@@ -60,6 +60,7 @@ export interface Image2ChipInjected {
     references: readonly ComposerSubmitReference[]
     imageIds: readonly DraftAttachmentId[]
     model: Image2ModeState['model']
+    includeReferenceModels: boolean
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
     baseImages?: readonly EncodedImageAttachment[]
@@ -91,6 +92,9 @@ export type Image2ChipProps =
 
 type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
 
+/** Footer row id in the model menu: toggle parallel reference-model runs. */
+const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
+
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
  * focused it exposes the template target and the model/quality/aspect/count
@@ -109,6 +113,7 @@ export function Image2Chip({
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
+  const includeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const attachmentIds = useInput(state => state.attachmentIds)
@@ -144,10 +149,10 @@ export function Image2Chip({
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
-  type Image2SendState = Pick<Image2ModeState, 'model' | 'aspectRatio' | 'variants'>
+  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>
     & { active: boolean; template: Image2TemplateCard | undefined }
-  const stateRef = useRef<Image2SendState>({ active, template, model, aspectRatio, variants })
-  stateRef.current = { active, template, model, aspectRatio, variants }
+  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, aspectRatio, variants })
+  stateRef.current = { active, template, model, includeReferenceModels, aspectRatio, variants }
   const structured = template?.structuredMode !== undefined
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
@@ -226,6 +231,7 @@ export function Image2Chip({
           references: fromTemplate ? [] : request.references,
           imageIds: requestImageIds,
           model: state.model,
+          includeReferenceModels: state.includeReferenceModels,
           aspectRatio: state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
           ...baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
@@ -316,40 +322,69 @@ export function Image2Chip({
           </ModeChip.Segment>
         )}
       />
-      <QuickMenu
-        open={open === 'model'}
-        label={t('control.model')}
-        value={t(`model.${model.model}`)}
-        icon={<IconSparkle16 size={14} />}
-        selectedIds={model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]}
-        items={entitlements.models.map(choice => ({
-          id: choice,
-          label: t(`model.${choice}`),
-          // A plain click always selects the model on its own (carrying the
-          // current effort across when the target's own tier list still takes
-          // it, per `image2SelectModel`/`axesFor`) — hovering a model with
-          // tiers of its own additionally opens a flyout to set one explicitly.
-          ...(IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
-            selectableWithSubmenu: true,
-            submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
-              id: `${choice}:${tier}`,
-              label: t(`effort.${tier}`),
-            })),
-          } : {}),
-        }))}
-        onOpenChange={(next) => { setOpen(next ? 'model' : null) }}
-        onSelect={(id) => {
-          const sep = id.indexOf(':')
-          if (sep === -1) {
-            actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
-          } else {
-            const choice = id.slice(0, sep) as Image2ModelChoice
-            const tier = id.slice(sep + 1) as Image2Effort
-            actions.setModel(image2SelectEffort(image2SelectModel(model, choice), tier))
-          }
-          setOpen(null)
-        }}
-      />
+      <span className={css.modelChipWrap}>
+        <Menu
+          open={open === 'model'}
+          portal
+          side="top"
+          compact
+          selectedIds={[
+            ...(model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]),
+            ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
+          ]}
+          items={entitlements.models.map(choice => ({
+            id: choice,
+            label: t(`model.${choice}`),
+            // A plain click always selects the model on its own (carrying the
+            // current effort across when the target's own tier list still takes
+            // it, per `image2SelectModel`/`axesFor`) — hovering a model with
+            // tiers of its own additionally opens a flyout to set one explicitly.
+            ...(IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
+              selectableWithSubmenu: true,
+              submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
+                id: `${choice}:${tier}`,
+                label: t(`effort.${tier}`),
+              })),
+            } : {}),
+          }))}
+          footer={[
+            {
+              id: INCLUDE_REFERENCE_MODELS_ID,
+              label: t('control.referenceModels'),
+            },
+          ]}
+          onSelect={(id) => {
+            if (id === INCLUDE_REFERENCE_MODELS_ID) {
+              actions.setIncludeReferenceModels(!includeReferenceModels)
+              return
+            }
+            const sep = id.indexOf(':')
+            if (sep === -1) {
+              actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+            } else {
+              const choice = id.slice(0, sep) as Image2ModelChoice
+              const tier = id.slice(sep + 1) as Image2Effort
+              actions.setModel(image2SelectEffort(image2SelectModel(model, choice), tier))
+            }
+            setOpen(null)
+          }}
+          onClose={() => { setOpen(null) }}
+          anchor={(
+            <ModeChip.Segment
+              kind="param"
+              label={t('control.model')}
+              icon={<IconSparkle16 size={14} />}
+              expanded={open === 'model'}
+              onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
+            >
+              {t(`model.${model.model}`)}
+            </ModeChip.Segment>
+          )}
+        />
+        {includeReferenceModels ? (
+          <span className={css.referenceBadge} aria-hidden="true">+4</span>
+        ) : null}
+      </span>
       <QuickMenu
         open={open === 'quality'}
         label={t('control.quality')}

@@ -29,7 +29,7 @@ function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['bloc
 function running(): DewuCatalogCardProps['block'] {
   return {
     callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
-  } as unknown as DewuCatalogCardProps['block']
+  }
 }
 
 describe('parseDewuCatalogSelection', () => {
@@ -81,7 +81,7 @@ describe('dewuCatalogCardModel', () => {
     }))).toEqual({
       state: 'fallback',
       selection: null,
-      fallbackText: expect.stringContaining('offer list'),
+      fallbackText: expect.stringContaining('offer list') as string,
     })
   })
 })
