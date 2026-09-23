@@ -13,6 +13,7 @@ import type {
   ConversationPublication, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
+import type { MessageImageLoader } from '../contract/slots.ts'
 import type { ConversationSnapshot } from '../contract/snapshot.ts'
 import type {
   ConversationPromptSnapshot, RequestPromptInspection, SystemPromptNode,
@@ -276,6 +277,22 @@ export class UiConversation extends Service {
     variant: ImageDisplayVariant,
   ): string | undefined {
     return this.images.peek(sessionId, attachment, variant)
+  }
+
+  /**
+   * Bind this Session's image URL methods to the loader passed to Conversation targets.
+   * @param sessionId - Session authorization and lifetime scope.
+   * @returns A loader whose resolve and cache-peek operations use this Session.
+   */
+  messageImageLoader(sessionId: SessionId): MessageImageLoader {
+    return Object.assign(
+      (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        this.imageUrl(sessionId, attachment, variant),
+      {
+        peek: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+          this.peekImageUrl(sessionId, attachment, variant),
+      },
+    )
   }
 
   /**

@@ -175,6 +175,23 @@ describe('package payload constraints', () => {
     ])
   })
 
+  it('publishes only the image-generation slot-result runtime leaf from the emitted tree', () => {
+    const dir = 'packages/media/image-generation'
+    const manifest = JSON.parse(readFileSync(new URL('../packages/media/image-generation/package.json', import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    const expectedFiles = ['lib/index.js', 'lib/types/slot-result.js', 'lib/types/**/*.d.ts']
+
+    expect(expectedDshPackageFiles(manifest)).toEqual(expectedFiles)
+    expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+    expect(checkWorkspaceManifest({
+      dir,
+      manifest: { ...manifest, files: ['lib/index.js', 'lib/types/**/*.d.ts'] },
+    })).toEqual([expect.stringContaining(`package.json files must be ${JSON.stringify(expectedFiles)}`)])
+    expect(expectedDshPackageFiles({
+      ...manifest,
+      name: '@deepseek-ai/dsh-image-generation-probe',
+    })).toEqual(['lib/index.js', 'lib/types/**/*.js', 'lib/types/**/*.d.ts'])
+  })
+
   it.each([
     'packages/client/ui-sidebar-documentpreview',
     'packages/client/ui-sidebar-terminal',

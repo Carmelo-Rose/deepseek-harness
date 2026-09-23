@@ -18,10 +18,11 @@ import {
   IconUserOutline16,
   JsonTree,
   MarkdownText,
+  markdownLabels,
   Tooltip,
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { JsonTreeLabels, JsonTreeProps, MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { JsonTreeLabels, JsonTreeProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import { structuredPatch } from 'diff'
 import type {
   AssistantRequestConfig, ConversationPromptSnapshot, RenderMessageImages,
@@ -245,21 +246,6 @@ function jsonTreeLabels(t: TrajectoryTranslate): JsonTreeLabels {
     collapseNode: t('collapse'),
     expandNode: t('expand'),
     copyButtonTitle: action => t('copy.optionsHint', { action }),
-  }
-}
-
-function markdownLabels(t: TrajectoryTranslate): MarkdownLabels {
-  return {
-    code: { copyLabel: t('copy'), copiedLabel: t('copied') },
-    footnotes: t('markdown.footnotes'),
-    image: {
-      open: t('markdown.imageOpen'),
-      openNamed: label => t('markdown.imageOpenNamed', { label }),
-      lightbox: {
-        dialog: t('markdown.imagePreview'),
-        close: t('markdown.imageClosePreview'),
-      },
-    },
   }
 }
 

@@ -4,8 +4,11 @@ import type { AttachmentStore, ImageMediaType } from '@deepseek-ai/dsh-attachmen
 import {
   ToolCallId,
   contentHasFile,
+  createAssistantMessage,
   createUserMessage,
   fileHandleText,
+  latestUserImageRefs,
+  openAiContentText,
   projectFilesToText,
   offloadedImageText,
   projectImagesForTextModel,
@@ -20,6 +23,20 @@ const source = { kind: 'plugin' as const, plugin: 'test' }
 
 const OMITTED = '[omitted]'
 
+function namedImage(name: string): Extract<ContentBlock, { type: 'image' }> {
+  return {
+    type: 'image',
+    attachment: {
+      attachmentId: AttachmentId(`sha256:${name.repeat(64).slice(0, 64)}`),
+      mediaType: 'image/png',
+      bytes: 1,
+      width: 1,
+      height: 1,
+      name,
+    },
+  }
+}
+
 function image(bytes: number, offloaded?: true): Extract<ContentBlock, { type: 'image' }> {
   return {
     type: 'image',
@@ -33,6 +50,41 @@ function image(bytes: number, offloaded?: true): Extract<ContentBlock, { type: '
     ...offloaded === undefined ? {} : { offloaded },
   }
 }
+
+describe('latestUserImageRefs', () => {
+  it('selects the newest direct user images and returns them oldest first', () => {
+    const messages = [
+      createUserMessage({ content: [namedImage('a'), namedImage('b')], source }),
+      createAssistantMessage({ content: [namedImage('c')], source: { provider: 'test', model: 'test' } }),
+      createUserMessage({
+        content: [
+          { type: 'tool-result', toolCallId: ToolCallId('prior'), content: [namedImage('f')] },
+          namedImage('d'),
+          namedImage('e'),
+        ],
+        source,
+      }),
+    ]
+
+    expect(latestUserImageRefs(messages, 3).map(ref => ref.name)).toEqual(['b', 'd', 'e'])
+    expect(latestUserImageRefs(messages, 1).map(ref => ref.name)).toEqual(['e'])
+    expect(latestUserImageRefs(messages, 0)).toEqual([])
+  })
+})
+
+describe('openAiContentText', () => {
+  it('keeps string content and joins only text parts from array content', () => {
+    expect(openAiContentText('raw response')).toBe('raw response')
+    expect(openAiContentText(null)).toBe('')
+    expect(openAiContentText([
+      { type: 'text', text: 'first' },
+      { type: 'image_url', image_url: 'https://example.test/image.png' },
+      null,
+      { type: 'text', text: 'second' },
+      { type: 'text', text: 1 },
+    ])).toBe('firstsecond')
+  })
+})
 
 describe('requiredImageOffload traversal', () => {
   it('visits image occurrences at every tool-result depth in message order', () => {

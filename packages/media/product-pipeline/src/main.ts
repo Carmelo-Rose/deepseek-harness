@@ -23,6 +23,7 @@ import { resolveProductAngleAsync } from './angle-resolve.ts'
 import { isFullArticleShot } from './classify.ts'
 import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
+import type { ComfyWorkflowResult } from './comfyui.ts'
 import { downloadComfyOutput, loadComfyWorkflow, runComfyWorkflow, uploadComfyInput } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
 import { requestCutoutBytes } from './cutout.ts'
@@ -36,6 +37,7 @@ import type { AnglePrototypeConfig } from './angle-reference.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from './angle-reference.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from './vision-angle.ts'
+import { retryWhiteFieldRequest } from './whitefield-retry.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
 export const WHITE_FIELD_MAIN_PARAMS = {
@@ -90,6 +92,44 @@ function sourceMimeType(file: string): string {
   return 'image/jpeg'
 }
 
+/**
+ * Upload a source and run one WhiteField workflow with its QA report.
+ * @param comfy - resolved ComfyUI client.
+ * @param workflowsDir - directory containing the workflow JSON.
+ * @param source - original product frame.
+ * @param signal - caller cancellation.
+ * @param workflowKind - workflow filename stem.
+ * @param outputPrefix - ComfyUI output prefix.
+ * @param parameters - fixed WhiteField workflow parameters.
+ * @returns completed workflow result and its product-pixel QA report.
+ */
+export async function runWhiteFieldWorkflow(
+  comfy: ComfyClient,
+  workflowsDir: string | undefined,
+  source: SourceImage,
+  signal: AbortSignal,
+  workflowKind: string,
+  outputPrefix: string,
+  parameters: Record<string, unknown>,
+): Promise<{ result: ComfyWorkflowResult; qa: WhiteFieldQaReport }> {
+  const extension = path.extname(source.path).toLowerCase() || '.jpg'
+  const inputImage = await uploadComfyInput(
+    comfy,
+    await readFile(source.path),
+    `${source.hash}${extension}`,
+    sourceMimeType(source.path),
+    signal,
+  )
+  const workflow = await loadComfyWorkflow(workflowsDir, workflowKind, {
+    INPUT_IMAGE: inputImage,
+    OUTPUT_PREFIX: outputPrefix,
+    ...parameters,
+  })
+  const result = await runComfyWorkflow(comfy, workflow, signal)
+  const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
+  return { result, qa }
+}
+
 /** Successful WhiteField main render. */
 export interface WhiteFieldMainResult {
   readonly image: Buffer
@@ -111,45 +151,32 @@ export async function requestWhiteFieldMain(
   source: SourceImage,
   signal: AbortSignal,
 ): Promise<WhiteFieldMainResult> {
-  let lastFailure = ''
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      return await timeStage('whitefield.main', { stem: source.stem, attempt }, async () => {
-        const extension = path.extname(source.path).toLowerCase() || '.jpg'
-        const inputImage = await uploadComfyInput(
-          comfy,
-          await readFile(source.path),
-          `${source.hash}${extension}`,
-          sourceMimeType(source.path),
-          signal,
+  return retryWhiteFieldRequest(signal, 'WhiteField main', attempt =>
+    timeStage('whitefield.main', { stem: source.stem, attempt }, async () => {
+      const { result, qa } = await runWhiteFieldWorkflow(
+        comfy,
+        workflowsDir,
+        source,
+        signal,
+        'product-main-image',
+        `dsh-product-pipeline/main/${source.hash.slice(0, 16)}_main`,
+        WHITE_FIELD_MAIN_PARAMS,
+      )
+      const main = result.outputs.find(output => output.nodeId === '15')
+      if (main === undefined || !/_main/iu.test(main.filename)) {
+        throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
+      }
+      const image = await downloadComfyOutput(comfy, main, signal)
+      const metadata = await sharp(image).metadata()
+      if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
+        || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
+        throw new Error(
+          `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
         )
-        const workflow = await loadComfyWorkflow(workflowsDir, 'product-main-image', {
-          INPUT_IMAGE: inputImage,
-          OUTPUT_PREFIX: `dsh-product-pipeline/main/${source.hash.slice(0, 16)}_main`,
-          ...WHITE_FIELD_MAIN_PARAMS,
-        })
-        const result = await runComfyWorkflow(comfy, workflow, signal)
-        const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
-        const main = result.outputs.find(output => output.nodeId === '15')
-        if (main === undefined || !/_main/iu.test(main.filename)) {
-          throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
-        }
-        const image = await downloadComfyOutput(comfy, main, signal)
-        const metadata = await sharp(image).metadata()
-        if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
-          || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
-          throw new Error(
-            `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
-          )
-        }
-        return { image, qa, attempts: attempt }
-      })
-    } catch (error: unknown) {
-      if (signal.aborted) throw error
-      lastFailure = error instanceof Error ? error.message : String(error)
-    }
-  }
-  throw new Error(`product-pipeline: WhiteField main failed three times: ${lastFailure}`)
+      }
+      return { image, qa, attempts: attempt }
+    }),
+  )
 }
 
 /**

@@ -23,7 +23,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-jobs'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import { defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
+import { backgroundJobToolOutputSchema, defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { listCatalogCategories, listCatalogOffers } from './catalog.ts'
 import { Config, resolveSourcingConfig } from './config.ts'
 import { renderSourcingJobOutput, runSourcing } from './run.ts'
@@ -377,14 +377,7 @@ export function apply(ctx: Context, config: Config): void {
       },
     },
     output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          kind: { type: 'string', required: true, enum: ['background'] },
-          jobId: { type: 'string', required: true },
-        },
-      },
+      schema: backgroundJobToolOutputSchema(),
       render: (_args, value) => [{
         type: 'text',
         text: `已启动后台筛款任务 ${value.jobId}；等会话里的完成通知，然后调一次 job_output 读结果`,

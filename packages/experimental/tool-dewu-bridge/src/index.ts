@@ -27,9 +27,10 @@ import { basename, extname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import { AttachmentId, isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
+import { AttachmentId, IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES, isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
@@ -175,11 +176,7 @@ const IMAGE_META_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
+    ...IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES,
     name: { type: 'string', required: true },
   },
 } as const
@@ -210,24 +207,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 }
 
 /**
- * Latest user-message image in derived session history, searching newest first.
- * @param exec - tool execution that may carry the calling agent.
- * @returns the attachment reference, or undefined when none exists.
- */
-function latestUserImageRef(exec: ToolRunContext): ImageAttachmentRef | undefined {
-  const messages = exec.agent?.session.deriveMessages()
-  if (messages === undefined) return undefined
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message === undefined || message.role !== 'user') continue
-    const blocks = [...message.content].reverse()
-    const image = blocks.find(block => block.type === 'image')
-    if (image !== undefined) return image.attachment
-  }
-  return undefined
-}
-
-/**
  * Resolve the query image the bridge will push: an explicit host path, or the
  * latest user-attached session image materialized into `inboxDir`.
  * @param ctx - Cordis context used to read `ctx.attachments` when needed.
@@ -243,7 +222,7 @@ async function resolveQueryImagePath(
   exec: ToolRunContext,
 ): Promise<string> {
   if (args.imagePath !== undefined && args.imagePath.trim().length > 0) return args.imagePath
-  const ref = latestUserImageRef(exec)
+  const ref = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 1)[0]
   if (ref === undefined) {
     throw new Error('dewu_image_search: no imagePath given and no image in the current session; ask the user to attach a product photo or pass imagePath')
   }

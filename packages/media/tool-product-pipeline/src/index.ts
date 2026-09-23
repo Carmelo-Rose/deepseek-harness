@@ -13,7 +13,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type { ProductPipelineResult, ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline'
 import { DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID } from '@deepseek-ai/dsh-product-pipeline'
-import { defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
+import { backgroundJobToolOutputSchema, defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
 declare module '@deepseek-ai/dsh-jobs' {
@@ -194,14 +194,7 @@ export function apply(ctx: Context, _config: Config): void {
       },
     },
     output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          kind: { type: 'string', required: true, enum: ['background'] },
-          jobId: { type: 'string', required: true },
-        },
-      },
+      schema: backgroundJobToolOutputSchema(),
       render: (_args, value) => [{
         type: 'text',
         text: `started background product-set job ${value.jobId}; `

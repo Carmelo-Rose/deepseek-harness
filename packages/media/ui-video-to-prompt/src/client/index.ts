@@ -27,19 +27,12 @@ export const inject = ['slots', 'conversation', 'locale']
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-video-to-prompt: dictionaries')
   const t = ctx.locale.bind(NS)
-  const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: VIDEO_TO_PROMPT_TOOL_ID,
     order: 51,
     locale: NS,
     label: () => t('chip.label'),
-    inject: (sessionId: SessionId) => ({
-      hooks: {
-        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
-        toolRoster,
-      },
-      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
-    }),
+    inject: (sessionId: SessionId) => ctx.conversation.composerToolChip(sessionId),
   }, VideoToPromptChip))
 }

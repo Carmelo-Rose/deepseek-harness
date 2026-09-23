@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   JsonSchemaError,
+  backgroundJobToolOutputSchema,
   parameterSchemaSpecToJsonSchema,
   valueSchemaSpecToJsonSchema,
   type InferArgs,
@@ -11,6 +12,20 @@ import {
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 describe('the unified author schema DSL', () => {
+  it('returns a fresh shared schema for background job tool outputs', () => {
+    const schema = backgroundJobToolOutputSchema()
+    expect(valueSchemaSpecToJsonSchema(schema)).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        kind: { type: 'string', enum: ['background'] },
+        jobId: { type: 'string' },
+      },
+      required: ['kind', 'jobId'],
+    })
+    expect(backgroundJobToolOutputSchema()).not.toBe(schema)
+  })
+
   it('compiles every value root and the author-only json node', () => {
     expect(valueSchemaSpecToJsonSchema({ type: 'string', enum: ['a', 'b'], const: 'a' }))
       .toEqual({ type: 'string', enum: ['a', 'b'], const: 'a' })

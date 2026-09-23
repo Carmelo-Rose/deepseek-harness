@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ui-conversation` owns target-neutral Conversation assembly and the shared browser shell. It consumes Session Controller `SessionEventLikeEntry` feeds, exposes React-free registries and per-Session bindings through `ctx.uiConversation`, and contributes the `useConversation`, `useInput`, and `inputActions` standard props through `ctx.uiSession`. It also owns the per-session durable image URL cache: `ctx.uiConversation.imageUrl(sessionId, attachment)` resolves one session-authorized browser URL per attachment and revokes it with the Session binding, so every Conversation target shares one `session.attachment` read. Concrete targets such as Chat are separate packages that register their own Definitions, snapshot builders, Views, and renderers.
+`ui-conversation` owns target-neutral Conversation assembly and shared browser shell. It consumes Session Controller `SessionEventLikeEntry` feeds, exposes React-free registries and per-Session bindings via `ctx.uiConversation`, and adds `useConversation`, `useInput`, and `inputActions` standard props via `ctx.uiSession`. Its per-session durable image URL cache resolves one session-authorized browser URL per attachment, revokes it with the Session binding, and shares one `session.attachment` read across targets. `messageImageLoader(sessionId)` binds resolve and cache-peek methods for target props. `ctx.conversation.composerToolChip(sessionId)` supplies per-Session focus and the shared tool roster to composer-tool entries. Chat and other targets remain separate packages with their own Definitions, snapshot builders, Views, and renderers.
 
 ## Table of Contents
 

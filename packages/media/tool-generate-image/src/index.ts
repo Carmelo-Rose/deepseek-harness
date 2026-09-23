@@ -12,11 +12,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
-import type { AspectRatio, ImageGenerationErrorSource, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
+import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { EntitlementCharge } from '@deepseek-ai/dsh-entitlement-policy'
 
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
@@ -99,16 +101,7 @@ export interface GeneratedImageRef {
 }
 
 /** One failed slot on the canonical value. */
-export interface FailedSlot {
-  /** Zero-based slot position. */
-  index: number
-  /** Last failure reason of the slot. */
-  error: string
-  /** Whether `error` traces to the vendor's own response or to this service's own code/config/I-O. */
-  errorSource?: ImageGenerationErrorSource
-  /** The vendor's own raw rejection text, present only when its response body carried one. */
-  errorDetail?: string
-}
+export type FailedSlot = ImageGenerationSlotFailure
 
 /** Canonical `generate_image` output. */
 export interface GenerateImageValue {
@@ -122,28 +115,6 @@ export interface GenerateImageValue {
   images: GeneratedImageRef[]
   /** Slots that ended without an image, with their last failure reason. */
   failedSlots: FailedSlot[]
-}
-
-/**
- * Up to `limit` image attachments from recent user messages, newest message
- * searched first, returned in chronological order.
- * @param exec - tool execution that may carry the calling agent.
- * @param limit - maximum references to collect.
- * @returns the attachment references, possibly empty.
- */
-function latestUserImageRefs(exec: ToolRunContext, limit: number): ImageAttachmentRef[] {
-  const messages = exec.agent?.session.deriveMessages()
-  if (messages === undefined) return []
-  const refs: ImageAttachmentRef[] = []
-  for (let index = messages.length - 1; index >= 0 && refs.length < limit; index -= 1) {
-    const message = messages[index]
-    if (message === undefined || message.role !== 'user') continue
-    for (let blockIndex = message.content.length - 1; blockIndex >= 0 && refs.length < limit; blockIndex -= 1) {
-      const block = message.content[blockIndex]
-      if (block?.type === 'image') refs.unshift(block.attachment)
-    }
-  }
-  return refs
 }
 
 /**
@@ -320,7 +291,7 @@ export function apply(ctx: Context, config: Config): void {
     async execute(args: GenerateImageArgs, exec: ToolRunContext) {
       const aspectRatio = resolveAspectRatio(args.aspectRatio)
       const variants = resolveVariants(args.variants)
-      const referenceImages = args.referenceImageUrls ?? latestUserImageRefs(exec, 6)
+      const referenceImages = args.referenceImageUrls ?? latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 6)
       const policy = ctx.get('entitlementPolicy')
       const denial = policy?.check(GENERATE_IMAGE_CHARGES, variants)
       if (denial !== undefined) {
@@ -348,12 +319,7 @@ export function apply(ctx: Context, config: Config): void {
             bytes: slot.image.bytes,
           })
         } else if (slot.error !== undefined) {
-          failedSlots.push({
-            index: slot.index,
-            error: slot.error,
-            ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
-            ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
-          })
+          failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, slot.errorSource, slot.errorDetail))
         }
       }
       // Metered on committed images only, matching Image2: a failed slot

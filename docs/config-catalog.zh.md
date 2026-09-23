@@ -944,7 +944,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+来源：[`packages/experimental/tool-dewu-bridge/src/index.ts:57`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 
@@ -1358,7 +1358,7 @@ export interface Config {
 export type ReplyType = (typeof REPLY_TYPES)[number]
 ```
 
-来源：[`packages/media/image-generation/src/index.ts:141`](../packages/media/image-generation/src/index.ts)
+来源：[`packages/media/image-generation/src/index.ts:142`](../packages/media/image-generation/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 
@@ -3552,7 +3552,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-generate-image/src/index.ts:57`](../packages/media/tool-generate-image/src/index.ts)
+来源：[`packages/media/tool-generate-image/src/index.ts:59`](../packages/media/tool-generate-image/src/index.ts)
 
 <a id="deepseek-aidsh-tool-generate-video"></a>
 
@@ -3584,7 +3584,7 @@ export interface Config {
 }
 ```
 
-来源：[`packages/media/tool-generate-video/src/index.ts:35`](../packages/media/tool-generate-video/src/index.ts)
+来源：[`packages/media/tool-generate-video/src/index.ts:36`](../packages/media/tool-generate-video/src/index.ts)
 
 <a id="deepseek-aidsh-tool-goal"></a>
 
@@ -4058,7 +4058,7 @@ export interface Config {
 export type ToolPresentationMode = 'native' | 'ptc' | 'both'
 ```
 
-来源：[`packages/core/tools/src/index.ts:664`](../packages/core/tools/src/index.ts)
+来源：[`packages/core/tools/src/index.ts:665`](../packages/core/tools/src/index.ts)
 
 <a id="deepseek-aidsh-typert-loader"></a>
 

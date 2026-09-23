@@ -4,6 +4,7 @@ import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-a
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TEMPLATE_TITLE_MAX } from './constants.ts'
+import { Image2DeleteConfirmation } from './Image2DeleteConfirmation.tsx'
 import { moveImage2TemplateCard, type Image2TemplateCard } from './template-cards.ts'
 import css from './Image2Templates.module.css'
 
@@ -287,20 +288,16 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
         )}
         {saved && (confirmingDelete
           ? (
-            <span className={css.confirm}>
-              <span className={css.confirmText}>{t('template.deleteConfirm')}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                data-image2-template-delete="confirm"
-                onClick={() => { void verbs.deleteTemplate(id).then(onChanged) }}
-              >
-                {t('history.deleteYes')}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setConfirmingDelete(false) }}>
-                {t('history.deleteNo')}
-              </Button>
-            </span>
+            <Image2DeleteConfirmation
+              className={css.confirm}
+              textClassName={css.confirmText}
+              text={t('template.deleteConfirm')}
+              marker="template"
+              confirmLabel={t('history.deleteYes')}
+              cancelLabel={t('history.deleteNo')}
+              onConfirm={() => { void verbs.deleteTemplate(id).then(onChanged) }}
+              onCancel={() => { setConfirmingDelete(false) }}
+            />
           )
           : (
             <button

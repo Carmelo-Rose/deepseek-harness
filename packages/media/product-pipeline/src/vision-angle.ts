@@ -4,6 +4,7 @@
  */
 
 import sharp from 'sharp'
+import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
 /** OpenAI-compatible Ark endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
@@ -147,18 +148,6 @@ function parseVisionJson(text: string): VisionJson | undefined {
   }
 }
 
-function contentText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return (content as unknown[])
-    .filter((part): part is { type: string; text: string } =>
-      part !== null && typeof part === 'object'
-      && 'type' in part && part.type === 'text'
-      && 'text' in part && typeof part.text === 'string')
-    .map(part => part.text)
-    .join('')
-}
-
 /**
  * Attempts spent on one classification. Ark tail latency on a single draw can
  * exceed the whole budget while a retry answers in seconds, so `timeoutMs` is
@@ -237,7 +226,7 @@ async function attemptAngleVision(
   }
 
   const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  return { ok: true, parsed: parseVisionJson(contentText(choices?.[0]?.message?.content)) }
+  return { ok: true, parsed: parseVisionJson(openAiContentText(choices?.[0]?.message?.content)) }
 }
 
 /**

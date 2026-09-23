@@ -79,6 +79,7 @@ export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.t
 export type { ComposerToolFocus, ComposerToolFocusOptions } from './composer/tool-focus.ts'
 export type { ComposerToolPlaceholder } from './composer/tool-placeholder.ts'
 export type { ComposerTool } from './composer/tool-roster.ts'
+export type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 // Export discipline: packages/client/AGENTS.md.
 
 declare module '@deepseek-ai/cordis' {

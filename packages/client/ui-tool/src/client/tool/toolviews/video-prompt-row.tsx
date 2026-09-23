@@ -17,10 +17,10 @@
 // The video handoff slot rides the summary module alone: its currency is the
 // reusable generation prompt, and that prompt lives in the summary half.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  Button, IconCheckOutline16, IconCopyOutline16, IconSparkle16, writeClipboard,
+  Button, IconCheckOutline16, IconCopyOutline16, IconSparkle16, useCopyFeedback,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
@@ -36,41 +36,13 @@ type VideoPromptRowProps = ToolCallViewProps
   & PropsLocale<'conversation'>
   & PropsRenderSlots<'tool.call.videoPrompt.actions'>
 
-/** How long a successful copy keeps the `copied` label, in ms. */
-const COPIED_FEEDBACK_MS = 1500
-
 function PromptCopyButton({ text, label, t }: {
   text: string
   /** Visible label for this module's copy action, before the copied echo. */
   label: string
   t: VideoPromptRowProps['t']
 }) {
-  const [copied, setCopied] = useState(false)
-  const copyPending = useRef(false)
-  const copyTimer = useRef<number | null>(null)
-  const copyEpoch = useRef(0)
-
-  useEffect(() => () => {
-    copyEpoch.current += 1
-    copyPending.current = false
-    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
-  }, [])
-
-  const onCopy = useCallback(() => {
-    if (copied || copyPending.current) return
-    const epoch = copyEpoch.current
-    copyPending.current = true
-    void writeClipboard(text).then((ok) => {
-      if (epoch !== copyEpoch.current) return
-      copyPending.current = false
-      if (!ok) return
-      setCopied(true)
-      copyTimer.current = window.setTimeout(() => {
-        copyTimer.current = null
-        setCopied(false)
-      }, COPIED_FEEDBACK_MS)
-    })
-  }, [copied, text])
+  const { copied, onCopy } = useCopyFeedback(text, 1500)
 
   return (
     <Button

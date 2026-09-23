@@ -93,6 +93,32 @@ export type ValueSchemaSpec =
   | JsonValueSchemaSpec
   | OneOfValueSchemaSpec
 
+/** Exact output fields returned by {@link backgroundJobToolOutputSchema}. */
+type BackgroundJobToolOutputSchema = {
+  type: 'object'
+  additionalProperties: false
+  properties: {
+    kind: { type: 'string'; required: true; enum: readonly ['background'] }
+    jobId: { type: 'string'; required: true }
+  }
+}
+
+/**
+ * Create the canonical output schema for a tool that returns its new background job id.
+ * Producers keep their own model-facing result text and any additional fields.
+ * @returns a fresh schema object with the shared `kind` and `jobId` properties.
+ */
+export function backgroundJobToolOutputSchema(): BackgroundJobToolOutputSchema {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      kind: { type: 'string', required: true, enum: ['background'] },
+      jobId: { type: 'string', required: true },
+    },
+  } as const satisfies ValueSchemaSpec
+}
+
 /** One implicit parameter-root property, optionally required. */
 export type ParameterPropertySpec = ValueSchemaSpec & { required?: true }
 

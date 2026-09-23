@@ -35,6 +35,8 @@ A standard-quality request omits `imageSize` — that omission is what selects t
 
 Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result endpoint every `pollIntervalMs` under a fixed 120s per-attempt budget from the upstream contract. Soft cancel only blocks the next attempt or unstarted slot — an in-flight vendor request runs to completion because it is likely already billable. A whole run also ends at `timeoutMs`. Result bytes are downloaded (`redirect: 'error'`) and committed via `ctx.attachments.saveImage` with its own retry loop, so a transient download failure never re-bills the vendor; an image above the attachment admission limits fails its slot with the admission error.
 
+The `./slot-result` subpath exports `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)` to project a slot's error fields after the caller decides that the slot failed. It omits absent vendor detail fields and carries no mutable state.
+
 <a id="config"></a>
 ## Config
 

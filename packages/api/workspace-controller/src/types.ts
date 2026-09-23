@@ -32,7 +32,7 @@ export interface WorkspaceView {
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap {
+  interface RemoteErrorDetailsMap extends WorkspaceSharedErrorDetailsMap {
     'workspace/invalid-path': { readonly path: string }
     'workspace/name-conflict': { readonly name: string }
     'workspace/move-invalid': {
@@ -44,29 +44,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'directory-picker/unreadable': { readonly path: string }
     'directory-picker/exists': { readonly path: string }
     'directory-picker/create-failed': { readonly path: string }
-    'managed-workspace-unavailable': Record<never, never>
-    'managed-workspace-required': Record<never, never>
-    'workspace-name-invalid': { readonly name: string }
-    'workspace-name-conflict': { readonly name: string; readonly slug?: string }
-    'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
-    'workspace-path-outside-root': {
-      readonly path?: string
-      readonly records?: readonly { readonly workspaceId: WorkspaceId; readonly path: string }[]
-    }
-    'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
-    'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
   }
 }
 
-/** Stable Workspace failure details returned by unary methods. */
-export interface WorkspaceErrorDetailsMap {
-  'bad-request': Record<never, never>
-  'workspace-invalid-path': { readonly path: string }
-  'workspace-not-found': { readonly workspaceId: WorkspaceId }
-  'workspace-name-conflict': { readonly name: string; readonly slug?: string }
+interface WorkspaceSharedErrorDetailsMap {
   'managed-workspace-unavailable': Record<never, never>
   'managed-workspace-required': Record<never, never>
   'workspace-name-invalid': { readonly name: string }
+  'workspace-name-conflict': { readonly name: string; readonly slug?: string }
   'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
   'workspace-path-outside-root': {
     readonly path?: string
@@ -74,6 +59,13 @@ export interface WorkspaceErrorDetailsMap {
   }
   'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
   'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
+}
+
+/** Stable Workspace failure details returned by unary methods. */
+export interface WorkspaceErrorDetailsMap extends WorkspaceSharedErrorDetailsMap {
+  'bad-request': Record<never, never>
+  'workspace-invalid-path': { readonly path: string }
+  'workspace-not-found': { readonly workspaceId: WorkspaceId }
   'workspace-move-invalid': {
     readonly workspaceId: WorkspaceId
     readonly sessionId: SessionId

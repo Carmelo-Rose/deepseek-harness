@@ -1,9 +1,8 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  IconCheckOutline16, IconCopyOutline16, Tooltip, writeClipboard,
+  IconCheckOutline16, IconCopyOutline16, Tooltip, useCopyFeedback,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -55,9 +54,6 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
     })
 }
 
-/** How long the copy button shows the success check, in ms. */
-const COPIED_FEEDBACK_MS = 1000
-
 /**
  * Header "copy session id" control: writes the session id to the clipboard and
  * flips to a check glyph for a moment on success. A refused write leaves the
@@ -70,30 +66,7 @@ function HeaderSessionIdCopy({ sessionId, t }: {
   sessionId: SessionId
   t: ConversationSessionHeaderProps['t']
 }) {
-  const [copied, setCopied] = useState(false)
-  const copyPending = useRef(false)
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const copyEpoch = useRef(0)
-  useEffect(() => () => {
-    copyEpoch.current += 1
-    copyPending.current = false
-    if (copyTimer.current !== null) clearTimeout(copyTimer.current)
-  }, [])
-  const onCopy = useCallback(() => {
-    if (copied || copyPending.current) return
-    const epoch = copyEpoch.current
-    copyPending.current = true
-    void writeClipboard(sessionId).then((ok) => {
-      if (epoch !== copyEpoch.current) return
-      copyPending.current = false
-      if (!ok) return
-      setCopied(true)
-      copyTimer.current = window.setTimeout(() => {
-        copyTimer.current = null
-        setCopied(false)
-      }, COPIED_FEEDBACK_MS)
-    })
-  }, [copied, sessionId])
+  const { copied, onCopy } = useCopyFeedback(sessionId)
   const label = copied ? t('copied') : t('header.copySessionId')
   return (
     <Tooltip label={label} side="bottom" delayMs={500}>

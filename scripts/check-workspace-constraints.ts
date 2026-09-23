@@ -210,6 +210,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-headless': ['lib/json-stream-*.js'],
 }
 
+/** Exact tsc-emitted runtime leaves published by packages with narrow subpaths. */
+const packageEmittedTreeFiles: Readonly<Record<string, readonly string[]>> = {
+  // The bundled service root is `lib/index.js`; only this pure subpath ships from lib/types.
+  '@deepseek-ai/dsh-image-generation': ['lib/types/slot-result.js'],
+}
+
 function sameStringList(actual: readonly string[] | undefined, expected: readonly string[]): boolean {
   return !!actual && actual.length === expected.length && actual.every((value, index) => value === expected[index])
 }
@@ -249,7 +255,8 @@ export function expectedDshPackageFiles(manifest: PackageManifest): readonly str
     // browser-safe source channels rehomed off src so plain Node can import
     // them without type stripping) publish the emitted JS alongside the
     // declarations.
-    ...usesEmittedTreeDefaults(manifest) ? ['lib/types/**/*.js'] : [],
+    ...((manifest.name === undefined ? undefined : packageEmittedTreeFiles[manifest.name])
+      ?? (usesEmittedTreeDefaults(manifest) ? ['lib/types/**/*.js'] : [])),
     'lib/types/**/*.d.ts',
     ...hasExportPair(manifest, './typert', './lib/typert.host.d.ts', './lib/typert.host.js')
       ? ['lib/typert.host.js', 'lib/typert.host.d.ts']

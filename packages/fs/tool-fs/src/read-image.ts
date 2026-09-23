@@ -13,7 +13,7 @@
 
 import { basename, extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { AttachmentError, AttachmentId } from '@deepseek-ai/dsh-attachment'
+import { AttachmentError, AttachmentId, IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -64,12 +64,7 @@ const IMAGE_VALUE_SCHEMA = {
   additionalProperties: false,
   required: true,
   properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
-    name: { type: 'string' },
+    ...IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES,
     originalDimensions: {
       type: 'object',
       additionalProperties: false,

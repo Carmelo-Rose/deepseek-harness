@@ -1,6 +1,5 @@
 /** Register the Chat Conversation target, renderers, stats, and details surface. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -152,14 +151,7 @@ export function apply(ctx: Context): void {
           },
           loadOlder: () => { void session.loadOlder() },
           loadThrough: seq => session.loadThrough(seq),
-          loadImage: Object.assign(
-            (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-              ctx.uiConversation.imageUrl(sessionId, attachment, variant),
-            {
-              peek: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-                ctx.uiConversation.peekImageUrl(sessionId, attachment, variant),
-            },
-          ),
+          loadImage: ctx.uiConversation.messageImageLoader(sessionId),
           chatScroll: {
             save: (position) => {
               if (position === null) chatScrollPositions.delete(sessionId)
