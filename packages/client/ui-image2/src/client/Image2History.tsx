@@ -14,6 +14,7 @@ import {
 import { image2ModelLabel } from './models.ts'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import { StarGlyph } from './StarGlyph.tsx'
+import { ReferenceModelResults } from './ReferenceModelResults.tsx'
 import css from './Image2History.module.css'
 
 /** Host verbs the history dialog drives. */
@@ -140,6 +141,10 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
   const images = image2HistoryImages(item)
+  const loadReferenceImage = useCallback(
+    (image: ImageAttachmentRef, variant: ImageDisplayVariant) => verbs.loadImage(image, variant, item.sessionId),
+    [verbs.loadImage, item.sessionId],
+  )
   // `split` always yields a first element, so the fallback is unreachable; it
   // exists because the index read is typed as possibly absent.
   /* v8 ignore next */
@@ -223,6 +228,14 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
             />
           ))}
         </div>
+      )}
+      {item.snapshot.referenceModels !== undefined && (
+        <ReferenceModelResults
+          models={item.snapshot.referenceModels}
+          loadImage={loadReferenceImage}
+          onUseAsReference={(images) => { void verbs.attachImages(images) }}
+          t={t}
+        />
       )}
 
       <div className={css.promptContainer}>

@@ -294,6 +294,18 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '生成模板' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
+    // Reference toggle lives in the model menu footer — not a sibling chip on the row.
+    expect(screen.queryByRole('button', { name: '同时出参考模型（额外 4 个）' })).toBeNull()
+    expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
+    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +4')
+    fireEvent.click(referenceModelsToggle)
+    expect(store.getState().includeReferenceModels).toBe(true)
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    // Toggle stays in the open model menu and shows as selected.
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +4' }).className).toMatch(/selected/)
+    fireEvent.click(screen.getByRole('button', { name: '模型' })) // close
     expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
@@ -320,7 +332,7 @@ describe('Image2Chip', () => {
     // Two model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2.5', 'GPT Image 2.5 Sunburst'])
+      .toEqual(['GPT Image 2.5', 'GPT Image 2.5 Sunburst', '同时出参考 · +4'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
@@ -364,6 +376,7 @@ describe('Image2Chip', () => {
       references: [],
       imageIds: [],
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' },
+      includeReferenceModels: true,
       aspectRatio: '4:3',
       variants: 8,
     })
@@ -454,7 +467,20 @@ describe('Image2Dock', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '1:1',
       variants: 2,
-      snapshot,
+      includeReferenceModels: true,
+      snapshot: {
+        ...snapshot,
+        referenceModels: [
+          'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
+        ].map((model, index) => ({
+          model,
+          status: 'succeeded' as const,
+          image: {
+            attachmentId: `sha256:history-reference-${String(index)}` as ImageAttachmentRef['attachmentId'],
+            mediaType: 'image/png' as const, bytes: 3, width: 64, height: 64,
+          },
+        })),
+      },
       references: [{
         attachmentId: 'sha256:ref' as ImageAttachmentRef['attachmentId'],
         mediaType: 'image/png', bytes: 3, width: 64, height: 64,
@@ -485,11 +511,14 @@ describe('Image2Dock', () => {
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
     await waitFor(() => { expect(screen.getByText('历史提示')).toBeTruthy() })
+    const referenceRegions = document.querySelectorAll('[data-image2-reference-models]')
+    expect(referenceRegions).toHaveLength(1)
+    expect(referenceRegions[0]?.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
     expect(setDraft).toHaveBeenCalledWith('历史提示')
     expect(attachImages).toHaveBeenCalledWith(item.references)
     expect(store.getState()).toMatchObject({
-      aspectRatio: '1:1', variants: 2, templateId: null, historyOpen: false,
+      aspectRatio: '1:1', variants: 2, includeReferenceModels: true, templateId: null, historyOpen: false,
     })
   })
 })
@@ -1232,7 +1261,7 @@ describe('StructuredAttachments filling', () => {
 })
 
 describe('Image2JobNode readings', () => {
-  const renderJob = (over: Record<string, unknown>) => render(<Image2JobNode {...{
+  const renderJob = (over: Record<string, unknown>, props: Record<string, unknown> = {}) => render(<Image2JobNode {...{
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
@@ -1243,7 +1272,9 @@ describe('Image2JobNode readings', () => {
     },
     loadImage: vi.fn(async () => 'blob:job'),
     cancel: vi.fn(async () => undefined),
+    useAsReference: vi.fn(async () => undefined),
     t,
+    ...props,
   } as unknown as Image2JobNodeProps} />)
 
   it('reads stopped, failed, partial, and generating-only running states', () => {
@@ -1304,9 +1335,117 @@ describe('Image2JobNode readings', () => {
     })
     expect(emptyOk.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
+
+  it('keeps four reference results in one collapsed region beside a multi-slot result', async () => {
+    const useAsReference = vi.fn(async () => undefined)
+    const references = [
+      ['gpt-image-2', 'succeeded'],
+      ['nano-banana-fast', 'succeeded'],
+      ['nano-banana-2-lite', 'succeeded'],
+      ['nano-banana-2', 'succeeded'],
+    ].map(([model], index) => ({
+      model,
+      status: 'succeeded',
+      image: {
+        attachmentId: `sha256:reference-${String(index)}`,
+        mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+      },
+    }))
+    const view = renderJob({
+      jobId: 'job-1', prompt: '组图', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-0' } },
+          { index: 1, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-1' } },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5', referenceModels: references,
+      },
+      status: 'completed',
+    }, { useAsReference })
+    const regions = view.container.querySelectorAll('[data-image2-reference-models]')
+    expect(regions).toHaveLength(1)
+    const region = regions[0] as HTMLDetailsElement
+    expect(region.open).toBe(false)
+    expect(region.querySelector('summary')?.textContent).toBe('参考模型 · 4/4 成功')
+    expect(region.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
+    fireEvent.click(region.querySelector('summary') as HTMLElement)
+    expect(region.querySelector('h3')).toBeNull()
+    await waitFor(() => { expect(region.querySelectorAll('img')).toHaveLength(4) })
+    const thumbs = region.querySelectorAll('[class*="thumb"]')
+    expect(thumbs).toHaveLength(4)
+    expect(region.querySelectorAll('[data-image2-reference-model] img')).toHaveLength(4)
+    const continueBtn = region.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement
+    expect(continueBtn.disabled).toBe(false)
+    fireEvent.click(continueBtn)
+    expect(useAsReference).toHaveBeenCalledWith([expect.objectContaining({ attachmentId: 'sha256:reference-0' })])
+    // Reference thumbs reuse the same ImageLightbox entry as the main gallery.
+    fireEvent.click(region.querySelectorAll('[data-image2-open="reference-thumbnail"]')[0] as HTMLButtonElement)
+    expect(screen.getByRole('dialog', { name: '原图预览' })).toBeTruthy()
+    // Four cards share one full-width equal-column row (grid 4×1fr), matching the main gallery width.
+    const row = region.querySelector('[data-image2-reference-row]') as HTMLElement
+    expect(row).toBeTruthy()
+    expect(row.className).toMatch(/list/)
+    const cards = region.querySelectorAll('[data-image2-reference-model]')
+    expect(cards).toHaveLength(4)
+    expect(row.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
+    for (const card of cards) {
+      expect((card as HTMLElement).className).toMatch(/model/)
+    }
+  })
+
+  it('shows each reference model’s own status and failure message', () => {
+    renderJob({
+      jobId: 'job-1', prompt: '混合结果', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        ...snapshot,
+        referenceModels: [
+          { model: 'gpt-image-2', status: 'generating' },
+          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-2-lite', status: 'failed', error: '额度不足', errorSource: 'local' },
+          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]?.image },
+        ],
+      },
+      status: 'completed',
+    })
+    const region = document.querySelector('[data-image2-reference-models]')
+    expect(region?.querySelector('summary')?.textContent).toBe('参考模型 · 生成中')
+    expect(region?.querySelector('[data-image2-reference-model="gpt-image-2"]')?.textContent).toContain('生成中')
+    expect(region?.querySelector('[data-image2-reference-model="nano-banana-fast"]')?.textContent).toContain('成功')
+    expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('失败')
+    expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('额度不足')
+    expect((region?.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((region?.querySelector('[data-image2-reference-continue="nano-banana-2-lite"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((region?.querySelector('[data-image2-reference-continue="nano-banana-fast"]') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('summarizes finished reference models with failures', () => {
+    renderJob({
+      jobId: 'job-1', prompt: '完成摘要', aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        ...snapshot,
+        referenceModels: [
+          { model: 'gpt-image-2', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-2-lite', status: 'failed', error: '额度不足', errorSource: 'local' },
+          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]?.image },
+        ],
+      },
+      status: 'completed',
+    })
+    expect(document.querySelector('[data-image2-reference-models] summary')?.textContent)
+      .toBe('参考模型 · 3/4 成功 · 1 失败')
+  })
+})
+
+describe('Image2 mode store defaults', () => {
+  it('starts with includeReferenceModels off (no +4 until the user opts in)', () => {
+    const store = makeStore(`defaults-${String(Math.random())}`)
+    expect(store.getState().includeReferenceModels).toBe(false)
+  })
 })
 
 describe('Image2 slot tiles', () => {
+
   const renderSlots = (data: Record<string, unknown>) => render(<Image2JobNode {...{
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
@@ -1991,6 +2130,8 @@ describe('composer inject closures', () => {
       aspectRatio: '9:16',
       variants: 1,
     })
+    await expect(left.submit({ ...request, includeReferenceModels: true })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
     await expect(left.submit({
       ...request,
       baseImages: [{ mediaType: 'image/jpeg', data: 'AQID' }],

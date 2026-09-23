@@ -10,11 +10,13 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2JobId, Image2JobSlot,
-  Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2SavedTemplate,
+  Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice,
+  Image2ReferenceModelResult, Image2SavedTemplate,
   Image2SavedTemplateId, Image2TemplateOrder, Image2VariantCount,
 } from './types.ts'
 import {
-  IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_TEMPLATE_TITLE_MAX,
+  IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_REFERENCE_MODEL_CHOICES, IMAGE2_TEMPLATE_TITLE_MAX,
 } from './types.ts'
 
 const nonNegativeSafeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
@@ -96,6 +98,20 @@ const slotSchema = z.object({
 /** One accepted HD output size, from the HD sizes Image2 exposes. */
 const hdSizeSchema = z.union(IMAGE2_HD_SIZES.map(size => z.literal(size))) satisfies z.ZodType<Image2HdSize>
 
+/** Hidden comparison models never enter the main Image2 model-selection schema. */
+const referenceModelSchema = z.union(
+  IMAGE2_REFERENCE_MODEL_CHOICES.map(model => z.literal(model)),
+) satisfies z.ZodType<Image2ReferenceModelChoice>
+
+const referenceModelResultSchema = z.object({
+  model: referenceModelSchema,
+  status: z.union([z.literal('generating'), z.literal('succeeded'), z.literal('failed')]),
+  image: imageRefSchema.optional(),
+  error: z.string().optional(),
+  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
+  errorDetail: z.string().optional(),
+}) as unknown as z.ZodType<Image2ReferenceModelResult>
+
 const snapshotSchema = z.object({
   slots: z.array(slotSchema),
   succeeded: z.number().int().nonnegative(),
@@ -103,6 +119,7 @@ const snapshotSchema = z.object({
   stopped: z.boolean(),
   model: z.string().min(1),
   imageSize: hdSizeSchema.optional(),
+  referenceModels: z.array(referenceModelResultSchema).optional(),
 }) as unknown as z.ZodType<Image2JobSnapshot>
 
 const aspectRatioSchema = z.union([
@@ -131,6 +148,7 @@ export const image2HistoryItemSchema = z.object({
   model: modelSelectionSchema,
   aspectRatio: aspectRatioSchema,
   variants: variantsSchema,
+  includeReferenceModels: z.boolean().optional(),
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
@@ -150,8 +168,9 @@ export const image2HistoryDomainSpec = defineDomain({
   // (drops `gpt-image-2`, flare, nano-banana-2, and the reverted Seedream
   // models / `3K`), so a v2 row that named a retired selection fails the
   // schema. v3 then widened in place (optional `slotMasterCount` for per-slot
-  // masters) while keeping version 3: every prior v3 row stayed legal and
-  // merely lacked the new optional field. Pre-release stance: no
+  // masters, and optional reference-model settings/results) while keeping
+  // version 3: every prior v3 row stayed legal and merely lacked the new
+  // optional fields. Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI

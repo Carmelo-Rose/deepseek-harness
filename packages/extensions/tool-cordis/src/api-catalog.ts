@@ -1221,12 +1221,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
-        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.' }],
+        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
         returns: 'the terminal snapshot or `session-not-found`.',
       },
       {
         signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
-        description: 'Re-roll one already-recorded job: a fresh job id, its own Conversation Node, and the same prompt, references, model, ratio, and slot count the row holds. The original job keeps its images, which is the whole point of a re-roll — the in-place fill is `retrySlot`. The row\'s own model is judged against this account\'s entitlements again, so a downgraded tenant cannot keep running a model off an old row.',
+        description: 'Re-roll one already-recorded job: a fresh job id, its own Conversation Node, and the same prompt, references, model, ratio, and slot count the row holds, including whether to run the reference models. The original job keeps its images, which is the whole point of a re-roll — the in-place fill is `retrySlot`. The row\'s own model is judged against this account\'s entitlements again, so a downgraded tenant cannot keep running a model off an old row.',
         parameters: [{ name: 'request', description: 'live Session and the job to replay.' }],
         returns: 'the new job\'s terminal snapshot, or the addressed miss.',
       },
@@ -5223,7 +5223,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
   },
   {
     name: 'Image2GenerateResult',
@@ -5239,7 +5239,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2JobId',
@@ -5255,7 +5255,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSnapshot',
-    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: Image2HdSize;\n}',
+    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: Image2HdSize;\n    readonly referenceModels?: readonly Image2ReferenceModelResult[];\n}',
   },
   {
     name: 'Image2ListRequest',
@@ -5296,6 +5296,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2PanelBox',
     declaration: 'export interface Image2PanelBox {\n    readonly left: number;\n    readonly top: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'Image2ReferenceModelChoice',
+    declaration: 'export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number];',
+  },
+  {
+    name: 'Image2ReferenceModelResult',
+    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n}',
   },
   {
     name: 'Image2RegenerateRequest',

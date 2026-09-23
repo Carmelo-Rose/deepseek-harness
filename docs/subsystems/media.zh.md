@@ -4,7 +4,7 @@
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 都会在调用内核之前用它准入模型、高清档位与槽位数，并为每张已提交的图片花掉一个单位的每日配额；没有挂载策略的组合则不受限制也不计量地运行每一个选项。
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。请求可选的 `includeReferenceModels` 会在主任务旁调用四个固定隐藏参考模型；每个模型单独记录状态与图片，历史重新生成会恢复该开关。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 会在调用内核前准入主模型、高清尺寸与槽位数；只有成功落盘的图片会扣额度。参考图片按对应模型计量，Nano Banana 2 还会扣 4K 额度。没有挂载策略的组合则不受限制也不计量地运行每一个选项。
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -113,7 +113,7 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 /**
  * Start one generation: admit references, append start, drive the kernel,
  * append progress/end, persist history, and return the terminal snapshot.
- * @param request - live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.
+ * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot or `session-not-found`.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
@@ -121,10 +121,11 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 /**
  * Re-roll one already-recorded job: a fresh job id, its own Conversation
  * Node, and the same prompt, references, model, ratio, and slot count the
- * row holds. The original job keeps its images, which is the whole point of
- * a re-roll — the in-place fill is `retrySlot`. The row's own model is judged
- * against this account's entitlements again, so a downgraded tenant cannot
- * keep running a model off an old row.
+ * row holds, including whether to run the reference models. The original job
+ * keeps its images, which is the whole point of a re-roll — the in-place fill
+ * is `retrySlot`. The row's own model is judged against this account's
+ * entitlements again, so a downgraded tenant cannot keep running a model off
+ * an old row.
  * @param request - live Session and the job to replay.
  * @returns the new job's terminal snapshot, or the addressed miss.
  */

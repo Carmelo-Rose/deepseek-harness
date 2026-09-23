@@ -1,0 +1,1794 @@
+{
+  "formatVersion": 1,
+  "roots": [
+    {
+      "key": "event:image2/job-end",
+      "kind": "event",
+      "event": "image2/job-end",
+      "surface": false,
+      "digest": "629107772ce538e79a0e94d481233f44bb2d2e86a0db7c2fbd23b00950dfc943",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 62,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 63,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "generationPrompt",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "includeReferenceModels",
+                "type": 9,
+                "optional": true
+              },
+              {
+                "name": "jobId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "prompt",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "snapshot",
+                "type": 29,
+                "optional": false
+              },
+              {
+                "name": "variants",
+                "type": 56,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "1:1"
+          },
+          {
+            "kind": "literal",
+            "value": "16:9"
+          },
+          {
+            "kind": "literal",
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
+          },
+          {
+            "kind": "literal",
+            "value": "9:16"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              27
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "transparent"
+          },
+          {
+            "kind": "union",
+            "types": [
+              14,
+              15,
+              16,
+              17,
+              18,
+              19
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
+          },
+          {
+            "kind": "literal",
+            "value": "medium"
+          },
+          {
+            "kind": "literal",
+            "value": "xhigh"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "high"
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5-sunburst"
+          },
+          {
+            "kind": "literal",
+            "value": "hd"
+          },
+          {
+            "kind": "union",
+            "types": [
+              25,
+              26
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "2K"
+          },
+          {
+            "kind": "literal",
+            "value": "4K"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "standard"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "failed",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "imageSize",
+                "type": 24,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "referenceModels",
+                "type": 31,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "stopped",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "succeeded",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "array",
+            "element": 32
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 43,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 48,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              34,
+              35
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "local"
+          },
+          {
+            "kind": "literal",
+            "value": "vendor"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 37,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
+                "type": 42,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              38,
+              39,
+              40,
+              41
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              44,
+              45,
+              46,
+              47
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2-lite"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-fast"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "array",
+            "element": 53
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attempt",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "index",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "status",
+                "type": 54,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51,
+              55
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "retrying"
+          },
+          {
+            "kind": "union",
+            "types": [
+              57,
+              58,
+              59,
+              60,
+              61
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 2
+          },
+          {
+            "kind": "literal",
+            "value": 4
+          },
+          {
+            "kind": "literal",
+            "value": 6
+          },
+          {
+            "kind": "literal",
+            "value": 8
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "image2/job-end"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:image2/job-progress",
+      "kind": "event",
+      "event": "image2/job-progress",
+      "surface": false,
+      "digest": "f8c82922d20b216ca37a32bcabe56cf263ca0587e6ec4f2d34237228c29d5b2e",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 62,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 63,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "generationPrompt",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "includeReferenceModels",
+                "type": 9,
+                "optional": true
+              },
+              {
+                "name": "jobId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "prompt",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "snapshot",
+                "type": 29,
+                "optional": false
+              },
+              {
+                "name": "variants",
+                "type": 56,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "1:1"
+          },
+          {
+            "kind": "literal",
+            "value": "16:9"
+          },
+          {
+            "kind": "literal",
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
+          },
+          {
+            "kind": "literal",
+            "value": "9:16"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              27
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "transparent"
+          },
+          {
+            "kind": "union",
+            "types": [
+              14,
+              15,
+              16,
+              17,
+              18,
+              19
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
+          },
+          {
+            "kind": "literal",
+            "value": "medium"
+          },
+          {
+            "kind": "literal",
+            "value": "xhigh"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "high"
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5-sunburst"
+          },
+          {
+            "kind": "literal",
+            "value": "hd"
+          },
+          {
+            "kind": "union",
+            "types": [
+              25,
+              26
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "2K"
+          },
+          {
+            "kind": "literal",
+            "value": "4K"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "standard"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "failed",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "imageSize",
+                "type": 24,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "referenceModels",
+                "type": 31,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "stopped",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "succeeded",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "array",
+            "element": 32
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 43,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 48,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              34,
+              35
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "local"
+          },
+          {
+            "kind": "literal",
+            "value": "vendor"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 37,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
+                "type": 42,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              38,
+              39,
+              40,
+              41
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              44,
+              45,
+              46,
+              47
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2-lite"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-fast"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "array",
+            "element": 53
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attempt",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "index",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "status",
+                "type": 54,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51,
+              55
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "retrying"
+          },
+          {
+            "kind": "union",
+            "types": [
+              57,
+              58,
+              59,
+              60,
+              61
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 2
+          },
+          {
+            "kind": "literal",
+            "value": 4
+          },
+          {
+            "kind": "literal",
+            "value": 6
+          },
+          {
+            "kind": "literal",
+            "value": 8
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "image2/job-progress"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:image2/job-start",
+      "kind": "event",
+      "event": "image2/job-start",
+      "surface": false,
+      "digest": "cdbb5a7343baa2f56b375c64bd89c1f757b31fb382a0db4dfee252f40522a00b",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 62,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 63,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "generationPrompt",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "includeReferenceModels",
+                "type": 9,
+                "optional": true
+              },
+              {
+                "name": "jobId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "prompt",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "snapshot",
+                "type": 29,
+                "optional": false
+              },
+              {
+                "name": "variants",
+                "type": 56,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              4,
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "1:1"
+          },
+          {
+            "kind": "literal",
+            "value": "16:9"
+          },
+          {
+            "kind": "literal",
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
+          },
+          {
+            "kind": "literal",
+            "value": "9:16"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              27
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "transparent"
+          },
+          {
+            "kind": "union",
+            "types": [
+              14,
+              15,
+              16,
+              17,
+              18,
+              19
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
+          },
+          {
+            "kind": "literal",
+            "value": "medium"
+          },
+          {
+            "kind": "literal",
+            "value": "xhigh"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "high"
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2.5-sunburst"
+          },
+          {
+            "kind": "literal",
+            "value": "hd"
+          },
+          {
+            "kind": "union",
+            "types": [
+              25,
+              26
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "2K"
+          },
+          {
+            "kind": "literal",
+            "value": "4K"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "standard"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "failed",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "imageSize",
+                "type": 24,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "referenceModels",
+                "type": 31,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "stopped",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "succeeded",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "array",
+            "element": 32
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 43,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 48,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              34,
+              35
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "local"
+          },
+          {
+            "kind": "literal",
+            "value": "vendor"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 37,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
+                "type": 42,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              38,
+              39,
+              40,
+              41
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              44,
+              45,
+              46,
+              47
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-2-lite"
+          },
+          {
+            "kind": "literal",
+            "value": "nano-banana-fast"
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "array",
+            "element": 53
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attempt",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 33,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 36,
+                "optional": true
+              },
+              {
+                "name": "index",
+                "type": 30,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "status",
+                "type": 54,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              49,
+              50,
+              51,
+              55
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "retrying"
+          },
+          {
+            "kind": "union",
+            "types": [
+              57,
+              58,
+              59,
+              60,
+              61
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 2
+          },
+          {
+            "kind": "literal",
+            "value": 4
+          },
+          {
+            "kind": "literal",
+            "value": 6
+          },
+          {
+            "kind": "literal",
+            "value": 8
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "image2/job-start"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}

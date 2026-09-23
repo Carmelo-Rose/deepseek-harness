@@ -10,7 +10,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
-import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
+import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -23,6 +23,7 @@ import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_REFERENCE_MODEL_CHOICES,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2SlotReferences, isImage2ModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
 } from './types.ts'
@@ -56,6 +57,8 @@ import type {
   Image2ListTemplatesValue,
   Image2ListValue,
   Image2ModelSelection,
+  Image2ReferenceModelChoice,
+  Image2ReferenceModelResult,
   Image2PanelBox,
   Image2RegenerateRequest,
   Image2RegenerateResult,
@@ -179,6 +182,7 @@ function mergeSlot(
     stopped: run.stopped,
     model: base.model,
     ...base.imageSize === undefined ? {} : { imageSize: base.imageSize },
+    ...base.referenceModels === undefined ? {} : { referenceModels: base.referenceModels },
   })
 }
 
@@ -204,6 +208,14 @@ function image2Charges(selection: Image2ModelSelection): readonly EntitlementCha
   return Object.freeze([
     { key: 'image2.model' as const, value: selection.model },
     ...selection.quality === 'hd' ? [{ key: 'image2.hdSize' as const, value: selection.size }] : [],
+  ])
+}
+
+/** Hidden-model and optional 4K charges for one reference image. */
+function referenceModelCharges(model: Image2ReferenceModelChoice): readonly EntitlementCharge[] {
+  return Object.freeze([
+    { key: 'image2.referenceModel' as const, value: model },
+    ...model === 'nano-banana-2' ? [{ key: 'image2.hdSize' as const, value: '4K' }] : [],
   ])
 }
 
@@ -267,6 +279,64 @@ function quotaDeniedSnapshot(
     stopped: false,
     model: resolved.model,
     ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+  })
+}
+
+/** Initial all-generating main checkpoint used when reference models are enabled. */
+function runningSnapshot(variants: number, selection: Image2ModelSelection): Image2JobSnapshot {
+  const resolved = resolveImage2Model(selection)
+  return Object.freeze({
+    slots: Object.freeze(Array.from({ length: variants }, (_unused, index) => Object.freeze({
+      index,
+      status: 'generating' as const,
+      attempt: 0,
+    }))),
+    succeeded: 0,
+    failed: 0,
+    stopped: false,
+    model: resolved.model,
+    ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+  })
+}
+
+/** Convert a request-level kernel rejection into a visible failed main checkpoint. */
+function failedSnapshot(variants: number, selection: Image2ModelSelection, error: unknown): Image2JobSnapshot {
+  const resolved = resolveImage2Model(selection)
+  const message = error instanceof Error ? error.message : String(error)
+  return Object.freeze({
+    slots: Object.freeze(Array.from({ length: variants }, (_unused, index) => Object.freeze({
+      index,
+      status: 'failed' as const,
+      attempt: 0,
+      error: message,
+      errorSource: 'local' as const,
+    }))),
+    succeeded: 0,
+    failed: variants,
+    stopped: false,
+    model: resolved.model,
+    ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
+  })
+}
+
+/** Convert one reference kernel result to the model's three-state checkpoint. */
+function referenceResultOf(
+  model: Image2ReferenceModelChoice,
+  snapshot: ImageGenerationSnapshot | undefined,
+  failure?: unknown,
+): Image2ReferenceModelResult {
+  const slot = snapshot?.slots[0]
+  if (slot?.image !== undefined) return Object.freeze({ model, status: 'succeeded', image: slot.image })
+  const failureMessage = failure instanceof Error ? failure.message
+    : typeof failure === 'string' ? failure
+      : '图片生成失败'
+  const error = slot?.error ?? failureMessage
+  return Object.freeze({
+    model,
+    status: 'failed',
+    error,
+    errorSource: slot?.errorSource ?? 'local',
+    ...slot?.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
   })
 }
 
@@ -454,6 +524,7 @@ export class Image2ModeService extends TypertRemoteService {
     // model, size, and slot count, which is what headless and CLI profiles do.
     ctx.inject(['entitlementPolicy'], (scope: Context) => {
       scope.effect(() => scope.entitlementPolicy.declare('image2.model', IMAGE2_MODEL_CHOICES), 'image2: model entitlement')
+      scope.effect(() => scope.entitlementPolicy.declare('image2.referenceModel', IMAGE2_REFERENCE_MODEL_CHOICES), 'image2: reference-model entitlement')
       scope.effect(() => scope.entitlementPolicy.declare('image2.hdSize', IMAGE2_HD_SIZES), 'image2: hd-size entitlement')
       scope.effect(() => scope.entitlementPolicy.declare('image2.variants', IMAGE2_VARIANT_COUNTS), 'image2: variant-count entitlement')
     })
@@ -518,7 +589,7 @@ export class Image2ModeService extends TypertRemoteService {
   /**
    * Start one generation: admit references, append start, drive the kernel,
    * append progress/end, persist history, and return the terminal snapshot.
-   * @param request - live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.
+   * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
    * @returns the terminal snapshot or `session-not-found`.
    */
   @Remote('generate')
@@ -538,6 +609,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       references,
+      ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
     })
   }
@@ -545,10 +617,11 @@ export class Image2ModeService extends TypertRemoteService {
   /**
    * Re-roll one already-recorded job: a fresh job id, its own Conversation
    * Node, and the same prompt, references, model, ratio, and slot count the
-   * row holds. The original job keeps its images, which is the whole point of
-   * a re-roll — the in-place fill is `retrySlot`. The row's own model is judged
-   * against this account's entitlements again, so a downgraded tenant cannot
-   * keep running a model off an old row.
+   * row holds, including whether to run the reference models. The original job
+   * keeps its images, which is the whole point of a re-roll — the in-place fill
+   * is `retrySlot`. The row's own model is judged against this account's
+   * entitlements again, so a downgraded tenant cannot keep running a model off
+   * an old row.
    * @param request - live Session and the job to replay.
    * @returns the new job's terminal snapshot, or the addressed miss.
    */
@@ -567,6 +640,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: row.aspectRatio,
       variants: row.variants,
       references: row.references,
+      ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
     })
   }
@@ -588,7 +662,9 @@ export class Image2ModeService extends TypertRemoteService {
     variants: Image2VariantCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    includeReferenceModels?: boolean
   }): Promise<Image2Success<Image2GenerateValue>> {
+    if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input)
     const { session, selection, generationPrompt } = input
     const quotaDenial = this.admitEntitlements(selection, input.variants)
     const resolved = resolveImage2Model(selection)
@@ -600,6 +676,7 @@ export class Image2ModeService extends TypertRemoteService {
       model: selection,
       aspectRatio: input.aspectRatio,
       variants: input.variants,
+      ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
       snapshot,
     })
     const record = (snapshot: Image2JobSnapshot): Promise<void> => this.requireTable().put(jobId, Object.freeze({
@@ -611,6 +688,7 @@ export class Image2ModeService extends TypertRemoteService {
       model: selection,
       aspectRatio: input.aspectRatio,
       variants: input.variants,
+      ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
       snapshot,
       references: input.references,
       ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
@@ -666,6 +744,151 @@ export class Image2ModeService extends TypertRemoteService {
     }
   }
 
+  /** Run the primary model and each fixed reference model as one job. */
+  private async startJobWithReferenceModels(input: {
+    session: Session
+    sessionId: SessionId
+    prompt: string
+    generationPrompt: string
+    selection: Image2ModelSelection
+    aspectRatio: Image2AspectRatio
+    variants: Image2VariantCount
+    references: readonly ImageAttachmentRef[]
+    slotMasterCount?: Image2VariantCount
+  }): Promise<Image2Success<Image2GenerateValue>> {
+    const { session, selection, generationPrompt } = input
+    const mainDenial = this.admitEntitlements(selection, input.variants)
+    const referenceModels: Image2ReferenceModelResult[] = IMAGE2_REFERENCE_MODEL_CHOICES.map((model): Image2ReferenceModelResult => {
+      const denial = this.entitlements?.check(referenceModelCharges(model), 1)
+      return denial === undefined
+        ? { model, status: 'generating' as const }
+        : { model, status: 'failed' as const, error: denial.message, errorSource: 'local' as const }
+    })
+    let main = mainDenial === undefined
+      ? runningSnapshot(input.variants, selection)
+      : quotaDeniedSnapshot(input.variants, selection, mainDenial)
+    const jobId = randomUUID() as Image2JobId
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+      jobId,
+      prompt: input.prompt,
+      ...generationPrompt === input.prompt ? {} : { generationPrompt },
+      model: selection,
+      includeReferenceModels: true,
+      aspectRatio: input.aspectRatio,
+      variants: input.variants,
+      snapshot,
+    })
+    const checkpoint = (): Image2JobSnapshot => Object.freeze({
+      ...main,
+      referenceModels: Object.freeze([...referenceModels]),
+    })
+    const progress = (): void => { session.append('image2/job-progress', payload(checkpoint())) }
+    const initial = checkpoint()
+    session.append('image2/job-start', payload(initial))
+    this.titleSessionIfUntitled(session)
+
+    const activeRuns = new Set<ImageGenerationRun>()
+    this.liveJobs.set(jobId, { cancel: () => { for (const run of activeRuns) run.cancel() } })
+    let meterTail: Promise<void> = Promise.resolve()
+    const meterFailures: unknown[] = []
+    const consume = (charges: readonly EntitlementCharge[], count: number): Promise<void> => {
+      if (count === 0) return Promise.resolve()
+      const next = meterTail.then(async () => { await this.entitlements?.consume(charges, count) })
+      meterTail = next.catch((error: unknown) => { meterFailures.push(error) })
+      return meterTail
+    }
+    const resolved = resolveImage2Model(selection)
+    const mainTask = async (): Promise<void> => {
+      if (mainDenial !== undefined) return
+      let run: ImageGenerationRun | undefined
+      let terminal: Image2JobSnapshot
+      try {
+        run = this.ctx.imageGeneration.generate({
+          prompt: generationPrompt,
+          aspectRatio: input.aspectRatio,
+          variants: input.variants,
+          model: resolved.model,
+          ...kernelModelFields(resolved),
+          ...kernelReferenceFields(input),
+        }, {
+          onUpdate: (source) => {
+            main = snapshotOf(source)
+            progress()
+          },
+        })
+        activeRuns.add(run)
+        terminal = snapshotOf(await run.result)
+      } catch (error) {
+        main = failedSnapshot(input.variants, selection, error)
+        progress()
+        if (run !== undefined) activeRuns.delete(run)
+        return
+      }
+      activeRuns.delete(run)
+      main = terminal
+      progress()
+      await consume(image2Charges(selection), terminal.succeeded)
+    }
+    const referenceTasks = IMAGE2_REFERENCE_MODEL_CHOICES.map((model, index) => async (): Promise<void> => {
+      const initialResult = referenceModels[index]
+      if (initialResult === undefined || initialResult.status === 'failed') return
+      const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
+      let run: ImageGenerationRun | undefined
+      let terminal: ImageGenerationSnapshot
+      try {
+        run = this.ctx.imageGeneration.generate({
+          prompt: generationPrompt,
+          aspectRatio: input.aspectRatio,
+          variants: 1,
+          model,
+          ...(model === 'nano-banana-2' ? { imageSize: '4K' as const } : {}),
+          ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
+        }, {
+          onUpdate: () => {},
+        })
+        activeRuns.add(run)
+        terminal = await run.result
+      } catch (error) {
+        if (run !== undefined) activeRuns.delete(run)
+        referenceModels[index] = referenceResultOf(model, undefined, error)
+        progress()
+        return
+      }
+      activeRuns.delete(run)
+      const result = referenceResultOf(model, terminal)
+      referenceModels[index] = result
+      progress()
+      if (result.status === 'succeeded') {
+        await consume(referenceModelCharges(model), 1)
+      }
+    })
+    try {
+      await Promise.all([mainTask(), ...referenceTasks.map(task => task())])
+      await meterTail
+      const terminal = checkpoint()
+      session.append('image2/job-end', payload(terminal))
+      await this.requireTable().put(jobId, Object.freeze({
+        jobId,
+        createdAt: Date.now(),
+        sessionId: input.sessionId,
+        prompt: input.prompt,
+        generationPrompt,
+        model: selection,
+        aspectRatio: input.aspectRatio,
+        variants: input.variants,
+        includeReferenceModels: true,
+        snapshot: terminal,
+        references: input.references,
+        ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
+        favorite: false,
+      }))
+      if (meterFailures.length > 0) throw meterFailures[0]
+      return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
+    } finally {
+      this.liveJobs.delete(jobId)
+    }
+  }
+
   /**
    * Re-run one slot of a job in place: same prompt, ratio, and references,
    * merged back into that job's own snapshot, session events, and history row,
@@ -701,6 +924,7 @@ export class Image2ModeService extends TypertRemoteService {
         prompt: row.prompt,
         ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
         model: row.model,
+        ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
         aspectRatio: row.aspectRatio,
         variants: row.variants,
         snapshot,

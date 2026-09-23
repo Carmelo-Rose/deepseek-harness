@@ -14,6 +14,8 @@ export interface Image2ModeState {
   templateId: string | null
   /** Model + quality the next run uses; the Host resolves the vendor variant. */
   model: Image2ModelSelection
+  /** Whether the next run also calls the four fixed comparison models. */
+  includeReferenceModels: boolean
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
   historyOpen: boolean
@@ -30,6 +32,7 @@ export interface Image2ModeState {
 type Image2Actions = {
   setTemplateId: (draft: Image2ModeState, templateId: string | null) => void
   setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
+  setIncludeReferenceModels: (draft: Image2ModeState, include: boolean) => void
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
@@ -37,7 +40,7 @@ type Image2Actions = {
   markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
-    next: Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'>,
+    next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>,
   ) => void
 }
 
@@ -50,6 +53,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     init: (): Image2ModeState => ({
       templateId: null,
       model: IMAGE2_DEFAULT_MODEL,
+      includeReferenceModels: false,
       aspectRatio: '9:16',
       variants: 1,
       historyOpen: false,
@@ -66,18 +70,24 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // than patch around it. v4: `templatesOpen` joined the shape, and
     // `templateId` widened to hold a saved template's id as well as a built-in
     // one — a v3 blob rehydrates without the flag at all.
-    persist: 'dsh.image2.mode.v4',
+    // v5 adds the reference-model switch to the persisted settings.
+    // v6 retires v5 so a previously-persisted includeReferenceModels: true
+    // (from when the switch defaulted on / was left checked) does not rehydrate
+    // as on — fresh sessions start with the switch off.
+    persist: 'dsh.image2.mode.v6',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = model },
+      setIncludeReferenceModels: (d, include: boolean) => { d.includeReferenceModels = include },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
-      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'aspectRatio' | 'variants'>) => {
+      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
         d.model = next.model
+        d.includeReferenceModels = next.includeReferenceModels
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants
         d.historyOpen = false

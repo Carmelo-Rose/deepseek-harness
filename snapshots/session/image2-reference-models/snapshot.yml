@@ -1,0 +1,10 @@
+version: 1
+scenario: image2-reference-models
+profile: headless
+composition: image2-reference-models
+recording: authored
+header:
+  class: image2-reference-models
+  pin: true
+  systemPromptSource: product-template-range
+  toolSchemasSource: product-template-range

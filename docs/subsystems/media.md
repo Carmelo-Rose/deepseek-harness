@@ -4,7 +4,7 @@ English | [中文](media.zh.md)
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), both `generate` and `retrySlot` admit their model, high-definition tier, and slot count against it before calling the kernel, and spend one unit of daily quota per committed image; a composition that mounts no policy runs every option unmetered.
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four fixed, hidden reference models alongside the primary run; each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -113,7 +113,7 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 /**
  * Start one generation: admit references, append start, drive the kernel,
  * append progress/end, persist history, and return the terminal snapshot.
- * @param request - live Session, prompt, aspect ratio, variants, images, and optional per-slot masters.
+ * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot or `session-not-found`.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
@@ -121,10 +121,11 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 /**
  * Re-roll one already-recorded job: a fresh job id, its own Conversation
  * Node, and the same prompt, references, model, ratio, and slot count the
- * row holds. The original job keeps its images, which is the whole point of
- * a re-roll — the in-place fill is `retrySlot`. The row's own model is judged
- * against this account's entitlements again, so a downgraded tenant cannot
- * keep running a model off an old row.
+ * row holds, including whether to run the reference models. The original job
+ * keeps its images, which is the whole point of a re-roll — the in-place fill
+ * is `retrySlot`. The row's own model is judged against this account's
+ * entitlements again, so a downgraded tenant cannot keep running a model off
+ * an old row.
  * @param request - live Session and the job to replay.
  * @returns the new job's terminal snapshot, or the addressed miss.
  */

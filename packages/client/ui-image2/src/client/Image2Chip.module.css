@@ -30,3 +30,30 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Model segment + corner cost badge when parallel reference models are on. */
+.modelChipWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.referenceBadge {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary, #3b6cff);
+  color: var(--dsw-alias-label-on-color, #fff);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
