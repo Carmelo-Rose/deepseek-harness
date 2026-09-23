@@ -37,3 +37,6 @@
     - id: snapshot-feedback-producer
       name: './feedback-producer.mjs'
       disabled: !!js "process.env.DSH_SNAPSHOT_FEEDBACK !== '1'"
+    - id: snapshot-luopan-report-event
+      name: '../../../scripts/fixtures/sdk-luopan-report-event.mjs'
+      disabled: !!js "process.env.DSH_SNAPSHOT_LUOPAN !== '1'"

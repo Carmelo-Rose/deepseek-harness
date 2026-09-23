@@ -1338,6 +1338,10 @@ def smoke_sdk_snapshot(base_url: str, executable: Path, update_snapshots: bool) 
         sessions = dsh_home / "sessions"
         patch = write_advanced_profile_patch(root, "snapshot.patch.yml", sessions)
         feedback_patch = write_profile_patch(root, "feedback.patch.yml", sessions, [{"insert": [
+            {
+                "id": "snapshot-luopan-report-event",
+                "name": (Path(__file__).resolve().parent / "fixtures/sdk-luopan-report-event.mjs").as_uri(),
+            },
             {"id": "snapshot-tool", "name": (
                 Path(__file__).resolve().parent / "fixtures/python-snapshot-tool.mjs"
             ).as_uri()},

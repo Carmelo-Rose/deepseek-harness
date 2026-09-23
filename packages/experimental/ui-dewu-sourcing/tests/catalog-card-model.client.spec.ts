@@ -75,13 +75,11 @@ describe('dewuCatalogCardModel', () => {
       content: [{ type: 'text', text: 'bridge failed' }],
     }))).toEqual({ state: 'error', selection: null, fallbackText: 'bridge failed' })
 
-    expect(dewuCatalogCardModel(settled({
+    const fallback = dewuCatalogCardModel(settled({
       meta: {},
       content: [{ type: 'reasoning', text: 'offer list' }],
-    }))).toEqual({
-      state: 'fallback',
-      selection: null,
-      fallbackText: expect.stringContaining('offer list') as string,
-    })
+    }))
+    expect(fallback).toMatchObject({ state: 'fallback', selection: null })
+    expect(fallback.fallbackText).toContain('offer list')
   })
 })

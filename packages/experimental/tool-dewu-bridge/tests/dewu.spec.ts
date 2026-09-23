@@ -377,10 +377,14 @@ describe('dewu_image_search against a stub bridge', () => {
     expect(resultText(result)).toContain('non-empty')
   })
 
-  it('reports unexpected exit codes and killed children', async () => {
+  it('reports unexpected exit codes', async () => {
     await mountPlugin({ attachImages: 'never' })
     setScenario({ mode: 'exit-other' })
     expect(resultText(await execute())).toContain('退出码 7')
+  })
+
+  it.skipIf(process.platform === 'win32')('reports the killed-child POSIX signal result', async () => {
+    await mountPlugin({ attachImages: 'never' })
     setScenario({ mode: 'killed' })
     expect(resultText(await execute())).toMatch(/killed by signal/)
   })

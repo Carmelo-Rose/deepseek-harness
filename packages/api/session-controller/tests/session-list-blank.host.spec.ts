@@ -1,10 +1,10 @@
 /**
- * The summary blank bit means "conversation not started" (no model-loop turn
- * or Image2 job has started), not "log empty": standalone plugin events —
+ * The summary blank bit means "conversation not started" (no model-loop turn,
+ * Image2 job, or Luopan report has started), not "log empty": standalone plugin events —
  * command lifecycle records, plan/mode, permission knob events, session titles
  * — never flip it, so running /plan or /goal on a fresh session keeps it
  * list-hidden and reusable. The first accepted prompt's turn/start or
- * image2/job-start clears it. The host/session-added frame shares the same
+ * image2/job-start or luopan/report-published clears it. The host/session-added frame shares the same
  * predicate function (covered by the workspace spec's frame assertion).
  */
 
@@ -84,6 +84,27 @@ describe('summary blank = conversation not started', () => {
       await attach(session)
       vi.setSystemTime(new Date(2_000))
       session.append('image2/job-start', {} as never)
+
+      const response = await remote.list({})
+      if (!response.ok) throw new Error('list failed')
+      expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({
+        blank: false,
+        updatedAt: 2_000,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a Luopan report publication clears blank and advances the latest activity time', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(1_000))
+      const { ctx, remote, attach } = await harness()
+      const session = ctx.sessions.create()
+      await attach(session)
+      vi.setSystemTime(new Date(2_000))
+      session.append('luopan/report-published', {} as never)
 
       const response = await remote.list({})
       if (!response.ok) throw new Error('list failed')

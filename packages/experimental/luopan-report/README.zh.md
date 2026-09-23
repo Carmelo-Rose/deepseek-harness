@@ -109,7 +109,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 <details>
 <summary>维护者工作背景——点击展开</summary>
 
-批次账表（`report_delivery` 等）位于采集端数据库，经由 `@deepseek-ai/dsh-experimental-tool-luopan` 的 `db.ts` 查询——那是 `compass.db` 访问的唯一归宿；账表尚不存在的数据库读作「无批次」而不是报错。幂等状态是 host 侧 Session 投影（从不发给客户端），遵循仓库「resume 后的状态来自投影而非同步事件日志读取」的规则。任务列表活跃度由 `packages/api/session-controller/src/list.ts` 里一行特判驱动，把 `luopan/report-published` 视同 `image2/job-start`——计划里的「session/activity 事件」在本代码库并不存在，投影 bump 是它的诚实等价物。
+批次账表（`report_delivery` 等）位于采集端数据库，经由 `@deepseek-ai/dsh-experimental-tool-luopan` 的 `db.ts` 查询——那是 `compass.db` 访问的唯一归宿；账表尚不存在的数据库读作「无批次」而不是报错。幂等状态是 host 侧 Session 投影（从不发给客户端），遵循仓库「resume 后的状态来自投影而非同步事件日志读取」的规则。追加 `luopan/report-published` 时，Session 列表活跃度会由 `packages/api/session-controller/src/list.ts` 中的事件处理器更新；它与 `image2/job-start` 使用相同的活跃度规则。
 
 不发布运行时不变量伴随包；本包注册投影、投递和授权读取接口，没有采集库的独立可变副本。
 
