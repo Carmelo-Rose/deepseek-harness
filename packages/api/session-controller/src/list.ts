@@ -43,6 +43,18 @@ function isImage2JobStart(event: SessionEvent): boolean {
 }
 
 /**
+ * True when one committed event publishes a luopan report card. Report
+ * Sessions run without the model, so no `user/message` ever marks them
+ * active; the card itself is their activity, exactly like an Image2 job
+ * start. Compared with `startsWith` for the same reason as above: the owning
+ * package's SessionEventMap merge is not part of this compilation, so a
+ * literal comparison would narrow against a type this package cannot see.
+ */
+function isLuopanReportPublished(event: SessionEvent): boolean {
+  return event.type.startsWith('luopan/report-published')
+}
+
+/**
  * Advance the Session-list metadata projection by one committed event.
  * @param state - metadata before the event.
  * @param event - next committed Session event.
@@ -52,9 +64,9 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const image2Start = isImage2JobStart(event)
-  const blank = state.blank && event.type !== 'turn/start' && !image2Start
-  const lastPromptAt = image2Start || (event.type === 'user/message' && event.data.source.kind === 'user')
+  const activity = isImage2JobStart(event) || isLuopanReportPublished(event)
+  const blank = state.blank && event.type !== 'turn/start' && !activity
+  const lastPromptAt = activity || (event.type === 'user/message' && event.data.source.kind === 'user')
     ? event.time
     : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt

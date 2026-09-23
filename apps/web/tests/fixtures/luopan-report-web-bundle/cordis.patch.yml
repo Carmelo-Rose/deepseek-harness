@@ -1,0 +1,7 @@
+# Mount the real Host publisher and Web client card in one shipped composition.
+- insert:
+    - id: luopan-report
+      name: '@deepseek-ai/dsh-experimental-luopan-report'
+
+    - id: ui-luopan-report
+      name: '@deepseek-ai/dsh-experimental-ui-luopan-report'

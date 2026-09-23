@@ -1,0 +1,217 @@
+/**
+ * The collector-facing luopan delivery endpoint:
+ *
+ *   POST /__gw/internal/luopan-deliveries
+ *   { version: 1, lane: "main" | "acc", batchId: "..." }
+ *
+ * This is the one route that bypasses the browser login cookie, and it earns
+ * that bypass three ways: it answers only on loopback, it demands a shared
+ * internal token that browsers can never relay (the proxy strips the header
+ * from every forwarded request), and its payload can only select a configured
+ * lane — never a tenant. The lane table in gateway.config.yaml owns the
+ * lane → recipient user → workspace → scope prefixes mapping, so a stolen
+ * collector token still cannot aim a report at an arbitrary user.
+ *
+ * On success the gateway starts (or reuses) the recipient's backend and POSTs
+ * the enriched delivery to that backend's own `/__luopan/internal/deliveries`
+ * route, relaying the backend's JSON answer — report id, session id, link —
+ * back to the collector unchanged. The gateway itself keeps no delivery
+ * state; the immutable batch ledger lives in the collector's compass.db.
+ */
+
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { GatewayConfig, LuopanLaneConfig } from './config.ts'
+import { readBody } from './http-body.ts'
+import type { Supervisor, TenantBackend } from './supervisor.ts'
+
+/** The one unauthenticated route this module serves. */
+export const LUOPAN_DELIVERIES_PATH = '/__gw/internal/luopan-deliveries'
+
+/**
+ * Header carrying the shared internal token, on both hops: collector →
+ * gateway and gateway → backend. The proxy strips it from browser traffic, so
+ * its presence on a backend request proves the gateway sent it.
+ */
+export const LUOPAN_TOKEN_HEADER = 'x-dsh-luopan-token'
+
+/** The tenant backend route the delivery is forwarded to (host plugin owned). */
+export const BACKEND_DELIVERIES_PATH = '/__luopan/internal/deliveries'
+
+/** A delivery envelope is tiny; anything larger is not a delivery. */
+const MAX_BODY_BYTES = 16_384
+
+/** Session creation plus a journal flush can outlive an ordinary API call. */
+const BACKEND_TIMEOUT_MS = 150_000
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+
+/** batchId is a collector-computed digest; keep its alphabet tight. */
+const BATCH_ID = /^[A-Za-z0-9._:-]{1,200}$/
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8')
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': String(body.byteLength),
+  })
+  res.end(body)
+}
+
+/** The shared token, read per request so rotating it needs no restart. */
+function readToken(tokenFile: string): string | undefined {
+  try {
+    const token = readFileSync(tokenFile, 'utf8').trim()
+    return token === '' ? undefined : token
+  } catch {
+    return undefined
+  }
+}
+
+/** Constant-time comparison without leaking length through early exit. */
+function tokenMatches(expected: string, presented: string): boolean {
+  const left = createHash('sha256').update(expected).digest()
+  const right = createHash('sha256').update(presented).digest()
+  return timingSafeEqual(left, right)
+}
+
+interface DeliveryRequest {
+  lane: string
+  batchId: string
+}
+
+function parseDelivery(raw: string): DeliveryRequest | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  const { version, lane, batchId } = parsed as Record<string, unknown>
+  if (version !== 1) return undefined
+  if (typeof lane !== 'string' || typeof batchId !== 'string') return undefined
+  if (!BATCH_ID.test(batchId)) return undefined
+  return { lane, batchId }
+}
+
+/** The envelope the tenant backend receives: the delivery plus the lane's pinned mapping. */
+function backendPayload(delivery: DeliveryRequest, lane: LuopanLaneConfig): string {
+  return JSON.stringify({
+    version: 1,
+    lane: delivery.lane,
+    batchId: delivery.batchId,
+    user: lane.user,
+    workspace: lane.workspace,
+    scopePrefixes: lane.scopePrefixes,
+  })
+}
+
+interface BackendReply {
+  status: number
+  contentType: string | undefined
+  body: Buffer
+}
+
+/** Forward one validated delivery to the recipient's backend and capture its reply. */
+function postToBackend(backend: TenantBackend, token: string, payload: string): Promise<BackendReply> {
+  return new Promise((settle, fail) => {
+    const headers: Record<string, string> = {
+      host: `127.0.0.1:${String(backend.port)}`,
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': String(Buffer.byteLength(payload)),
+      [LUOPAN_TOKEN_HEADER]: token,
+    }
+    if (backend.cookies.size > 0) {
+      headers.cookie = [...backend.cookies].map(([name, value]) => `${name}=${value}`).join('; ')
+    }
+    const upstream = httpRequest({
+      host: '127.0.0.1',
+      port: backend.port,
+      method: 'POST',
+      path: BACKEND_DELIVERIES_PATH,
+      headers,
+    }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      res.once('end', () => {
+        settle({
+          status: res.statusCode ?? 502,
+          contentType: res.headers['content-type'],
+          body: Buffer.concat(chunks),
+        })
+      })
+    })
+    upstream.setTimeout(BACKEND_TIMEOUT_MS, () => {
+      upstream.destroy(new Error(`backend delivery exceeded ${String(BACKEND_TIMEOUT_MS / 1000)}s`))
+    })
+    upstream.once('error', fail)
+    upstream.end(payload)
+  })
+}
+
+/**
+ * Serve one collector delivery. Errors are deliberately terse: this surface
+ * is loopback-only, but it is also unauthenticated-by-cookie, so every
+ * refusal says as little as possible beyond the status code.
+ * @param req - the incoming request.
+ * @param res - the response, owned by this call.
+ * @param context - the gateway configuration and the backend pool.
+ */
+export async function handleLuopanDelivery(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: { config: GatewayConfig, supervisor: Supervisor },
+): Promise<void> {
+  const { config, supervisor } = context
+  if (req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST' })
+    res.end()
+    return
+  }
+  const luopan = config.luopan
+  const token = luopan === undefined || luopan.tokenFile === '' ? undefined : readToken(luopan.tokenFile)
+  // Disabled endpoint and non-loopback caller both get the same flat 404:
+  // neither should learn there is anything here to probe.
+  if (token === undefined || !LOOPBACK.has(req.socket.remoteAddress ?? '')) {
+    sendJson(res, 404, { error: 'not found' })
+    return
+  }
+  const presented = req.headers[LUOPAN_TOKEN_HEADER]
+  if (typeof presented !== 'string' || !tokenMatches(token, presented)) {
+    sendJson(res, 401, { error: 'unauthorized' })
+    return
+  }
+  const raw = await readBody(req, MAX_BODY_BYTES)
+  const delivery = raw === undefined ? undefined : parseDelivery(raw)
+  if (delivery === undefined) {
+    sendJson(res, 400, { error: 'expected { version: 1, lane, batchId }' })
+    return
+  }
+  const lane = luopan?.lanes[delivery.lane]
+  if (lane === undefined) {
+    sendJson(res, 400, { error: `unknown lane ${JSON.stringify(delivery.lane)}` })
+    return
+  }
+  let backend: TenantBackend
+  try {
+    backend = await supervisor.ensureReady(lane.user)
+  } catch (error) {
+    sendJson(res, 502, { error: `recipient backend unavailable: ${error instanceof Error ? error.message : String(error)}` })
+    return
+  }
+  try {
+    const reply = await postToBackend(backend, token, backendPayload(delivery, lane))
+    supervisor.touch(backend)
+    res.writeHead(reply.status, {
+      'content-type': reply.contentType ?? 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-length': String(reply.body.byteLength),
+    })
+    res.end(reply.body)
+  } catch (error) {
+    sendJson(res, 502, { error: `recipient backend rejected the delivery: ${error instanceof Error ? error.message : String(error)}` })
+  }
+}

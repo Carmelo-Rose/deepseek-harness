@@ -6,8 +6,10 @@
  */
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type { IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { connect } from 'node:net'
+import { Readable } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,10 +17,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context, FiberState } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import HttpServer, { renderIndexInjections } from '../src/index.ts'
+import HttpServer, { readBoundedBody, renderIndexInjections } from '../src/index.ts'
 
 let root: string | undefined
 let context: Context | undefined
+
+describe('readBoundedBody', () => {
+  it('reads a body up to its byte limit and refuses an oversized body', async () => {
+    const exact = Readable.from([Buffer.from('ab'), Buffer.from('c')]) as IncomingMessage
+    const oversized = Readable.from([Buffer.from('abc')]) as IncomingMessage
+
+    await expect(readBoundedBody(exact, 3)).resolves.toBe('abc')
+    await expect(readBoundedBody(oversized, 2)).resolves.toBeNull()
+  })
+})
 
 afterEach(async () => {
   await context?.fiber.dispose()

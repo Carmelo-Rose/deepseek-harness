@@ -38,6 +38,8 @@ Rank is a position: a smaller number is better, and `rankDelta = rankPrevious - 
 
 -----
 
+All four tools accept an optional `reportId` naming a published card in the calling Agent's Session. With it, events come from the frozen batch, rounds and board snapshots stay within its recorded rounds, and product history stops at the newest report round. Unknown reports and rounds outside the report are rejected. Without it, the ordinary latest-round behavior remains. Every tool, including product-id and title searches, restricts SQL reads to `allowedScopePrefixes` (default `['video']`; an empty list denies access). An explicit `scopePrefix` may narrow but never widen that authorization. Report-aware calls require the `luopanReportAccess` provider from [luopan-report](../luopan-report/README.md). The `./db` export supplies read-only queries to that provider.
+
 <a id="config"></a>
 ## Config
 

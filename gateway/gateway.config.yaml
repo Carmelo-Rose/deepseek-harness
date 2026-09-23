@@ -91,3 +91,30 @@ admin:
   #
   # Generated overlays are gitignored: they describe one deployment's quotas.
   overlayDir: gateway/roles/generated
+
+# Luopan scheduled-report delivery, from the Windows collector on this host.
+# OMIT THIS ENTIRE SECTION on a gateway with no collector: the
+# /__gw/internal/luopan-deliveries route then does not exist at all.
+#
+# The route is loopback-only and demands the shared token from tokenFile in an
+# `x-dsh-luopan-token` header — a credential browsers can never relay, because
+# the proxy strips that header (and `authorization`) from every forwarded
+# request. The collector submits only `{version, lane, batchId}`; the lane
+# table below owns the lane → recipient user → workspace → scope prefixes
+# mapping, so even a stolen token cannot aim a report at an arbitrary tenant.
+# Generate the token with:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# and keep the file readable only by the gateway's Windows account.
+luopan:
+  # Shared internal token. Relative paths resolve against harness.repoRoot.
+  tokenFile: gateway/.luopan-internal-token
+  lanes:
+    # 大盘 recipient: compass.db scope video_order.
+    main:
+      user: admin
+      workspace: luopan
+      scopePrefixes: [video_order]
+    # 服配 recipient: compass.db scope video_acc.
+    acc:
+      user: admin
+      workspace: luopan
+      scopePrefixes: [video_acc]

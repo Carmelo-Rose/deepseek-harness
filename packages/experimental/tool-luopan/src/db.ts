@@ -242,6 +242,10 @@ export type ProductSelector =
 
 /** Selection for {@link findProductTrends}. */
 export interface ProductQuery {
+  /** Authorized scopes; omitted only for unrestricted standalone readers. */
+  scopePrefixes?: readonly string[]
+  /** Latest report round; later observations are excluded. */
+  throughRunId?: string
   /** Exact id, or a title substring resolved to at most `limit` products. */
   selector: ProductSelector
   /** Maximum products to resolve from a title match. */
@@ -669,13 +673,29 @@ export function countBoardRows(db: DatabaseSync, query: BoardQuery): number {
   return Number(row.total)
 }
 
+/** SQL authorization shared by product resolution, observations, and events. */
+function productAccessClause(query: ProductQuery): Clause {
+  const conditions: string[] = []
+  const params: string[] = []
+  if (query.scopePrefixes !== undefined) {
+    conditions.push(query.scopePrefixes.length === 0 ? '0' : '(' + query.scopePrefixes.map(() => "scope_key LIKE ? ESCAPE '\\'").join(' OR ') + ')')
+    params.push(...query.scopePrefixes.map(prefix => `${escapeLike(prefix)}%`))
+  }
+  if (query.throughRunId !== undefined) {
+    conditions.push('run_id <= ?')
+    params.push(query.throughRunId)
+  }
+  return { sql: conditions.length === 0 ? '1' : conditions.join(' AND '), params }
+}
+
 /** Resolve the product ids a {@link ProductQuery} names, most-observed first for a title match. */
 function resolveProductIds(db: DatabaseSync, query: ProductQuery): string[] {
   if (query.selector.kind === 'id') return [query.selector.productId]
+  const access = productAccessClause(query)
   const rows = db.prepare(
     "SELECT product_id, count(*) AS seen FROM products_snapshot WHERE product_title LIKE ? ESCAPE '\\'"
-    + ' GROUP BY product_id ORDER BY seen DESC, product_id LIMIT ?',
-  ).all(`%${escapeLike(query.selector.title)}%`, query.limit) as Array<Record<string, unknown>>
+    + ` AND ${access.sql} GROUP BY product_id ORDER BY seen DESC, product_id LIMIT ?`,
+  ).all(`%${escapeLike(query.selector.title)}%`, ...access.params, query.limit) as Array<Record<string, unknown>>
   return rows.map(row => textOf(row.product_id))
 }
 
@@ -696,15 +716,16 @@ export function findProductTrends(db: DatabaseSync, query: ProductQuery): Luopan
   const ids = resolveProductIds(db, query)
   if (ids.length === 0) return []
   const placeholders = ids.map(() => '?').join(', ')
+  const access = productAccessClause(query)
   const snapshotRows = db.prepare(
     'SELECT product_id, run_id, scope_key, rank, product_title,'
     + ' price_range, pay_amount, clicks, card_order_count FROM products_snapshot'
-    + ` WHERE product_id IN (${placeholders}) ORDER BY run_id, scope_key`,
-  ).all(...ids) as Array<Record<string, unknown>>
+    + ` WHERE product_id IN (${placeholders}) AND ${access.sql} ORDER BY run_id, scope_key`,
+  ).all(...ids, ...access.params) as Array<Record<string, unknown>>
   const eventRows = db.prepare(
     `SELECT ${EVENT_COLUMNS} FROM ranking_event`
-    + ` WHERE product_id IN (${placeholders}) ORDER BY run_id, scope_key`,
-  ).all(...ids) as Array<Record<string, unknown>>
+    + ` WHERE product_id IN (${placeholders}) AND ${access.sql} ORDER BY run_id, scope_key`,
+  ).all(...ids, ...access.params) as Array<Record<string, unknown>>
   const points = new Map<string, LuopanRankPoint[]>()
   const titles = new Map<string, string>()
   for (const row of snapshotRows) {
@@ -735,4 +756,372 @@ export function findProductTrends(db: DatabaseSync, query: ProductQuery): Luopan
       events: events.get(productId) ?? [],
     }
   })
+}
+
+// ── 报告批次账本（report_delivery，Python 采集端写入）────────────────────
+// 与上面的榜单查询同源同约束：采集器是唯一写方，这里只读。三张账表由
+// 采集端 create_batch 一次性固化（INSERT OR IGNORE），此后不再改变，
+// 所以读取侧不需要考虑部分写入之外的一致性窗口；表不存在（旧库未升级）
+// 时按「无批次」处理，不让一个未升级的库拖垮只读工具。
+
+/** 批次摘要（采集端 summary_json 的容错解析结果；字段缺失时回落零值）。 */
+export interface ReportBatchSummary {
+  /** 固化时待送达事件数。 */
+  eventCount: number
+  /** 一级类目 → 异动条数。 */
+  l1Counts: Record<string, number>
+  /** 采集成功的二级类目数。 */
+  categoriesCollected: number
+  /** 采集失败/异常的类目数。 */
+  failedCount: number
+  /** 首次基线的类目数。 */
+  baselineCount: number
+  /** 无异动的类目数。 */
+  noEventCount: number
+  /** 批次是否合并了午夜/上轮积压（含非当前轮次的事件）。 */
+  includesBacklog: boolean
+  /** 批次所属线路的 `scope_key` 前缀（报告页榜单查询按此限定范围）。 */
+  scopePrefix: string
+}
+
+/** 一个固化的报告批次（report_delivery 主表行 + 解析后的摘要）。 */
+export interface ReportBatch {
+  /** 批次 ID：sha256(lane|run_id|排序事件ID) 截断，采集端计算。 */
+  batchId: string
+  /** 线路：`main`（大盘）| `acc`（服配）。 */
+  lane: string
+  /** 批次固化时的当前轮次。 */
+  runId: string
+  /** 批次固化的北京时间 ISO 串。 */
+  beijingTime: string
+  /** 批次包含的事件数（与 summary.eventCount 同源，取自主表列）。 */
+  eventCount: number
+  /** 摘要统计。 */
+  summary: ReportBatchSummary
+  /** DSH 发布状态：pending | published | failed。 */
+  dshStatus: string
+  /** 已发布的报告 ID（未发布为空串）。 */
+  dshReportId: string
+  /** 已发布的 Session ID（未发布为空串）。 */
+  dshSessionId: string
+  /** 已发布的完整报告深链接（未发布为空串）。 */
+  dshUrl: string
+  /** 企微送达状态：pending | sent | failed | unknown。 */
+  wecomStatus: string
+}
+
+/** 容错地把 unknown 取成非负整数（字符串数字也接受），缺省 0。 */
+function countOf(value: unknown): number {
+  const n = typeof value === 'string' ? Number(value) : value
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0
+}
+
+/** 解析采集端写入的 summary_json；坏 JSON 与缺字段都回落到零值摘要。 */
+function readBatchSummary(raw: unknown): ReportBatchSummary {
+  const zero: ReportBatchSummary = {
+    eventCount: 0, l1Counts: {}, categoriesCollected: 0,
+    failedCount: 0, baselineCount: 0, noEventCount: 0, includesBacklog: false,
+    scopePrefix: '',
+  }
+  const text = textOf(raw)
+  if (text === '') return zero
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return zero
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return zero
+  const record = parsed as Record<string, unknown>
+  const l1Counts: Record<string, number> = {}
+  if (typeof record.l1_counts === 'object' && record.l1_counts !== null && !Array.isArray(record.l1_counts)) {
+    for (const [name, count] of Object.entries(record.l1_counts as Record<string, unknown>)) {
+      l1Counts[name] = countOf(count)
+    }
+  }
+  return {
+    eventCount: countOf(record.event_count),
+    l1Counts,
+    categoriesCollected: countOf(record.categories_collected),
+    failedCount: countOf(record.failed_count),
+    baselineCount: countOf(record.baseline_count),
+    noEventCount: countOf(record.no_event_count),
+    includesBacklog: record.includes_backlog === true,
+    scopePrefix: typeof record.scope_prefix === 'string' ? record.scope_prefix : '',
+  }
+}
+
+/** 批次账表是否存在于这个库（旧库未升级时所有批次查询按「无批次」回答）。 */
+function hasReportDeliveryTables(db: DatabaseSync): boolean {
+  const row = db.prepare(
+    "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'report_delivery'",
+  ).get() as Record<string, unknown>
+  return Number(row.n) > 0
+}
+
+/**
+ * Read one frozen report batch by id.
+ * @param db - open read-only connection.
+ * @param batchId - collector-computed batch digest.
+ * @returns the batch, or undefined when the id names none (or the ledger
+ * tables do not exist yet on this database).
+ */
+export function getReportBatch(db: DatabaseSync, batchId: string): ReportBatch | undefined {
+  if (!hasReportDeliveryTables(db)) return undefined
+  const row = db.prepare(
+    'SELECT batch_id, lane, run_id, beijing_time, event_count, summary_json,'
+    + ' dsh_status, dsh_report_id, dsh_session_id, dsh_url, wecom_status'
+    + ' FROM report_delivery WHERE batch_id = ?',
+  ).get(batchId) as Record<string, unknown> | undefined
+  if (row === undefined) return undefined
+  return {
+    batchId: textOf(row.batch_id),
+    lane: textOf(row.lane),
+    runId: textOf(row.run_id),
+    beijingTime: textOf(row.beijing_time),
+    eventCount: countOf(row.event_count),
+    summary: readBatchSummary(row.summary_json),
+    dshStatus: textOf(row.dsh_status),
+    dshReportId: textOf(row.dsh_report_id),
+    dshSessionId: textOf(row.dsh_session_id),
+    dshUrl: textOf(row.dsh_url),
+    wecomStatus: textOf(row.wecom_status),
+  }
+}
+
+/**
+ * Read the collection rounds one batch covers, ascending. Multiple rounds mean
+ * the batch merged a midnight backlog into the morning window.
+ * @param db - open read-only connection.
+ * @param batchId - collector-computed batch digest.
+ * @returns the frozen `run_id` list; empty when the ledger tables are absent.
+ */
+export function getReportBatchRunIds(db: DatabaseSync, batchId: string): string[] {
+  if (!hasReportDeliveryTables(db)) return []
+  const rows = db.prepare(
+    'SELECT run_id FROM report_delivery_run WHERE batch_id = ? ORDER BY run_id ASC',
+  ).all(batchId) as Array<Record<string, unknown>>
+  return rows.map(row => textOf(row.run_id))
+}
+
+/**
+ * Read the exact event ids one batch froze, ascending. The full rows stay in
+ * `compass.db`; consumers join them through `report_delivery_event` rather
+ * than copying product rows into Session logs.
+ * @param db - open read-only connection.
+ * @param batchId - collector-computed batch digest.
+ * @returns the frozen `ranking_event.id` list; empty when the ledger tables are absent.
+ */
+export function getReportBatchEventIds(db: DatabaseSync, batchId: string): number[] {
+  if (!hasReportDeliveryTables(db)) return []
+  const rows = db.prepare(
+    'SELECT event_id FROM report_delivery_event WHERE batch_id = ? ORDER BY event_id ASC',
+  ).all(batchId) as Array<Record<string, unknown>>
+  return rows.map(row => countOf(row.event_id))
+}
+
+// ── 报告页数据查询（异动明细 / 榜单快照）────────────────────────────
+// 消费者是 luopan-report 插件的浏览器数据接口：批次在采集端冻结后不再改变，
+// 所以分页用稳定的确定排序 + offset 即可，不需要游标对并发写入的防护。
+
+/** 异动明细查询：批次冻结事件 + 轮次/类型/类目/搜索筛选 + 排序 + offset 分页。 */
+export interface ReportEventQuery {
+  /** Optional authorized prefix, applied before pagination and counting. */
+  scopePrefix?: string
+  /** 批次 ID（经 report_delivery_event 关联冻结事件）。 */
+  batchId: string
+  /** 只看批次内某一轮（多轮合并批次用）。 */
+  runId?: string
+  /** 精确事件类型。 */
+  eventType?: string
+  /** 类目子串（匹配四级类目名列）。 */
+  category?: string
+  /** 商品标题子串。 */
+  search?: string
+  /** `delta` 涨幅降序（默认，新进榜在后）；`rank` 当前名次升序。 */
+  sort: 'delta' | 'rank'
+  /** 跳过的行数（确定排序下的稳定 offset）。 */
+  offset: number
+  /** 返回行数上限。 */
+  limit: number
+}
+
+/** Render the shared frozen-event selection for one report page query. */
+function reportEventClause(query: ReportEventQuery): Clause {
+  const conditions = ['de.batch_id = ?']
+  const params: Array<string | number> = [query.batchId]
+  if (query.scopePrefix !== undefined) {
+    conditions.push("e.scope_key LIKE ? ESCAPE '\\'")
+    params.push(`${escapeLike(query.scopePrefix)}%`)
+  }
+  if (query.runId !== undefined) {
+    conditions.push('e.run_id = ?')
+    params.push(query.runId)
+  }
+  if (query.eventType !== undefined) {
+    conditions.push('e.event_type = ?')
+    params.push(query.eventType)
+  }
+  if (query.category !== undefined) {
+    conditions.push(
+      "(e.industry_name LIKE ? ESCAPE '\\' OR e.category_name LIKE ? ESCAPE '\\'"
+      + " OR e.category_l3_name LIKE ? ESCAPE '\\' OR e.leaf_category_name LIKE ? ESCAPE '\\')",
+    )
+    const pattern = `%${escapeLike(query.category)}%`
+    params.push(pattern, pattern, pattern, pattern)
+  }
+  if (query.search !== undefined) {
+    conditions.push("e.product_title LIKE ? ESCAPE '\\'")
+    params.push(`%${escapeLike(query.search)}%`)
+  }
+  return { sql: conditions.join(' AND '), params }
+}
+
+/** 异动明细的确定排序：分页稳定性的前提。 */
+function reportEventOrder(sort: ReportEventQuery['sort']): string {
+  return sort === 'rank'
+    ? 'ORDER BY rank_current IS NULL, rank_current ASC, e.id ASC'
+    : 'ORDER BY rank_delta IS NULL, rank_delta DESC, e.id ASC'
+}
+
+/**
+ * Read one page of a batch's frozen ranking events for the report UI.
+ * @param db - open read-only connection.
+ * @param query - batch, filters, sort, and page window.
+ * @returns the page rows in the requested deterministic order.
+ */
+export function listReportBatchEvents(db: DatabaseSync, query: ReportEventQuery): LuopanEvent[] {
+  if (!hasReportDeliveryTables(db)) return []
+  const clause = reportEventClause(query)
+  const rows = db.prepare(
+    'SELECT e.* FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
+    + ` WHERE ${clause.sql} ${reportEventOrder(query.sort)} LIMIT ? OFFSET ?`,
+  ).all(...clause.params, query.limit, query.offset) as Array<Record<string, unknown>>
+  return rows.map(readEvent)
+}
+
+/**
+ * Count the frozen events one report page query matches, for the pager total.
+ * @param db - open read-only connection.
+ * @param query - batch and filters (page window ignored).
+ * @returns the full match count.
+ */
+export function countReportBatchEvents(db: DatabaseSync, query: ReportEventQuery): number {
+  if (!hasReportDeliveryTables(db)) return 0
+  const clause = reportEventClause(query)
+  const row = db.prepare(
+    'SELECT count(*) AS total FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
+    + ` WHERE ${clause.sql}`,
+  ).get(...clause.params) as Record<string, unknown>
+  return Number(row.total)
+}
+
+/** 榜单快照查询：一轮快照的扁平行 + scope/类目/搜索筛选 + offset 分页。 */
+export interface ReportBoardQuery {
+  /** 快照轮次（多轮合并批次由调用方先选定一轮）。 */
+  runId: string
+  /** scope_key 前缀（批次所属线路的范围）。 */
+  scopePrefix: string
+  /** 精确 scope_key（只看某个榜）。 */
+  scopeKey?: string
+  /** 类目子串（匹配 scope_key 与四级类目名列）。 */
+  category?: string
+  /** 商品标题子串。 */
+  search?: string
+  /** 跳过的行数。 */
+  offset: number
+  /** 返回行数上限。 */
+  limit: number
+}
+
+/** Render the shared flat-board selection for one report page query. */
+function reportBoardClause(query: ReportBoardQuery): Clause {
+  const conditions = ['run_id = ?', RANKED_ONLY]
+  const params: Array<string | number> = [query.runId]
+  if (query.scopeKey !== undefined) {
+    conditions.push('scope_key = ?')
+    params.push(query.scopeKey)
+  } else {
+    conditions.push("scope_key LIKE ? ESCAPE '\\'")
+    params.push(`${escapeLike(query.scopePrefix)}%`)
+  }
+  if (query.category !== undefined) {
+    conditions.push(
+      "(scope_key LIKE ? ESCAPE '\\' OR industry_name LIKE ? ESCAPE '\\'"
+      + " OR category_name LIKE ? ESCAPE '\\' OR category_l3_name LIKE ? ESCAPE '\\'"
+      + " OR leaf_category_name LIKE ? ESCAPE '\\')",
+    )
+    const pattern = `%${escapeLike(query.category)}%`
+    params.push(pattern, pattern, pattern, pattern, pattern)
+  }
+  if (query.search !== undefined) {
+    conditions.push("product_title LIKE ? ESCAPE '\\'")
+    params.push(`%${escapeLike(query.search)}%`)
+  }
+  return { sql: conditions.join(' AND '), params }
+}
+
+/**
+ * Read one page of one round's board rows for the report UI, previous-round
+ * ranks annotated per board. Pagination is a flat `(scope_key, rank)` window;
+ * the previous-rank join is paid per page, not per board.
+ * @param db - open read-only connection.
+ * @param query - round, scope selection, filters, and page window.
+ * @returns the page rows in `(scope_key, rank)` order.
+ */
+export function listReportBoardRows(db: DatabaseSync, query: ReportBoardQuery): LuopanBoardRow[] {
+  const clause = reportBoardClause(query)
+  const rows = db.prepare(
+    `SELECT ${BOARD_COLUMNS} FROM products_snapshot WHERE ${clause.sql}`
+    + ' ORDER BY scope_key, rank LIMIT ? OFFSET ?',
+  ).all(...clause.params, query.limit, query.offset) as Array<Record<string, unknown>>
+  const byScope = new Map<string, LuopanBoardSlice>()
+  for (const row of rows) {
+    const scopeKey = textOf(row.scope_key)
+    let slice = byScope.get(scopeKey)
+    if (slice === undefined) {
+      slice = { scopeKey, size: 0, maxRank: 0, rows: [] }
+      byScope.set(scopeKey, slice)
+    }
+    slice.rows.push(readBoardRow(row))
+  }
+  return annotateAdjacentRanks(db, query.runId, [...byScope.values()]).flatMap(slice => slice.rows)
+}
+
+/**
+ * Count the board rows one report page query matches, for the pager total.
+ * @param db - open read-only connection.
+ * @param query - round, scope selection, and filters (page window ignored).
+ * @returns the full match count.
+ */
+export function countReportBoardRows(db: DatabaseSync, query: ReportBoardQuery): number {
+  const clause = reportBoardClause(query)
+  const row = db.prepare(
+    `SELECT count(*) AS total FROM products_snapshot WHERE ${clause.sql}`,
+  ).get(...clause.params) as Record<string, unknown>
+  return Number(row.total)
+}
+
+/**
+ * List the boards (distinct `scope_key`) a set of rounds captured under any of
+ * the given scope prefixes, for the report UI's board selector.
+ * @param db - open read-only connection.
+ * @param runIds - the batch's frozen rounds.
+ * @param scopePrefixes - lane scope prefixes; a row matching any qualifies.
+ * @returns distinct scope keys in ascending order.
+ */
+export function listReportBoardScopes(
+  db: DatabaseSync,
+  runIds: readonly string[],
+  scopePrefixes: readonly string[],
+): string[] {
+  if (runIds.length === 0 || scopePrefixes.length === 0) return []
+  const runPlaceholders = runIds.map(() => '?').join(', ')
+  const prefixClause = scopePrefixes.map(() => "scope_key LIKE ? ESCAPE '\\'").join(' OR ')
+  const rows = db.prepare(
+    'SELECT DISTINCT scope_key FROM products_snapshot'
+    + ` WHERE run_id IN (${runPlaceholders}) AND ${RANKED_ONLY} AND (${prefixClause})`
+    + ' ORDER BY scope_key',
+  ).all(...runIds, ...scopePrefixes.map(prefix => `${escapeLike(prefix)}%`)) as Array<Record<string, unknown>>
+  return rows.map(row => textOf(row.scope_key))
 }

@@ -31,7 +31,7 @@ beforeEach(async () => {
   ctx = new Context()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  fiber = await ctx.plugin(ToolPlugin, { dbPath })
+  fiber = await ctx.plugin(ToolPlugin, { dbPath, allowedScopePrefixes: ['video', 'card_order', 'zzz'] })
 })
 
 afterEach(async () => {

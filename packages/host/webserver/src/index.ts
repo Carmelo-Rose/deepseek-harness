@@ -19,6 +19,26 @@ import { renderIndexInjections, type IndexInjection } from './injections.ts'
 export { renderIndexInjections } from './injections.ts'
 export type { IndexInjection, IndexInjectionPlacement } from './injections.ts'
 
+/**
+ * Collect a bounded HTTP request body as UTF-8 text.
+ * @param req - request whose body is read.
+ * @param maxBytes - maximum accepted body size in bytes.
+ * @returns the body text, or null when it exceeds the byte limit.
+ */
+export async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<string | null> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.byteLength
+    if (size > maxBytes) {
+      req.resume()
+      return null
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks, size).toString('utf8')
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     webServer: WebServer

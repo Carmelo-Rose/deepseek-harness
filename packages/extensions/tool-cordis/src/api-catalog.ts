@@ -1526,6 +1526,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'luopanReportAccess',
+    summary: 'Host provider resolves reports only within the caller\'s Session.',
+    description: 'Host provider resolves reports only within the caller\'s Session.',
+    methods: [
+      {
+        signature: 'resolve(sessionId: SessionId, reportId: string): Promise<AuthorizedLuopanReport>',
+        description: 'Authorize one published report without creating a missing Session.',
+        parameters: [{ name: 'sessionId', description: 'caller\'s Session identity.' }, { name: 'reportId', description: 'published card sequence.' }],
+        returns: 'frozen coordinates; rejects unknown or unauthorized reports.',
+      },
+    ],
+  },
+  {
     key: 'managedWorkspaces',
     summary: 'One deployment\'s managed-workspace provider.',
     description: 'One deployment\'s managed-workspace provider.',
@@ -4520,6 +4533,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AuthorizationStatus',
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
+  },
+  {
+    name: 'AuthorizedLuopanReport',
+    declaration: 'export interface AuthorizedLuopanReport {\n    batchId: string;\n    runIds: string[];\n    scopePrefixes: string[];\n}',
   },
   {
     name: 'BackendRegistry',

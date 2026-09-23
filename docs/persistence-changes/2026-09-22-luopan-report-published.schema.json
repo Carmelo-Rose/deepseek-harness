@@ -1,0 +1,164 @@
+{
+  "formatVersion": 1,
+  "roots": [
+    {
+      "key": "event:luopan/report-published",
+      "kind": "event",
+      "event": "luopan/report-published",
+      "surface": false,
+      "digest": "dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 7,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 8,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "baselineCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "batchId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "categoriesCollected",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "date",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "eventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "executedAt",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "failedCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "includesBacklog",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "l1Counts",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "lane",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "laneLabel",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "noEventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "runIds",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "scopePrefixes",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "object",
+            "properties": [],
+            "indices": [
+              {
+                "key": 3,
+                "value": 2
+              }
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "luopan/report-published"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}
