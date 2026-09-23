@@ -9,20 +9,22 @@
  * internal token that browsers can never relay (the proxy strips the header
  * from every forwarded request), and its payload can only select a configured
  * lane — never a tenant. The lane table in gateway.config.yaml owns the
- * lane → recipient user → workspace → scope prefixes mapping, so a stolen
+ * lane → recipients (user + workspace) → scope prefixes mapping, so a stolen
  * collector token still cannot aim a report at an arbitrary user.
  *
- * On success the gateway starts (or reuses) the recipient's backend and POSTs
- * the enriched delivery to that backend's own `/__luopan/internal/deliveries`
- * route, relaying the backend's JSON answer — report id, session id, link —
- * back to the collector unchanged. The gateway itself keeps no delivery
- * state; the immutable batch ledger lives in the collector's compass.db.
+ * On success the gateway starts (or reuses) each recipient's backend in turn
+ * and POSTs the enriched delivery to that backend's own
+ * `/__luopan/internal/deliveries` route. Only when every recipient accepted
+ * it does the collector get a 200, carrying the first recipient's JSON answer
+ * — report id, session id, link — unchanged. The gateway itself keeps no
+ * delivery state; the immutable batch ledger lives in the collector's
+ * compass.db.
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
-import type { GatewayConfig, LuopanLaneConfig } from './config.ts'
+import type { GatewayConfig, LuopanLaneConfig, LuopanRecipientConfig } from './config.ts'
 import { readBody } from './http-body.ts'
 import type { Supervisor, TenantBackend } from './supervisor.ts'
 
@@ -97,14 +99,14 @@ function parseDelivery(raw: string): DeliveryRequest | undefined {
   return { lane, batchId }
 }
 
-/** The envelope the tenant backend receives: the delivery plus the lane's pinned mapping. */
-function backendPayload(delivery: DeliveryRequest, lane: LuopanLaneConfig): string {
+/** The envelope one tenant backend receives: the delivery plus the lane's pinned mapping for that recipient. */
+function backendPayload(delivery: DeliveryRequest, lane: LuopanLaneConfig, recipient: LuopanRecipientConfig): string {
   return JSON.stringify({
     version: 1,
     lane: delivery.lane,
     batchId: delivery.batchId,
-    user: lane.user,
-    workspace: lane.workspace,
+    user: recipient.user,
+    workspace: recipient.workspace,
     scopePrefixes: lane.scopePrefixes,
   })
 }
@@ -195,23 +197,39 @@ export async function handleLuopanDelivery(
     sendJson(res, 400, { error: `unknown lane ${JSON.stringify(delivery.lane)}` })
     return
   }
-  let backend: TenantBackend
-  try {
-    backend = await supervisor.ensureReady(lane.user)
-  } catch (error) {
-    sendJson(res, 502, { error: `recipient backend unavailable: ${error instanceof Error ? error.message : String(error)}` })
-    return
+  // Every recipient gets the batch in order, and the delivery only succeeds
+  // once all of them hold it. The first failure answers the collector
+  // immediately, so it retries the whole batch later; recipients that already
+  // hold the card answer the retry idempotently instead of appending a second.
+  // The first recipient's reply (report id, Session, link) is the one relayed.
+  let first: BackendReply | undefined
+  for (const recipient of lane.recipients) {
+    let backend: TenantBackend
+    try {
+      backend = await supervisor.ensureReady(recipient.user)
+    } catch (error) {
+      sendJson(res, 502, { error: `recipient backend unavailable: ${error instanceof Error ? error.message : String(error)}` })
+      return
+    }
+    let reply: BackendReply
+    try {
+      reply = await postToBackend(backend, token, backendPayload(delivery, lane, recipient))
+      supervisor.touch(backend)
+    } catch (error) {
+      sendJson(res, 502, { error: `recipient backend rejected the delivery: ${error instanceof Error ? error.message : String(error)}` })
+      return
+    }
+    if (reply.status !== 200) {
+      first = reply
+      break
+    }
+    first ??= reply
   }
-  try {
-    const reply = await postToBackend(backend, token, backendPayload(delivery, lane))
-    supervisor.touch(backend)
-    res.writeHead(reply.status, {
-      'content-type': reply.contentType ?? 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-length': String(reply.body.byteLength),
-    })
-    res.end(reply.body)
-  } catch (error) {
-    sendJson(res, 502, { error: `recipient backend rejected the delivery: ${error instanceof Error ? error.message : String(error)}` })
-  }
+  const reply = first!
+  res.writeHead(reply.status, {
+    'content-type': reply.contentType ?? 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': String(reply.body.byteLength),
+  })
+  res.end(reply.body)
 }

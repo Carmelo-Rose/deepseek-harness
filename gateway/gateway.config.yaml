@@ -100,21 +100,32 @@ admin:
 # `x-dsh-luopan-token` header — a credential browsers can never relay, because
 # the proxy strips that header (and `authorization`) from every forwarded
 # request. The collector submits only `{version, lane, batchId}`; the lane
-# table below owns the lane → recipient user → workspace → scope prefixes
+# table below owns the lane → recipients (user + workspace) → scope prefixes
 # mapping, so even a stolen token cannot aim a report at an arbitrary tenant.
 # Generate the token with:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 # and keep the file readable only by the gateway's Windows account.
+#
+# Every recipient gets its own daily report Session; a batch counts as
+# delivered only once all of a lane's recipients hold it. `workspace` must be
+# a workspace already registered in that tenant (its id or its directory
+# path); create it from the web UI first. One inline `user:` + `workspace:`
+# pair still works for a single-recipient lane.
 luopan:
   # Shared internal token. Relative paths resolve against harness.repoRoot.
   tokenFile: gateway/.luopan-internal-token
   lanes:
-    # 大盘 recipient: compass.db scope video_order.
+    # 大盘: compass.db scope video_order. Temporary recipients until the
+    # dedicated tenant is set up.
     main:
-      user: admin
-      workspace: luopan
       scopePrefixes: [video_order]
-    # 服配 recipient: compass.db scope video_acc.
+      recipients:
+        - user: admin
+          workspace: D:\dsh-tenants\admin\workspaces\罗盘报告
+        - user: jalen
+          workspace: D:\dsh-tenants\jalen\workspaces\罗盘报告
+    # 服配: compass.db scope video_acc.
     acc:
-      user: admin
-      workspace: luopan
       scopePrefixes: [video_acc]
+      recipients:
+        - user: admin
+          workspace: D:\dsh-tenants\admin\workspaces\罗盘报告

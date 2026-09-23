@@ -16,12 +16,18 @@ export const GATEWAY_DIR = resolve(fileURLToPath(import.meta.url), '../..')
 /** Absolute path of the repository the gateway ships inside. */
 export const REPO_ROOT = resolve(GATEWAY_DIR, '..')
 
+/** One tenant receiving a lane's reports. */
+export interface LuopanRecipientConfig {
+  /** Login name of the receiving tenant. */
+  user: string
+  /** Workspace (id or registered path) the daily report Session is restored into; '' leaves the choice to the host plugin. */
+  workspace: string
+}
+
 /** One luopan delivery lane: the only recipient mapping a collector may select. */
 export interface LuopanLaneConfig {
-  /** Login name of the tenant receiving this lane's reports. */
-  user: string
-  /** Workspace the daily report Session is restored into; '' leaves the choice to the host plugin. */
-  workspace: string
+  /** Tenants receiving this lane's reports, each into its own daily Session; delivered in order. */
+  recipients: readonly LuopanRecipientConfig[]
   /** compass.db scope prefixes this lane covers; injected into every forwarded delivery. */
   scopePrefixes: readonly string[]
 }
@@ -160,15 +166,30 @@ function readLanes(source: Record<string, unknown>, key: string): Record<string,
       throw new Error(`gateway config: "${key}" lane name ${JSON.stringify(lane)} must match ${LANE_NAME.source}`)
     }
     if (!isRecord(entry)) throw new Error(`gateway config: "${key}.${lane}" must be a mapping`)
-    const user = readString(entry, 'user', '')
-    if (user === '') throw new Error(`gateway config: "${key}.${lane}.user" must name the recipient tenant`)
     lanes[lane] = {
-      user,
-      workspace: readString(entry, 'workspace', ''),
+      recipients: readRecipients(entry, `${key}.${lane}`),
       scopePrefixes: readStringList(entry, 'scopePrefixes', []),
     }
   }
   return lanes
+}
+
+/** A lane names its tenants as a `recipients` list, or as one inline `user` + `workspace`. */
+function readRecipients(entry: Record<string, unknown>, where: string): LuopanRecipientConfig[] {
+  const list = entry.recipients
+  const raw: unknown[] = list === undefined ? [entry] : Array.isArray(list) ? list : []
+  if (list !== undefined && !Array.isArray(list)) throw new Error(`gateway config: "${where}.recipients" must be a list`)
+  const recipients: LuopanRecipientConfig[] = []
+  for (const [index, item] of raw.entries()) {
+    const at = list === undefined ? where : `${where}.recipients[${String(index)}]`
+    if (!isRecord(item)) throw new Error(`gateway config: "${at}" must be a mapping`)
+    const user = readString(item, 'user', '')
+    if (user === '') throw new Error(`gateway config: "${at}.user" must name the recipient tenant`)
+    if (recipients.some(recipient => recipient.user === user)) throw new Error(`gateway config: "${where}" names ${JSON.stringify(user)} twice`)
+    recipients.push({ user, workspace: readString(item, 'workspace', '') })
+  }
+  if (recipients.length === 0) throw new Error(`gateway config: "${where}" must name at least one recipient`)
+  return recipients
 }
 
 /**

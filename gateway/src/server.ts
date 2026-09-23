@@ -148,7 +148,7 @@ export class Gateway {
     if (destination !== undefined) {
       const session = new URL(destination, 'http://gateway.invalid').searchParams.get('session')!
       const laneName = session.slice('luopan-'.length, -11)
-      if (this.config.luopan?.lanes[laneName]?.user !== user) {
+      if (this.config.luopan?.lanes[laneName]?.recipients.some(recipient => recipient.user === user) !== true) {
         const signed = signReportReturn(this.secret, destination, this.config.sessionMaxAgeMs)
         sendHtml(res, 403, renderAccountPage(user, signed, true))
         return

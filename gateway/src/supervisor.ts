@@ -337,7 +337,7 @@ export class Supervisor {
       ...process.env,
       DSH_HOME: record.home,
       DSH_LUOPAN_TOKEN_FILE: config.luopan?.tokenFile ?? '',
-      DSH_LUOPAN_SCOPE_PREFIXES: JSON.stringify([...new Set(Object.values(config.luopan?.lanes ?? {}).filter(lane => lane.user === record.user).flatMap(lane => lane.scopePrefixes))]),
+      DSH_LUOPAN_SCOPE_PREFIXES: JSON.stringify([...new Set(Object.values(config.luopan?.lanes ?? {}).filter(lane => lane.recipients.some(recipient => recipient.user === record.user)).flatMap(lane => lane.scopePrefixes))]),
       DSH_TENANT_ROOT: workspacesRoot,
       DSH_TENANT_WORKSPACES_ROOT: workspacesRoot,
       DSH_TENANT_SCRATCH_ROOT: scratchRoot,

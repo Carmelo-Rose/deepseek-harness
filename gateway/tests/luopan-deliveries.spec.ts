@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { GatewayConfig } from '../src/config.ts'
+import { loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
 import {
   BACKEND_DELIVERIES_PATH, handleLuopanDelivery, LUOPAN_TOKEN_HEADER,
 } from '../src/luopan-deliveries.ts'
@@ -44,9 +44,9 @@ function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ?
       ? { tokenFile: '', lanes: {} }
       : {
         tokenFile,
-        lanes: {
-          main: { user: 'dashen', workspace: 'luopan', scopePrefixes: ['video_order'] },
-          acc: { user: 'fupei', workspace: 'luopan', scopePrefixes: ['video_acc'] },
+        lanes: options.lanes?.lanes ?? {
+          main: { recipients: [{ user: 'dashen', workspace: 'luopan' }], scopePrefixes: ['video_order'] },
+          acc: { recipients: [{ user: 'fupei', workspace: 'luopan' }], scopePrefixes: ['video_acc'] },
         },
       },
   } as GatewayConfig
@@ -253,6 +253,57 @@ describe('handleLuopanDelivery', () => {
     expect(res.body).toBe('{"error":"duplicate batch"}')
   })
 
+  it('delivers to every recipient of a lane, each with its own workspace, and relays the first reply', async () => {
+    const first = await fakeBackend(200, '{"reportId":"1","sessionId":"luopan-main-2026-09-23","url":"/?session=luopan-main-2026-09-23&report=1"}')
+    const second = await fakeBackend(200, '{"reportId":"4","sessionId":"luopan-main-2026-09-23","url":"/?session=luopan-main-2026-09-23&report=4"}')
+    const seen: string[] = []
+    const supervisor = {
+      ensureReady: async (user: string) => {
+        seen.push(user)
+        return user === 'admin' ? first.backend : second.backend
+      },
+      touch: () => undefined,
+    } as unknown as Supervisor
+    const res = new Recorder()
+    const config = deployment({
+      lanes: {
+        tokenFile: '',
+        lanes: {
+          main: {
+            recipients: [{ user: 'admin', workspace: 'D:/t/admin/罗盘报告' }, { user: 'jalen', workspace: 'D:/t/jalen/罗盘报告' }],
+            scopePrefixes: ['video_order'],
+          },
+        },
+      },
+    })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b-two' }, { token: TOKEN }), res as never, { config, supervisor })
+    expect(seen).toEqual(['admin', 'jalen'])
+    expect(JSON.parse(first.captured.body)).toMatchObject({ user: 'admin', workspace: 'D:/t/admin/罗盘报告', batchId: 'b-two' })
+    expect(JSON.parse(second.captured.body)).toMatchObject({ user: 'jalen', workspace: 'D:/t/jalen/罗盘报告', batchId: 'b-two' })
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toMatchObject({ reportId: '1' })
+  })
+
+  it('fails the whole delivery when a later recipient refuses it, so the collector retries', async () => {
+    const first = await fakeBackend()
+    const second = await fakeBackend(400, '{"error":"workspace resolves to nothing"}')
+    const supervisor = {
+      ensureReady: async (user: string) => user === 'admin' ? first.backend : second.backend,
+      touch: () => undefined,
+    } as unknown as Supervisor
+    const res = new Recorder()
+    const config = deployment({
+      lanes: {
+        tokenFile: '',
+        lanes: { main: { recipients: [{ user: 'admin', workspace: '' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] } },
+      },
+    })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res as never, { config, supervisor })
+    expect(first.captured.body).not.toBe('')
+    expect(res.status).toBe(400)
+    expect(res.body).toBe('{"error":"workspace resolves to nothing"}')
+  })
+
   it('answers 502 when the recipient backend will not start', async () => {
     const res = new Recorder()
     const supervisor = {
@@ -264,6 +315,45 @@ describe('handleLuopanDelivery', () => {
     })
     expect(res.status).toBe(502)
     expect(res.body).toContain('role typo')
+  })
+})
+
+describe('luopan lane config', () => {
+  function configFile(body: string): string {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-gw-luopan-config-'))
+    roots.push(root)
+    const file = join(root, 'gateway.config.yaml')
+    writeFileSync(file, body)
+    return file
+  }
+
+  it('reads a recipients list and the inline single-recipient form', () => {
+    const config = loadGatewayConfig(configFile([
+      'luopan:',
+      '  tokenFile: token',
+      '  lanes:',
+      '    main:',
+      '      scopePrefixes: [video_order]',
+      '      recipients:',
+      '        - { user: admin, workspace: "D:/t/admin/罗盘报告" }',
+      '        - { user: jalen }',
+      '    acc:',
+      '      user: admin',
+      '      workspace: w',
+      '      scopePrefixes: [video_acc]',
+      '',
+    ].join('\n')))
+    expect(config.luopan?.lanes).toEqual({
+      main: { recipients: [{ user: 'admin', workspace: 'D:/t/admin/罗盘报告' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] },
+      acc: { recipients: [{ user: 'admin', workspace: 'w' }], scopePrefixes: ['video_acc'] },
+    })
+  })
+
+  it('refuses a lane with no recipient or a duplicated one', () => {
+    expect(() => loadGatewayConfig(configFile('luopan:\n  lanes:\n    main:\n      recipients: []\n')))
+      .toThrow(/at least one recipient/)
+    expect(() => loadGatewayConfig(configFile('luopan:\n  lanes:\n    main:\n      recipients: [{ user: a }, { user: a }]\n')))
+      .toThrow(/twice/)
   })
 })
 
