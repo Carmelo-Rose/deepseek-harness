@@ -1,6 +1,6 @@
 /** Read-only Markdown viewer for logged plans and temporary review documents. */
 import { useMemo } from 'react'
-import { IconCopyOutline16, IconPlanOutline14, MarkdownText, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCopyOutline16, IconPlanOutline14, MarkdownText, markdownLabels, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from './plan-resource.ts'
@@ -21,18 +21,7 @@ export function PlanPreview({ useTabInfo, useResource, t }: PlanPreviewProps) {
   const temporary = isReviewPreviewAddress(tab.tab.navigation.address)
   const params = tab.tab.navigation.params
   const plan = temporary ? (params !== undefined && 'planReview' in params ? params.planReview : undefined) : resource.value
-  const labels = useMemo(() => ({
-    code: { copyLabel: t('copy'), copiedLabel: t('copied') },
-    footnotes: t('markdown.footnotes'),
-    image: {
-      open: t('markdown.imageOpen'),
-      openNamed: (label: string) => t('markdown.imageOpenNamed', { label }),
-      lightbox: {
-        dialog: t('markdown.imagePreview'),
-        close: t('markdown.imageClosePreview'),
-      },
-    },
-  }), [t])
+  const labels = useMemo(() => markdownLabels(t), [t])
   if (plan === undefined) return (
     <div className={css.message} role="status">
       {temporary ? t('preview.expired') : resource.status === 'none' ? t('preview.unavailable')

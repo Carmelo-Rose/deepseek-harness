@@ -316,6 +316,18 @@ const IMAGE_RESULT_PROPERTIES = {
   imagesVisibleToModel: { type: 'boolean', required: true },
 } as const
 
+/** JSON schema fragments shared by event-feed and board-slice results. */
+const IMAGE_RESULT_IDENTITY_PROPERTIES = {
+  runId: { type: 'string', required: true },
+  label: { type: 'string', required: true },
+  scopePrefix: { type: 'string', required: true },
+} as const
+
+const IMAGE_RESULT_TOTAL_PROPERTIES = {
+  total: { type: 'integer', required: true },
+  ...IMAGE_RESULT_PROPERTIES,
+} as const
+
 /** JSON schema fragment for one product trend. */
 const TREND_SCHEMA = {
   type: 'object',
@@ -568,12 +580,9 @@ export function apply(ctx: Context, config: Config): void {
         type: 'object',
         additionalProperties: false,
         properties: {
-          runId: { type: 'string', required: true },
-          label: { type: 'string', required: true },
-          scopePrefix: { type: 'string', required: true },
+          ...IMAGE_RESULT_IDENTITY_PROPERTIES,
           events: { type: 'array', items: EVENT_SCHEMA, required: true },
-          total: { type: 'integer', required: true },
-          ...IMAGE_RESULT_PROPERTIES,
+          ...IMAGE_RESULT_TOTAL_PROPERTIES,
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatEvents({
@@ -648,12 +657,9 @@ export function apply(ctx: Context, config: Config): void {
         type: 'object',
         additionalProperties: false,
         properties: {
-          runId: { type: 'string', required: true },
-          label: { type: 'string', required: true },
-          scopePrefix: { type: 'string', required: true },
+          ...IMAGE_RESULT_IDENTITY_PROPERTIES,
           boards: { type: 'array', items: BOARD_SLICE_SCHEMA, required: true },
-          total: { type: 'integer', required: true },
-          ...IMAGE_RESULT_PROPERTIES,
+          ...IMAGE_RESULT_TOTAL_PROPERTIES,
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatBoard({

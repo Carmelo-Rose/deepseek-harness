@@ -11,6 +11,8 @@
  * @module @deepseek-ai/dsh-experimental-tool-dewu-sourcing/judge
  */
 
+import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
+
 /** Ark endpoint, model, and budget for one same-product judgement. */
 export interface JudgeSettings {
   /** OpenAI-compatible Ark base URL. */
@@ -115,23 +117,6 @@ function parseJudgeJson(text: string): JudgeJson | undefined {
 }
 
 /**
- * Flatten an OpenAI-compatible message content field into plain text.
- * @param content - the `message.content` value from the Ark response.
- * @returns the concatenated text parts, or the string itself.
- */
-function contentText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return (content as unknown[])
-    .filter((part): part is { type: string; text: string } =>
-      part !== null && typeof part === 'object'
-      && 'type' in part && part.type === 'text'
-      && 'text' in part && typeof part.text === 'string')
-    .map(part => part.text)
-    .join('')
-}
-
-/**
  * Encode one image as the data URL the Ark vision API accepts.
  * @param data - raw image bytes.
  * @param mediaType - image media type.
@@ -209,7 +194,7 @@ export async function judgeSameProduct(
   }
 
   const choices = (json as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  const parsed = parseJudgeJson(contentText(choices?.[0]?.message?.content))
+  const parsed = parseJudgeJson(openAiContentText(choices?.[0]?.message?.content))
   if (parsed === undefined) {
     return { kind: 'failed', reason: '同款判定返回了无法解析的 JSON' }
   }

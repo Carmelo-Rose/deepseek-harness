@@ -21,6 +21,42 @@ export interface ImageAttachmentAccess {
 export type ImageAttachmentAccessResolver = (ref: ImageAttachmentRef) => ImageAttachmentAccess | undefined
 
 /**
+ * Collect images from recent user messages without changing their chronological order.
+ * @param messages - derived model history.
+ * @param limit - maximum number of image references to return.
+ * @returns the most recent direct user-content image references, oldest first.
+ */
+export function latestUserImageRefs(messages: readonly Message[], limit: number): ImageAttachmentRef[] {
+  const refs: ImageAttachmentRef[] = []
+  for (let index = messages.length - 1; index >= 0 && refs.length < limit; index -= 1) {
+    const message = messages[index]
+    if (message === undefined || message.role !== 'user') continue
+    for (let blockIndex = message.content.length - 1; blockIndex >= 0 && refs.length < limit; blockIndex -= 1) {
+      const block = message.content[blockIndex]
+      if (block?.type === 'image') refs.unshift(block.attachment)
+    }
+  }
+  return refs
+}
+
+/**
+ * Extract text parts from an OpenAI-compatible response content value.
+ * @param content - the response's string or array of typed content parts.
+ * @returns the string or concatenated text parts; empty when none are present.
+ */
+export function openAiContentText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return (content as unknown[])
+    .filter((part): part is { type: string; text: string } =>
+      part !== null && typeof part === 'object'
+      && 'type' in part && part.type === 'text'
+      && 'text' in part && typeof part.text === 'string')
+    .map(part => part.text)
+    .join('')
+}
+
+/**
  * Bridge one attachment provider's host object location into the mounted
  * tool execution world. The consumer supplies the current filesystem
  * provider's mapping without making attachment or LLM definitions depend on it.

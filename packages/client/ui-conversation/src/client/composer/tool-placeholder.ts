@@ -4,8 +4,9 @@
  * without the InputBar importing that tool.
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { sessionSnapshotStore } from './session-store.ts'
 
 /** Registry face composer tool plugins reach through `ctx.conversation.toolPlaceholder`. */
 export interface ComposerToolPlaceholder {
@@ -40,11 +41,7 @@ export class ComposerToolPlaceholderRegistry implements ComposerToolPlaceholder 
 
   /** @inheritdoc */
   storeFor(sessionId: SessionId): SnapshotStore<string | null> {
-    const existing = this.stores.get(sessionId)
-    if (existing !== undefined) return existing
-    const created = createSnapshotStore<string | null>(null)
-    this.stores.set(sessionId, created)
-    return created
+    return sessionSnapshotStore(this.stores, sessionId, null)
   }
 
   /** @inheritdoc */

@@ -12,6 +12,7 @@ import {
   filterImage2History, groupImage2History, IMAGE2_HISTORY_PAGE, image2HistoryImages,
 } from './history-view.ts'
 import { image2ModelLabel } from './models.ts'
+import { Image2DeleteConfirmation } from './Image2DeleteConfirmation.tsx'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import { StarGlyph } from './StarGlyph.tsx'
 import css from './Image2History.module.css'
@@ -180,20 +181,17 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
             <StarGlyph filled={item.favorite} />
           </button>
           {confirmingDelete ? (
-            <span className={css.confirm} role="group" aria-label={t('history.deleteConfirm')}>
-              <span className={css.confirmText}>{t('history.deleteConfirm')}</span>
-              <Button
-                size="sm"
-                variant="outline"
-                data-image2-history-delete="confirm"
-                onClick={() => { void verbs.deleteJob(item.jobId).then(onChanged) }}
-              >
-                {t('history.deleteYes')}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setConfirmingDelete(false) }}>
-                {t('history.deleteNo')}
-              </Button>
-            </span>
+            <Image2DeleteConfirmation
+              className={css.confirm}
+              textClassName={css.confirmText}
+              text={t('history.deleteConfirm')}
+              groupLabel={t('history.deleteConfirm')}
+              marker="history"
+              confirmLabel={t('history.deleteYes')}
+              cancelLabel={t('history.deleteNo')}
+              onConfirm={() => { void verbs.deleteJob(item.jobId).then(onChanged) }}
+              onCancel={() => { setConfirmingDelete(false) }}
+            />
           ) : (
             <button
               type="button"

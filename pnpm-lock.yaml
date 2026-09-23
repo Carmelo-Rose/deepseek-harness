@@ -3470,6 +3470,9 @@ importers:
       '@deepseek-ai/dsh-entitlement-policy':
         specifier: workspace:^
         version: link:../../interaction/entitlement-policy
+      '@deepseek-ai/dsh-image-generation':
+        specifier: workspace:^
+        version: link:../../media/image-generation
       '@deepseek-ai/dsh-image2-mode':
         specifier: workspace:^
         version: link:../../media/image2-mode
@@ -8390,6 +8393,9 @@ importers:
 
   packages/host/open-in-app:
     dependencies:
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: workspace:^
+        version: link:../webserver
       '@deepseek-ai/dsh-launch-environment':
         specifier: workspace:^
         version: link:../../util/launch-environment
@@ -8409,9 +8415,6 @@ importers:
       '@deepseek-ai/cordis-plugin-loader':
         specifier: workspace:^
         version: link:../../../vendor/loader
-      '@deepseek-ai/dsh-host-webserver':
-        specifier: workspace:^
-        version: link:../webserver
 
   packages/host/plugin-inventory:
     dependencies:
@@ -9374,6 +9377,9 @@ importers:
       '@deepseek-ai/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:^
+        version: link:../../llm/llm
       '@deepseek-ai/dsh-session':
         specifier: workspace:^
         version: link:../../core/session

@@ -8,10 +8,11 @@
  * default first device. Each worker waits a jittered gap between its own
  * searches. A Dewu risk-control block (exit 2) or a missing serial (exit 3
  * `device_unavailable`) stops only that worker and returns its in-flight
- * offer to the queue for the remaining phones — no retry on the blocked
- * account, no captcha handling. A 1688 catalog block still fails the whole
- * run. Everything concluded so far is already on disk, and re-running the
- * same command resumes from `state.json`.
+ * offer to the shared queue. Remaining workers drain returned offers after
+ * current searches settle; stopped devices are not retried and captchas are
+ * not handled. A 1688 catalog block still fails the whole run. Everything
+ * concluded so far is already on disk, and re-running the same command
+ * resumes from `state.json`.
  *
  * Images are copied through `node:fs/promises` rather than `ctx.fs`, because
  * the sources are the two external bridge trees outside the tenant sandbox
@@ -274,8 +275,8 @@ function deviceLabel(serial: string | undefined): string {
  *
  * Offers already concluded by an earlier run of the same URL and category are
  * skipped. A Dewu risk-control block or a missing serial stops only that
- * phone's worker; remaining phones keep screening. A 1688 catalog failure
- * still rejects the whole run.
+ * phone's worker; remaining phones drain the shared queue after current
+ * searches settle. A 1688 catalog failure still rejects the whole run.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
  * @param request - the URL, category, and offer cap to screen.
@@ -328,6 +329,8 @@ export async function runSourcing(
   const pendingAtStart = queue.length
   const state = { sourceUrl: sourceIdentity, category: categoryIdentity }
   const stopReasons: string[] = []
+  const stoppedSerials = new Set<string | undefined>()
+  const searchedSerials = new Set<string | undefined>()
   const exclusive = createExclusive()
 
   const takeItem = (): Promise<CatalogItem | undefined> => exclusive(() => queue.shift())
@@ -345,22 +348,22 @@ export async function runSourcing(
    * @param serial - adb serial for this worker, or undefined for the default device.
    */
   const runWorker = async (serial: string | undefined): Promise<void> => {
-    let first = true
     for (;;) {
       const item = await takeItem()
       if (item === undefined) return
-      if (!first) await throttle(config.searchGapMs, signal)
+      if (searchedSerials.has(serial)) await throttle(config.searchGapMs, signal)
       if (signal.aborted) {
         await returnItem(item)
         return
       }
-      first = false
+      searchedSerials.add(serial)
       try {
         await recordRow(await screenOffer(ctx, config, apiKey, reportDir, item, signal, serial))
       } catch (error: unknown) {
         if (error instanceof BridgeCliError && (error.exitCode === 2 || error.deviceUnavailable)) {
           await returnItem(item)
           stopReasons.push(`${deviceLabel(serial)}：${error.message}`)
+          stoppedSerials.add(serial)
           return
         }
         await recordRow({
@@ -380,10 +383,17 @@ export async function runSourcing(
   if (queue.length === 0) {
     await writeSourcingReport(reportDir, { ...state, rows })
   } else {
-    // Warm the shared adb daemon up front: with multiple devices, every
-    // worker's first search would otherwise race to cold-start it.
-    if (slots.length > 1) await warmUpAdbServer(ctx, signal)
-    await Promise.all(slots.map(serial => runWorker(serial)))
+    // Warm the shared adb daemon up front, on every run. Multiple devices race
+    // to cold-start it, and a single device cold-starts it from inside its own
+    // bridge.py child, whose managed Job then owns a daemon meant to outlive
+    // every search.
+    await warmUpAdbServer(ctx, signal)
+    let activeSlots = slots
+    while (queue.length > 0 && activeSlots.length > 0 && !signal.aborted) {
+      await Promise.all(activeSlots.map(serial => runWorker(serial)))
+      // A stopped device may return its item after another worker saw an empty queue.
+      activeSlots = activeSlots.filter(serial => !stoppedSerials.has(serial))
+    }
     await writeSourcingReport(reportDir, { ...state, rows })
   }
 

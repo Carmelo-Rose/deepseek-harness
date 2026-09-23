@@ -21,6 +21,9 @@
       "path": "../../attachment/attachment"
     },
     {
+      "path": "../../llm/llm"
+    },
+    {
       "path": "../../core/tools"
     },
     {

@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 
 Tool calls appear in the conversation as cards: a root call tree with its nested subcalls, each atomic call rendered by its owning view. Users see running, successful, failed, and interrupted states that come only from the frozen call/result slice, and can open files or inspect calls through the Host callbacks.
 
+Custom cards can use `toolCallResultText(block)` from `dsh-client-ui-primitives` to join settled result content in order, format structured blocks as JSON, show an error name and code when content is empty, and return `null` for running or empty calls.
+
 ### Registering a business tool view
 
 An owning business package registers its wire Tool name into `tool.call.toolview`:

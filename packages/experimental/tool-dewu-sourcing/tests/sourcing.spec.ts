@@ -34,6 +34,10 @@ const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.
 const fakeBridge = fileURLToPath(new URL('./fixtures/fake-bridge.py', import.meta.url))
 const SOURCE_URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-test'
 const CATEGORY = '帽子'
+// Windows reports directory copy/read failures as EPERM; POSIX uses EISDIR or ENOTSUP.
+const directoryArtifactFailure = process.platform === 'win32'
+  ? /\b(?:EPERM|EISDIR|ENOTSUP)\b|illegal operation|not supported/i
+  : /\b(?:EISDIR|ENOTSUP)\b|illegal operation|not supported/i
 
 let ctx: Context
 let aliRoot: string
@@ -103,7 +107,8 @@ beforeEach(async () => {
   }, reportRoot)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await ctx.fiber.dispose()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   for (const dir of [aliRoot, bridgeRoot, reportRoot]) rmSync(dir, { recursive: true, force: true })
@@ -309,6 +314,7 @@ describe('runSourcing device pool', () => {
       node: process.execPath,
       searchGapMs: 0,
       reportRoot,
+      autoStartChrome: false,
       devices: [...serials],
       dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
     }, reportRoot)
@@ -352,16 +358,18 @@ describe('runSourcing device pool', () => {
   })
 
   it('retires a missing serial without screening on it', async () => {
+    // One offer lets PHONEA find the queue empty before GONE returns its claim.
     setBridgeScenario({ unavailableSerial: 'GONE' })
     const result = await runSourcing(
       ctx,
       withDevices(['GONE', 'PHONEA']),
-      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
+      { url: SOURCE_URL, category: CATEGORY, limit: 1 },
       new AbortController().signal,
     )
     expect(result.stoppedReason).toContain('GONE')
     expect(result.stoppedReason).toContain('不在线')
-    expect(result.tally.total).toBe(2)
+    expect(result.tally.total).toBe(1)
+    expect(judgeCalls).toBe(1)
   })
 
   it('labels the default device when an empty devices list hits risk control', async () => {
@@ -379,6 +387,7 @@ describe('runSourcing device pool', () => {
       node: process.execPath,
       searchGapMs: 0,
       reportRoot,
+      autoStartChrome: false,
       dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 10, lockWaitMs: 40 },
     }, reportRoot)
     const result = await runSourcing(
@@ -399,6 +408,7 @@ describe('runSourcing device pool', () => {
       node: process.execPath,
       searchGapMs: 5_000,
       reportRoot,
+      autoStartChrome: false,
       dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
     }, reportRoot)
     setBridgeScenario({ mode: 'empty' })
@@ -499,7 +509,7 @@ describe('runSourcing artifact and judge edges', () => {
     )
     expect(copyFail.tally.failed).toBe(1)
     expect(readFileSync(join(resolveReportDir(reportRoot, `${SOURCE_URL}&edge=imagedir`, CATEGORY), 'report.csv'), 'utf8'))
-      .toMatch(/EISDIR|ENOTSUP|illegal operation|directory|not supported/i)
+      .toMatch(directoryArtifactFailure)
 
     setCatalogScenario({ mode: 'ok', runId: 'cat-run-cropdir' })
     setBridgeScenario({ mode: 'cropdir' })
@@ -511,7 +521,7 @@ describe('runSourcing artifact and judge edges', () => {
     )
     expect(cropFail.tally.failed).toBe(1)
     expect(readFileSync(join(resolveReportDir(reportRoot, `${SOURCE_URL}&edge=cropdir`, CATEGORY), 'report.csv'), 'utf8'))
-      .toMatch(/EISDIR|ENOTSUP|illegal operation|directory|not supported/i)
+      .toMatch(directoryArtifactFailure)
   })
 
   it('fills an empty match title when the judge rank is absent from Top5', async () => {

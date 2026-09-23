@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import type { AnglePrototypeConfig } from './angle-reference.ts'
 import { listAngleReferenceImages } from './angle-reference.ts'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
+import { forEachRgbPixel } from './rgb.ts'
 
 const PROBE_SIZE = 96
 const GRID = 4
@@ -110,26 +111,20 @@ export async function extractAnglePrototypeFeatures(imageBytes: Buffer): Promise
   const midX = width / 2
   const midY = height / 2
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const offset = (y * width + x) * channels
-      const r = data[offset] ?? 0
-      const g = data[offset + 1] ?? 0
-      const b = data[offset + 2] ?? 0
-      if (isBackgroundPixel(r, g, b)) continue
-      count += 1
-      sumX += x
-      sumY += y
-      minX = Math.min(minX, x)
-      maxX = Math.max(maxX, x)
-      minY = Math.min(minY, y)
-      maxY = Math.max(maxY, y)
-      if (x < midX) leftCount += 1
-      else rightCount += 1
-      if (y < midY) topCount += 1
-      else bottomCount += 1
-    }
-  }
+  forEachRgbPixel(data, width, height, channels, { left: 0, top: 0, right: width, bottom: height }, (x, y, r, g, b) => {
+    if (isBackgroundPixel(r, g, b)) return
+    count += 1
+    sumX += x
+    sumY += y
+    minX = Math.min(minX, x)
+    maxX = Math.max(maxX, x)
+    minY = Math.min(minY, y)
+    maxY = Math.max(maxY, y)
+    if (x < midX) leftCount += 1
+    else rightCount += 1
+    if (y < midY) topCount += 1
+    else bottomCount += 1
+  })
 
   if (count === 0) {
     return l2Normalize(new Float32Array(6 + GRID * GRID * 3))
@@ -157,19 +152,13 @@ export async function extractAnglePrototypeFeatures(imageBytes: Buffer): Promise
       const xEnd = Math.floor((gx + 1) * cellW)
       const yStart = Math.floor(gy * cellH)
       const yEnd = Math.floor((gy + 1) * cellH)
-      for (let y = yStart; y < yEnd; y += 1) {
-        for (let x = xStart; x < xEnd; x += 1) {
-          const offset = (y * width + x) * channels
-          const r = data[offset] ?? 0
-          const g = data[offset + 1] ?? 0
-          const b = data[offset + 2] ?? 0
-          if (isBackgroundPixel(r, g, b)) continue
-          sr += r
-          sg += g
-          sb += b
-          cellCount += 1
-        }
-      }
+      forEachRgbPixel(data, width, height, channels, { left: xStart, top: yStart, right: xEnd, bottom: yEnd }, (_x, _y, r, g, b) => {
+        if (isBackgroundPixel(r, g, b)) return
+        sr += r
+        sg += g
+        sb += b
+        cellCount += 1
+      })
       features.push(
         cellCount > 0 ? sr / cellCount / 255 : 0,
         cellCount > 0 ? sg / cellCount / 255 : 0,

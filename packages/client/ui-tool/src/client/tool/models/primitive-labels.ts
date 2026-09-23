@@ -2,34 +2,14 @@
 
 import type {
   DiffBlockLabels,
-  MarkdownLabels,
   ReadBlockLabels,
   SearchBlockLabels,
   WebBlockLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { markdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 
 type T = TranslateNS<'conversation'>
-
-/**
- * Build localized Markdown chrome labels.
- * @param t - Conversation locale seat.
- * @returns Markdown chrome labels.
- */
-export function markdownLabels(t: T): MarkdownLabels {
-  return {
-    code: { copyLabel: t('copy'), copiedLabel: t('copied') },
-    footnotes: t('markdown.footnotes'),
-    image: {
-      open: t('markdown.imageOpen'),
-      openNamed: label => t('markdown.imageOpenNamed', { label }),
-      lightbox: {
-        dialog: t('markdown.imagePreview'),
-        close: t('markdown.imageClosePreview'),
-      },
-    },
-  }
-}
 
 /**
  * Build localized diff-card chrome labels.

@@ -58,6 +58,7 @@ const SDK_RENDERERS: Record<string, (schemas: ToolSdkSchema[]) => string> = {
 
 export {
   defineTool,
+  backgroundJobToolOutputSchema,
   valueSchemaSpecToJsonSchema,
   parameterSchemaSpecToJsonSchema,
   validateArgs,

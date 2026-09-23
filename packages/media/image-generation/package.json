@@ -18,11 +18,16 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./slot-result": {
+      "types": "./lib/types/slot-result.d.ts",
+      "default": "./lib/types/slot-result.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
+    "lib/types/slot-result.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",

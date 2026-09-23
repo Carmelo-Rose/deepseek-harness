@@ -5435,10 +5435,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageDisplayVariant = \'original\' | \'display\';',
   },
   {
-    name: 'ImageGenerationErrorSource',
-    declaration: 'export type ImageGenerationErrorSource = \'vendor\' | \'local\';',
-  },
-  {
     name: 'ImageGenerationRequest',
     declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },

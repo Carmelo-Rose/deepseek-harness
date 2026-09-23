@@ -267,6 +267,10 @@ flowchart LR
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
   pkg_tool_lsp["tool-lsp"]
+  pkg_tool_luopan["tool-luopan"]
+  svc_luopanReportAccess["ctx.luopanReportAccess<br/>Tenant-authorized luopan report resolution"]
+  pkg_experimental_luopan_report["experimental-luopan-report"]
+  pkg_experimental_tool_luopan["experimental-tool-luopan"]
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
   pkg_image_generation["image-generation"]
@@ -318,6 +322,7 @@ flowchart LR
   pkg_experimental_browser_use_stagehand_native --> svc_browserUse
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
+  pkg_experimental_luopan_report --> svc_luopanReportAccess
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
   pkg_file_reference --> svc_fileReferences
   pkg_file_reference_local --> svc_fileReferences
@@ -406,6 +411,7 @@ flowchart LR
   pkg_terminal --> svc_terminals
   pkg_terminal_bash --> svc_terminals
   pkg_token_meter --> svc_tokenMeter
+  pkg_tool_luopan --> svc_luopanReportAccess
   pkg_tool_subagent --> svc_subagentModelSelection
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
@@ -476,6 +482,7 @@ flowchart LR
   svc_llm --> pkg_agent_loop
   svc_llm --> pkg_compaction_basic
   svc_lsp --> pkg_tool_lsp
+  svc_luopanReportAccess --> pkg_experimental_tool_luopan
   svc_managedWorkspaces --> pkg_api_session_controller
   svc_managedWorkspaces --> pkg_api_workspace_controller
   svc_mcpResources --> pkg_mcp_resources
@@ -665,6 +672,7 @@ flowchart LR
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/workflow/tool-ralph) | - | 每个上下文使用一个引擎，与 bash 相同，且没有具名提供方注册表；通用工作流与固定 Ralph 消费方启动运行，其中的 agent() 调用通过 ctx.subagents 扇出。 |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/webhook/webhook) | - | [`webhook-github`](../packages/webhook/webhook-github) | - | 提供方适配器分派已认证交付；可信插件注册独立的进程本地规则，runtime 把非 null 结果转换为普通的 Workspace-backed Session，不保留交付或完成状态。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
+| `ctx.luopanReportAccess` | `seam` | `tool-luopan` | [`experimental-luopan-report`](../packages/experimental/luopan-report) | [`experimental-tool-luopan`](../packages/experimental/tool-luopan) | - | 投递插件为所属 Session 解析已发布的报告；榜单工具消费该解析结果，把查询固定到某个冻结的采集批次。 |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |
 | `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), [`product-pipeline`](../packages/media/product-pipeline) | - | 拥有基于 MONO_IMAGE 厂商的并行多变体生成：准入、轮询、重试、软取消与附件持久化；消费者共享同一个内核配置的端点。 |
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | 拥有 generate/cancel 准入、可忽略的 image2/job 会话事件与工作区级历史；进度即会话事件流，生成等待内核结果而非 HTTP 轮询。 |

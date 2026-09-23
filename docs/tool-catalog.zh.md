@@ -2889,6 +2889,10 @@ Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier 
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "runId": {
       "type": "string",
       "description": "Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix."
@@ -2935,6 +2939,10 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "runId": {
       "type": "string",
       "description": "Optional round id from `luopan_runs`. Omit to read the newest round under the scope prefix."
@@ -2979,6 +2987,14 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
+    "scopePrefix": {
+      "type": "string",
+      "description": "Optional authorized scope prefix; defaults to this report or deployment scope."
+    },
     "productId": {
       "type": "string",
       "description": "Exact Douyin product id. Mutually exclusive with `title`."
@@ -3005,6 +3021,10 @@ Source: [`packages/experimental/tool-luopan/src/index.ts`](../packages/experimen
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Published report number in the current task. Pins queries to that report; use the number quoted in the user request."
+    },
     "scopePrefix": {
       "type": "string",
       "description": "Optional scope_key prefix, e.g. `video_order` (overall boards), `video_acc` (apparel-accessory leaf boards), or `card_order` (the retired product-card boards). Defaults to the configured prefix."

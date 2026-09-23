@@ -24,7 +24,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isAbsolute } from 'node:path'
 import { stat } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-host-webserver'
+import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { launchedThroughSsh, launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import z from '@deepseek-ai/schemastery'
@@ -101,23 +101,6 @@ function sendMethodNotAllowed(res: ServerResponse, allow: 'GET' | 'POST'): void 
   res.statusCode = 405
   res.setHeader('allow', allow)
   res.end()
-}
-
-/** Collect a bounded request body as UTF-8 text; null past the ceiling (stream drained). */
-async function readBoundedBody(req: IncomingMessage): Promise<string | null> {
-  const chunks: Buffer[] = []
-  let size = 0
-  // http server streams without setEncoding always yield Buffer chunks.
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.byteLength
-    if (size > MAX_BODY_BYTES) {
-      // Drain the remainder so the refusal is a readable response, not a socket cut.
-      req.resume()
-      return null
-    }
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks, size).toString('utf8')
 }
 
 /** Validate one open-route body at the wire: JSON object with string app/path. */
@@ -256,7 +239,7 @@ export function apply(ctx: Context, config: Config): void {
       }
       let text: string | null
       try {
-        text = await readBoundedBody(req)
+        text = await readBoundedBody(req, MAX_BODY_BYTES)
       } catch {
         // Swallows connection errors mid-body: there is nothing left to answer precisely.
         sendJson(res, 400, { code: 'bad-request', message: 'request body unreadable' })

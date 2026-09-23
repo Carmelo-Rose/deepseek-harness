@@ -3,7 +3,6 @@
  * slot without defining a service.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -102,14 +101,7 @@ export function apply(ctx: Context): void {
           await session.loadOlder()
           return trajectory.getSnapshot() !== before
         },
-        loadImage: Object.assign(
-          (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-            ctx.uiConversation.imageUrl(sessionId, attachment, variant),
-          {
-            peek: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-              ctx.uiConversation.peekImageUrl(sessionId, attachment, variant),
-          },
-        ),
+        loadImage: ctx.uiConversation.messageImageLoader(sessionId),
         setActualDuration: (value) => { duration.set(value) },
       }
     },

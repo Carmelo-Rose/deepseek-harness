@@ -18,8 +18,7 @@ import { zh } from '../src/client/locales.ts'
 const SLOTS = 'test-video-to-prompt-client-slots'
 const SERVICES = 'test-video-to-prompt-client-services'
 
-// The assertion reads this mock directly: a bare reference to the conversation
-// service's method is an unbound method.
+// The service adapter binds the requested Session into its focus callback.
 const setToolFocus = vi.fn()
 const UI = '@deepseek-ai/dsh-ui-video-to-prompt/client'
 
@@ -56,11 +55,13 @@ async function loadComposition(): Promise<Context> {
     apply(ctx: Context): void {
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
-        toolFocus: {
-          set: setToolFocus,
-          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
-        },
-        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
+        composerToolChip: (sessionId: string) => ({
+          setFocus: (id: string | null) => { setToolFocus(sessionId, id) },
+          hooks: {
+            toolFocus: { getSnapshot: () => null, subscribe: () => () => undefined },
+            toolRoster: { getSnapshot: () => [], subscribe: () => () => undefined },
+          },
+        }),
       })
       ctx.slots.register({
         name: 'root',

@@ -7820,6 +7820,164 @@
       }
     },
     {
+      "key": "event:luopan/report-published",
+      "kind": "event",
+      "event": "luopan/report-published",
+      "surface": false,
+      "digest": "dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 7,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 8,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "baselineCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "batchId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "categoriesCollected",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "date",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "eventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "executedAt",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "failedCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "includesBacklog",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "l1Counts",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "lane",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "laneLabel",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "noEventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "runIds",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "scopePrefixes",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "object",
+            "properties": [],
+            "indices": [
+              {
+                "key": 3,
+                "value": 2
+              }
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "luopan/report-published"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:model/selection",
       "kind": "event",
       "event": "model/selection",
@@ -18364,6 +18522,127 @@
       ],
       "sources": [
         "packages/core/session/src/types.ts:335"
+      ]
+    },
+    {
+      "digest": "0c7da99f6785001068c80a51416c49ab822f75be0d2c4861bb3f9c380a4f4c63",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "baselineCount",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "batchId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "categoriesCollected",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "date",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "eventCount",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "executedAt",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "failedCount",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "includesBacklog",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "l1Counts",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "lane",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "laneLabel",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "noEventCount",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "runIds",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "scopePrefixes",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "object",
+            "properties": [],
+            "indices": [
+              {
+                "key": 2,
+                "value": 1
+              }
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 2
+          }
+        ]
+      },
+      "names": [
+        "packages/experimental/luopan-report/src/types.ts#LuopanReportPublished"
+      ],
+      "sources": [
+        "packages/experimental/luopan-report/src/types.ts:15"
       ]
     },
     {
@@ -32085,8 +32364,22 @@
         "packages/core/tools/src/index.ts#ToolRestriction"
       ],
       "sources": [
-        "packages/core/tools/src/index.ts:690"
+        "packages/core/tools/src/index.ts:691"
       ]
+    },
+    {
+      "digest": "3d034fd370a907c1bc1aa834aa05c7869b256351d3929184cee1c4bd6693ea2d",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "literal",
+            "value": "luopan/report-published"
+          }
+        ]
+      },
+      "names": [],
+      "sources": []
     },
     {
       "digest": "3d71518afacf26c03eba3a3da30e4f29c8e911e2a0bf0c6542e055fdc2faa355",
@@ -37098,6 +37391,36 @@
       "sources": []
     },
     {
+      "digest": "51418d209d3ad7c6f8a841c0927ca89d93d3780afbcc83500045bcdaf5d25b7e",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [],
+            "indices": [
+              {
+                "key": 1,
+                "value": 2
+              }
+            ]
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          }
+        ]
+      },
+      "names": [
+        "event:luopan/report-published.data.l1Counts"
+      ],
+      "sources": []
+    },
+    {
       "digest": "516da4cdd6d2f1e5ce488e648578ca51f40e458f707b803e5b24de870e799415",
       "schema": {
         "root": 0,
@@ -39002,9 +39325,9 @@
         ]
       },
       "names": [
-        "SessionEventEnvelope[45].sourceEventSeqs",
-        "SessionEventEnvelope[58].sourceEventSeqs",
-        "SessionEventEnvelope[61].sourceEventSeqs",
+        "SessionEventEnvelope[46].sourceEventSeqs",
+        "SessionEventEnvelope[59].sourceEventSeqs",
+        "SessionEventEnvelope[62].sourceEventSeqs",
         "event:assistant/attempt.data.stream[0][0].dt",
         "event:assistant/attempt.data.stream[0][1].dt",
         "event:assistant/attempt.data.stream[0][2].dt",
@@ -49406,6 +49729,8 @@
         "event:assistant/attempt.data.stream[0][0].texts",
         "event:assistant/attempt.data.stream[0][1].texts",
         "event:assistant/attempt.data.stream[0][2].args",
+        "event:luopan/report-published.data.runIds",
+        "event:luopan/report-published.data.scopePrefixes",
         "event:request/header.data.header.config.stop",
         "event:subagent/descriptor.data[1].toolFilter.allow",
         "event:subagent/descriptor.data[1].toolFilter.deny",
@@ -49783,9 +50108,9 @@
         ]
       },
       "names": [
-        "SessionEventEnvelope[45]",
-        "SessionEventEnvelope[58]",
-        "SessionEventEnvelope[61]"
+        "SessionEventEnvelope[46]",
+        "SessionEventEnvelope[59]",
+        "SessionEventEnvelope[62]"
       ],
       "sources": []
     },
@@ -63144,6 +63469,164 @@
       "sources": []
     },
     {
+      "digest": "dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 7,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 8,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "baselineCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "batchId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "categoriesCollected",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "date",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "eventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "executedAt",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "failedCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "includesBacklog",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "l1Counts",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "lane",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "laneLabel",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "noEventCount",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "runIds",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "scopePrefixes",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "object",
+            "properties": [],
+            "indices": [
+              {
+                "key": 3,
+                "value": 2
+              }
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "luopan/report-published"
+          }
+        ]
+      },
+      "names": [
+        "event:luopan/report-published"
+      ],
+      "sources": []
+    },
+    {
       "digest": "dd2780e7e07684332f7a9ab047237798d260e7eaffb1321cb38eca695d184c3d",
       "schema": {
         "root": 0,
@@ -65215,7 +65698,7 @@
         "SessionEventEnvelope[42]",
         "SessionEventEnvelope[43]",
         "SessionEventEnvelope[44]",
-        "SessionEventEnvelope[46]",
+        "SessionEventEnvelope[45]",
         "SessionEventEnvelope[47]",
         "SessionEventEnvelope[48]",
         "SessionEventEnvelope[49]",
@@ -65228,11 +65711,12 @@
         "SessionEventEnvelope[55]",
         "SessionEventEnvelope[56]",
         "SessionEventEnvelope[57]",
-        "SessionEventEnvelope[59]",
+        "SessionEventEnvelope[58]",
         "SessionEventEnvelope[5]",
         "SessionEventEnvelope[60]",
-        "SessionEventEnvelope[62]",
+        "SessionEventEnvelope[61]",
         "SessionEventEnvelope[63]",
+        "SessionEventEnvelope[64]",
         "SessionEventEnvelope[7]",
         "SessionEventEnvelope[8]",
         "SessionEventEnvelope[9]"

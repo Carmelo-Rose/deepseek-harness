@@ -27,6 +27,19 @@ import { image2ModelLabel, image2SelectModel } from './models.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
+function retainAvailableSelectionKeys(
+  current: ReadonlySet<string>,
+  available: ReadonlySet<string>,
+): ReadonlySet<string> {
+  let changed = false
+  const next = new Set<string>()
+  for (const key of current) {
+    if (available.has(key)) next.add(key)
+    else changed = true
+  }
+  return changed ? next : current
+}
+
 /** Localized label for one failure's `errorSource`. */
 function failureSourceLabel(source: 'vendor' | 'local', t: TranslateNS<'image2'>): string {
   return t(source === 'vendor' ? 'failure.source.vendor' : 'failure.source.local')
@@ -526,15 +539,7 @@ export function ImageGallery({ gallery, loadImage, t }: {
 
   // Clear clears the global map; drop local keys that disappeared.
   useEffect(() => {
-    setLocalKeys((prev) => {
-      let changed = false
-      const next = new Set<string>()
-      for (const key of prev) {
-        if (selectedKeys.has(key)) next.add(key)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
+    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys))
   }, [selectedKeys])
 
   return (
@@ -786,15 +791,7 @@ export function Image2SlotGallery({
   )
 
   useEffect(() => {
-    setLocalKeys((prev) => {
-      let changed = false
-      const next = new Set<string>()
-      for (const key of prev) {
-        if (selectedKeys.has(key)) next.add(key)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
+    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys))
   }, [selectedKeys])
 
   // A slot's own override wins; otherwise the job's model, when this gallery

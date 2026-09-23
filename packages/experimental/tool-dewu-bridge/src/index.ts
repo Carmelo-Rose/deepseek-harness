@@ -21,14 +21,16 @@
  * @module @deepseek-ai/dsh-experimental-tool-dewu-bridge
  */
 
+import { spawn as spawnDetached } from 'node:child_process'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import { AttachmentId, isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
+import { AttachmentId, IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES, isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
@@ -42,6 +44,14 @@ export const inject = ['tools', 'subprocess']
 const BRIDGE_OUTPUT_MAX_BYTES = 64 * 1024
 /** Terminate-escalation grace period for one bridge.py run. */
 const BRIDGE_GRACE_MS = 5_000
+/**
+ * Environment forced on bridge.py so its stdio is UTF-8. The collected streams
+ * are decoded as UTF-8; CPython otherwise encodes a piped stdout/stderr with
+ * the host ANSI code page, so on a Chinese Windows host every non-ASCII byte of
+ * a bridge diagnostic reaches the model as U+FFFD and the original message is
+ * unrecoverable. Not configurable: the decoder on this side is fixed.
+ */
+const BRIDGE_CHILD_ENV = { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } as const
 
 /** Plugin config for the `dewu_image_search` tool. */
 export interface Config {
@@ -166,11 +176,7 @@ const IMAGE_META_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
+    ...IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES,
     name: { type: 'string', required: true },
   },
 } as const
@@ -201,24 +207,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 }
 
 /**
- * Latest user-message image in derived session history, searching newest first.
- * @param exec - tool execution that may carry the calling agent.
- * @returns the attachment reference, or undefined when none exists.
- */
-function latestUserImageRef(exec: ToolRunContext): ImageAttachmentRef | undefined {
-  const messages = exec.agent?.session.deriveMessages()
-  if (messages === undefined) return undefined
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message === undefined || message.role !== 'user') continue
-    const blocks = [...message.content].reverse()
-    const image = blocks.find(block => block.type === 'image')
-    if (image !== undefined) return image.attachment
-  }
-  return undefined
-}
-
-/**
  * Resolve the query image the bridge will push: an explicit host path, or the
  * latest user-attached session image materialized into `inboxDir`.
  * @param ctx - Cordis context used to read `ctx.attachments` when needed.
@@ -234,7 +222,7 @@ async function resolveQueryImagePath(
   exec: ToolRunContext,
 ): Promise<string> {
   if (args.imagePath !== undefined && args.imagePath.trim().length > 0) return args.imagePath
-  const ref = latestUserImageRef(exec)
+  const ref = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 1)[0]
   if (ref === undefined) {
     throw new Error('dewu_image_search: no imagePath given and no image in the current session; ask the user to attach a product photo or pass imagePath')
   }
@@ -421,6 +409,7 @@ async function spawnBridgeSearch(
         ...serial === undefined ? [] : ['--serial', serial],
       ],
       cwd: config.bridgeRoot,
+      env: BRIDGE_CHILD_ENV,
       stdio: {
         stdin: 'ignore',
         stdout: { maxBytes: BRIDGE_OUTPUT_MAX_BYTES },
@@ -511,33 +500,44 @@ export async function runBridgeSearch(
 }
 
 /**
- * Start the shared adb server exactly once before spawning concurrent
- * per-device bridge.py workers. Each worker's first `adb` call auto-starts
- * the server when it is not already running, and two or more of them racing
- * to cold-start it at the same instant can leave one side unable to connect
- * ("cannot connect to daemon"). Calling this once, sequentially, up front
- * keeps every worker's first real call hitting an already-warm daemon.
+ * Start the shared adb daemon before any bridge.py worker runs. Each worker's
+ * first `adb` call auto-starts the daemon when it is not already running, and
+ * two of them racing to cold-start it can leave one side unable to connect
+ * ("cannot connect to daemon").
+ *
+ * Deliberate seam bypass: this is the one spawn that must NOT go through
+ * `ctx.subprocess`. `adb start-server` forks a machine-scoped daemon that
+ * outlives every search, while an ordinary managed spawn owns its target
+ * through a kill-on-close Windows Job and its runner stays alive until that
+ * Job is empty. A daemon forked inside such a Job therefore pins that runner
+ * for as long as the daemon lives, and terminating the handle would kill the
+ * daemon out from under every other worker. Starting it detached keeps the
+ * daemon's lifetime tied to the host process, not to one tool call.
+ *
  * Best-effort: a real adb problem (missing executable, broken PATH) is left
  * for each worker's own bridge.py call to report through its usual error
  * classification, so this never throws.
- * @param ctx - Cordis context carrying the subprocess service.
- * @param signal - caller cancellation propagated to the child.
+ * @param ctx - Cordis context used to resolve `adb` on the scrubbed PATH.
+ * @param signal - caller cancellation for the executable lookup and the wait.
  */
 export async function warmUpAdbServer(ctx: Context, signal: AbortSignal): Promise<void> {
   try {
     const adb = await ctx.subprocess.resolveExecutable('adb', undefined, signal)
-    const handle = ctx.subprocess.spawn({
-      argv: [adb, 'start-server'],
-      cwd: process.cwd(),
-      stdio: {
-        stdin: 'ignore',
-        stdout: { maxBytes: 4_096 },
-        stderr: { maxBytes: 4_096 },
-      },
-      graceMs: BRIDGE_GRACE_MS,
-      signal,
+    const child = spawnDetached(adb, ['start-server'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
     })
-    await handle.done
+    child.unref()
+    await new Promise<void>((resolve) => {
+      const settle = (): void => {
+        signal.removeEventListener('abort', settle)
+        resolve()
+      }
+      child.once('exit', settle)
+      child.once('error', settle)
+      signal.addEventListener('abort', settle, { once: true })
+    })
   } catch {
     // Left for each worker's own first `adb` call to classify and report.
   }

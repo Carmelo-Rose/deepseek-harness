@@ -29,6 +29,7 @@ import { ComposerAttachmentPresentationRegistry } from './contract/attachment-pr
 import type {
   ComposerSubmitInterceptor, SubmitInterceptorRegistry,
 } from './contract/submit-interceptors.ts'
+import type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
@@ -80,6 +81,12 @@ export interface IConversation {
    * @returns live roster snapshot as the focused tool changes.
    */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]>
+  /**
+   * Bind this Session's focus store and tool roster to a composer-tool chip.
+   * @param sessionId - Session that owns the chip's focus state.
+   * @returns The injected focus hook, roster hook, and focus callback.
+   */
+  composerToolChip(sessionId: SessionId): ComposerToolChipInjected
   /**
    * Register a session-scoped Send interceptor. Returning a settled outcome
    * skips the agent prompt path; returning `null` leaves the attempt to the
@@ -350,6 +357,17 @@ export class ConversationController extends Service implements IConversation {
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
     this.toolRoster ??= composerToolRoster(this.ctx.slots)
     return this.toolRoster
+  }
+
+  /** @inheritdoc */
+  composerToolChip(sessionId: SessionId): ComposerToolChipInjected {
+    return {
+      setFocus: (id) => { this.toolFocus.set(sessionId, id) },
+      hooks: {
+        toolFocus: this.toolFocus.storeFor(sessionId),
+        toolRoster: this.composerToolRoster(),
+      },
+    }
   }
 
   /**

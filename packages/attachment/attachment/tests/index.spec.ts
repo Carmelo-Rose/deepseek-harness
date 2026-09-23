@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import AttachmentStore, {
   AttachmentError,
   AttachmentId,
+  IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES,
   ImageVariantId,
   isAttachmentError,
   isImageAdmissionError,
@@ -23,6 +24,19 @@ const LIMITS = {
   maxImageDimension: 2000,
   mediaTypes: ['image/png'] as const,
 }
+
+describe('IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES', () => {
+  it('declares the durable image-reference metadata fields with optional name', () => {
+    expect(IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES).toEqual({
+      attachmentId: { type: 'string', required: true },
+      mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
+      bytes: { type: 'integer', required: true },
+      width: { type: 'integer', required: true },
+      height: { type: 'integer', required: true },
+      name: { type: 'string' },
+    })
+  })
+})
 
 class RecordingStore extends AttachmentStore {
   readonly imageLimits = LIMITS

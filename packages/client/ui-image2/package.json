@@ -61,6 +61,7 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:^",
     "@deepseek-ai/dsh-client-ui-tool": "workspace:^",
     "@deepseek-ai/dsh-entitlement-policy": "workspace:^",
+    "@deepseek-ai/dsh-image-generation": "workspace:^",
     "@deepseek-ai/dsh-image2-mode": "workspace:^",
     "@deepseek-ai/dsh-invariants": "workspace:^",
     "@deepseek-ai/dsh-session": "workspace:^",

@@ -29,6 +29,8 @@ This package is a Web-shell build input. Its static ESM retains third-party impo
 
 Compose feature UI from these atoms whenever the web client needs a standard control or an agent-output renderer. They render through React only and take `--dsw-*` design tokens from the theme, so they fit any plugin without importing the theme or the slot system.
 
+Custom tool cards can use `toolCallResultText(block)` to format settled result content in order, show the error name and code when content is empty, and return `null` for running or empty calls.
+
 <a id="component-catalog"></a>
 ### Component catalog
 
@@ -52,8 +54,10 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `Tooltip` | Hover text on a cloned anchor, placed right, bottom, or top. |
 | `HoverCard` | Hover preview the pointer can rest on and select from; optional copy button. |
 | `Toast` | Transient top-center banner held for the owner's `holdMs`. |
+| `useCopyFeedback` | Clipboard feedback hook; suppresses repeated writes while pending or showing success, and clears its timer on unmount. The duration defaults to 1000ms. |
 | `JsonTree`, `JsonBlock` | Read-only JSON inspection. |
 | `MarkdownText`, `MarkdownDelegateProvider`, `CodeBlock` | Untrusted GFM with TeX math, owner-delegated HTTP(S) navigation, and highlighted code. `CodeBlock` accepts opt-in `lineNumbers`; copied source excludes the gutter, and `contentRef` exposes its stable source wrapper to an owner that uses it as a scrollport. Set `showHeader={false}` when the owner supplies its own language and copy toolbar. |
+| `markdownLabels` | Map a caller's shared Markdown locale keys to the complete `MarkdownLabels` accepted by `MarkdownText`; this helper reads no locale service or fallback dictionary. |
 | `TerminalBlock`, `ReadBlock`, `DiffBlock`, `SearchBlock`, `WebBlock` | The agent-output card matching each tool-result intent. |
 | `icons/*`, `FishLogo`, `BrandWordmark`, `ReferenceIcon`, `LinkIcon` | Glyphs and brand marks. Use `LinkIcon` for 14px clickable-link categories and known-site marks. |
 | `FileTypeIcon`, `classifyFileType`, `fileExtension` | A category-colored 28px file or folder glyph and the shared case-insensitive filename mapping behind it. Code and configuration files use detailed full-color technology glyphs; use `LinkIcon` for link-leading glyphs and image previews for image content. |

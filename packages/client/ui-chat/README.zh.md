@@ -8,9 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用本包可在浏览器中渲染已记录的 Session 对话，包括历史图片、本地化操作和滚动位置恢复。紧凑显示会收起已完成轮次的过程行，同时保持最终答案和独立有用的上下文可见；已打包的历史 Assistant 连续消息保持收起。本地 transcript（文本记录）与 steering（中途引导）提交会立即显示并保留在原区域，在权威会话记录到达时原子地消失，而排队中的提交始终不进入 Chat。本包不组装或修改模型请求。
-
-文件提及提供方同时接收当前查看的会话 ID 与收尾轮次的属主信息，因此继承历史中的链接可以指向 fork 自身。
+在浏览器中呈现已记录的 Session 对话，并保留历史图片、本地化操作和滚动位置。紧凑模式会收起已完成轮次的过程行，同时保持最终答案与有用上下文可见。本地 transcript 和 steering 提交会立即显示，并在 Session 记录到达时消失；排队提交不会进入 Chat。Client 插件可扩展 `@deepseek-ai/dsh-client-ui-chat/client` 中的 `ChatNodeDataMap` 来增加可回放节点，再注册对应的 keyed renderer。Chat 不会修改模型请求。文件提及提供方接收当前查看的 Session ID，因此继承历史中的链接可以指向 fork 自身。
 
 ## 目录
 

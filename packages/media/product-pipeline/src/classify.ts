@@ -5,6 +5,7 @@
  */
 
 import sharp from 'sharp'
+import { forEachRgbPixel } from './rgb.ts'
 
 /** Downscale target for measurement. */
 const PROBE_WIDTH = 200
@@ -133,30 +134,24 @@ export async function measureProductImage(file: string): Promise<SourceMetric> {
   let minY = height
   let maxX = -1
   let maxY = -1
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const offset = (y * width + x) * channels
-      const r = data[offset] ?? 0
-      const g = data[offset + 1] ?? 0
-      const b = data[offset + 2] ?? 0
-      const isProduct = Math.max(r, g, b) < BACKGROUND_MAX_CHANNEL
-        || Math.max(r, g, b) - Math.min(r, g, b) > BACKGROUND_MAX_CHROMA
-      if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) {
-        edgeTotal += 1
-        if (isProduct) edgeProduct += 1
-      }
-      if (isProduct) {
-        red += r
-        green += g
-        blue += b
-        product += 1
-        if (x < minX) minX = x
-        if (y < minY) minY = y
-        if (x > maxX) maxX = x
-        if (y > maxY) maxY = y
-      }
+  forEachRgbPixel(data, width, height, channels, { left: 0, top: 0, right: width, bottom: height }, (x, y, r, g, b) => {
+    const isProduct = Math.max(r, g, b) < BACKGROUND_MAX_CHANNEL
+      || Math.max(r, g, b) - Math.min(r, g, b) > BACKGROUND_MAX_CHROMA
+    if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) {
+      edgeTotal += 1
+      if (isProduct) edgeProduct += 1
     }
-  }
+    if (isProduct) {
+      red += r
+      green += g
+      blue += b
+      product += 1
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  })
   const whole: RelativeBox = { left: 0, top: 0, width: 1, height: 1 }
   if (product === 0) return { lab: [100, 0, 0], coverage: 0, edgeRatio: 0, box: whole }
   return {
@@ -352,10 +347,15 @@ export async function measureColorPresence(file: string, target: Lab, tolerance:
     .raw()
     .toBuffer({ resolveWithObject: true })
   let matched = 0
-  for (let offset = 0; offset < data.length; offset += info.channels) {
-    const lab = srgbToLab(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0)
+  forEachRgbPixel(data, info.width, info.height, info.channels, {
+    left: 0,
+    top: 0,
+    right: info.width,
+    bottom: info.height,
+  }, (_x, _y, r, g, b) => {
+    const lab = srgbToLab(r, g, b)
     if (deltaE(lab, target) <= tolerance) matched += 1
-  }
+  })
   return matched / (info.width * info.height)
 }
 
