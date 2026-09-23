@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  IconCheckOutline16, IconChevronDownOutline14, IconChevronUpOutline14, IconCopyOutline16,
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCopyOutlineRegular,
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -59,7 +59,7 @@ export function BatchPromptHeader({
             title={expanded ? t('batch.collapse') : t('batch.expand')}
             onClick={() => { setExpanded(value => !value) }}
           >
-            {expanded ? <IconChevronUpOutline14 /> : <IconChevronDownOutline14 />}
+            {expanded ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
           </button>
           <button
             type="button"
@@ -71,7 +71,7 @@ export function BatchPromptHeader({
             title={copied ? t('batch.copied') : t('batch.copy')}
             onClick={() => { void copyPrompt() }}
           >
-            {copied ? <IconCheckOutline16 size={14} /> : <IconCopyOutline16 size={14} />}
+            {copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
           </button>
         </span>
         {status !== undefined && status !== '' && <span className={css.status} role="status">{status}</span>}

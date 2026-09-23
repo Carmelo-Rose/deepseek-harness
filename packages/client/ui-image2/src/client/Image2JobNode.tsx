@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconRefreshOutline14, IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -127,7 +127,7 @@ export function Image2JobNode({
           ? <StateDot state="error" />
           : reading === 'stopped'
             ? <StateDot state="warning" />
-            : <IconSparkle16 size={14} />}
+            : <IconSparkleRegular size={14} />}
         trailing={settled
           ? (
             <span className={jobCss.actions}>
@@ -148,7 +148,7 @@ export function Image2JobNode({
                 data-image2-regenerate="job"
                 onClick={reroll}
               >
-                <IconRefreshOutline14 />
+                <IconRefreshOutlineRegular />
                 {t('job.regenerate')}
               </button>
             </span>

@@ -4,8 +4,8 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  IconCloseOutline16, IconDownloadOutline16, IconPanelLeftOutline16, IconPaperclipOutline16,
-  IconRefreshOutline14, ImageLightbox, Menu, useNearViewport, type MenuEntry,
+  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  IconRefreshOutlineRegular, ImageLightbox, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -279,7 +279,7 @@ function GalleryImage({
                 data-image2-regenerate="slot"
                 onClick={onRegenerate}
               >
-                <IconRefreshOutline14 />
+                <IconRefreshOutlineRegular />
               </button>
             )}
             {canIterate && (
@@ -290,7 +290,7 @@ function GalleryImage({
                 aria-label={t('gallery.useAsReferenceNamed', { name })}
                 onClick={() => { onUseAsReference(image) }}
               >
-                <IconPaperclipOutline16 size={14} />
+                <IconPaperclipOutlineRegular size={14} />
               </button>
             )}
             {onSplit !== undefined && (
@@ -302,7 +302,7 @@ function GalleryImage({
                 data-image2-split-open
                 onClick={() => { onSplit(image) }}
               >
-                <IconPanelLeftOutline16 size={14} />
+                <IconPanelLeftOutlineRegular size={14} />
               </button>
             )}
             <button
@@ -312,7 +312,7 @@ function GalleryImage({
               aria-label={t('gallery.downloadNamed', { name })}
               onClick={download}
             >
-              <IconDownloadOutline16 size={14} />
+              <IconDownloadOutlineRegular size={14} />
             </button>
           </div>
         </>
@@ -366,7 +366,7 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
         aria-label={t('gallery.downloadSelected')}
         onClick={() => { void downloadSelected(selected, t) }}
       >
-        <IconDownloadOutline16 size={14} />
+        <IconDownloadOutlineRegular size={14} />
       </button>
       {canContinue && (
         <button
@@ -376,7 +376,7 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
           aria-label={t('gallery.continueSelected')}
           onClick={() => { continueGallerySelection() }}
         >
-          <IconPaperclipOutline16 size={14} />
+          <IconPaperclipOutlineRegular size={14} />
           <span className={css.selectionActionLabel}>{t('gallery.continueSelected')}</span>
         </button>
       )}
@@ -387,7 +387,7 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
         aria-label={t('gallery.clearSelection')}
         onClick={() => { clearGallerySelection() }}
       >
-        <IconCloseOutline16 size={14} />
+        <IconCloseOutlineRegular size={14} />
       </button>
     </div>,
     selectionDockHost(),
@@ -648,7 +648,7 @@ function FailedTile({ slot, onRetry, t }: {
             onRetry(slot.index)
           }}
         >
-          <IconRefreshOutline14 />
+          <IconRefreshOutlineRegular />
           {t('tile.retry')}
         </button>
       )}

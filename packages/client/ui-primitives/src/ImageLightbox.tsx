@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChevronLeftOutline14, IconChevronRightOutline14, IconCloseOutline16 } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -75,17 +75,17 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
       <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
       {onPrev !== undefined && labels.prev !== undefined && (
         <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
-          <IconChevronLeftOutline14 size={16} />
+          <IconChevronLeftOutlineRegular size={16} />
         </button>
       )}
       <img className={css.image} src={src} alt={alt} />
       {onNext !== undefined && labels.next !== undefined && (
         <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
-          <IconChevronRightOutline14 size={16} />
+          <IconChevronRightOutlineRegular size={16} />
         </button>
       )}
       <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
-        <IconCloseOutline16 size={16} />
+        <IconCloseOutlineRegular size={16} />
       </button>
     </div>,
     document.body,

@@ -31,7 +31,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'exit_plan_mode', 'generate_image', 'generate_video', 'get_goal', 'glob', 'grep', 'image_to_prompt',
       'interrupt_agent', 'interrupt_agent', 'job_kill', 'job_list', 'job_output',
       'list_agents', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
-      'list_subagent_models', 'lsp', 'luopan_board', 'luopan_events',
+      'list_subagent_models', 'load_workspace_dependencies', 'lsp', 'luopan_board', 'luopan_events',
       'luopan_product', 'luopan_runs', 'plugin_manager', 'present', 'product_set', 'pwsh', 'pwsh', 'ralph',
       'read', 'read_image', 'read_mcp_resource', 'run_code', 'schedule_create', 'schedule_delete',
       'schedule_list', 'send_message', 'send_message', 'session_event_read', 'session_event_search',

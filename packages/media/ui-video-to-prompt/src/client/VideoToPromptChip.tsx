@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  IconLinkOutline16, IconPaperclipOutline16, IconVideoPromptOutline16, Menu, ModeChip,
+  IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerToolChipInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -79,7 +79,7 @@ export function VideoToPromptChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconVideoPromptOutline16 size={14} />}
+          icon={<IconVideoPromptOutlineRegular size={14} />}
           onClick={activate}
         >
           {t('chip.label')}
@@ -90,13 +90,13 @@ export function VideoToPromptChip({
 
   const rows: MenuEntry[] = linkDraft === null
     ? [
-      { id: SOURCE_LINK, label: t('source.link'), icon: <IconLinkOutline16 /> },
-      { id: SOURCE_FILE, label: t('source.file'), icon: <IconPaperclipOutline16 /> },
+      { id: SOURCE_LINK, label: t('source.link'), icon: <IconLinkOutlineRegular /> },
+      { id: SOURCE_FILE, label: t('source.file'), icon: <IconPaperclipOutlineRegular /> },
     ]
     : [{
       id: SOURCE_LINK,
       label: t('source.link.confirm'),
-      icon: <IconLinkOutline16 />,
+      icon: <IconLinkOutlineRegular />,
       disabled: extractShareUrl(linkDraft) === '',
     }]
 
@@ -106,7 +106,7 @@ export function VideoToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutline16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutlineRegular size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <Menu

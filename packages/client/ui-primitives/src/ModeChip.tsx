@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconChevronDownOutline14, IconChevronLeftOutline14, IconCloseOutline16 } from './icons/index.tsx'
+import { IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { Menu, type MenuEntry } from './Menu.tsx'
 import css from './ModeChip.module.css'
 
@@ -81,7 +81,7 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
     >
       {icon !== undefined && <span className={css.icon}>{icon}</span>}
       {children !== undefined && <span className={css.text}>{children}</span>}
-      {menu && <IconChevronDownOutline14 className={clsx(css.chevron, expanded && css.chevronOpen)} />}
+      {menu && <IconChevronDownOutlineRegular className={clsx(css.chevron, expanded && css.chevronOpen)} />}
     </button>
   )
 }
@@ -110,7 +110,7 @@ function ModeChipBack({ label, items, selectedId, onSelect }: ModeChipBackProps)
           aria-expanded={open}
           onClick={() => { setOpen(current => !current) }}
         >
-          <IconChevronLeftOutline14 />
+          <IconChevronLeftOutlineRegular />
         </button>
       )}
     />
@@ -120,7 +120,7 @@ function ModeChipBack({ label, items, selectedId, onSelect }: ModeChipBackProps)
 function ModeChipExit({ label, onClick }: ModeChipExitProps) {
   return (
     <button type="button" className={css.exit} aria-label={label} onClick={onClick}>
-      <IconCloseOutline16 size={12} />
+      <IconCloseOutlineRegular size={12} />
     </button>
   )
 }

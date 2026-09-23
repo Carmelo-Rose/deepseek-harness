@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCopyOutline16, IconFullscreenOutline16, IconImageOutline16, IconSparkle16, Menu, ModeChip,
+  IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSparkleRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -258,7 +258,7 @@ export function Image2Chip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.off.aria')}
-          icon={<IconImageOutline16 size={14} />}
+          icon={<IconImageOutlineRegular size={14} />}
           onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
         >
           {t('chip.label')}
@@ -314,7 +314,7 @@ export function Image2Chip({
           <ModeChip.Segment
             kind="target"
             label={t('control.template')}
-            icon={<IconSparkle16 size={14} />}
+            icon={<IconSparkleRegular size={14} />}
             expanded={open === 'template'}
             onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
           >
@@ -373,7 +373,7 @@ export function Image2Chip({
             <ModeChip.Segment
               kind="param"
               label={t('control.model')}
-              icon={<IconSparkle16 size={14} />}
+              icon={<IconSparkleRegular size={14} />}
               expanded={open === 'model'}
               onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
             >
@@ -389,7 +389,7 @@ export function Image2Chip({
         open={open === 'quality'}
         label={t('control.quality')}
         value={model.quality === 'standard' ? t('quality.standard') : t('quality.hd', { size: model.size })}
-        icon={<IconFullscreenOutline16 />}
+        icon={<IconFullscreenOutlineRegular />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
           ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
@@ -427,7 +427,7 @@ export function Image2Chip({
           open={open === 'variants'}
           label={t('control.variants')}
           value={t('control.variants.value', { count: variants })}
-          icon={<IconCopyOutline16 />}
+          icon={<IconCopyOutlineRegular />}
           selectedId={String(variants)}
           items={entitlements.variants.map(count => ({
             id: String(count),
@@ -443,7 +443,7 @@ export function Image2Chip({
         <ModeChip.Segment
           kind="param"
           label={t('control.variants')}
-          icon={<IconCopyOutline16 />}
+          icon={<IconCopyOutlineRegular />}
         >
           {t('control.variants.value', { count: lockedVariants })}
         </ModeChip.Segment>

@@ -11,7 +11,7 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-experimental-luopan-report": "workspace:^",
-    "@deepseek-ai/dsh-experimental-ui-luopan-report": "workspace:^"
+    "@deepseek-ai/dsh-experimental-luopan-report": "workspace:*",
+    "@deepseek-ai/dsh-experimental-ui-luopan-report": "workspace:*"
   }
 }

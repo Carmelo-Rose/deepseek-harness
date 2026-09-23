@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { IconFunnelOutline16, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFunnelOutlineRegular, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -79,7 +79,7 @@ export function DewuSourcingChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconFunnelOutline16 size={14} />}
+          icon={<IconFunnelOutlineRegular size={14} />}
           onClick={() => { setFocus(DEWU_SOURCING_TOOL_ID) }}
         >
           {t('chip.label')}
@@ -118,7 +118,7 @@ export function DewuSourcingChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconFunnelOutline16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconFunnelOutlineRegular size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <Menu

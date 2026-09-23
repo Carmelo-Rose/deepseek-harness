@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/adding-a-package.md
-adding-a-package.md: 5aecd932614e8eb711823a4b8a8655b5fcc83b2e
-adding-a-package.zh.md: e0de2a4e670e0f6c501296f90121d88523e61772
+adding-a-package.md: b9a7919e2c99926e105e8b4ff8719e9374b3be23
+adding-a-package.zh.md: 179f484e7a2b763b54548c9849c0bb6f48fdf8b6

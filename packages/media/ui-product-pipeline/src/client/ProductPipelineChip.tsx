@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconFolderOpenOutline16, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFolderOpenOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -252,7 +252,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.edit.aria')}
-            icon={<IconFolderOpenOutline16 />}
+            icon={<IconFolderOpenOutlineRegular />}
             onClick={toggle}
           >
             {t('chip.label')}
@@ -278,7 +278,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.open.aria')}
-            icon={<IconFolderOpenOutline16 />}
+            icon={<IconFolderOpenOutlineRegular />}
             onClick={() => {
               setPanelOpen(true)
               setFocus(PRODUCT_PIPELINE_TOOL_ID)

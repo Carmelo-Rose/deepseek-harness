@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconInspectOutline12, ImageLightbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconInspectOutlineRegular, ImageLightbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -238,7 +238,7 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
         <span className={css.summary} data-error={model.state === 'error' || undefined}>{summary}</span>
         {inspect !== undefined ? (
           <button type="button" className={css.inspect} onClick={inspect}>
-            <IconInspectOutline12 />
+            <IconInspectOutlineRegular />
             {t('row.inspect')}
           </button>
         ) : null}

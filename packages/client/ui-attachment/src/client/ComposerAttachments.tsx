@@ -4,7 +4,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconCloseFill14, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseFillRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
 import { DropOverlay } from '../DropOverlay.tsx'
@@ -104,7 +104,7 @@ export function ComposerAttachments({
                     aria-label={t('image.remove', { name: attachment.file.name })}
                     onClick={() => { onRemoveAttachment(attachment.id) }}
                   >
-                    <IconCloseFill14 size={12} />
+                    <IconCloseFillRegular size={12} />
                   </button>
                 </div>
               )

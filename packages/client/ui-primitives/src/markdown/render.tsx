@@ -22,11 +22,12 @@ import clsx from 'clsx'
 import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
+import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
 import { ImageLightbox, type ImageLightboxLabels } from '../ImageLightbox.tsx'
-import { LinkIcon, classifyLinkPath } from '../LinkIcon.tsx'
+import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
 import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
 import type { PositionedBlock } from './incremental.ts'
 import css from './MarkdownText.module.css'
@@ -37,6 +38,8 @@ export interface MarkdownCodeLabels {
   copyLabel: string
   /** Copy-button label during the post-copy confirmation window. */
   copiedLabel: string
+  /** Shared card controls; omitted for custom toolbar layouts. */
+  toolbarLabels?: CodeToolbarLabels | undefined
 }
 
 /** Localized chrome for markdown image thumbnails and their original-image preview. */
@@ -53,8 +56,11 @@ export interface MarkdownImageLabels {
 export interface MarkdownLabels {
   code: MarkdownCodeLabels
   footnotes: string
-  /** Thumbnail open + lightbox copy for clickable markdown images. */
-  image: MarkdownImageLabels
+  /**
+   * Thumbnail open + lightbox copy for clickable markdown images. Owners that
+   * omit it keep bounded thumbnails without the click-to-enlarge preview.
+   */
+  image?: MarkdownImageLabels | undefined
 }
 
 function sanitizeUrl(url: string): string {
@@ -328,7 +334,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
               aria-label={mention.label}
               onClick={mention.open}
             >
-              <LinkIcon kind={classifyLinkPath(value)} className={css.linkIcon} />
+              <LinkIconMedium kind={classifyLinkPath(value)} className={css.linkIcon} />
               {value}
             </button>
           </code>
@@ -412,6 +418,7 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
       streaming={context.streaming}
       copyLabel={context.labels.code.copyLabel}
       copiedLabel={context.labels.code.copiedLabel}
+      toolbarLabels={context.labels.code.toolbarLabels}
     />
   )
 }
@@ -568,7 +575,7 @@ function MarkdownAnchor({ href, glyph, children }: {
         open(href)
       }}
     >
-      {glyph && <LinkIcon kind="url" href={href} className={css.linkIcon} />}
+      {glyph && <LinkIconMedium kind="url" href={href} className={css.linkIcon} />}
       {children}
     </a>
   )
@@ -597,7 +604,7 @@ function MarkdownFileLink({ file, glyph, children }: {
       title={file.path}
       onClick={() => { openFile(file.path, file.line === undefined ? undefined : { line: file.line }) }}
     >
-      {glyph && <LinkIcon kind={classifyLinkPath(file.path)} className={css.linkIcon} />}
+      {glyph && <LinkIconMedium kind={classifyLinkPath(file.path)} className={css.linkIcon} />}
       {children}
     </button>
   )
@@ -645,7 +652,7 @@ function MarkdownImage({ src, alt, destination, inLink, labels }: {
   alt: string
   destination: string
   inLink: boolean
-  labels: MarkdownImageLabels
+  labels: MarkdownImageLabels | undefined
 }): ReactNode {
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
@@ -662,7 +669,7 @@ function MarkdownImage({ src, alt, destination, inLink, labels }: {
       referrerPolicy="no-referrer"
     />
   )
-  if (inLink) return image
+  if (inLink || labels === undefined) return image
   const label = alt.trim().length > 0 ? alt : destination
   return (
     <>

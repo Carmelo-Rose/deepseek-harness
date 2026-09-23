@@ -15,6 +15,7 @@ import { imagePromptToolview } from './tool/toolviews/image-prompt-row.tsx'
 import { readToolview } from './tool/toolviews/read-row.tsx'
 import { readImageToolview } from './tool/toolviews/read-image-row.tsx'
 import { searchToolview } from './tool/toolviews/search-row.tsx'
+import { detailsToolview } from './tool/toolviews/details-row.tsx'
 import { todoToolview } from './tool/toolviews/todo-row.tsx'
 import { videoPromptToolview } from './tool/toolviews/video-prompt-row.tsx'
 import { webToolview } from './tool/toolviews/web-row.tsx'
@@ -51,5 +52,6 @@ export function apply(ctx: ClientContext): void {
   ctx.plugin(searchToolview)
   ctx.plugin(webToolview)
   ctx.plugin(todoToolview)
+  ctx.plugin(detailsToolview)
   ctx.plugin(askQuestionToolview)
 }

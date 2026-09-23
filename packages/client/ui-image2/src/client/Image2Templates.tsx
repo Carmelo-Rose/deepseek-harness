@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
-import { Button, IconTrashOutline16, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconTrashOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
@@ -308,7 +308,7 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
               data-image2-template-delete="ask"
               onClick={() => { setConfirmingDelete(true) }}
             >
-              <IconTrashOutline16 size={14} />
+              <IconTrashOutlineRegular size={14} />
             </button>
           ))}
       </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, IconCheckOutline14, IconCopyOutline16, IconDownloadOutline16,
-  IconRefreshOutline14, IconSearchOutline16, IconTrashOutline16, IconWarningOutline16,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
+  IconRefreshOutlineRegular, IconSearchOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
   ImageLightbox, Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
@@ -108,7 +108,7 @@ function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
         )}
         {failed && (
           <span className={css.thumbFailed} title={t('gallery.loadFailed')}>
-            <IconWarningOutline16 size={18} />
+            <IconWarningOutlineRegular size={18} />
           </span>
         )}
       </button>
@@ -121,7 +121,7 @@ function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
             aria-label={t('gallery.downloadNamed', { name: label })}
             onClick={download}
           >
-            <IconDownloadOutline16 size={12} />
+            <IconDownloadOutlineRegular size={12} />
           </button>
         </span>
       )}
@@ -206,7 +206,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
               data-image2-history-delete="ask"
               onClick={() => { setConfirmingDelete(true) }}
             >
-              <IconTrashOutline16 size={14} />
+              <IconTrashOutlineRegular size={14} />
             </button>
           )}
         </div>
@@ -246,7 +246,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
           aria-label={copied ? t('batch.copied') : t('batch.copy')}
           onClick={copyPrompt}
         >
-          {copied ? <IconCheckOutline14 size={12} /> : <IconCopyOutline16 size={12} />}
+          {copied ? <IconCheckOutlineRegular size={12} /> : <IconCopyOutlineRegular size={12} />}
           <span className={css.copyPromptText}>{copied ? t('batch.copied') : t('batch.copy')}</span>
         </button>
       </div>
@@ -255,7 +255,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
         <Button
           size="sm"
           variant="outline"
-          icon={<IconRefreshOutline14 />}
+          icon={<IconRefreshOutlineRegular />}
           onClick={() => { onRestore(item) }}
         >
           {t('history.reuse')}
@@ -368,7 +368,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, verbs, t }: {
           <Input
             className={css.search}
             value={query}
-            icon={<IconSearchOutline16 size={14} />}
+            icon={<IconSearchOutlineRegular size={14} />}
             placeholder={t('history.search')}
             aria-label={t('history.search')}
             onChange={(event) => {

@@ -20,7 +20,7 @@
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  Button, IconCheckOutline16, IconCopyOutline16, IconSparkle16, useCopyFeedback,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSparkleRegular, useCopyFeedback,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
@@ -49,7 +49,7 @@ function PromptCopyButton({ text, label, t }: {
       variant="outline"
       size="sm"
       className={css.copyButton}
-      icon={copied ? <IconCheckOutline16 size={14} /> : <IconCopyOutline16 size={14} />}
+      icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
       onClick={onCopy}
     >
       {copied ? t('copied') : label}
@@ -122,7 +122,7 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
         t={t}
         variant={model.variant}
         toolName={toolName}
-        icon={<IconSparkle16 size={14} />}
+        icon={<IconSparkleRegular size={14} />}
         title={t(model.titleKey)}
         summary={model.summary}
         summarySuffix={suffix}
