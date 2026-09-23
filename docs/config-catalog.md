@@ -918,7 +918,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:47`](../packages/experimental/tool-dewu-bridge/src/index.ts)
+Source: [`packages/experimental/tool-dewu-bridge/src/index.ts:56`](../packages/experimental/tool-dewu-bridge/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-tool-dewu-sourcing"></a>
 

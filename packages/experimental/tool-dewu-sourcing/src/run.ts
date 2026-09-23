@@ -380,9 +380,11 @@ export async function runSourcing(
   if (queue.length === 0) {
     await writeSourcingReport(reportDir, { ...state, rows })
   } else {
-    // Warm the shared adb daemon up front: with multiple devices, every
-    // worker's first search would otherwise race to cold-start it.
-    if (slots.length > 1) await warmUpAdbServer(ctx, signal)
+    // Warm the shared adb daemon up front, on every run. Multiple devices race
+    // to cold-start it, and a single device cold-starts it from inside its own
+    // bridge.py child, whose managed Job then owns a daemon meant to outlive
+    // every search.
+    await warmUpAdbServer(ctx, signal)
     await Promise.all(slots.map(serial => runWorker(serial)))
     await writeSourcingReport(reportDir, { ...state, rows })
   }
