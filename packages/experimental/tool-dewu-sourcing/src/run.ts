@@ -40,6 +40,7 @@ import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
 import type { JudgeCandidate } from './judge.ts'
 import { readSourcingRows, resolveReportDir, tallySourcing, writeSourcingReport } from './report.ts'
 import type { SourcingRow, SourcingTally } from './report.ts'
+import { appendDewuResultMeta, buildDewuResultMeta } from './result-meta.ts'
 
 /** Fraction of `searchGapMs` the inter-search delay is jittered by, either way. */
 const SEARCH_GAP_JITTER = 0.4
@@ -109,6 +110,10 @@ export interface SourcingRunResult {
    * pastes into the assistant reply (main image + 1688 link).
    */
   readonly qualified: readonly QualifiedGalleryItem[]
+  /** Every concluded offer in screening order (feeds the structured result panel). */
+  readonly rows: readonly SourcingRow[]
+  /** Wall-clock screening duration in milliseconds. */
+  readonly elapsedMs: number
   /** Why the batch stopped before screening every listed offer. */
   readonly stoppedReason?: string
 }
@@ -368,6 +373,7 @@ export async function runSourcing(
   request: SourcingRequest,
   signal: AbortSignal,
 ): Promise<SourcingRunResult> {
+  const startedAt = Date.now()
   const apiKey = resolveJudgeApiKey(config.judgeApiKeyEnv)
   if (apiKey === undefined) {
     throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
@@ -594,6 +600,8 @@ export async function runSourcing(
     skipped: items.length - pendingAtStart,
     tally: tallySourcing(rows),
     qualified: projectQualifiedGallery(reportDir, rows),
+    rows,
+    elapsedMs: Date.now() - startedAt,
     ...stoppedReason === undefined ? {} : { stoppedReason },
   }
 }
@@ -660,23 +668,28 @@ export function renderSourcingJobOutput(result: SourcingRunResult): string {
   }
   if (result.qualified.length === 0) {
     lines.push('无同款清单：无。')
-    return lines.join('\n')
-  }
-  lines.push('无同款清单（✅ 可做。把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
-  const shown = result.qualified.slice(0, QUALIFIED_GALLERY_LIMIT)
-  shown.forEach((item, index) => {
-    const label = markdownLabel(item.title)
-    const rank = String(index + 1)
-    if (item.imagePath !== undefined) {
-      lines.push(`${rank}. ![${label}](${item.imagePath})`)
-      lines.push(`[${label}](${item.productUrl})`)
-    } else {
-      lines.push(`${rank}. [${label}](${item.productUrl})`)
+  } else {
+    lines.push('无同款清单（✅ 可做。把下面带主图与链接的条目原样写入回复；不要改成只有标题的表格）：')
+    const shown = result.qualified.slice(0, QUALIFIED_GALLERY_LIMIT)
+    shown.forEach((item, index) => {
+      const label = markdownLabel(item.title)
+      const rank = String(index + 1)
+      if (item.imagePath !== undefined) {
+        lines.push(`${rank}. ![${label}](${item.imagePath})`)
+        lines.push(`[${label}](${item.productUrl})`)
+      } else {
+        lines.push(`${rank}. [${label}](${item.productUrl})`)
+      }
+    })
+    const omitted = result.qualified.length - shown.length
+    if (omitted > 0) {
+      lines.push(`另有 ${String(omitted)} 款无同款未嵌入主图，见报告 ${result.reportPath}。`)
     }
-  })
-  const omitted = result.qualified.length - shown.length
-  if (omitted > 0) {
-    lines.push(`另有 ${String(omitted)} 款无同款未嵌入主图，见报告 ${result.reportPath}。`)
   }
-  return lines.join('\n')
+  return appendDewuResultMeta(lines.join('\n'), buildDewuResultMeta({
+    elapsedMs: result.elapsedMs,
+    reportDir: result.reportDir,
+    reportPath: result.reportPath,
+    rows: result.rows,
+  }))
 }

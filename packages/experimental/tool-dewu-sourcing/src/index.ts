@@ -68,6 +68,14 @@ export {
   renderSourcingJobOutput,
   runSourcing,
 } from './run.ts'
+export {
+  DEWU_RESULT_META_PREFIX,
+  DEWU_RESULT_META_SUFFIX,
+  appendDewuResultMeta,
+  buildDewuResultMeta,
+  projectDewuResultRows,
+} from './result-meta.ts'
+export type { DewuResultMeta, DewuResultRow, DewuResultRowStatus } from './result-meta.ts'
 
 /** `alibaba_catalog` tool arguments. */
 export interface AlibabaCatalogArgs {
