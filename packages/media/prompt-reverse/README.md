@@ -50,7 +50,7 @@ None. The kernel sends one vendor chat request and performs no harness model-req
 
 - **Instruction is caller-owned**: the kernel sends whatever instruction text a tool passes and pins no vendor prompt of its own, so each tool keeps its own Chinese instruction constant.
 - **Completion-envelope subset**: only `choices[0].message.content` is read, from a string or a list of `{ type, text }` parts; reasoning blocks, tool calls, and additional choices are ignored.
-- **No retry**: one `fetch` per call. A non-2xx status, an unprocessable body, or an empty completion throws and the tool registry surfaces it as `isError: true`.
+- **Selective retry under `ReversePromptRetry`**: 408/429/5xx statuses and network failures retry with exponential backoff up to `maxRetries` (default `4`), starting at `initialDelayMs` (default `3000`) and capped at `maxDelayMs` (default `30000`). A `Retry-After` header (seconds or HTTP date) wins over the computed delay but is still capped by `maxDelayMs`. The caller's `signal` aborts any in-flight retry wait and rethrows as `AbortError`. The media URL is resolved once by the caller, so retries only resend the small JSON body — they never re-upload media. Non-transient statuses, unprocessable bodies, and empty completions still throw without retry, and the tool registry surfaces any final failure as `isError: true`.
 
 <a id="dev-note"></a>
 ### Dev Note

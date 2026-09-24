@@ -178,7 +178,8 @@ A group collects adjacent process content within one Turn. Step-number changes a
 | Assistant reply | End the preceding group and emit an independent `response` reference. If the same Node has reasoning, append that reasoning before ending the group. |
 | `user`, `steering`, `turn-trigger`, `model-retry`, `turn-error`, `turn-max-tokens`, `turn-tail` | End the preceding group and retain the Node as an independent root. |
 | `turn-process` | Retain the control as an independent root without ending the current group. |
-| Other visible Nodes owned by a Turn, including tools | Append the whole Node to the current group, creating a group if necessary. |
+| Other visible Nodes owned by a Turn, including tools (except see next row) | Append the whole Node to the current group, creating a group if necessary. |
+| `tool-call` whose wire name is in `PROCESS_INDEPENDENT_TOOL_NAMES` (`image_to_prompt`, `video_to_prompt`, `luopan_events`, `luopan_board`) | End the preceding group and retain this Node as an independent root — same as `packages/client/ui-chat/README.md#grouped-rendering`. These rows carry the Turn's reusable product output and stay reachable without expanding. |
 | Node from another Turn or without a Turn | Break the same-Turn sequence. A Node without a Turn remains independent, including an unsplit Assistant. |
 | Hidden Nodes, system prompts, ordinary Context injection, and `permission` commands | Excluded from the grouping input; they neither join nor split a group. |
 

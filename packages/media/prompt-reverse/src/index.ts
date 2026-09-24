@@ -69,6 +69,72 @@ export interface ReversePromptRequest {
   mediaUrl: string
   /** Cooperative cancellation signal from the caller. */
   signal: AbortSignal
+  /** Backoff for transient vendor failures; see {@link ReversePromptRetry}. */
+  retry?: Partial<ReversePromptRetry>
+}
+
+/**
+ * Backoff for a 408/429/5xx status or a network failure. The media URL is
+ * resolved once by the caller, so a retry only resends the small JSON body,
+ * never the upload. A `Retry-After` header wins over the computed delay (still
+ * capped by {@link maxDelayMs}); the caller's signal cuts any wait short.
+ */
+export interface ReversePromptRetry {
+  /** Extra attempts after the first; `0` disables retry. */
+  maxRetries: number
+  /** Delay before the first retry; doubles per attempt. */
+  initialDelayMs: number
+  /** Cap on a single wait. */
+  maxDelayMs: number
+}
+
+/**
+ * Defaults sized for Ark's `RequestBurstTooFast`: its burst window outlasts a
+ * sub-second chat-style backoff, and the tool budget (180s for video, spent
+ * mostly on upload) leaves room for roughly 3+6+12+24s of waiting.
+ */
+const DEFAULT_RETRY: ReversePromptRetry = { maxRetries: 4, initialDelayMs: 3_000, maxDelayMs: 30_000 }
+
+/** Statuses a later attempt can plausibly clear. */
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599)
+}
+
+/**
+ * Parse `Retry-After` (seconds or HTTP date) into milliseconds.
+ * @returns the delay, or `undefined` when absent or malformed.
+ */
+function retryAfterMs(response: Response): number | undefined {
+  const raw = response.headers?.get('retry-after')?.trim()
+  if (raw === undefined || raw.length === 0) return undefined
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  const date = Date.parse(raw)
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now())
+}
+
+/** Wait `ms`, rejecting with the signal's abort reason as an `AbortError`. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abortError = (): Error => {
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      return error
+    }
+    if (signal.aborted) {
+      reject(abortError())
+      return
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(abortError())
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 /**
@@ -132,7 +198,8 @@ export function resolveReversePromptApiKey(
  * Non-2xx status, an unprocessable or invalid-JSON body, and an empty
  * completion all throw (the tool registry turns a throw into `isError: true`).
  * An abort is rethrown unchanged so the caller still sees cancellation rather
- * than a vendor outage.
+ * than a vendor outage. A 408/429/5xx status or a network failure is retried
+ * per {@link ReversePromptRetry} before the last attempt's error is thrown.
  *
  * The request is a bare `fetch` on purpose: the vendor's media content block
  * (`image_url`, `video_url`) is not part of the `@ai-sdk/openai-compatible`
@@ -141,6 +208,26 @@ export function resolveReversePromptApiKey(
  * @returns the complete reversed text.
  */
 export async function requestReversePrompt(request: ReversePromptRequest): Promise<string> {
+  const retry = { ...DEFAULT_RETRY, ...request.retry }
+  for (let attempt = 0; ; attempt++) {
+    const outcome = await attemptReversePrompt(request)
+    if (outcome.ok) return outcome.text
+    if (!outcome.retryable || attempt >= retry.maxRetries) throw outcome.error
+    const backoff = retry.initialDelayMs * 2 ** attempt
+    await sleep(Math.min(retry.maxDelayMs, outcome.retryAfterMs ?? backoff), request.signal)
+  }
+}
+
+/** One attempt's result; a retryable failure carries the vendor's `Retry-After`, if any. */
+type AttemptOutcome =
+  | { ok: true; text: string }
+  | { ok: false; error: Error; retryable: boolean; retryAfterMs?: number | undefined }
+
+/**
+ * One request/decode round. Aborts are thrown, never returned, so they skip
+ * the retry loop.
+ */
+async function attemptReversePrompt(request: ReversePromptRequest): Promise<AttemptOutcome> {
   const { toolName, vendorLabel, signal } = request
   let response: Response
   try {
@@ -163,7 +250,11 @@ export async function requestReversePrompt(request: ReversePromptRequest): Promi
     })
   } catch (error: unknown) {
     if (isAbortError(error)) throw error
-    throw new Error(`${toolName}: ${vendorLabel} API request failed: ${String(error)}`)
+    return {
+      ok: false,
+      retryable: true,
+      error: new Error(`${toolName}: ${vendorLabel} API request failed: ${String(error)}`),
+    }
   }
 
   if (!response.ok) {
@@ -174,7 +265,12 @@ export async function requestReversePrompt(request: ReversePromptRequest): Promi
       if (isAbortError(error)) throw error
       // Body unread: keep the HTTP status as the failure.
     }
-    throw new Error(`${toolName}: ${vendorLabel} API ${response.status}: ${text.slice(0, 400)}`)
+    return {
+      ok: false,
+      retryable: isRetryableStatus(response.status),
+      retryAfterMs: retryAfterMs(response),
+      error: new Error(`${toolName}: ${vendorLabel} API ${response.status}: ${text.slice(0, 400)}`),
+    }
   }
 
   let json: unknown
@@ -197,5 +293,5 @@ export async function requestReversePrompt(request: ReversePromptRequest): Promi
   if (text.length === 0) {
     throw new Error(`${toolName}: ${vendorLabel} API returned an empty completion`)
   }
-  return text
+  return { ok: true, text }
 }

@@ -112,6 +112,7 @@
   margin-left: auto;
   padding: 2px 8px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-bg-layer-2, #f0f0f3);
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
@@ -190,6 +191,7 @@
 .badge {
   padding: 2px 8px;
   border-radius: 999px;
+  corner-shape: round;
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;

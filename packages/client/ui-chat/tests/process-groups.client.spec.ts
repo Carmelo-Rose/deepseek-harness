@@ -311,6 +311,15 @@ describe('Definition-owned Chat process groups', () => {
     expect(source.getSnapshot()?.data.summary.runningDetail).toBe('pwd')
   })
 
+  it('keeps product-output Tool rows outside process groups', () => {
+    const { store } = harness([tool('a', 2), tool('card', 3, 'video_to_prompt'), tool('b', 4)])
+    expect(store.entries.map(entry => entry.kind)).toEqual(['group', 'node', 'group'])
+    expect(store.entries[1]).toEqual({ kind: 'node', key: 'card' })
+    const groups = store.entries.filter(entry => entry.kind === 'group')
+    expect(groups.flatMap(group => store.groupSource(group.key).getSnapshot()?.members.map(member => member.key)))
+      .toEqual(['a', 'b'])
+  })
+
   it('splits reasoning from replies and starts later groups after tools and steering in one Step', () => {
     const { store } = harness([separator(0, true), assistant('think', 'progress'), tool('a', 3), separator(4, true), tool('b', 5)])
     expect(store.entries.map(entry => entry.kind)).toEqual(['node', 'group', 'node', 'group', 'node', 'group'])

@@ -542,6 +542,18 @@ describe('video_to_prompt upload seam', () => {
 })
 
 describe('video_to_prompt vendor failures', () => {
+  /** Run a call whose vendor keeps failing past the prompt-reverse backoff (3+6+12+24s). */
+  async function callThroughRetries(args: Record<string, unknown>): Promise<Awaited<ReturnType<typeof call>>> {
+    vi.useFakeTimers()
+    try {
+      const pending = call('video_to_prompt', args)
+      await vi.advanceTimersByTimeAsync(45_000)
+      return await pending
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
   it('fails loud when apiKey is explicitly empty and the env var is unset', async () => {
     await fiber.dispose()
     fiber = await ctx.plugin(ToolVideoToPrompt, { apiKey: '', apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
@@ -558,7 +570,7 @@ describe('video_to_prompt vendor failures', () => {
 
   it('reports a non-2xx vendor status with the body prefix', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('quota exhausted', { status: 429 })))
-    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    const out = await callThroughRetries({ videoUrl: 'https://cdn.example/clip.mp4' })
     expect(out.isError).toBe(true)
     expect(out.concludesTurn).toBeUndefined()
     expect(text(out)).toContain('video API 429: quota exhausted')
@@ -566,7 +578,7 @@ describe('video_to_prompt vendor failures', () => {
 
   it('reports a rejected request as a vendor failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
-    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    const out = await callThroughRetries({ videoUrl: 'https://cdn.example/clip.mp4' })
     expect(out.isError).toBe(true)
     expect(text(out)).toContain('video API request failed')
   })
@@ -631,7 +643,7 @@ describe('video_to_prompt vendor failures', () => {
       status: 500,
       text: async () => { throw new Error('disk full') },
     })))
-    const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+    const out = await callThroughRetries({ videoUrl: 'https://cdn.example/clip.mp4' })
     expect(out.isError).toBe(true)
     expect(text(out)).toContain('video API 500')
   })
