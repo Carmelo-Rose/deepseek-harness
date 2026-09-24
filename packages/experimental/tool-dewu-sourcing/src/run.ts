@@ -3,10 +3,12 @@
  * through the Dewu bridge, ask the Ark judge whether any Top5 result is the
  * same product, and append the conclusion to the durable report.
  *
- * Offers are screened one at a time per phone. A configured `devices` list
+ * Offers are searched one at a time per phone. A configured `devices` list
  * runs one worker per adb serial; an empty list is one worker on bridge.py's
  * default first device. Each worker waits a jittered gap between its own
- * searches. A Dewu risk-control block (exit 2) or a missing serial (exit 3
+ * searches. The Top5 judgement needs no phone, so it runs in the background
+ * and the phone moves straight on to its next search; the run settles once
+ * every judgement has been recorded. A Dewu risk-control block (exit 2) or a missing serial (exit 3
  * `device_unavailable`) stops only that worker and returns its in-flight
  * offer to the shared queue. Remaining workers drain returned offers after
  * current searches settle; stopped devices are not retried and captchas are
@@ -173,7 +175,33 @@ async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCar
 }
 
 /**
- * Screen one offer: search Dewu with its main image, then judge the Top5.
+ * One offer after its Dewu search: either already concluded (empty result,
+ * nothing to compare), or waiting on the vision judge. The judge needs no
+ * phone, so the caller runs it off the device's critical path.
+ */
+type SearchedOffer =
+  | { readonly kind: 'settled', readonly row: SourcingRow }
+  | { readonly kind: 'judge', readonly judge: () => Promise<SourcingRow> }
+
+/**
+ * The durable `failed` row for an offer whose search or judge threw.
+ * @param item - the offer being screened.
+ * @param error - what went wrong.
+ * @returns a row the next run re-screens.
+ */
+function failedRow(item: CatalogItem, error: unknown): SourcingRow {
+  return {
+    offerId: item.offerId,
+    title: item.title,
+    productUrl: item.productUrl,
+    status: 'failed',
+    note: error instanceof Error ? error.message : String(error),
+  }
+}
+
+/**
+ * Search Dewu with one offer's main image on one phone, and hand back the
+ * Top5 judgement as a separate step that no longer needs the phone.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
  * @param apiKey - Ark bearer token for the judge.
@@ -181,9 +209,9 @@ async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCar
  * @param item - the offer being screened, with its main image already on disk.
  * @param signal - cooperative cancellation.
  * @param serial - adb serial this offer should run on; omitted for the default device.
- * @returns the offer's durable conclusion.
+ * @returns the settled row, or the pending judgement that yields it.
  */
-async function screenOffer(
+async function searchOffer(
   ctx: Context,
   config: ResolvedSourcingConfig,
   apiKey: string,
@@ -191,7 +219,7 @@ async function screenOffer(
   item: CatalogItem,
   signal: AbortSignal,
   serial?: string,
-): Promise<SourcingRow> {
+): Promise<SearchedOffer> {
   const base = { offerId: item.offerId, title: item.title, productUrl: item.productUrl }
   const extension = extname(item.imagePath).toLowerCase() === '.png' ? '.png' : '.jpg'
   const imageFile = join('images', `${item.offerId}${extension}`)
@@ -209,42 +237,50 @@ async function screenOffer(
   }
 
   if (manifest.empty || manifest.top5.length === 0) {
-    return { ...base, ...evidence, status: 'qualified', note: manifest.empty ? '得物未找到相似商品' : '结果页未解析到商品卡' }
+    return {
+      kind: 'settled',
+      row: { ...base, ...evidence, status: 'qualified', note: manifest.empty ? '得物未找到相似商品' : '结果页未解析到商品卡' },
+    }
   }
 
-  const candidates = await loadJudgeCandidates(search.runDir, manifest.top5)
-  if (candidates.length === 0) {
-    return { ...base, ...evidence, status: 'failed', note: '得物 Top5 没有可比对的裁图，无法判定同款' }
+  // The crops live in the bridge run dir, which the next search on this phone
+  // does not touch, so reading them later from the judge is safe.
+  const judge = async (): Promise<SourcingRow> => {
+    const candidates = await loadJudgeCandidates(search.runDir, manifest.top5)
+    if (candidates.length === 0) {
+      return { ...base, ...evidence, status: 'failed', note: '得物 Top5 没有可比对的裁图，无法判定同款' }
+    }
+    const query = await readFile(item.imagePath)
+    const outcome = await judgeSameProduct(
+      { baseUrl: config.judgeBaseUrl, model: config.judgeModel, timeoutMs: config.judgeTimeoutMs },
+      apiKey,
+      {
+        data: query,
+        /* v8 ignore next -- extension is remapped to `.png` / `.jpg` above, both present in MEDIA_TYPE_BY_EXTENSION */
+        mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg',
+      },
+      candidates,
+      signal,
+    )
+    switch (outcome.kind) {
+      case 'none':
+        return { ...base, ...evidence, status: 'qualified', note: `Top${String(manifest.top5.length)} 内无同款` }
+      case 'match':
+        return {
+          ...base,
+          ...evidence,
+          status: 'matched',
+          matchRank: outcome.rank,
+          matchTitle: manifest.top5.find(card => card.rank === outcome.rank)?.title ?? '',
+        }
+      case 'failed':
+        return { ...base, ...evidence, status: 'failed', note: outcome.reason }
+      /* v8 ignore next -- closed JudgeOutcome union; assertNever is the exhaustiveness backstop */
+      default:
+        return assertNever(outcome, 'judgeSameProduct outcome')
+    }
   }
-  const query = await readFile(item.imagePath)
-  const outcome = await judgeSameProduct(
-    { baseUrl: config.judgeBaseUrl, model: config.judgeModel, timeoutMs: config.judgeTimeoutMs },
-    apiKey,
-    {
-      data: query,
-      /* v8 ignore next -- extension is remapped to `.png` / `.jpg` above, both present in MEDIA_TYPE_BY_EXTENSION */
-      mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg',
-    },
-    candidates,
-    signal,
-  )
-  switch (outcome.kind) {
-    case 'none':
-      return { ...base, ...evidence, status: 'qualified', note: `Top${String(manifest.top5.length)} 内无同款` }
-    case 'match':
-      return {
-        ...base,
-        ...evidence,
-        status: 'matched',
-        matchRank: outcome.rank,
-        matchTitle: manifest.top5.find(card => card.rank === outcome.rank)?.title ?? '',
-      }
-    case 'failed':
-      return { ...base, ...evidence, status: 'failed', note: outcome.reason }
-    /* v8 ignore next -- closed JudgeOutcome union; assertNever is the exhaustiveness backstop */
-    default:
-      return assertNever(outcome, 'judgeSameProduct outcome')
-  }
+  return { kind: 'judge', judge }
 }
 
 /**
@@ -342,9 +378,34 @@ export async function runSourcing(
     await writeSourcingReport(reportDir, { ...state, rows })
   })
 
+  // Judgements run in the background so a phone starts its next search while
+  // the vision model is still looking at the previous Top5. Each promise
+  // carries its own handler at once; a report-write failure is kept and
+  // rethrown after every judgement has settled.
+  const judgements: Promise<void>[] = []
+  const judgementErrors: unknown[] = []
+  // A row whose report write rejects is kept as a `failed` row instead, so one
+  // bad write costs that offer a re-screen rather than the whole run.
+  const recordOrFail = async (item: CatalogItem, row: SourcingRow): Promise<void> => {
+    try {
+      await recordRow(row)
+    } catch (error: unknown) {
+      await recordRow(failedRow(item, error))
+    }
+  }
+  const settleInBackground = (item: CatalogItem, judge: () => Promise<SourcingRow>): void => {
+    judgements.push(
+      judge()
+        .catch((error: unknown) => failedRow(item, error))
+        .then(row => recordOrFail(item, row))
+        .catch((error: unknown) => { judgementErrors.push(error) }),
+    )
+  }
+
   /**
    * Drain the offer queue on one phone until it is empty, cancelled, or that
-   * phone hits a risk-control / missing-device stop.
+   * phone hits a risk-control / missing-device stop. The phone is released as
+   * soon as its Dewu search settles; the judgement finishes in the background.
    * @param serial - adb serial for this worker, or undefined for the default device.
    */
   const runWorker = async (serial: string | undefined): Promise<void> => {
@@ -357,8 +418,9 @@ export async function runSourcing(
         return
       }
       searchedSerials.add(serial)
+      let searched: SearchedOffer
       try {
-        await recordRow(await screenOffer(ctx, config, apiKey, reportDir, item, signal, serial))
+        searched = await searchOffer(ctx, config, apiKey, reportDir, item, signal, serial)
       } catch (error: unknown) {
         if (error instanceof BridgeCliError && (error.exitCode === 2 || error.deviceUnavailable)) {
           await returnItem(item)
@@ -366,14 +428,11 @@ export async function runSourcing(
           stoppedSerials.add(serial)
           return
         }
-        await recordRow({
-          offerId: item.offerId,
-          title: item.title,
-          productUrl: item.productUrl,
-          status: 'failed',
-          note: error instanceof Error ? error.message : String(error),
-        })
+        await recordOrFail(item, failedRow(item, error))
+        continue
       }
+      if (searched.kind === 'settled') await recordOrFail(item, searched.row)
+      else settleInBackground(item, searched.judge)
     }
   }
 
@@ -394,6 +453,8 @@ export async function runSourcing(
       // A stopped device may return its item after another worker saw an empty queue.
       activeSlots = activeSlots.filter(serial => !stoppedSerials.has(serial))
     }
+    await Promise.all(judgements)
+    if (judgementErrors.length > 0) throw judgementErrors[0]
     await writeSourcingReport(reportDir, { ...state, rows })
   }
 
