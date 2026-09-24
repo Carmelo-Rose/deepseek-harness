@@ -19,6 +19,8 @@ import { handleAdminRequest, isAdminPath, shouldOfferConsole } from './admin-rou
 import type { GatewayConfig } from './config.ts'
 import { readBody } from './http-body.ts'
 import { renderAccountPage, renderLoginPage, renderStatusPage } from './login-page.ts'
+import { handleLuopanDelivery, LUOPAN_DELIVERIES_PATH } from './luopan-deliveries.ts'
+import { reportDestination, signReportReturn, verifyReportReturn } from './report-return.ts'
 import { proxyHttp, proxyUpgrade } from './proxy.ts'
 import {
   clearedSessionCookie, GATEWAY_COOKIE, mintSession, readCookie, serializeSessionCookie, verifySession,
@@ -93,15 +95,18 @@ export class Gateway {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? '/', 'http://gateway.invalid').pathname
+    const requestUrl = new URL(req.url ?? '/', 'http://gateway.invalid')
+    const path = requestUrl.pathname
+    const returnValue = requestUrl.searchParams.get('returnTo')
+    const returnTo = verifyReportReturn(this.secret, returnValue) === undefined ? '' : returnValue!
     if (path === LOGIN_PATH) {
       if (req.method === 'GET' || req.method === 'HEAD') {
         const current = this.sessionUser(req)
         if (current !== undefined) {
-          sendHtml(res, 200, renderAccountPage(current))
+          sendHtml(res, 200, renderAccountPage(current, returnTo))
           return
         }
-        sendHtml(res, 200, renderLoginPage())
+        sendHtml(res, 200, renderLoginPage(undefined, returnTo))
         return
       }
       if (req.method === 'POST') {
@@ -118,7 +123,14 @@ export class Gateway {
         res.end()
         return
       }
-      redirect(res, LOGIN_PATH, { 'set-cookie': clearedSessionCookie() })
+      redirect(res, returnTo === '' ? LOGIN_PATH : `${LOGIN_PATH}?${new URLSearchParams({ returnTo })}`, { 'set-cookie': clearedSessionCookie() })
+      return
+    }
+    // The collector's delivery route answers before the login cookie check:
+    // it carries its own loopback-plus-token authentication. Everything else
+    // on this listener requires a signed-in user.
+    if (path === LUOPAN_DELIVERIES_PATH) {
+      await handleLuopanDelivery(req, res, { config: this.config, supervisor: this.supervisor })
       return
     }
     const user = this.sessionUser(req)
@@ -132,6 +144,16 @@ export class Gateway {
       await handleAdminRequest(req, res, { config: this.config, supervisor: this.supervisor, user })
       return
     }
+    const destination = reportDestination(req.url ?? '/')
+    if (destination !== undefined) {
+      const session = new URL(destination, 'http://gateway.invalid').searchParams.get('session')!
+      const laneName = session.slice('luopan-'.length, -11)
+      if (this.config.luopan?.lanes[laneName]?.recipients.some(recipient => recipient.user === user) !== true) {
+        const signed = signReportReturn(this.secret, destination, this.config.sessionMaxAgeMs)
+        sendHtml(res, 403, renderAccountPage(user, signed, true))
+        return
+      }
+    }
     await this.forward(req, res, user)
   }
 
@@ -142,6 +164,9 @@ export class Gateway {
       return
     }
     const form = new URLSearchParams(body)
+    const returnValue = form.get('returnTo')
+    const destination = verifyReportReturn(this.secret, returnValue)
+    const returnTo = destination === undefined ? '' : returnValue!
     const name = (form.get('user') ?? '').trim()
     const password = form.get('password') ?? ''
     // Reloaded per attempt, so `adduser` takes effect without a restart.
@@ -150,19 +175,21 @@ export class Gateway {
     const ok = record !== undefined && await verifyPassword(password, record.password)
     if (!ok) {
       console.log(`gateway: failed login for ${JSON.stringify(name)} from ${req.socket.remoteAddress ?? 'unknown'}`)
-      sendHtml(res, 401, renderLoginPage('用户名或密码不正确。'))
+      sendHtml(res, 401, renderLoginPage('用户名或密码不正确。', returnTo))
       return
     }
     console.log(`gateway: ${name} signed in from ${req.socket.remoteAddress ?? 'unknown'}`)
     const session = mintSession(this.secret, name, this.config.sessionMaxAgeMs)
-    redirect(res, '/', { 'set-cookie': serializeSessionCookie(session) })
+    redirect(res, destination ?? '/', { 'set-cookie': serializeSessionCookie(session) })
   }
 
   /** Turn away an unauthenticated request without letting it reach a backend. */
   private refuse(req: IncomingMessage, res: ServerResponse, path: string): void {
     const navigational = (req.method === 'GET' || req.method === 'HEAD') && !path.startsWith('/api')
     if (navigational) {
-      redirect(res, LOGIN_PATH)
+      const destination = reportDestination(req.url ?? '/')
+      const returnTo = destination === undefined ? undefined : signReportReturn(this.secret, destination, this.config.sessionMaxAgeMs)
+      redirect(res, returnTo === undefined ? LOGIN_PATH : `${LOGIN_PATH}?${new URLSearchParams({ returnTo })}`)
       return
     }
     res.writeHead(401, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })

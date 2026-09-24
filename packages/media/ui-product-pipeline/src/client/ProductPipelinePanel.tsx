@@ -13,7 +13,7 @@
 
 import { useEffect, useId, useMemo, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
-  Button, IconCloseOutline16, IconRefreshOutline14, ImageLightbox,
+  Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, ImageLightbox,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -314,7 +314,7 @@ export function ProductPipelinePanel({
           aria-label={t('panel.close')}
           onClick={() => { onDismiss(true) }}
         >
-          <IconCloseOutline16 size={14} />
+          <IconCloseOutlineRegular size={14} />
         </button>
       </div>
       <div className={css.body}>
@@ -338,7 +338,7 @@ export function ProductPipelinePanel({
                 disabled={candidatesLoading}
                 onClick={onRefreshCandidates}
               >
-                <IconRefreshOutline14 />
+                <IconRefreshOutlineRegular />
               </button>
             </span>
           </div>
@@ -378,7 +378,7 @@ export function ProductPipelinePanel({
                   disabled={templatesLoading}
                   onClick={onRefreshTemplates}
                 >
-                  <IconRefreshOutline14 />
+                  <IconRefreshOutlineRegular />
                 </button>
               )}
             </div>

@@ -20,7 +20,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCloseOutline16, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2PanelBox } from '@deepseek-ai/dsh-image2-mode/types'
@@ -336,7 +336,7 @@ function SplitStage({ preview, src, locked, edits, openRatio, onOpenRatio, t }: 
                 data-image2-split-remove
                 onClick={() => { edits.remove(panel.id) }}
               >
-                <IconCloseOutline16 size={10} />
+                <IconCloseOutlineRegular size={10} />
               </button>
               <PanelRatioBadge
                 ratio={panel.ratio}
@@ -404,7 +404,7 @@ function SplitDialog({ preview, src, onCancel, onConfirm, edits, t }: {
             aria-label={t('split.close')}
             onClick={onCancel}
           >
-            <IconCloseOutline16 size={14} />
+            <IconCloseOutlineRegular size={14} />
           </button>
         </div>
         {src !== null && (

@@ -13,7 +13,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type { ProductPipelineResult, ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline'
 import { DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID } from '@deepseek-ai/dsh-product-pipeline'
-import { defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
+import { backgroundJobToolOutputSchema, defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 
 declare module '@deepseek-ai/dsh-jobs' {
@@ -194,14 +194,7 @@ export function apply(ctx: Context, _config: Config): void {
       },
     },
     output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          kind: { type: 'string', required: true, enum: ['background'] },
-          jobId: { type: 'string', required: true },
-        },
-      },
+      schema: backgroundJobToolOutputSchema(),
       render: (_args, value) => [{
         type: 'text',
         text: `started background product-set job ${value.jobId}; `
@@ -242,7 +235,7 @@ export function apply(ctx: Context, _config: Config): void {
       const id = jobs.start({
         kind: 'product-set',
         label: `product-set ${relativePath}`,
-        ...exec.agent ? { owner: exec.agent } : {},
+        ...exec.agent ? { owner: exec.agent.id } : {},
         run: () => ({
           cancel: () => { controller.abort() },
           done: ctx.productPipeline.run({
@@ -256,21 +249,21 @@ export function apply(ctx: Context, _config: Config): void {
           }).then(
             result => ({
               status: 'completed' as const,
-              output: renderProductSetJobOutput(result),
+              result: renderProductSetJobOutput(result),
               ...result.failedBranches.length > 0 || result.failedMain.length > 0 || result.failedSlots.length > 0
                 ? { detail: 'partial-success' }
                 : {},
             }),
             (error: unknown) => {
               if (controller.signal.aborted) {
-                return { status: 'killed' as const, detail: 'cancelled', output: '商品套图已取消。' }
+                return { status: 'killed' as const, detail: 'cancelled', result: '商品套图已取消。' }
               }
               const failure = error instanceof Error ? error : new Error(String(error))
               const reason = briefReason(failure.message) || '未知错误'
               return {
                 status: 'failed' as const,
                 detail: failure.message,
-                output: `${relativePath} 套图没生成成功：${reason}。`,
+                result: `${relativePath} 套图没生成成功：${reason}。`,
               }
             },
           ),

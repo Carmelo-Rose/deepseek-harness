@@ -47,25 +47,38 @@ export async function composeWhiteMaster(sourcePath: string, cutout: Buffer, out
 }
 
 /**
- * Tighten the product matte by stretching alpha between floor and ceiling.
- * @param foreground - RGBA product layer.
- * @returns PNG with remapped alpha; RGB unchanged.
+ * Rebuild an RGBA foreground after changing only its alpha channel.
+ * @param foreground - product raster.
+ * @param transform - operation applied to the extracted alpha plane.
+ * @returns PNG bytes with original RGB values and transformed alpha.
  */
-export async function refineProductForeground(foreground: Buffer): Promise<Buffer> {
+async function transformForegroundAlpha(
+  foreground: Buffer,
+  transform: (alpha: Buffer) => Promise<Buffer>,
+): Promise<Buffer> {
   const metadata = await sharp(foreground).metadata()
   if (!metadata.hasAlpha) return sharp(foreground).ensureAlpha().png().toBuffer()
   const [rgb, originalAlpha] = await Promise.all([
     sharp(foreground).removeAlpha().png().toBuffer(),
     sharp(foreground).extractChannel('alpha').png().toBuffer(),
   ])
-  const alpha = await sharp(originalAlpha)
+  const alpha = await transform(originalAlpha)
+  return sharp(rgb).joinChannel(alpha).png().toBuffer()
+}
+
+/**
+ * Tighten the product matte by stretching alpha between floor and ceiling.
+ * @param foreground - RGBA product layer.
+ * @returns PNG with remapped alpha; RGB unchanged.
+ */
+export async function refineProductForeground(foreground: Buffer): Promise<Buffer> {
+  return transformForegroundAlpha(foreground, alpha => sharp(alpha)
     .linear(
       255 / (DELIVERABLE_ALPHA_CEILING - DELIVERABLE_ALPHA_FLOOR),
       (-DELIVERABLE_ALPHA_FLOOR * 255) / (DELIVERABLE_ALPHA_CEILING - DELIVERABLE_ALPHA_FLOOR),
     )
     .png()
-    .toBuffer()
-  return sharp(rgb).joinChannel(alpha).png().toBuffer()
+    .toBuffer())
 }
 
 /**
@@ -74,14 +87,7 @@ export async function refineProductForeground(foreground: Buffer): Promise<Buffe
  * @returns PNG with binary alpha.
  */
 export async function refineSkuForeground(foreground: Buffer): Promise<Buffer> {
-  const metadata = await sharp(foreground).metadata()
-  if (!metadata.hasAlpha) return sharp(foreground).ensureAlpha().png().toBuffer()
-  const [rgb, originalAlpha] = await Promise.all([
-    sharp(foreground).removeAlpha().png().toBuffer(),
-    sharp(foreground).extractChannel('alpha').png().toBuffer(),
-  ])
-  const alpha = await sharp(originalAlpha).threshold(SKU_ALPHA_THRESHOLD).png().toBuffer()
-  return sharp(rgb).joinChannel(alpha).png().toBuffer()
+  return transformForegroundAlpha(foreground, alpha => sharp(alpha).threshold(SKU_ALPHA_THRESHOLD).png().toBuffer())
 }
 
 /**

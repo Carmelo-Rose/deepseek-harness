@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  IconDownloadOutline16, IconInspectOutline12, IconSparkle16, StateDot,
+  IconDownloadOutlineRegular, IconInspectOutlineRegular, IconSparkleRegular, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -44,13 +44,13 @@ export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: Gen
     <article className={css.card} data-tool={toolName} data-state={state}>
       <header className={css.header}>
         <span className={css.icon}>
-          {failed ? <StateDot state="error" /> : stopped ? <StateDot state="warning" /> : <IconSparkle16 size={14} />}
+          {failed ? <StateDot state="error" /> : stopped ? <StateDot state="warning" /> : <IconSparkleRegular size={14} />}
         </span>
         <span className={css.title} title={title}>{title}</span>
         <span className={css.status} role="status">{status}</span>
         {inspect !== undefined && (
           <button type="button" className={css.inspect} aria-label={t('inspect')} onClick={inspect}>
-            <IconInspectOutline12 />
+            <IconInspectOutlineRegular />
           </button>
         )}
       </header>
@@ -86,7 +86,7 @@ export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: Gen
               orientation: t(video.aspectRatio),
             })}</span>
             <a className={css.download} href={source} download={video.file.name}>
-              <IconDownloadOutline16 size={14} />
+              <IconDownloadOutlineRegular size={14} />
               <span>{t('download')}</span>
             </a>
           </div>

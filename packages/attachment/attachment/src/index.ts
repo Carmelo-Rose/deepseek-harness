@@ -26,6 +26,7 @@ export { longEdgeDimensions, requestImageDimensions } from './request-projection
 export type { ProjectedDimensions } from './request-projection.ts'
 export { displayImageTarget } from './display-projection.ts'
 export type { ImageDisplayPolicy } from './display-projection.ts'
+export { IMAGE_ATTACHMENT_REF_BASE_SCHEMA_PROPERTIES } from './schema.ts'
 export type {
   AttachmentId as AttachmentIdType,
   AdmittedPromptContentPart,

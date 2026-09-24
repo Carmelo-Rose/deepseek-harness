@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { IconCloseOutline16, IconPlusOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { createImage2Store } from './stores.ts'
@@ -55,7 +55,7 @@ export function StructuredAttachments({
             aria-label={label}
             onClick={() => { input.current?.click() }}
           >
-            <IconPlusOutline16 />
+            <IconPlusOutlineRegular />
             <span className={css.hint}>{t('slot.empty.hint')}</span>
           </button>
         ) : (
@@ -68,7 +68,7 @@ export function StructuredAttachments({
               aria-label={t('slot.remove')}
               onClick={() => { setSlot(index, null) }}
             >
-              <IconCloseOutline16 size={12} />
+              <IconCloseOutlineRegular size={12} />
             </button>
           </div>
         )}

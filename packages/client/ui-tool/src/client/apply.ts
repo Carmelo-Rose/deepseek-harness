@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { ToolCallTree } from './tool/ToolCallTree.tsx'
+import { bindToolCallArgumentsPartial } from './tool/tool-call-arguments-partial.ts'
 import { CONVERSATION_NS as NS } from './locale.ts'
 import { askQuestionToolview } from './tool/toolviews/ask-question-row.tsx'
 import { bashToolviewSample } from './tool/toolviews/bash-sample.tsx'
@@ -15,6 +16,7 @@ import { imagePromptToolview } from './tool/toolviews/image-prompt-row.tsx'
 import { readToolview } from './tool/toolviews/read-row.tsx'
 import { readImageToolview } from './tool/toolviews/read-image-row.tsx'
 import { searchToolview } from './tool/toolviews/search-row.tsx'
+import { detailsToolview } from './tool/toolviews/details-row.tsx'
 import { todoToolview } from './tool/toolviews/todo-row.tsx'
 import { videoPromptToolview } from './tool/toolviews/video-prompt-row.tsx'
 import { webToolview } from './tool/toolviews/web-row.tsx'
@@ -37,7 +39,10 @@ export function apply(ctx: ClientContext): void {
     key: 'tool-call',
     locale: NS,
     children: {
-      'tool.call.toolview': { kind: 'keyed', scope: 'session' },
+      'tool.call.toolview': {
+        kind: 'keyed', scope: 'session',
+        inject: { hooks: { toolCallArgumentsPartial: bindToolCallArgumentsPartial } },
+      },
     },
     inject: toolInject,
   }, ToolCallTree))
@@ -51,5 +56,6 @@ export function apply(ctx: ClientContext): void {
   ctx.plugin(searchToolview)
   ctx.plugin(webToolview)
   ctx.plugin(todoToolview)
+  ctx.plugin(detailsToolview)
   ctx.plugin(askQuestionToolview)
 }

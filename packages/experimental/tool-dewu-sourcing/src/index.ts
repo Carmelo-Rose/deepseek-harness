@@ -427,21 +427,21 @@ export function apply(ctx: Context, config: Config): void {
         kind: 'dewu-sourcing',
         label: `dewu-sourcing ${String(catalogs)} catalogs ${String(products)} products`,
         /* v8 ignore next -- owner forwarding needs a live AgentRegistry; unowned jobs cover start/settle here */
-        ...exec.agent ? { owner: exec.agent } : {},
+        ...exec.agent ? { owner: exec.agent.id } : {},
         run: () => ({
           cancel: () => { controller.abort() },
           done: runSourcing(ctx, resolved, { sources }, controller.signal).then(
             result => ({
               status: 'completed' as const,
-              output: renderSourcingJobOutput(result),
+              result: renderSourcingJobOutput(result),
               ...result.stoppedReason === undefined && result.tally.failed === 0 ? {} : { detail: 'partial-success' },
             }),
             (error: unknown) => {
               if (controller.signal.aborted) {
-                return { status: 'killed' as const, detail: 'cancelled', output: '筛款已取消' }
+                return { status: 'killed' as const, detail: 'cancelled', result: '筛款已取消' }
               }
               const failure = error instanceof Error ? error : new Error(String(error))
-              return { status: 'failed' as const, detail: failure.message, output: failure.message }
+              return { status: 'failed' as const, detail: failure.message, result: failure.message }
             },
           ),
         }),

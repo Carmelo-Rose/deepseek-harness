@@ -1,13 +1,12 @@
 {
-  "id": "/",
   "name": "Baoluo Harness",
   "short_name": "Baoluo",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "fullscreen",
   "icons": [
     {
-      "src": "/baoluo-logo.png",
+      "src": "baoluo-logo.png",
       "sizes": "128x128",
       "type": "image/png",
       "purpose": "any"

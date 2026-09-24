@@ -10,19 +10,22 @@
  * Loader fixtures resolve from their package manifest.
  */
 
-import { globSync, readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { globSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { Script } from 'node:vm'
 import ts from 'typescript'
+import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
+import { bundlePatchFiles, bundlePatchPaths } from '../packages/boot/app-boot/src/profile.ts'
 import { cordisConfigFiles } from './cordis-config-files.ts'
-import { isCordisGroupEntry, isJsExpr, loadCordisYaml } from './cordis-yaml.ts'
+import { isAgentPresetEntry, presetDefinitions, isCordisGroupEntry, isJsExpr, loadCordisYaml } from './cordis-yaml.ts'
 
 export interface PackageManifest {
   name?: string
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
-  dsh?: { bundle?: { patch?: string } }
+  dsh?: { bundle?: DshBundleManifest }
 }
 
 export interface PluginReference {
@@ -56,12 +59,18 @@ const CHOOSER_BACKEND_PACKAGES = [
 ]
 const errors: string[] = []
 const pluginReferences: PluginReference[] = []
+const trackedSymlinks = new Set<string>()
 
 if (import.meta.main) {
+  for (const file of trackedSymlinkPathsFromIndex(execFileSync('git', ['ls-files', '--stage', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  }))) trackedSymlinks.add(file)
   const files = cordisConfigFiles(root)
 
   for (const file of files) {
-    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+    const document = loadCordisYaml(readCordisConfig(file, root, trackedSymlinks))
     if (!isUnknownArray(document)) {
       errors.push(`${file}: root must be a Loader entry array`)
       continue
@@ -136,25 +145,28 @@ function validateClientHalvesDeclared(): string[] {
  */
 function validatePresetPlaneSeparation(): string[] {
   const problems: string[] = []
-  // The shipped Web surface is two bundle patch layers over an empty root.
+  // The shipped Web surface is two bundle layers over an empty root; the web
+  // layer is its host patch followed by one patch file per shipped preset.
   const hostFile = 'packages/bundle/base/cordis.patch.yml'
-  const overlayFile = 'packages/bundle/web-app/cordis.patch.yml'
-  const hostRows = rowIds(hostFile)
-  const overlay = loadEntries(overlayFile)
+  const overlayDir = 'packages/bundle/web-app'
+  const overlayManifest = JSON.parse(readFileSync(resolve(root, overlayDir, 'package.json'), 'utf8')) as { dsh: { bundle: DshBundleManifest } }
+  const overlayFiles = bundlePatchFiles(overlayManifest.dsh.bundle).map(file => `${overlayDir}/${file.replace(/^\.\//, '')}`)
   const disabled = new Set<string>()
-  for (const entry of overlay) {
-    if (!isRecord(entry)) continue
-    if (entry.disabled === true && typeof entry.id === 'string') disabled.add(entry.id)
+  const overlayRows = new Set<string>()
+  for (const file of overlayFiles) {
+    for (const entry of loadEntries(file)) {
+      if (!isRecord(entry)) continue
+      if (entry.disabled === true && typeof entry.id === 'string') disabled.add(entry.id)
+    }
+    for (const id of rowIds(file)) overlayRows.add(id)
   }
   // The overlay's own inserts are host-plane too; its disables take them back out.
-  const active = new Set([...hostRows, ...rowIds(overlayFile)].filter(id => !disabled.has(id)))
-  for (const file of globSync('packages/preset/agent-presets/presets/*/agent.cordis.yml', { cwd: root })) {
-    for (const id of rowIds(file)) {
-      if (!active.has(id)) continue
-      problems.push(
-        `${file}: row "${id}" is also active in the host composition; `
-        + 'a row belongs to exactly one plane',
-      )
+  const active = new Set([...rowIds(hostFile), ...overlayRows].filter(id => !disabled.has(id)))
+  for (const file of overlayFiles) {
+    for (const definition of presetDefinitions(loadEntries(file))) {
+      for (const id of collectRowIds(definition.plugins)) {
+        if (active.has(id)) problems.push(`${file}#${definition.id}: row "${id}" is also active in the host composition; a row belongs to exactly one plane`)
+      }
     }
   }
   return problems
@@ -162,8 +174,44 @@ function validatePresetPlaneSeparation(): string[] {
 
 /** Every entry of one config file, or an empty list when it is not an entry array. */
 function loadEntries(file: string): unknown[] {
-  const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+  const document = loadCordisYaml(readCordisConfig(file, root, trackedSymlinks))
   return isUnknownArray(document) ? document : []
+}
+
+/**
+ * Read a Cordis config, following Git symlinks represented as target text on
+ * Windows checkouts configured with `core.symlinks=false`.
+ * @param file - repository-relative config path.
+ * @param repoRoot - repository root containing the config.
+ * @param symlinks - repository-relative paths recorded by Git as symlinks.
+ * @returns the config source text.
+ */
+export function readCordisConfig(file: string, repoRoot: string, symlinks: ReadonlySet<string>): string {
+  const normalized = file.replaceAll('\\', '/')
+  const path = resolve(repoRoot, file)
+  if (!symlinks.has(normalized)) return readFileSync(path, 'utf8')
+  const target = lstatSync(path).isSymbolicLink() ? readlinkSync(path) : readFileSync(path, 'utf8')
+  const resolvedTarget = resolve(dirname(path), target)
+  const relativeTarget = relative(resolve(repoRoot), resolvedTarget)
+  if (relativeTarget === '..' || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) {
+    throw new Error(`${normalized}: tracked symlink target leaves the repository`)
+  }
+  return readFileSync(resolvedTarget, 'utf8')
+}
+
+/**
+ * Extract Git's tracked symbolic-link paths from `ls-files --stage -z` output.
+ * @param index - NUL-delimited Git index records.
+ * @returns slash-normalized paths whose index mode is `120000`.
+ */
+export function trackedSymlinkPathsFromIndex(index: string): Set<string> {
+  const paths = new Set<string>()
+  for (const record of index.split('\0')) {
+    const separator = record.indexOf('\t')
+    if (separator < 0 || !/^120000 [^ ]+ \d+$/.test(record.slice(0, separator))) continue
+    paths.add(record.slice(separator + 1).replaceAll('\\', '/'))
+  }
+  return paths
 }
 
 /**
@@ -173,6 +221,10 @@ function loadEntries(file: string): unknown[] {
  * @returns the declared ids.
  */
 function rowIds(file: string): Set<string> {
+  return collectRowIds(loadEntries(file))
+}
+
+function collectRowIds(rows: unknown): Set<string> {
   const ids = new Set<string>()
   const walk = (value: unknown): void => {
     if (isUnknownArray(value)) {
@@ -181,9 +233,10 @@ function rowIds(file: string): Set<string> {
     }
     if (!isRecord(value)) return
     if (typeof value.id === 'string' && typeof value.name === 'string') ids.add(value.id)
-    for (const child of Object.values(value)) walk(child)
+    walk(value.insert)
+    if (isCordisGroupEntry(value)) walk(value.config)
   }
-  walk(loadEntries(file))
+  walk(rows)
   return ids
 }
 
@@ -198,6 +251,9 @@ function validateEntry(value: unknown, file: string, path: string): void {
     for (let index = 0; index < value.config.length; index++) {
       validateEntry(value.config[index], file, `${path}.config[${index}]`)
     }
+  }
+  if (isAgentPresetEntry(value)) {
+    for (let index = 0; index < value.config.plugins.length; index++) validateEntry(value.config.plugins[index], file, `${path}.config.plugins[${index}]`)
   }
   if (isUnknownArray(value.insert)) {
     for (let index = 0; index < value.insert.length; index++) {
@@ -228,13 +284,13 @@ function validateAppResolution(): string[] {
   const violations: string[] = []
   const bundleManifests = bundleManifestPaths()
   // App overlays (and any config left under apps/cli/config) resolve from the
-  // dsh app's own dependency surface — the profile module fallback mirrors it.
+  // dsh app's own dependency surface — the runtime resolution mirrors it.
   const appManifest = readManifest('apps/cli/package.json')
   const appDependencies = {
     ...appManifest.dependencies,
-    // The fallback also links every in-box bundle's own dependencies
-    // (healProfilesModuleFallback). Optional Profile bundles stay outside the
-    // app installation until that Profile installs them.
+    // Runtime resolution includes every in-box bundle's own dependencies.
+    // Optional Profile bundles stay outside the app installation until that
+    // Profile installs them.
     ...Object.fromEntries(globSync('packages/bundle/*/package.json', { cwd: root })
       .flatMap(file => Object.entries(readManifest(file).dependencies ?? {}))),
   }
@@ -257,10 +313,11 @@ function validateAppResolution(): string[] {
   for (const manifestPath of bundleManifests) {
     const bundleDir = manifestPath.replace(/\/package\.json$/, '')
     const manifest = readManifest(manifestPath)
-    const patch = manifest.dsh?.bundle?.patch
-    if (typeof patch !== 'string') continue
-    const patchFile = relative(root, resolve(root, bundleDir, patch)).replaceAll('\\', '/')
-    const references = pluginReferences.filter(reference => reference.file === patchFile)
+    const bundle = manifest.dsh?.bundle
+    if (bundle === undefined) continue
+    const patchFiles = new Set(bundlePatchPaths(resolve(root, bundleDir), bundle)
+      .map(file => relative(root, file).replaceAll('\\', '/')))
+    const references = pluginReferences.filter(reference => patchFiles.has(reference.file))
     violations.push(...bundlePluginDependencyErrors(manifestPath, manifest, references))
   }
   return violations
@@ -362,7 +419,7 @@ function packageTestManifestPath(file: string): string | undefined {
  */
 export function bundleManifestPaths(repoRoot: string = root): string[] {
   return globSync('packages/*/*/package.json', { cwd: repoRoot })
-    .filter(path => typeof readManifest(path, repoRoot).dsh?.bundle?.patch === 'string')
+    .filter(path => readManifest(path, repoRoot).dsh?.bundle?.patch !== undefined)
     .map(path => path.replaceAll('\\', '/'))
     .sort()
 }

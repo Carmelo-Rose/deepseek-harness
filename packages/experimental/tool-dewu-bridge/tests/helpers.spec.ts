@@ -4,6 +4,7 @@
  * paths that LocalSubprocessRuntime cannot synthesize.
  */
 
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,19 @@ import {
   readManifest,
   resolveConfig,
   runBridgeSearch,
+  warmUpAdbServer,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
+
+const detachedSpawns: { file: string; args: readonly string[]; options: Record<string, unknown> }[] = []
+
+vi.mock('node:child_process', () => ({
+  spawn: (file: string, args: readonly string[], options: Record<string, unknown>) => {
+    detachedSpawns.push({ file, args, options })
+    const child = Object.assign(new EventEmitter(), { unref: () => {} })
+    setImmediate(() => { child.emit('exit', 0, null) })
+    return child
+  },
+}))
 import type { ResolvedConfig } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 
 const resolved: ResolvedConfig = {
@@ -37,11 +50,13 @@ function mockSubprocess(outcome: {
   stderr?: string
   throwOnSpawn?: Error
   onSpawn?: () => void
+  specs?: { env?: Record<string, string> }[]
 }): Context {
   const ctx = new Context()
   ctx.provide('subprocess', {
     resolveExecutable: (name: string) => Promise.resolve(name),
-    spawn: () => {
+    spawn: (spec: { env?: Record<string, string> }) => {
+      outcome.specs?.push(spec)
       outcome.onSpawn?.()
       if (outcome.throwOnSpawn !== undefined) throw outcome.throwOnSpawn
       const stdout = outcome.stdout
@@ -134,6 +149,43 @@ describe('BridgeCliError', () => {
     const device = new BridgeCliError('gone', 3, undefined, true)
     expect(device.deviceUnavailable).toBe(true)
     expect(device.blockedScreenshot).toBeUndefined()
+  })
+})
+
+describe('warmUpAdbServer', () => {
+  it('starts the daemon detached instead of through the managed subprocess seam', async () => {
+    detachedSpawns.length = 0
+    let managedSpawns = 0
+    const ctx = mockSubprocess({ exitCode: 0, stdout: '', stderr: '', onSpawn: () => { managedSpawns += 1 } })
+    await warmUpAdbServer(ctx, new AbortController().signal)
+    // A managed spawn owns its target through a kill-on-close Job whose runner
+    // waits for the Job to empty; the daemon outlives the call and would pin it.
+    expect(managedSpawns).toBe(0)
+    expect(detachedSpawns).toHaveLength(1)
+    expect(detachedSpawns[0]?.args).toEqual(['start-server'])
+    expect(detachedSpawns[0]?.options).toMatchObject({ detached: true, stdio: 'ignore' })
+  })
+
+  it('settles without throwing when the caller aborts before the child exits', async () => {
+    detachedSpawns.length = 0
+    const controller = new AbortController()
+    controller.abort()
+    const ctx = mockSubprocess({ exitCode: 0, stdout: '', stderr: '' })
+    await expect(warmUpAdbServer(ctx, controller.signal)).resolves.toBeUndefined()
+  })
+})
+
+describe('runBridgeSearch child environment', () => {
+  it('forces UTF-8 stdio on bridge.py so non-ASCII diagnostics survive the pipe', async () => {
+    const specs: { env?: Record<string, string> }[] = []
+    const ctx = mockSubprocess({
+      specs,
+      exitCode: 0,
+      stdout: JSON.stringify({ ok: true, run_id: 'r', run_dir: '/r', manifest: '/m' }),
+      stderr: '',
+    })
+    await runBridgeSearch(ctx, resolved, new AbortController().signal, '/img.jpg', 0)
+    expect(specs[0]?.env).toEqual({ PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' })
   })
 })
 

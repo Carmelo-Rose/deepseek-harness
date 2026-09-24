@@ -6,21 +6,14 @@
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
+import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
+import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 
 /** One committed image exactly as the tool's presentationMeta wrote it. */
 export type GeneratedImage = ImageAttachmentRef
 
 /** One failed slot exactly as the tool's presentationMeta wrote it. */
-export interface GeneratedSlotFailure {
-  /** Zero-based slot position. */
-  index: number
-  /** Last failure reason of the slot. */
-  error: string
-  /** Whether `error` traces to the vendor's own response or to this service's own code/config/I-O. */
-  errorSource?: 'vendor' | 'local'
-  /** The vendor's own raw rejection text, present only when its response body carried one. */
-  errorDetail?: string
-}
+export type GeneratedSlotFailure = ImageGenerationSlotFailure
 
 /** Narrowed gallery view of a settled result's meta. */
 export interface GenerateImageGallery {
@@ -111,12 +104,7 @@ export function galleryFromSnapshot(
   for (const slot of snapshot.slots) {
     if (slot.image !== undefined) images.push(slot.image)
     else if (slot.status === 'failed' && slot.error !== undefined) {
-      failedSlots.push({
-        index: slot.index,
-        error: slot.error,
-        ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
-        ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
-      })
+      failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, slot.errorSource, slot.errorDetail))
     }
   }
   if (images.length === 0 && failedSlots.length === 0) return null

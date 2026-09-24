@@ -16,6 +16,30 @@ export const GATEWAY_DIR = resolve(fileURLToPath(import.meta.url), '../..')
 /** Absolute path of the repository the gateway ships inside. */
 export const REPO_ROOT = resolve(GATEWAY_DIR, '..')
 
+/** One tenant receiving a lane's reports. */
+export interface LuopanRecipientConfig {
+  /** Login name of the receiving tenant. */
+  user: string
+  /** Workspace (id or registered path) the daily report Session is restored into; '' leaves the choice to the host plugin. */
+  workspace: string
+}
+
+/** One luopan delivery lane: the only recipient mapping a collector may select. */
+export interface LuopanLaneConfig {
+  /** Tenants receiving this lane's reports, each into its own daily Session; delivered in order. */
+  recipients: readonly LuopanRecipientConfig[]
+  /** compass.db scope prefixes this lane covers; injected into every forwarded delivery. */
+  scopePrefixes: readonly string[]
+}
+
+/** Collector-facing luopan delivery settings. Absent entirely = endpoint disabled. */
+export interface LuopanConfig {
+  /** Absolute path of the shared internal token file; '' disables the endpoint. */
+  tokenFile: string
+  /** Lane name → recipient and scope. A collector can never name a user directly. */
+  lanes: Readonly<Record<string, LuopanLaneConfig>>
+}
+
 /** Fully resolved deployment settings. */
 export interface GatewayConfig {
   /** Bind address of the public listener. */
@@ -69,6 +93,12 @@ export interface GatewayConfig {
   auditFile: string
   /** Absolute path of the generated entitlement catalog the console renders from. */
   entitlementCatalogFile: string
+  /**
+   * Luopan report delivery settings. Optional: a deployment without a
+   * `luopan:` section serves no `/__gw/internal/luopan-deliveries` route at
+   * all, which is the right default for a gateway that has no collector.
+   */
+  luopan?: LuopanConfig
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,6 +154,44 @@ function readStringListMap(source: Record<string, unknown>, key: string): Record
   return map
 }
 
+const LANE_NAME = /^[a-z0-9-]{1,64}$/
+
+function readLanes(source: Record<string, unknown>, key: string): Record<string, LuopanLaneConfig> {
+  const value = source[key]
+  if (value === undefined) return {}
+  if (!isRecord(value)) throw new Error(`gateway config: "${key}" must be a mapping of lane name to its recipient`)
+  const lanes: Record<string, LuopanLaneConfig> = {}
+  for (const [lane, entry] of Object.entries(value)) {
+    if (!LANE_NAME.test(lane)) {
+      throw new Error(`gateway config: "${key}" lane name ${JSON.stringify(lane)} must match ${LANE_NAME.source}`)
+    }
+    if (!isRecord(entry)) throw new Error(`gateway config: "${key}.${lane}" must be a mapping`)
+    lanes[lane] = {
+      recipients: readRecipients(entry, `${key}.${lane}`),
+      scopePrefixes: readStringList(entry, 'scopePrefixes', []),
+    }
+  }
+  return lanes
+}
+
+/** A lane names its tenants as a `recipients` list, or as one inline `user` + `workspace`. */
+function readRecipients(entry: Record<string, unknown>, where: string): LuopanRecipientConfig[] {
+  const list = entry.recipients
+  const raw: unknown[] = list === undefined ? [entry] : Array.isArray(list) ? list : []
+  if (list !== undefined && !Array.isArray(list)) throw new Error(`gateway config: "${where}.recipients" must be a list`)
+  const recipients: LuopanRecipientConfig[] = []
+  for (const [index, item] of raw.entries()) {
+    const at = list === undefined ? where : `${where}.recipients[${String(index)}]`
+    if (!isRecord(item)) throw new Error(`gateway config: "${at}" must be a mapping`)
+    const user = readString(item, 'user', '')
+    if (user === '') throw new Error(`gateway config: "${at}.user" must name the recipient tenant`)
+    if (recipients.some(recipient => recipient.user === user)) throw new Error(`gateway config: "${where}" names ${JSON.stringify(user)} twice`)
+    recipients.push({ user, workspace: readString(item, 'workspace', '') })
+  }
+  if (recipients.length === 0) throw new Error(`gateway config: "${where}" must name at least one recipient`)
+  return recipients
+}
+
 /**
  * Read and validate the deployment configuration.
  * @param file - config path; defaults to `gateway/gateway.config.yaml`.
@@ -145,6 +213,7 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
   const harness = section(parsed, 'harness')
   const sessionSection = section(parsed, 'session')
   const admin = section(parsed, 'admin')
+  const luopan = section(parsed, 'luopan')
 
   // Validated at load rather than at first console request: an empty or
   // misspelled list makes the console unreachable for everyone, and a gateway
@@ -196,5 +265,11 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
     consoleStateFile: resolve(GATEWAY_DIR, 'console-state.yaml'),
     auditFile: resolve(GATEWAY_DIR, 'audit.jsonl'),
     entitlementCatalogFile: resolve(repoRoot, 'docs', 'entitlement-catalog.json'),
+    luopan: {
+      tokenFile: readString(luopan, 'tokenFile', '') === ''
+        ? ''
+        : resolvePatch(readString(luopan, 'tokenFile', '')),
+      lanes: readLanes(luopan, 'lanes'),
+    },
   }
 }

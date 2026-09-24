@@ -13,6 +13,7 @@ import type {
   ConversationPublication, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
+import type { MessageImageLoader } from '../contract/slots.ts'
 import type { ConversationSnapshot } from '../contract/snapshot.ts'
 import type {
   ConversationPromptSnapshot, RequestPromptInspection, SystemPromptNode,
@@ -24,6 +25,7 @@ import { ConversationEventRegistry } from './event-registry.ts'
 import { HistoricalImageCache } from './historical-images.ts'
 import type { HistoricalImageLimits } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
+import { ConversationGroupRegistry } from './group-registry.ts'
 
 /** Observable faces published for one Session's Conversation assembly. */
 export interface ConversationBinding {
@@ -70,7 +72,7 @@ class BoundConversation implements ConversationBinding {
   ): ObservableSnapshot<ConversationViewSnapshotMap[Target] | undefined> {
     let source = this.targetSources.get(target)
     if (source === undefined) {
-      const views = this.viewStore as unknown as { get(key: string): unknown }
+      const views = this.viewStore as { get(key: string): unknown }
       source = {
         getSnapshot: () => views.get(target),
         subscribe: (listener) => {
@@ -179,6 +181,8 @@ export class UiConversation extends Service {
   readonly events: ConversationEventRegistry
   /** Registry of target View definitions. */
   readonly views: ConversationViewRegistry
+  /** Business grouping rules over already materialized target Nodes. */
+  readonly groups: ConversationGroupRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
 
@@ -195,6 +199,7 @@ export class UiConversation extends Service {
     super(ctx, 'uiConversation')
     this.events = new ConversationEventRegistry(ctx)
     this.views = new ConversationViewRegistry(ctx)
+    this.groups = new ConversationGroupRegistry(ctx, this.views)
     this.images = new HistoricalImageCache(ctx, sessions, imageLimits)
     const rebuild = (): void => {
       for (const record of this.bindings.values) record.binding.rebuild()
@@ -211,7 +216,9 @@ export class UiConversation extends Service {
     ctx.effect(() => {
       const disposeEvents = this.events.subscribe(scheduleRebuild)
       const disposeViews = this.views.subscribe(scheduleRebuild)
+      const disposeGroups = this.groups.subscribe(scheduleRebuild)
       return () => {
+        disposeGroups()
         disposeViews()
         disposeEvents()
         for (const record of [...this.bindings.values]) this.drop(record, true)
@@ -235,7 +242,7 @@ export class UiConversation extends Service {
     if (current !== undefined) return current.binding
     const binding = new BoundConversation(
       owner.eventSource,
-      new ConversationNodeAssembler(this.events, this.views),
+      new ConversationNodeAssembler(this.events, this.views, this.groups),
     )
     const record: BindingRecord = { source: owner, binding, disposeScope: () => {} }
     this.bindings.set(owner, record)
@@ -276,6 +283,22 @@ export class UiConversation extends Service {
     variant: ImageDisplayVariant,
   ): string | undefined {
     return this.images.peek(sessionId, attachment, variant)
+  }
+
+  /**
+   * Bind this Session's image URL methods to the loader passed to Conversation targets.
+   * @param sessionId - Session authorization and lifetime scope.
+   * @returns A loader whose resolve and cache-peek operations use this Session.
+   */
+  messageImageLoader(sessionId: SessionId): MessageImageLoader {
+    return Object.assign(
+      (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        this.imageUrl(sessionId, attachment, variant),
+      {
+        peek: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+          this.peekImageUrl(sessionId, attachment, variant),
+      },
+    )
   }
 
   /**

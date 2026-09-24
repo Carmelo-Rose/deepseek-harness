@@ -27,6 +27,7 @@
 
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { LUOPAN_TOKEN_HEADER } from './luopan-deliveries.ts'
 import type { Supervisor, TenantBackend } from './supervisor.ts'
 
 /**
@@ -38,8 +39,14 @@ const HOP_BY_HOP = new Set([
   'te', 'trailer', 'transfer-encoding', 'upgrade',
 ])
 
-/** Request headers the gateway owns rather than relays. */
-const REWRITTEN = new Set(['host', 'origin', 'cookie', 'content-length'])
+/**
+ * Request headers the gateway owns rather than relays. `authorization` and
+ * the luopan internal token are stripped so a browser can never forge the
+ * credential that lets the collector (and the gateway itself) reach a
+ * backend's internal routes; the backend trusts those headers precisely
+ * because this proxy guarantees no browser request carries them.
+ */
+const REWRITTEN = new Set(['host', 'origin', 'cookie', 'content-length', 'authorization', LUOPAN_TOKEN_HEADER])
 
 function backendCookieHeader(backend: TenantBackend): string | undefined {
   if (backend.cookies.size === 0) return undefined

@@ -1,31 +1,18 @@
 import { useState } from 'react'
 import {
-  IconLinkOutline16, IconPaperclipOutline16, IconVideoPromptOutline16, Menu, ModeChip,
+  IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ComposerToolChipInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
 import { extractShareUrl } from './share-link.ts'
 import css from './VideoToPromptChip.module.css'
 
-/** Injected callbacks and sources used by the video-to-prompt composer chip. */
-export interface VideoToPromptChipInjected {
-  /** Take or release composer tool focus for this entry. */
-  setFocus: (id: string | null) => void
-  hooks: {
-    /** The entry id holding composer tool focus, or null while none does. */
-    toolFocus: ObservableSnapshot<string | null>
-    /** Every registered composer tool in row order, for the mode switcher. */
-    toolRoster: ObservableSnapshot<readonly ComposerTool[]>
-  }
-}
-
 /** Video-to-prompt chip props. */
 export type VideoToPromptChipProps =
   PropsRuntime<'conversation.input.left'>
-  & InjectFace<VideoToPromptChipInjected>
+  & InjectFace<ComposerToolChipInjected>
   & PropsLocale<'videoToPrompt'>
 
 /** Which intake the user picked for this request. */
@@ -92,7 +79,7 @@ export function VideoToPromptChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconVideoPromptOutline16 size={14} />}
+          icon={<IconVideoPromptOutlineRegular size={14} />}
           onClick={activate}
         >
           {t('chip.label')}
@@ -103,13 +90,13 @@ export function VideoToPromptChip({
 
   const rows: MenuEntry[] = linkDraft === null
     ? [
-      { id: SOURCE_LINK, label: t('source.link'), icon: <IconLinkOutline16 /> },
-      { id: SOURCE_FILE, label: t('source.file'), icon: <IconPaperclipOutline16 /> },
+      { id: SOURCE_LINK, label: t('source.link'), icon: <IconLinkOutlineRegular /> },
+      { id: SOURCE_FILE, label: t('source.file'), icon: <IconPaperclipOutlineRegular /> },
     ]
     : [{
       id: SOURCE_LINK,
       label: t('source.link.confirm'),
-      icon: <IconLinkOutline16 />,
+      icon: <IconLinkOutlineRegular />,
       disabled: extractShareUrl(linkDraft) === '',
     }]
 
@@ -119,7 +106,7 @@ export function VideoToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutline16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutlineRegular size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <Menu

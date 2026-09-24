@@ -1,7 +1,7 @@
 // generate_image toolview: a prompt-titled batch row (icon + status) whose
 // settled body is the selectable result gallery.
 
-import { IconInspectOutline12, IconSparkle16, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconInspectOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
@@ -73,11 +73,11 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
           ? <StateDot state="error" />
           : reading === 'stopped'
             ? <StateDot state="warning" />
-            : <IconSparkle16 size={14} />}
+            : <IconSparkleRegular size={14} />}
         trailing={inspect !== undefined
           ? (
             <button type="button" className={css.inspect} aria-label={t('row.inspect')} onClick={inspect}>
-              <IconInspectOutline12 />
+              <IconInspectOutlineRegular />
             </button>
           )
           : undefined}

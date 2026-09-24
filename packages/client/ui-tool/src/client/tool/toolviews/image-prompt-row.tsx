@@ -7,7 +7,7 @@
 // itself stays lean.
 
 import type { Context } from '@deepseek-ai/cordis'
-import { IconSparkle16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
@@ -34,7 +34,7 @@ export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: Imag
       t={t}
       variant={model.variant}
       toolName={toolName}
-      icon={<IconSparkle16 size={14} />}
+      icon={<IconSparkleRegular size={14} />}
       title={t(model.titleKey)}
       summary={model.summary}
       bodyRaw={model.bodyRaw}

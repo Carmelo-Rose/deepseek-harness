@@ -11,15 +11,17 @@ it('ships install metadata with the built web application', async () => {
   expect(index).toContain('<link rel="icon" type="image/png" href="/baoluo-logo.png" />')
 
   const manifest: unknown = JSON.parse(await readFile(join(DIST_ROOT, 'manifest.webmanifest'), 'utf8'))
+  // No `id`: a browser resolves an explicit `id` against the start URL's origin,
+  // so only an absent `id`, which defaults to the resolved `start_url`, gives
+  // each mount its own identity. `public-mount.e2e.ts` reads the resolved form.
   expect(manifest).toEqual({
-    id: '/',
     name: 'Baoluo Harness',
     short_name: 'Baoluo',
-    start_url: '/',
-    scope: '/',
+    start_url: './',
+    scope: './',
     display: 'fullscreen',
     icons: [{
-      src: '/baoluo-logo.png',
+      src: 'baoluo-logo.png',
       sizes: '128x128',
       type: 'image/png',
       purpose: 'any',
@@ -28,6 +30,8 @@ it('ships install metadata with the built web application', async () => {
 })
 
 it('ships the Baoluo PNG logo', async () => {
+  const index = await readFile(join(DIST_ROOT, 'index.html'), 'utf8')
+  expect(index).toContain('<link rel="icon" type="image/png" href="./baoluo-logo.png" />')
   const logo = await readFile(join(DIST_ROOT, 'baoluo-logo.png'))
   expect(logo.byteLength).toBeGreaterThan(0)
   expect(logo.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))

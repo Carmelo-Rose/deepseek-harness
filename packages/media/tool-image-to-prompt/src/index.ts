@@ -11,9 +11,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { instructionWithFocus, requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
 
 /** Cordis plugin name. */
@@ -108,25 +108,6 @@ function compactImageRef(imageUrl: string | undefined): string {
 }
 
 /**
- * Latest user-message image in derived session history, searching newest first.
- * @param exec - tool execution that may carry the calling agent.
- * @returns the attachment reference, or undefined when none exists.
- */
-function latestUserImageRef(exec: ToolRunContext): ImageAttachmentRef | undefined {
-  const messages = exec.agent?.session.deriveMessages()
-  if (messages === undefined) return undefined
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message === undefined || message.role !== 'user') continue
-    for (let blockIndex = message.content.length - 1; blockIndex >= 0; blockIndex -= 1) {
-      const block = message.content[blockIndex]
-      if (block?.type === 'image') return block.attachment
-    }
-  }
-  return undefined
-}
-
-/**
  * Resolve the image the vision request will fetch: an explicit fetchable URL,
  * or the latest user-attached session image encoded as a data URL.
  * @param ctx - Cordis context used to read `ctx.attachments` when needed.
@@ -146,7 +127,7 @@ async function resolveVisionImageUrl(
     }
     return given
   }
-  const ref = latestUserImageRef(exec)
+  const ref = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 1)[0]
   if (ref === undefined) {
     throw new Error('image_to_prompt: no image URL and no image in the current session; attach an image or pass imageUrl')
   }

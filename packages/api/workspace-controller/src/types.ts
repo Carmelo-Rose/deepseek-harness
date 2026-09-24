@@ -6,13 +6,16 @@
  */
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { SessionActivity, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 import type { z as zCore } from 'zod'
 
 type ZodIssue = zCore.core.$ZodIssue
 
 export type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+export type {
+  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap,
+} from '@deepseek-ai/dsh-workspace/types'
 export type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
@@ -32,9 +35,19 @@ export interface WorkspaceView {
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap {
+  interface RemoteErrorDetailsMap extends WorkspaceSharedErrorDetailsMap {
     'workspace/invalid-path': { readonly path: string }
     'workspace/name-conflict': { readonly name: string }
+    /**
+     * The Session still has running work — its own turn, a subagent, a
+     * background job, or an active schedule — so archiving was refused
+     * without a write; `activity` names what must stop first.
+     */
+    'workspace/session-active': {
+      readonly sessionId: SessionId
+      readonly activity: readonly SessionActivity[]
+    }
+    /** The Session or its anchor is not in the Workspace's manual order. */
     'workspace/move-invalid': {
       readonly workspaceId: WorkspaceId
       readonly sessionId: SessionId
@@ -44,29 +57,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'directory-picker/unreadable': { readonly path: string }
     'directory-picker/exists': { readonly path: string }
     'directory-picker/create-failed': { readonly path: string }
-    'managed-workspace-unavailable': Record<never, never>
-    'managed-workspace-required': Record<never, never>
-    'workspace-name-invalid': { readonly name: string }
-    'workspace-name-conflict': { readonly name: string; readonly slug?: string }
-    'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
-    'workspace-path-outside-root': {
-      readonly path?: string
-      readonly records?: readonly { readonly workspaceId: WorkspaceId; readonly path: string }[]
-    }
-    'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
-    'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
   }
 }
 
-/** Stable Workspace failure details returned by unary methods. */
-export interface WorkspaceErrorDetailsMap {
-  'bad-request': Record<never, never>
-  'workspace-invalid-path': { readonly path: string }
-  'workspace-not-found': { readonly workspaceId: WorkspaceId }
-  'workspace-name-conflict': { readonly name: string; readonly slug?: string }
+interface WorkspaceSharedErrorDetailsMap {
   'managed-workspace-unavailable': Record<never, never>
   'managed-workspace-required': Record<never, never>
   'workspace-name-invalid': { readonly name: string }
+  'workspace-name-conflict': { readonly name: string; readonly slug?: string }
   'workspace-candidate-not-found': { readonly candidateId: ManagedWorkspaceCandidateId }
   'workspace-path-outside-root': {
     readonly path?: string
@@ -74,6 +72,13 @@ export interface WorkspaceErrorDetailsMap {
   }
   'workspace-in-use': { readonly workspaceId: WorkspaceId; readonly sessionIds: readonly SessionId[] }
   'workspace-retire-failed': { readonly workspaceId: WorkspaceId }
+}
+
+/** Stable Workspace failure details returned by unary methods. */
+export interface WorkspaceErrorDetailsMap extends WorkspaceSharedErrorDetailsMap {
+  'bad-request': Record<never, never>
+  'workspace-invalid-path': { readonly path: string }
+  'workspace-not-found': { readonly workspaceId: WorkspaceId }
   'workspace-move-invalid': {
     readonly workspaceId: WorkspaceId
     readonly sessionId: SessionId
@@ -112,6 +117,14 @@ export interface DirectoryPickerErrorDetailsMap {
 /** Existing directory requested for Workspace adoption. */
 export interface WorkspaceCreateRequest {
   readonly path: string
+}
+
+/** Names chosen by the first-use Client before default Workspace initialization. */
+export interface WorkspaceInitializeDefaultRequest {
+  /** Host rejects blank names, separators, colon, NUL, surrounding whitespace, and trailing dots; OS filename restrictions also apply. */
+  readonly directoryName: string
+  /** Initial display title, retained across language changes. */
+  readonly title: string
 }
 
 /** Created or previously registered Workspace. */
@@ -183,6 +196,14 @@ export interface WorkspaceInsertSessionBeforeRequest {
 /** Session requested for archival from Workspace grouping surfaces. */
 export interface WorkspaceArchiveSessionRequest {
   readonly sessionId: SessionId
+  /**
+   * Stop the Session's running work — its turn, subagent descendants, owned
+   * background jobs, and active schedules — instead of refusing the archive
+   * as `workspace/session-active`. The stops are requested before the
+   * archive write and are not awaited; the response arrives once the archive
+   * set is durable.
+   */
+  readonly stopActivity?: boolean
 }
 
 /** Session requested for restoration from the archived Session list. */
@@ -195,10 +216,27 @@ export interface WorkspaceArchiveValue {
   readonly archivedSessionIds: readonly SessionId[]
 }
 
+/** Session requested for pinning ahead of unpinned Sessions on grouping surfaces. */
+export interface WorkspacePinSessionRequest {
+  readonly sessionId: SessionId
+}
+
+/** Session requested for removal from the pin set. */
+export interface WorkspaceUnpinSessionRequest {
+  readonly sessionId: SessionId
+}
+
+/** Complete pinned Session set after a mutation, most recently pinned first. */
+export interface WorkspacePinValue {
+  readonly pinnedSessionIds: readonly SessionId[]
+}
+
 /** Complete reconnect baseline for Workspace browser state. */
 export interface WorkspaceBaseline {
   readonly items: readonly WorkspaceView[]
   readonly archivedSessionIds: readonly SessionId[]
+  /** Registry-global pin set, most recently pinned first. */
+  readonly pinnedSessionIds: readonly SessionId[]
 }
 
 /** One ordered Workspace change after a generation's baseline. */
@@ -207,6 +245,7 @@ export type WorkspaceFollowIncrement =
   | { readonly type: 'remove'; readonly workspaceId: WorkspaceId }
   | { readonly type: 'order'; readonly workspaceIds: readonly WorkspaceId[] }
   | { readonly type: 'archived'; readonly archivedSessionIds: readonly SessionId[] }
+  | { readonly type: 'pinned'; readonly pinnedSessionIds: readonly SessionId[] }
 
 /** Workspace state stream; every generation starts with exactly one baseline. */
 export type WorkspaceFollowFrame =

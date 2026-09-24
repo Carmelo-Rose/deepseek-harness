@@ -2,7 +2,8 @@ import { Fragment, useCallback, useMemo, useRef, useState, useSyncExternalStore 
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import clsx from 'clsx'
 import { writeClipboard } from '../clipboard.ts'
-import { IconCheckOutline16, IconCopyOutline16 } from '../icons/index.tsx'
+import { CodeToolbar, type CodeToolbarLabels } from '../CodeToolbar.tsx'
+import { IconCheckOutlineRegular, IconCopyOutlineRegular } from '../icons/index.tsx'
 import { Tooltip } from '../Tooltip.tsx'
 import {
   StreamingHighlightSession, grammarLoadCount, highlightToHtml, subscribeGrammarLoaded,
@@ -37,6 +38,10 @@ export interface CodeBlockProps {
   copyLabel: string
   /** Copy-button label during the post-copy confirmation window. */
   copiedLabel: string
+  /** Enable the shared card toolbar and spacing; omit for custom toolbar layouts. */
+  toolbarLabels?: CodeToolbarLabels | undefined
+  /** With toolbarLabels, use the owner's wrapping preference and omit the toolbar's local wrap action. */
+  wrap?: boolean | undefined
 }
 
 /**
@@ -74,7 +79,7 @@ function renderLine(line: readonly HighlightSpan[], index: number): ReactNode {
 }
 
 export function CodeBlock({
-  code, lang, streaming, className, contentRef, lineNumbers = false, showHeader = true, copyLabel, copiedLabel,
+  code, lang, streaming, className, contentRef, lineNumbers = false, showHeader = true, copyLabel, copiedLabel, toolbarLabels, wrap,
 }: CodeBlockProps) {
   const trimmed = code.endsWith('\n') ? code.slice(0, -1) : code
   const sourceLines = lineNumbers ? trimmed.split('\n') : undefined
@@ -159,6 +164,8 @@ export function CodeBlock({
     [streaming, highlighting, streamedBody, trimmed, lang, loaded],
   )
   const [copied, setCopied] = useState(false)
+  const [localWrapped, setWrapped] = useState(true)
+  const wrapped = wrap ?? localWrapped
 
   const onCopy = useCallback(() => {
     if (copied) return
@@ -195,19 +202,25 @@ export function CodeBlock({
   // command — is content, not a listing. It keeps the banner elements (owners
   // style and measure them) but floats the control over the content's top-right
   // corner instead of spending a band of its own above a single row of text.
-  const bare = !lineNumbers && !trimmed.includes('\n') && bannerLabel === undefined
+  // The shared card toolbar keeps its own band.
+  const bare = toolbarLabels === undefined && !lineNumbers && !trimmed.includes('\n') && bannerLabel === undefined
 
   return (
     <div ref={rootRef}
-      className={clsx(css.block, 'md-code-block', lineNumbers && css.numbered, className)}
+      className={clsx(css.block, 'md-code-block', lineNumbers && css.numbered, toolbarLabels !== undefined && css.card, className)}
       data-line-numbers={lineNumbers || undefined}
       data-code-block-bare={bare || undefined}
+      data-code-wrap={toolbarLabels === undefined ? undefined : wrapped}
       style={sourceLines === undefined ? undefined : {
         '--dsl-code-block-line-number-width': `${Math.max(2, String(sourceLines.length).length)}ch`,
       } as CSSProperties}>
       {/* These paired attributes are stable semantic hooks for owner styling and DOM tests. */}
       {showHeader && <div className={clsx(css.bannerWrap, bare && css.bannerWrapBare)}>
-        <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
+        {toolbarLabels !== undefined ? <CodeToolbar
+          lang={lang} labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel}
+          copied={copied} wrapped={wrapped} onCopy={onCopy}
+          onWrap={wrap === undefined ? () => { setWrapped(value => !value) } : undefined}
+        /> : <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
           {bannerLabel !== undefined && <div className={css.infostring}>{bannerLabel}</div>}
           <div className={css.action}>
             <Tooltip label={copied ? copiedLabel : copyLabel} side="bottom">
@@ -217,11 +230,11 @@ export function CodeBlock({
                 aria-label={copied ? copiedLabel : copyLabel}
                 onClick={onCopy}
               >
-                {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
+                {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
               </button>
             </Tooltip>
           </div>
-        </div>
+        </div>}
       </div>}
       <div ref={contentRef} className={css.content} data-code-block-content>{body}</div>
     </div>

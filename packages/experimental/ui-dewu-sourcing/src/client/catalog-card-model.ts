@@ -8,6 +8,7 @@
  */
 
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives'
 
 /** One category that the follow-up card can safely offer. */
 export interface DewuCatalogCategory {
@@ -93,17 +94,6 @@ export function parseDewuCatalogSelection(meta: unknown): DewuCatalogSelection |
   return { url, categories }
 }
 
-/** Flatten settled result blocks through the generic tool-row fallback contract. */
-function resultText(block: CallBlock): string | null {
-  if (!('kind' in block)) return null
-  const parts: string[] = []
-  for (const item of block.content) {
-    parts.push(item.type === 'text' ? item.text : JSON.stringify(item, null, 2))
-  }
-  if (parts.length === 0 && block.error !== undefined) parts.push(`${block.error.name}: ${block.error.code}`)
-  return parts.join('\n') || null
-}
-
 /**
  * Derive a category card state from one frozen tool-call slice.
  * @param block - running call or settled result node.
@@ -111,7 +101,7 @@ function resultText(block: CallBlock): string | null {
  */
 export function dewuCatalogCardModel(block: CallBlock): DewuCatalogCardModel {
   if (!('kind' in block)) return { state: 'running', selection: null, fallbackText: null }
-  const fallbackText = resultText(block)
+  const fallbackText = toolCallResultText(block)
   if (block.isError) return { state: 'error', selection: null, fallbackText }
   const selection = parseDewuCatalogSelection(block.meta)
   return selection === null

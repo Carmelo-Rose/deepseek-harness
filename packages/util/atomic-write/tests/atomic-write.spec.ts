@@ -100,12 +100,20 @@ describe('writeFileAtomic', () => {
     if (process.platform !== 'win32') expect((await stat(target)).mode & 0o777).toBe(0o600)
   })
 
-  it('replaces a symlinked target itself without writing through to the referent', async () => {
+  it('replaces a symlinked target itself without writing through to the referent', async (context) => {
     const dir = await scratch()
     const victim = join(dir, 'victim')
     await writeFile(victim, 'victim-content')
     const target = join(dir, 'doc.yaml')
-    await symlink(victim, target)
+    try {
+      await symlink(victim, target)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error
+        && (error.code === 'EPERM' || error.code === 'EACCES')) {
+        context.skip('The current Windows account cannot create symlinks.')
+      }
+      throw error
+    }
     await writeFileAtomic(target, 'replaced', { mode: 0o600 })
     expect((await lstat(target)).isSymbolicLink()).toBe(false)
     expect(await readFile(target, 'utf8')).toBe('replaced')

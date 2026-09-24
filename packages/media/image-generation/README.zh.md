@@ -35,6 +35,8 @@ kind: "package-reference"
 
 每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 
+`./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
+
 <a id="config"></a>
 ## 配置
 

@@ -1282,7 +1282,9 @@ export class Image2ModeService extends TypertRemoteService {
     session.append('session/title', {
       title: `${IMAGE2_TITLE_PREFIX}${monthDay(Date.now())}`,
       messageSeqs: [],
-      source: { kind: 'fallback' },
+      // A message-less title is only valid as a user rename; the date name is
+      // fixed on purpose, so it also pins against automatic regeneration.
+      source: { kind: 'user' },
     })
   }
 }

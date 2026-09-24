@@ -336,6 +336,8 @@ export class Supervisor {
     const env = {
       ...process.env,
       DSH_HOME: record.home,
+      DSH_LUOPAN_TOKEN_FILE: config.luopan?.tokenFile ?? '',
+      DSH_LUOPAN_SCOPE_PREFIXES: JSON.stringify([...new Set(Object.values(config.luopan?.lanes ?? {}).filter(lane => lane.recipients.some(recipient => recipient.user === record.user)).flatMap(lane => lane.scopePrefixes))]),
       DSH_TENANT_ROOT: workspacesRoot,
       DSH_TENANT_WORKSPACES_ROOT: workspacesRoot,
       DSH_TENANT_SCRATCH_ROOT: scratchRoot,
@@ -356,6 +358,10 @@ export class Supervisor {
     record.ready = false
     record.cookies.clear()
     child.stderr?.on('data', (chunk: Buffer) => { log.write(chunk) })
+    // The readiness parser removes its own stdout listener once the ready line
+    // arrives, so without this the child's stdout is dropped for the rest of its
+    // life. Keep the full transcript in the tenant's log.
+    child.stdout?.on('data', (chunk: Buffer) => { log.write(chunk) })
     child.once('exit', (code, signal) => {
       log.write(`=== exit code=${String(code)} signal=${String(signal)} ===\n`)
       // A stop() that already replaced the record must not be undone here.

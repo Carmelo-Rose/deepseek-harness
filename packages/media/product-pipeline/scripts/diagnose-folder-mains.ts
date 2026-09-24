@@ -7,18 +7,18 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import sharp from 'sharp'
 import {
-  composeCalibratedShadowMain,
   loadCalibratedShadowBundle,
-  scaleAndClipReferenceRect,
   scaleReferenceCoordinate,
   selectAdaptiveWhiteSample,
-  type NormalizedBox,
 } from '../src/calibrated-shadow.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
-import { loadEnv } from './env.ts'
-import { boxFromMask } from './shared.ts'
+import {
+  compareGoldStandardBoxes,
+  diagnoseMainCompose,
+  loadRepoEnv,
+  readMainGateInputs,
+} from './shared.ts'
 
 function analyzeAdaptiveWhiteGates(
   rgb: Buffer,
@@ -85,8 +85,7 @@ function analyzeAdaptiveWhiteGates(
   }
 }
 
-const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
-loadEnv(path.join(repoRoot, '.env'))
+loadRepoEnv(import.meta.url)
 
 const relativePath = process.argv[2]
 if (relativePath === undefined || relativePath.length === 0) {
@@ -130,53 +129,23 @@ for (const stem of files) {
   const v1Path = path.join(mainDir, `${stem}.png`)
   const v1 = readFileSync(v1Path)
   const mask = await requestCutoutBytes(client, v1, `${stem}-whitefield-v1.png`, 'diag-folder', new AbortController().signal)
-  const side = 800
-  const [{ data: rgb, info: rgbInfo }, { data: maskRaw, info: maskInfo }] = await Promise.all([
-    sharp(v1).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
-    sharp(mask).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true }),
-  ])
-  const productBox = boxFromMask(maskRaw, side, maskInfo.channels)
-  const roi = scaleAndClipReferenceRect(preset.roi, side)
-  const goldIds = new Set(preset.goldStandardIds)
-  const goldBoxComparison = bundle.goldStandards
-    .filter(gold => goldIds.has(gold.id))
-    .map((gold) => {
-      const delta = {
-        left: productBox.left - gold.productBox.left,
-        top: productBox.top - gold.productBox.top,
-        width: productBox.width - gold.productBox.width,
-        height: productBox.height - gold.productBox.height,
-      }
-      const tolerance = bundle.gates.productBoxTolerance
-      return {
-        goldId: gold.id,
-        goldBox: gold.productBox,
-        delta,
-        withinTolerance: (Object.keys(delta) as (keyof NormalizedBox)[])
-          .every(key => Math.abs(delta[key]) <= tolerance),
-      }
-    })
+  const { side, rgb, rgbChannels, maskRaw, maskChannels, productBox, roi } = await readMainGateInputs(v1, mask, preset)
+  const goldBoxComparison = compareGoldStandardBoxes(productBox, preset, bundle)
   let adaptiveSample: unknown
   let adaptiveGateStats: Record<string, number> | undefined
   if ('whiteSamplePolicy' in preset) {
     adaptiveGateStats = analyzeAdaptiveWhiteGates(
-      rgb, rgbInfo.channels, maskRaw, maskInfo.channels, side, roi, preset.whiteSamplePolicy,
+      rgb, rgbChannels, maskRaw, maskChannels, side, roi, preset.whiteSamplePolicy,
     )
     try {
       adaptiveSample = selectAdaptiveWhiteSample(
-        rgb, rgbInfo.channels, maskRaw, maskInfo.channels, side, roi, preset.whiteSamplePolicy,
+        rgb, rgbChannels, maskRaw, maskChannels, side, roi, preset.whiteSamplePolicy,
       )
     } catch (error: unknown) {
       adaptiveSample = { error: error instanceof Error ? error.message : String(error) }
     }
   }
-  let compose: { status: string; reason?: string }
-  try {
-    await composeCalibratedShadowMain(v1, mask, bundle, preset)
-    compose = { status: 'ok', reason: 'calibrated-shadow-v2' }
-  } catch (error: unknown) {
-    compose = { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
-  }
+  const compose = await diagnoseMainCompose(v1, mask, bundle, preset)
   const actualVersion = compose.status === 'ok' ? 'calibrated-shadow-v2' : 'whitefield-v1'
   const fallbackReason = compose.status === 'ok' ? undefined : compose.reason
   console.log(JSON.stringify({

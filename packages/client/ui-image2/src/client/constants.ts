@@ -1,13 +1,23 @@
-import type {
-  Image2AspectRatio, Image2Effort, Image2HdSize, Image2ModelCapability, Image2ModelChoice,
-  Image2ModelSelection, Image2VariantCount,
+import {
+  IMAGE2_ASPECT_RATIOS as MODE_IMAGE2_ASPECT_RATIOS,
+  IMAGE2_DEFAULT_MODEL as MODE_IMAGE2_DEFAULT_MODEL,
+  IMAGE2_EFFORT_MODELS as MODE_IMAGE2_EFFORT_MODELS,
+  IMAGE2_HD_SIZES as MODE_IMAGE2_HD_SIZES,
+  IMAGE2_MODEL_CAPABILITIES as MODE_IMAGE2_MODEL_CAPABILITIES,
+  IMAGE2_MODEL_CHOICES as MODE_IMAGE2_MODEL_CHOICES,
+  IMAGE2_MODEL_DEFAULT_EFFORT as MODE_IMAGE2_MODEL_DEFAULT_EFFORT,
+  IMAGE2_MODEL_EFFORT_TIERS as MODE_IMAGE2_MODEL_EFFORT_TIERS,
+  IMAGE2_TEMPLATE_TITLE_MAX as MODE_IMAGE2_TEMPLATE_TITLE_MAX,
+  IMAGE2_VARIANT_COUNTS as MODE_IMAGE2_VARIANT_COUNTS,
+  withDefaultImage2Effort,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2AspectRatio, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 
-/** Aspect ratios accepted by Image2 UI controls; mirrors `IMAGE2_ASPECT_RATIOS` in image2-mode. */
-export const IMAGE2_ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const satisfies readonly Image2AspectRatio[]
+/** Aspect ratios accepted by Image2 UI controls. */
+export const IMAGE2_ASPECT_RATIOS = MODE_IMAGE2_ASPECT_RATIOS
 
-/** Variant counts accepted by Image2 UI controls; mirrors `IMAGE2_VARIANT_COUNTS` in image2-mode. */
-export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const satisfies readonly Image2VariantCount[]
+/** Variant counts accepted by Image2 UI controls. */
+export const IMAGE2_VARIANT_COUNTS = MODE_IMAGE2_VARIANT_COUNTS
 
 /**
  * Width:height pair behind every accepted ratio tag. `satisfies` holds it to
@@ -54,21 +64,16 @@ export function image2RatioShape(ratio: string): readonly [number, number] {
  * The two model names the Image2 UI shows, in menu order. Vendor variant ids
  * never appear here: the Host resolves them from the model + quality pair.
  */
-export const IMAGE2_MODEL_CHOICES = [
-  'gpt-image-2.5', 'gpt-image-2.5-sunburst',
-] as const satisfies readonly Image2ModelChoice[]
+export const IMAGE2_MODEL_CHOICES = MODE_IMAGE2_MODEL_CHOICES
 
 /** The high-definition sizes offered beside the standard option, in menu order. */
-export const IMAGE2_HD_SIZES = ['2K', '4K'] as const satisfies readonly Image2HdSize[]
+export const IMAGE2_HD_SIZES = MODE_IMAGE2_HD_SIZES
 
 /**
- * Models whose vendor route takes a user-chosen effort tier; mirrors
- * `IMAGE2_EFFORT_MODELS` in image2-mode. Plain `gpt-image-2.5` takes no effort
- * menu.
+ * Models whose vendor route takes a user-chosen effort tier. Plain
+ * `gpt-image-2.5` takes no effort menu.
  */
-export const IMAGE2_EFFORT_MODELS = [
-  'gpt-image-2.5-sunburst',
-] as const satisfies readonly Image2ModelChoice[]
+export const IMAGE2_EFFORT_MODELS = MODE_IMAGE2_EFFORT_MODELS
 
 /**
  * Per-model legal effort tiers for the ones in {@link IMAGE2_EFFORT_MODELS}, in
@@ -76,10 +81,7 @@ export const IMAGE2_EFFORT_MODELS = [
  * vendor route takes no `auto`; a model not listed here takes no tier at all
  * and shows no flyout.
  */
-export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
-  'gpt-image-2.5': [],
-  'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
-}
+export const IMAGE2_MODEL_EFFORT_TIERS = MODE_IMAGE2_MODEL_EFFORT_TIERS
 
 /**
  * The effort tier a model starts on when nothing carries across from the
@@ -87,43 +89,28 @@ export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, reado
  * vendor tolerates the field being absent). A model absent here starts with
  * no effort at all.
  */
-export const IMAGE2_MODEL_DEFAULT_EFFORT: Readonly<Partial<Record<Image2ModelChoice, Image2Effort>>> = {
-  'gpt-image-2.5-sunburst': 'high',
-}
+export const IMAGE2_MODEL_DEFAULT_EFFORT = MODE_IMAGE2_MODEL_DEFAULT_EFFORT
 
 /**
- * Complete a selection the UI built with the product default effort tier, the
- * mirror of `withDefaultImage2Effort` in image2-mode. Every path that
- * materializes a selection rather than carrying the live one — the entitlement
- * fallback, a template's forced route — runs through here, so a sunburst
- * selection is never left without the tier its flyout shows.
+ * Complete a selection the UI built with the product default effort tier.
  * @param selection - the selection to complete.
  * @returns the same selection, or a frozen copy carrying the default tier.
  */
 export function image2WithDefaultEffort(selection: Image2ModelSelection): Image2ModelSelection {
-  if (selection.effort !== undefined) return selection
-  const effort = IMAGE2_MODEL_DEFAULT_EFFORT[selection.model]
-  return effort === undefined ? selection : Object.freeze({ ...selection, effort })
+  return withDefaultImage2Effort(selection)
 }
 
 /**
- * Per-model quality tiers the Image2 UI shows; mirrors `IMAGE2_MODEL_CAPABILITIES`
- * in image2-mode. The quality menu and the model-switch rules read from this,
- * so an HD-only model never shows a standard row and vice versa.
+ * Per-model quality tiers the Image2 UI shows. The quality menu and model
+ * switch rules use this table, so an HD-only model never shows a standard row.
  */
-export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
-  'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
-  'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
-}
+export const IMAGE2_MODEL_CAPABILITIES = MODE_IMAGE2_MODEL_CAPABILITIES
 
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'
 
-/** The Image2 default: GPT Image 2.5 at standard quality; mirrors `IMAGE2_DEFAULT_MODEL` in image2-mode. */
-export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2.5',
-  quality: 'standard',
-})
+/** The Image2 default: GPT Image 2.5 at standard quality. */
+export const IMAGE2_DEFAULT_MODEL = MODE_IMAGE2_DEFAULT_MODEL
 
 /** Trigger-source name owning `@subject` candidates and chips. */
 export const IMAGE2_SUBJECT_SOURCE = 'image2-subject'
@@ -137,5 +124,5 @@ export const IMAGE2_SUBJECT_HISTORY_LIMIT = 12
 /** Reference images one Image2 request may carry, subjects included; mirrors the kernel cap. */
 export const IMAGE2_MAX_IMAGES = 6
 
-/** Longest title a saved template may carry; mirrors `IMAGE2_TEMPLATE_TITLE_MAX` in image2-mode. */
-export const IMAGE2_TEMPLATE_TITLE_MAX = 40
+/** Longest title a saved template may carry. */
+export const IMAGE2_TEMPLATE_TITLE_MAX = MODE_IMAGE2_TEMPLATE_TITLE_MAX

@@ -6,14 +6,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  composeCalibratedShadowMain,
   loadCalibratedShadowBundle,
   type LoadedCalibratedShadowBundle,
 } from '../src/calibrated-shadow.ts'
 import { readAnglePrototypePluginConfigFromEnv, resolveAnglePrototypeConfig } from '../src/angle-reference.ts'
 import { buildAnglePrototypeBank, extractAnglePrototypeFeatures, scorePrototypeMatch } from '../src/angle-prototype.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
-import { loadEnv } from './env.ts'
+import { diagnoseMainCompose, loadRepoEnv } from './shared.ts'
 
 async function tryCompose(
   bundle: LoadedCalibratedShadowBundle,
@@ -23,16 +22,11 @@ async function tryCompose(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const preset = bundle.presets.find(candidate => candidate.approved && candidate.angleSlot === angleSlot)
   if (preset === undefined) return { ok: false, reason: `missing preset for slot ${angleSlot}` }
-  try {
-    await composeCalibratedShadowMain(v1, mask, bundle, preset)
-    return { ok: true }
-  } catch (error: unknown) {
-    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
-  }
+  const result = await diagnoseMainCompose(v1, mask, bundle, preset)
+  return result.status === 'ok' ? { ok: true } : { ok: false, reason: result.reason }
 }
 
-const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
-loadEnv(path.join(repoRoot, '.env'))
+loadRepoEnv(import.meta.url)
 
 const relativePath = process.argv[2]
 const stems = process.argv.slice(3)

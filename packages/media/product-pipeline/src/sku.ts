@@ -3,34 +3,28 @@
  * @module @deepseek-ai/dsh-product-pipeline/sku
  */
 
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
-import { downloadComfyOutput, loadComfyWorkflow, runComfyWorkflow, uploadComfyInput } from './comfyui.ts'
+import { downloadComfyOutput } from './comfyui.ts'
 import { composeSkuFromField, composeSquareDeliverable } from './compose.ts'
 import type { CutoutClient } from './cutout.ts'
 import { requestCutoutBytes } from './cutout.ts'
-import { parseWhiteFieldQaReport, WHITE_FIELD_MAIN_PARAMS } from './main.ts'
+import { runWhiteFieldWorkflow, WHITE_FIELD_MAIN_PARAMS } from './main.ts'
 import type { WhiteFieldQaReport } from './main.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
+import { retryWhiteFieldRequest } from './whitefield-retry.ts'
 
 /** SKU field params: same as main except `SHADOW_GAIN` flattens the contact shadow. */
 export const WHITE_FIELD_SKU_FIELD_PARAMS = {
   ...WHITE_FIELD_MAIN_PARAMS,
   SHADOW_GAIN: 64,
 } as const
-
-function sourceMimeType(file: string): string {
-  const extension = path.extname(file).toLowerCase()
-  if (extension === '.png') return 'image/png'
-  if (extension === '.webp') return 'image/webp'
-  return 'image/jpeg'
-}
 
 /** Whole-frame deshadowed plate. */
 export interface WhiteFieldSkuFieldResult {
@@ -52,35 +46,22 @@ export async function requestWhiteFieldSkuField(
   source: SourceImage,
   signal: AbortSignal,
 ): Promise<WhiteFieldSkuFieldResult> {
-  let lastFailure = ''
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      return await timeStage('whitefield.sku', { stem: source.stem, attempt }, async () => {
-        const extension = path.extname(source.path).toLowerCase() || '.jpg'
-        const inputImage = await uploadComfyInput(
-          comfy,
-          await readFile(source.path),
-          `${source.hash}${extension}`,
-          sourceMimeType(source.path),
-          signal,
-        )
-        const workflow = await loadComfyWorkflow(workflowsDir, 'product-sku-field', {
-          INPUT_IMAGE: inputImage,
-          OUTPUT_PREFIX: `dsh-product-pipeline/sku/${source.hash.slice(0, 16)}_field`,
-          ...WHITE_FIELD_SKU_FIELD_PARAMS,
-        })
-        const result = await runComfyWorkflow(comfy, workflow, signal)
-        const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
-        const field = result.outputs.find(output => output.nodeId === '15')
-        if (field === undefined) throw new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
-        return { image: await downloadComfyOutput(comfy, field, signal), qa }
-      })
-    } catch (error: unknown) {
-      if (signal.aborted) throw error
-      lastFailure = error instanceof Error ? error.message : String(error)
-    }
-  }
-  throw new Error(`product-pipeline: WhiteField SKU field failed three times: ${lastFailure}`)
+  return retryWhiteFieldRequest(signal, 'WhiteField SKU field', attempt =>
+    timeStage('whitefield.sku', { stem: source.stem, attempt }, async () => {
+      const { result, qa } = await runWhiteFieldWorkflow(
+        comfy,
+        workflowsDir,
+        source,
+        signal,
+        'product-sku-field',
+        `dsh-product-pipeline/sku/${source.hash.slice(0, 16)}_field`,
+        WHITE_FIELD_SKU_FIELD_PARAMS,
+      )
+      const field = result.outputs.find(output => output.nodeId === '15')
+      if (field === undefined) throw new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
+      return { image: await downloadComfyOutput(comfy, field, signal), qa }
+    }),
+  )
 }
 
 /** One SKU deliverable in staging. */

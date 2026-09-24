@@ -18,6 +18,7 @@ describe('ui-sidebar-documentpreview host apply', () => {
       apply: (hostCtx: Context) => {
         apply(hostCtx, {
           office: { maxCachedEntries: 8, maxCachedBytes: 64 * 1024 * 1024, maxPending: 8, maxReaders: 32 },
+          excel: { maxBytes: 16 * 1024 * 1024, maxCells: 250_000, timeoutMs: 15_000 },
         })
       },
     })

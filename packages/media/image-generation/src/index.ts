@@ -13,6 +13,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
+import type { ImageGenerationErrorSource as SlotFailureSource } from './slot-result.ts'
 
 /** Aspect ratios the vendor accepts, in UI display order. */
 export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
@@ -64,7 +65,7 @@ export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
  * is what failed. Surfaced so a consumer can tell an operator-visible
  * misconfiguration apart from a vendor outage or content rejection.
  */
-export type ImageGenerationErrorSource = 'vendor' | 'local'
+export type ImageGenerationErrorSource = SlotFailureSource
 
 /**
  * Vendor models that carry output size as pixel dimensions inside `aspectRatio`

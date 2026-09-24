@@ -1,0 +1,10 @@
+version: 1
+scenario: luopan-report-event
+profile: sdk
+composition: sdk-upload
+recording: live
+environment:
+  DSH_SNAPSHOT_FEEDBACK: '0'
+  DSH_SNAPSHOT_LUOPAN: '1'
+header:
+  class: sdk-upload

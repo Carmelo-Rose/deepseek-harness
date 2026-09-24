@@ -4,17 +4,13 @@
  *   node --import tsx packages/media/product-pipeline/scripts/diagnose-test222-mains.ts
  */
 import { existsSync, readFileSync } from 'node:fs'
-import sharp from 'sharp'
 import {
-  composeCalibratedShadowMain,
   loadCalibratedShadowBundle,
-  scaleAndClipReferenceRect,
   selectAdaptiveWhiteSample,
-  type NormalizedBox,
 } from '../src/calibrated-shadow.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
 import { loadEnv } from './env.ts'
-import { boxFromMask } from './shared.ts'
+import { compareGoldStandardBoxes, diagnoseMainCompose, readMainGateInputs } from './shared.ts'
 
 loadEnv('D:/hyk_sort/apps/deepseek-harness/.env')
 loadEnv(new URL('../../../../.env', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, '$1'))
@@ -36,47 +32,17 @@ for (const [stem, v1Rel, presetId] of cases) {
   if (preset === undefined) throw new Error(`missing preset ${presetId}`)
   const v1 = readFileSync(`${base}${v1Rel}`)
   const mask = await requestCutoutBytes(client, v1, `${stem}-whitefield-v1.png`, 'diag222', new AbortController().signal)
-  const side = 800
-  const [{ data: rgb, info: rgbInfo }, { data: maskRaw, info: maskInfo }] = await Promise.all([
-    sharp(v1).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
-    sharp(mask).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true }),
-  ])
-  const productBox = boxFromMask(maskRaw, side, maskInfo.channels)
-  const roi = scaleAndClipReferenceRect(preset.roi, side)
+  const { side, rgb, rgbChannels, maskRaw, maskChannels, productBox, roi } = await readMainGateInputs(v1, mask, preset)
   let adaptiveSample: unknown
   try {
     adaptiveSample = selectAdaptiveWhiteSample(
-      rgb, rgbInfo.channels, maskRaw, maskInfo.channels, side, roi, preset.whiteSamplePolicy,
+      rgb, rgbChannels, maskRaw, maskChannels, side, roi, preset.whiteSamplePolicy,
     )
   } catch (error: unknown) {
     adaptiveSample = { error: error instanceof Error ? error.message : String(error) }
   }
-  const goldIds = new Set(preset.goldStandardIds)
-  const goldBoxComparison = bundle.goldStandards
-    .filter(gold => goldIds.has(gold.id))
-    .map((gold) => {
-      const delta = {
-        left: productBox.left - gold.productBox.left,
-        top: productBox.top - gold.productBox.top,
-        width: productBox.width - gold.productBox.width,
-        height: productBox.height - gold.productBox.height,
-      }
-      const tolerance = bundle.gates.productBoxTolerance
-      return {
-        goldId: gold.id,
-        goldBox: gold.productBox,
-        delta,
-        withinTolerance: (Object.keys(delta) as (keyof NormalizedBox)[])
-          .every(key => Math.abs(delta[key]) <= tolerance),
-      }
-    })
-  let compose: { status: string; reason?: string }
-  try {
-    await composeCalibratedShadowMain(v1, mask, bundle, preset)
-    compose = { status: 'ok', reason: 'calibrated-shadow-v2' }
-  } catch (error: unknown) {
-    compose = { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
-  }
+  const goldBoxComparison = compareGoldStandardBoxes(productBox, preset, bundle)
+  const compose = await diagnoseMainCompose(v1, mask, bundle, preset)
   console.log(JSON.stringify({
     stem,
     presetId,

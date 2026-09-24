@@ -29,7 +29,11 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { AuthorizedLuopanReport } from './report-access.ts'
 import {
+  countReportBatchEvents,
+  listReportBatchEvents,
+  listReportBoardScopes,
   EVENT_TYPES,
   RANK_CHANGES,
   countBoardRows,
@@ -72,6 +76,8 @@ export interface Config {
   dbPath?: string
   /** `scope_key` prefix used when a call names none; `video` excludes the retired `card_order_*` boards. */
   defaultScopePrefix?: string
+  /** Prefixes this deployment permits; an empty list denies every query. */
+  allowedScopePrefixes?: string[]
   /** Rounds `luopan_runs` returns when the call names no limit. */
   runsLimit?: number
   /** Events `luopan_events` returns when the call names no limit. */
@@ -102,6 +108,7 @@ export interface Config {
 export const Config: Schema<Config> = z.object({
   dbPath: z.string().default('D:\\workspace\\claude\\code\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   defaultScopePrefix: z.string().default('video').description('scope_key prefix used when a call names none (video excludes the retired card_order_* boards).'),
+  allowedScopePrefixes: z.array(z.string()).default(['video']).description('Authorized scope prefixes; empty denies every query.'),
   runsLimit: z.number().default(10).description('Rounds luopan_runs returns when the call names no limit.'),
   eventsLimit: z.number().default(50).description('Events luopan_events returns when the call names no limit.'),
   boardLimit: z.number().default(30).description('Board rows luopan_board returns when the call names no limit.'),
@@ -130,9 +137,16 @@ export function resolveConfig(config: Config): ResolvedConfig {
   if (attachImages !== 'auto' && attachImages !== 'always' && attachImages !== 'never') {
     throw new Error(`tool-luopan: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
   }
+  const allowedScopePrefixes = config.allowedScopePrefixes ?? ['video']
+  if (allowedScopePrefixes.some(prefix => prefix.trim() === '')) throw new Error('tool-luopan: allowedScopePrefixes cannot contain empty prefixes')
+  const defaultScopePrefix = config.defaultScopePrefix ?? 'video'
+  if (allowedScopePrefixes.length > 0 && !allowedScopePrefixes.some(prefix => defaultScopePrefix.startsWith(prefix))) {
+    throw new Error('tool-luopan: defaultScopePrefix must be within allowedScopePrefixes')
+  }
   return {
+    allowedScopePrefixes,
     dbPath: config.dbPath ?? 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db',
-    defaultScopePrefix: config.defaultScopePrefix ?? 'video',
+    defaultScopePrefix,
     runsLimit: config.runsLimit ?? 10,
     eventsLimit: config.eventsLimit ?? 50,
     boardLimit: config.boardLimit ?? 30,
@@ -302,6 +316,18 @@ const IMAGE_RESULT_PROPERTIES = {
   imagesVisibleToModel: { type: 'boolean', required: true },
 } as const
 
+/** JSON schema fragments shared by event-feed and board-slice results. */
+const IMAGE_RESULT_IDENTITY_PROPERTIES = {
+  runId: { type: 'string', required: true },
+  label: { type: 'string', required: true },
+  scopePrefix: { type: 'string', required: true },
+} as const
+
+const IMAGE_RESULT_TOTAL_PROPERTIES = {
+  total: { type: 'integer', required: true },
+  ...IMAGE_RESULT_PROPERTIES,
+} as const
+
 /** JSON schema fragment for one product trend. */
 const TREND_SCHEMA = {
   type: 'object',
@@ -437,6 +463,33 @@ export function apply(ctx: Context, config: Config): void {
     connection = undefined
   }, 'tool-luopan: compass.db connection')
 
+  const authorize = async (
+    args: {
+      reportId?: string
+      scopePrefix?: string
+      runId?: string
+    },
+    exec: ToolRunContext,
+  ): Promise<{
+    scopePrefix: string
+    report?: AuthorizedLuopanReport
+  }> => {
+    let report: AuthorizedLuopanReport | undefined
+    if (args.reportId !== undefined) {
+      const access = ctx.get('luopanReportAccess')
+      if (access === undefined || exec.agent === undefined) throw new Error('luopan: report not found')
+      report = await access.resolve(exec.agent.session.id, args.reportId)
+      if (report.runIds.length === 0) throw new Error('luopan: report has no collection rounds')
+      if (args.runId !== undefined && !report.runIds.includes(args.runId)) throw new Error('luopan: round is outside this report')
+    }
+    const scopePrefix = args.scopePrefix ?? report?.scopePrefixes[0] ?? resolved.defaultScopePrefix
+    if (!resolved.allowedScopePrefixes.some(prefix => scopePrefix.startsWith(prefix))
+      || (report !== undefined && !report.scopePrefixes.some(prefix => scopePrefix.startsWith(prefix)))) {
+      throw new Error('luopan: scope is not authorized')
+    }
+    return { scopePrefix, ...report === undefined ? {} : { report } }
+  }
+
   /**
    * Spend the image budget on the rows one result carries and decide whether
    * the stored pictures also reach the model. Shared by the two tools that
@@ -470,6 +523,7 @@ export function apply(ctx: Context, config: Config): void {
       + '用户问「最近采了几轮」「最新一轮是什么时候」「有哪些榜单」时调用。'
       + '拿到 run_id 后可以传给 luopan_events 看那一轮的具体异动。',
     parameters: {
+      reportId: { type: 'string', description: 'Published report number in the current task. Pins queries to that report; use the number quoted in the user request.' },
       scopePrefix: {
         type: 'string',
         description: 'Optional scope_key prefix, e.g. `video_order` (overall boards), `video_acc` (apparel-accessory leaf boards), or `card_order` (the retired product-card boards). Defaults to the configured prefix.',
@@ -490,10 +544,17 @@ export function apply(ctx: Context, config: Config): void {
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘采集轮次', kind: 'other', rawInput: args.scopePrefix ?? resolved.defaultScopePrefix }),
     presentResult: () => ({ card: 'generic', title: '罗盘采集轮次' }),
-    execute(args): Promise<LuopanRunsValue> {
-      const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
+    async execute(args, exec: ToolRunContext): Promise<LuopanRunsValue> {
+      const { scopePrefix, report } = await authorize(args, exec)
       const limit = checkLimit('luopan_runs', args.limit ?? resolved.runsLimit, MAX_ROWS)
-      return Promise.resolve({ scopePrefix, runs: listRuns(database(), { scopePrefix, limit }) })
+      if (report === undefined) return { scopePrefix, runs: listRuns(database(), { scopePrefix, limit }) }
+      const db = database()
+      const runs = [...report.runIds].sort().reverse().slice(0, limit).map(runId => ({
+        runId, label: roundLabel(runId),
+        events: countReportBatchEvents(db, { batchId: report.batchId, scopePrefix, runId, sort: 'delta', offset: 0, limit }),
+        scopeKeys: listReportBoardScopes(db, [runId], [scopePrefix]),
+      }))
+      return { scopePrefix, runs }
     },
   }))
 
@@ -506,6 +567,7 @@ export function apply(ctx: Context, config: Config): void {
       + 'withImages=true 才把那些图喂给模型（张数与体积有上限，超限的图会跳过）。'
       + '返回后把榜单整理成清单输出给用户。',
     parameters: {
+      reportId: { type: 'string', description: 'Published report number in the current task. Pins queries to that report; use the number quoted in the user request.' },
       runId: { type: 'string', description: 'Optional round id from `luopan_runs`. Omit to read the newest round under the scope prefix.' },
       scopePrefix: { type: 'string', description: 'Optional scope_key prefix restricting the boards read. Defaults to the configured prefix.' },
       category: { type: 'string', description: 'Optional category substring matched against the first-level, second-level, third-level, and leaf category names.' },
@@ -518,12 +580,9 @@ export function apply(ctx: Context, config: Config): void {
         type: 'object',
         additionalProperties: false,
         properties: {
-          runId: { type: 'string', required: true },
-          label: { type: 'string', required: true },
-          scopePrefix: { type: 'string', required: true },
+          ...IMAGE_RESULT_IDENTITY_PROPERTIES,
           events: { type: 'array', items: EVENT_SCHEMA, required: true },
-          total: { type: 'integer', required: true },
-          ...IMAGE_RESULT_PROPERTIES,
+          ...IMAGE_RESULT_TOTAL_PROPERTIES,
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatEvents({
@@ -545,10 +604,10 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => ({ card: 'generic', title: '罗盘榜单异动', kind: 'other', rawInput: args.runId ?? '最新一轮' }),
     presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单异动', content: cardContent(result) }),
     async execute(args, exec: ToolRunContext): Promise<LuopanEventsValue> {
-      const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
+      const { scopePrefix, report } = await authorize(args, exec)
       const limit = checkLimit('luopan_events', args.limit ?? resolved.eventsLimit, MAX_ROWS)
       const db = database()
-      const runId = args.runId ?? latestRunId(db, scopePrefix)
+      const runId = args.runId ?? (report === undefined ? latestRunId(db, scopePrefix) : report.runIds.at(-1))
       if (runId === undefined) {
         throw new Error(`luopan_events: scope 前缀 ${scopePrefix} 下没有任何采集轮次；先用 luopan_runs 确认有哪些榜单和轮次`)
       }
@@ -558,10 +617,16 @@ export function apply(ctx: Context, config: Config): void {
         ...args.category === undefined ? {} : { category: args.category },
         ...args.eventType === undefined ? {} : { eventType: args.eventType },
       }
-      const events = listEvents(db, { ...filter, limit })
-      const total = countEvents(db, filter)
+      const frozen = report === undefined ? undefined : {
+        batchId: report.batchId, scopePrefix, sort: 'delta' as const, offset: 0, limit,
+        ...args.runId === undefined ? {} : { runId: args.runId },
+        ...args.category === undefined ? {} : { category: args.category },
+        ...args.eventType === undefined ? {} : { eventType: args.eventType },
+      }
+      const events = frozen === undefined ? listEvents(db, { ...filter, limit }) : listReportBatchEvents(db, frozen)
+      const total = frozen === undefined ? countEvents(db, filter) : countReportBatchEvents(db, frozen)
       const attached = await resolveImages(events, args.withImages === true, exec)
-      return { runId, label: roundLabel(runId), scopePrefix, events, total, ...attached }
+      return { runId, label: report === undefined ? roundLabel(runId) : report.runIds.map(roundLabel).join(' / '), scopePrefix, events, total, ...attached }
     },
   }))
 
@@ -577,6 +642,7 @@ export function apply(ctx: Context, config: Config): void {
       + '卡片默认挂返回行的商品主图；withImages=true 才把那些图喂给模型'
       + '（张数与体积有上限，超限的图会跳过）。',
     parameters: {
+      reportId: { type: 'string', description: 'Published report number in the current task. Pins queries to that report; use the number quoted in the user request.' },
       runId: { type: 'string', description: 'Optional round id from `luopan_runs`. Omit to read the newest round that captured a board under the scope prefix.' },
       scopePrefix: { type: 'string', description: 'Optional scope_key prefix restricting the boards read. Defaults to the configured prefix.' },
       category: { type: 'string', description: 'Optional category substring matched against the scope_key itself and the four category-name columns, e.g. `防晒口罩`.' },
@@ -591,12 +657,9 @@ export function apply(ctx: Context, config: Config): void {
         type: 'object',
         additionalProperties: false,
         properties: {
-          runId: { type: 'string', required: true },
-          label: { type: 'string', required: true },
-          scopePrefix: { type: 'string', required: true },
+          ...IMAGE_RESULT_IDENTITY_PROPERTIES,
           boards: { type: 'array', items: BOARD_SLICE_SCHEMA, required: true },
-          total: { type: 'integer', required: true },
-          ...IMAGE_RESULT_PROPERTIES,
+          ...IMAGE_RESULT_TOTAL_PROPERTIES,
         },
       },
       render: (args, value) => appendVisibleImages(textBlocks(formatBoard({
@@ -622,11 +685,11 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => ({ card: 'generic', title: '罗盘榜单名次', kind: 'other', rawInput: args.category ?? args.runId ?? '最新一轮' }),
     presentResult: (_args, result) => ({ card: 'generic', title: '罗盘榜单名次', content: cardContent(result) }),
     async execute(args, exec: ToolRunContext): Promise<LuopanBoardValue> {
-      const scopePrefix = args.scopePrefix ?? resolved.defaultScopePrefix
+      const { scopePrefix, report } = await authorize(args, exec)
       const limit = checkLimit('luopan_board', args.limit ?? resolved.boardLimit, MAX_ROWS)
       const range = resolveBoardRange(args)
       const db = database()
-      const runId = args.runId ?? latestSnapshotRunId(db, scopePrefix)
+      const runId = args.runId ?? (report === undefined ? latestSnapshotRunId(db, scopePrefix) : report.runIds.at(-1))
       if (runId === undefined) {
         throw new Error(`luopan_board: scope 前缀 ${scopePrefix} 下没有任何榜单快照；先用 luopan_runs 确认有哪些榜单和轮次`)
       }
@@ -652,6 +715,8 @@ export function apply(ctx: Context, config: Config): void {
       + '知道商品 ID 就传 productId，只知道名字就传 title 做模糊匹配（两者必须且只能给一个）。'
       + '快照表没有商品维度索引，一次调用大约要一秒，属正常。',
     parameters: {
+      reportId: { type: 'string', description: 'Published report number in the current task. Pins queries to that report; use the number quoted in the user request.' },
+      scopePrefix: { type: 'string', description: 'Optional authorized scope prefix; defaults to this report or deployment scope.' },
       productId: { type: 'string', description: 'Exact Douyin product id. Mutually exclusive with `title`.' },
       title: { type: 'string', description: 'Title substring resolved to the most-observed matching products. Mutually exclusive with `productId`.' },
       limit: { type: 'integer', description: 'Optional number of products a title match may resolve to.' },
@@ -670,7 +735,8 @@ export function apply(ctx: Context, config: Config): void {
     isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '罗盘商品走势', kind: 'other', rawInput: args.productId ?? args.title }),
     presentResult: () => ({ card: 'generic', title: '罗盘商品走势' }),
-    execute(args): Promise<LuopanProductValue> {
+    async execute(args, exec: ToolRunContext): Promise<LuopanProductValue> {
+      const { scopePrefix, report } = await authorize(args, exec)
       const { productId, title } = args
       let selector: ProductSelector
       if (productId !== undefined) {
@@ -682,7 +748,14 @@ export function apply(ctx: Context, config: Config): void {
         throw new Error('luopan_product: 必须提供 productId 或 title 其中一个')
       }
       const limit = checkLimit('luopan_product', args.limit ?? resolved.productLimit, MAX_PRODUCTS)
-      const products = findProductTrends(database(), { selector, limit, maxPoints: resolved.productPoints })
+      const throughRunId = report === undefined ? undefined : [...report.runIds].sort().at(-1)
+      const products = findProductTrends(database(), {
+        selector,
+        limit,
+        maxPoints: resolved.productPoints,
+        scopePrefixes: [scopePrefix],
+        ...(throughRunId === undefined ? {} : { throughRunId }),
+      })
       const label = selector.kind === 'id' ? `productId=${selector.productId}` : `title 含「${selector.title}」`
       return Promise.resolve({ selector: label, products })
     },

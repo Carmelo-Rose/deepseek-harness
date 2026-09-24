@@ -1,16 +1,14 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  IconCheckOutline16, IconCopyOutline16, Tooltip, writeClipboard,
+  IconCheckOutlineRegular, IconCopyOutlineRegular, Tooltip, useCopyFeedback,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
 } from '../contract/slots.ts'
-import { conversationPhase } from '../contract/snapshot.ts'
 import { resolveActiveView } from '../view-selection.ts'
 import { DefaultConversationViews } from './DefaultConversationViews.tsx'
 import css from './ConversationRoot.module.css'
@@ -55,9 +53,6 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
     })
 }
 
-/** How long the copy button shows the success check, in ms. */
-const COPIED_FEEDBACK_MS = 1000
-
 /**
  * Header "copy session id" control: writes the session id to the clipboard and
  * flips to a check glyph for a moment on success. A refused write leaves the
@@ -70,30 +65,7 @@ function HeaderSessionIdCopy({ sessionId, t }: {
   sessionId: SessionId
   t: ConversationSessionHeaderProps['t']
 }) {
-  const [copied, setCopied] = useState(false)
-  const copyPending = useRef(false)
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const copyEpoch = useRef(0)
-  useEffect(() => () => {
-    copyEpoch.current += 1
-    copyPending.current = false
-    if (copyTimer.current !== null) clearTimeout(copyTimer.current)
-  }, [])
-  const onCopy = useCallback(() => {
-    if (copied || copyPending.current) return
-    const epoch = copyEpoch.current
-    copyPending.current = true
-    void writeClipboard(sessionId).then((ok) => {
-      if (epoch !== copyEpoch.current) return
-      copyPending.current = false
-      if (!ok) return
-      setCopied(true)
-      copyTimer.current = window.setTimeout(() => {
-        copyTimer.current = null
-        setCopied(false)
-      }, COPIED_FEEDBACK_MS)
-    })
-  }, [copied, sessionId])
+  const { copied, onCopy } = useCopyFeedback(sessionId)
   const label = copied ? t('copied') : t('header.copySessionId')
   return (
     <Tooltip label={label} side="bottom" delayMs={500}>
@@ -103,7 +75,7 @@ function HeaderSessionIdCopy({ sessionId, t }: {
         aria-label={label}
         onClick={onCopy}
       >
-        {copied ? <IconCheckOutline16 /> : <IconCopyOutline16 />}
+        {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
       </button>
     </Tooltip>
   )
@@ -115,42 +87,42 @@ function HeaderSessionIdCopy({ sessionId, t }: {
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, useSession, useSessions, useConversation, useConversationViews, useStore,
+  sessionId, hideChrome, useSessions, useConversationViews, useStore,
   renderSlot, open, selectView, t,
 }: ConversationSessionHeaderProps) {
   const tabs = useConversationViews(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
-  const session = useSession(s => s)
-  const conversation = useConversation(s => s)
-  const hideChrome = session.blank && conversationPhase(session, conversation) === 'blank'
+  const showTabs = !hideChrome && tabs.length > 1
   return (
-    <header className={clsx(css.header, hideChrome && css.headerBlank)}>
+    <>
       <div className={css.titleRow}>
-        <div className={css.headerLeading} data-conversation-header-leading="">
-          {renderSlot('conversation.session.header.leading', {})}
-        </div>
         {!hideChrome && (
           <>
             <div className={css.titleCluster}>
               <nav className={css.crumbs} aria-label={t('session.hierarchy')}>
                 {ancestry.map((summary, index) => {
                   const last = index === ancestry.length - 1
-                  const title = (
-                    <button
-                      type="button"
-                      className={clsx(
-                        css.crumb,
-                        summary.subagent && css.crumbSubagent,
-                        last && css.crumbCurrent,
-                      )}
-                      disabled={last}
-                      onClick={() => { open(summary.id) }}
-                    >
-                      {summary.displayTitle}
-                    </button>
-                  )
+                  // The current crumb has no navigation, so it is plain text
+                  // rather than a disabled button: on darwin desktop a button
+                  // would subtract itself from the window drag band (ui-web
+                  // base.css) and leave the title inert for dragging too.
+                  const title = last
+                    ? (
+                      <span className={clsx(css.crumb, summary.subagent && css.crumbSubagent, css.crumbCurrent)}>
+                        {summary.displayTitle}
+                      </span>
+                    )
+                    : (
+                      <button
+                        type="button"
+                        className={clsx(css.crumb, summary.subagent && css.crumbSubagent)}
+                        onClick={() => { open(summary.id) }}
+                      >
+                        {summary.displayTitle}
+                      </button>
+                    )
                   const lineage = last || summary.subagent
                   const lineageOwner = {
                     lineageSessionId: summary.id,
@@ -197,8 +169,10 @@ export function ConversationSessionHeader({
           {renderSlot('conversation.session.header.corner', {})}
         </div>
       </div>
-      {!hideChrome && tabs.length > 1 && (
-        <div className={css.tabs} role="tablist">
+      {showTabs && (
+        // data-conversation-tabs: ui-layout's window drag band matches this
+        // marker (:has) to deepen only while the tab strip adds header height.
+        <div className={css.tabs} role="tablist" data-conversation-tabs="">
           {tabs.map(viewTab => (
             <button
               key={viewTab.id}
@@ -213,7 +187,7 @@ export function ConversationSessionHeader({
           ))}
         </div>
       )}
-    </header>
+    </>
   )
 }
 

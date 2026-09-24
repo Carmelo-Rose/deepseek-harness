@@ -9,6 +9,7 @@ import {
   setPipelineTimingSink,
   type PipelineTimingEvent,
 } from '../src/timing.ts'
+import { requireProductPipelineEnvironment } from './shared.ts'
 
 class AttachmentStub extends Service {
   constructor(ctx: Context) {
@@ -38,14 +39,7 @@ if (relativePath === undefined || relativePath.length === 0) {
   process.exit(2)
 }
 
-const sourceRoot = process.env.PRODUCT_SOURCE_ROOT
-const detailRoot = process.env.PRODUCT_DETAIL_ROOT
-const comfyUrl = process.env.COMFYUI_URL
-const gatewayUrl = process.env.TOOLBOX_GATEWAY_URL
-if (sourceRoot === undefined || detailRoot === undefined || comfyUrl === undefined || gatewayUrl === undefined) {
-  console.error('missing PRODUCT_SOURCE_ROOT / PRODUCT_DETAIL_ROOT / COMFYUI_URL / TOOLBOX_GATEWAY_URL')
-  process.exit(2)
-}
+const { sourceRoot, detailRoot, comfyUrl, gatewayUrl } = requireProductPipelineEnvironment()
 
 const events: PipelineTimingEvent[] = []
 setPipelineTimingSink((event) => {

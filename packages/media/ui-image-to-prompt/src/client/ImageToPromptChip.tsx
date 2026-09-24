@@ -1,25 +1,12 @@
-import { IconImagePromptOutline16, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ComposerToolChipInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
-
-/** Injected callbacks and sources used by the image-to-prompt composer chip. */
-export interface ImageToPromptChipInjected {
-  /** Take or release composer tool focus for this entry. */
-  setFocus: (id: string | null) => void
-  hooks: {
-    /** The entry id holding composer tool focus, or null while none does. */
-    toolFocus: ObservableSnapshot<string | null>
-    /** Every registered composer tool in row order, for the mode switcher. */
-    toolRoster: ObservableSnapshot<readonly ComposerTool[]>
-  }
-}
 
 /** Image-to-prompt chip props. */
 export type ImageToPromptChipProps =
   PropsRuntime<'conversation.input.left'>
-  & InjectFace<ImageToPromptChipInjected>
+  & InjectFace<ComposerToolChipInjected>
   & PropsLocale<'imageToPrompt'>
 
 /**
@@ -49,7 +36,7 @@ export function ImageToPromptChip({
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
-          icon={<IconImagePromptOutline16 size={14} />}
+          icon={<IconImagePromptOutlineRegular size={14} />}
           onClick={activate}
         >
           {t('chip.label')}
@@ -60,7 +47,7 @@ export function ImageToPromptChip({
 
   return (
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconImagePromptOutline16 size={14} />}>
+      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconImagePromptOutlineRegular size={14} />}>
         {t('chip.label')}
       </ModeChip.Segment>
       <ModeChip.Exit label={t('chip.close.aria')} onClick={() => { setFocus(null) }} />

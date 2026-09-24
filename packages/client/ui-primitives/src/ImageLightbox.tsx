@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChevronLeftOutline14, IconChevronRightOutline14, IconCloseOutline16 } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -40,6 +40,7 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
   onPrev?: () => void
   onNext?: () => void
 }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
   const onPrevRef = useRef(onPrev)
@@ -52,21 +53,32 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        event.stopPropagation()
         onClose()
+        return
+      }
+      if (event.key === 'Tab') {
+        // Keep focus inside the dialog: cycle its own controls only.
+        event.preventDefault()
+        const controls = [...(dialogRef.current?.querySelectorAll('button') ?? [])]
+        const index = controls.indexOf(document.activeElement as HTMLButtonElement)
+        const step = event.shiftKey ? -1 : 1
+        controls[(index + step + controls.length) % controls.length]?.focus()
         return
       }
       if (event.key === 'ArrowLeft') onPrevRef.current?.()
       else if (event.key === 'ArrowRight') onNextRef.current?.()
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       restoreRef.current?.focus()
     }
   }, [onClose])
 
   return createPortal(
     <div
+      ref={dialogRef}
       className={css.backdrop}
       role="dialog"
       aria-modal="true"
@@ -75,17 +87,17 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
       <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
       {onPrev !== undefined && labels.prev !== undefined && (
         <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
-          <IconChevronLeftOutline14 size={16} />
+          <IconChevronLeftOutlineRegular size={16} />
         </button>
       )}
       <img className={css.image} src={src} alt={alt} />
       {onNext !== undefined && labels.next !== undefined && (
         <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
-          <IconChevronRightOutline14 size={16} />
+          <IconChevronRightOutlineRegular size={16} />
         </button>
       )}
       <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
-        <IconCloseOutline16 size={16} />
+        <IconCloseOutlineRegular size={16} />
       </button>
     </div>,
     document.body,

@@ -1,0 +1,116 @@
+---
+description: "The host half of luopan report delivery: serves `POST /__luopan/internal/deliveries` on the tenant backend, folds one frozen collector batch into the tenant's daily report Session (`luopan-<lane>-<YYYY-MM-DD>`) as a `luopan/report-published` card, and answers with the report coordinates — no model run involved."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-experimental-luopan-report
+
+English | [中文](README.zh.md)
+
+The tenant-backend endpoint of the collector → gateway → backend luopan report pipeline. The gateway authenticates the collector, pins the lane → recipient mapping, and forwards `{ version: 1, lane, batchId, user, workspace, scopePrefixes }`; this plugin re-validates the same shared internal token and then publishes the batch into the tenant's daily report Session as one summary card, without ever starting a model turn. Experimental and private: it exists for the deployment machine whose disk also holds the collector's `compass.db`.
+
+## Summary
+
+Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`). The first delivery of a day creates and names it; every delivery appends one `luopan/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`.
+
+## Table of Contents
+
+- [Route](#route)
+- [Delivery Flow](#delivery-flow)
+- [Config](#config)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="route"></a>
+## Route
+
+| Route | Method | Auth | Behavior |
+|---|---|---|---|
+| `/__luopan/internal/deliveries` | `POST` | `x-dsh-luopan-token` header, compared in constant time against the token file (re-read per request, so rotation needs no restart); an unreadable token file means the endpoint answers a flat 404, exactly like the gateway's disabled state | Validates the envelope (`version: 1`, tight `lane`/`batchId` alphabets, string `user`/`workspace`, string-list `scopePrefixes`, 16 KiB ceiling), then runs the [delivery flow](#delivery-flow) and replies `{ reportId, sessionId, url, duplicate }`. An unexpected internal failure replies `{ error, reason }` carrying the failing message, because the collector's log is the operator's only record of the attempt. |
+
+The gateway already stripped this header from every browser-relayed request, so its presence here proves the call came through the gateway; the route therefore needs no cookie check of its own. `url` is the relative deep link `/?session=<id>&report=<n>` — the collector prefixes its configured public base for the WeCom summary, and resolving the link in the web client (plus the signed login redirect) is handled by ui-luopan-report and the gateway.
+
+-----
+
+<a id="delivery-flow"></a>
+## Delivery Flow
+
+1. **Read the frozen batch.** `compass.db` is opened lazily and read-only through `node:sqlite`. A `batchId` the ledger does not know answers 404; a batch whose ledger lane differs from the envelope lane answers 400.
+2. **Resolve the daily Session.** The batch's `beijing_time` fixes the Beijing date, which fixes the Session id `luopan-<lane>-<YYYY-MM-DD>`; `sessionController.create` creates it on the day's first delivery and adopts or resumes it afterwards. The delivery's `workspace` (falling back to `defaultWorkspace`) is resolved against this tenant's registry by id first, then by path, and an unresolvable name answers 400 rather than publishing into the wrong place.
+3. **Publish idempotently.** The `luopanReports` projection — rebuilt from the event log on resume — maps every published `batchId` to its `reportId`. A repeat delivery returns the original coordinates with `duplicate: true`; a new batch appends `luopan/report-published` with `reportId = reports.length + 1`, and the day's first append also renames the Session to `罗盘<laneLabel> · <date>`.
+4. **Answer after durability.** `sessions.flush` is awaited before the reply, so the collector marks a batch published only when the card is on disk; otherwise it keeps the batch pending and republishes it unchanged.
+
+-----
+
+The browser data routes `POST /__luopan/report/meta`, `/events`, and `/board` require `sessionId` and `reportId`, the connection trust checks, and an existing published report in this tenant. They refuse missing Sessions without creating one, constrain event rows to the frozen batch, and constrain board queries to the batch rounds and published scope. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, pagination, and deep-link navigation.
+
+<a id="config"></a>
+## Config
+
+| Key | Default | Meaning |
+|---|---|---|
+| `tokenFile` | `gateway/.luopan-internal-token` | Shared internal token file; relative paths resolve against the backend working directory (the gateway supervisor sets it to the repository root). Must name the same file the gateway's `luopan.tokenFile` names. |
+| `dbPath` | `D:\hyk_sort\apps\luopan\data\compass.db` | Absolute path of the collector's `compass.db`. |
+| `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
+| `defaultWorkspace` | `''` | Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned to a Workspace. |
+
+```yaml
+- id: luopan-report
+  name: '@deepseek-ai/dsh-experimental-luopan-report'
+  config:
+    dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
+```
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Batch delivery
+
+#### What the model sees
+
+The only model-visible input is the `luopan/report-published` event card — coordinates, batch statistics, and the backlog flag — which turns the daily Session into a report-reading context; delivery itself never starts a model turn.
+
+#### Token effect
+
+None on delivery; the endpoint folds the batch and flushes the Session without a model request.
+
+#### KV Cache effect
+
+None; the card appends ordinary Session history, so no existing prefix is invalidated.
+
+### Report reads
+
+#### What the model sees
+
+`luopanReportAccess` authorizes model tools with the same tenant and scope rules the browser routes use; a question about a report reaches the tools with `reportId` already pinned, and tools reject queries outside the published scopes.
+
+#### Token effect
+
+Only each tool read's retained result or error.
+
+#### KV Cache effect
+
+Tool reads append normal Session request/result history and do not invalidate existing cache entries.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Deliberate sandbox bypass** — `dbPath` is opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and the collector checkout is outside it; the bypass is limited to that one configured file, opened read-only.
+- **No tenant-name check** — the envelope's `user` is validated for shape but not compared against the running tenant; the boundary is the per-user backend process plus Workspace resolution, and the gateway is the only component allowed to aim a delivery at a tenant.
+- **Lane labels cover the two known lanes** — `main` renders 大盘 and `acc` renders 服配; any future lane renders as its own name until the table grows.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The batch ledger tables (`report_delivery` etc.) live in the collector's database and are queried through `@deepseek-ai/dsh-experimental-tool-luopan`'s `db.ts`, the single home of `compass.db` access; a database whose ledger tables do not exist yet reads as "no batches" rather than failing. The idempotency state is a host-only Session projection (never sent to clients), following the repository's rule that resumed state comes from projections rather than synchronous event-log reads. Session-list recency advances when `luopan/report-published` is appended, through the event handler in `packages/api/session-controller/src/list.ts`; it uses the same activity rule as `image2/job-start`.
+
+No runtime invariant companion is published; the package registers one projection and one route and authorized read routes; it owns no independently mutable replica of the collector data.
+
+</details>

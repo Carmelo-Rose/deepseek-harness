@@ -27,6 +27,7 @@ import {
   normalizeVideoContentType,
   rankVideoCandidates,
 } from './parse.ts'
+import { throwDownloadFailure } from './download-failure.ts'
 
 /** How the resolver obtains and drives a browser. */
 export interface BrowserResolveLimits {
@@ -207,11 +208,7 @@ async function downloadThroughContext(
     }
   }
 
-  if (tooLarge !== undefined) throw tooLarge
-  throw new VideoResolveError(
-    'DOWNLOAD_FAILED',
-    `douyin: no downloadable video source succeeded${failures.length === 0 ? '' : ` (${failures.slice(0, 3).join('; ')})`}`,
-  )
+  throwDownloadFailure(failures, tooLarge)
 }
 
 /**

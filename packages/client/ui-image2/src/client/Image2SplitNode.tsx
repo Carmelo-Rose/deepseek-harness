@@ -1,4 +1,4 @@
-import { IconPanelLeftOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
@@ -44,7 +44,7 @@ export function Image2SplitNode({ node, loadImage, useAsReference, split, t }: I
         prompt=""
         fallbackTitle={t('split.node.title')}
         status={t('split.node.summary', { count: panels.length })}
-        icon={<IconPanelLeftOutline16 size={14} />}
+        icon={<IconPanelLeftOutlineRegular size={14} />}
         t={t}
       />
       <Image2SlotGallery

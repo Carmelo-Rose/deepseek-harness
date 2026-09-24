@@ -11,6 +11,7 @@
 import type { ResolvedVideo, VideoResolveProvider, VideoResolveRequest } from '@deepseek-ai/dsh-video-resolve'
 import { VideoResolveError } from '@deepseek-ai/dsh-video-resolve'
 import { resolveThroughBrowser, type BrowserLauncher, type BrowserResolveLimits } from './browser.ts'
+import { throwDownloadFailure } from './download-failure.ts'
 import {
   DOUYIN_SOURCE_HOST_SUFFIXES,
   buildDouyinPageData,
@@ -213,11 +214,7 @@ async function downloadCandidate(
     }
   }
 
-  if (tooLarge !== undefined) throw tooLarge
-  throw new VideoResolveError(
-    'DOWNLOAD_FAILED',
-    `douyin: no downloadable video source succeeded${failures.length === 0 ? '' : ` (${failures.slice(0, 3).join('; ')})`}`,
-  )
+  throwDownloadFailure(failures, tooLarge)
 }
 
 /**

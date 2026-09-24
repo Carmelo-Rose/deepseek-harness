@@ -12,10 +12,9 @@ import { readAnglePrototypePluginConfigFromEnv, resolveAnglePrototypeConfig } fr
 import { buildAnglePrototypeBank } from '../src/angle-prototype.ts'
 import { readAngleVisionPluginConfigFromEnv, resolveAngleVisionApiKey } from '../src/vision-angle.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
-import { loadEnv } from './env.ts'
+import { loadRepoEnv } from './shared.ts'
 
-const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
-loadEnv(path.join(repoRoot, '.env'))
+loadRepoEnv(import.meta.url)
 
 const relativePath = process.argv[2]
 const stems = process.argv.slice(3)

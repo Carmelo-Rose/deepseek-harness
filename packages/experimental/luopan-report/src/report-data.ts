@@ -1,0 +1,320 @@
+/**
+ * Browser-facing report data routes: the paged reads behind the
+ * `ui-luopan-report` conversation card's full-report panel.
+ *
+ * Three POST routes — meta, events, board — all guarded the same two ways:
+ * the composition's `connection` trust fence (Host/Origin plus the backend
+ * login cookie, which the gateway relays on the browser's behalf) answers
+ * before anything else, and then the report coordinates are authorized
+ * against this tenant's own Session log: the `luopanReports` projection must
+ * contain the `reportId` for that exact Session, or the answer is a flat 404.
+ * The projection names the `batchId`; only then is the shared `compass.db`
+ * read, and board reads additionally pin `runId` to the batch's frozen round
+ * list, so a crafted request can never pivot to another tenant's report or an
+ * arbitrary collection round.
+ * @module @deepseek-ai/dsh-experimental-luopan-report/report-data
+ */
+
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { DatabaseSync } from 'node:sqlite'
+import type { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import {
+  EVENT_TYPES,
+  countReportBatchEvents,
+  countReportBoardRows,
+  getReportBatch,
+  getReportBatchRunIds,
+  listReportBatchEvents,
+  listReportBoardRows,
+  listReportBoardScopes,
+} from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import type { ReportBatch } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import {
+  DeliveryError,
+  parseJsonObject,
+  sendJson,
+} from './http-util.ts'
+import {
+  REPORT_BOARD_PATH,
+  REPORT_EVENTS_PATH,
+  REPORT_META_PATH,
+} from './report-api.ts'
+import type {
+  ReportBoardReply,
+  ReportEventsReply,
+  ReportMetaReply,
+} from './report-api.ts'
+import type { LuopanReportPublished } from './types.ts'
+
+/** Report data bodies stay tiny; anything larger is not a report query. */
+const MAX_BODY_BYTES = 16_384
+/** Page-size ceiling for both paged views. */
+const MAX_LIMIT = 500
+/** Default page size when the request names none. */
+const DEFAULT_LIMIT = 100
+/** Filter substring fields never need to be longer than this. */
+const MAX_FILTER_CHARS = 100
+/** Lane labels, mirrored from the deliveries side for the meta reply. */
+const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配' }
+/** Session ids are plugin-derived slugs; keep the accepted alphabet tight. */
+const SESSION_ID = /^[A-Za-z0-9._:-]{1,200}$/
+
+/** The connection service's trust fence, typed locally to avoid a hard dependency. */
+interface ConnectionTrust {
+  /** Answer a rejection status, or undefined when the request may proceed. */
+  requestRejection(req: IncomingMessage): number | undefined
+}
+
+type ConnectionContext = Context & { connection: ConnectionTrust }
+
+function connectionOf(ctx: Context): ConnectionTrust {
+  return (ctx as ConnectionContext).connection
+}
+
+type ReportSummaryFields = Pick<
+  LuopanReportPublished,
+  'eventCount' | 'categoriesCollected' | 'failedCount' | 'baselineCount' | 'noEventCount' | 'l1Counts' | 'includesBacklog'
+>
+
+/**
+ * Return the frozen collector summary shared by the Session card and report metadata.
+ * @param batch - published report batch with its collector summary.
+ * @returns the public summary fields stored with the report.
+ */
+export function reportSummaryFields(batch: ReportBatch): ReportSummaryFields {
+  return {
+    eventCount: batch.eventCount,
+    categoriesCollected: batch.summary.categoriesCollected,
+    failedCount: batch.summary.failedCount,
+    baselineCount: batch.summary.baselineCount,
+    noEventCount: batch.summary.noEventCount,
+    l1Counts: batch.summary.l1Counts,
+    includesBacklog: batch.summary.includesBacklog,
+  }
+}
+
+/** One authorized report: the Session is live and the ledger batch is loaded. */
+interface ReportAccess {
+  batch: ReportBatch
+  runIds: string[]
+  scopePrefixes: string[]
+}
+
+/**
+ * Prove the tenant's Session log contains the named report, then load its
+ * frozen batch. Throws {@link DeliveryError} with a flat 404 for every
+ * coordinate mismatch — a guesser learns nothing beyond "nothing here".
+ * @param ctx - plugin context carrying the injected services.
+ * @param database - lazy read-only compass.db connection.
+ * @param sessionId - daily report Session id from the request.
+ * @param reportId - card sequence from the request.
+ * @returns the authorized batch and its frozen rounds.
+ */
+export async function authorizeReportAccess(
+  ctx: Context,
+  database: () => DatabaseSync,
+  sessionId: string,
+  reportId: string,
+): Promise<ReportAccess> {
+  if (!SESSION_ID.test(sessionId) || !/^\d{1,9}$/.test(reportId)) {
+    throw new DeliveryError(404, 'not found')
+  }
+  const sid = brandString<SessionId>(sessionId)
+  let session = ctx.sessions.get(sid)
+  if (session === undefined) {
+    // Never create a Session here: existence on disk is what separates a
+    // resumable report from a cross-tenant guess at a plausible id.
+    const stat = await ctx.sessionPersistence.stat(sid)
+    if (stat === undefined) throw new DeliveryError(404, 'not found')
+    await ctx.sessionController.create({ sessionId: sid })
+    session = ctx.sessions.get(sid)
+    if (session === undefined) throw new DeliveryError(502, 'session unavailable')
+  }
+  const reports = ctx.sessionProjections.stateOf(session, 'luopanReports')?.reports ?? []
+  const ref = reports.find(entry => entry.reportId === reportId)
+  if (ref === undefined) throw new DeliveryError(404, 'not found')
+  const batch = getReportBatch(database(), ref.batchId)
+  if (batch === undefined) throw new DeliveryError(404, 'not found')
+  const scopePrefix = batch.summary.scopePrefix
+  if (scopePrefix === '' || !ref.scopePrefixes.some(prefix => prefix !== '' && scopePrefix.startsWith(prefix))) {
+    throw new DeliveryError(404, 'not found')
+  }
+  return { batch, runIds: getReportBatchRunIds(database(), batch.batchId), scopePrefixes: [scopePrefix] }
+}
+
+/** Read one bounded string filter, or undefined when absent/blank. */
+function filterOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (trimmed === '') return undefined
+  return trimmed.slice(0, MAX_FILTER_CHARS)
+}
+
+/** Read the page window: offset cursor plus a capped limit. */
+function pageOf(body: Record<string, unknown>): { offset: number; limit: number } {
+  const { cursor, limit } = body
+  const offset = typeof cursor === 'string' && /^\d{1,9}$/.test(cursor) ? Number(cursor) : 0
+  const pageSize = typeof limit === 'number' && Number.isInteger(limit) && limit >= 1
+    ? Math.min(limit, MAX_LIMIT)
+    : DEFAULT_LIMIT
+  return { offset, limit: pageSize }
+}
+
+/** Pin an optional round selector to the batch's frozen round list. */
+function runIdOf(body: Record<string, unknown>, runIds: readonly string[]): string | undefined {
+  const { runId } = body
+  if (runId === undefined) return undefined
+  if (typeof runId !== 'string' || !runIds.includes(runId)) {
+    throw new DeliveryError(400, 'runId is not one of the batch rounds')
+  }
+  return runId
+}
+
+/** The shared route skeleton: method, fence, body, then the route's own work. */
+async function serve(
+  ctx: Context,
+  req: IncomingMessage,
+  res: ServerResponse,
+  work: (body: Record<string, unknown>) => Promise<object>,
+): Promise<void> {
+  if (req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST' })
+    res.end()
+    return
+  }
+  const rejection = connectionOf(ctx).requestRejection(req)
+  if (rejection !== undefined) {
+    res.statusCode = rejection
+    res.end()
+    return
+  }
+  const raw = await readBoundedBody(req, MAX_BODY_BYTES)
+  if (raw === null) {
+    sendJson(res, 413, { error: 'body too large' })
+    return
+  }
+  const body = parseJsonObject(raw)
+  if (body === undefined) {
+    sendJson(res, 400, { error: 'expected a JSON object' })
+    return
+  }
+  try {
+    sendJson(res, 200, await work(body))
+  } catch (error) {
+    if (error instanceof DeliveryError) {
+      sendJson(res, error.status, { error: error.message })
+    } else {
+      ctx.logger.error('luopan-report: report data failed: %s', String(error))
+      sendJson(res, 500, { error: 'internal report failure' })
+    }
+  }
+}
+
+/** The coordinates every route body must carry. */
+function accessOf(body: Record<string, unknown>): { sessionId: string; reportId: string } {
+  const { sessionId, reportId } = body
+  if (typeof sessionId !== 'string' || typeof reportId !== 'string') {
+    throw new DeliveryError(400, 'expected { sessionId, reportId }')
+  }
+  return { sessionId, reportId }
+}
+
+/**
+ * Register the three report data routes.
+ * @param ctx - plugin context carrying the injected services.
+ * @param database - lazy read-only compass.db connection.
+ */
+export function registerReportDataRoutes(
+  ctx: Context,
+  database: () => DatabaseSync,
+): void {
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: REPORT_META_PATH,
+    handler: (req, res) => serve(ctx, req, res, async (body): Promise<ReportMetaReply> => {
+      const { sessionId, reportId } = accessOf(body)
+      const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
+      const scopePrefixes = batch.summary.scopePrefix === '' ? [] : [batch.summary.scopePrefix]
+      return {
+        batchId: batch.batchId,
+        reportId,
+        lane: batch.lane,
+        laneLabel: LANE_LABELS[batch.lane] ?? batch.lane,
+        date: sessionId.slice(`luopan-${batch.lane}-`.length),
+        executedAt: batch.beijingTime,
+        runIds,
+        ...reportSummaryFields(batch),
+        scopePrefixes,
+        scopes: listReportBoardScopes(database(), runIds, scopePrefixes),
+        eventTypes: [...EVENT_TYPES],
+      }
+    }),
+  }), `luopan-report: POST ${REPORT_META_PATH}`)
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: REPORT_EVENTS_PATH,
+    handler: (req, res) => serve(ctx, req, res, async (body): Promise<ReportEventsReply> => {
+      const { sessionId, reportId } = accessOf(body)
+      const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
+      const sort = body.sort === 'rank' ? 'rank' : 'delta'
+      const runId = runIdOf(body, runIds)
+      const eventType = filterOf(body.eventType)
+      const category = filterOf(body.category)
+      const search = filterOf(body.search)
+      const { offset, limit } = pageOf(body)
+      const query = {
+        batchId: batch.batchId,
+        scopePrefix: batch.summary.scopePrefix,
+        ...runId === undefined ? {} : { runId },
+        ...eventType === undefined ? {} : { eventType },
+        ...category === undefined ? {} : { category },
+        ...search === undefined ? {} : { search },
+        sort,
+        offset,
+        limit,
+      } as const
+      const rows = listReportBatchEvents(database(), query)
+      const total = countReportBatchEvents(database(), query)
+      const next = offset + rows.length
+      return { rows, total, nextCursor: next < total ? String(next) : null }
+    }),
+  }), `luopan-report: POST ${REPORT_EVENTS_PATH}`)
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: REPORT_BOARD_PATH,
+    handler: (req, res) => serve(ctx, req, res, async (body): Promise<ReportBoardReply> => {
+      const { sessionId, reportId } = accessOf(body)
+      const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
+      const scopePrefix = batch.summary.scopePrefix
+      const runId = runIdOf(body, runIds) ?? runIds[runIds.length - 1]
+      if (runId === undefined || scopePrefix === '') {
+        return { rows: [], total: 0, nextCursor: null, runId: runId ?? '' }
+      }
+      const scopeKey = filterOf(body.scopeKey)
+      if (scopeKey !== undefined && !scopeKey.startsWith(scopePrefix)) {
+        throw new DeliveryError(400, 'scopeKey is outside the lane scope')
+      }
+      const category = filterOf(body.category)
+      const search = filterOf(body.search)
+      const { offset, limit } = pageOf(body)
+      const query = {
+        runId,
+        scopePrefix,
+        ...scopeKey === undefined ? {} : { scopeKey },
+        ...category === undefined ? {} : { category },
+        ...search === undefined ? {} : { search },
+        offset,
+        limit,
+      } as const
+      const rows = listReportBoardRows(database(), query)
+      const total = countReportBoardRows(database(), query)
+      const next = offset + rows.length
+      return { rows, total, nextCursor: next < total ? String(next) : null, runId }
+    }),
+  }), `luopan-report: POST ${REPORT_BOARD_PATH}`)
+}

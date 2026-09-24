@@ -14,6 +14,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 
 /** Aspect ratios accepted by MiniMax H3. */
 export const VIDEO_ASPECT_RATIOS = ['landscape', 'portrait'] as const
@@ -127,22 +128,6 @@ function resolveApiKey(config: ResolvedConfig): string {
     throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
   }
   return key
-}
-
-/** Return recent user image references in chronological order. */
-function latestUserImageRefs(exec: ToolRunContext, limit: number): ImageAttachmentRef[] {
-  const messages = exec.agent?.session.deriveMessages()
-  if (messages === undefined) return []
-  const refs: ImageAttachmentRef[] = []
-  for (let index = messages.length - 1; index >= 0 && refs.length < limit; index -= 1) {
-    const message = messages[index]
-    if (message === undefined || message.role !== 'user') continue
-    for (let blockIndex = message.content.length - 1; blockIndex >= 0 && refs.length < limit; blockIndex -= 1) {
-      const block = message.content[blockIndex]
-      if (block?.type === 'image') refs.unshift(block.attachment)
-    }
-  }
-  return refs
 }
 
 /** Convert a durable image into a data URL accepted by the vendor. */
@@ -382,7 +367,7 @@ export function apply(ctx: Context, config: Config): void {
       const apiKey = resolveApiKey(resolved)
       const request = resolveRequest(args)
       if (args.referenceImageUrls === undefined) {
-        const refs = latestUserImageRefs(exec, 9)
+        const refs = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 9)
         if (refs.length > 0) request.images = await Promise.all(refs.map(ref => imageDataUrl(ctx, ref, exec.signal)))
       }
       const temporaryUrl = await generateVideoUrl(resolved, apiKey, request, exec.signal)

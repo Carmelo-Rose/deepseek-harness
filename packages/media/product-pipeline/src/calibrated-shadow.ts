@@ -890,85 +890,30 @@ function makeIsResidue(
   }
 }
 
-function largestDetachedResidue(
-  output: Buffer,
-  outputChannels: number,
-  mask: Buffer,
-  maskChannels: number,
-  side: number,
-  residueThreshold: number,
-  legalNeighborhood: number,
-): number {
-  const distances = productDistances(mask, side, side, maskChannels)
-  const visited = new Uint8Array(side * side)
-  const queue = new Int32Array(side * side)
-  let largest = 0
-  const isResidue = makeIsResidue(mask, maskChannels, output, outputChannels, residueThreshold)
-  for (let start = 0; start < side * side; start += 1) {
-    if (visited[start] || !isResidue(start)) continue
-    let head = 0; let tail = 1; let area = 0; let touchesProductNeighborhood = false
-    queue[0] = start
-    visited[start] = 1
-    while (head < tail) {
-      const index = i32(queue, head); head += 1; area += 1
-      if (f64(distances, index) <= legalNeighborhood) touchesProductNeighborhood = true
-      const x = index % side
-      const y = Math.floor(index / side)
-      for (let deltaY = -1; deltaY <= 1; deltaY += 1) {
-        for (let deltaX = -1; deltaX <= 1; deltaX += 1) {
-          if (deltaX === 0 && deltaY === 0) continue
-          const nextX = x + deltaX; const nextY = y + deltaY
-          if (nextX < 0 || nextY < 0 || nextX >= side || nextY >= side) continue
-          const next = nextY * side + nextX
-          if (!visited[next] && isResidue(next)) {
-            visited[next] = 1
-            queue[tail] = next
-            tail += 1
-          }
-        }
-      }
-    }
-    if (!touchesProductNeighborhood) largest = Math.max(largest, area)
-  }
-  return largest
-}
-
 /**
- * Turn only already-failing detached background components pure white.
- *
- * The fixed residue threshold, minimum area, and product neighborhood remain
- * inputs from the immutable v3 gate policy.  Components connected to the
- * product neighborhood are never edited, so the contact shadow bytes survive
- * unchanged.  The quality gate is still evaluated again after purification.
- */
-/**
- * Turn already-failing detached background components pure white.
- * Components that touch the product neighborhood are never edited.
- * @param output - RGB output mutated in place.
+ * Visit 8-connected background residue components and report their product proximity.
+ * @param output - rendered RGB image.
  * @param outputChannels - channel count of `output`.
  * @param mask - product matte.
  * @param maskChannels - channel count of `mask`.
- * @param side - square side.
+ * @param side - square image side.
  * @param residueThreshold - minimum distance from white to count as residue.
- * @param minimumArea - smallest component that is purified.
- * @param legalNeighborhood - product-distance that still counts as contact shadow.
- * @returns purified pixel and component counts.
+ * @param legalNeighborhood - product-distance that counts as contact shadow.
+ * @param visit - receives the reusable queue, component size, and proximity result.
  */
-export function purifyDetachedBackgroundResidue(
+function visitResidueComponents(
   output: Buffer,
   outputChannels: number,
   mask: Buffer,
   maskChannels: number,
   side: number,
   residueThreshold: number,
-  minimumArea: number,
   legalNeighborhood: number,
-): { purifiedPixelCount: number; purifiedComponentCount: number } {
+  visit: (indices: Int32Array, size: number, touchesProductNeighborhood: boolean) => void,
+): void {
   const distances = productDistances(mask, side, side, maskChannels)
   const visited = new Uint8Array(side * side)
   const queue = new Int32Array(side * side)
-  let purifiedPixelCount = 0
-  let purifiedComponentCount = 0
   const isResidue = makeIsResidue(mask, maskChannels, output, outputChannels, residueThreshold)
   for (let start = 0; start < side * side; start += 1) {
     if (visited[start] || !isResidue(start)) continue
@@ -994,16 +939,70 @@ export function purifyDetachedBackgroundResidue(
         }
       }
     }
-    if (touchesProductNeighborhood || tail < minimumArea) continue
-    purifiedComponentCount += 1
-    purifiedPixelCount += tail
-    for (let position = 0; position < tail; position += 1) {
-      const offset = i32(queue, position) * outputChannels
-      output[offset] = 255
-      output[offset + 1] = 255
-      output[offset + 2] = 255
-    }
+    visit(queue, tail, touchesProductNeighborhood)
   }
+}
+
+function largestDetachedResidue(
+  output: Buffer,
+  outputChannels: number,
+  mask: Buffer,
+  maskChannels: number,
+  side: number,
+  residueThreshold: number,
+  legalNeighborhood: number,
+): number {
+  let largest = 0
+  visitResidueComponents(
+    output, outputChannels, mask, maskChannels, side, residueThreshold, legalNeighborhood,
+    (_indices, size, touchesProductNeighborhood) => {
+      if (!touchesProductNeighborhood) largest = Math.max(largest, size)
+    },
+  )
+  return largest
+}
+
+/**
+ * Turn already-failing detached background components pure white.
+ * The v3 gate policy supplies the threshold, minimum area, and product
+ * neighborhood. Components touching it retain their bytes; the quality gate
+ * is evaluated again afterward.
+ * @param output - RGB output mutated in place.
+ * @param outputChannels - channel count of `output`.
+ * @param mask - product matte.
+ * @param maskChannels - channel count of `mask`.
+ * @param side - square side.
+ * @param residueThreshold - minimum distance from white to count as residue.
+ * @param minimumArea - smallest component that is purified.
+ * @param legalNeighborhood - product-distance that still counts as contact shadow.
+ * @returns purified pixel and component counts.
+ */
+export function purifyDetachedBackgroundResidue(
+  output: Buffer,
+  outputChannels: number,
+  mask: Buffer,
+  maskChannels: number,
+  side: number,
+  residueThreshold: number,
+  minimumArea: number,
+  legalNeighborhood: number,
+): { purifiedPixelCount: number; purifiedComponentCount: number } {
+  let purifiedPixelCount = 0
+  let purifiedComponentCount = 0
+  visitResidueComponents(
+    output, outputChannels, mask, maskChannels, side, residueThreshold, legalNeighborhood,
+    (indices, size, touchesProductNeighborhood) => {
+      if (touchesProductNeighborhood || size < minimumArea) return
+      purifiedComponentCount += 1
+      purifiedPixelCount += size
+      for (let position = 0; position < size; position += 1) {
+        const offset = i32(indices, position) * outputChannels
+        output[offset] = 255
+        output[offset + 1] = 255
+        output[offset + 2] = 255
+      }
+    },
+  )
   return { purifiedPixelCount, purifiedComponentCount }
 }
 

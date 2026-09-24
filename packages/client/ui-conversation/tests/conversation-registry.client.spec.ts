@@ -1,5 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createAssistantMessage, LlmAttemptId } from '@deepseek-ai/dsh-llm'
@@ -72,8 +74,7 @@ function fakeSessions(ctx: Context): { sessions: ISessions; binding: SessionBind
     ids: [],
     byId: {},
     phase: 'ready',
-    subagentsByParent: {},
-    jobsBySession: {},
+    projectionsBySession: {},
   })
   const reference = {
     sessionId: SESSION_ID,
@@ -90,8 +91,7 @@ function fakeSessions(ctx: Context): { sessions: ISessions; binding: SessionBind
     using: async (_target, _options, operation) => await operation(reference),
     retainInfo: () => createSnapshotStore({ referenceCount: 1, retainedBy: {} }),
     subagentAddress: () => undefined,
-    setSubagentCatalogOpen: () => {},
-    refreshSubagents: () => Promise.reject(new Error('unused fake Sessions operation')),
+    refreshProjections: () => Promise.reject(new Error('unused fake Sessions operation')),
     refresh: () => Promise.reject(new Error('unused fake Sessions operation')),
     search: () => Promise.reject(new Error('unused fake Sessions operation')),
     fork: () => Promise.reject(new Error('unused fake Sessions operation')),
@@ -146,6 +146,21 @@ async function bootRegistries(): Promise<{
 }
 
 describe('Conversation registries', () => {
+  it('binds message image loads and cache peeks to their Session id', async () => {
+    const { uiConversation } = await bootRegistries()
+    const attachment: ImageAttachmentRef = {
+      attachmentId: AttachmentId('image-1'), mediaType: 'image/png', bytes: 1, width: 1, height: 1,
+    }
+    const load = vi.spyOn(uiConversation, 'imageUrl').mockResolvedValue('blob:loaded')
+    const peek = vi.spyOn(uiConversation, 'peekImageUrl').mockReturnValue('blob:cached')
+    const loader = uiConversation.messageImageLoader(SESSION_ID)
+
+    await expect(loader(attachment, 'display')).resolves.toBe('blob:loaded')
+    expect(loader.peek?.(attachment, 'display')).toBe('blob:cached')
+    expect(load).toHaveBeenCalledWith(SESSION_ID, attachment, 'display')
+    expect(peek).toHaveBeenCalledWith(SESSION_ID, attachment, 'display')
+  })
+
   it('publishes frame-paced updates after three animation frames and lets immediate updates preempt them', async () => {
     let nextFrame = 0
     const frames = new Map<number, FrameRequestCallback>()
