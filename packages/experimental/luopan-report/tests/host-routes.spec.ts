@@ -244,6 +244,24 @@ describe('luopan report delivery route (real Loader composition)', () => {
     expect(created).toEqual([{ sessionId: 'luopan-main-2026-09-22', workspaceId: 'ws-report' }])
   })
 
+  it('reports the failing message when delivery throws inside the tenant', async () => {
+    const app = await boot()
+    app.flush.mockRejectedValueOnce(new Error('disk full'))
+    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+
+    expect(response.status).toBe(500)
+    await expect(response.json()).resolves.toEqual({
+      error: 'internal delivery failure',
+      reason: 'Error: disk full',
+    })
+  })
+
   it('enforces the internal token before parsing or opening the report database', async () => {
     const app = await boot()
     const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {

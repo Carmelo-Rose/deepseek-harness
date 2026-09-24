@@ -29,7 +29,7 @@ kind: "package-reference"
 
 | 路由 | 方法 | 鉴权 | 行为 |
 |---|---|---|---|
-| `/__luopan/internal/deliveries` | `POST` | `x-dsh-luopan-token` 头，与 token 文件做常量时间比较（每请求重读，轮换 token 无需重启）；token 文件不可读时端点回答 404，与 gateway 的关闭态一致 | 校验信封（`version: 1`、紧凑的 `lane`/`batchId` 字符集、字符串 `user`/`workspace`、字符串数组 `scopePrefixes`、16 KiB 上限），然后走[投递流程](#delivery-flow)并回复 `{ reportId, sessionId, url, duplicate }`。 |
+| `/__luopan/internal/deliveries` | `POST` | `x-dsh-luopan-token` 头，与 token 文件做常量时间比较（每请求重读，轮换 token 无需重启）；token 文件不可读时端点回答 404，与 gateway 的关闭态一致 | 校验信封（`version: 1`、紧凑的 `lane`/`batchId` 字符集、字符串 `user`/`workspace`、字符串数组 `scopePrefixes`、16 KiB 上限），然后走[投递流程](#delivery-flow)并回复 `{ reportId, sessionId, url, duplicate }`。未预期的内部异常回复 `{ error, reason }` 并带上失败消息——采集端日志是运维看到这次失败的唯一记录。 |
 
 gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里出现即证明请求来自 gateway；路由因此无需再做 cookie 校验。`url` 是相对深链接 `/?session=<id>&report=<n>`——采集端配上公网前缀用于企微摘要；链接在 Web 客户端的解析（以及签名登录跳转）由 ui-luopan-report 和 Gateway 负责。
 

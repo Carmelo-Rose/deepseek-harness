@@ -395,8 +395,10 @@ export function apply(ctx: Context, config: Config): void {
         if (error instanceof DeliveryError) {
           sendJson(res, error.status, { error: error.message })
         } else {
+          // The collector records this reply and nothing else from this process, so
+          // the failing message has to travel back with it to be diagnosable.
           ctx.logger.error('luopan-report: delivery %s failed: %s', delivery.batchId, String(error))
-          sendJson(res, 500, { error: 'internal delivery failure' })
+          sendJson(res, 500, { error: 'internal delivery failure', reason: String(error) })
         }
       }
     },
