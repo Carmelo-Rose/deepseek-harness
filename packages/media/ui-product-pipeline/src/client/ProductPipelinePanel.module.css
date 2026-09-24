@@ -22,6 +22,11 @@
   border: 0;
   border-radius: 12px;
   background: var(--dsw-specific-menu);
+  /* The menu fill is a translucent material: without the shared filter the
+   * panel would let the composer and the empty-state watermark read through
+   * it. Paired exactly as the menu card declares it (see ui-primitives
+   * Menu.module.css), and asserted by the elevation-styles contract. */
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);
   /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens. */
@@ -159,7 +164,7 @@
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  border: 1px solid var(--dsw-alias-border-l3);
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 50%;
   background-color: transparent;
   cursor: pointer;
