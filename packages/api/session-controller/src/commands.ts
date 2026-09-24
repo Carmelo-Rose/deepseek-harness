@@ -731,9 +731,10 @@ function imageInEvent(
       return imageBlockIn(data.content, match)
     case 'system/message':
     case 'developer/message':
-    case 'tool/result':
     case 'team/message/queued':
       return imageBlockIn(data.message?.content, match)
+    case 'tool/result':
+      return imageBlockIn(data.message?.content, match) ?? toolResultMetaImageIn(event, match)
     case 'agent/inbox/spliced': {
       const messages = data.inserted
       if (!Array.isArray(messages)) return undefined
@@ -752,14 +753,15 @@ function imageInEvent(
       break
     }
     case 'assistant/attempt': break
-    default: return undefined
+    // Image2 job results and panel splits persist their images outside any message content.
+    default: return image2ResultImageIn(event, match) ?? image2SplitImageIn(event, match)
   }
   const assistant = event as SessionEvent<'assistant/message' | 'assistant/attempt'>
   for (const chunk of assistantStreamChunks(assistant.data.stream, 'block-end')) {
     const found = imageBlockIn([chunk.block], match)
     if (found !== undefined) return found
   }
-  return toolResultMetaImageIn(event, match) ?? image2ResultImageIn(event, match) ?? image2SplitImageIn(event, match)
+  return undefined
 }
 
 function referencedImage(
