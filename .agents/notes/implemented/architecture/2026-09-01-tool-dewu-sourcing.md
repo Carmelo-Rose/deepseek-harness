@@ -25,7 +25,7 @@ Throttling and stopping are explicit. `--post-count 0` removes the paged-result 
 ## Consequences
 
 - A deployment enabling this plugin must host both bridge checkouts, the USB phone, and a browser someone keeps logged into 1688; other installs never compose it.
-- A batch costs one full bridge search plus one Ark request per offer. An empty `devices` list stays one serial worker; a list of serials runs that many workers. `defaultLimit` is `3` while the cadence is being proven.
+- A batch costs one full bridge search per offer and up to `judgeAttempts` Ark requests for offers with comparable Top5 results; retryable failures repeat only the judgement. An empty `devices` list stays one serial worker; a list of serials runs that many workers. `defaultLimit` is `3` while the cadence is being proven.
 - `runBridgeSearch`'s signature changed from `ToolRunContext` to `AbortSignal`. Its only in-repo caller is the bridge tool's own `execute()`, updated in the same change; the exit-2 and exit-3 messages the bridge tool surfaces are unchanged, so its behavior tests still pin the same text.
 - `BridgeCliError` subclasses `Error` and preserves the existing messages, so callers that only read `message` are unaffected.
 - The report tree and both bridge trees are read and written through `node:fs/promises`, extending the bridge tool's accepted `ctx.fs` bypass to `reportRoot` and the catalog run directories.

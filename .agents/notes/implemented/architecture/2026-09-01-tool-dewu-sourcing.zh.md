@@ -25,7 +25,7 @@ Status: implemented
 ## 后果
 
 - 启用本插件的部署机必须同机承载两个桥接检出、USB 手机，以及一个有人保持 1688 登录态的浏览器；其他安装根本不组合它。
-- 一批的成本是每个商品一次完整 bridge 搜款加一次 Ark 请求。`devices` 为空时仍是一路串行工人；列出 serial 则按台并行。节奏被证明稳定之前 `defaultLimit` 为 `3`。
+- 一批中每个商品各进行一次完整 bridge 搜款；有可比对的 Top5 时最多发出 `judgeAttempts` 次 Ark 请求，可重试失败只重复判定。`devices` 为空时仍是一路串行工人；列出 serial 则按台并行。节奏被证明稳定之前 `defaultLimit` 为 `3`。
 - `runBridgeSearch` 的签名从 `ToolRunContext` 改为 `AbortSignal`。它在仓库内唯一的调用方是桥接工具自己的 `execute()`，已在同一次改动里更新；桥接工具对外呈现的 exit 2 与 exit 3 文本没有变化，因此它的行为测试仍然钉住同样的文本。
 - `BridgeCliError` 继承 `Error` 并保留原有消息，因此只读 `message` 的调用方不受影响。
 - 报告目录树与两个桥接目录树经 `node:fs/promises` 读写，把桥接工具已被接受的 `ctx.fs` 旁路扩展到 `reportRoot` 与目录 run 目录。

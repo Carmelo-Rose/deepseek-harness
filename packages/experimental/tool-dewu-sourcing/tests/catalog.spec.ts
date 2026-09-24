@@ -21,6 +21,17 @@ import {
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import type { ResolvedSourcingConfig } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 
+const cdpMocks = vi.hoisted(() => ({
+  describeCdpOwner: vi.fn(),
+  ensureCdpBrowser: vi.fn(),
+  probeCdpEndpoint: vi.fn(),
+}))
+
+vi.mock('../src/cdp.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/cdp.ts')>(),
+  ...cdpMocks,
+}))
+
 const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.meta.url))
 const SOURCE_URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-catalog'
 
@@ -34,6 +45,9 @@ function setCatalogScenario(scenario: Record<string, unknown>): void {
 }
 
 beforeEach(async () => {
+  cdpMocks.describeCdpOwner.mockResolvedValue(undefined)
+  cdpMocks.ensureCdpBrowser.mockResolvedValue('ready')
+  cdpMocks.probeCdpEndpoint.mockResolvedValue(false)
   aliRoot = mkdtempSync(join(tmpdir(), 'dsh-ali-catalog-'))
   reportRoot = mkdtempSync(join(tmpdir(), 'dsh-sourcing-catalog-'))
   copyFileSync(fakeCatalog, join(aliRoot, 'catalog.mjs'))
@@ -124,6 +138,31 @@ describe('listCatalogCategories edges', () => {
     setCatalogScenario({ mode: 'blocked-noshot' })
     await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
       .rejects.toThrow(/被拦下/)
+  })
+
+  it('explains the CDP and 1688 login states for catalog exit 3', async () => {
+    setCatalogScenario({ mode: 'nocdp' })
+    cdpMocks.describeCdpOwner.mockResolvedValue({ pid: 42, sessionId: 0 })
+    await expect(listCatalogCategories(
+      ctx,
+      { ...config, chromeStartTask: 'DSH Chrome 1688 CDP' },
+      new AbortController().signal,
+      SOURCE_URL,
+    )).rejects.toThrow(/session 0.*PID 42.*schtasks \/Run \/TN "DSH Chrome 1688 CDP"/)
+
+    cdpMocks.describeCdpOwner.mockResolvedValue(undefined)
+    cdpMocks.ensureCdpBrowser.mockResolvedValue('no-desktop')
+    await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
+      .rejects.toThrow(/没配 chromeStartTask.*没有自动拉起.*请配置 chromeStartTask/)
+
+    cdpMocks.ensureCdpBrowser.mockResolvedValue('ready')
+    cdpMocks.probeCdpEndpoint.mockResolvedValue(true)
+    await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
+      .rejects.toThrow(/已连上 CDP .*但 1688 未登录/)
+
+    cdpMocks.probeCdpEndpoint.mockResolvedValue(false)
+    await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
+      .rejects.toThrow(/连不上 CDP .*start-chrome-1688\.cmd.*人工登录 1688/)
   })
 })
 

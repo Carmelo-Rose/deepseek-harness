@@ -72,6 +72,18 @@ describe('image_to_prompt is HMR-safe', () => {
 })
 
 describe('image_to_prompt execute()', () => {
+  /** Run a call whose vendor keeps failing past the prompt-reverse backoff (3+6+12+24s). */
+  async function callThroughRetries(args: Record<string, unknown>): Promise<Awaited<ReturnType<typeof call>>> {
+    vi.useFakeTimers()
+    try {
+      const pending = call('image_to_prompt', args)
+      await vi.advanceTimersByTimeAsync(45_000)
+      return await pending
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
   it('fails loud when apiKey is explicitly empty and the env var is unset', async () => {
     await fiber.dispose()
     fiber = await ctx.plugin(ToolImageToPrompt, { apiKey: '', apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
@@ -171,7 +183,7 @@ describe('image_to_prompt execute()', () => {
     })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(broken, { status: 502 })))
 
-    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d2.png' })
+    const out = await callThroughRetries({ imageUrl: 'https://img.example/d2.png' })
     expect(out.isError).toBe(true)
   })
 
@@ -183,7 +195,7 @@ describe('image_to_prompt execute()', () => {
       throw new TypeError('redirect')
     }))
 
-    const out = await call('image_to_prompt', { imageUrl: 'https://img.example/d4.png' })
+    const out = await callThroughRetries({ imageUrl: 'https://img.example/d4.png' })
     expect(out.isError).toBe(true)
     expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('request failed')
   })

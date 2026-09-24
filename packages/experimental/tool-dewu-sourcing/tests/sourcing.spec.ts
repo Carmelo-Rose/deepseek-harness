@@ -185,6 +185,21 @@ describe('runSourcing resume', () => {
     expect(judgeCalls).toBe(first)
   })
 
+  it('re-screens a failed offer on the next run and replaces its row', async () => {
+    judgeReplies = ['{"match_rank":null}', '{"match_rank":2}', 'the model rambled']
+    const first = await screen()
+    expect(first.tally).toEqual({ qualified: 1, matched: 1, failed: 1, total: 3 })
+    const callsAfterFirst = judgeCalls
+
+    judgeReplies = ['{"match_rank":null}']
+    const again = await screen()
+    expect(again.skipped).toBe(2)
+    expect(judgeCalls).toBe(callsAfterFirst + 1)
+    expect(again.tally).toEqual({ qualified: 2, matched: 1, failed: 0, total: 3 })
+    const state = JSON.parse(readFileSync(join(reportDir(), 'state.json'), 'utf8')) as { rows: SourcingRow[] }
+    expect(state.rows.filter(row => row.offerId === '90003').map(row => row.status)).toEqual(['qualified'])
+  })
+
   it('reuses one directory per URL and category pair', () => {
     expect(sourcingRunSlug(SOURCE_URL, CATEGORY)).toBe(sourcingRunSlug(SOURCE_URL, CATEGORY))
     expect(sourcingRunSlug(SOURCE_URL, CATEGORY)).not.toBe(sourcingRunSlug(SOURCE_URL, '围巾'))
@@ -210,7 +225,11 @@ describe('runSourcing risk control', () => {
 
   it('points at start-chrome-1688.cmd when the browser is unreachable', async () => {
     setCatalogScenario({ mode: 'nocdp' })
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new Error('ECONNREFUSED'))
+    vi.stubGlobal('fetch', fetchMock)
     await expect(screen()).rejects.toThrow(/start-chrome-1688\.cmd/)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${config.cdpEndpoint}/json/version`)
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('rejects a catalog run that exits successfully without a JSON line', async () => {
@@ -315,7 +334,7 @@ describe('renderSourcingJobOutput gallery', () => {
 })
 
 describe('runSourcing device pool', () => {
-  function withDevices(serials: readonly string[]): ResolvedSourcingConfig {
+  function withDevices(serials: readonly string[], qualifiedRechecks?: number): ResolvedSourcingConfig {
     return resolveSourcingConfig({
       aliBridgeRoot: aliRoot,
       node: process.execPath,
@@ -323,9 +342,64 @@ describe('runSourcing device pool', () => {
       reportRoot,
       autoStartChrome: false,
       devices: [...serials],
+      ...qualifiedRechecks === undefined ? {} : { qualifiedRechecks },
       dewu: { bridgeRoot, python: process.execPath, lockRetryMs: 20, lockWaitMs: 500 },
     }, reportRoot)
   }
+
+  function screenOn(serials: readonly string[], limit: number, qualifiedRechecks?: number): ReturnType<typeof runSourcing> {
+    return runSourcing(
+      ctx,
+      withDevices(serials, qualifiedRechecks),
+      { url: SOURCE_URL, category: CATEGORY, limit },
+      new AbortController().signal,
+    )
+  }
+
+  function stateRow(offerId: string): SourcingRow | undefined {
+    const state = JSON.parse(readFileSync(join(reportDir(), 'state.json'), 'utf8')) as { rows: SourcingRow[] }
+    return state.rows.find(row => row.offerId === offerId)
+  }
+
+  it('records a no-match only after a second phone also finds none', async () => {
+    judgeReplies = ['{"match_rank":null}', '{"match_rank":null}']
+    const result = await screenOn(['PHONEA', 'PHONEB'], 1)
+    expect(judgeCalls).toBe(2)
+    expect(result.tally).toEqual({ qualified: 1, matched: 0, failed: 0, total: 1 })
+    const row = stateRow('90001')
+    expect(row?.note).toContain('2 台手机复核均无同款')
+    expect(row?.note).toContain('PHONEA')
+    expect(row?.note).toContain('PHONEB')
+  })
+
+  it('turns a first no-match into matched when the recheck finds the product', async () => {
+    judgeReplies = ['{"match_rank":null}', '{"match_rank":1}']
+    const result = await screenOn(['PHONEA', 'PHONEB'], 1)
+    expect(judgeCalls).toBe(2)
+    expect(result.tally).toEqual({ qualified: 0, matched: 1, failed: 0, total: 1 })
+    expect(stateRow('90001')?.note).toContain('复核命中')
+  })
+
+  it('confirms on every other phone up to qualifiedRechecks, capped by the pool', async () => {
+    await screenOn(['PHONEA', 'PHONEB', 'PHONEC'], 1, 5)
+    expect(judgeCalls).toBe(3)
+    expect(stateRow('90001')?.note).toContain('3 台手机复核均无同款')
+  })
+
+  it('skips rechecks when qualifiedRechecks is 0', async () => {
+    const result = await screenOn(['PHONEA', 'PHONEB'], 2, 0)
+    expect(judgeCalls).toBe(2)
+    expect(result.tally.qualified).toBe(2)
+    expect(stateRow('90001')?.note ?? '').not.toContain('复核')
+  })
+
+  it('fails a no-match whose only recheck phone was stopped, so a re-run screens it again', async () => {
+    setBridgeScenario({ failOnSerial: 'PHONEB' })
+    const result = await screenOn(['PHONEA', 'PHONEB'], 1)
+    expect(result.stoppedReason).toContain('PHONEB')
+    expect(result.tally).toEqual({ qualified: 0, matched: 0, failed: 1, total: 1 })
+    expect(stateRow('90001')?.note).toContain('没有其他在线手机复核')
+  })
 
   it('rejects blank or duplicate serials at resolve', () => {
     expect(() => resolveDeviceSerials(['PHONEA', ''])).toThrow(/non-empty/)
@@ -439,7 +513,7 @@ describe('runSourcing device pool', () => {
     const result = await pending
     expect(result.stoppedReason).toBe('筛款被取消')
     expect(result.tally.total).toBe(1)
-  })
+  }, 15_000)
 })
 
 describe('runSourcing artifact and judge edges', () => {

@@ -3892,7 +3892,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.imagePrompt.actions\', () => ctx.slots.register(\n      { name: \'tool.call.imagePrompt.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:48',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:47',
   },
   {
     key: 'tool.call.images',
@@ -3934,14 +3934,14 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.images\', () => ctx.slots.register(\n      { name: \'tool.call.images\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:40',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:39',
   },
   {
     key: 'tool.call.toolview',
     kind: 'keyed',
     scope: 'session',
-    summary: 'Keyed Tool call view by wire Tool name (any, yours included); register `key: \'<tool name>\'`, a typo never renders.',
-    doc: 'Keyed Tool call view by wire Tool name (any, yours included); register `key: \'<tool name>\'`,\na typo never renders. Occupied keys are replaced, unclaimed ones use the generic row. Owner\npasses identity + frozen node via phase props; useToolCallArgumentsPartial reads a preparing call\'s raw args.',
+    summary: 'Keyed Tool call view by wire Tool name; register `key: \'<tool name>\'`, a typo never renders.',
+    doc: 'Keyed Tool call view by wire Tool name; register `key: \'<tool name>\'`, a typo never renders. Unclaimed keys use the generic row.\nOwner passes identity + frozen node via phase props; useToolCallArgumentsPartial reads a preparing call\'s raw args.',
     registerOptions: [
       {
         name: 'key',
@@ -4039,6 +4039,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-tool WebRow key \'web_search\'',
       'client-ui-tool WebRow key \'web_fetch\'',
       'experimental-ui-dewu-sourcing DewuCatalogCard key \'alibaba_catalog\'',
+      'experimental-ui-dewu-sourcing DewuResultCard key \'job_output\'',
       'experimental-ui-tool-luopan LuopanListRow key \'luopan_events\'',
       'experimental-ui-tool-luopan LuopanListRow key \'luopan_board\'',
       'client-ui-cordis CordisDefineRow key \'cordis_define\'',
@@ -4048,7 +4049,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.toolview\', () => ctx.slots.register(\n      { name: \'tool.call.toolview\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:20',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:19',
   },
   {
     key: 'tool.call.videoPrompt.actions',
@@ -4104,7 +4105,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.videoPrompt.actions\', () => ctx.slots.register(\n      { name: \'tool.call.videoPrompt.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:60',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:59',
   },
   {
     key: 'tool.view.cordis',

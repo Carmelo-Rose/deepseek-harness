@@ -41,14 +41,15 @@ const SCOPES = ['root', 'session', 'session-maybe'] as const
 const MAX_DECL_CHARS = 1200
 
 /**
- * Line budget for ONE slot's expanded report. The whole point of narrowing to a
- * single slot is to spend less context, so a report a model cannot finish
- * reading is a defect rather than a detail. The widest measured slot renders 60
- * lines, so this leaves room to document a slot properly while catching the two
- * ways a report runs away: an owner share that hands down a subsystem instead of
- * a share, and prose that grew into a manual.
+ * Line budget for ONE slot's authored report: the slot's own prose, its owner
+ * share, and its register-option docs. The whole point of narrowing to a single
+ * slot is to spend less context, so a report a model cannot finish reading is a
+ * defect rather than a detail. The widest measured slot renders 29 lines, so
+ * this leaves room to document a slot properly while catching the two ways a
+ * report runs away: an owner share that hands down a subsystem instead of a
+ * share, and prose that grew into a manual.
  */
-const MAX_ENTRY_LINES = 120
+const MAX_ENTRY_LINES = 60
 
 /** One register-call option as the catalog teaches it. */
 interface OptionDoc {
@@ -162,11 +163,20 @@ export function oversizedSlotReports(entries: readonly SlotEntry[]): string[] {
       + 'its prose, so asking about one slot stays cheaper than asking about all of them.')
 }
 
-/** Line count of one entry's variable-length content, the proxy for its rendered report. */
+/**
+ * Line count of one entry's authored content: the slot's prose, its owner share,
+ * and its register-option docs. The generated example template, occupant rows,
+ * standard kit, and type references are excluded — they are mechanical rows that
+ * grow with the workspace instead of with how well a slot is documented, so
+ * spending the budget on them would demand deleting prose every time a slot
+ * gains an occupant.
+ * @param entry - a resolved catalog entry.
+ * @returns the authored line count the budget is measured against.
+ */
 function entryLines(entry: SlotEntry): number {
-  const blocks = [entry.doc, entry.example, ...entry.ownerProps, ...entry.registerOptions.map(option => option.doc)]
-  return blocks.reduce((total, block) => total + block.split('\n').length, 0)
-    + entry.standardProps.length + entry.ownerPropsReferences.length + entry.occupants.length
+  return entry.doc.split('\n').length
+    + entry.ownerProps.reduce((total, block) => total + block.split('\n').length, 0)
+    + entry.registerOptions.reduce((total, option) => total + option.doc.split('\n').length, 0)
 }
 
 /**

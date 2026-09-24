@@ -45,13 +45,17 @@ kind: "package-reference"
 | `cdpEndpoint` | `http://127.0.0.1:9222` | 已人工登录的 Chrome 的 CDP 端点，以 `--cdp` 转发。 |
 | `autoStartChrome` | `true` | CDP 不通时先拉起 `chromeStartCmd`（默认 `aliBridgeRoot/start-chrome-1688.cmd`）并等待，再跑 `catalog.mjs`。登录态仍靠 Chrome profile；验证码仍要人处理。 |
 | `chromeStartCmd` | （空） | CDP Chrome 启动脚本的绝对路径；空则用 `aliBridgeRoot/start-chrome-1688.cmd`。 |
+| `chromeStartTask` | （空） | 在已登录桌面上运行启动脚本的 Windows 计划任务（`/RU <用户> /IT`）。Host 跑在 session 0 时必须配：从那里直接拉起的 Chrome 桌面上看不见、没法登录，所以没配任务时 session 0 下不会自动拉起。 |
 | `cdpReadyTimeoutMs` | `30000` | 自动拉起后等待 CDP 就绪的预算。 |
 | `dewu` | （桥接包自身的默认值） | 逐个搜款时原样复用的 `dsh-experimental-tool-dewu-bridge` 配置：`bridgeRoot`、`python`、`waitTimeoutSec`、`lockWaitMs`、`lockRetryMs`。 |
 | `devices` | `[]` | 并行筛款的 adb serial 列表，一部手机一个工人。空列表则单工人且不传 `--serial`（bridge.py 的第一台在线设备）。空白或重复项在加载时失败。 |
+| `qualifiedRechecks` | `1` | 一个商品要记成 `无同款`，还需要多少台**其他**手机也没搜到同款。得物以图搜图每台手机、每次搜的结果都不一样，一次没搜到不能算数。上限是 `devices.length - 1`；只有一台手机时不复核。复核中任意一台命中就记 `有同款`；需要复核的手机都停了则记 `筛选异常`，下次重跑会重新筛。 |
 | `judgeModel` | `doubao-seed-2.0-lite` | 判定同款的 Ark 视觉模型。 |
 | `judgeApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API key 的环境变量；未设置时整批在第一次搜款前就明确失败。 |
 | `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | 兼容 OpenAI 的 Ark base URL。 |
-| `judgeTimeoutMs` | `30000` | 单个商品的判定请求预算。 |
+| `judgeTimeoutMs` | `30000` | 每次判定请求的预算。 |
+| `judgeReasoningEffort` | `low` | 发给思考型判定模型的 `reasoning_effort`；空则不发。doubao-seed 不限思考时个别商品要 100 秒以上，`low` 几秒出结果、结论一致。 |
+| `judgeAttempts` | `2` | 每个商品的判定总尝试次数；超时、网络错误、429、5xx 会重试。 |
 | `defaultLimit` | `3` | 调用未传 `limit` 时每批筛的商品数。 |
 | `searchGapMs` | `5000` | 两次搜款之间的基础间隔；实际按 ±40% 抖动。 |
 | `catalogTimeoutMs` | `180000` | 单次 `catalog.mjs` 运行的整体预算。 |
@@ -82,7 +86,7 @@ kind: "package-reference"
 | `qualified.txt` | 每行一个无同款商品的 1688 链接，方便全选复制。 |
 | `images\<offerId>.jpg` | 从目录 run 里拷出的 1688 主图。 |
 | `dewu\<offerId>-result.png` | 从 bridge run 里拷出的得物结果页截图，供人工复核。 |
-| `state.json` | 唯一权威来源：每个已完成商品及其结论。上面两个文件在每个商品之后从它重写，重跑会跳过它已记录的商品。 |
+| `state.json` | 唯一权威来源：每个已完成商品及其结论。上面两个文件在每个商品之后从它重写，重跑会跳过已有结论的商品；`筛选异常` 的商品若再次出现在目录里会重新筛，并替换原来那一行。 |
 
 -----
 
@@ -121,7 +125,7 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **一部手机一个工人** — `devices` 为空时只有一路工人，用第一台在线手机。非空则每个 serial 一路工人，各自在两次搜款之间等待 `searchGapMs` ±40%。多个目录经同一个 Chrome 顺序读取；商品直链通过一次带 JSON stdin 的 `catalog.mjs offers` 调用解析。
+- **一部手机一个工人** — `devices` 为空时只有一路工人，用第一台在线手机。非空则每个 serial 一路工人，各自在两次搜款之间等待 `searchGapMs` ±40%。同款判定放在后台跑，手机不等视觉模型出结果就开始下一次搜款。判成无同款的商品会放回共享队列最前面，交给还没搜过它的手机复核（`qualifiedRechecks`）。多个目录经同一个 Chrome 顺序读取；商品直链通过一次带 JSON stdin 的 `catalog.mjs offers` 调用解析。
 - **得物风控只停那一路** — 退出码 `2` 或 `device_unavailable` 的退出码 `3` 只让那部手机的工人退下，并把进行中的商品退回队列给其余手机。不处理验证码。1688 目录侧的 `2` 仍会使整批失败。人处理完被拦的手机后重跑同一条命令，已完成的商品会被跳过。
 - **二元判定，失败不算合格** — 判定没有「存疑」档。请求失败、回复无法解析、或缺少 Top5 裁图，都把该商品记为 `失败`，因此存疑时它绝不会进 `qualified.txt`。
 - **启发式页面解析** — 1688 改版频繁，`catalog.mjs` 靠文本与 URL 模式而不是写死选择器来定位目录链接、品类清单与商品卡。版面变化会以退出码 `2` 暴露，而不是静默产出错误的行。

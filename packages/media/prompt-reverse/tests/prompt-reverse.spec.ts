@@ -1,4 +1,4 @@
-﻿import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   instructionWithFocus,
   requestReversePrompt,
@@ -30,6 +30,8 @@ function request(overrides: Partial<ReversePromptRequest> = {}): ReversePromptRe
     mediaUrl: 'https://cdn.example/clip.mp4',
     userContent: url => [{ type: 'media_url', media_url: { url } }],
     signal: new AbortController().signal,
+    // Single-attempt by default; the retry suite opts back in.
+    retry: { maxRetries: 0 },
     ...overrides,
   }
 }
@@ -258,5 +260,148 @@ describe('requestReversePrompt failures', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ choices: 'nope' })))
     await expect(requestReversePrompt(request())).rejects
       .toThrow(/^probe_tool: probe API returned an unprocessable response: /)
+  })
+})
+
+describe('requestReversePrompt retry', () => {
+  const fast = { maxRetries: 2, initialDelayMs: 1, maxDelayMs: 5 }
+  const ok = () => jsonResponse({ choices: [{ message: { content: 'answer' } }] })
+
+  it('retries a 429 and returns the later success', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('RequestBurstTooFast', { status: 429 }))
+      .mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(requestReversePrompt(request({ retry: fast }))).resolves.toBe('answer')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries a network failure', async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('socket')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(requestReversePrompt(request({ retry: fast }))).resolves.toBe('answer')
+  })
+
+  it('throws the last error once retries are exhausted', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('busy', { status: 503 })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(requestReversePrompt(request({ retry: fast }))).rejects.toThrow('probe_tool: probe API 503: busy')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not retry a non-transient status', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('bad', { status: 400 })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(requestReversePrompt(request({ retry: fast }))).rejects.toThrow('probe_tool: probe API 400: bad')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not retry an unprocessable success body', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ choices: 'nope' })))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(requestReversePrompt(request({ retry: fast }))).rejects.toThrow(/unprocessable response/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors Retry-After, capped by maxDelayMs', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'retry-after': '120' } }))
+        .mockResolvedValueOnce(ok())
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = requestReversePrompt(request({ retry: { maxRetries: 1, initialDelayMs: 1, maxDelayMs: 7_000 } }))
+      await vi.advanceTimersByTimeAsync(6_999)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(pending).resolves.toBe('answer')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops waiting and rethrows an AbortError when the signal aborts mid-backoff', async () => {
+    const controller = new AbortController()
+    const fetchMock = vi.fn().mockImplementation(() => {
+      queueMicrotask(() => controller.abort())
+      return Promise.resolve(new Response('', { status: 429 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const retry = { maxRetries: 3, initialDelayMs: 60_000, maxDelayMs: 60_000 }
+    await expect(requestReversePrompt(request({ signal: controller.signal, retry }))).rejects
+      .toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors a Retry-After HTTP date (capped by maxDelayMs)', async () => {
+    vi.useFakeTimers()
+    try {
+      // A Retry-After that falls 15s in the future.
+      const future = new Date(Date.now() + 15_000).toUTCString()
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response('', {
+          status: 429,
+          headers: { 'retry-after': future },
+        }))
+        .mockResolvedValueOnce(ok())
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = requestReversePrompt(request({
+        retry: { maxRetries: 1, initialDelayMs: 1, maxDelayMs: 7_000 },
+      }))
+      // Capped to 7s, so the retry fires after 7s even though the HTTP date is 15s out.
+      await vi.advanceTimersByTimeAsync(6_999)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(pending).resolves.toBe('answer')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('falls back to computed backoff when Retry-After is not parseable as seconds or a date', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response('', {
+          status: 429,
+          headers: { 'retry-after': 'later' },
+        }))
+        .mockResolvedValueOnce(ok())
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = requestReversePrompt(request({
+        retry: { maxRetries: 1, initialDelayMs: 50, maxDelayMs: 50 },
+      }))
+      // Unparseable Retry-After is treated as absent; first backoff is 50ms (initialDelayMs * 2**0).
+      await vi.advanceTimersByTimeAsync(49)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(pending).resolves.toBe('answer')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects with AbortError when the signal aborts while sleep is waiting', async () => {
+    vi.useFakeTimers()
+    try {
+      const controller = new AbortController()
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response('', { status: 429 }))
+        .mockResolvedValueOnce(ok())
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = requestReversePrompt(request({
+        signal: controller.signal,
+        retry: { maxRetries: 1, initialDelayMs: 60_000, maxDelayMs: 60_000 },
+      }))
+      // Flush the response.text() and retry-loop microtasks so sleep registers
+      // its abort listener and timer before we fire the signal.
+      await vi.advanceTimersByTimeAsync(0)
+      // Retry is queued for 60s away; abort while sleep is still pending.
+      controller.abort()
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

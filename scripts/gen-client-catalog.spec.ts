@@ -229,8 +229,36 @@ describe('the per-slot report budget', () => {
     expect(problems[0]).toContain('tighten')
   })
 
+  it('rejects an owner share that hands down a subsystem instead of a share', () => {
+    // Short field lines, so the declaration's own truncation still leaves more
+    // lines than the budget: an owner share carrying a whole subsystem is the
+    // first runaway the budget names.
+    const fields = Array.from({ length: 200 }, (_, i) => `  f${String(i)}: string`)
+    const subsystem = new Map<string, TypeDeclaration>([['DemoOwnerProps', {
+      name: 'DemoOwnerProps',
+      text: `/** Owner share. */\nexport interface DemoOwnerProps {\n${fields.join('\n')}\n}`,
+      source: 'packages/client/demo/src/client/contract/slots.ts:20',
+    }]])
+    const entries = resolveSlotEntries([declaration({ ownerType: 'DemoOwnerProps' })], [], subsystem, new Map())
+    expect(oversizedSlotReports(entries)).toHaveLength(1)
+  })
+
   it('passes a slot whose report stays within the budget', () => {
     const entries = resolveSlotEntries([declaration({ ownerType: 'DemoOwnerProps' })], [], OWNER_TYPES, new Map())
+    expect(oversizedSlotReports(entries)).toEqual([])
+  })
+
+  it('spends no budget on the mechanical rows that grow with the workspace', () => {
+    // The real `tool.call.toolview` report carries 62 occupant rows and a
+    // 15-entry standard kit beside 29 authored lines, so a budget charged for
+    // those rows would demand deleting prose as the workspace grows.
+    const kits = new Map<string, readonly string[]>([
+      ['root', Array.from({ length: 200 }, (_, i) => `use${String(i)}: Hook${String(i)}`)],
+    ])
+    const occupants = Array.from({ length: 200 }, (_, i) => registration({ component: `DemoSeat${String(i)}` }))
+    const entries = resolveSlotEntries([declaration()], occupants, OWNER_TYPES, kits)
+    expect(entries[0]?.occupants).toHaveLength(200)
+    expect(entries[0]?.standardProps).toHaveLength(200)
     expect(oversizedSlotReports(entries)).toEqual([])
   })
 })

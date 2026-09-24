@@ -12,7 +12,11 @@ describe('markdownLabels', () => {
     expect(labels.code).toEqual({
       copyLabel: 'copy',
       copiedLabel: 'copied',
-      toolbarLabels: { codeLabel: 'codeBlock.title', wrapLabel: 'codeBlock.wrap', unwrapLabel: 'codeBlock.unwrap' },
+      toolbarLabels: {
+        codeLabel: 'codeBlock.title',
+        wrapLabel: 'codeBlock.wrap',
+        unwrapLabel: 'codeBlock.unwrap',
+      },
     })
     expect(labels.footnotes).toBe('markdown.footnotes')
     expect(labels.image?.open).toBe('markdown.imageOpen')

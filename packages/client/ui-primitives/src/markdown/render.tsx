@@ -638,41 +638,49 @@ function inlineCodeHttpUrl(value: string): string | undefined {
 
 function renderImage(url: string, alt: string, key: Key, context: MarkdownRenderContext): ReactNode {
   return <MarkdownImage key={`${key}:${url}`} destination={url} alt={alt}
-    pathImages={context.pathImages} streaming={context.streaming} inLink={context.inLink === true} />
+    pathImages={context.pathImages} streaming={context.streaming} inLink={context.inLink === true}
+    labels={context.labels.image} />
 }
 
-function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
+function MarkdownImage({ destination, alt, pathImages, streaming, inLink, labels }: {
   destination: string
   alt: string
   pathImages: MarkdownPathImages | undefined
   streaming: boolean
   inLink: boolean
+  labels: MarkdownImageLabels | undefined
 }): ReactNode {
   const { fileImages } = useMarkdownDelegate()
   const file = streaming ? undefined : parseFileLink(destination)
   const src = (file === undefined ? undefined : fileImages?.resolve(file.path)) ?? imageSource(destination, pathImages)
   if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
-  return <LoadedMarkdownImage key={src} src={src} alt={alt} destination={destination} preview={inLink ? undefined : fileImages} />
+  const preview = inLink ? undefined : fileImages === undefined ? labels : {
+    open: fileImages.labels.open,
+    openNamed: (label: string) => alt ? `${fileImages.labels.open}: ${label}` : fileImages.labels.open,
+    lightbox: { dialog: fileImages.labels.dialog, close: fileImages.labels.close },
+    failed: fileImages.labels.failed,
+  }
+  return <LoadedMarkdownImage key={src} src={src} alt={alt} destination={destination} preview={preview} />
 }
 
 function LoadedMarkdownImage({ src, alt, destination, preview }: {
   src: string
   alt: string
   destination: string
-  preview: ReturnType<typeof useMarkdownDelegate>['fileImages']
+  preview: (MarkdownImageLabels & { failed?: string | undefined }) | undefined
 }): ReactNode {
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => { setOpen(false) }, [])
-  if (failed) return <span className={css.imageAlt}>{preview === undefined ? '' : `${preview.labels.failed} · `}{alt || destination}</span>
+  if (failed) return <span className={css.imageAlt}>{preview?.failed === undefined ? '' : `${preview.failed} · `}{alt || destination}</span>
   const img = <img className={css.image} src={src} alt={alt}
     onError={() => { setFailed(true) }} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
   if (preview === undefined) return img
   return <>
-    <button type="button" className={css.imageButton} title={preview.labels.open}
-      aria-label={alt ? `${preview.labels.open}: ${alt}` : preview.labels.open}
+    <button type="button" className={css.imageButton} title={preview.open}
+      aria-label={preview.openNamed(alt || destination)}
       onClick={() => { setOpen(true) }}>{img}</button>
-    {open && <ImageLightbox src={src} alt={alt} labels={preview.labels} onClose={close} />}
+    {open && <ImageLightbox src={src} alt={alt} labels={preview.lightbox} onClose={close} />}
   </>
 }
 

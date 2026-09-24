@@ -40,6 +40,8 @@ function run(command: string, args: string[], cwd: string, timeout: number): str
  * @returns the absolute entrypoint path, or undefined when none is installed.
  */
 function installedPnpmEntrypoint(): string | undefined {
+  const workspaceEntrypoint = resolve(packageRoot, '../../../node_modules/pnpm/bin/pnpm.cjs')
+  if (existsSync(workspaceEntrypoint)) return workspaceEntrypoint
   const shim = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['pnpm'], { encoding: 'utf8' })
   const first = shim.stdout.split('\n').map(line => line.trim()).find(line => line !== '')
   if (first === undefined) return undefined

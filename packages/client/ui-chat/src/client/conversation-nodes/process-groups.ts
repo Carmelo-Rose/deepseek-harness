@@ -8,6 +8,7 @@ import type { ChatConversationViewNode, ChatNode } from '../contract/chat-nodes.
 import type { ProcessActivitySummary, ProcessGroupData } from '../contract/process-groups.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import { isVisibleChatNode } from '../contract/chat-visibility.ts'
+import { isTurnProcessIndependent } from '../contract/turn-process.ts'
 import { processActivity } from './process-activity.ts'
 
 const INDEPENDENT = new Set(['user', 'steering', 'turn-trigger', 'model-retry', 'turn-error', 'turn-max-tokens', 'turn-tail'])
@@ -149,7 +150,8 @@ class TurnGroups {
       previous = key
       followed = position.next !== undefined
       const node = readNode(input, key)
-      if (INDEPENDENT.has(node.kind)) {
+      // Product-output Tool rows (reverse-prompt cards, luopan boards) stay outside the fold.
+      if (INDEPENDENT.has(node.kind) || isTurnProcessIndependent(node)) {
         flush(true)
         emit(key, { kind: 'node', key })
       } else if (node.kind === 'turn-process') {

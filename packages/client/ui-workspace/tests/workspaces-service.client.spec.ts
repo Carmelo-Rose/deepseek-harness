@@ -1142,14 +1142,13 @@ describe('UiWorkspaceService', () => {
     const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
     const sessions = new FakeSessions(sessionState([], 'pending'))
     const view = createWorkspaceViewStore().create()
-    const notify = vi.fn<(toast: RowToast) => void>()
     const uiWorkspace = new UiWorkspaceService(
       ctx,
       undefined,
       workspaces,
       sessions,
       view.actions,
-      notify,
+      vi.fn(),
     )
     ctx.provide('remote.directoryPicker', directoryPicker.remote as never)
 
@@ -1161,14 +1160,13 @@ describe('UiWorkspaceService', () => {
     const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
     const sessions = new FakeSessions(sessionState([], 'pending'))
     const view = createWorkspaceViewStore().create()
-    const notify = vi.fn<(toast: RowToast) => void>()
     const uiWorkspace = new UiWorkspaceService(
       ctx,
       undefined,
       workspaces,
       sessions,
       view.actions,
-      notify,
+      vi.fn(),
     )
 
     await expect(uiWorkspace.pickDirectory())

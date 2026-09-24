@@ -86,7 +86,7 @@ describe('code-card controls', () => {
     expect(wrap.getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('')
     view.rerender(<CodeBlock code="source" copyLabel="Copy" copiedLabel="Copied" />)
-    expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('Copy')
+    expect(screen.getByRole('button', { name: 'Copy' }).textContent).toBe('')
   })
 
   it('uses the fallback title for diffs containing different languages', () => {

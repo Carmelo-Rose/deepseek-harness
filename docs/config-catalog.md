@@ -1231,6 +1231,13 @@ export interface Config {
    * single worker that omits `--serial` (bridge.py's first online device).
    */
   devices?: string[]
+  /**
+   * How many *other* phones must also find no match before an offer counts
+   * as 无同款. Dewu's image search returns different results per phone and
+   * per search, so one empty-handed search is not proof. Capped at
+   * `devices.length - 1`; a single phone never rechecks.
+   */
+  qualifiedRechecks?: number
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */
@@ -1239,6 +1246,13 @@ export interface Config {
   judgeBaseUrl?: string
   /** Per-offer judgement request budget in milliseconds. */
   judgeTimeoutMs?: number
+  /**
+   * `reasoning_effort` for a thinking judge model; empty sends none. `low`
+   * bounds doubao-seed's thinking to seconds without changing its verdicts.
+   */
+  judgeReasoningEffort?: string
+  /** Total judge request attempts per offer; a timeout, transport error, 429, or 5xx is retried. */
+  judgeAttempts?: number
   /** Offers screened per run when the call omits `limit`. */
   defaultLimit?: number
   /** Base delay between two Dewu searches; the run jitters it by ±40% to avoid a fixed cadence. */
@@ -1876,6 +1890,8 @@ export interface PiAiProviderProfile {
   websocketConnectTimeoutMs?: number
   /** Maximum provider idle time while one stream read is outstanding. */
   streamIdleTimeoutMs?: number
+  /** Maximum wait from request start to the provider's response headers. */
+  firstChunkTimeoutMs?: number
   /**
    * Maximum base64-encoded image payload per request. When a request's
    * accumulated images exceed it, the oldest images are replaced by text
@@ -2056,7 +2072,7 @@ export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['
 
 Depends on: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
 
-Source: [`packages/llm/llm-pi-ai/src/config.ts:222`](../packages/llm/llm-pi-ai/src/config.ts)
+Source: [`packages/llm/llm-pi-ai/src/config.ts:233`](../packages/llm/llm-pi-ai/src/config.ts)
 
 <a id="deepseek-aidsh-llm-replay"></a>
 

@@ -25,6 +25,12 @@ export interface Config {
   autoStartChrome?: boolean
   /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
   chromeStartCmd?: string
+  /**
+   * Windows scheduled task that runs the starter on the logged-in desktop
+   * (created with `/RU <user> /IT`). Set it when the Host runs in session 0;
+   * empty spawns the starter directly, which session 0 refuses.
+   */
+  chromeStartTask?: string
   /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
   cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
@@ -34,6 +40,13 @@ export interface Config {
    * single worker that omits `--serial` (bridge.py's first online device).
    */
   devices?: string[]
+  /**
+   * How many *other* phones must also find no match before an offer counts
+   * as 无同款. Dewu's image search returns different results per phone and
+   * per search, so one empty-handed search is not proof. Capped at
+   * `devices.length - 1`; a single phone never rechecks.
+   */
+  qualifiedRechecks?: number
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */
@@ -42,6 +55,13 @@ export interface Config {
   judgeBaseUrl?: string
   /** Per-offer judgement request budget in milliseconds. */
   judgeTimeoutMs?: number
+  /**
+   * `reasoning_effort` for a thinking judge model; empty sends none. `low`
+   * bounds doubao-seed's thinking to seconds without changing its verdicts.
+   */
+  judgeReasoningEffort?: string
+  /** Total judge request attempts per offer; a timeout, transport error, 429, or 5xx is retried. */
+  judgeAttempts?: number
   /** Offers screened per run when the call omits `limit`. */
   defaultLimit?: number
   /** Base delay between two Dewu searches; the run jitters it by ±40% to avoid a fixed cadence. */
@@ -61,13 +81,17 @@ export const Config: Schema<Config> = z.object({
   cdpEndpoint: z.string().default('http://127.0.0.1:9222').description('CDP endpoint of the human-logged-in Chrome that catalog.mjs attaches to.'),
   autoStartChrome: z.boolean().default(true).description('Launch start-chrome-1688.cmd when CDP is down before running catalog.mjs.'),
   chromeStartCmd: z.string().default('').description('Absolute CDP Chrome starter path; empty uses aliBridgeRoot/start-chrome-1688.cmd.'),
+  chromeStartTask: z.string().default('').description('Interactive scheduled task that runs the starter on the desktop; required when the Host runs in session 0.'),
   cdpReadyTimeoutMs: z.number().default(30_000).description('Wait budget for CDP after an auto-start attempt, in milliseconds.'),
   dewu: DewuBridgeConfig.description('dewu-bridge settings reused for every per-offer Dewu image search.'),
   devices: z.array(z.string()).default([]).description('adb serials to screen in parallel; empty uses the first online device.'),
+  qualifiedRechecks: z.number().default(1).description('Other phones that must also find no match before an offer counts as qualified; capped at devices - 1.'),
   judgeModel: z.string().default('doubao-seed-2.0-lite').description('Ark vision model deciding same-product identity.'),
   judgeApiKeyEnv: z.string().default('ARK_API_KEY').description('Environment variable holding the Ark API key.'),
   judgeBaseUrl: z.string().default('https://ark.cn-beijing.volces.com/api/v3').description('OpenAI-compatible Ark base URL.'),
   judgeTimeoutMs: z.number().default(30_000).description('Per-offer judgement request budget in milliseconds.'),
+  judgeReasoningEffort: z.string().default('low').description('reasoning_effort for a thinking judge model; empty sends none.'),
+  judgeAttempts: z.number().default(2).description('Total judge request attempts per offer; timeouts, transport errors, 429 and 5xx are retried.'),
   defaultLimit: z.number().default(3).description('Offers screened per run when the call omits limit.'),
   searchGapMs: z.number().default(5_000).description('Base delay between two Dewu searches; jittered by ±40%.'),
   catalogTimeoutMs: z.number().default(180_000).description('Whole-call budget for one catalog.mjs run, in milliseconds.'),
@@ -87,12 +111,16 @@ export interface ResolvedSourcingConfig {
   readonly autoStartChrome: boolean
   /** Absolute CDP Chrome starter path, or empty to use `aliBridgeRoot/start-chrome-1688.cmd`. */
   readonly chromeStartCmd: string
+  /** Scheduled task that runs the starter on the desktop, or empty to spawn it directly. */
+  readonly chromeStartTask: string
   /** Wait budget for CDP after an auto-start attempt. */
   readonly cdpReadyTimeoutMs: number
   /** dewu-bridge settings with that package's own defaults applied. */
   readonly dewu: ResolvedDewuBridgeConfig
   /** adb serials that each own a screening worker; empty means one default-device worker. */
   readonly devices: readonly string[]
+  /** Other phones that must confirm a "no match" before it is recorded. */
+  readonly qualifiedRechecks: number
   /** Ark vision model deciding same-product identity. */
   readonly judgeModel: string
   /** Environment variable holding the Ark API key. */
@@ -101,6 +129,10 @@ export interface ResolvedSourcingConfig {
   readonly judgeBaseUrl: string
   /** Per-offer judgement request budget in milliseconds. */
   readonly judgeTimeoutMs: number
+  /** `reasoning_effort` for the judge, or empty to send none. */
+  readonly judgeReasoningEffort: string
+  /** Total judge request attempts per offer. */
+  readonly judgeAttempts: number
   /** Offers screened per run when the call omits `limit`. */
   readonly defaultLimit: number
   /** Base delay between two Dewu searches. */
@@ -150,13 +182,17 @@ export function resolveSourcingConfig(config: Config, cwd: string): ResolvedSour
     cdpEndpoint: config.cdpEndpoint ?? 'http://127.0.0.1:9222',
     autoStartChrome: config.autoStartChrome ?? true,
     chromeStartCmd: config.chromeStartCmd?.trim() ?? '',
+    chromeStartTask: config.chromeStartTask?.trim() ?? '',
     cdpReadyTimeoutMs: config.cdpReadyTimeoutMs ?? 30_000,
     dewu: resolveDewuBridgeConfig(config.dewu ?? {}),
     devices: resolveDeviceSerials(config.devices),
+    qualifiedRechecks: config.qualifiedRechecks ?? 1,
     judgeModel: config.judgeModel ?? 'doubao-seed-2.0-lite',
     judgeApiKeyEnv: config.judgeApiKeyEnv ?? 'ARK_API_KEY',
     judgeBaseUrl: config.judgeBaseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3',
     judgeTimeoutMs: config.judgeTimeoutMs ?? 30_000,
+    judgeReasoningEffort: config.judgeReasoningEffort?.trim() ?? 'low',
+    judgeAttempts: config.judgeAttempts ?? 2,
     defaultLimit: config.defaultLimit ?? 3,
     searchGapMs: config.searchGapMs ?? 5_000,
     catalogTimeoutMs: config.catalogTimeoutMs ?? 180_000,

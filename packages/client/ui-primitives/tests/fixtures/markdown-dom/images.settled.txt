@@ -1,9 +1,9 @@
 <div class="_markdown_404681">
   <p>
-    <button aria-label="https image，点击查看原图" class="_imageFrame_404681" title="查看原图" type="button">
+    <button aria-label="https image，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
       <img alt="https image" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/secure.png">
   <p>
-    <button aria-label="http image，点击查看原图" class="_imageFrame_404681" title="查看原图" type="button">
+    <button aria-label="http image，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
       <img alt="http image" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="http://example.com/plain.png">
   <p>
     <span class="_imageAlt_404681">
@@ -13,5 +13,5 @@
       #text "bad scheme"
     #text " end."
   <p>
-    <button aria-label="https://example.com/empty-alt.png，点击查看原图" class="_imageFrame_404681" title="查看原图" type="button">
+    <button aria-label="https://example.com/empty-alt.png，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
       <img alt="" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/empty-alt.png">

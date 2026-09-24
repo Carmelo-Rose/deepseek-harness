@@ -822,8 +822,8 @@ function InstallDialog({
         title={t('installTitle')}
         closeLabel={t('close')}
         {...install.mirrorRecovery ? {} : { description: t('installDescription') }}
-        className={css.installDialog as string}
-        contentClassName={css.installContent as string}
+        className={css.installDialog}
+        contentClassName={css.installContent}
         footer={(
           <Button variant="primary" className={css.wide} disabled={checking || empty} aria-busy={checking} onClick={onRun}>
             {checking ? <StateDot state="ongoing" /> : null}

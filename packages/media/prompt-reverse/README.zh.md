@@ -50,7 +50,7 @@ kind: "package-reference"
 
 - **指令由调用方持有**：内核发送工具传入的任意指令文本，自身不固定任何厂商提示词，因此每个工具保留自己的中文指令常量。
 - **完成响应体只取子集**：只读取 `choices[0].message.content`，来源是一个字符串或一组 `{ type, text }` 部件；推理块、工具调用以及多余的 choice 会被忽略。
-- **不重试**：每次调用一次 `fetch`。非 2xx 状态、无法解析的响应体或空的完成会抛错，工具注册表把它呈现为 `isError: true`。
+- **按 `ReversePromptRetry` 有选择地重试**：408/429/5xx 状态与网络失败按指数退避重试，最多 `maxRetries`（默认 `4`）次；首轮等待 `initialDelayMs`（默认 `3000`），单次上限 `maxDelayMs`（默认 `30000`）。响应带 `Retry-After` 头（秒数或 HTTP 日期）时以其为准，但仍受 `maxDelayMs` 上限约束。调用方的 `signal` 会立即中断等待并以 `AbortError` 重新抛出。媒体 URL 由调用方一次性解析，因此重试只重发小型 JSON 体，从不重新上传媒体。非瞬时状态码、无法解析的响应体与空完成仍然抛错且不重试，最终失败会被工具注册表呈现为 `isError: true`。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-01-tool-dewu-sourcing.md
-2026-09-01-tool-dewu-sourcing.md: e6793e105de509f3a42a1ae4fafa16a0ab6db244
-2026-09-01-tool-dewu-sourcing.zh.md: 680eed8c01e8b2f70ae79beeb0b142462df71b27
+2026-09-01-tool-dewu-sourcing.md: 16f13527314efa84440782e745f1168956e25276
+2026-09-01-tool-dewu-sourcing.zh.md: 923d4783c6b6aa478431595cefbaa6bb1b5a24bf
