@@ -10,6 +10,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DewuCatalogCard } from '../src/client/DewuCatalogCard.tsx'
+import { DewuResultCard } from '../src/client/DewuResultCard.tsx'
 import { DewuSourcingChip } from '../src/client/DewuSourcingChip.tsx'
 import * as DewuSourcingClient from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
@@ -94,6 +95,9 @@ function entry(ctx: Context): StoredEntry {
 function catalogEntry(ctx: Context): StoredEntry {
   const matched = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'alibaba_catalog')
   if (matched === undefined) throw new Error('expected alibaba_catalog entry')
+  const resultView = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'job_output')
+  if (resultView === undefined) throw new Error('expected job_output entry')
+  expect(resultView.component).toBe(DewuResultCard)
   return matched
 }
 

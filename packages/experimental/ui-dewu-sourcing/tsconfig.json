@@ -6,9 +6,9 @@
     { "path": "../../../vendor/cosmokit" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/session" },
-    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/locale" },
     { "path": "../../client/ui-slots" },
-    { "path": "../../client/ui-conversation/tsconfig.client.json" },
+    { "path": "../../client/ui-conversation" },
     { "path": "../../client/ui-tool" }
   ]
 }

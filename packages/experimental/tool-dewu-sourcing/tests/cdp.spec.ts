@@ -12,7 +12,6 @@ import {
   probeCdpEndpoint,
   resolveChromeStartCmd,
   resolveSourcingConfig,
-  windowsSessionOf,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 
 let aliRoot: string
@@ -93,30 +92,11 @@ describe('ensureCdpBrowser', () => {
     expect(calls).toBeGreaterThanOrEqual(3)
   })
 
-  it('runs chromeStartTask instead of the starter and reports a failed trigger', async () => {
-    // The starter exists, but a configured task must win; a task that does not
-    // exist (or no schtasks at all off Windows) fails the trigger.
-    writeNoopStarter(join(aliRoot, 'start-chrome-1688.cmd'))
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
-    await expect(ensureCdpBrowser(
-      config({ chromeStartTask: 'dsh-test-no-such-task', cdpReadyTimeoutMs: 200 }),
-      new AbortController().signal,
-    )).resolves.toBe('unavailable')
-  })
-
   it('returns unavailable when CDP never answers after start', async () => {
     writeNoopStarter(join(aliRoot, 'start-chrome-1688.cmd'))
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
     await expect(ensureCdpBrowser(config({ cdpReadyTimeoutMs: 200 }), new AbortController().signal))
       .resolves.toBe('unavailable')
-  })
-})
-
-describe('windowsSessionOf', () => {
-  it('reads this process session on Windows and nothing elsewhere', async () => {
-    const session = await windowsSessionOf(process.pid)
-    if (process.platform === 'win32') expect(Number.isInteger(session)).toBe(true)
-    else expect(session).toBeUndefined()
   })
 })
 

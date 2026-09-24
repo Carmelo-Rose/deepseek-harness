@@ -41,15 +41,12 @@ export const inject = ['tools', 'subprocess']
 
 export { Config, resolveDeviceSerials, resolveSourcingConfig } from './config.ts'
 export type { ResolvedSourcingConfig } from './config.ts'
-export type { CdpEnsureResult, CdpOwner } from './cdp.ts'
+export type { CdpEnsureResult } from './cdp.ts'
 export {
-  describeCdpOwner,
   ensureCdpBrowser,
   launchChromeStartCmd,
-  launchChromeStartTask,
   probeCdpEndpoint,
   resolveChromeStartCmd,
-  windowsSessionOf,
 } from './cdp.ts'
 export type { CatalogCategory, CatalogItem, CatalogListing } from './catalog.ts'
 export { listCatalogCategories, listCatalogOffers, listDirectOffers } from './catalog.ts'
@@ -68,6 +65,14 @@ export {
   renderSourcingJobOutput,
   runSourcing,
 } from './run.ts'
+export {
+  DEWU_RESULT_META_PREFIX,
+  DEWU_RESULT_META_SUFFIX,
+  appendDewuResultMeta,
+  buildDewuResultMeta,
+  projectDewuResultRows,
+} from './result-meta.ts'
+export type { DewuResultMeta, DewuResultRow, DewuResultRowStatus } from './result-meta.ts'
 
 /** `alibaba_catalog` tool arguments. */
 export interface AlibabaCatalogArgs {
