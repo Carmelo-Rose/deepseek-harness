@@ -56,7 +56,7 @@ import type {
   StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import { deadline, idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { toPiContext } from './context.ts'
 import { createModels, getSupportedThinkingLevels } from './models.ts'
@@ -352,7 +352,10 @@ export class PiAiAdapter extends LlmAdapter {
       ? consumer.signal
       : AbortSignal.any([options.signal, consumer.signal])
     const streamIdleTimeoutMs = profile.streamIdleTimeoutMs
-    using watchdog = idleWatchdog(upstream, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
+    const firstChunkTimeoutMs = profile.firstChunkTimeoutMs
+    // Covers request setup and the wait for the provider's response headers.
+    using firstChunk = deadline(upstream, firstChunkTimeoutMs, 'LLM_FIRST_CHUNK_TIMEOUT')
+    using watchdog = idleWatchdog(firstChunk.signal, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
 
     try {
       const containsImage = options.messages.some(message => contentHasImage(message.content))
@@ -387,12 +390,20 @@ export class PiAiAdapter extends LlmAdapter {
         // Harness-owned and therefore win collisions.
         headers: requestHeaders(profile.headers),
       })
-      const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]()
+      // pi-ai emits `start` once the provider has answered with response headers,
+      // so the first-chunk deadline bounds only a silent connection, never model think time.
+      const answered = (async function* () {
+        for await (const event of events) {
+          if (event.type === 'start') firstChunk[Symbol.dispose]()
+          yield event
+        }
+      })()
+      const iterator = toStreamChunks(answered, model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]()
       let exhausted = false
       try {
         while (true) {
           const result = await watchdog.next(iterator)
-          const timeout = timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT')
+          const timeout = timeoutOf(watchdog.signal)
           if (timeout !== undefined) throw timeout
           if (result.done) {
             exhausted = true
@@ -411,6 +422,9 @@ export class PiAiAdapter extends LlmAdapter {
         }
       }
     } catch (error: unknown) {
+      if (timeoutOf(watchdog.signal, 'LLM_FIRST_CHUNK_TIMEOUT') !== undefined) {
+        throw new LlmError(`pi-ai provider did not answer within ${firstChunkTimeoutMs}ms`, 'TIMEOUT', { cause: error })
+      }
       if (timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT') !== undefined) {
         throw new LlmError(`pi-ai stream idle timeout after ${streamIdleTimeoutMs}ms`, 'TIMEOUT', { cause: error })
       }
