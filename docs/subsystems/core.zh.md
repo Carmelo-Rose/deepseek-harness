@@ -2,7 +2,7 @@
 
 [English](core.md) | 中文
 
-**核心**子系统即 [`packages/core`](../../packages/core/README.zh.md)，包含每个组合都会启动的包：事件溯源的会话日志、系统提示词组装、工具注册表、agent（智能体）类型，以及驱动它们的具体循环。本页说明 agent 如何创建与归属、`Agent` 句柄的投递与取消约定、可选的逐轮模型路由，以及每个子系统都遵循的两个类型模式。该组的专属页面与目录其余部分见[子系统 README](README.zh.md)。
+**核心**子系统即 [`packages/core`](../../packages/core/README.zh.md)，包含每个组合都会启动的包：事件溯源的会话日志、系统提示词组装、工具注册表、agent（智能体）类型，以及驱动它们的具体循环。本页说明 `agent`/`agent-loop` 这对包所声明的内容：agent 如何被创建与拥有，以及 `Agent` 句柄的投递、取消与拦截约定；本页还说明每个子系统都遵循的两个类型模式。该组的专属页面与目录其余部分见[子系统 README](README.zh.md)。
 
 ## 主干逐包速览
 
@@ -15,7 +15,6 @@
 | `tools/` | 带作用域的工具注册表与受保护的执行流水线（`ctx.tools`） | [tools.md](tools.zh.md) |
 | `agent/` | `Agent` 接口、实时注册表、发起者作用域与 `agent/*` 事件词汇（`ctx.agents`） | 本页 |
 | `agent-loop/` | 实现公开 `Agent` 约定的具体 driver（`ctx.agentLoop`） | 本页 |
-| `agent-model-router/` | 每个新用户轮次的可选模型路由（`ctx.modelRouter`） | 本页 |
 | `scope/` | 注册表与循环用于构建按 agent 作用域的注册原语 | [scope.md](scope.zh.md) |
 
 `scope/` 是这里唯一的非服务包：一个零依赖库（`createScope`/`scopeOf`/`scopeTarget`），在模块图中位于 `session/` 与 `system-prompt/` 之下，正是为了让它们消费它而不形成环。`agent-loop` 是公开 `Agent` 约定的唯一具体实现，放在这里因为它是 harness 的默认产品循环；它在 `ctx.agents.withInitiator()` 内运行每个 driver。扩展插件依赖 `agent`——包括需要发起 Agent 时——而绝不直接依赖 `agent-loop`，因此循环保持可替换。[`dsh-base`](../../packages/bundle/base/README.zh.md) 是默认产品组合，[`dsh-sdk-minimal`](../../packages/bundle/sdk-minimal/README.zh.md) 则声明一棵更小的独立配置树。
@@ -212,52 +211,6 @@ interface AgentOptions {
 ```
 
 在 `agent/request` 之后，分发要求 `provider` 与 `model` 都存在。显式 `reasoningEffort` 会为该路由的首次请求提供初始值；确切模型解析会校验该值，省略时则允许填入适配器默认值。提供 `maxTokens` 时，它必须是正安全整数，并限制每次对话模型请求的输出；省略时，系统会在写入请求 header 前填入确切模型的适配器默认值，否则提供方行为保持不变。agent 作用域的 `deployment:persona-prefix` 提示词段落可以遮蔽全局默认 persona。
-
-可选的 [`agent-model-router`](../../packages/core/agent-model-router/README.zh.md) 包会为每个新用户轮次解析一次模型选择。其请求与决策类型声明于 [`packages/core/agent-model-router/src/index.ts`](../../packages/core/agent-model-router/src/index.ts)：
-
-```ts type-equiv
-/** One auto-routing query raised at the start of a user turn. */
-interface ModelRouteRequest {
-  /** Session whose next user turn the routing decision applies to. */
-  sessionId: SessionId
-  /** The new user message's text parts joined with newlines; empty for attachment-only prompts. */
-  promptText: string
-  /** Whether the new user message carries image parts. */
-  hasImages: boolean
-  /** Whether the new user message carries file attachments. */
-  hasFiles: boolean
-}
-```
-
-```ts type-equiv
-/** One resolved routing decision, in ModelSelection terms. */
-interface ModelRouteDecision {
-  /** Registered provider route serving the routed model. */
-  provider: string
-  /** Provider-owned model id; a LiteLLM virtual model when routed through LiteLLM. */
-  model: string
-  /** Adapter-owned reasoning effort, or the selected model's provider/default behavior when absent. */
-  reasoningEffort?: ReasoningEffortId
-  /** Router implementation that produced the decision (e.g. `litellm`). */
-  router: string
-  /** Router-local explanation of the decision, for observability logs only. */
-  routeReason?: string
-  /** Router-local complexity tier, for observability logs only; LiteLLM passes none. */
-  routeTier?: string
-}
-```
-
-```ts type-equiv
-/** Resolves the model for the main Agent LLM at the start of each user turn. */
-interface ModelRouter {
-  /**
-   * Resolve one routing decision.
-   * @param request - the new user turn's routing query.
-   * @returns the decision the consumer installs as the Session's next model selection.
-   */
-  route(request: ModelRouteRequest): Promise<ModelRouteDecision>
-}
-```
 
 inbox 即投递词汇——agent 以持久投影形式拥有的两条有序待处理消息列表：
 
@@ -957,23 +910,6 @@ roots(): Agent[]
 ```
 
 Source: [`packages/core/agent/src/index.ts`](../../packages/core/agent/src/index.ts)
-
-<a id="ctxmodelrouter--modelrouter"></a>
-
-### `ctx.modelRouter` — `ModelRouter`
-
-Resolves the model for the main Agent LLM at the start of each user turn.
-
-```ts cordis-catalog
-/**
- * Resolve one routing decision.
- * @param request - the new user turn's routing query.
- * @returns the decision the consumer installs as the Session's next model selection.
- */
-route(request: ModelRouteRequest): Promise<ModelRouteDecision>
-```
-
-Source: [`packages/core/agent-model-router/src/index.ts`](../../packages/core/agent-model-router/src/index.ts)
 
 <a id="agent-events"></a>
 

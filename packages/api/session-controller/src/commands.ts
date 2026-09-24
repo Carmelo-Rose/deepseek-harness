@@ -329,10 +329,6 @@ export class SessionCommandController {
     }
     const agent = await this.resolveAgent(request.sessionId)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
-    // A steer joins the running turn's already-assembled selection; every
-    // other delivery opens a new user turn, which is the one moment the auto
-    // model router may re-decide the route.
-    if (request.mode !== 'steer') await this.agents.routeForTurn(agent, request.content)
     const selection = this.agents.selectionFor(agent).current
     if (!routeServed(this.ctx, selection.provider)) {
       throw new RemoteError(

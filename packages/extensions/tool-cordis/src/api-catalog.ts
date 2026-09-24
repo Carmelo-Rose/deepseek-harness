@@ -1620,19 +1620,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'modelRouter',
-    summary: 'Resolves the model for the main Agent LLM at the start of each user turn.',
-    description: 'Resolves the model for the main Agent LLM at the start of each user turn.',
-    methods: [
-      {
-        signature: 'route(request: ModelRouteRequest): Promise<ModelRouteDecision>',
-        description: 'Resolve one routing decision.',
-        parameters: [{ name: 'request', description: 'the new user turn\'s routing query.' }],
-        returns: 'the decision the consumer installs as the Session\'s next model selection.',
-      },
-    ],
-  },
-  {
     key: 'officeToPdf',
     summary: 'A provider lifetime owns all converters, queued calls, and temporary files.',
     description: 'A provider lifetime owns all converters, queued calls, and temporary files.',
@@ -5921,14 +5908,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelReasoningEffort',
     declaration: 'export interface ModelReasoningEffort {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n}',
-  },
-  {
-    name: 'ModelRouteDecision',
-    declaration: 'export interface ModelRouteDecision {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    router: string;\n    routeReason?: string;\n    routeTier?: string;\n}',
-  },
-  {
-    name: 'ModelRouteRequest',
-    declaration: 'export interface ModelRouteRequest {\n    sessionId: SessionId;\n    promptText: string;\n    hasImages: boolean;\n    hasFiles: boolean;\n}',
   },
   {
     name: 'ObjectJsonSchema',

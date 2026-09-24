@@ -171,14 +171,6 @@
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
 
-    # Auto model routing for the main Agent LLM (the ModelRouter seam
-    # session-controller consults at each new user turn). Resolved but
-    # disabled: the enterprise overlay enables this row together with its
-    # router config and disables the ui-model-selection client row.
-    - id: agent-model-router
-      name: '@deepseek-ai/dsh-agent-model-router'
-      disabled: true
-
     # Workspace file service: bounded read, directory listing, and the
     # agent-write change feed inside the session workspace root.
     - id: terminal-controller

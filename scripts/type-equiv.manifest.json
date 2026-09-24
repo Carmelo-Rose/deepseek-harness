@@ -169,21 +169,6 @@
     },
     {
       "doc": "docs/subsystems/core.md",
-      "symbol": "ModelRouteRequest",
-      "source": "packages/core/agent-model-router/src/index.ts"
-    },
-    {
-      "doc": "docs/subsystems/core.md",
-      "symbol": "ModelRouteDecision",
-      "source": "packages/core/agent-model-router/src/index.ts"
-    },
-    {
-      "doc": "docs/subsystems/core.md",
-      "symbol": "ModelRouter",
-      "source": "packages/core/agent-model-router/src/index.ts"
-    },
-    {
-      "doc": "docs/subsystems/core.md",
       "symbol": "PreStepDecision",
       "source": "packages/core/agent/src/runtime-types.ts"
     },
