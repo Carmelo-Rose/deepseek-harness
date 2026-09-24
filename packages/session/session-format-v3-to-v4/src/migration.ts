@@ -6,7 +6,7 @@ import { assertReleasedV3Header } from '@deepseek-ai/dsh-session-format-v2-to-v3
 import { mapEventMessages, rewriteV3MessageSource } from './sources.ts'
 import { liftToolResult } from './tool-role.ts'
 import { migrateV3EventContent } from './content.ts'
-import { namespaceV3OpaqueEvent, RELEASED_V3_EVENT_TYPES } from './extension-identities.ts'
+import { isForkV3PluginEvent, namespaceV3OpaqueEvent, RELEASED_V3_EVENT_TYPES, repairForkV3Title } from './extension-identities.ts'
 import { assertReleasedV4Header, validateDeliveryAccepted } from './validation.ts'
 import { catalogFact, childCatalogSource, childCatalogFact, childCatalogSubject } from './facts.ts'
 import { remapV3References } from './references.ts'
@@ -94,12 +94,18 @@ class ReleasedV3ToV4Stage implements SessionFormatMigrationStage {
       context.emitEvent(opaque.seq === targetSeq ? opaque : { ...opaque, seq: targetSeq })
       return
     }
+    if (isForkV3PluginEvent(event.type)) {
+      // Fork plugin payloads carry no V3 seq references; the installed V4 vocabulary validates them.
+      this.mapping.push(targetSeq)
+      context.emitEvent(event.seq === targetSeq ? event : { ...event, seq: targetSeq })
+      return
+    }
     if (!RELEASED_V3_EVENT_TYPES.has(event.type)) {
       throw new SessionFormatUnsupportedMigrationError(
         `format v3 contains unknown event type ${JSON.stringify(event.type)} at seq ${event.seq}`,
       )
     }
-    const remapped = remapV3References(event, targetSeq, this.mapping)
+    const remapped = remapV3References(repairForkV3Title(event), targetSeq, this.mapping)
     this.mapping.push(targetSeq)
     const rewritten = mapEventMessages(remapped, (message) => {
       const source = message['source']
