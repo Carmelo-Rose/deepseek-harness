@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import { DEWU_SOURCING_TOOL_ID } from './constants.ts'
 import { DewuCatalogCard, type DewuCatalogCardInjected } from './DewuCatalogCard.tsx'
+import { DewuResultCard } from './DewuResultCard.tsx'
 import { DewuSourcingChip, type DewuSourcingChipInjected } from './DewuSourcingChip.tsx'
 import { en, zh } from './locales.ts'
 
@@ -49,4 +50,10 @@ export function apply(ctx: Context): void {
       clearSourcingFocus: () => { ctx.conversation.toolFocus.set(sessionId, null) },
     }),
   }, DewuCatalogCard))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview',
+    key: 'job_output',
+    locale: NS,
+  }, DewuResultCard))
+
 }

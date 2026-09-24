@@ -280,12 +280,16 @@ describe('renderSourcingJobOutput gallery', () => {
       skipped: 0,
       tally: { qualified: gallery.length, matched: 1, failed: 0, total: rows.length },
       qualified: gallery,
+      rows,
+      elapsedMs: 1_500,
     })
     expect(output).toContain(`![款 1](${gallery[0]!.imagePath})`)
     expect(output).toContain('[款 1](https://detail.1688.com/offer/1.html)')
     expect(output).not.toContain(`![款 ${String(QUALIFIED_GALLERY_LIMIT + 1)}]`)
     expect(output).toContain('另有 2 款无同款未嵌入主图')
-    expect(output).not.toContain('已有同款')
+    expect(output.split('<!--dsh-dewu-result:')[0]).not.toContain('已有同款')
+    expect(output).toContain('<!--dsh-dewu-result:')
+    expect(output).toContain('"kind":"dewu-sourcing-results"')
   })
 
   it('says the qualified list is empty when none qualify', () => {
@@ -296,9 +300,12 @@ describe('renderSourcingJobOutput gallery', () => {
       skipped: 0,
       tally: { qualified: 0, matched: 1, failed: 0, total: 1 },
       qualified: [],
+      rows: [],
+      elapsedMs: 0,
     })
     expect(output).toContain('无同款清单：无。')
     expect(output).not.toContain('不要改成只有标题的表格')
+    expect(output).toContain('<!--dsh-dewu-result:')
   })
 })
 
@@ -597,6 +604,8 @@ describe('renderSourcingJobOutput extras', () => {
           imagePath: '/tmp/run/images/2.jpg',
         },
       ],
+      rows: [],
+      elapsedMs: 2_000,
     })
     expect(output).toContain('整批已提前停止：默认设备：滑块')
     expect(output).toContain('[商品](https://detail.1688.com/offer/1.html)')
