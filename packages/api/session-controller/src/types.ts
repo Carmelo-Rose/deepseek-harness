@@ -95,6 +95,8 @@ export interface ModelSelectionProjectionState {
   readonly lastUsed: ModelSelection | null
   /** Later user selection not yet consumed by a matching model request. */
   readonly pending: ModelSelection | null
+  /** Whether the log carries at least one user-issued `model/selection`; auto routing never sets this. */
+  readonly manual: boolean
 }
 
 /** Client view of the durable model-selection fold. */

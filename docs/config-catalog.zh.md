@@ -115,6 +115,32 @@ Depends on: [`AgentOptions`](subsystems/core.zh.md) · [`SessionId`](subsystems/
 
 来源：[`packages/core/agent-loop/src/index.ts:318`](../packages/core/agent-loop/src/index.ts)
 
+<a id="deepseek-aidsh-agent-model-router"></a>
+
+## `@deepseek-ai/dsh-agent-model-router`
+
+```ts config-catalog
+/** Composition entry of the auto model router; optional fields carry their schema defaults. */
+export interface Config {
+  /** Whether the `modelRouter` service is registered at all (default false). */
+  enabled?: boolean
+  /** Registered provider route whose adapter serves the LiteLLM proxy. */
+  provider: string
+  /** LiteLLM virtual model id (the proxy's auto-router model name). */
+  model: string
+  /** LiteLLM proxy root URL without a trailing slash, e.g. `http://litellm:4000`. */
+  baseUrl: string
+  /** Environment variable holding the LiteLLM proxy API key (default `LITELLM_API_KEY`). */
+  apiKeyEnv?: string
+  /** Per-route preflight timeout in milliseconds (default 3000). */
+  timeoutMs?: number
+  /** After one route failure, answer subsequent routes from this cooldown window by throwing (default 60000). */
+  failureCooldownMs?: number
+}
+```
+
+来源：[`packages/core/agent-model-router/src/index.ts:63`](../packages/core/agent-model-router/src/index.ts)
+
 <a id="deepseek-aidsh-agent-presets"></a>
 
 ## `@deepseek-ai/dsh-agent-presets`

@@ -94,6 +94,9 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
   const agents = {
     resolveAgent: () => Promise.resolve({ agent }),
     selectionFor: () => selection,
+    // No modelRouter service is provided in this fixture, so the real
+    // routeForTurn would return before touching anything; the stub mirrors that.
+    routeForTurn: () => Promise.resolve(),
     serializeImageAdmission: <Value>(_agent: Agent, operation: () => Promise<Value>) => operation(),
   } as unknown as ApiSessionAgentController
   const uploads = new FileUploads(ctx)

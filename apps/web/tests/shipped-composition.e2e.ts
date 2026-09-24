@@ -4,6 +4,8 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -44,6 +46,10 @@ const AUTO_CHILD_ADJUSTED = 'AUTO_CHILD_ADJUSTED'
 const AUTO_PARENT_ONE_SHOT = 'AUTO_PARENT_ONE_SHOT'
 const AUTO_PARENT_CONTINUABLE = 'AUTO_PARENT_CONTINUABLE'
 const AUTO_PARENT_ADJUST = 'AUTO_PARENT_ADJUST'
+const ROUTER_PROVIDER = 'litellm'
+const ROUTER_MODEL = 'smart-router'
+const ROUTER_API_KEY_ENV = 'DSH_MODEL_ROUTER_E2E_KEY'
+const ROUTER_API_KEY = 'model-router-e2e-key'
 
 type RpcResult<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
 
@@ -122,6 +128,44 @@ class ShippedAutoAdapter extends LlmAdapter {
     yield { type: 'usage', usage: { inputTokens: 32, outputTokens: 12 } }
     yield { type: 'finish', reason: { kind: 'tool-calls' } }
   }
+}
+
+/** Test model served by the configured LiteLLM route after its real preflight. */
+class AutoRoutingAdapter extends LlmAdapter {
+  readonly requests: GenerateOptions[] = []
+
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({ provider, id: model, name: model, contextWindow: 128_000 })
+  }
+
+  override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.requests.push(options)
+    yield* textChunks('AUTO_ROUTED')
+  }
+}
+
+/** Loopback LiteLLM model list used by the real router plugin in this composition test. */
+async function startAutoRouterFixture(): Promise<{
+  server: Server
+  url: string
+  requests: { path: string; authorization: string | undefined }[]
+}> {
+  const requests: { path: string; authorization: string | undefined }[] = []
+  const server = createServer((request, response) => {
+    requests.push({ path: request.url ?? '', authorization: request.headers.authorization })
+    if (request.method !== 'GET' || request.url !== '/v1/models') {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ data: [{ id: ROUTER_MODEL }] }))
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address() as AddressInfo
+  return { server, url: `http://127.0.0.1:${address.port}`, requests }
 }
 
 type ChildAutoRisk = 'low' | 'medium' | 'high'
@@ -638,6 +682,73 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
     })
   } finally {
     await commandHandle.dispose()
+  }
+}, 120_000)
+
+it('routes a Web session through the enabled LiteLLM plugin before its first request', async () => {
+  const fixture = await startAutoRouterFixture()
+  const overlayDirectory = await mkdtemp(join(tmpdir(), 'dsh-auto-router-overlay-'))
+  const overlayPath = join(overlayDirectory, 'cordis.patch.yml')
+  const originalApiKey = process.env[ROUTER_API_KEY_ENV]
+  process.env[ROUTER_API_KEY_ENV] = ROUTER_API_KEY
+  try {
+    await writeFile(overlayPath, [
+      '- id: agent-model-router',
+      '  disabled: false',
+      '  config:',
+      '    enabled: true',
+      `    provider: ${ROUTER_PROVIDER}`,
+      `    model: ${ROUTER_MODEL}`,
+      `    baseUrl: ${fixture.url}`,
+      `    apiKeyEnv: ${ROUTER_API_KEY_ENV}`,
+      '    timeoutMs: 1000',
+      '',
+    ].join('\n'))
+    scaffold = await launchWebScaffold({ extraOverlayPath: overlayPath })
+    const ctx = scaffold.ctx
+    const adapter = new AutoRoutingAdapter()
+    ctx.effect(() => ctx.llm.registerAdapter([ROUTER_PROVIDER], adapter), 'shipped auto-routing model adapter')
+
+    const created = await remote<{ sessionId: string }>(scaffold, 'session/create', {
+      request: { cwd: scaffold.workspaceCwd },
+    })
+    const sessionId = SessionId(created.sessionId)
+    const requestId = `shipped-auto-routing-${randomUUID()}`
+    const settled = scaffold.whenTurnSettled()
+    await remote<{ accepted: true }>(scaffold, 'session/prompt', {
+      request: {
+        requestId,
+        sessionId,
+        mode: 'queue',
+        content: [{ type: 'text', text: 'Reply with the routing fixture marker.' }],
+      },
+    })
+    expect(await settled).toBe(sessionId)
+    await ctx.agents.get(sessionId)?.whenIdle()
+
+    const agent = ctx.agents.get(sessionId)
+    if (agent === undefined) throw new Error('auto-routing session was not published')
+    const events = agent.session.snapshotEvents()
+    const headers = events.flatMap(event => event.type === 'request/header' ? [event.data.header] : [])
+    expect(fixture.requests).toEqual([{
+      path: '/v1/models',
+      authorization: `Bearer ${ROUTER_API_KEY}`,
+    }])
+    expect(adapter.requests.map(({ provider, model }) => ({ provider, model }))).toEqual([{
+      provider: ROUTER_PROVIDER,
+      model: ROUTER_MODEL,
+    }])
+    expect(headers[0]?.config).toMatchObject({ provider: ROUTER_PROVIDER, model: ROUTER_MODEL })
+    expect(events.some(event => event.type === 'model/selection')).toBe(false)
+    expect(events.some(event => event.type === 'assistant/message'
+      && JSON.stringify(event.data.message).includes('AUTO_ROUTED'))).toBe(true)
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      fixture.server.close(error => error === undefined ? resolve() : reject(error))
+    })
+    await rm(overlayDirectory, { recursive: true, force: true })
+    if (originalApiKey === undefined) Reflect.deleteProperty(process.env, ROUTER_API_KEY_ENV)
+    else process.env[ROUTER_API_KEY_ENV] = originalApiKey
   }
 }, 120_000)
 

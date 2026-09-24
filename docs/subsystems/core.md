@@ -2,7 +2,7 @@
 
 English | [中文](core.zh.md)
 
-The **core** subsystem is [`packages/core`](../../packages/core/README.md) — the packages every composition boots: the event-sourced session log, system-prompt assembly, the tool registry, the agent types, and the concrete loop that drives them. This page explains what the `agent`/`agent-loop` pair declares — how an agent is created and owned, and the `Agent` handle's delivery, cancellation, and interception contracts — plus the two type patterns every subsystem follows. The group's dedicated pages and the rest of the folder are indexed in the [subsystems README](README.md).
+The **core** subsystem is [`packages/core`](../../packages/core/README.md) — the packages every composition boots: the event-sourced session log, system-prompt assembly, the tool registry, the agent types, and the concrete loop that drives them. This page explains how agents are created and owned, the `Agent` handle's delivery and cancellation contracts, the optional per-turn model router, and the two type patterns every subsystem follows. The group's dedicated pages and the rest of the folder are indexed in the [subsystems README](README.md).
 
 ## The spine, package by package
 
@@ -15,6 +15,7 @@ A turn flows through the six packages in one loop: the driver in [`agent-loop`](
 | `tools/` | The scoped tool registry and guarded execution pipeline (`ctx.tools`) | [tools.md](tools.md) |
 | `agent/` | The `Agent` interface, live registry, initiator scope, and `agent/*` event vocabulary (`ctx.agents`) | this page |
 | `agent-loop/` | The concrete driver implementing the public `Agent` contract (`ctx.agentLoop`) | this page |
+| `agent-model-router/` | Optional model routing for each new user turn (`ctx.modelRouter`) | this page |
 | `scope/` | The scoped-registration primitive the registries and loop build per-agent scoping on | [scope.md](scope.md) |
 
 `scope/` is the one non-service package: a dependency-free library (`createScope`/`scopeOf`/`scopeTarget`) that sits below `session/` and `system-prompt/` in the module graph precisely so they can consume it without a cycle. `agent-loop` is the one concrete implementation of the public `Agent` contract and lives here because it is the harness's default product loop; it runs each driver inside `ctx.agents.withInitiator()`. Extension plugins depend on `agent` — including when they need the initiating Agent — and never on `agent-loop` directly, so the loop stays swappable. [`dsh-base`](../../packages/bundle/base/README.md) is the default product composition, while [`dsh-sdk-minimal`](../../packages/bundle/sdk-minimal/README.md) declares a smaller standalone tree.
@@ -207,6 +208,52 @@ interface AgentOptions {
 ```
 
 Dispatch requires `provider` and `model` after `agent/request`. An explicit `reasoningEffort` seeds the first request on that route; exact-model resolution validates it, while omission allows the adapter default to materialize. When present, `maxTokens` must be a positive safe integer and caps every conversation-model request; omission allows the exact-model adapter default to materialize before the request header, or otherwise leaves provider behavior unchanged. An agent-scoped `deployment:persona-prefix` prompt section may shadow the global default persona.
+
+The optional [`agent-model-router`](../../packages/core/agent-model-router/README.md) package resolves one selection for each new user turn. Its request and decision types are declared in [`packages/core/agent-model-router/src/index.ts`](../../packages/core/agent-model-router/src/index.ts):
+
+```ts type-equiv
+/** One auto-routing query raised at the start of a user turn. */
+interface ModelRouteRequest {
+  /** Session whose next user turn the routing decision applies to. */
+  sessionId: SessionId
+  /** The new user message's text parts joined with newlines; empty for attachment-only prompts. */
+  promptText: string
+  /** Whether the new user message carries image parts. */
+  hasImages: boolean
+  /** Whether the new user message carries file attachments. */
+  hasFiles: boolean
+}
+```
+
+```ts type-equiv
+/** One resolved routing decision, in ModelSelection terms. */
+interface ModelRouteDecision {
+  /** Registered provider route serving the routed model. */
+  provider: string
+  /** Provider-owned model id; a LiteLLM virtual model when routed through LiteLLM. */
+  model: string
+  /** Adapter-owned reasoning effort, or the selected model's provider/default behavior when absent. */
+  reasoningEffort?: ReasoningEffortId
+  /** Router implementation that produced the decision (e.g. `litellm`). */
+  router: string
+  /** Router-local explanation of the decision, for observability logs only. */
+  routeReason?: string
+  /** Router-local complexity tier, for observability logs only; LiteLLM passes none. */
+  routeTier?: string
+}
+```
+
+```ts type-equiv
+/** Resolves the model for the main Agent LLM at the start of each user turn. */
+interface ModelRouter {
+  /**
+   * Resolve one routing decision.
+   * @param request - the new user turn's routing query.
+   * @returns the decision the consumer installs as the Session's next model selection.
+   */
+  route(request: ModelRouteRequest): Promise<ModelRouteDecision>
+}
+```
 
 The inbox is the delivery vocabulary — two ordered pending-message lists the agent owns as a durable projection:
 
@@ -900,6 +947,23 @@ roots(): Agent[]
 ```
 
 Source: [`packages/core/agent/src/index.ts`](../../packages/core/agent/src/index.ts)
+
+<a id="ctxmodelrouter--modelrouter"></a>
+
+### `ctx.modelRouter` — `ModelRouter`
+
+Resolves the model for the main Agent LLM at the start of each user turn.
+
+```ts cordis-catalog
+/**
+ * Resolve one routing decision.
+ * @param request - the new user turn's routing query.
+ * @returns the decision the consumer installs as the Session's next model selection.
+ */
+route(request: ModelRouteRequest): Promise<ModelRouteDecision>
+```
+
+Source: [`packages/core/agent-model-router/src/index.ts`](../../packages/core/agent-model-router/src/index.ts)
 
 <a id="agent-events"></a>
 

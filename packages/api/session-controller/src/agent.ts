@@ -7,14 +7,16 @@ import type {
   Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
 } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
+import type { ModelRouteRequest } from '@deepseek-ai/dsh-agent-model-router'
+import type {} from '@deepseek-ai/dsh-agent-model-router'
 import type {} from '@deepseek-ai/dsh-agent-presets'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { errorChain, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
-import type { ModelSelection } from './types.ts'
+import type { ModelSelection, PromptContentPart } from './types.ts'
 
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
@@ -333,6 +335,63 @@ export class ApiSessionAgentController {
   selectForNextRequest(agent: Agent, selection: AgentModelSelection): void {
     agent.session.append('model/selection', selection)
     this.selectionFor(agent).current = selection
+  }
+
+  /**
+   * Route the main Agent LLM for one new user turn through the auto model
+   * router, when one is registered and the Session log carries no user-issued
+   * selection. The decision rides the same mutable selection a manual pick
+   * uses, without a `model/selection` event: the durable request header
+   * already records the effective route, and keeping the auto path out of the
+   * manual vocabulary is what lets a pending or past manual pick outrank the
+   * router. A failed or unusable route falls back to the deployment default
+   * model so a down router never blocks the prompt.
+   * @param agent - live Agent whose next user turn the routing decision serves.
+   * @param content - the new user turn's prompt parts.
+   */
+  async routeForTurn(agent: Agent, content: readonly PromptContentPart[]): Promise<void> {
+    const router = this.ctx.get('modelRouter')
+    if (router === undefined) return
+    const projection = this.ctx.sessionProjections.stateOf(agent.session, 'modelSelection')
+    if (projection === undefined) {
+      throw new Error('api-session: required modelSelection projection is not registered')
+    }
+    // A user-issued selection outranks the router for the Session's whole
+    // life; auto routing after a manual pick would silently override it.
+    if (projection.pending !== null || projection.manual) return
+    const request: ModelRouteRequest = {
+      sessionId: agent.id,
+      promptText: content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'),
+      hasImages: content.some(part => part.type === 'image'),
+      hasFiles: content.some(part => part.type === 'file'),
+    }
+    const startedAt = Date.now()
+    try {
+      const decision = await router.route(request)
+      const served = decision.provider.length > 0 && decision.model.length > 0
+        && this.ctx.llm.listProviders().some(entry => entry.id === decision.provider)
+      if (!served) {
+        throw new Error(`model router returned the unusable route ${decision.provider}/${decision.model}`)
+      }
+      this.selectionFor(agent).current = {
+        provider: decision.provider,
+        model: decision.model,
+        ...decision.reasoningEffort === undefined ? {} : { reasoningEffort: decision.reasoningEffort },
+      }
+      this.ctx.logger.info(
+        `[model-router] router=${decision.router} provider=${decision.provider} model=${decision.model}`
+        + `${decision.routeTier === undefined ? '' : ` tier=${decision.routeTier}`}`
+        + `${decision.routeReason === undefined ? '' : ` reason=${decision.routeReason}`}`
+        + ` latency=${Date.now() - startedAt}ms fallback=false`,
+      )
+    } catch (error: unknown) {
+      const fallback = this.ctx.agentDefaultModel.currentSelection()
+      this.selectionFor(agent).current = fallback
+      this.ctx.logger.warn(
+        `[model-router] fallback provider=${fallback.provider} model=${fallback.model}`
+        + ` latency=${Date.now() - startedAt}ms error=${errorChain(error)}`,
+      )
+    }
   }
 
   /**

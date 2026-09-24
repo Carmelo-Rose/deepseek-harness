@@ -536,6 +536,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Layers the default ModelSelection through settings so direct and Host-backed Agent entry points share one state owner.',
   },
   {
+    key: 'modelRouter',
+    pkg: 'agent-model-router',
+    title: 'Optional per-turn model routing',
+    mode: 'seam',
+    implementations: ['agent-model-router'],
+    consumers: ['api-session-controller'],
+    note: 'Registers the configured router for new user turns; session-controller records the selected provider and model in request/header.',
+  },
+  {
     key: 'agentLoop',
     pkg: 'agent-loop',
     title: 'Concrete loop driver',
