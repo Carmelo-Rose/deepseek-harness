@@ -67,7 +67,7 @@ function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
 
 function running(): RunningToolCall {
   return {
-    callId: 'call-luopan', name: 'luopan_events', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
+    callId: 'call-luopan', name: 'luopan_events', phase: 'start', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
   }
 }
 

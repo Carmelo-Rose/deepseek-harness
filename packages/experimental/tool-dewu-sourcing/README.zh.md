@@ -45,6 +45,7 @@ kind: "package-reference"
 | `cdpEndpoint` | `http://127.0.0.1:9222` | 已人工登录的 Chrome 的 CDP 端点，以 `--cdp` 转发。 |
 | `autoStartChrome` | `true` | CDP 不通时先拉起 `chromeStartCmd`（默认 `aliBridgeRoot/start-chrome-1688.cmd`）并等待，再跑 `catalog.mjs`。登录态仍靠 Chrome profile；验证码仍要人处理。 |
 | `chromeStartCmd` | （空） | CDP Chrome 启动脚本的绝对路径；空则用 `aliBridgeRoot/start-chrome-1688.cmd`。 |
+| `chromeStartTask` | （空） | 在已登录桌面上运行启动脚本的 Windows 计划任务（`/RU <用户> /IT`）。Host 跑在 session 0 时必须配：从那里直接拉起的 Chrome 桌面上看不见、没法登录，所以没配任务时 session 0 下不会自动拉起。 |
 | `cdpReadyTimeoutMs` | `30000` | 自动拉起后等待 CDP 就绪的预算。 |
 | `dewu` | （桥接包自身的默认值） | 逐个搜款时原样复用的 `dsh-experimental-tool-dewu-bridge` 配置：`bridgeRoot`、`python`、`waitTimeoutSec`、`lockWaitMs`、`lockRetryMs`。 |
 | `devices` | `[]` | 并行筛款的 adb serial 列表，一部手机一个工人。空列表则单工人且不传 `--serial`（bridge.py 的第一台在线设备）。空白或重复项在加载时失败。 |

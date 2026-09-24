@@ -31,7 +31,7 @@ Status: implemented
 - 报告目录树与两个桥接目录树经 `node:fs/promises` 读写，把桥接工具已被接受的 `ctx.fs` 旁路扩展到 `reportRoot` 与目录 run 目录。
 - 风控在两侧都仍是人工步骤，运行会留下清掉它所需的证据（截图路径、拷出的结果页）。
 - `job_output` 最多嵌入十个合格款的 markdown 主图路径与 1688 链接，方便助手在 Web 聊天里直接展示图库；Windows 报告路径在 `![](...)` 内使用正斜杠，避免 CommonMark 吃掉反斜杠转义，且 `AssistantMarkdown.localPathMediaUrl` 接受 Host 盘符路径以走 `/api/file`。聊天侧以缩略图展示这些图片并可点击放大（[记录](../feature/2026-09-17-markdown-image-thumbnail-lightbox.zh.md)）。
-- 默认开启的 `autoStartChrome` 会在 catalog 调用前探测 CDP，端口不通时拉起 `start-chrome-1688.cmd`；服务机登录计划任务用同一 profile 保持常热。两者都不能代过验证码或新建 1688 登录。
+- 默认开启的 `autoStartChrome` 会在 catalog 调用前探测 CDP，端口不通时拉起 `start-chrome-1688.cmd`；服务机登录计划任务用同一 profile 保持常热。两者都不能代过验证码或新建 1688 登录。Host 跑在 session 0，部署配置里设了 `chromeStartTask`，自动拉起改走那个交互式计划任务（Chrome 落在桌面）；没配任务时 session 0 下直接拒绝，不再拉起一个看不见、没法登录还占着 profile 锁的 Chrome。启动脚本带 `--restore-last-session`，让只存会话期的 `unb`/`_nk_` Cookie 扛过 Chrome 重启。
 
 ## 考虑过的其他方案
 

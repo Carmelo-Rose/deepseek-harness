@@ -1218,6 +1218,12 @@ export interface Config {
   autoStartChrome?: boolean
   /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
   chromeStartCmd?: string
+  /**
+   * Windows scheduled task that runs the starter on the logged-in desktop
+   * (created with `/RU <user> /IT`). Set it when the Host runs in session 0;
+   * empty spawns the starter directly, which session 0 refuses.
+   */
+  chromeStartTask?: string
   /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
   cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */

@@ -45,6 +45,7 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | `cdpEndpoint` | `http://127.0.0.1:9222` | CDP endpoint of the human-logged-in Chrome, forwarded as `--cdp`. |
 | `autoStartChrome` | `true` | When CDP is down, launch `chromeStartCmd` (default `aliBridgeRoot/start-chrome-1688.cmd`) and wait before running `catalog.mjs`. Login cookies still come from the Chrome profile; a captcha still needs a human. |
 | `chromeStartCmd` | _(empty)_ | Absolute CDP Chrome starter path; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. |
+| `chromeStartTask` | _(empty)_ | Windows scheduled task (`/RU <user> /IT`) that runs the starter on the logged-in desktop. Set it when the Host runs in session 0: a Chrome spawned from there is invisible and cannot be logged in to, so without a task auto-start refuses in session 0. |
 | `cdpReadyTimeoutMs` | `30000` | How long to wait for CDP after an auto-start attempt. |
 | `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
 | `devices` | `[]` | adb serials to screen in parallel, one worker per phone. Empty uses a single worker with no `--serial` (bridge.py's first online device). Duplicate or blank entries fail at load. |

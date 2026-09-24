@@ -25,6 +25,12 @@ export interface Config {
   autoStartChrome?: boolean
   /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
   chromeStartCmd?: string
+  /**
+   * Windows scheduled task that runs the starter on the logged-in desktop
+   * (created with `/RU <user> /IT`). Set it when the Host runs in session 0;
+   * empty spawns the starter directly, which session 0 refuses.
+   */
+  chromeStartTask?: string
   /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
   cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
@@ -61,6 +67,7 @@ export const Config: Schema<Config> = z.object({
   cdpEndpoint: z.string().default('http://127.0.0.1:9222').description('CDP endpoint of the human-logged-in Chrome that catalog.mjs attaches to.'),
   autoStartChrome: z.boolean().default(true).description('Launch start-chrome-1688.cmd when CDP is down before running catalog.mjs.'),
   chromeStartCmd: z.string().default('').description('Absolute CDP Chrome starter path; empty uses aliBridgeRoot/start-chrome-1688.cmd.'),
+  chromeStartTask: z.string().default('').description('Interactive scheduled task that runs the starter on the desktop; required when the Host runs in session 0.'),
   cdpReadyTimeoutMs: z.number().default(30_000).description('Wait budget for CDP after an auto-start attempt, in milliseconds.'),
   dewu: DewuBridgeConfig.description('dewu-bridge settings reused for every per-offer Dewu image search.'),
   devices: z.array(z.string()).default([]).description('adb serials to screen in parallel; empty uses the first online device.'),
@@ -87,6 +94,8 @@ export interface ResolvedSourcingConfig {
   readonly autoStartChrome: boolean
   /** Absolute CDP Chrome starter path, or empty to use `aliBridgeRoot/start-chrome-1688.cmd`. */
   readonly chromeStartCmd: string
+  /** Scheduled task that runs the starter on the desktop, or empty to spawn it directly. */
+  readonly chromeStartTask: string
   /** Wait budget for CDP after an auto-start attempt. */
   readonly cdpReadyTimeoutMs: number
   /** dewu-bridge settings with that package's own defaults applied. */
@@ -150,6 +159,7 @@ export function resolveSourcingConfig(config: Config, cwd: string): ResolvedSour
     cdpEndpoint: config.cdpEndpoint ?? 'http://127.0.0.1:9222',
     autoStartChrome: config.autoStartChrome ?? true,
     chromeStartCmd: config.chromeStartCmd?.trim() ?? '',
+    chromeStartTask: config.chromeStartTask?.trim() ?? '',
     cdpReadyTimeoutMs: config.cdpReadyTimeoutMs ?? 30_000,
     dewu: resolveDewuBridgeConfig(config.dewu ?? {}),
     devices: resolveDeviceSerials(config.devices),

@@ -67,6 +67,9 @@
       config:
         aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
         cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
+        # Host 跑在 session 0（没桌面），直接拉起的 Chrome 看不见、没法登录。
+        # 改走服务机上 /RU AILAB /IT 的交互式计划任务，Chrome 落到桌面。
+        chromeStartTask: !!js process.env.ALI_BRIDGE_CHROME_TASK ?? 'DSH Chrome 1688 CDP'
         judgeApiKeyEnv: ARK_API_KEY
         judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
         judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'doubao-seed-evolving'

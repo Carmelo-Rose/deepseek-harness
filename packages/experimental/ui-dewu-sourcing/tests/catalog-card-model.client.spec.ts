@@ -28,7 +28,7 @@ function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['bloc
 
 function running(): DewuCatalogCardProps['block'] {
   return {
-    callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
+    callId: 'catalog-card', name: 'alibaba_catalog', phase: 'start', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
   }
 }
 

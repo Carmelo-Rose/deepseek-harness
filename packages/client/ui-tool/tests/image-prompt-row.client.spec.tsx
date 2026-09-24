@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
+import type { RunningToolCall } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -30,11 +32,12 @@ function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
   }
 }
 
-function props(block: ToolResultNode): Parameters<typeof ImagePromptRow>[0] {
+function props(block: ToolResultNode | RunningToolCall): Parameters<typeof ImagePromptRow>[0] {
   return {
+    useDisclosure,
     callId: block.callId,
     toolName: 'image_to_prompt',
-    block,
+    ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }),
     openFile: vi.fn(),
     t,
     renderSlot: () => null,
@@ -60,13 +63,12 @@ describe('ImagePromptRow', () => {
       turn: 1,
       step: 1,
       time: 1_000,
-      callView: null,
+      phase: 'start' as const,
       subCalls: [],
     }
     const runningView = render(
       <ImagePromptRow
-        {...props(result())}
-        block={running}
+        {...props(running)}
         renderSlot={renderSlot}
       />,
     )

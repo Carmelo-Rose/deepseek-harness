@@ -48,7 +48,7 @@ const resultNode = (argsRaw: string, meta: unknown, over?: Partial<ToolResultNod
 })
 
 const runningCall = (argsRaw: string) =>
-  ({ callId: 'c1', name: 'generate_image', argsRaw, turn: 1, step: 1, time: 1_000, callView: null, subCalls: [] })
+  ({ callId: 'c1', name: 'generate_image', phase: 'start' as const, argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] })
 
 function rowProps(
   block: unknown,
