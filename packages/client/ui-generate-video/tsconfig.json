@@ -9,8 +9,8 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../attachment/attachment" },
     { "path": "../../core/session" },
-    { "path": "../locale" },
-    { "path": "../ui-conversation" },
+    { "path": "../locale/tsconfig.client.json" },
+    { "path": "../ui-conversation/tsconfig.client.json" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
     { "path": "../ui-tool" }

@@ -21,6 +21,7 @@
   transform: translate(-50%, -50%);
   border: 0;
   border-radius: 12px;
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
   background: var(--dsw-specific-menu);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);
@@ -159,8 +160,9 @@
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  border: 1px solid var(--dsw-alias-border-l3);
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 50%;
+  corner-shape: round;
   background-color: transparent;
   cursor: pointer;
 }
@@ -225,6 +227,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-border-l3);
 }
 

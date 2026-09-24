@@ -94,7 +94,7 @@ function VideoPromptModule({ title, copyText, copyLabel, actions, t, children }:
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The video-to-prompt tool row.
  */
-export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: VideoPromptRowProps) {
+export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, renderSlot }: VideoPromptRowProps) {
   const model = toolRowModel(toolName, block)
   const card = model.state === 'ok' ? videoPromptCardModel(block) : null
   const output = model.state === 'ok' ? model.output : null
@@ -119,6 +119,7 @@ export function VideoPromptRow({ toolName, block, inspect, t, renderSlot }: Vide
   return (
     <div className={css.wrap}>
       <ToolRow
+        useDisclosure={useDisclosure}
         t={t}
         variant={model.variant}
         toolName={toolName}

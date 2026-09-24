@@ -26,11 +26,12 @@ type ImagePromptRowProps = ToolCallViewProps
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The image-to-prompt tool row.
  */
-export function ImagePromptRow({ toolName, block, inspect, t, renderSlot }: ImagePromptRowProps) {
+export function ImagePromptRow({ toolName, block, inspect, useDisclosure, t, renderSlot }: ImagePromptRowProps) {
   const model = toolRowModel(toolName, block)
   const prompt = model.state === 'ok' ? model.output : null
   return (
     <ToolRow
+      useDisclosure={useDisclosure}
       t={t}
       variant={model.variant}
       toolName={toolName}

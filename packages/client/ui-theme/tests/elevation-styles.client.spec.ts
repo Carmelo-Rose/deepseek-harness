@@ -217,6 +217,7 @@ describe('neutral solid borders are hairlines', () => {
   const RING_TRACKS = new Set([
     'boot-page.module.css .spinner',
     'GenerateImageRow.module.css .tileSpinner',
+    'GenerateVideoRow.module.css .spinner',
   ])
 
   it('rejects a wide neutral border and a wide filled divider', () => {

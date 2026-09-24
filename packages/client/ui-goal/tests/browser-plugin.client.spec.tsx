@@ -74,7 +74,7 @@ async function bench(options: {
   await sessions.setProjection('s1', 'goal', options.projection)
   const owner = sessions.retainFor(ctx, sid('s1'))
   ctx.provide('sessions', sessions)
-  const conversationEvents = new UiConversation(ctx, sessions as never, IMAGE_LIMITS).events
+  const conversationEvents = new UiConversation(ctx, sessions, IMAGE_LIMITS).events
   function answer<T>(method: string, value: T) {
     return (...args: unknown[]) => {
       calls.push({ method, args })

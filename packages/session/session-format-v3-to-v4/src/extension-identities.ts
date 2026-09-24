@@ -98,7 +98,7 @@ export function repairForkV3Title(event: SessionFormatEvent): SessionFormatEvent
   const data = event.data as { messageSeqs?: unknown; source?: { kind?: unknown } } | null
   if (data === null || typeof data !== 'object') return event
   if (!Array.isArray(data.messageSeqs) || data.messageSeqs.length !== 0 || data.source?.kind !== 'fallback') return event
-  return { ...event, data: { ...event.data as object, source: { kind: 'user' } } } as SessionFormatEvent
+  return { ...event, data: { ...event.data as object, source: { kind: 'user' } } }
 }
 
 /**

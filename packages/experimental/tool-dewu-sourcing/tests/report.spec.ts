@@ -3,7 +3,7 @@
  * read edge cases, empty qualified.txt, and tallying.
  */
 
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -105,10 +105,8 @@ describe('readSourcingRows / writeSourcingReport', () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-sourcing-report-unit-'))
     const dir = join(root, 'blocked')
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'state.json'), '{}')
-    chmodSync(join(dir, 'state.json'), 0)
+    mkdirSync(join(dir, 'state.json'))
     await expect(readSourcingRows(dir)).rejects.toThrow()
-    chmodSync(join(dir, 'state.json'), 0o644)
   })
 })
 

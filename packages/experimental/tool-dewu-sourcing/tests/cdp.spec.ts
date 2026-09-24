@@ -12,18 +12,45 @@ import {
   probeCdpEndpoint,
   resolveChromeStartCmd,
   resolveSourcingConfig,
+  windowsSessionOf,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 
 let aliRoot: string
+
+/**
+ * Remove a test root after detached starter scripts have released their working directory.
+ * @param root - per-test temporary directory.
+ * @returns when the directory is removed.
+ */
+async function removeTestRoot(root: string): Promise<void> {
+  const delaysMs = process.platform === 'win32' ? [0, 50, 100, 200, 400, 800] : [0]
+  for (let attempt = 0; attempt < delaysMs.length; attempt += 1) {
+    const delayMs = delaysMs[attempt] ?? 0
+    if (delayMs > 0) await new Promise<void>(resolve => setTimeout(resolve, delayMs))
+    try {
+      rmSync(root, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (process.platform !== 'win32' || !isTransientWindowsRemovalError(error) || attempt === delaysMs.length - 1) {
+        throw error
+      }
+    }
+  }
+}
+
+/** Whether Windows reported a file or working-directory handle that may clear shortly. */
+function isTransientWindowsRemovalError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'EPERM'
+}
 
 beforeEach(() => {
   aliRoot = mkdtempSync(join(tmpdir(), 'dsh-cdp-'))
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  rmSync(aliRoot, { recursive: true, force: true })
+  await removeTestRoot(aliRoot)
 })
 
 function config(overrides: Record<string, unknown> = {}) {
@@ -92,11 +119,30 @@ describe('ensureCdpBrowser', () => {
     expect(calls).toBeGreaterThanOrEqual(3)
   })
 
+  it('runs chromeStartTask instead of the starter and reports a failed trigger', async () => {
+    // The starter exists, but a configured task must win; a task that does not
+    // exist (or no schtasks at all off Windows) fails the trigger.
+    writeNoopStarter(join(aliRoot, 'start-chrome-1688.cmd'))
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
+    await expect(ensureCdpBrowser(
+      config({ chromeStartTask: 'dsh-test-no-such-task', cdpReadyTimeoutMs: 200 }),
+      new AbortController().signal,
+    )).resolves.toBe('unavailable')
+  })
+
   it('returns unavailable when CDP never answers after start', async () => {
     writeNoopStarter(join(aliRoot, 'start-chrome-1688.cmd'))
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
     await expect(ensureCdpBrowser(config({ cdpReadyTimeoutMs: 200 }), new AbortController().signal))
       .resolves.toBe('unavailable')
+  })
+})
+
+describe('windowsSessionOf', () => {
+  it('reads this process session on Windows and nothing elsewhere', async () => {
+    const session = await windowsSessionOf(process.pid)
+    if (process.platform === 'win32') expect(Number.isInteger(session)).toBe(true)
+    else expect(session).toBeUndefined()
   })
 })
 

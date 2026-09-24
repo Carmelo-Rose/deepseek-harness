@@ -25,13 +25,13 @@ Throttling and stopping are explicit. `--post-count 0` removes the paged-result 
 ## Consequences
 
 - A deployment enabling this plugin must host both bridge checkouts, the USB phone, and a browser someone keeps logged into 1688; other installs never compose it.
-- A batch costs one full bridge search plus one Ark request per offer. An empty `devices` list stays one serial worker; a list of serials runs that many workers. `defaultLimit` is `3` while the cadence is being proven.
+- A batch costs one full bridge search per offer and up to `judgeAttempts` Ark requests for offers with comparable Top5 results; retryable failures repeat only the judgement. An empty `devices` list stays one serial worker; a list of serials runs that many workers. `defaultLimit` is `3` while the cadence is being proven.
 - `runBridgeSearch`'s signature changed from `ToolRunContext` to `AbortSignal`. Its only in-repo caller is the bridge tool's own `execute()`, updated in the same change; the exit-2 and exit-3 messages the bridge tool surfaces are unchanged, so its behavior tests still pin the same text.
 - `BridgeCliError` subclasses `Error` and preserves the existing messages, so callers that only read `message` are unaffected.
 - The report tree and both bridge trees are read and written through `node:fs/promises`, extending the bridge tool's accepted `ctx.fs` bypass to `reportRoot` and the catalog run directories.
 - Risk control remains a human step on both sides, and the run leaves the evidence (screenshot paths, copied result pages) needed to clear it.
 - `job_output` embeds up to ten qualified offers as markdown main-image paths plus 1688 links so the assistant reply can show the gallery in Web chat; Windows report paths use forward slashes inside `![](...)` so CommonMark does not eat backslash escapes, and `AssistantMarkdown.localPathMediaUrl` accepts Host drive paths for `/api/file`. Chat renders those images as thumbnails with click-to-enlarge ([note](../feature/2026-09-17-markdown-image-thumbnail-lightbox.md)).
-- Catalog calls with `autoStartChrome` (default on) probe CDP first and may launch `start-chrome-1688.cmd` when the port is down; the Host login scheduled task keeps the same profile warm across reboots. Neither path clears a captcha or creates a fresh 1688 login.
+- Catalog calls with `autoStartChrome` (default on) probe CDP first and may launch `start-chrome-1688.cmd` when the port is down; the Host login scheduled task keeps the same profile warm across reboots. Neither path clears a captcha or creates a fresh 1688 login. Because the Host runs in session 0, the deployment sets `chromeStartTask` so auto-start triggers that interactive task (Chrome lands on the desktop); without a task, auto-start refuses in session 0 rather than spawning an invisible, un-loginable Chrome that also holds the profile lock. The starter passes `--restore-last-session` so the session-only `unb`/`_nk_` cookies survive a Chrome restart.
 
 ## Alternatives considered
 

@@ -129,6 +129,48 @@ describe('judgeSameProduct', () => {
       .resolves.toEqual({ kind: 'failed', reason: '同款判定返回了无法解析的 JSON' })
   })
 
+  it('sends reasoning_effort only when configured', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      if (typeof init.body !== 'string') throw new Error('expected JSON request body')
+      bodies.push(JSON.parse(init.body) as Record<string, unknown>)
+      return Promise.resolve(new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"match_rank":null}' } }] }),
+        { status: 200 },
+      ))
+    })
+    await judgeSameProduct({ ...settings, reasoningEffort: 'low' }, 'key', query, candidates, new AbortController().signal)
+    await judgeSameProduct({ ...settings, reasoningEffort: ' ' }, 'key', query, candidates, new AbortController().signal)
+    expect(bodies[0]?.reasoning_effort).toBe('low')
+    expect(bodies[1]).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('retries a timeout or 5xx up to attempts, but not a 4xx', async () => {
+    const timeout = new Error('The operation was aborted due to timeout')
+    timeout.name = 'AbortError'
+    const ok = new Response(JSON.stringify({ choices: [{ message: { content: '{"match_rank":1}' } }] }), { status: 200 })
+    const retried = vi.fn()
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(ok)
+    vi.stubGlobal('fetch', retried)
+    await expect(judgeSameProduct({ ...settings, attempts: 3 }, 'key', query, candidates, new AbortController().signal))
+      .resolves.toEqual({ kind: 'match', rank: 1 })
+    expect(retried).toHaveBeenCalledTimes(3)
+
+    const exhausted = vi.fn().mockRejectedValue(timeout)
+    vi.stubGlobal('fetch', exhausted)
+    await expect(judgeSameProduct({ ...settings, attempts: 2 }, 'key', query, candidates, new AbortController().signal))
+      .resolves.toMatchObject({ kind: 'failed', reason: expect.stringContaining('timeout') as string })
+    expect(exhausted).toHaveBeenCalledTimes(2)
+
+    const badRequest = vi.fn().mockResolvedValue(new Response('bad image', { status: 400 }))
+    vi.stubGlobal('fetch', badRequest)
+    await expect(judgeSameProduct({ ...settings, attempts: 3 }, 'key', query, candidates, new AbortController().signal))
+      .resolves.toMatchObject({ kind: 'failed', reason: expect.stringContaining('400') as string })
+    expect(badRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('rethrows AbortError when the caller signal aborted the request', async () => {
     const controller = new AbortController()
     const abortError = new Error('aborted')

@@ -3,16 +3,19 @@
  * through the Dewu bridge, ask the Ark judge whether any Top5 result is the
  * same product, and append the conclusion to the durable report.
  *
- * Offers are screened one at a time per phone. A configured `devices` list
+ * Offers are searched one at a time per phone. A configured `devices` list
  * runs one worker per adb serial; an empty list is one worker on bridge.py's
  * default first device. Each worker waits a jittered gap between its own
- * searches. A Dewu risk-control block (exit 2) or a missing serial (exit 3
+ * searches. The Top5 judgement needs no phone, so it runs in the background
+ * and the phone moves straight on to its next search; the run settles once
+ * every judgement has been recorded. A Dewu risk-control block (exit 2) or a missing serial (exit 3
  * `device_unavailable`) stops only that worker and returns its in-flight
  * offer to the shared queue. Remaining workers drain returned offers after
  * current searches settle; stopped devices are not retried and captchas are
  * not handled. A 1688 catalog block still fails the whole run. Everything
  * concluded so far is already on disk, and re-running the same command
- * resumes from `state.json`.
+ * resumes from `state.json`: offers with a verdict are skipped, `failed`
+ * offers the listing returns again are re-screened and their row replaced.
  *
  * Images are copied through `node:fs/promises` rather than `ctx.fs`, because
  * the sources are the two external bridge trees outside the tenant sandbox
@@ -173,7 +176,64 @@ async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCar
 }
 
 /**
- * Screen one offer: search Dewu with its main image, then judge the Top5.
+ * One offer after its Dewu search: either already concluded (empty result,
+ * nothing to compare), or waiting on the vision judge. The judge needs no
+ * phone, so the caller runs it off the device's critical path.
+ */
+type SearchedOffer =
+  | { readonly kind: 'settled'; readonly row: SourcingRow }
+  | { readonly kind: 'judge'; readonly judge: () => Promise<SourcingRow> }
+
+/** One offer waiting for a phone, with the phones that already searched it and found no match. */
+interface ScreenTask {
+  /** The offer to search. */
+  readonly item: CatalogItem
+  /** Serials (undefined = default device) whose search of this offer concluded "no match". */
+  readonly searchedOn: ReadonlyArray<string | undefined>
+}
+
+/**
+ * Say in the row which phones took part once an offer was searched on more
+ * than one, so a reviewer sees a "no match" was confirmed and by whom.
+ * @param row - the final search's conclusion.
+ * @param searchedOn - every phone that searched the offer, in order, the final one last.
+ * @returns the row, noted when more than one phone searched it.
+ */
+function annotateRecheck(row: SourcingRow, searchedOn: ReadonlyArray<string | undefined>): SourcingRow {
+  if (searchedOn.length < 2) return row
+  const phones = searchedOn.map(deviceLabel).join('、')
+  switch (row.status) {
+    case 'qualified':
+      return { ...row, note: `${row.note ?? '无同款'}；${String(searchedOn.length)} 台手机复核均无同款（${phones}）` }
+    case 'matched':
+      return { ...row, note: `前 ${String(searchedOn.length - 1)} 台手机无同款，${deviceLabel(searchedOn.at(-1))} 复核命中（${phones}）` }
+    case 'failed':
+      return { ...row, note: `复核时失败（${phones}）：${row.note ?? ''}` }
+    /* v8 ignore next -- closed SourcingStatus union */
+    default:
+      return assertNever(row.status, 'SourcingRow status')
+  }
+}
+
+/**
+ * The durable `failed` row for an offer whose search or judge threw.
+ * @param item - the offer being screened.
+ * @param error - what went wrong.
+ * @returns a row the next run re-screens.
+ */
+function failedRow(item: CatalogItem, error: unknown): SourcingRow {
+  return {
+    offerId: item.offerId,
+    title: item.title,
+    productUrl: item.productUrl,
+    status: 'failed',
+    note: error instanceof Error ? error.message : String(error),
+  }
+}
+
+/**
+ * Search Dewu with one offer's main image on one phone, and hand back the
+ * Top5 judgement as a separate step that no longer needs the phone.
  * @param ctx - Cordis context carrying the subprocess service.
  * @param config - resolved plugin configuration.
  * @param apiKey - Ark bearer token for the judge.
@@ -181,9 +241,9 @@ async function loadJudgeCandidates(runDir: string, top5: readonly DewuProductCar
  * @param item - the offer being screened, with its main image already on disk.
  * @param signal - cooperative cancellation.
  * @param serial - adb serial this offer should run on; omitted for the default device.
- * @returns the offer's durable conclusion.
+ * @returns the settled row, or the pending judgement that yields it.
  */
-async function screenOffer(
+async function searchOffer(
   ctx: Context,
   config: ResolvedSourcingConfig,
   apiKey: string,
@@ -191,7 +251,7 @@ async function screenOffer(
   item: CatalogItem,
   signal: AbortSignal,
   serial?: string,
-): Promise<SourcingRow> {
+): Promise<SearchedOffer> {
   const base = { offerId: item.offerId, title: item.title, productUrl: item.productUrl }
   const extension = extname(item.imagePath).toLowerCase() === '.png' ? '.png' : '.jpg'
   const imageFile = join('images', `${item.offerId}${extension}`)
@@ -209,42 +269,56 @@ async function screenOffer(
   }
 
   if (manifest.empty || manifest.top5.length === 0) {
-    return { ...base, ...evidence, status: 'qualified', note: manifest.empty ? '得物未找到相似商品' : '结果页未解析到商品卡' }
+    return {
+      kind: 'settled',
+      row: { ...base, ...evidence, status: 'qualified', note: manifest.empty ? '得物未找到相似商品' : '结果页未解析到商品卡' },
+    }
   }
 
-  const candidates = await loadJudgeCandidates(search.runDir, manifest.top5)
-  if (candidates.length === 0) {
-    return { ...base, ...evidence, status: 'failed', note: '得物 Top5 没有可比对的裁图，无法判定同款' }
+  // The crops live in the bridge run dir, which the next search on this phone
+  // does not touch, so reading them later from the judge is safe.
+  const judge = async (): Promise<SourcingRow> => {
+    const candidates = await loadJudgeCandidates(search.runDir, manifest.top5)
+    if (candidates.length === 0) {
+      return { ...base, ...evidence, status: 'failed', note: '得物 Top5 没有可比对的裁图，无法判定同款' }
+    }
+    const query = await readFile(item.imagePath)
+    const outcome = await judgeSameProduct(
+      {
+        baseUrl: config.judgeBaseUrl,
+        model: config.judgeModel,
+        timeoutMs: config.judgeTimeoutMs,
+        reasoningEffort: config.judgeReasoningEffort,
+        attempts: config.judgeAttempts,
+      },
+      apiKey,
+      {
+        data: query,
+        /* v8 ignore next -- extension is remapped to `.png` / `.jpg` above, both present in MEDIA_TYPE_BY_EXTENSION */
+        mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg',
+      },
+      candidates,
+      signal,
+    )
+    switch (outcome.kind) {
+      case 'none':
+        return { ...base, ...evidence, status: 'qualified', note: `Top${String(manifest.top5.length)} 内无同款` }
+      case 'match':
+        return {
+          ...base,
+          ...evidence,
+          status: 'matched',
+          matchRank: outcome.rank,
+          matchTitle: manifest.top5.find(card => card.rank === outcome.rank)?.title ?? '',
+        }
+      case 'failed':
+        return { ...base, ...evidence, status: 'failed', note: outcome.reason }
+      /* v8 ignore next -- closed JudgeOutcome union; assertNever is the exhaustiveness backstop */
+      default:
+        return assertNever(outcome, 'judgeSameProduct outcome')
+    }
   }
-  const query = await readFile(item.imagePath)
-  const outcome = await judgeSameProduct(
-    { baseUrl: config.judgeBaseUrl, model: config.judgeModel, timeoutMs: config.judgeTimeoutMs },
-    apiKey,
-    {
-      data: query,
-      /* v8 ignore next -- extension is remapped to `.png` / `.jpg` above, both present in MEDIA_TYPE_BY_EXTENSION */
-      mediaType: MEDIA_TYPE_BY_EXTENSION[extension] ?? 'image/jpeg',
-    },
-    candidates,
-    signal,
-  )
-  switch (outcome.kind) {
-    case 'none':
-      return { ...base, ...evidence, status: 'qualified', note: `Top${String(manifest.top5.length)} 内无同款` }
-    case 'match':
-      return {
-        ...base,
-        ...evidence,
-        status: 'matched',
-        matchRank: outcome.rank,
-        matchTitle: manifest.top5.find(card => card.rank === outcome.rank)?.title ?? '',
-      }
-    case 'failed':
-      return { ...base, ...evidence, status: 'failed', note: outcome.reason }
-    /* v8 ignore next -- closed JudgeOutcome union; assertNever is the exhaustiveness backstop */
-    default:
-      return assertNever(outcome, 'judgeSameProduct outcome')
-  }
+  return { kind: 'judge', judge }
 }
 
 /**
@@ -302,7 +376,9 @@ export async function runSourcing(
   const categoryIdentity = singleCatalog?.category ?? (sources.every(source => source.kind === 'product') ? 'products' : 'mixed')
   const reportDir = resolveReportDir(config.reportRoot, sourceIdentity, categoryIdentity)
   const rows = [...await readSourcingRows(reportDir)]
-  const concluded = new Set(rows.map(row => row.offerId))
+  // A `failed` row reached no verdict, so a re-run screens that offer again
+  // and its new row replaces the failed one; only real verdicts are kept.
+  const concluded = new Set(rows.filter(row => row.status !== 'failed').map(row => row.offerId))
   await mkdir(join(reportDir, 'images'), { recursive: true })
   await mkdir(join(reportDir, 'dewu'), { recursive: true })
 
@@ -325,61 +401,170 @@ export async function runSourcing(
       if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
     }
   }
-  const queue = items.filter(item => !concluded.has(item.offerId))
+  const slots: ReadonlyArray<string | undefined> = config.devices.length === 0
+    ? [undefined]
+    : config.devices
+  // A "no match" only counts once this many *other* phones also found none.
+  const rechecks = Math.max(0, Math.min(Math.floor(config.qualifiedRechecks), slots.length - 1))
+  const queue: ScreenTask[] = items
+    .filter(item => !concluded.has(item.offerId))
+    .map(item => ({ item, searchedOn: [] }))
   const pendingAtStart = queue.length
   const state = { sourceUrl: sourceIdentity, category: categoryIdentity }
   const stopReasons: string[] = []
-  const stoppedSerials = new Set<string | undefined>()
+  const live = new Set(slots)
   const searchedSerials = new Set<string | undefined>()
   const exclusive = createExclusive()
 
-  const takeItem = (): Promise<CatalogItem | undefined> => exclusive(() => queue.shift())
-  const returnItem = (item: CatalogItem): Promise<void> => exclusive(() => {
-    queue.unshift(item)
-  })
+  // Tasks taken off the queue whose outcome (row or re-queued recheck) is not
+  // in yet. A worker with nothing it may take waits while this is non-zero,
+  // because a settling judgement can still hand it a recheck.
+  let inFlight = 0
+  let wake: () => void = () => undefined
+  let changed = new Promise<void>(resolve => { wake = resolve })
+  const notify = (): void => {
+    const resolve = wake
+    changed = new Promise<void>(next => { wake = next })
+    resolve()
+  }
+  signal.addEventListener('abort', notify, { once: true })
+
+  /**
+   * Take the first queued task this phone has not already searched.
+   * @param serial - the asking worker's serial.
+   * @returns the task, or undefined when none is eligible right now.
+   */
+  const take = (serial: string | undefined): ScreenTask | undefined => {
+    const index = queue.findIndex(task => !task.searchedOn.includes(serial))
+    if (index < 0) return undefined
+    const [task] = queue.splice(index, 1)
+    inFlight += 1
+    return task
+  }
+  const requeue = (task: ScreenTask, front: boolean): void => {
+    if (front) queue.unshift(task)
+    else queue.push(task)
+    inFlight -= 1
+    notify()
+  }
+
   const recordRow = (row: SourcingRow): Promise<void> => exclusive(async () => {
+    const previous = rows.findIndex(existing => existing.offerId === row.offerId)
+    if (previous >= 0) rows.splice(previous, 1)
     rows.push(row)
     await writeSourcingReport(reportDir, { ...state, rows })
   })
 
+  // Judgements run in the background so a phone starts its next search while
+  // the vision model is still looking at the previous Top5. Each promise
+  // carries its own handler at once; a report-write failure is kept and
+  // rethrown after every judgement has settled.
+  const judgements: Promise<void>[] = []
+  const judgementErrors: unknown[] = []
+  // A row whose report write rejects is kept as a `failed` row instead, so one
+  // bad write costs that offer a re-screen rather than the whole run.
+  const recordOrFail = async (item: CatalogItem, row: SourcingRow): Promise<void> => {
+    try {
+      await recordRow(row)
+    } catch (error: unknown) {
+      await recordRow(failedRow(item, error))
+    }
+  }
   /**
-   * Drain the offer queue on one phone until it is empty, cancelled, or that
-   * phone hits a risk-control / missing-device stop.
+   * Settle one search's row. A "no match" that still owes rechecks goes back
+   * to the queue for a phone that has not searched it; anything else, or the
+   * last confirming search, is recorded.
+   * @param task - the task that was searched.
+   * @param serial - the phone that searched it.
+   * @param row - that search's conclusion.
+   */
+  const conclude = async (task: ScreenTask, serial: string | undefined, row: SourcingRow): Promise<void> => {
+    const searchedOn = [...task.searchedOn, serial]
+    if (row.status === 'qualified' && searchedOn.length <= rechecks) {
+      // Front of the queue, so a half-confirmed offer finishes before new ones start.
+      requeue({ item: task.item, searchedOn }, true)
+      return
+    }
+    try {
+      await recordOrFail(task.item, annotateRecheck(row, searchedOn))
+    } finally {
+      inFlight -= 1
+      notify()
+    }
+  }
+
+  /**
+   * Record as failed every queued recheck no live phone may take any more
+   * (the phones it still needs were stopped). A re-run screens them again.
+   */
+  const resolveStranded = async (): Promise<void> => {
+    const stranded = queue.filter(task => task.searchedOn.length > 0 && [...live].every(serial => task.searchedOn.includes(serial)))
+    for (const task of stranded) {
+      queue.splice(queue.indexOf(task), 1)
+      await recordOrFail(task.item, failedRow(
+        task.item,
+        `${deviceLabel(task.searchedOn[0])} 无同款，但没有其他在线手机复核；下次重跑会重新筛`,
+      ))
+    }
+    if (stranded.length > 0) notify()
+  }
+
+  const settleInBackground = (task: ScreenTask, serial: string | undefined, judge: () => Promise<SourcingRow>): void => {
+    judgements.push(
+      judge()
+        .catch((error: unknown) => failedRow(task.item, error))
+        .then(row => conclude(task, serial, row))
+        .catch((error: unknown) => { judgementErrors.push(error) }),
+    )
+  }
+
+  /**
+   * Drain the shared queue on one phone until nothing is left anywhere, the
+   * run is cancelled, or that phone hits a risk-control / missing-device stop.
+   * The phone is released as soon as its Dewu search settles; the judgement
+   * finishes in the background and may hand a recheck to another phone.
    * @param serial - adb serial for this worker, or undefined for the default device.
    */
   const runWorker = async (serial: string | undefined): Promise<void> => {
     for (;;) {
-      const item = await takeItem()
-      if (item === undefined) return
+      if (signal.aborted) return
+      const task = take(serial)
+      if (task === undefined) {
+        // A recheck re-queued after its other phones stopped would otherwise
+        // leave this worker waiting on a task nobody can take.
+        await resolveStranded()
+        if (queue.length === 0 && inFlight === 0) return
+        if (queue.some(queued => !queued.searchedOn.includes(serial))) continue
+        // Capture the wake-up before yielding so a notify cannot slip past.
+        const next = changed
+        await next
+        continue
+      }
       if (searchedSerials.has(serial)) await throttle(config.searchGapMs, signal)
       if (signal.aborted) {
-        await returnItem(item)
+        requeue(task, true)
         return
       }
       searchedSerials.add(serial)
+      let searched: SearchedOffer
       try {
-        await recordRow(await screenOffer(ctx, config, apiKey, reportDir, item, signal, serial))
+        searched = await searchOffer(ctx, config, apiKey, reportDir, task.item, signal, serial)
       } catch (error: unknown) {
         if (error instanceof BridgeCliError && (error.exitCode === 2 || error.deviceUnavailable)) {
-          await returnItem(item)
           stopReasons.push(`${deviceLabel(serial)}：${error.message}`)
-          stoppedSerials.add(serial)
+          live.delete(serial)
+          requeue(task, true)
+          await resolveStranded()
           return
         }
-        await recordRow({
-          offerId: item.offerId,
-          title: item.title,
-          productUrl: item.productUrl,
-          status: 'failed',
-          note: error instanceof Error ? error.message : String(error),
-        })
+        await conclude(task, serial, failedRow(task.item, error))
+        continue
       }
+      if (searched.kind === 'settled') await conclude(task, serial, searched.row)
+      else settleInBackground(task, serial, searched.judge)
     }
   }
 
-  const slots: ReadonlyArray<string | undefined> = config.devices.length === 0
-    ? [undefined]
-    : config.devices
   if (queue.length === 0) {
     await writeSourcingReport(reportDir, { ...state, rows })
   } else {
@@ -388,12 +573,9 @@ export async function runSourcing(
     // bridge.py child, whose managed Job then owns a daemon meant to outlive
     // every search.
     await warmUpAdbServer(ctx, signal)
-    let activeSlots = slots
-    while (queue.length > 0 && activeSlots.length > 0 && !signal.aborted) {
-      await Promise.all(activeSlots.map(serial => runWorker(serial)))
-      // A stopped device may return its item after another worker saw an empty queue.
-      activeSlots = activeSlots.filter(serial => !stoppedSerials.has(serial))
-    }
+    await Promise.all(slots.map(serial => runWorker(serial)))
+    await Promise.all(judgements)
+    if (judgementErrors.length > 0) throw judgementErrors[0]
     await writeSourcingReport(reportDir, { ...state, rows })
   }
 

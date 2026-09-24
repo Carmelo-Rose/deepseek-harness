@@ -1218,6 +1218,12 @@ export interface Config {
   autoStartChrome?: boolean
   /** Absolute path of the CDP Chrome starter; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. */
   chromeStartCmd?: string
+  /**
+   * Windows scheduled task that runs the starter on the logged-in desktop
+   * (created with `/RU <user> /IT`). Set it when the Host runs in session 0;
+   * empty spawns the starter directly, which session 0 refuses.
+   */
+  chromeStartTask?: string
   /** How long to wait for CDP after an auto-start attempt, in milliseconds. */
   cdpReadyTimeoutMs?: number
   /** dewu-bridge settings reused verbatim for every per-offer Dewu image search. */
@@ -1235,6 +1241,13 @@ export interface Config {
   judgeBaseUrl?: string
   /** Per-offer judgement request budget in milliseconds. */
   judgeTimeoutMs?: number
+  /**
+   * `reasoning_effort` for a thinking judge model; empty sends none. `low`
+   * bounds doubao-seed's thinking to seconds without changing its verdicts.
+   */
+  judgeReasoningEffort?: string
+  /** Total judge request attempts per offer; a timeout, transport error, 429, or 5xx is retried. */
+  judgeAttempts?: number
   /** Offers screened per run when the call omits `limit`. */
   defaultLimit?: number
   /** Base delay between two Dewu searches; the run jitters it by ±40% to avoid a fixed cadence. */
@@ -1872,6 +1885,8 @@ export interface PiAiProviderProfile {
   websocketConnectTimeoutMs?: number
   /** Maximum provider idle time while one stream read is outstanding. */
   streamIdleTimeoutMs?: number
+  /** Maximum wait from request start to the provider's response headers. */
+  firstChunkTimeoutMs?: number
   /**
    * Maximum base64-encoded image payload per request. When a request's
    * accumulated images exceed it, the oldest images are replaced by text

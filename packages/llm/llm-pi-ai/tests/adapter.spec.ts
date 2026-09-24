@@ -429,6 +429,20 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.paths).toEqual(['/chat/completions'])
     expect(server.closedResponses).toBe(1)
   })
+
+  it('stops the SDK request when provider response headers exceed the first-chunk deadline', async () => {
+    const server = await mockServer([{ events: textEvents, headerDelayMs: 500 }])
+    const ctx = await harness(server.url, { firstChunkTimeoutMs: 40 })
+
+    const result = await assemble(ctx, { model: 'deepseek-v4-flash', messages: [] })
+
+    expect(result.finish).toMatchObject({
+      kind: 'error', failure: { code: 'TIMEOUT', message: 'pi-ai provider did not answer within 40ms' },
+    })
+    await server.responseClosed
+    expect(server.paths).toEqual(['/chat/completions'])
+    expect(server.closedResponses).toBe(1)
+  })
 })
 
 describe('provider profile lifecycle', () => {
@@ -865,6 +879,9 @@ describe('provider profile lifecycle', () => {
       { streamIdleTimeoutMs: 0 },
       { streamIdleTimeoutMs: Number.NaN },
       { streamIdleTimeoutMs: MAX_TIMER_DELAY_MS + 1 },
+      { firstChunkTimeoutMs: 0 },
+      { firstChunkTimeoutMs: Number.NaN },
+      { firstChunkTimeoutMs: MAX_TIMER_DELAY_MS + 1 },
       { maxRequestImageBytes: 0 },
       { maxRequestImageBytes: 1.5 },
       { maxRequestImageBytes: Number.NaN },

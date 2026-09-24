@@ -45,13 +45,16 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | `cdpEndpoint` | `http://127.0.0.1:9222` | CDP endpoint of the human-logged-in Chrome, forwarded as `--cdp`. |
 | `autoStartChrome` | `true` | When CDP is down, launch `chromeStartCmd` (default `aliBridgeRoot/start-chrome-1688.cmd`) and wait before running `catalog.mjs`. Login cookies still come from the Chrome profile; a captcha still needs a human. |
 | `chromeStartCmd` | _(empty)_ | Absolute CDP Chrome starter path; empty uses `aliBridgeRoot/start-chrome-1688.cmd`. |
+| `chromeStartTask` | _(empty)_ | Windows scheduled task (`/RU <user> /IT`) that runs the starter on the logged-in desktop. Set it when the Host runs in session 0: a Chrome spawned from there is invisible and cannot be logged in to, so without a task auto-start refuses in session 0. |
 | `cdpReadyTimeoutMs` | `30000` | How long to wait for CDP after an auto-start attempt. |
 | `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
 | `devices` | `[]` | adb serials to screen in parallel, one worker per phone. Empty uses a single worker with no `--serial` (bridge.py's first online device). Duplicate or blank entries fail at load. |
 | `judgeModel` | `doubao-seed-2.0-lite` | Ark vision model deciding same-product identity. |
 | `judgeApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key; a run fails loud before its first search when it is unset. |
 | `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible Ark base URL. |
-| `judgeTimeoutMs` | `30000` | Per-offer judgement request budget. |
+| `judgeTimeoutMs` | `30000` | Budget for each judgement request attempt. |
+| `judgeReasoningEffort` | `low` | `reasoning_effort` sent to a thinking judge model; empty sends none. Unbounded thinking on doubao-seed took 100 s+ on some offers; `low` answers in seconds with the same verdicts. |
+| `judgeAttempts` | `2` | Total judgement attempts per offer; a timeout, transport error, 429, or 5xx is retried. |
 | `defaultLimit` | `3` | Offers screened per run when the call omits `limit`. |
 | `searchGapMs` | `5000` | Base delay between two Dewu searches; the run jitters it by ±40%. |
 | `catalogTimeoutMs` | `180000` | Whole-call budget for one `catalog.mjs` run. |
@@ -82,7 +85,7 @@ One run writes `<reportRoot>\dewu-sourcing\<slug>\`. A single catalog preserves 
 | `qualified.txt` | One qualifying 1688 link per line, for select-all-and-copy. |
 | `images\<offerId>.jpg` | The 1688 main image copied out of the catalog run. |
 | `dewu\<offerId>-result.png` | The Dewu result screenshot copied out of the bridge run, for human review. |
-| `state.json` | The source of truth: every concluded offer and its verdict. The two files above are rewritten from it after each offer, and a rerun skips whatever it already lists. |
+| `state.json` | The source of truth: every concluded offer and its verdict. The two files above are rewritten from it after each offer, and a rerun skips every offer it lists with a verdict; a `failed` offer the listing returns again is re-screened and its row replaced. |
 
 -----
 
@@ -121,7 +124,7 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **One worker per phone** — an empty `devices` list is one serial worker on the first online phone. A non-empty list starts one worker per serial; each waits `searchGapMs` ±40% between its own searches. Catalog pages are listed sequentially through one Chrome; direct product URLs use one `catalog.mjs offers` call with a JSON stdin body.
+- **One worker per phone** — an empty `devices` list is one serial worker on the first online phone. A non-empty list starts one worker per serial; each waits `searchGapMs` ±40% between its own searches. The same-product judgement runs in the background, so a phone starts its next search without waiting for the vision model. Catalog pages are listed sequentially through one Chrome; direct product URLs use one `catalog.mjs offers` call with a JSON stdin body.
 - **Dewu risk control stops that phone only** — a `2` exit or a `device_unavailable` exit 3 retires that worker and returns its in-flight offer to the remaining phones. There is no captcha handling. A 1688 catalog `2` still fails the whole run. A human clears the blocked phone and reruns the same command, which skips the offers already concluded.
 - **Binary verdict, failures are not qualified** — the judge has no "unsure" bucket. A transport failure, an unparseable reply, or a missing Top5 crop records the offer as `失败`, so it never reaches `qualified.txt` on a doubt.
 - **Heuristic page parsing** — `catalog.mjs` locates the catalog link, the category list, and the offer cards by text and URL patterns rather than pinned selectors, because 1688 redesigns often. A layout change surfaces as a `2` exit, not as silently wrong rows.

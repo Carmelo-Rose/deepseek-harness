@@ -30,6 +30,7 @@ export async function mockServer(script: {
   status?: number
   events?: string[]
   body?: string
+  headerDelayMs?: number
   delayMs?: number
   headers?: Record<string, string>
 }[]): Promise<MockServer> {
@@ -39,7 +40,9 @@ export async function mockServer(script: {
   let closedResponses = 0
   const responseClosed = Promise.withResolvers<undefined>()
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    let headerTimer: ReturnType<typeof setTimeout> | undefined
     response.on('close', () => {
+      if (headerTimer !== undefined) clearTimeout(headerTimer)
       closedResponses += 1
       responseClosed.resolve(undefined)
     })
@@ -60,16 +63,21 @@ export async function mockServer(script: {
         response.end(behavior.body)
         return
       }
-      response.writeHead(200, { 'content-type': 'text/event-stream' })
-      let index = 0
-      const writeNext = (): void => {
-        const event = behavior.events?.[index++]
-        if (event === undefined) { response.end(); return }
-        response.write(`data: ${event}\n\n`)
-        if (behavior.delayMs === undefined) writeNext()
-        else setTimeout(writeNext, behavior.delayMs)
+      const startStream = (): void => {
+        if (response.destroyed) return
+        response.writeHead(200, { 'content-type': 'text/event-stream' })
+        let index = 0
+        const writeNext = (): void => {
+          const event = behavior.events?.[index++]
+          if (event === undefined) { response.end(); return }
+          response.write(`data: ${event}\n\n`)
+          if (behavior.delayMs === undefined) writeNext()
+          else setTimeout(writeNext, behavior.delayMs)
+        }
+        writeNext()
       }
-      writeNext()
+      if (behavior.headerDelayMs === undefined) startStream()
+      else headerTimer = setTimeout(startStream, behavior.headerDelayMs)
     })
   })
   servers.push(server)

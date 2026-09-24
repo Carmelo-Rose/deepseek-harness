@@ -19,8 +19,17 @@ export interface JudgeSettings {
   readonly baseUrl: string
   /** Vision model id. */
   readonly model: string
-  /** Request budget in milliseconds. */
+  /** Budget for each request attempt, in milliseconds. */
   readonly timeoutMs: number
+  /**
+   * `reasoning_effort` sent to a thinking model; empty or omitted sends none.
+   * Unbounded thinking on doubao-seed ran 4k+ reasoning tokens and 100 s+ on
+   * one offer, while `low` answered the same offers in 5–16 s with the same
+   * verdicts.
+   */
+  readonly reasoningEffort?: string
+  /** Total request attempts; a transport failure, timeout, 429, or 5xx is retried. Defaults to 1. */
+  readonly attempts?: number
 }
 
 /** One Dewu Top5 candidate image handed to the judge. */
@@ -155,34 +164,48 @@ export async function judgeSameProduct(
     text: `第一张是 1688 主图，之后 ${String(candidates.length)} 张依次是得物 rank ${candidates.map(candidate => String(candidate.rank)).join('、')}。判断有没有同款。`,
   })
 
-  let response: Response
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: settings.model,
-        max_tokens: 128,
-        messages: [
-          { role: 'system', content: JUDGE_INSTRUCTION },
-          { role: 'user', content },
-        ],
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]),
-    })
-  } catch (error: unknown) {
-    if (isAbortError(error) && signal.aborted) throw error
-    return { kind: 'failed', reason: `同款判定请求失败：${error instanceof Error ? error.message : String(error)}` }
-  }
+  const effort = settings.reasoningEffort?.trim() ?? ''
+  const body = JSON.stringify({
+    model: settings.model,
+    max_tokens: 128,
+    ...effort.length > 0 ? { reasoning_effort: effort } : {},
+    messages: [
+      { role: 'system', content: JUDGE_INSTRUCTION },
+      { role: 'user', content },
+    ],
+  })
+  const attempts = Math.max(1, Math.floor(settings.attempts ?? 1))
 
-  if (!response.ok) {
+  let response: Response | undefined
+  let failure: JudgeFailed | undefined
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(settings.timeoutMs)]),
+      })
+    } catch (error: unknown) {
+      if (isAbortError(error) && signal.aborted) throw error
+      failure = { kind: 'failed', reason: `同款判定请求失败：${error instanceof Error ? error.message : String(error)}` }
+      response = undefined
+      continue
+    }
+    if (response.ok) break
     let detail = ''
     try { detail = (await response.text()).slice(0, 200) } catch { /* keep the status only */ }
-    return { kind: 'failed', reason: `同款判定 API ${String(response.status)}：${detail}` }
+    failure = { kind: 'failed', reason: `同款判定 API ${String(response.status)}：${detail}` }
+    // Only a rate limit or a server-side error can clear on its own; a 4xx request error will not.
+    if (response.status !== 429 && response.status < 500) break
+  }
+  if (response === undefined || !response.ok) {
+    /* v8 ignore next -- every exit without an ok response has recorded a failure */
+    return failure ?? { kind: 'failed', reason: '同款判定请求失败' }
   }
 
   let json: unknown

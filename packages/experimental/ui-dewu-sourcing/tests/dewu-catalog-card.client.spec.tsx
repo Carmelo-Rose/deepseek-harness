@@ -38,7 +38,7 @@ function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['bloc
 
 function running(): DewuCatalogCardProps['block'] {
   return {
-    callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
+    callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
   }
 }
 
@@ -79,6 +79,8 @@ describe('DewuCatalogCard', () => {
         addAttachments: () => false,
         removeAttachment: () => undefined,
         pruneAttachments: () => undefined,
+        captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+        insertText: () => false,
         submit,
       },
     })} />)

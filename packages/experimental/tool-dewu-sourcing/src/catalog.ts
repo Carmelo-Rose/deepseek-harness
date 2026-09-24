@@ -17,7 +17,8 @@ import { isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { BridgeCliError, parseBridgeJsonLine } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
-import { ensureCdpBrowser, resolveChromeStartCmd } from './cdp.ts'
+import { describeCdpOwner, ensureCdpBrowser, probeCdpEndpoint, resolveChromeStartCmd } from './cdp.ts'
+import type { CdpEnsureResult } from './cdp.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 
 /** Cap on each catalog.mjs stdio stream retained for diagnostics. */
@@ -117,6 +118,41 @@ async function spawnCatalog(
 }
 
 /**
+ * Turn a catalog exit `3` into a message that names which of the three
+ * situations it is — Chrome stuck in the desktop-less session 0, CDP down, or
+ * CDP up but 1688 logged out — and the one action that fixes it.
+ * @param config - resolved plugin configuration.
+ * @param ensured - what the pre-run auto-start attempt reported.
+ * @param detail - catalog.mjs's own error text.
+ * @param signal - caller cancellation for the CDP re-probe.
+ * @returns the user-facing failure message.
+ */
+async function describeCdpFailure(
+  config: ResolvedSourcingConfig,
+  ensured: CdpEnsureResult,
+  detail: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const endpoint = config.cdpEndpoint
+  const startHint = config.chromeStartTask.length > 0
+    ? `schtasks /Run /TN "${config.chromeStartTask}"`
+    : resolveChromeStartCmd(config)
+  const owner = await describeCdpOwner(endpoint)
+  if (owner?.sessionId === 0) {
+    return `CDP ${endpoint} 上的 Chrome（PID ${owner.pid}）跑在 Windows session 0，桌面上看不到，没法人工登录 1688（${detail}）。`
+      + `请在服务机上结束 PID ${owner.pid} 的 Chrome，再用 ${startHint} 在桌面拉起 Chrome 并登录 1688 后重试`
+  }
+  if (ensured === 'no-desktop') {
+    return `连不上 CDP ${endpoint}（${detail}）。Host 跑在 Windows session 0 且没配 chromeStartTask，`
+      + `所以没有自动拉起一个桌面上看不见的 Chrome。请配置 chromeStartTask，或在服务机桌面上运行 ${resolveChromeStartCmd(config)} 并登录 1688 后重试`
+  }
+  if (await probeCdpEndpoint(endpoint, signal)) {
+    return `已连上 CDP ${endpoint} 的 Chrome，但 1688 未登录（${detail}）。请在服务机桌面上那个 Chrome 窗口里人工登录 1688 后重试`
+  }
+  return `连不上 CDP ${endpoint} 的 Chrome（${detail}）。请在服务机上运行 ${startHint} 并人工登录 1688 后重试`
+}
+
+/**
  * Run one catalog.mjs subcommand and map its exit code onto the success
  * payload or a {@link BridgeCliError}.
  * @param ctx - Cordis context carrying the subprocess service.
@@ -133,7 +169,7 @@ async function runCatalogCommand(
   args: readonly string[],
   stdin?: string,
 ): Promise<Record<string, unknown>> {
-  await ensureCdpBrowser(config, signal)
+  const ensured = await ensureCdpBrowser(config, signal)
   const run = await spawnCatalog(ctx, config, signal, args, stdin)
   if (run.signal !== null || run.exitCode === null) {
     throw new BridgeCliError(`catalog.mjs 被信号 ${run.signal ?? '(未知)'} 杀掉；检查 ali-bridge 日志后重试`, 1)
@@ -144,11 +180,7 @@ async function runCatalogCommand(
     || run.stdout.trim().slice(0, 400)
     || 'catalog.mjs 失败'
   if (run.exitCode === 3) {
-    throw new BridgeCliError(
-      `连不上已登录的 Chrome（CDP ${config.cdpEndpoint}）或 1688 未登录：${detail}。`
-      + `请在服务机上运行 ${resolveChromeStartCmd(config)} 并人工登录 1688 后重试`,
-      3,
-    )
+    throw new BridgeCliError(await describeCdpFailure(config, ensured, detail, signal), 3)
   }
   if (run.exitCode === 2) {
     const blocked = typeof payload?.blocked_screenshot === 'string' ? payload.blocked_screenshot : undefined
