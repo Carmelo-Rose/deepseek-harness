@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-generate-video",
   "description": "Dedicated generate_video result card with pending, playback, download, stopped, and failure states",
-  "version": "0.1.7-alpha.2",
+  "version": "0.1.7-rc.1",
   "publishConfig": {
     "access": "public"
   },

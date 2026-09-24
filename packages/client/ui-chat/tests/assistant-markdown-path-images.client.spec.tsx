@@ -51,6 +51,7 @@ describe('localPathMediaUrl', () => {
     expect(localPathMediaUrl(BASE, '//cdn.example.com/x.png')).toBeUndefined()
     expect(localPathMediaUrl(BASE, 'relative.png')).toBeUndefined()
     expect(localPathMediaUrl(BASE, 'D:relative.png')).toBeUndefined()
+    expect(new URL(localPathMediaUrl(BASE, 'C:\\tmp\\x.png')!).searchParams.get('path')).toBe('C:\\tmp\\x.png')
   })
 
   it('encodes the full path including spaces', () => {
@@ -107,4 +108,13 @@ describe('AssistantMarkdown local-path images', () => {
     expect(url.pathname).toBe('/api/file')
     expect(url.searchParams.get('path')).toBe('D:/hyk_sort/report/images/90001.jpg')
   })
+})
+
+it('decodes Markdown URL escapes once before encoding the file query', () => {
+  for (const [authored, path] of [
+    ['/work/test%20workspace/图.png', '/work/test workspace/图.png'],
+    ['/work/100%25%23.png', '/work/100%#.png'],
+    ['/work/literal%2520.png', '/work/literal%20.png'],
+  ]) expect(new URL(localPathMediaUrl(BASE, authored!)!).searchParams.get('path')).toBe(path)
+  expect(localPathMediaUrl(BASE, '/work/bad%escape.png')).toBeUndefined()
 })

@@ -372,8 +372,8 @@ describe('Session attachment authorization', () => {
     const readImage = vi.fn((image: ImageAttachmentRef) => Promise.resolve({ ref: image, data: Uint8Array.of(1) }))
     const fixture = await persistedController(events, readImage)
     try {
-      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId }))
-        .resolves.toEqual({ attachment: ref, data: 'AQ==' })
+      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
+        .resolves.toEqual({ attachment: ref, mediaType: ref.mediaType, data: 'AQ==' })
       expect(readImage).toHaveBeenCalledExactlyOnceWith(ref)
       expect(JSON.stringify(events)).toBe(saved)
     } finally {
@@ -387,7 +387,7 @@ describe('Session attachment authorization', () => {
       const readImage = vi.fn((image: ImageAttachmentRef) => Promise.resolve({ ref: image, data: Uint8Array.of(1) }))
       const fixture = await persistedController([event('agent/inbox/spliced', SessionSeq(0), { inserted: value })], readImage)
       try {
-        await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId }))
+        await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
           .rejects.toMatchObject({ code: 'session/attachment-invalid', details: { reason: 'ATTACHMENT_NOT_REFERENCED' } })
         expect(readImage).not.toHaveBeenCalled()
       } finally {
@@ -407,7 +407,7 @@ describe('Session attachment authorization', () => {
     const readImage = vi.fn((image: ImageAttachmentRef) => Promise.resolve({ ref: image, data: Uint8Array.of(1) }))
     const fixture = await persistedController([stored], readImage)
     try {
-      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId }))
+      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
         .rejects.toMatchObject({ code: 'session/attachment-invalid' })
       expect(readImage).not.toHaveBeenCalled()
     } finally {
@@ -425,7 +425,7 @@ describe('Session attachment authorization', () => {
     const readImage = vi.fn((image: ImageAttachmentRef) => Promise.resolve({ ref: image, data: Uint8Array.of(1) }))
     const fixture = await persistedController([opaque], readImage)
     try {
-      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId }))
+      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
         .rejects.toMatchObject({ code: 'session/attachment-invalid', details: { reason: 'ATTACHMENT_NOT_REFERENCED' } })
       expect(readImage).not.toHaveBeenCalled()
     } finally {

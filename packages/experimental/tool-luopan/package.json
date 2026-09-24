@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-tool-luopan",
   "description": "Model-facing luopan_runs / luopan_events / luopan_product tools reading the external luopan compass.db rank-monitor database",
-  "version": "0.1.7-alpha.2",
+  "version": "0.1.7-rc.1",
   "publishConfig": {
     "access": "public"
   },

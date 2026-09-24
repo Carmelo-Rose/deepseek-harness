@@ -131,7 +131,7 @@ describe('product_set execute', () => {
     expect(call.isError).toBe(false)
     const value = call.value as { jobId: string }
     await ctx.jobs.wait(JobId(value.jobId), 10_000)
-    expect(ctx.jobs.read(JobId(value.jobId)).text)
+    expect(ctx.jobs.read(JobId(value.jobId)).result)
       .toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
   })
   it('starts a background job and publishes a test-mode result', async () => {
@@ -148,8 +148,8 @@ describe('product_set execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000)
     expect(settled.status).toBe('completed')
     const read = ctx.jobs.read(JobId(value.jobId))
-    expect(read.text).toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
-    expect(read.text).toContain('```text')
+    expect(read.result).toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
+    expect(read.result).toContain('```text')
   })
 
   it('rejects a blank relativePath before starting a job', async () => {

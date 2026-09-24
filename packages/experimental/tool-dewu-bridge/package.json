@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-tool-dewu-bridge",
   "description": "Model-facing dewu_image_search tool driving the external dewu-bridge CLI over a USB-tethered phone",
-  "version": "0.1.7-alpha.2",
+  "version": "0.1.7-rc.1",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",

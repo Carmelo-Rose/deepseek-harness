@@ -331,7 +331,7 @@ const subsystemGroups = [
     ['media.md', '媒体生成', 'Media generation'],
     ['skills.md', '技能', 'Skills'],
     ['workflow.md', '工作流', 'Workflows'],
-    ['subagent.md', '子代理', 'Subagents'],
+    ['subagent.md', '子智能体', 'Subagents'],
     ['luopan.md', '罗盘报告', 'Luopan reports'],
   ]],
   ['策略与交互', 'Policy and interaction', [

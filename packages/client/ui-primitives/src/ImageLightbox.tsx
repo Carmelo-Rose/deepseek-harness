@@ -40,6 +40,7 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
   onPrev?: () => void
   onNext?: () => void
 }) {
+  const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
   const onPrevRef = useRef(onPrev)
@@ -52,21 +53,32 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        event.stopPropagation()
         onClose()
+        return
+      }
+      if (event.key === 'Tab') {
+        // Keep focus inside the dialog: cycle its own controls only.
+        event.preventDefault()
+        const controls = [...(dialogRef.current?.querySelectorAll('button') ?? [])]
+        const index = controls.indexOf(document.activeElement as HTMLButtonElement)
+        const step = event.shiftKey ? -1 : 1
+        controls[(index + step + controls.length) % controls.length]?.focus()
         return
       }
       if (event.key === 'ArrowLeft') onPrevRef.current?.()
       else if (event.key === 'ArrowRight') onNextRef.current?.()
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       restoreRef.current?.focus()
     }
   }, [onClose])
 
   return createPortal(
     <div
+      ref={dialogRef}
       className={css.backdrop}
       role="dialog"
       aria-modal="true"

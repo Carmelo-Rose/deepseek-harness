@@ -59,7 +59,6 @@ describe('latestUserImageRefs', () => {
       createAssistantMessage({ content: [namedImage('c')], source: { provider: 'test', model: 'test' } }),
       createUserMessage({
         content: [
-          { type: 'tool-result', toolCallId: ToolCallId('prior'), content: [namedImage('f')] },
           namedImage('d'),
           namedImage('e'),
         ],

@@ -139,7 +139,12 @@ const excelWorker: NonNullable<UserConfig['plugins']> = [{
       const chunk = result.output[0]
       if (chunk?.type !== 'chunk') throw new Error('Excel parser did not emit a JavaScript chunk')
       for (const path of Object.keys(chunk.modules)) this.addWatchFile(path)
-      return `export default (options: Parameters<typeof bundle>[0]): UserConfig[] => bundle(options).map(config =>
+      return `export default ${JSON.stringify(chunk.code)};`
+    } finally { await worker.close() }
+  },
+}]
+
+export default (options: Parameters<typeof bundle>[0]): UserConfig[] => bundle(options).map(config =>
   config.name?.endsWith('/client') === true ? {
     ...config,
     inputOptions: {

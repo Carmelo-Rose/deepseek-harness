@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-ui-tool-luopan",
   "description": "Web list cards for luopan_events and luopan_board: per-row thumbnail plus current, previous, and rank-delta columns",
-  "version": "0.1.7-alpha.2",
+  "version": "0.1.7-rc.1",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",

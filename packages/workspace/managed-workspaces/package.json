@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-managed-workspaces",
   "description": "Service Definition for deployment-owned workspace creation, adoption, scratch allocation, and retirement",
-  "version": "0.1.7-alpha.2",
+  "version": "0.1.7-rc.1",
   "publishConfig": {
     "access": "public"
   },
