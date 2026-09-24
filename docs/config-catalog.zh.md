@@ -1233,6 +1233,13 @@ export interface Config {
    * single worker that omits `--serial` (bridge.py's first online device).
    */
   devices?: string[]
+  /**
+   * How many *other* phones must also find no match before an offer counts
+   * as 无同款. Dewu's image search returns different results per phone and
+   * per search, so one empty-handed search is not proof. Capped at
+   * `devices.length - 1`; a single phone never rechecks.
+   */
+  qualifiedRechecks?: number
   /** Ark vision model that decides whether a Dewu result is the same product. */
   judgeModel?: string
   /** Environment variable holding the Ark API key. */

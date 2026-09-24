@@ -8,11 +8,15 @@
  * default first device. Each worker waits a jittered gap between its own
  * searches. The Top5 judgement needs no phone, so it runs in the background
  * and the phone moves straight on to its next search; the run settles once
- * every judgement has been recorded. A Dewu risk-control block (exit 2) or a missing serial (exit 3
+ * every judgement has been recorded. Dewu returns different results per
+ * phone and per search, so a no-match is re-queued for `qualifiedRechecks`
+ * other phones before it is recorded as qualified; any match wins.
+ *
+ * A Dewu risk-control block (exit 2) or a missing serial (exit 3
  * `device_unavailable`) stops only that worker and returns its in-flight
- * offer to the shared queue. Remaining workers drain returned offers after
- * current searches settle; stopped devices are not retried and captchas are
- * not handled. A 1688 catalog block still fails the whole run. Everything
+ * offer to the shared queue. Remaining workers drain returned offers; a
+ * recheck whose remaining phones all stopped is recorded as failed. Stopped
+ * devices are not retried and captchas are not handled. A 1688 catalog block still fails the whole run. Everything
  * concluded so far is already on disk, and re-running the same command
  * resumes from `state.json`: offers with a verdict are skipped, `failed`
  * offers the listing returns again are re-screened and their row replaced.
