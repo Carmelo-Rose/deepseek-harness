@@ -12,7 +12,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
-import type { SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@deepseek-ai/dsh-subprocess'
 import {
   listCatalogCategories,
   listCatalogOffers,
@@ -34,6 +34,34 @@ vi.mock('../src/cdp.ts', async importOriginal => ({
 
 const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.meta.url))
 const SOURCE_URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-catalog'
+
+/**
+ * A settled {@link SubprocessHandle} for one stubbed `spawn`.
+ * @param outcome - exit facts the child reports through `done`.
+ * @param collected - per-stream collect text; an omitted stream contributes no reader.
+ * @returns a complete handle whose piped channels are absent and whose termination is a no-op.
+ */
+function settledHandle(
+  outcome: SubprocessOutcome,
+  collected?: { stdout?: string; stderr?: string },
+): SubprocessHandle {
+  const reader = (text: string): SubprocessOutputReader => ({
+    readFrom: () => ({ text, nextOffset: text.length, lossy: false }),
+  })
+  return {
+    stdin: undefined,
+    stdout: undefined,
+    stderr: undefined,
+    control: undefined,
+    done: Promise.resolve(outcome),
+    collected: {
+      ...(collected?.stdout === undefined ? {} : { stdout: reader(collected.stdout) }),
+      ...(collected?.stderr === undefined ? {} : { stderr: reader(collected.stderr) }),
+    },
+    terminate: () => {},
+    waitForExit: async () => true,
+  }
+}
 
 let ctx: Context
 let aliRoot: string
@@ -97,10 +125,8 @@ describe('listCatalogCategories edges', () => {
   })
 
   it('maps a signal-killed child and empty diagnostics', async () => {
-    const spawn = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(() => ({
-      done: Promise.resolve({ exitCode: null, signal: 'SIGTERM' }),
-      collected: {},
-    } as SubprocessHandle))
+    const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+      .mockImplementation(() => settledHandle({ exitCode: null, signal: 'SIGTERM' }))
     try {
       await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
         .rejects.toThrow(/被信号 SIGTERM 杀掉/)
@@ -108,10 +134,8 @@ describe('listCatalogCategories edges', () => {
       spawn.mockRestore()
     }
 
-    const unknown = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(() => ({
-      done: Promise.resolve({ exitCode: null, signal: null }),
-      collected: {},
-    } as SubprocessHandle))
+    const unknown = vi.spyOn(ctx.subprocess, 'spawn')
+      .mockImplementation(() => settledHandle({ exitCode: null, signal: null }))
     try {
       await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
         .rejects.toThrow(/被信号 \(未知\) 杀掉/)
@@ -119,13 +143,10 @@ describe('listCatalogCategories edges', () => {
       unknown.mockRestore()
     }
 
-    const empty = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(() => ({
-      done: Promise.resolve({ exitCode: 7, signal: null }),
-      collected: {
-        stdout: { readFrom: () => ({ text: '' }) },
-        stderr: { readFrom: () => ({ text: '' }) },
-      },
-    } as unknown as SubprocessHandle))
+    const empty = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(() => settledHandle(
+      { exitCode: 7, signal: null },
+      { stdout: '', stderr: '' },
+    ))
     try {
       await expect(listCatalogCategories(ctx, config, new AbortController().signal, SOURCE_URL))
         .rejects.toThrow(/退出码 7：catalog\.mjs 失败/)

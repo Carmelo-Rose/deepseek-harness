@@ -2,15 +2,68 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { DewuSourcingChip, type DewuSourcingChipProps } from '../src/client/DewuSourcingChip.tsx'
 import { zh } from '../src/client/locales.ts'
 import { parseDewuSourcingSources } from '../src/client/sources.ts'
 
-function t(key: keyof typeof zh, params?: Record<string, string | number>): string {
-  return Object.entries(params ?? {}).reduce(
-    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
-    zh[key],
-  )
+/** Seat lookup chain: the `dewuSourcing` dictionary over the shared common vocabulary. */
+const copy = new Map<string, string>([...Object.entries(commonZh), ...Object.entries(zh)])
+
+/** The locale seat, with `{name}` interpolation. */
+const t: DewuSourcingChipProps['t'] = (key, params) => Object.entries(params ?? {}).reduce(
+  (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+  copy.get(key) ?? key,
+)
+
+/** One fixture snapshot served through the framework selector-hook signature. */
+function hookOf<T>(snapshot: T): SnapshotSelectorHook<T> {
+  return <S,>(select: (state: T) => S): S => select(snapshot)
+}
+
+/** Composer input state as these cases drive it: only the draft moves. */
+function inputState(draft: string): InputState {
+  return { draft, attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+}
+
+/** Input actions other than the draft write, which each case spies on. */
+const inputActions: InputActions = {
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+  insertText: () => false,
+  setDraft: () => undefined,
+  addAttachments: () => false,
+  removeAttachment: () => undefined,
+  pruneAttachments: () => undefined,
+  submit: () => undefined,
+}
+
+/** A framework seat no case here reads; a spec that starts reading it fails loudly. */
+function unused(): never {
+  throw new Error('composer seat unused by the Dewu sourcing chip')
+}
+
+/** Seats every render here shares: the entry identity, the owner verb, and the framework seats no case reads. */
+const chipSeats: Omit<DewuSourcingChipProps, 'inputActions' | 'useInput' | 'useToolFocus' | 'setFocus'> = {
+  sessionId: SessionId('dewu-sourcing-spec'),
+  pickAttachments: () => undefined,
+  useConversation: unused,
+  useChat: unused,
+  useSession: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  useProjection: unused,
+  useWorkspaces: unused,
+  useTrajectory: unused,
+  usePanelInfo: unused,
+  useResource: unused,
+  useToolRoster: unused,
+  setPlaceholder: () => undefined,
+  registerSubmitInterceptor: () => () => undefined,
+  t,
 }
 
 afterEach(() => { cleanup() })
@@ -45,21 +98,15 @@ describe('DewuSourcingChip', () => {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       const [draft, setDraftState] = useState('')
       setDraft.mockImplementation(setDraftState)
-      return <DewuSourcingChip {...{
-        inputActions: {
-          setDraft,
-          addAttachments: () => false,
-          removeAttachment: () => undefined,
-          pruneAttachments: () => undefined,
-          submit: () => undefined,
-        },
-        useInput: (select: (state: { draft: string }) => unknown): unknown => select({ draft }),
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+      const props: DewuSourcingChipProps = {
+        ...chipSeats,
+        inputActions: { ...inputActions, setDraft },
+        useInput: hookOf(inputState(draft)),
+        useToolFocus: hookOf(focusedId),
         setFocus: (id: string | null) => { setFocus(id); setFocusedId(id) },
         setPlaceholder,
-        registerSubmitInterceptor: () => () => undefined,
-        t,
-      } as unknown as DewuSourcingChipProps} />
+      }
+      return <DewuSourcingChip {...props} />
     }
 
     render(<Harness />)
@@ -83,21 +130,14 @@ describe('DewuSourcingChip', () => {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       const [draft, setDraftState] = useState('')
       setDraft.mockImplementation(setDraftState)
-      return <DewuSourcingChip {...{
-        inputActions: {
-          setDraft,
-          addAttachments: () => false,
-          removeAttachment: () => undefined,
-          pruneAttachments: () => undefined,
-          submit: () => undefined,
-        },
-        useInput: (select: (state: { draft: string }) => unknown): unknown => select({ draft }),
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
+      const props: DewuSourcingChipProps = {
+        ...chipSeats,
+        inputActions: { ...inputActions, setDraft },
+        useInput: hookOf(inputState(draft)),
+        useToolFocus: hookOf(focusedId),
         setFocus: setFocusedId,
-        setPlaceholder: () => undefined,
-        registerSubmitInterceptor: () => () => undefined,
-        t,
-      } as unknown as DewuSourcingChipProps} />
+      }
+      return <DewuSourcingChip {...props} />
     }
 
     render(<Harness />)

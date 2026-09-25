@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { DewuCatalogCardProps } from '../src/client/DewuCatalogCard.tsx'
 import { dewuCatalogCardModel, parseDewuCatalogSelection } from '../src/client/catalog-card-model.ts'
 
 const URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-card'
 
-function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['block'] {
+function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
   return {
     kind: 'tool-result',
     seq: 3,
@@ -23,7 +24,7 @@ function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['bloc
       },
     },
     ...over,
-  } as unknown as DewuCatalogCardProps['block']
+  }
 }
 
 function running(): DewuCatalogCardProps['block'] {

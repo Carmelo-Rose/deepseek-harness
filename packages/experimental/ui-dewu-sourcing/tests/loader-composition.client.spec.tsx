@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,13 +74,16 @@ async function loadComposition(): Promise<Context> {
     [SERVICES, services],
     [UI, { ...DewuSourcingClient, name: UI }],
   ])
-  context.loader.internal = {
+  // The Loader reads this table only through `import`; the other module-loader
+  // members belong to Node's private loader.
+  const internalModules: Pick<ModuleLoaderV2, 'version' | 'import'> = {
     version: 'v2',
     async import(specifier: string) {
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof context.loader.internal>
+  }
+  context.loader.internal = internalModules as NonNullable<typeof context.loader.internal>
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await context.loader.await()
   return context
@@ -95,9 +98,12 @@ function entry(ctx: Context): StoredEntry {
 function catalogEntry(ctx: Context): StoredEntry {
   const matched = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'alibaba_catalog')
   if (matched === undefined) throw new Error('expected alibaba_catalog entry')
-  const resultView = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'job_output')
-  if (resultView === undefined) throw new Error('expected job_output entry')
-  expect(resultView.component).toBe(DewuResultCard)
+  return matched
+}
+
+function resultEntry(ctx: Context): StoredEntry {
+  const matched = ctx.slots.entries('tool.call.toolview').find(candidate => candidate.options.key === 'job_output')
+  if (matched === undefined) throw new Error('expected job_output entry')
   return matched
 }
 
@@ -124,6 +130,13 @@ describe('real Loader composition', () => {
     const cardFace = (card.inject as (sessionId: string) => { clearSourcingFocus: () => void })('session-1')
     cardFace.clearSourcingFocus()
     expect(setToolFocus).toHaveBeenCalledWith('session-1', null)
+
+    const result = resultEntry(ctx)
+    expect(result.component).toBe(DewuResultCard)
+    // `client-ui-tool` registers `job_output` with `DetailsRow` at the default priority 0.
+    // A keyed cell rejects a second entry at an occupied priority, so this entry must sit
+    // strictly below it to shadow that row instead of failing the fiber at activation.
+    expect(result.options.priority ?? 0).toBeLessThan(0)
   })
 
   it('removes the entry when its Loader fiber unloads', async () => {

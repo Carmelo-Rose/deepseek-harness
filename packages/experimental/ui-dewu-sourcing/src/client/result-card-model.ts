@@ -8,43 +8,13 @@
  */
 
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import type {
+  DewuResultMeta,
+  DewuResultRow,
+  DewuResultRowStatus,
+} from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/types.ts'
 
-/** Wire status buckets rendered by the result panel. */
-export type DewuResultRowStatus = 'ok' | 'dup' | 'error'
-
-/** One offer row the panel can safely render. */
-export interface DewuResultRow {
-  /** Stable offer id. */
-  readonly id: string
-  /** Absolute main-image path when present. */
-  readonly thumb?: string
-  /** Offer title. */
-  readonly title: string
-  /** Panel status bucket. */
-  readonly status: DewuResultRowStatus
-  /** Canonical 1688 detail URL. */
-  readonly url: string
-  /** Failure remark for `error` rows (no `reason：` prefix). */
-  readonly reason?: string
-}
-
-/** Structured envelope parsed from the job-output trailer. */
-export interface DewuResultMeta {
-  /** Discriminator. */
-  readonly kind: 'dewu-sourcing-results'
-  /** Wall-clock duration in milliseconds. */
-  readonly elapsedMs: number
-  /** Absolute report.csv path. */
-  readonly reportPath: string
-  /** Per-status counts. */
-  readonly counts: {
-    readonly ok: number
-    readonly dup: number
-    readonly error: number
-  }
-  /** Every concluded offer in screening order. */
-  readonly rows: readonly DewuResultRow[]
-}
+export type { DewuResultMeta, DewuResultRow, DewuResultRowStatus }
 
 /** Lifecycle + display model for one `job_output` call. */
 export interface DewuResultCardModel {
@@ -140,7 +110,8 @@ export function parseDewuResultMetaFromText(text: string): DewuResultMeta | null
   if (end < 0) return null
   const raw = text.slice(jsonStart, end)
   try {
-    return parseDewuResultMeta(JSON.parse(raw) as unknown)
+    const parsed: unknown = JSON.parse(raw)
+    return parseDewuResultMeta(parsed)
   } catch {
     return null
   }

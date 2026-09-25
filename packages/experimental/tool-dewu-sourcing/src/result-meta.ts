@@ -3,55 +3,21 @@
  *
  * The job-output text stays model-readable; a trailing HTML comment carries the
  * same rows as JSON so `ui-dewu-sourcing` can render the locked wireframe
- * without scraping markdown. The UI package re-parses the comment locally and
- * never imports this Host module.
+ * without scraping markdown. The UI package reads these shapes from
+ * `./types.ts` and never imports this Host runtime module.
  * @module @deepseek-ai/dsh-experimental-tool-dewu-sourcing/result-meta
  */
 
 import { join } from 'node:path'
 import type { SourcingRow } from './report.ts'
+import type { DewuResultMeta, DewuResultRow, DewuResultRowStatus } from './types.ts'
+
+export type { DewuResultMeta, DewuResultRow, DewuResultRowStatus }
 
 /** Marker opening the machine-readable trailer appended to job output. */
 export const DEWU_RESULT_META_PREFIX = '<!--dsh-dewu-result:'
 /** Marker closing the machine-readable trailer. */
 export const DEWU_RESULT_META_SUFFIX = '-->'
-
-/** Wire status used by the result panel (`ok` / `dup` / `error`). */
-export type DewuResultRowStatus = 'ok' | 'dup' | 'error'
-
-/** One offer row projected for structured result rendering. */
-export interface DewuResultRow {
-  /** Stable offer id. */
-  readonly id: string
-  /** Absolute main-image path when the run saved one. */
-  readonly thumb?: string
-  /** Offer title. */
-  readonly title: string
-  /** Panel status bucket. */
-  readonly status: DewuResultRowStatus
-  /** Canonical 1688 detail URL. */
-  readonly url: string
-  /** Failure remark for `error` rows; never carries a `reason：` prefix. */
-  readonly reason?: string
-}
-
-/** Envelope persisted inside the job-output trailer and mirrored in UI parse. */
-export interface DewuResultMeta {
-  /** Discriminator so other HTML comments cannot collide. */
-  readonly kind: 'dewu-sourcing-results'
-  /** Wall-clock screening duration in milliseconds. */
-  readonly elapsedMs: number
-  /** Absolute `report.csv` path shown as the secondary CSV link. */
-  readonly reportPath: string
-  /** Counts mirrored from the durable tally. */
-  readonly counts: {
-    readonly ok: number
-    readonly dup: number
-    readonly error: number
-  }
-  /** Every concluded offer in screening order. */
-  readonly rows: readonly DewuResultRow[]
-}
 
 /** Normalize a Host path for panel thumbs (drive/UNC kept; separators become `/`). */
 function absoluteImagePath(path: string): string {
@@ -79,7 +45,7 @@ export function projectDewuResultRows(
   reportDir: string,
   rows: readonly SourcingRow[],
 ): readonly DewuResultRow[] {
-  return rows.map(row => {
+  return rows.map((row) => {
     const status = rowStatus(row.status)
     return {
       id: row.offerId,

@@ -2,19 +2,79 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { DewuCatalogCard, type DewuCatalogCardProps } from '../src/client/DewuCatalogCard.tsx'
 import { zh } from '../src/client/locales.ts'
 
 const URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-card'
 
-function t(key: keyof typeof zh, params?: Record<string, string | number>): string {
-  return Object.entries(params ?? {}).reduce(
-    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
-    zh[key],
-  )
+/** Card props for one settled `alibaba_catalog` result. */
+type SettledProps = Extract<DewuCatalogCardProps, { phase: 'result' }>
+
+/** Card props for a call whose result has not landed. */
+type RunningProps = Extract<DewuCatalogCardProps, { phase: 'start' }>
+
+/**
+ * Translate seat over the package dictionary. A key outside it — the shared common
+ * vocabulary the runtime chain consults after a namespace miss — stays visible verbatim.
+ */
+const dictionary: Record<string, string> = zh
+const t: DewuCatalogCardProps['t'] = (key, params) => Object.entries(params ?? {}).reduce(
+  (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+  dictionary[key] ?? key,
+)
+
+/**
+ * Composer action seat. The card writes a draft and submits it, so the attachment
+ * and insertion verbs stay inert; a case that needs them passes its own spies.
+ */
+const inputActions = {
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+  insertText: () => false,
+  setDraft: () => undefined,
+  addAttachments: () => false,
+  removeAttachment: () => undefined,
+  pruneAttachments: () => undefined,
+  submit: () => undefined,
+} satisfies InputActions
+
+/** Framework seat this card never reads; a case that reads one fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by the catalog card')
 }
 
-function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['block'] {
+/**
+ * Every card prop except the phase-paired block, shared by both lifecycle builders.
+ * Their declared return types check this seat against the card props, so every seat
+ * the props carry has a value.
+ */
+const seat = {
+  callId: 'catalog-card',
+  toolName: 'alibaba_catalog',
+  clearSourcingFocus: vi.fn(),
+  inputActions,
+  openFile: vi.fn(),
+  loadImage: Object.assign(vi.fn(async () => 'blob:image'), { peek: () => undefined }),
+  sessionId: SessionId('catalog-card'),
+  t,
+  useChat: unused,
+  useConversation: unused,
+  useDisclosure: unused,
+  useInput: unused,
+  usePanelInfo: unused,
+  useProjection: unused,
+  useResource: unused,
+  useSession: unused,
+  useSessionRetainInfo: unused,
+  useSessionStatus: unused,
+  useSessions: unused,
+  useToolCallArgumentsPartial: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+}
+
+function settled(over: Partial<SettledProps['block']> = {}): SettledProps['block'] {
   return {
     kind: 'tool-result',
     seq: 3,
@@ -33,36 +93,29 @@ function settled(over: Record<string, unknown> = {}): DewuCatalogCardProps['bloc
       },
     },
     ...over,
-  } as unknown as DewuCatalogCardProps['block']
+  }
 }
 
-function running(): DewuCatalogCardProps['block'] {
+function running(): RunningProps['block'] {
   return {
     callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
   }
 }
 
-function props(
-  block: DewuCatalogCardProps['block'],
-  over: Partial<DewuCatalogCardProps> = {},
-): DewuCatalogCardProps {
-  return {
-    callId: 'catalog-card',
-    toolName: 'alibaba_catalog',
-    block,
-    openFile: vi.fn(),
-    loadImage: Object.assign(vi.fn(async () => 'blob:image'), { peek: () => undefined }),
-    inputActions: {
-      setDraft: vi.fn(),
-      addAttachments: () => false,
-      removeAttachment: () => undefined,
-      pruneAttachments: () => undefined,
-      submit: vi.fn(),
-    },
-    clearSourcingFocus: vi.fn(),
-    t,
-    ...over,
-  } as unknown as DewuCatalogCardProps
+/** Props of a settled card: the shared seat, one result block, and the case's overrides. */
+function settledProps(
+  block: SettledProps['block'],
+  over: Partial<Omit<SettledProps, 'block'>> = {},
+): SettledProps {
+  return { ...seat, phase: 'result', block, ...over }
+}
+
+/** Props of a card still waiting for its result. */
+function runningProps(
+  block: RunningProps['block'],
+  over: Partial<Omit<RunningProps, 'block'>> = {},
+): RunningProps {
+  return { ...seat, phase: 'start', block, ...over }
 }
 
 afterEach(cleanup)
@@ -72,17 +125,9 @@ describe('DewuCatalogCard', () => {
     const clearSourcingFocus = vi.fn()
     const setDraft = vi.fn()
     const submit = vi.fn()
-    render(<DewuCatalogCard {...props(settled(), {
+    render(<DewuCatalogCard {...settledProps(settled(), {
       clearSourcingFocus,
-      inputActions: {
-        setDraft,
-        addAttachments: () => false,
-        removeAttachment: () => undefined,
-        pruneAttachments: () => undefined,
-        captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
-        insertText: () => false,
-        submit,
-      },
+      inputActions: { ...inputActions, setDraft, submit },
     })} />)
 
     expect(screen.getByText('已读取 2 个可选品类')).toBeTruthy()
@@ -104,12 +149,12 @@ describe('DewuCatalogCard', () => {
   })
 
   it('shows the actual running, failed, and text-fallback states without an action', () => {
-    const runningView = render(<DewuCatalogCard {...props(running())} />)
+    const runningView = render(<DewuCatalogCard {...runningProps(running())} />)
     expect(runningView.container.querySelector('[data-state="running"]')).not.toBeNull()
     expect(runningView.container.textContent).toContain('正在读取店铺品类')
     cleanup()
 
-    const failed = render(<DewuCatalogCard {...props(settled({
+    const failed = render(<DewuCatalogCard {...settledProps(settled({
       isError: true,
       content: [{ type: 'text', text: 'bridge failed' }],
     }))} />)
@@ -117,7 +162,7 @@ describe('DewuCatalogCard', () => {
     expect(failed.container.querySelector('pre')?.textContent).toBe('bridge failed')
     cleanup()
 
-    const fallback = render(<DewuCatalogCard {...props(settled({
+    const fallback = render(<DewuCatalogCard {...settledProps(settled({
       meta: {},
       content: [{ type: 'text', text: 'offer list' }],
     }))} />)

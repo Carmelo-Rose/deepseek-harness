@@ -736,6 +736,29 @@ interface ResultMeta {
 }
 
 /**
+ * Rebuild one persisted `meta.images` row. `result.meta` returns from the
+ * session log, so every field an image block carries is checked here and a row
+ * that does not match contributes no block.
+ * @param record - one row as persisted on `meta.images`.
+ * @returns the row typed for {@link imageRefFromMeta}, or `undefined` when malformed.
+ */
+function persistedImageMeta(record: Record<string, unknown>): DewuImageMeta | undefined {
+  const { attachmentId, mediaType, name, bytes, width, height } = record
+  if (typeof attachmentId !== 'string' || typeof name !== 'string'
+    || typeof bytes !== 'number' || typeof width !== 'number' || typeof height !== 'number') {
+    return undefined
+  }
+  if (typeof mediaType !== 'string') return undefined
+  switch (mediaType) {
+    case 'image/png':
+    case 'image/jpeg':
+    case 'image/webp':
+    case 'image/gif': return { attachmentId, mediaType, bytes, width, height, name }
+    default: return undefined
+  }
+}
+
+/**
  * Register `dewu_image_search` into `ctx.tools`.
  * @param ctx - Cordis context carrying the tool registry.
  * @param config - plugin configuration; schemastery has already applied every default.
@@ -803,8 +826,9 @@ export function apply(ctx: Context, config: Config): void {
       const content: ContentBlock[] = []
       if (text.length > 0) content.push({ type: 'text', text })
       for (const image of images) {
-        if (typeof image.attachmentId !== 'string') continue
-        content.push({ type: 'image', attachment: imageRefFromMeta(image as unknown as DewuImageMeta) })
+        const row = persistedImageMeta(image)
+        if (row === undefined) continue
+        content.push({ type: 'image', attachment: imageRefFromMeta(row) })
       }
       return {
         card: 'generic',
