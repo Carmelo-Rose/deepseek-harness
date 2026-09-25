@@ -55,6 +55,56 @@ export interface EntitlementDraft {
 /** An empty draft, used for a role the console has never written. */
 export const EMPTY_DRAFT: EntitlementDraft = Object.freeze({ allow: {}, dailyLimits: {} })
 
+/** A parsed JSON node that carries named fields, so `Object.entries` sees `unknown` values rather than `any`. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Interpret one parsed admin request body as an {@link EntitlementDraft}.
+ *
+ * `PUT /api/roles/<role>` receives JSON, which states no relation to this type,
+ * while everything downstream assumes it: {@link validateEntitlements} iterates
+ * `Object.entries(draft.allow)` and `Object.entries(draft.dailyLimits)`, so a
+ * null, array, or scalar in either field throws a TypeError inside the request,
+ * and a limit that is a string lands in the generated overlay quoted, where the
+ * policy plugin's `===` comparison silently never matches. Only field presence
+ * and value type are decided here; whether a value is one the catalog offers
+ * stays with {@link validateEntitlements}, which owns the catalog.
+ * @param body - the parsed JSON object of the request.
+ * @returns the draft, or undefined when any field is absent or mistyped, which
+ *   the route answers as a 400 naming the rejected body.
+ */
+export function toEntitlementDraft(body: Record<string, unknown>): EntitlementDraft | undefined {
+  const { resetTimezone, allow, dailyLimits } = body
+  if (resetTimezone !== undefined && typeof resetTimezone !== 'string') return undefined
+  if (!isRecord(allow)) return undefined
+  const draftAllow: Record<string, readonly EntitlementValue[]> = {}
+  for (const [key, values] of Object.entries(allow)) {
+    if (!Array.isArray(values)) return undefined
+    const list: EntitlementValue[] = []
+    for (const value of values) {
+      if (typeof value !== 'string' && typeof value !== 'number') return undefined
+      list.push(value)
+    }
+    draftAllow[key] = list
+  }
+  if (!isRecord(dailyLimits)) return undefined
+  const draftLimits: Record<string, Readonly<Record<string, number>>> = {}
+  for (const [key, limits] of Object.entries(dailyLimits)) {
+    if (!isRecord(limits)) return undefined
+    const entry: Record<string, number> = {}
+    for (const [valueKey, limit] of Object.entries(limits)) {
+      if (typeof limit !== 'number' || !Number.isFinite(limit)) return undefined
+      entry[valueKey] = limit
+    }
+    draftLimits[key] = entry
+  }
+  return resetTimezone === undefined
+    ? { allow: draftAllow, dailyLimits: draftLimits }
+    : { resetTimezone, allow: draftAllow, dailyLimits: draftLimits }
+}
+
 /** One role as the console knows it. */
 export interface ConsoleRole {
   /** Role name; also the `harness.rolePatches` key for a built-in role. */

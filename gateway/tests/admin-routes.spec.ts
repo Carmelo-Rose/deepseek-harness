@@ -8,14 +8,14 @@
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { IncomingMessage, ServerResponse, type OutgoingHttpHeader, type OutgoingHttpHeaders } from 'node:http'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { handleAdminRequest, isAdminPath } from '../src/admin-routes.ts'
 import type { GatewayConfig } from '../src/config.ts'
-import type { Supervisor, TenantBackend } from '../src/supervisor.ts'
+import { Supervisor, type TenantBackend } from '../src/supervisor.ts'
 
 const roots: string[] = []
 
@@ -94,66 +94,90 @@ const ADMIN_AND_MEMBER = 'users:\n  - name: ann\n    password: x\n    role: admi
   + '  - name: bob\n    password: x\n    role: member\n'
 
 function request(method: string, url: string, options: { origin?: string; body?: unknown } = {}): IncomingMessage {
-  const payload = options.body === undefined ? [] : [Buffer.from(JSON.stringify(options.body))]
-  const stream = Readable.from(payload) as unknown as IncomingMessage & { headers: Record<string, string> }
-  stream.method = method
-  stream.url = url
-  stream.headers = {
+  const req = new IncomingMessage(new Socket())
+  req.method = method
+  req.url = url
+  req.headers = {
     host: HOST,
     ...options.origin === undefined ? {} : { origin: options.origin },
   }
-  return stream
+  if (options.body !== undefined) req.push(Buffer.from(JSON.stringify(options.body)))
+  req.push(null)
+  return req
 }
 
-/** Captures what a handler wrote, standing in for a real ServerResponse. */
-class Recorder {
+/**
+ * A real `ServerResponse` over an unconnected socket, with the writes recorded
+ * rather than serialized, so nothing reaches a wire.
+ */
+class Recorder extends ServerResponse {
   status = 0
+  override headersSent = false
   headers: Record<string, string> = {}
   body = ''
-  headersSent = false
 
-  writeHead(status: number, headers: Record<string, string> = {}): this {
+  constructor() {
+    super(new IncomingMessage(new Socket()))
+  }
+
+  override writeHead(
+    status: number,
+    reasonOrHeaders?: string | OutgoingHttpHeaders | OutgoingHttpHeader[],
+    headers?: OutgoingHttpHeaders | OutgoingHttpHeader[],
+  ): this {
     this.status = status
-    Object.assign(this.headers, headers)
     this.headersSent = true
+    const record = typeof reasonOrHeaders === 'string' ? headers : reasonOrHeaders
+    if (record !== undefined) Object.assign(this.headers, record)
     return this
   }
 
-  write(chunk: string): boolean {
-    this.body += chunk
+  override write(chunk: unknown): boolean {
+    this.body += String(chunk)
     return true
   }
 
-  end(chunk?: string): void {
-    if (chunk !== undefined) this.body += chunk
+  override end(chunk?: unknown): this {
+    if (chunk !== undefined) this.body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
+    return this
   }
-
-  once(): this { return this }
-  on(): this { return this }
 
   json(): Record<string, unknown> {
     return JSON.parse(this.body) as Record<string, unknown>
   }
 }
 
-function supervisor(running: TenantBackend[] = [], stopped: string[] = []): Supervisor {
-  return {
-    running,
-    stopTenant: (user: string) => {
-      stopped.push(user)
-      return true
-    },
-  } as unknown as Supervisor
+/**
+ * A `Supervisor` whose pool is what the case names: nothing spawns, and a
+ * restart only records the tenant it was asked to stop.
+ */
+class FakeSupervisor extends Supervisor {
+  constructor(config: GatewayConfig, private readonly pool: readonly TenantBackend[], private readonly restarts: string[]) {
+    super(config)
+  }
+
+  override get running(): readonly TenantBackend[] {
+    return this.pool
+  }
+
+  override stopTenant(user: string): boolean {
+    this.restarts.push(user)
+    return true
+  }
+}
+
+function supervisor(config: GatewayConfig, running: TenantBackend[] = [], stopped: string[] = []): Supervisor {
+  return new FakeSupervisor(config, running, stopped)
 }
 
 async function call(
   config: GatewayConfig,
   user: string,
   req: IncomingMessage,
-  pool: Supervisor = supervisor(),
+  pool: Supervisor = supervisor(config),
 ): Promise<Recorder> {
   const res = new Recorder()
-  await handleAdminRequest(req, res as unknown as ServerResponse, { config, supervisor: pool, user })
+  await handleAdminRequest(req, res, { config, supervisor: pool, user })
   return res
 }
 
@@ -347,6 +371,35 @@ describe('writing entitlements through the API', () => {
     expect(res.status).toBe(400)
     expect(String(res.json().error)).toMatch(/allow\.image2\.model/u)
   })
+
+  it('refuses a body whose fields are not the draft shape, and writes nothing', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    for (const body of [
+      { allow: 'gpt-image-2.5', dailyLimits: {} },
+      { allow: { 'image2.model': 'gpt-image-2.5' }, dailyLimits: {} },
+      { allow: { 'image2.model': [null] }, dailyLimits: {} },
+      { dailyLimits: {} },
+      { allow: {}, dailyLimits: { 'image2.model': { 'gpt-image-2.5': '5' } } },
+      { allow: {}, dailyLimits: {}, resetTimezone: 480 },
+    ]) {
+      const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member', {
+        origin: `http://${HOST}`,
+        body,
+      }))
+      expect(res.status).toBe(400)
+      expect(String(res.json().error)).toMatch(/a draft needs "allow"/u)
+    }
+    expect(() => readFileSync(join(config.consoleOverlayDir, 'member.cordis.patch.yml'), 'utf8')).toThrow()
+  })
+
+  it('refuses a role write that carries no body', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member', {
+      origin: `http://${HOST}`,
+    }))
+    expect(res.status).toBe(400)
+    expect(String(res.json().error)).toMatch(/a JSON body is required/u)
+  })
 })
 
 describe('restarting a tenant', () => {
@@ -355,7 +408,7 @@ describe('restarting a tenant', () => {
     const stopped: string[] = []
     const res = await call(config, 'ann', request('POST', '/__gw/admin/api/restart/bob', {
       origin: `http://${HOST}`,
-    }), supervisor([], stopped))
+    }), supervisor(config, [], stopped))
     expect(res.status).toBe(200)
     expect(stopped).toEqual(['bob'])
     expect(readFileSync(config.auditFile, 'utf8')).toMatch(/tenant\.restart/u)

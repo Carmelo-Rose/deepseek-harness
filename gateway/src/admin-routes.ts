@@ -20,8 +20,8 @@ import {
 } from './admin-authorization.ts'
 import { appendAudit, readAudit } from './admin-audit.ts'
 import {
-  consoleRoleBases, createRole, deleteRole, type EntitlementDraft, listRoles, loadConsoleState,
-  loadEntitlementCatalog, resolveEntitlementSources, writeRoleEntitlements,
+  consoleRoleBases, createRole, deleteRole, listRoles, loadConsoleState,
+  loadEntitlementCatalog, resolveEntitlementSources, toEntitlementDraft, writeRoleEntitlements,
 } from './admin-entitlements.ts'
 import { renderAdminPage, renderNotFoundPage } from './admin-page.ts'
 import type { GatewayConfig } from './config.ts'
@@ -326,7 +326,12 @@ export async function handleAdminRequest(
           sendJson(res, 400, { error: 'gateway admin: a JSON body is required' })
           return
         }
-        const file = writeRoleEntitlements(config, context.user, role, body as unknown as EntitlementDraft)
+        const draft = toEntitlementDraft(body)
+        if (draft === undefined) {
+          sendJson(res, 400, { error: 'gateway admin: a draft needs "allow" as a key-to-value-list mapping, "dailyLimits" as a key-to-number mapping, and an optional string "resetTimezone"' })
+          return
+        }
+        const file = writeRoleEntitlements(config, context.user, role, draft)
         sendJson(res, 200, { ok: true, file, affected: holdersOf(config, role) })
         return
       }
