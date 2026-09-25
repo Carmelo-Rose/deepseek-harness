@@ -45,7 +45,7 @@ None until the user sends the draft. The instruction and URLs then enter request
 - The chip validates and summarizes URLs but does not resolve categories in the browser. The Agent uses `alibaba_catalog`; malformed or non-category result metadata falls back to its raw tool-result text.
 - The card deliberately does not invent percentage progress or a result summary. The background Job and the Agent's completion response remain the source of task state and reports.
 - Direct-product execution requires an `ali-bridge` version that implements the batch detail-URL command consumed by the Host tool.
-- `DewuResultCard` shadows `client-ui-tool`'s `DetailsRow` on the shared `job_output` key by registering at priority `-1`. A keyed cell holds one entry per priority, so registering at the default `0` throws during `apply()` and the entry never activates. Every background-job row lands here as a result: Dewu runs get the structured panel, other jobs get the plain-text fallback rather than `DetailsRow`'s compact row.
+- `DewuResultCard` shadows `client-ui-tool`'s `DetailsRow` on the shared `job_output` key by registering at priority `-1`. A keyed cell holds one entry per priority, so registering at the default `0` throws during `apply()` and the entry never activates. Every background-job row lands here as a result: Dewu runs get the structured panel, other jobs get the plain-text fallback rather than `DetailsRow`'s compact row. While a non-Dewu job is still running, the card cannot yet read its settled text, so it checks the polled `job_id` prefix (`jobs.start({ kind: 'dewu-sourcing', ... })` mints every Dewu job id) and shows a neutral "Running…" line instead of claiming to read a Dewu result.
 
 <a id="dev-note"></a>
 ### Dev Note

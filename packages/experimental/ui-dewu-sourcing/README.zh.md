@@ -45,7 +45,7 @@ Indirectly，通过普通会话输入；由 Agent 选择 `dewu_sourcing_run` 并
 - chip 只校验和概括 URL，不在浏览器里解析品类。Agent 调用 `alibaba_catalog`；元数据损坏或并非品类结果时，卡片回退显示原始工具结果文本。
 - 卡片不会凭空生成百分比进度或结果摘要。后台 Job 和 Agent 的完成回复仍是任务状态与报告的事实来源。
 - 商品详情直链的执行依赖 `ali-bridge` 提供 Host 工具消费的批量详情 URL 命令。
-- `DewuResultCard` 通过在 `job_output` 这个共用 key 上以 priority `-1` 注册，遮蔽了 `client-ui-tool` 的 `DetailsRow`。keyed cell 每个 priority 只容一个条目，用默认 `0` 注册会在 `apply()` 里抛错，条目不会激活。因此所有后台任务的结果行都落在这里渲染：得物筛款得到结构化面板，其他任务得到纯文本回退，而不再是 `DetailsRow` 的紧凑行。
+- `DewuResultCard` 通过在 `job_output` 这个共用 key 上以 priority `-1` 注册，遮蔽了 `client-ui-tool` 的 `DetailsRow`。keyed cell 每个 priority 只容一个条目，用默认 `0` 注册会在 `apply()` 里抛错，条目不会激活。因此所有后台任务的结果行都落在这里渲染：得物筛款得到结构化面板，其他任务得到纯文本回退，而不再是 `DetailsRow` 的紧凑行。其他任务仍在运行、还没有可读文本时，卡片会检查轮询用的 `job_id` 前缀（`jobs.start({ kind: 'dewu-sourcing', ... })` 生成的任务 id 都带这个前缀）来判断是否属于得物任务，不属于时显示中性的"运行中…"，而不是误报"正在读取筛款结果"。
 
 <a id="dev-note"></a>
 ### 开发备注
