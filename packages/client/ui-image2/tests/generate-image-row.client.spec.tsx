@@ -8,10 +8,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {
+  InputActions, InputState, StartedToolCall, TokenSpan, ToolResultNode,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import {
+  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+} from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
-import { GenerateImageRow } from '../src/client/GenerateImageRow.tsx'
+import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { galleryFromSnapshot } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -28,7 +35,44 @@ class OffscreenObserver {
 
 const t = makeTranslate(zh)
 
+const SID = 's1' as SessionId
+
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
 type ImageLoader = (attachment: ImageAttachmentRef, variant: string) => Promise<string>
+
+/** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by the generate_image row')
+}
+
+/** Framework seats of a session-scope slot component; this row reads none of them. */
+const standard: StandardPropsOf<'tool.call.toolview'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions: {
+    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: () => undefined,
+    addAttachments: () => true,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+  } satisfies InputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
 
 const ARGS = JSON.stringify({ prompt: '一只坐在窗台上的橘猫' })
 
@@ -47,19 +91,24 @@ const resultNode = (argsRaw: string, meta: unknown, over?: Partial<ToolResultNod
   content: [], isError: false, meta, subCalls: [], ...over,
 })
 
-const runningCall = (argsRaw: string) =>
-  ({ callId: 'c1', name: 'generate_image', phase: 'start' as const, argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] })
+const runningCall = (argsRaw: string): StartedToolCall => (
+  { callId: 'c1', name: 'generate_image', phase: 'start', argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] }
+)
 
 function rowProps(
-  block: unknown,
+  block: StartedToolCall | ToolResultNode,
   loadImage: ImageLoader = vi.fn(async () => 'blob:image'),
-): Parameters<typeof GenerateImageRow>[0] {
+): GenerateImageRowProps {
   return {
-    callId: 'c1', toolName: 'generate_image', block, t, loadImage,
+    ...standard,
+    callId: 'c1', toolName: 'generate_image', t, loadImage,
     openFile: vi.fn(),
-    sessionId: 's1',
-    useSessions: () => undefined,
-  } as unknown as Parameters<typeof GenerateImageRow>[0]
+    useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+    useToolCallArgumentsPartial: () => '',
+    ...('kind' in block
+      ? { phase: 'result' as const, block }
+      : { phase: 'start' as const, block }),
+  }
 }
 
 const okMeta = (images: readonly ImageAttachmentRef[], failedSlots: readonly unknown[] = []) => ({
@@ -410,9 +459,6 @@ describe('GenerateImageRow', () => {
 })
 
 describe('galleryFromSnapshot', () => {
-  const image = (id: string): ImageAttachmentRef =>
-    ({ attachmentId: id, name: `${id}.png`, mediaType: 'image/png', byteLength: 1 } as unknown as ImageAttachmentRef)
-
   it('carries a failed slot error source and detail into the gallery row', () => {
     const gallery = galleryFromSnapshot({
       slots: [

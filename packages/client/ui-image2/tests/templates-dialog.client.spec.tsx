@@ -331,12 +331,12 @@ describe('Image2TemplatesDialog', () => {
   })
 
   it('stores the arrangement a drag in the dialog produced', async () => {
-    const setTemplateOrder = vi.fn(async () => undefined)
+    const setTemplateOrder = vi.fn(async (_ids: readonly string[]) => undefined)
     const { onChanged } = show(verbsOf({ setTemplateOrder }))
     const rows = screen.getAllByRole('listitem')
     drag(rows.at(-1) as HTMLElement, rows[0] as HTMLElement)
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalledTimes(1) })
-    expect((setTemplateOrder.mock.calls[0] as unknown as [readonly string[]])[0].slice(0, 2))
+    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
       .toEqual(['s1', 'tpl-ecommerce'])
     await waitFor(() => { expect(onChanged).toHaveBeenCalled() })
   })

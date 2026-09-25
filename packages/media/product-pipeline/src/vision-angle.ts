@@ -140,9 +140,9 @@ function parseVisionJson(text: string): VisionJson | undefined {
   const end = trimmed.lastIndexOf('}')
   if (start < 0 || end <= start) return undefined
   try {
-    const value = JSON.parse(trimmed.slice(start, end + 1)) as unknown
-    if (!value || typeof value !== 'object') return undefined
-    return value
+    const parsed = JSON.parse(trimmed.slice(start, end + 1)) as VisionJson | null
+    if (!parsed || typeof parsed !== 'object') return undefined
+    return parsed
   } catch {
     return undefined
   }

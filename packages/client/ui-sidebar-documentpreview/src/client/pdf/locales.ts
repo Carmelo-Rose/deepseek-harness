@@ -1,4 +1,4 @@
-import { zoomEn, zoomZh } from '../zoom/locales.ts'
+import { zoomEn, zoomZh } from '../contract/zoom.ts'
 
 /** Copy owned by the PDF renderer. */
 export const zh = {

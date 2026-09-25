@@ -7,15 +7,59 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {
+  InputActions, InputState, TokenSpan, ToolResultNode,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import {
+  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+} from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
-import { GenerateImageRow } from '../src/client/GenerateImageRow.tsx'
+import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
+
+const SID = 's1' as SessionId
+
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
+/** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by the generate_image row')
+}
+
+/** Framework seats of a session-scope slot component; this row reads none of them. */
+const standard: StandardPropsOf<'tool.call.toolview'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions: {
+    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: () => undefined,
+    addAttachments: () => true,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+  } satisfies InputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
 
 const ARGS = JSON.stringify({ prompt: 'p' })
 
@@ -98,15 +142,15 @@ describe('ui-image2 client plugin', () => {
 
     // The registered component renders a settled gallery through the face.
     const t = makeTranslate(zh)
-    render(<GenerateImageRow
-      {...{
-        callId: 'c1', toolName: 'generate_image', block, t,
-        loadImage: face.loadImage,
-        openFile: vi.fn(),
-        sessionId: 's1',
-        useSessions: () => undefined,
-      } as unknown as Parameters<typeof GenerateImageRow>[0]}
-    />)
+    const rowProps: GenerateImageRowProps = {
+      ...standard,
+      callId: 'c1', toolName: 'generate_image', block, t, phase: 'result',
+      loadImage: face.loadImage,
+      openFile: vi.fn(),
+      useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+      useToolCallArgumentsPartial: () => '',
+    }
+    render(<GenerateImageRow {...rowProps} />)
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
 
     for (const dispose of effects) dispose()

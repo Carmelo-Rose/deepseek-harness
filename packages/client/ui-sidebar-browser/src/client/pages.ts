@@ -1,7 +1,6 @@
 /** Assemble iframe navigation and presentation without platform branches in consumers. */
-import type { BrowserPage, BrowserPageOptions } from './browser/BrowserPage.ts'
-import { IframeImpl } from './browser/IframeImpl.ts'
-import { IframePresentation } from './view/IframePresentation.ts'
+import { IframeImpl, type BrowserPage, type BrowserPageOptions } from './contract/browser.ts'
+import { IframePresentation } from './contract/view.ts'
 
 /**
  * Assemble an idle iframe provider and its DOM presentation.

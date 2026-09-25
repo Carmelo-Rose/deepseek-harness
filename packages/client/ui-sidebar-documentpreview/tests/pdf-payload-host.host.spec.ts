@@ -6,7 +6,9 @@
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { IncomingMessage, ServerResponse } from 'node:http'
+import type { OutgoingHttpHeader, OutgoingHttpHeaders } from 'node:http'
+import { Socket } from 'node:net'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { Config } from '../src/config.ts'
 import { PDF_PAYLOAD_PATH } from '../src/pdf-payload-path.ts'
@@ -38,31 +40,64 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-/** A response recorder standing in for the Node `ServerResponse`. */
-interface RecordedResponse {
-  readonly state: { status: number | undefined; headers: Record<string, string> | undefined; body: unknown; ended: boolean }
-  readonly res: ServerResponse
+/**
+ * Real `ServerResponse` that records instead of writing.
+ *
+ * Subclassing rather than casting a literal keeps the value a `ServerResponse`
+ * for the handler; `writeHead` and `end` are overridden so nothing reaches the
+ * unconnected socket the instance is built on.
+ */
+class ResponseRecorder extends ServerResponse {
+  /** Last status passed to `writeHead`. */
+  status: number | undefined
+  /** Last headers passed to `writeHead`. */
+  sentHeaders: OutgoingHttpHeaders | undefined
+  /** Last body passed to `end`. */
+  body: unknown
+  /** Whether the handler ended the response. */
+  ended = false
+
+  constructor() {
+    super(new IncomingMessage(new Socket()))
+  }
+
+  override writeHead(
+    status: number,
+    reasonOrHeaders?: string | OutgoingHttpHeaders | OutgoingHttpHeader[],
+    headers?: OutgoingHttpHeaders | OutgoingHttpHeader[],
+  ): this {
+    this.status = status
+    const record = typeof reasonOrHeaders === 'string' ? headers : reasonOrHeaders
+    if (typeof record === 'object' && record !== null && !Array.isArray(record)) {
+      this.sentHeaders = record
+    }
+    return this
+  }
+
+  override end(chunk?: unknown): this {
+    this.ended = true
+    if (chunk !== undefined) this.body = chunk
+    return this
+  }
 }
 
 /**
  * Record one response without opening a socket.
- * @returns the recorder and the `ServerResponse` handed to the route handler.
+ * @returns the recorder standing in for the Node `ServerResponse`.
  */
-function recordResponse(): RecordedResponse {
-  const state: RecordedResponse['state'] = { status: undefined, headers: undefined, body: undefined, ended: false }
-  return {
-    state,
-    res: {
-      writeHead(status: number, headers?: Record<string, string>) {
-        state.status = status
-        state.headers = headers
-      },
-      end(body?: unknown) {
-        state.ended = true
-        state.body = body
-      },
-    } as unknown as ServerResponse,
-  }
+function recordResponse(): ResponseRecorder {
+  return new ResponseRecorder()
+}
+
+/**
+ * One request line for the route handler.
+ * @param method - the HTTP method to report.
+ * @returns a real `IncomingMessage` carrying that method.
+ */
+function request(method: string): IncomingMessage {
+  const message = new IncomingMessage(new Socket())
+  message.method = method
+  return message
 }
 
 /**
@@ -104,15 +139,15 @@ describe('ui-sidebar-documentpreview host half', () => {
     expect(PDF_PAYLOAD_PATH).toBe('/dsh-documentpreview/pdf-payload.json')
 
     const get = recordResponse()
-    await route?.handler({ method: 'GET' } as IncomingMessage, get.res)
-    expect(get.state.status).toBe(200)
-    expect(get.state.headers).toEqual({
+    await route?.handler(request('GET'), get)
+    expect(get.status).toBe(200)
+    expect(get.sentHeaders).toEqual({
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Length': String(reader.bytes.byteLength),
       'Cache-Control': 'public, max-age=0, must-revalidate',
     })
-    expect(get.state.body).toBe(reader.bytes)
-    expect(get.state.ended).toBe(true)
+    expect(get.body).toBe(reader.bytes)
+    expect(get.ended).toBe(true)
     expect(reader.paths).toEqual([ARTIFACT])
   })
 
@@ -122,11 +157,11 @@ describe('ui-sidebar-documentpreview host half', () => {
     const [route] = await bootHost()
 
     const head = recordResponse()
-    await route?.handler({ method: 'HEAD' } as IncomingMessage, head.res)
-    expect(head.state.status).toBe(200)
-    expect(head.state.headers?.['Content-Length']).toBe(String(reader.bytes.byteLength))
-    expect(head.state.body).toBeUndefined()
-    expect(head.state.ended).toBe(true)
+    await route?.handler(request('HEAD'), head)
+    expect(head.status).toBe(200)
+    expect(head.sentHeaders?.['Content-Length']).toBe(String(reader.bytes.byteLength))
+    expect(head.body).toBeUndefined()
+    expect(head.ended).toBe(true)
   })
 
   it('refuses other methods without reading the artifact again', async () => {
@@ -136,10 +171,10 @@ describe('ui-sidebar-documentpreview host half', () => {
     const [route] = await bootHost()
 
     const post = recordResponse()
-    await route?.handler({ method: 'POST' } as IncomingMessage, post.res)
-    expect(post.state.status).toBe(405)
-    expect(post.state.headers).toEqual({ Allow: 'GET, HEAD' })
-    expect(post.state.body).toBeUndefined()
+    await route?.handler(request('POST'), post)
+    expect(post.status).toBe(405)
+    expect(post.sentHeaders).toEqual({ Allow: 'GET, HEAD' })
+    expect(post.body).toBeUndefined()
     expect(reader.paths).toEqual([ARTIFACT])
   })
 

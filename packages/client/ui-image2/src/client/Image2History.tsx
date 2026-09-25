@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconRefreshOutlineRegular, IconSearchOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  ImageLightbox, Input, Modal, useNearViewport, writeClipboard,
+  Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
@@ -431,24 +432,11 @@ export function Image2HistoryDialog({ open, onClose, onRestore, verbs, t }: {
           </Button>
         )}
       </Modal>
-      {viewing !== null && lightboxSrc !== null && (
-        <ImageLightbox
-          src={lightboxSrc}
-          alt={t('gallery.image')}
-          labels={{
-            dialog: t('lightbox.dialog'),
-            close: t('lightbox.close'),
-            prev: t('lightbox.prev'),
-            next: t('lightbox.next'),
-          }}
-          onClose={() => { setViewing(null) }}
-          {...viewing.index > 0
-            ? { onPrev: () => { setViewing({ images: viewing.images, index: viewing.index - 1 }) } }
-            : {}}
-          {...viewing.index < viewing.images.length - 1
-            ? { onNext: () => { setViewing({ images: viewing.images, index: viewing.index + 1 }) } }
-            : {}}
-        />
+      {viewing !== null && (
+        <Image2Lightbox src={lightboxSrc} name={undefined} t={t} cursor={viewing.index}
+          total={viewing.images.length}
+          onCursor={(next) => { setViewing({ images: viewing.images, index: next }) }}
+          onClose={() => { setViewing(null) }} />
       )}
       <SaveTemplateDialog
         open={saving !== null}

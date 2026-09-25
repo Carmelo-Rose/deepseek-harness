@@ -7,32 +7,44 @@ import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ConversationMatch } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+} from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore, type SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import { SessionSeq } from '@deepseek-ai/dsh-session/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerTool, ConversationMatch, DraftAttachmentId,
+  InputActions, InputState, TokenSpan,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  Image2GenerateRequest, Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
+  Image2ReferenceModelResult, Image2SavedTemplateId,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
 import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
-import { Image2UsePrompt, type Image2UsePromptProps } from '../src/client/Image2UsePrompt.tsx'
+import { Image2UsePrompt } from '../src/client/Image2UsePrompt.tsx'
 import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2AspectRatioOf } from '../src/client/constants.ts'
-import { image2JobDefinition } from '../src/client/image2-job-definition.ts'
+import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
+import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts'
+import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 import { applyImage2Template, image2Template } from '../src/client/templates.ts'
 
-type RegisterCall = [{
+/** One `slots.register` call: the entry's declaration plus its Component. */
+interface Registered {
   name: string
-  key?: string
   label?: () => string
   inject?: (sessionId: string) => unknown
-  select?: (owner: { presentation: { kind: string } }) => true | null
-}, unknown]
+}
 type StructuredAttachmentsProps = Parameters<typeof StructuredAttachments>[0]
 
 afterEach(() => {
@@ -70,9 +82,12 @@ function fakeRoot() {
 }
 
 /** Saved-template cache hook: this build's own templates, nothing saved yet. */
-function makeSavedTemplates(state: { items?: readonly unknown[]; order?: readonly string[] } = {}) {
-  return (select: (value: unknown) => unknown): unknown =>
-    select({ items: state.items ?? [], order: state.order ?? [], loaded: true })
+function makeSavedTemplates(
+  state: Partial<Pick<Image2SavedTemplatesState, 'items' | 'order'>> = {},
+): SnapshotSelectorHook<Image2SavedTemplatesState> {
+  return bindSnapshotSelector(createSnapshotStore<Image2SavedTemplatesState>({
+    items: state.items ?? [], order: state.order ?? [], loaded: true,
+  }))
 }
 
 /** The template and history verbs every dock render needs. */
@@ -92,6 +107,165 @@ function makeFocus(focused: boolean) {
   return bindSnapshotSelector(createSnapshotStore<string | null>(focused ? 'image2' : null))
 }
 
+const SID = 's1' as SessionId
+
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
+/** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by this composer surface')
+}
+
+const inputActions = {
+  captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+  insertText: () => false,
+  setDraft: () => undefined,
+  addAttachments: () => true,
+  removeAttachment: () => undefined,
+  pruneAttachments: () => undefined,
+  submit: () => undefined,
+} satisfies InputActions
+
+/** Framework seats of a session-scope composer slot component. */
+const standard: StandardPropsOf<'conversation.input.left'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
+
+/** The seats an Image2 job render inherits unchanged: framework standard, Chat Node owner, and inject hooks. */
+type JobNodeSeats = Omit<Image2JobNodeProps,
+  'node' | 'loadImage' | 'retrySlot' | 'regenerate' | 'useAsReference' | 'saveTemplate' | 'split' | 't'
+>
+
+const nodeSeats: JobNodeSeats = {
+  ...standard,
+  openSkill: () => undefined,
+  openFile: () => undefined,
+  inspectCall: undefined,
+  forkAt: () => undefined,
+  renderMessageImages: () => null,
+  fileMentions: () => undefined,
+  useTurnData: () => undefined,
+  useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+}
+
+/** One job Node's data as a case writes it: the job id is a plain string the Node factory brands. */
+type JobData = Omit<Image2JobChatData, 'settledOnce' | 'jobId'> & {
+  readonly jobId: string
+  /** A case pins this when it drives an in-place re-run; otherwise the factory derives it from `status`. */
+  readonly settledOnce?: boolean
+}
+
+/** The settled-once flag of one case: what it pinned, or true once the job reported its end. */
+function settledOnceOf(data: JobData): boolean {
+  return data.settledOnce ?? data.status === 'completed'
+}
+
+/** One job's Chat Node: every case anchors at seq 1 with an unresolved Location. */
+function jobNodeView(data: JobData, key = 'k', id = 'job-1'): Image2JobNodeProps['node'] {
+  return {
+    key, kind: 'image2-job', id, target: 'chat',
+    anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+    data: { ...data, jobId: data.jobId as Image2JobId, settledOnce: settledOnceOf(data) },
+  }
+}
+
+/** The complete props of one `Image2JobNode` render; `over` carries the verbs and data the case varies. */
+function jobNodeProps(
+  data: JobData,
+  over: Partial<Image2JobNodeProps> = {},
+  key = 'k',
+  id = 'job-1',
+): Image2JobNodeProps {
+  return {
+    ...nodeSeats,
+    node: jobNodeView(data, key, id),
+    loadImage: vi.fn(async () => 'blob:job'),
+    retrySlot: vi.fn(async () => undefined),
+    regenerate: vi.fn(async () => undefined),
+    useAsReference: vi.fn(async () => undefined),
+    saveTemplate: vi.fn(async () => undefined),
+    split: { detectPanels: vi.fn(), splitPanels: vi.fn() },
+    t,
+    ...over,
+  }
+}
+
+/** One composer Send attempt; a test overrides only the fields Image2 reads. */
+function send(over: Partial<ComposerSubmitRequest>): ComposerSubmitRequest {
+  return {
+    sessionId: SID, text: '', draftText: '', references: [], attachmentIds: [],
+    mode: 'queue', signal: new AbortController().signal, ...over,
+  }
+}
+
+/** The composer's owner share: a blank or ongoing Session beside an empty draft. */
+function dockSession(blank: boolean) {
+  return { ...sessionSnapshot(SID), blank }
+}
+
+/** The complete dock props for one render; `over` carries what the case varies. */
+function dockProps(
+  store: ReturnType<typeof makeStore>,
+  over: Partial<Image2DockProps> = {},
+): Image2DockProps {
+  return {
+    ...standard,
+    ...dockVerbs(),
+    session: dockSession(true),
+    input: INPUT_STATE,
+    useStore: store.useStore,
+    actions: store.actions,
+    useToolFocus: makeFocus(true),
+    useSubjectPanel: bindSnapshotSelector(createSnapshotStore<boolean>(false)),
+    listReferences: () => [],
+    listSubjectHistory: async () => [],
+    loadImage: async () => 'blob:x',
+    createSubject: vi.fn(),
+    closeSubjectPanel: vi.fn(),
+    listHistory: async () => [],
+    setFavorite: vi.fn(),
+    deleteJob: vi.fn(),
+    attachImages: vi.fn(),
+    t,
+    ...over,
+  }
+}
+
+/** One structured rail render; `over` carries this case's drafts and spies. */
+function structuredProps(
+  store: ReturnType<typeof makeStore>,
+  over: Partial<StructuredAttachmentsProps> = {},
+): StructuredAttachmentsProps {
+  return {
+    ...standard,
+    attachments: [],
+    canAcceptDrop: true,
+    onAddFiles: vi.fn(),
+    onRemoveAttachment: vi.fn(),
+    uploads: {},
+    onRetryFile: () => undefined,
+    useStore: store.useStore,
+    actions: store.actions,
+    t,
+    ...over,
+  }
+}
+
 const snapshot: Image2JobSnapshot = {
   slots: [{
     index: 0, status: 'succeeded', attempt: 1,
@@ -109,7 +283,7 @@ describe('composer nested plugin', () => {
       'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
       'inputTriggers',
     ])
-    const register = vi.fn(() => () => undefined)
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const uiConversation = { events: { register: vi.fn() } }
     applyComposer({
@@ -136,7 +310,7 @@ describe('composer nested plugin', () => {
     } as never)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2SplitDefinition)
-    const calls = register.mock.calls as unknown as RegisterCall[]
+    const calls = register.mock.calls
     const names = calls.map(([options]) => options.name)
     expect(names).toEqual([
       'conversation.input.left',
@@ -151,7 +325,7 @@ describe('composer nested plugin', () => {
   })
 
   it('resolves dock image reads through the conversation image seam', async () => {
-    const register = vi.fn(() => () => undefined)
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const resolveImage = vi.fn(async () => 'blob:dock')
     applyComposer({
@@ -176,7 +350,7 @@ describe('composer nested plugin', () => {
       remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
       sessions: { scope: vi.fn() },
     } as never)
-    const calls = register.mock.calls as unknown as RegisterCall[]
+    const calls = register.mock.calls
     const dock = calls[1]?.[0].inject?.('s1') as {
       loadImage: (ref: ImageAttachmentRef, variant: 'display' | 'original') => Promise<string>
     }
@@ -190,7 +364,7 @@ describe('composer nested plugin', () => {
   })
 
   it('routes chip and prompt-handoff focus requests to the conversation registry', () => {
-    const register = vi.fn(() => () => undefined)
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const setToolFocus = vi.fn()
     const setToolPlaceholder = vi.fn()
@@ -216,7 +390,7 @@ describe('composer nested plugin', () => {
       sessions: { scope: vi.fn() },
       locale: { bind: () => t },
     } as never)
-    const calls = register.mock.calls as unknown as RegisterCall[]
+    const calls = register.mock.calls
     const chip = calls[0]?.[0].inject?.('s1') as {
       setFocus: (id: string | null) => void
       setPlaceholder: (text: string | null) => void
@@ -240,46 +414,32 @@ describe('Image2Chip', () => {
     const store = makeStore('chip-toggle')
     const setPresentation = vi.fn()
     const setPlaceholder = vi.fn()
-    let interceptor: ((request: {
-      text: string
-      draftText: string
-      references: readonly unknown[]
-      attachmentIds: readonly string[]
-    }) => Promise<{ kind: string } | null>) | undefined
+    let interceptor: ComposerSubmitInterceptor | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
     const releaseDraftAttachment = vi.fn()
     const setSubjectBlock = vi.fn()
     const setDraft = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
-      return <Image2Chip {...{
+      return <Image2Chip {...chipProps({
         useStore: store.useStore,
-        useProjection: () => undefined,
         actions: store.actions,
-        inputActions: { setDraft },
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select(TOOLS),
-        useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
-          select({ attachmentIds: [] as readonly string[] }),
-        focusedId,
+        inputActions: { ...inputActions, setDraft },
+        useToolFocus: focusOf(focusedId),
         setFocus: setFocusedId,
         setPlaceholder,
         setPresentation,
-        registerSubmitInterceptor: (fn: typeof interceptor) => {
+        registerSubmitInterceptor: (fn) => {
           interceptor = fn
           return () => { interceptor = undefined }
         },
         releaseDraftAttachment,
-        imageAttachmentIds: (ids: readonly string[]) => ids,
         setSubjectBlock,
         dropSubjectsOfImage: vi.fn(),
         endSubjectSend: vi.fn(),
-        useSavedTemplates: makeSavedTemplates(),
-        loadImage: async () => 'blob:card',
         submit,
         t,
-      } as unknown as Image2ChipProps} />
+      })} />
     }
     render(<Harness />)
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
@@ -368,7 +528,7 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     expect(setPlaceholder).toHaveBeenCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
-    await expect(interceptor?.({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] }))
+    await expect(interceptor?.(send({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] })))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith({
       prompt: '一只猫',
@@ -418,35 +578,22 @@ describe('Image2Chip', () => {
   it('declines Send while inactive', async () => {
     const store = makeStore('chip-idle')
     const setSubjectBlock = vi.fn()
-    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
-    render(<Image2Chip {...{
+    let interceptor: ComposerSubmitInterceptor | undefined
+    render(<Image2Chip {...chipProps({
       useStore: store.useStore,
-      useProjection: () => undefined,
       actions: store.actions,
-      useToolFocus: (select: (id: string | null) => string | null): string | null => select(null),
-      useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-        select(TOOLS as readonly { id: string; label: string }[]),
-      useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
-        select({ attachmentIds: [] as readonly string[] }),
-      focusedId: null,
-      setFocus: vi.fn(),
-      setPlaceholder: vi.fn(),
+      useToolFocus: makeFocus(false),
       setPresentation: vi.fn(),
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
+      registerSubmitInterceptor: (fn) => {
         interceptor = fn
         return () => undefined
       },
       releaseDraftAttachment: vi.fn(),
-      imageAttachmentIds: (ids: readonly string[]) => ids,
       setSubjectBlock,
-      dropSubjectsOfImage: vi.fn(),
-      endSubjectSend: vi.fn(),
-      useSavedTemplates: makeSavedTemplates(),
-      loadImage: async () => 'blob:card',
       submit: vi.fn(),
       t,
-    } as unknown as Image2ChipProps} />)
-    await expect(interceptor?.({ text: 'x', attachmentIds: [] })).resolves.toBeNull()
+    })} />)
+    await expect(interceptor?.(send({ text: 'x', attachmentIds: [] }))).resolves.toBeNull()
     // Out of Image2, subjects have nobody to compile them.
     expect(setSubjectBlock).toHaveBeenCalledWith('inactive')
   })
@@ -487,27 +634,11 @@ describe('Image2Dock', () => {
       }],
       favorite: false,
     }
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      inputActions: { setDraft },
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
+    render(<Image2Dock {...dockProps(store, {
+      inputActions: { ...inputActions, setDraft },
       listHistory: async () => [item],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
       attachImages,
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    })} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
     await waitFor(() => { expect(screen.getByText('历史提示')).toBeTruthy() })
@@ -526,38 +657,21 @@ describe('Image2Dock', () => {
 describe('Image2Dock template track lifecycle', () => {
   /** Render a dock whose subject-history read settles only when the test says so. */
   const renderLateSubjectRead = () => {
-    let settlePicks: ((picks: readonly unknown[]) => void) | undefined
+    let settlePicks: ((picks: readonly Image2HistoryPick[]) => void) | undefined
     let failPicks: ((reason: unknown) => void) | undefined
-    const pending = new Promise<readonly unknown[]>((resolve, reject) => {
+    const pending = new Promise<readonly Image2HistoryPick[]>((resolve, reject) => {
       settlePicks = resolve
       failPicks = reject
     })
     const store = makeStore('dock-subject-panel')
-    const dockProps = (panelOpen: boolean) => ({
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      inputActions: { setDraft: vi.fn() },
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(panelOpen),
-      listReferences: () => [],
+    const propsFor = (panelOpen: boolean): Image2DockProps => dockProps(store, {
+      useSubjectPanel: bindSnapshotSelector(createSnapshotStore<boolean>(panelOpen)),
       listSubjectHistory: () => pending,
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    }) as unknown as Image2DockProps
-    const { rerender } = render(<Image2Dock {...dockProps(true)} />)
+    })
+    const { rerender } = render(<Image2Dock {...propsFor(true)} />)
     // The panel closes before the read answers, so the effect's cleanup flips
     // `live` and neither settle arm may write state.
-    rerender(<Image2Dock {...dockProps(false)} />)
+    rerender(<Image2Dock {...propsFor(false)} />)
     return { settlePicks, failPicks }
   }
 
@@ -577,26 +691,7 @@ describe('Image2Dock template track lifecycle', () => {
     const store = makeStore('dock-generated')
     store.actions.markGenerated()
     store.actions.setHistoryOpen(true)
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    render(<Image2Dock {...dockProps(store)} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
@@ -605,26 +700,7 @@ describe('Image2Dock template track lifecycle', () => {
     // An ongoing Session already offers templates from the chip's own menu;
     // the dock's onboarding track is reserved for a blank Session's first message.
     const store = makeStore('dock-ongoing')
-    const { container } = render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: false },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    const { container } = render(<Image2Dock {...dockProps(store, { session: dockSession(false) })} />)
     expect(screen.queryByRole('button', { name: '电商详情页' })).toBeNull()
     // The retired track reserves no row above the composer either.
     expect(container.querySelector('[data-session="s1"]')?.getAttribute('data-collapsed')).toBe('true')
@@ -632,41 +708,16 @@ describe('Image2Dock template track lifecycle', () => {
 })
 
 describe('Image2Dock template management', () => {
-  function dockProps(over: Record<string, unknown>, store: ReturnType<typeof makeStore>) {
-    return {
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      inputActions: { setDraft: vi.fn() },
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      ...over,
-      t,
-    } as unknown as Image2DockProps
-  }
-
   it('reads the Host templates when the composer takes focus, and shows the saved ones in the track', async () => {
     const store = makeStore('dock-templates')
     const refreshTemplates = vi.fn(async () => undefined)
-    render(<Image2Dock {...dockProps({
+    render(<Image2Dock {...dockProps(store, {
       refreshTemplates,
       useSavedTemplates: makeSavedTemplates({
-        items: [{ id: 's1', createdAt: 1, title: '我的模板', prompt: '我的提示词' }],
+        items: [{ id: 's1' as Image2SavedTemplateId, createdAt: 1, title: '我的模板', prompt: '我的提示词' }],
         order: ['s1'],
       }),
-    }, store)} />)
+    })} />)
     await waitFor(() => { expect(refreshTemplates).toHaveBeenCalled() })
     const cards = screen.getByRole('group', { name: '生成模板' }).querySelectorAll('[data-image2-template-card]')
     expect(cards[0]?.getAttribute('data-image2-template-card')).toBe('s1')
@@ -676,9 +727,9 @@ describe('Image2Dock template management', () => {
 
   it('stores an arrangement dragged in the track and re-reads it', async () => {
     const store = makeStore('dock-arrange')
-    const setTemplateOrder = vi.fn(async () => undefined)
+    const setTemplateOrder = vi.fn(async (_ids: readonly string[]) => undefined)
     const refreshTemplates = vi.fn(async () => undefined)
-    render(<Image2Dock {...dockProps({ setTemplateOrder, refreshTemplates }, store)} />)
+    render(<Image2Dock {...dockProps(store, { setTemplateOrder, refreshTemplates })} />)
     const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => '' }
     const first = screen.getByRole('button', { name: '电商详情页' })
     const second = screen.getByRole('button', { name: '透明底图' })
@@ -686,13 +737,13 @@ describe('Image2Dock template management', () => {
     fireEvent.dragOver(first, { dataTransfer })
     fireEvent.drop(first, { dataTransfer })
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalled() })
-    expect((setTemplateOrder.mock.calls[0] as unknown as [readonly string[]])[0].slice(0, 2))
+    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
       .toEqual(['tpl-transparent', 'tpl-ecommerce'])
   })
 
   it('opens the manage dialog from the track and closes it again', async () => {
     const store = makeStore('dock-manage')
-    render(<Image2Dock {...dockProps({}, store)} />)
+    render(<Image2Dock {...dockProps(store)} />)
     fireEvent.click(screen.getByRole('button', { name: '管理模板' }))
     expect(store.getState().templatesOpen).toBe(true)
     await waitFor(() => { expect(screen.getByText('管理灵感模板')).toBeTruthy() })
@@ -702,7 +753,7 @@ describe('Image2Dock template management', () => {
 
   it('opens the history dialog from the track heading', async () => {
     const store = makeStore('dock-history-heading')
-    render(<Image2Dock {...dockProps({}, store)} />)
+    render(<Image2Dock {...dockProps(store)} />)
     fireEvent.click(screen.getByRole('button', { name: '生图历史' }))
     expect(store.getState().historyOpen).toBe(true)
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
@@ -714,21 +765,21 @@ describe('Image2Dock template management', () => {
       ref: snapshot.slots[0]?.image as ImageAttachmentRef,
       prompt: '一只猫',
     }])
-    render(<Image2Dock {...dockProps({
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(true),
+    render(<Image2Dock {...dockProps(store, {
+      useSubjectPanel: bindSnapshotSelector(createSnapshotStore<boolean>(true)),
       listSubjectHistory,
-    }, store)} />)
+    })} />)
     await waitFor(() => { expect(listSubjectHistory).toHaveBeenCalled() })
   })
 
   it('keeps the track when the Host template read fails, and says so when subject picks cannot be read', async () => {
     const store = makeStore('dock-template-failure')
     const listSubjectHistory = vi.fn(async () => { throw new Error('history down') })
-    render(<Image2Dock {...dockProps({
+    render(<Image2Dock {...dockProps(store, {
       refreshTemplates: vi.fn(async () => { throw new Error('templates down') }),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(true),
+      useSubjectPanel: bindSnapshotSelector(createSnapshotStore<boolean>(true)),
       listSubjectHistory,
-    }, store)} />)
+    })} />)
     await waitFor(() => { expect(listSubjectHistory).toHaveBeenCalled() })
     expect(screen.getByRole('button', { name: '电商详情页' })).toBeTruthy()
   })
@@ -737,10 +788,7 @@ describe('Image2Dock template management', () => {
 describe('StructuredAttachments', () => {
   it('tracks each template’s image roles in both slots', async () => {
     const store = makeStore('structured-labels')
-    render(<StructuredAttachments {...{
-      attachments: [], canAcceptDrop: true, presentation: { kind: 'structured' },
-      onAddFiles: vi.fn(), onRemoveAttachment: vi.fn(), useStore: store.useStore, t,
-    } as unknown as StructuredAttachmentsProps} />)
+    render(<StructuredAttachments {...structuredProps(store)} />)
     for (const [id, first, second] of [
       ['tpl-design-to-photo', '目标设计稿', '同款实拍参考'],
       ['tpl-replace-product', '产品图', '场景参考图'],
@@ -754,45 +802,20 @@ describe('StructuredAttachments', () => {
 
   it('keeps slot 1 disabled until slot 0 is filled', () => {
     const onAddFiles = vi.fn()
-    render(<StructuredAttachments {...{
-      attachments: [],
-      presentation: { kind: 'structured' },
-      useStore: makeStore('structured-test').useStore,
-      canAcceptDrop: true,
-      onAddFiles,
-      onRemoveAttachment: vi.fn(),
-      t,
-    } as unknown as StructuredAttachmentsProps} />)
+    render(<StructuredAttachments {...structuredProps(makeStore('structured-test'), { onAddFiles })} />)
     expect(screen.getByRole('button', { name: '参考图' }).hasAttribute('disabled')).toBe(true)
     expect(screen.getByRole('button', { name: '产品图' }).hasAttribute('disabled')).toBe(false)
   })
 })
 
 describe('Image2JobNode', () => {
-  function jobNode(over: Record<string, unknown>, status: 'running' | 'completed') {
-    return {
-      node: {
-        key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
-        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-        data: {
-          jobId: 'job-1' as Image2JobId,
-          prompt: '一只猫',
-          aspectRatio: '9:16',
-          variants: 1,
-          snapshot,
-          status,
-          settledOnce: status === 'completed',
-        },
-      },
-      loadImage: vi.fn(async () => 'blob:job'),
-      retrySlot: vi.fn(async () => undefined),
-      regenerate: vi.fn(async () => undefined),
-      useAsReference: vi.fn(async () => undefined),
-      saveTemplate: vi.fn(async () => undefined),
-      split: { detectPanels: vi.fn(), splitPanels: vi.fn() },
-      t,
-      ...over,
-    } as unknown as Image2JobNodeProps
+  function jobNode(
+    over: Partial<Image2JobNodeProps>,
+    status: 'running' | 'completed',
+  ): Image2JobNodeProps {
+    return jobNodeProps({
+      jobId: 'job-1', prompt: '一只猫', aspectRatio: '9:16', variants: 1, snapshot, status,
+    }, over)
   }
 
   it('offers no stop while a job runs — a soft stop the vendor ignores is worse than none', async () => {
@@ -864,52 +887,56 @@ describe('Image2UsePrompt', () => {
     const setDraft = vi.fn()
     const setFocus = vi.fn()
     render(<Image2UsePrompt {...{
+      ...standard,
       prompt: '反推提示',
-      inputActions: { setDraft },
+      inputActions: { ...inputActions, setDraft },
       useStore: store.useStore,
-      useProjection: () => undefined,
       actions: store.actions,
       setFocus,
       t,
-    } as unknown as Image2UsePromptProps} />)
+    }} />)
     fireEvent.click(screen.getByRole('button', { name: '用它生图' }))
     expect(setDraft).toHaveBeenCalledWith('反推提示')
     expect(setFocus).toHaveBeenCalledTimes(1)
   })
 })
 
-function chipProps(over: Record<string, unknown>) {
+/** A focus-hook over one value the test flips between renders. */
+function focusOf(value: string | null): SnapshotSelectorHook<string | null> {
+  return <S,>(select: (id: string | null) => S): S => select(value)
+}
+
+/** The seats one chip render supplies beyond its own store, Send seam, and spies. */
+type ChipProps = Pick<Image2ChipProps,
+  'useStore' | 'actions' | 'setPresentation' | 'registerSubmitInterceptor' | 'releaseDraftAttachment' | 'submit' | 't'
+> & Partial<Image2ChipProps>
+
+function chipProps(over: ChipProps): Image2ChipProps {
   return {
-    useToolFocus: (select: (id: string | null) => string | null): string | null => select('image2'),
-    useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-      select(TOOLS),
-    useInput: (select: (state: { attachmentIds: readonly string[] }) => unknown): unknown =>
-      select({ attachmentIds: [] as readonly string[] }),
-    setFocus: vi.fn(),
-    setPlaceholder: vi.fn(),
-    imageAttachmentIds: (ids: readonly string[]) => ids,
-    setSubjectBlock: vi.fn(),
-    dropSubjectsOfImage: vi.fn(),
-    endSubjectSend: vi.fn(),
+    ...standard,
+    pickAttachments: () => undefined,
+    useToolFocus: makeFocus(true),
+    useToolRoster: bindSnapshotSelector(createSnapshotStore<readonly ComposerTool[]>(TOOLS)),
+    setFocus: () => undefined,
+    setPlaceholder: () => undefined,
+    setSubjectBlock: () => undefined,
+    dropSubjectsOfImage: () => undefined,
+    endSubjectSend: () => undefined,
+    imageAttachmentIds: ids => ids,
     useSavedTemplates: makeSavedTemplates(),
     loadImage: async () => 'blob:card',
     ...over,
-  } as unknown as Image2ChipProps
+  }
 }
 
 describe('Image2Chip intercept branches', () => {
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
     const store = makeStore('chip-errors')
-    let interceptor: ((request: {
-      text: string
-      draftText?: string
-      references?: readonly unknown[]
-      attachmentIds: readonly string[]
-    }) => Promise<unknown>) | undefined
+    let interceptor: ComposerSubmitInterceptor | undefined
     const submit = vi.fn()
     const setPresentation = vi.fn()
     const setSubjectBlock = vi.fn()
-    const imageAttachmentIds = vi.fn((ids: readonly string[]) => ids)
+    const imageAttachmentIds = vi.fn((ids: readonly DraftAttachmentId[]) => ids)
     const { unmount } = render(<Image2Chip {...chipProps({
       useStore: store.useStore,
       useProjection: () => undefined,
@@ -917,7 +944,7 @@ describe('Image2Chip intercept branches', () => {
       setPresentation,
       setSubjectBlock,
       imageAttachmentIds,
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
+      registerSubmitInterceptor: (fn) => {
         interceptor = fn
         return () => { interceptor = undefined }
       },
@@ -927,11 +954,11 @@ describe('Image2Chip intercept branches', () => {
     })} />)
     await waitFor(() => { expect(interceptor).toBeDefined() })
     imageAttachmentIds.mockReturnValueOnce([])
-    await expect(interceptor?.({ text: '文件', attachmentIds: ['file'] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '文件', attachmentIds: ['file' as DraftAttachmentId] }))).resolves.toEqual({
       kind: 'error', text: 'Image2：仅支持图片附件',
     })
     expect(submit).not.toHaveBeenCalled()
-    await expect(interceptor?.({ text: '   ', attachmentIds: [] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '   ', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'Image2：提示词不能为空',
     })
     store.actions.setTemplateId('tpl-replace-product')
@@ -939,16 +966,16 @@ describe('Image2Chip intercept branches', () => {
     // A structured template refuses subjects outright, so the chip publishes
     // that refusal rather than merely turning candidates off.
     expect(setSubjectBlock).toHaveBeenCalledWith('structured')
-    await expect(interceptor?.({ text: '结构化', attachmentIds: ['only-one'] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '结构化', attachmentIds: ['only-one' as DraftAttachmentId] }))).resolves.toEqual({
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
     store.actions.setTemplateId('tpl-scarf-fold')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 5 }) })
-    await expect(interceptor?.({ text: '围巾', attachmentIds: [] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '围巾', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'Image2：此模板需要至少 1 张参考图',
     })
     submit.mockResolvedValueOnce({ ok: true })
-    await expect(interceptor?.({ text: '围巾', attachmentIds: ['d1'] })).resolves.toEqual({ kind: 'success' })
+    await expect(interceptor?.(send({ text: '围巾', attachmentIds: ['d1' as DraftAttachmentId] }))).resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       imageIds: ['d1'],
       variants: 4,
@@ -964,15 +991,15 @@ describe('Image2Chip intercept branches', () => {
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
-    await expect(interceptor?.({ text: '失败', attachmentIds: [] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '失败', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'session-not-found',
     })
     submit.mockRejectedValueOnce(new Error('vendor down'))
-    await expect(interceptor?.({ text: '抛错', attachmentIds: [] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '抛错', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'vendor down',
     })
     submit.mockRejectedValueOnce('boom')
-    await expect(interceptor?.({ text: '字符串', attachmentIds: [] })).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '字符串', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'boom',
     })
     submit.mockResolvedValueOnce({ ok: true })
@@ -985,7 +1012,7 @@ describe('Image2Chip intercept branches', () => {
       useProjection: () => undefined,
       actions: store.actions,
       setPresentation: setPresentationAfter,
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
+      registerSubmitInterceptor: (fn) => {
         second = fn
         return () => undefined
       },
@@ -993,7 +1020,7 @@ describe('Image2Chip intercept branches', () => {
       submit,
       t,
     })} />)
-    await expect(second?.({ text: '带图', draftText: '带图', references: [], attachmentIds: ['d1'] }))
+    await expect(second?.(send({ text: '带图', draftText: '带图', references: [], attachmentIds: ['d1' as DraftAttachmentId] })))
       .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       prompt: '带图', draftText: '带图', references: [], imageIds: ['d1'],
@@ -1006,7 +1033,7 @@ describe('Image2Chip intercept branches', () => {
   it('uses the template prompt when Send text is empty and switches to structured presentation', async () => {
     const store = makeStore('chip-template')
     store.actions.setTemplateId('tpl-ecommerce')
-    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
+    let interceptor: ComposerSubmitInterceptor | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
     const setPresentation = vi.fn()
     render(<Image2Chip {...chipProps({
@@ -1014,7 +1041,7 @@ describe('Image2Chip intercept branches', () => {
       useProjection: () => undefined,
       actions: store.actions,
       setPresentation,
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
+      registerSubmitInterceptor: (fn) => {
         interceptor = fn
         return () => undefined
       },
@@ -1025,7 +1052,7 @@ describe('Image2Chip intercept branches', () => {
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
-    await expect(interceptor?.({ text: '  ', attachmentIds: ['a', 'b'] })).resolves.toEqual({ kind: 'success' })
+    await expect(interceptor?.(send({ text: '  ', attachmentIds: ['a' as DraftAttachmentId, 'b' as DraftAttachmentId] }))).resolves.toEqual({ kind: 'success' })
     // A template-filled draft carries no chips of its own: the prompt is the
     // template text and the reference list is empty.
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
@@ -1038,46 +1065,11 @@ describe('Image2Chip intercept branches', () => {
 describe('Image2Dock controls and history actions', () => {
   it('hides while inactive and drives ratio, variants, favorite, delete, and as-reference', async () => {
     const store = makeStore('dock-controls')
-    const { rerender } = render(<Image2Dock {...{
-      sessionId: 's1',
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(false),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    const { rerender } = render(<Image2Dock {...dockProps(store, { useToolFocus: makeFocus(false) })} />)
     expect(screen.queryByRole('list')).toBeNull()
-    rerender(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
+    rerender(<Image2Dock {...dockProps(store, {
       listHistory: async () => { throw new Error('history down') },
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    })} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
     store.actions.setHistoryOpen(true)
@@ -1102,27 +1094,12 @@ describe('Image2Dock controls and history actions', () => {
       favorite: true,
     }
     store.actions.setHistoryOpen(true)
-    rerender(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      inputActions: { setDraft: vi.fn() },
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
+    rerender(<Image2Dock {...dockProps(store, {
       listHistory: async () => [item],
       setFavorite,
       deleteJob,
       attachImages,
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    })} />)
     await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
     store.actions.setAspectRatio('4:3')
     store.actions.setVariants(6)
@@ -1149,49 +1126,11 @@ describe('Image2Dock controls and history actions', () => {
   it('shows the empty history copy and stringifies non-Error list failures', async () => {
     const store = makeStore('dock-empty')
     store.actions.setHistoryOpen(true)
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => { throw 'offline' },
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    render(<Image2Dock {...dockProps(store, { listHistory: async () => { throw 'offline' } })} />)
     await waitFor(() => { expect(screen.getByText('offline')).toBeTruthy() })
     cleanup()
     store.actions.setHistoryOpen(true)
-    render(<Image2Dock {...{
-      sessionId: 's1',
-      session: { blank: true },
-      useStore: store.useStore,
-      useProjection: () => undefined,
-      actions: store.actions,
-      useToolFocus: makeFocus(true),
-      useSubjectPanel: (select: (open: boolean) => unknown): unknown => select(false),
-      listReferences: () => [],
-      listSubjectHistory: async () => [],
-      loadImage: async () => 'blob:x',
-      createSubject: vi.fn(),
-      closeSubjectPanel: vi.fn(),
-      listHistory: async () => [],
-      setFavorite: vi.fn(),
-      deleteJob: vi.fn(),
-      attachImages: vi.fn(),
-      ...dockVerbs(),
-      t,
-    } as unknown as Image2DockProps} />)
+    render(<Image2Dock {...dockProps(store)} />)
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
 })
@@ -1202,44 +1141,28 @@ describe('StructuredAttachments filling', () => {
     const onRemoveAttachment = vi.fn()
     const file0 = new File([Uint8Array.of(1)], 'product.png', { type: 'image/png' })
     const file1 = new File([Uint8Array.of(2)], 'scene.png', { type: 'image/png' })
-    const { rerender, container } = render(<StructuredAttachments {...{
-      attachments: [],
-      presentation: { kind: 'structured' },
-      useStore: makeStore('structured-test').useStore,
-      canAcceptDrop: true,
-      onAddFiles,
-      onRemoveAttachment,
-      t,
-    } as unknown as StructuredAttachmentsProps} />)
+    const store = makeStore('structured-test')
+    const { rerender, container } = render(<StructuredAttachments
+      {...structuredProps(store, { onAddFiles, onRemoveAttachment })} />)
     fireEvent.click(screen.getByRole('button', { name: '产品图' }))
     const inputs = container.querySelectorAll('input[type="file"]')
     fireEvent.change(inputs[0]!, { target: { files: [file0] } })
     expect(onAddFiles).toHaveBeenCalledWith([file0])
-    rerender(<StructuredAttachments {...{
-      attachments: [{
-        kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0',
-      }],
-      presentation: { kind: 'structured' },
-      useStore: makeStore('structured-test').useStore,
-      canAcceptDrop: true,
+    rerender(<StructuredAttachments {...structuredProps(store, {
+      attachments: [{ kind: 'image', id: 'd0' as DraftAttachmentId, file: file0, previewUrl: 'blob:0' }],
       onAddFiles,
       onRemoveAttachment,
-      t,
-    } as unknown as StructuredAttachmentsProps} />)
+    })} />)
     fireEvent.change(container.querySelectorAll('input[type="file"]')[1]!, { target: { files: [file1] } })
     expect(onAddFiles).toHaveBeenLastCalledWith([file1])
-    rerender(<StructuredAttachments {...{
+    rerender(<StructuredAttachments {...structuredProps(store, {
       attachments: [
-        { kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' },
-        { kind: 'image', id: 'd1', file: file1, previewUrl: 'blob:1' },
+        { kind: 'image', id: 'd0' as DraftAttachmentId, file: file0, previewUrl: 'blob:0' },
+        { kind: 'image', id: 'd1' as DraftAttachmentId, file: file1, previewUrl: 'blob:1' },
       ],
-      presentation: { kind: 'structured' },
-      useStore: makeStore('structured-test').useStore,
-      canAcceptDrop: true,
       onAddFiles,
       onRemoveAttachment,
-      t,
-    } as unknown as StructuredAttachmentsProps} />)
+    })} />)
     fireEvent.click(screen.getAllByRole('button', { name: '移除' })[0]!)
     expect(onRemoveAttachment.mock.calls).toEqual([['d1'], ['d0']])
     onRemoveAttachment.mockClear()
@@ -1247,35 +1170,19 @@ describe('StructuredAttachments filling', () => {
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
     expect(onRemoveAttachment.mock.calls).toEqual([['d1'], ['d0']])
     expect(onAddFiles).toHaveBeenLastCalledWith([file0, file1])
-    rerender(<StructuredAttachments {...{
-      attachments: [{ kind: 'image', id: 'd0', file: file0, previewUrl: 'blob:0' }],
-      presentation: { kind: 'structured' },
-      useStore: makeStore('structured-test').useStore,
+    rerender(<StructuredAttachments {...structuredProps(store, {
+      attachments: [{ kind: 'image', id: 'd0' as DraftAttachmentId, file: file0, previewUrl: 'blob:0' }],
       canAcceptDrop: false,
       onAddFiles,
       onRemoveAttachment,
-      t,
-    } as unknown as StructuredAttachmentsProps} />)
+    })} />)
     fireEvent.change(container.querySelectorAll('input[type="file"]')[0]!, { target: { files: [file0] } })
   })
 })
 
 describe('Image2JobNode readings', () => {
-  const renderJob = (over: Record<string, unknown>, props: Record<string, unknown> = {}) => render(<Image2JobNode {...{
-    node: {
-      key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
-      anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-      data: {
-        settledOnce: over.status === 'completed',
-        ...over,
-      },
-    },
-    loadImage: vi.fn(async () => 'blob:job'),
-    cancel: vi.fn(async () => undefined),
-    useAsReference: vi.fn(async () => undefined),
-    t,
-    ...props,
-  } as unknown as Image2JobNodeProps} />)
+  const renderJob = (over: JobData, props: Partial<Image2JobNodeProps> = {}) =>
+    render(<Image2JobNode {...jobNodeProps(over, props)} />)
 
   it('reads stopped, failed, partial, and generating-only running states', () => {
     const stopped = renderJob({
@@ -1338,16 +1245,13 @@ describe('Image2JobNode readings', () => {
 
   it('keeps four reference results in one collapsed region beside a multi-slot result', async () => {
     const useAsReference = vi.fn(async () => undefined)
-    const references = [
-      ['gpt-image-2', 'succeeded'],
-      ['nano-banana-fast', 'succeeded'],
-      ['nano-banana-2-lite', 'succeeded'],
-      ['nano-banana-2', 'succeeded'],
-    ].map(([model], index) => ({
+    const references: readonly Image2ReferenceModelResult[] = (
+      ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
+    ).map((model, index) => ({
       model,
       status: 'succeeded',
       image: {
-        attachmentId: `sha256:reference-${String(index)}`,
+        attachmentId: `sha256:reference-${String(index)}` as ImageAttachmentRef['attachmentId'],
         mediaType: 'image/png', bytes: 3, width: 64, height: 64,
       },
     }))
@@ -1355,8 +1259,8 @@ describe('Image2JobNode readings', () => {
       jobId: 'job-1', prompt: '组图', aspectRatio: '1:1', variants: 2,
       snapshot: {
         slots: [
-          { index: 0, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-0' } },
-          { index: 1, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-1' } },
+          { index: 0, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-0' as ImageAttachmentRef['attachmentId'] } },
+          { index: 1, status: 'succeeded', attempt: 1, image: { ...snapshot.slots[0]!.image!, attachmentId: 'sha256:main-1' as ImageAttachmentRef['attachmentId'] } },
         ],
         succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.5', referenceModels: references,
       },
@@ -1400,9 +1304,9 @@ describe('Image2JobNode readings', () => {
         ...snapshot,
         referenceModels: [
           { model: 'gpt-image-2', status: 'generating' },
-          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]!.image! },
           { model: 'nano-banana-2-lite', status: 'failed', error: '额度不足', errorSource: 'local' },
-          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]!.image! },
         ],
       },
       status: 'completed',
@@ -1424,10 +1328,10 @@ describe('Image2JobNode readings', () => {
       snapshot: {
         ...snapshot,
         referenceModels: [
-          { model: 'gpt-image-2', status: 'succeeded', image: snapshot.slots[0]?.image },
-          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'gpt-image-2', status: 'succeeded', image: snapshot.slots[0]!.image! },
+          { model: 'nano-banana-fast', status: 'succeeded', image: snapshot.slots[0]!.image! },
           { model: 'nano-banana-2-lite', status: 'failed', error: '额度不足', errorSource: 'local' },
-          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]?.image },
+          { model: 'nano-banana-2', status: 'succeeded', image: snapshot.slots[0]!.image! },
         ],
       },
       status: 'completed',
@@ -1446,19 +1350,7 @@ describe('Image2 mode store defaults', () => {
 
 describe('Image2 slot tiles', () => {
 
-  const renderSlots = (data: Record<string, unknown>) => render(<Image2JobNode {...{
-    node: {
-      key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
-      anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-      data: {
-        settledOnce: data.status === 'completed',
-        ...data,
-      },
-    },
-    loadImage: vi.fn(async () => 'blob:job'),
-    cancel: vi.fn(async () => undefined),
-    t,
-  } as unknown as Image2JobNodeProps} />)
+  const renderSlots = (data: JobData) => render(<Image2JobNode {...jobNodeProps(data)} />)
 
   it('holds one tile per slot while the run works, with the header counting progress', () => {
     renderSlots({
@@ -1500,11 +1392,17 @@ describe('Image2 slot tiles', () => {
         slots: [
           {
             index: 0, status: 'succeeded', attempt: 1,
-            image: { attachmentId: 'sha256:a', mediaType: 'image/png', bytes: 3, width: 64, height: 64 },
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+            },
           },
           {
             index: 1, status: 'succeeded', attempt: 1,
-            image: { attachmentId: 'sha256:b', mediaType: 'image/png', bytes: 3, width: 64, height: 64 },
+            image: {
+              attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+            },
             // Landed here through a downgrade retry, so this one tile alone
             // differs from the job's own model.
             model: { model: 'gpt-image-2.5', quality: 'standard' },
@@ -1521,23 +1419,8 @@ describe('Image2 slot tiles', () => {
 })
 
 describe('Image2JobNode actions', () => {
-  const renderJob = (data: Record<string, unknown>, over: Record<string, unknown> = {}) =>
-    render(<Image2JobNode {...{
-      node: {
-        key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
-        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-        data: {
-          settledOnce: data.status === 'completed',
-          ...data,
-        },
-      },
-      loadImage: vi.fn(async () => 'blob:job'),
-      cancel: vi.fn(async () => undefined),
-      retrySlot: vi.fn(async () => undefined),
-      useAsReference: vi.fn(async () => undefined),
-      t,
-      ...over,
-    } as unknown as Image2JobNodeProps} />)
+  const renderJob = (data: JobData, over: Partial<Image2JobNodeProps> = {}) =>
+    render(<Image2JobNode {...jobNodeProps(data, over)} />)
 
   it('reveals a starting run and only offers the slot re-run once the job settled', () => {
     const retrySlot = vi.fn(async () => undefined)
@@ -1780,32 +1663,20 @@ describe('Image2JobNode actions', () => {
   })
 
   it('keeps one selection dock across job cards with a total count', async () => {
-    const jobProps = (jobId: string, name: string, attachmentId: string) => ({
-      node: {
-        key: jobId, kind: 'image2-job', id: jobId, target: 'chat',
-        anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
-        data: {
-          jobId, prompt: jobId, aspectRatio: '1:1', variants: 1,
-          snapshot: {
-            slots: [{
-              index: 0, status: 'succeeded', attempt: 1,
-              image: {
-                attachmentId: attachmentId as ImageAttachmentRef['attachmentId'],
-                mediaType: 'image/png', bytes: 3, width: 64, height: 64, name,
-              },
-            }],
-            succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+    const jobProps = (jobId: string, name: string, attachmentId: string) => jobNodeProps({
+      jobId, prompt: jobId, aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{
+          index: 0, status: 'succeeded', attempt: 1,
+          image: {
+            attachmentId: attachmentId as ImageAttachmentRef['attachmentId'],
+            mediaType: 'image/png', bytes: 3, width: 64, height: 64, name,
           },
-          status: 'completed',
-          settledOnce: true,
-        },
+        }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
       },
-      loadImage: vi.fn(async () => `blob:${jobId}`),
-      cancel: vi.fn(async () => undefined),
-      retrySlot: vi.fn(async () => undefined),
-      useAsReference: vi.fn(async () => undefined),
-      t,
-    } as unknown as Image2JobNodeProps)
+      status: 'completed',
+    }, { loadImage: vi.fn(async () => `blob:${jobId}`) }, jobId, jobId)
     render(
       <>
         <Image2JobNode {...jobProps('job-a', 'a.png', 'sha256:a')} />
@@ -2033,7 +1904,7 @@ describe('image2JobDefinition match and update', () => {
 
 describe('composer inject closures', () => {
   it('forwards Remote and conversation verbs from slot inject factories', async () => {
-    const register = vi.fn((_options: unknown, _component: unknown) => () => undefined)
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const set = vi.fn()
     const registerSubmitInterceptor = vi.fn(() => () => undefined)
@@ -2048,7 +1919,7 @@ describe('composer inject closures', () => {
       file: new File(['x'], 'a.png', { type: 'image/png' }),
       previewUrl: 'blob:d1',
     }])
-    const generate = vi.fn(async (): Promise<{
+    const generate = vi.fn(async (_request: Image2GenerateRequest): Promise<{
       ok: boolean
       value?: object
       error?: { code: string; message?: string }
@@ -2092,7 +1963,7 @@ describe('composer inject closures', () => {
       sessions: { scope: vi.fn(() => ({ effect: vi.fn() })) },
       locale: { bind: () => t },
     } as never)
-    type Inject = (sessionId: string) => {
+    interface InjectedFace {
       setPresentation: (presentation: unknown) => void
       registerSubmitInterceptor: (interceptor: unknown) => () => void
       releaseDraftAttachment: (id: string) => void
@@ -2106,7 +1977,7 @@ describe('composer inject closures', () => {
       retrySlot: (jobId: string, index: number, model?: Image2ModelSelection) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
-    const left = ((register.mock.calls as RegisterCall[])[0]?.[0] as unknown as { inject: Inject }).inject('s1')
+    const left = register.mock.calls[0]?.[0].inject?.('s1') as InjectedFace
     left.setPresentation({ kind: 'rail', maxImages: 6 })
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
@@ -2183,7 +2054,7 @@ describe('composer inject closures', () => {
         { mediaType: 'image/png', data: 'BAUG' },
       ],
     }))
-    expect((generate.mock.calls.at(-1) as unknown[] | undefined)?.[0]).not.toHaveProperty('slotMasterCount')
+    expect(generate.mock.calls.at(-1)?.[0]).not.toHaveProperty('slotMasterCount')
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
     generate.mockResolvedValueOnce({
@@ -2195,7 +2066,7 @@ describe('composer inject closures', () => {
       message: 'Declared image type does not match its bytes.',
     })
 
-    const dock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s1')
+    const dock = register.mock.calls[1]?.[0].inject?.('s1') as InjectedFace
     list.mockResolvedValueOnce({ ok: false })
     await expect(dock.listHistory()).rejects.toThrow('image2.list failed')
     list.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { items: [{ jobId: 'j' }] } } })
@@ -2254,17 +2125,17 @@ describe('composer inject closures', () => {
       sessions: { scope },
       locale: { bind: () => t },
     } as never)
-    const orphanDock = ((register.mock.calls as RegisterCall[])[1]?.[0] as unknown as { inject: Inject }).inject('s2')
+    const orphanDock = register.mock.calls[1]?.[0].inject?.('s2') as InjectedFace
     await orphanDock.attachImages([ref])
     expect(scope).toHaveBeenCalled()
 
-    const attachments = (register.mock.calls as RegisterCall[]).find(([options]) =>
+    const attachments = register.mock.calls.find(([options]) =>
       options.name === 'conversation.input.attachments.structured')?.[0]
     expect(attachments).toBeDefined()
 
-    const node = (register.mock.calls as RegisterCall[]).find(([options]) =>
-      options.name === 'conversation.chat.node')?.[0] as unknown as { inject: Inject }
-    const face = node.inject('s1')
+    const node = register.mock.calls.find(([options]) =>
+      options.name === 'conversation.chat.node')?.[0]
+    const face = node?.inject?.('s1') as InjectedFace
     await face.loadImage(ref, 'display')
     regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(face.regenerate('job-1')).rejects.toThrow('session-not-found')
@@ -2298,24 +2169,29 @@ describe('stores and templates', () => {
     store.actions.setTemplateId('tpl-design-to-photo')
     store.actions.setAspectRatio('4:3')
     store.actions.setVariants(2)
-    let interceptor: ((request: { text: string; attachmentIds: readonly string[] }) => Promise<unknown>) | undefined
+    let interceptor: ComposerSubmitInterceptor | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
     render(<Image2Chip {...chipProps({
       useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
       setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(),
-      registerSubmitInterceptor: (fn: typeof interceptor) => {
+      registerSubmitInterceptor: (fn) => {
         interceptor = fn
         return () => undefined
       },
     })} />)
     await waitFor(() => { expect(interceptor).toBeDefined() })
-    for (const ids of [[], ['design'], ['design', 'photo', 'extra']]) {
-      await expect(interceptor?.({ text: '', attachmentIds: ids }))
-        .resolves.toEqual({ kind: 'error', text: t('submit.error.structuredImages') })
+    const batches: readonly (readonly DraftAttachmentId[])[] = [
+      [],
+      ['design' as DraftAttachmentId],
+      ['design' as DraftAttachmentId, 'photo' as DraftAttachmentId, 'extra' as DraftAttachmentId],
+    ]
+    for (const ids of batches) {
+      const attempt = interceptor?.(send({ text: '', attachmentIds: ids }))
+      await expect(attempt).resolves.toEqual({ kind: 'error', text: t('submit.error.structuredImages') })
     }
     expect(submit).not.toHaveBeenCalled()
-    await expect(interceptor?.({ text: '', attachmentIds: ['design', 'photo'] }))
-      .resolves.toEqual({ kind: 'success' })
+    const lastAttempt = interceptor?.(send({ text: '', attachmentIds: ['design' as DraftAttachmentId, 'photo' as DraftAttachmentId] }))
+    await expect(lastAttempt).resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       prompt: image2Template('tpl-design-to-photo')!.prompt,
       imageIds: ['design', 'photo'], aspectRatio: '4:3', variants: 2,
@@ -2368,7 +2244,7 @@ describe('image2JobDefinition', () => {
   it('builds a Node from a progress-only window using the checkpoint payload', () => {
     const event = {
       type: 'image2/job-progress' as const,
-      seq: 12,
+      seq: SessionSeq(12),
       time: 0,
       data: {
         jobId: 'job-1' as Image2JobId,
@@ -2378,9 +2254,9 @@ describe('image2JobDefinition', () => {
         snapshot,
       },
     }
-    const match = {
-      event, role: 'update' as const, location: { kind: 'unresolved' as const },
-    } as unknown as ConversationMatch
+    const match: ConversationMatch = {
+      event, role: 'update', location: { kind: 'unresolved' },
+    }
     expect(image2JobDefinition.publication?.(match)).toBe('animation-frame')
     const node = image2JobDefinition.buildViewNode!({
       key: 'image2-job:job-1',

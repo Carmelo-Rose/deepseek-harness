@@ -8,8 +8,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import type { ComposerTool, InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ImageToPromptChip, type ImageToPromptChipProps } from '../src/client/ImageToPromptChip.tsx'
 import * as ImageToPromptClient from '../src/client/index.ts'
@@ -25,9 +27,50 @@ const UI = '@deepseek-ai/dsh-ui-image-to-prompt/client'
 let root: string | undefined
 let context: Context | undefined
 
+/** The composer roster the framework publishes while this chip holds the tool row. */
+const TOOLS: readonly ComposerTool[] = [{ id: 'image-to-prompt', label: '图片反推' }]
+
+// Any translate key resolves here, so a shared common-vocabulary key falls
+// through to its echo the way the locale service's lookup chain does.
+const templates: Readonly<Record<string, string>> = zh
+
 /** Locale mock resolving the Chinese dictionary. */
-function t(key: keyof typeof zh): string {
-  return zh[key]
+const t: TranslateNS<'imageToPrompt'> = key => templates[key] ?? key
+
+/** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
+function unused(): never {
+  throw new Error('framework seat unused by this chip')
+}
+
+/** A complete `InputActions`; only the draft write and submit carry the caller's implementation. */
+function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void): InputActions {
+  return {
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: onDraft,
+    addAttachments: () => false,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: onSubmit,
+  }
+}
+
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
+const standard = {
+  sessionId: SessionId('image-to-prompt-chip'),
+  useSession: unused,
+  useProjection: unused,
+  useConversation: unused,
+  useChat: unused,
+  useTrajectory: unused,
+  useInput: unused,
+  inputActions: makeInputActions(() => undefined, () => undefined),
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useWorkspaces: unused,
+  useResource: unused,
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */
@@ -115,19 +158,19 @@ describe('ImageToPromptChip', () => {
     const pickAttachments = vi.fn()
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
-      return <ImageToPromptChip {...{
-        inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
+      const props = {
+        ...standard,
+        inputActions: makeInputActions(setDraft, submit),
         pickAttachments,
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select([{ id: 'image-to-prompt', label: '图片反推' }]),
-        focusedId,
+        useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
+        useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
         setFocus: (id: string | null) => {
           setFocus(id)
           setFocusedId(id)
         },
         t,
-      } as unknown as ImageToPromptChipProps} />
+      } satisfies ImageToPromptChipProps
+      return <ImageToPromptChip {...props} />
     }
     render(<Harness />)
 

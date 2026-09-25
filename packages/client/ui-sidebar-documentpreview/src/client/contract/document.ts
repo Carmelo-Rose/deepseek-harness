@@ -3,5 +3,5 @@
  * sibling domains and the preview owner depend on contract/ instead of
  * document/.
  */
-export type { DocumentContent, DocumentPreviewProps, DocumentTextPage } from '../document/contract.ts'
+export type { DocumentBodyOwner, DocumentContent, DocumentPreviewProps, DocumentTextPage } from '../document/contract.ts'
 export { documentTabInfoFactory } from '../document/contract.ts'

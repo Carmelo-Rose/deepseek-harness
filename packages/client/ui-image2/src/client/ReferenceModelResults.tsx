@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2ReferenceModelResult } from '@deepseek-ai/dsh-image2-mode/types'
+import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './ReferenceModelResults.module.css'
 
@@ -132,23 +132,8 @@ function useReferenceLightbox(
   }, [cursor, images, loadImage])
 
   const current = cursor === null ? undefined : images[cursor]
-  const lightbox = current !== undefined && src !== null
-    ? (
-      <ImageLightbox
-        src={src}
-        alt={current.image.name ?? t('gallery.image')}
-        labels={{
-          dialog: t('lightbox.dialog'),
-          close: t('lightbox.close'),
-          prev: t('lightbox.prev'),
-          next: t('lightbox.next'),
-        }}
-        onClose={close}
-        {...(cursor !== null && cursor > 0 ? { onPrev: () => { setCursor(cursor - 1) } } : {})}
-        {...(cursor !== null && cursor < images.length - 1 ? { onNext: () => { setCursor(cursor + 1) } } : {})}
-      />
-    )
-    : null
+  const lightbox = <Image2Lightbox src={src} name={current?.image.name} t={t} cursor={cursor}
+    total={images.length} onCursor={setCursor} onClose={close} />
 
   return { openAt, lightbox }
 }

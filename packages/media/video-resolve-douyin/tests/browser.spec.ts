@@ -94,12 +94,24 @@ function fakeLauncher(options: {
   })
 }
 
+/**
+ * A page that only records the response handler `observePayloads` installs; the
+ * resolver-facing page surface has no other member the observer can reach.
+ */
+function pageRecordingObserver(into: (next: (response: BrowserResponseLike) => void) => void): BrowserPageLike {
+  return {
+    on: (_event, next) => { into(next) },
+    goto: async () => { throw new Error('observePayloads never navigates') },
+    waitForTimeout: async () => { throw new Error('observePayloads never waits') },
+    url: () => { throw new Error('observePayloads never reads the page URL') },
+    evaluate: async () => { throw new Error('observePayloads never evaluates a script') },
+  }
+}
+
 describe('observePayloads', () => {
   it('keeps parseable JSON payloads and skips bodies that are not payloads', async () => {
     let handler: ((response: BrowserResponseLike) => void) | undefined
-    const page = {
-      on: (_event: 'response', next: (response: BrowserResponseLike) => void) => { handler = next },
-    } as unknown as BrowserPageLike
+    const page = pageRecordingObserver((next) => { handler = next })
     const observed = observePayloads(page)
 
     handler?.({ url: () => 'a', headers: () => ({ 'content-type': 'application/json' }), text: async () => '{"a":1}' })
@@ -117,9 +129,7 @@ describe('observePayloads', () => {
 
   it('survives a response whose body can no longer be read', async () => {
     let handler: ((response: BrowserResponseLike) => void) | undefined
-    const page = {
-      on: (_event: 'response', next: (response: BrowserResponseLike) => void) => { handler = next },
-    } as unknown as BrowserPageLike
+    const page = pageRecordingObserver((next) => { handler = next })
     const observed = observePayloads(page)
 
     handler?.({

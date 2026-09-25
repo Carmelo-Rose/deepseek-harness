@@ -5,9 +5,8 @@ import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { DocumentPreviewProps } from '../contract/document.ts'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { hostFileOf } from '../rpc.ts'
-import { ZoomViewport, zoomSurfaceClass } from '../zoom/ZoomViewport.tsx'
-import { DEFAULT_ZOOM, type ZoomInjected, type ZoomStore } from '../zoom/store.ts'
-import type { ZoomLabels, ZoomPreference } from '../zoom/types.ts'
+import { DEFAULT_ZOOM, ZoomViewport, zoomSurfaceClass, type ZoomInjected, type ZoomLabels, type ZoomPreference,
+  type ZoomStore } from '../contract/zoom.ts'
 import type {} from './locales.ts'
 import css from './ImageBody.module.css'
 

@@ -102,11 +102,19 @@ describe('Session creation failures', () => {
     // The assertion reads this mock directly: a bare reference to the
     // Workspace face's method is an unbound method.
     const attachSession = vi.fn(async () => {})
-    const workspace = {
+    const workspace: Workspace = {
       id: 'workspace-1' as WorkspaceId,
       path: '/managed/workspaces/project',
+      title: 'project',
+      createdAt: '2026-09-01T00:00:00.000Z',
+      updatedAt: '2026-09-01T00:00:00.000Z',
+      sessionIds: [],
       attachSession,
-    } as unknown as Workspace
+      setTitle: () => Promise.reject(new Error('this test never renames a Workspace')),
+      insertSessionBefore: () => Promise.reject(new Error('this test never reorders Sessions')),
+      detachSession: () => Promise.reject(new Error('this test never detaches a Session')),
+      status: () => Promise.reject(new Error('this test never rechecks the directory')),
+    }
     ctx.provide('workspaceRegistry', { get: () => workspace, list: () => [workspace] } as never)
     const scratch = vi.fn()
     ctx.provide('managedWorkspaces', { scratch } as never)

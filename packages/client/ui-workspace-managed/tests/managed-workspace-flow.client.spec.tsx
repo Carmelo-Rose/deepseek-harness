@@ -36,7 +36,7 @@ function mount(overrides: Partial<IWorkspaces> = {}, busy = false) {
     adoptManaged: vi.fn(async () => workspace),
     ...overrides,
   }
-  const workspaces = mocks as unknown as IWorkspaces
+  const workspaces = mocks as IWorkspaces
   render(<ManagedWorkspaceFlow
     open
     busy={busy}

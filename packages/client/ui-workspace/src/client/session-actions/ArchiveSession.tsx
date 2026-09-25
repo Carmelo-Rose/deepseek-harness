@@ -20,8 +20,9 @@ import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
   SessionMenuItemProps, SessionRowActionProps,
 } from '../contract/slots.ts'
-import css from '../rows/Rows.module.css'
-import browserCss from '../rows/WorkspaceBrowser.module.css'
+import {
+  archiveActivityClass, deleteActionClass, deleteStatusClass, renameErrorClass, rowIconButtonClass,
+} from '../contract/styles.ts'
 
 /**
  * Menu row (order 400): archive, or restore an archived row.
@@ -59,7 +60,7 @@ export function ArchiveSessionRowButton({
     <Tooltip label={t(archived ? 'actions.unarchive' : 'actions.archive')} side="bottom" align="end" delayMs={500}>
       <button
         type="button"
-        className={css.iconButton}
+        className={rowIconButtonClass}
         aria-label={t(archived ? 'menu.unarchiveSession' : 'menu.archiveSession')}
         onClick={() => { (archived ? unarchiveSession : archiveSession)(sessionId) }}
       >
@@ -129,7 +130,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
           <Button variant="outline" disabled={archiving} onClick={close}>{t('cancel')}</Button>
           <Button
             variant="outline"
-            className={browserCss.deleteAction}
+            className={deleteActionClass}
             disabled={archiving}
             onClick={confirm}
           >
@@ -138,13 +139,13 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
         </>
       )}
     >
-      <ul className={browserCss.archiveActivity} aria-label={t('archive.confirm.activity')}>
+      <ul className={archiveActivityClass} aria-label={t('archive.confirm.activity')}>
         {request.activity.map((entry, index) => (
           <li key={`${entry.kind}-${String(index)}`}>{activityLine(entry, t)}</li>
         ))}
       </ul>
-      {archiving && <div className={browserCss.deleteStatus} role="status">{t('archive.confirm.pending')}</div>}
-      {error !== null && <div className={browserCss.renameError} role="alert">{error}</div>}
+      {archiving && <div className={deleteStatusClass} role="status">{t('archive.confirm.pending')}</div>}
+      {error !== null && <div className={renameErrorClass} role="alert">{error}</div>}
     </Modal>
   )
 }

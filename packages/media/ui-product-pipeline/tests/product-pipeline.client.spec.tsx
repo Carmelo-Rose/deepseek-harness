@@ -6,24 +6,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
 
 import type {
+  ComposerTool, InputActions, InputState,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type {
   ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 
+// Any translate key resolves here, so a shared common-vocabulary key falls
+// through to its echo the way the locale service's lookup chain does.
+const templates: Readonly<Record<string, string>> = zh
+
 /** Locale mock resolving the zh dictionary, with parameter interpolation. */
-const t = (key: keyof typeof zh, params: Record<string, unknown> = {}): string => {
-  let text = zh[key]
+const t: TranslateNS<'productPipeline'> = (key, params = {}) => {
+  let text = templates[key] ?? key
   for (const [name, value] of Object.entries(params)) {
     text = text.replace(`{${name}}`, String(value))
   }
   return text
 }
 
-const TOOLS = [{ id: 'product-pipeline', label: '商品套图' }] as const
+const TOOLS: readonly ComposerTool[] = [{ id: 'product-pipeline', label: '商品套图' }]
 
 let benchSeq = 0
 
@@ -45,11 +54,51 @@ const TEMPLATES: readonly ProductTemplateChoice[] = [
   { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
 ]
 
+/** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
+function unused(): never {
+  throw new Error('framework seat unused by this chip')
+}
+
+/** A complete `InputActions`; only the draft write and submit carry the caller's implementation. */
+function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void): InputActions {
+  return {
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: onDraft,
+    addAttachments: () => false,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: onSubmit,
+  }
+}
+
+/** The composer state the chip reads: its draft over an otherwise empty input machine. */
+function makeInputState(draft: string): InputState {
+  return { draft, attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+}
+
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
+const standard = {
+  sessionId: SessionId('product-pipeline-chip'),
+  useSession: unused,
+  useProjection: unused,
+  useConversation: unused,
+  useChat: unused,
+  useTrajectory: unused,
+  inputActions: makeInputActions(() => undefined, () => undefined),
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
+
 /** Everything one bench may override; the rest comes from the fixtures above. */
 interface ChipOverrides {
   scope?: string
   focusedId?: string | null
-  roster?: readonly { id: string; label: string }[]
+  roster?: readonly ComposerTool[]
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
@@ -83,6 +132,7 @@ function renderChip(over: ChipOverrides = {}) {
   const setFocus = vi.fn<(id: string | null) => void>()
   const setDraft = vi.fn<(text: string) => void>()
   const submit = vi.fn<() => void>()
+  const pickAttachments = vi.fn<() => void>()
   // Typing into the composer the way the real input machine reports it, so a
   // programmatic fill comes back out of `useInput` exactly as the panel reads it.
   const composer: { type: (text: string) => void } = { type: () => undefined }
@@ -91,33 +141,30 @@ function renderChip(over: ChipOverrides = {}) {
     const [focusedId, setFocusedId] = useState<string | null>(initialFocus)
     const [draft, setDraftText] = useState(initialDraft)
     composer.type = setDraftText
-    const inputActions = useMemo(() => ({
-      setDraft: (text: string) => { setDraft(text); setDraftText(text) },
-      submit,
-      addImages: () => false,
-      removeImage: () => undefined,
-      pruneImages: () => undefined,
-    }), [])
-    return (
-      <ProductPipelineChip {...{
-        useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
-          useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
-        actions: store.actions,
-        inputActions,
-        useInput: <T,>(select: (state: { draft: string }) => T): T => select({ draft }),
-        useToolFocus: (select: (id: string | null) => string | null): string | null => select(focusedId),
-        useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-          select(roster as readonly { id: string; label: string }[]),
-        listCandidates,
-        listTemplates,
-        getCachedCandidates,
-        setFocus: (id: string | null) => {
-          setFocus(id)
-          setFocusedId(id)
-        },
-        t,
-      } as unknown as ProductPipelineChipProps} />
-    )
+    const inputActions = useMemo(() => makeInputActions((text: string) => {
+      setDraft(text)
+      setDraftText(text)
+    }, submit), [])
+    const props = {
+      ...standard,
+      useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
+        useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
+      actions: store.actions,
+      inputActions,
+      pickAttachments,
+      useInput: <S,>(select: (state: InputState) => S): S => select(makeInputState(draft)),
+      useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
+      useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(roster),
+      listCandidates,
+      listTemplates,
+      getCachedCandidates,
+      setFocus: (id: string | null) => {
+        setFocus(id)
+        setFocusedId(id)
+      },
+      t,
+    } satisfies ProductPipelineChipProps
+    return <ProductPipelineChip {...props} />
   }
   const view = render(<Harness />)
   return { view, store, setFocus, setDraft, submit, composer, listCandidates, listTemplates }

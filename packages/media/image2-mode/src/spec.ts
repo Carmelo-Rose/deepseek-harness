@@ -35,7 +35,7 @@ const imageRefSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   name: z.string().min(1).optional(),
-}) as unknown as z.ZodType<ImageAttachmentRef>
+}) as z.ZodType<ImageAttachmentRef>
 
 /**
  * Enumerate one legal model+quality route per capability-table entry: a model
@@ -75,7 +75,15 @@ function modelSelectionArm(model: Image2ModelChoice): z.ZodType[] {
  */
 const modelSelectionSchema = z.union(
   IMAGE2_MODEL_CHOICES.flatMap(modelSelectionArm),
-) as unknown as z.ZodType<Image2ModelSelection>
+) as z.ZodType<Image2ModelSelection>
+
+/** Image and failure fields one generated result carries, for job slots and reference models alike. */
+const resultFields = {
+  image: imageRefSchema.optional(),
+  error: z.string().optional(),
+  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
+  errorDetail: z.string().optional(),
+}
 
 const slotSchema = z.object({
   index: z.number().int().nonnegative(),
@@ -86,14 +94,11 @@ const slotSchema = z.object({
     z.literal('failed'),
   ]),
   attempt: z.number().int().nonnegative(),
-  image: imageRefSchema.optional(),
-  error: z.string().optional(),
-  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
-  errorDetail: z.string().optional(),
+  ...resultFields,
   // Present only for a slot produced by a retry that overrode the job's own
   // model (a downgrade retry); absent slots used the job's model.
   model: modelSelectionSchema.optional(),
-}) as unknown as z.ZodType<Image2JobSlot>
+}) as z.ZodType<Image2JobSlot>
 
 /** One accepted HD output size, from the HD sizes Image2 exposes. */
 const hdSizeSchema = z.union(IMAGE2_HD_SIZES.map(size => z.literal(size))) satisfies z.ZodType<Image2HdSize>
@@ -106,11 +111,8 @@ const referenceModelSchema = z.union(
 const referenceModelResultSchema = z.object({
   model: referenceModelSchema,
   status: z.union([z.literal('generating'), z.literal('succeeded'), z.literal('failed')]),
-  image: imageRefSchema.optional(),
-  error: z.string().optional(),
-  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
-  errorDetail: z.string().optional(),
-}) as unknown as z.ZodType<Image2ReferenceModelResult>
+  ...resultFields,
+}) as z.ZodType<Image2ReferenceModelResult>
 
 const snapshotSchema = z.object({
   slots: z.array(slotSchema),
@@ -120,7 +122,7 @@ const snapshotSchema = z.object({
   model: z.string().min(1),
   imageSize: hdSizeSchema.optional(),
   referenceModels: z.array(referenceModelResultSchema).optional(),
-}) as unknown as z.ZodType<Image2JobSnapshot>
+}) as z.ZodType<Image2JobSnapshot>
 
 const aspectRatioSchema = z.union([
   z.literal('1:1'),
@@ -153,7 +155,7 @@ export const image2HistoryItemSchema = z.object({
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
   favorite: z.boolean(),
-}) as unknown as z.ZodType<Image2HistoryItem>
+}) as z.ZodType<Image2HistoryItem>
 
 /** Workspace-level history keyed by job id. */
 export const image2HistoryDomainSpec = defineDomain({
@@ -190,7 +192,7 @@ export const image2SavedTemplateSchema = z.object({
   model: modelSelectionSchema.optional(),
   aspectRatio: aspectRatioSchema.optional(),
   thumbnail: imageRefSchema.optional(),
-}) as unknown as z.ZodType<Image2SavedTemplate>
+}) as z.ZodType<Image2SavedTemplate>
 
 /**
  * Runtime schema for the reader's card arrangement. The ids are opaque here:
@@ -200,7 +202,7 @@ export const image2SavedTemplateSchema = z.object({
  */
 const image2TemplateOrderSchema = z.object({
   ids: z.array(z.string().min(1).max(200)).max(500),
-}) as unknown as z.ZodType<Image2TemplateOrder>
+}) as z.ZodType<Image2TemplateOrder>
 
 /**
  * Workspace-level saved templates keyed by template id, with the reader's card

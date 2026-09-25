@@ -2,8 +2,11 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatNodeDataMap } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { LuopanReportPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
+import type { PaneId, SidebarRightTabInfo, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
 import { ReportPanel } from '../src/client/ReportPanel.tsx'
@@ -32,11 +35,76 @@ const report: LuopanReportPublished = {
 
 const chatPayload: ChatNodeDataMap['luopan-report'] = report
 
-function translate(key: keyof typeof zh, params?: Record<string, string | number>): string {
-  return Object.entries(params ?? {}).reduce(
-    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
-    zh[key],
-  )
+type CardProps = Parameters<typeof ReportCard>[0]
+type PanelProps = Parameters<typeof ReportPanel>[0]
+
+/** Stand-in for a framework seat neither report component invokes. */
+function unused(): never {
+  throw new Error('the report components read no framework seat')
+}
+
+/** Report namespace dictionary; `t` resolves a key the namespace lacks to the key itself, as the locale chain does. */
+const dictionary: Record<string, string | undefined> = zh
+
+const t: CardProps['t'] = (key, params) => Object.entries(params ?? {}).reduce(
+  (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+  dictionary[key] ?? key,
+)
+
+/** The Chat Node the report Definition publishes for one `luopan/report-published` event. */
+const node: CardProps['node'] = {
+  key: 'luopan-report:1',
+  kind: 'luopan-report',
+  id: '1',
+  target: 'chat',
+  data: chatPayload,
+  anchorSeq: 8,
+  location: { kind: 'session' },
+  visibility: 'visible',
+}
+
+/** Session- and global-scope standard kit shared by both report seats. */
+const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'ask' | 't'> = {
+  sessionId: brandString<SessionId>(SESSION_ID),
+  useSession: unused,
+  useProjection: unused,
+  useChat: unused,
+  useConversation: unused,
+  useInput: unused,
+  inputActions: {
+    captureInsertion: unused,
+    insertText: unused,
+    setDraft: unused,
+    addAttachments: unused,
+    removeAttachment: unused,
+    pruneAttachments: unused,
+    submit: unused,
+  },
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  useWorkspaces: unused,
+  useTrajectory: unused,
+  useResource: unused,
+  usePanelInfo: unused,
+}
+
+/** The tab body share `sidebar.right.pane.tab` dispatches for one opened report. */
+function tabInfo(address: string): SidebarRightTabInfo {
+  return {
+    sidebar: { expanded: true, fullscreen: false },
+    panel: { id: brandString<PaneId>('luopan-report-pane') },
+    tab: {
+      id: brandString<TabId>('luopan-report-tab'),
+      kind: 'luopan-report',
+      contentId: address,
+      title: '大盘 · 2026-09-22',
+      visible: true,
+      navigation: { address, params: undefined, revision: 1 },
+      signal: new AbortController().signal,
+      actions: { openResource: unused, openTab: unused, close: unused },
+    },
+  }
 }
 
 afterEach(cleanup)
@@ -44,17 +112,21 @@ afterEach(cleanup)
 describe('Luopan report Chat card', () => {
   it('renders the logged summary and opens the full report by its stable id', () => {
     const openReport = vi.fn()
-    const node = {
-      key: 'luopan-report:1',
-      kind: 'luopan-report',
-      id: '1',
-      target: 'chat',
-      data: chatPayload,
-      anchorSeq: 8,
-      location: { kind: 'session' },
-      visibility: 'visible',
+    const props: CardProps = {
+      ...standardSeat,
+      node,
+      openReport,
+      t,
+      openSkill: unused,
+      openFile: unused,
+      inspectCall: unused,
+      forkAt: unused,
+      loadImage: () => Promise.reject(new Error('the report card loads no image')),
+      renderMessageImages: () => null,
+      fileMentions: () => undefined,
+      useTurnData: () => undefined,
+      useDisclosure: unused,
     }
-    const props = { node, openReport, t: translate } as unknown as Parameters<typeof ReportCard>[0]
     render(<ReportCard {...props} />)
 
     expect(screen.getByText('大盘 · 2026-09-22')).toBeTruthy()
@@ -93,12 +165,14 @@ describe('Luopan report sidebar', () => {
       board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
     }
     const ask = vi.fn(async () => undefined)
-    const props = {
-      useTabInfo: () => ({ tab: { navigation: { address: `dsh-resource://luopan-report/${SESSION_ID}/1` } } }),
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    const props: PanelProps = {
+      ...standardSeat,
+      useTabInfo: () => tabInfo(address),
       api,
       ask,
-      t: translate,
-    } as unknown as Parameters<typeof ReportPanel>[0]
+      t,
+    }
     render(<ReportPanel {...props} />)
 
     expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
