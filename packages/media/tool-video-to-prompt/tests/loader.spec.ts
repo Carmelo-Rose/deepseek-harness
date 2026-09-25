@@ -64,7 +64,7 @@ describe('tool-video-to-prompt through a real Loader composition', () => {
       schemaRequired: [],
       toolInAssembly: true,
       isError: false,
-      concludesTurn: true,
+      concludesTurn: false,
     })
     expect(report?.errorText).toBe('')
     expect(report?.video).toBe('https://cdn.example/loader-clip.mp4')

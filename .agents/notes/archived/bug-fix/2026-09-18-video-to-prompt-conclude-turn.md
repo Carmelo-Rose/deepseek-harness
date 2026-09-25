@@ -1,6 +1,7 @@
 # Agent Note: Video reverse-prompt concludes the turn at the tool card
 
 Status: implemented
+Archived: 2026-09-25
 
 English | [中文](2026-09-18-video-to-prompt-conclude-turn.zh.md)
 

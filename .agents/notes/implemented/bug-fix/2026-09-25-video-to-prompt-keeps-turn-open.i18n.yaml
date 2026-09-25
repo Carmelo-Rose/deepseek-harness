@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-25-video-to-prompt-keeps-turn-open.md
+2026-09-25-video-to-prompt-keeps-turn-open.md: bd53f2b2d60e33b2b48543f82864cc5cb3085b2f
+2026-09-25-video-to-prompt-keeps-turn-open.zh.md: 33443bdace5079b6f2d68b08ff7161c42dc30efd
