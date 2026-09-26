@@ -134,8 +134,8 @@ describe('Luopan report Chat card', () => {
     render(<ReportCard {...props} />)
 
     expect(screen.getByText('大盘 · 2026-09-22')).toBeTruthy()
-    expect(screen.getByText('异动 3 条 · 采集 4 类 · 失败 1 类')).toBeTruthy()
-    expect(screen.getByText('包含此前轮次积压')).toBeTruthy()
+    expect(screen.getByText('异动 3 · 类目 4 · 失败 1')).toBeTruthy()
+    expect(screen.getByText('含此前积压')).toBeTruthy()
     expect(screen.getByText('配饰 2')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '查看完整报告' }))
     expect(openReport).toHaveBeenCalledWith('1')
@@ -202,7 +202,7 @@ describe('Luopan report sidebar', () => {
 
     expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
     await waitFor(() => { expect(api.events).toHaveBeenCalled() })
-    fireEvent.click(screen.getByRole('button', { name: '追问报告' }))
+    fireEvent.click(screen.getByRole('button', { name: '追问' }))
 
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('reportId="1"'))
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('当前名次靠前'))

@@ -9,9 +9,9 @@
     - tab "轨迹"
 - strong: 大盘 · 2026-09-22
 - text: 2026-09-22T{{clock}}+{{clock}}
-- paragraph: 异动 3 条 · 采集 4 类 · 失败 1 类
-- paragraph: 首次基线 2 类 · 无异动 0 类
-- paragraph: 包含此前轮次积压
+- paragraph: 异动 3 · 类目 4 · 失败 1
+- paragraph: 基线 2 · 无异动 0
+- paragraph: 含此前积压
 - text: 配饰 2
 - button "查看完整报告"
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
