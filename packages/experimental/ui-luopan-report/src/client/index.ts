@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -15,15 +15,8 @@ import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { ReportLink, ReportAutoOpen } from './ReportLink.tsx'
 import { zh, en } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-api-session-controller/client' {
-  interface SessionReferenceSourceMap {
-    /** Explicit question submission from a report panel. */
-    luopanReport: unknown
-  }
-}
-
 /** Services used by the report UI. */
-export const inject = ['slots', 'locale', 'uiConversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
+export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
 
 /**
  * Register replayable report UI and same-origin data access.
@@ -47,15 +40,22 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.node', key: 'luopan-report', locale,
     inject: (sessionId: SessionId) => ({ openReport: (reportId: string) => { open(sessionId, reportId) } }),
   }, ReportCard))
-  const ask: ReportPanelActions['ask'] = async (sessionId, text) => {
-    await ctx.sessions.using(brandString<SessionId>(sessionId), { source: 'luopanReport' }, async (reference) => {
-      const binding = await reference.ready
-      const result = await binding.session.prompt([{ type: 'text', text }], 'queue')
-      if (!result.ok) throw new Error(result.error.message)
-    })
+  const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
+    const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
+    if (scope === undefined) throw new Error(`luopan-report: Session ${sessionId} has no input scope`)
+    const input = ctx.conversation.input.for(scope)
+    const state = input.state.getSnapshot()
+    const focusedTool = ctx.conversation.toolFocus.storeFor(brandString<SessionId>(sessionId)).getSnapshot()
+    if (state.draft !== '' || state.attachmentIds.length > 0 || state.phase !== 'plain' || focusedTool !== null) {
+      input.focus()
+      return 'occupied'
+    }
+    input.setDraft(text)
+    input.focus()
+    return 'filled'
   }
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, ask }),
+    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, prefill }),
   }, ReportPanel))
 
   const params = new URLSearchParams(window.location.search)

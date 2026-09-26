@@ -54,6 +54,10 @@ export function apply(ctx: Context): void {
     name: 'tool.call.toolview',
     key: 'job_output',
     locale: NS,
+    // Lower priority shadows the core `details-toolview` registration for the same
+    // key; an equal priority throws at registration time. This card falls back to
+    // plain text for non-Dewu job_output, so shadowing it is the intended layering.
+    priority: -1,
   }, DewuResultCard))
 
 }

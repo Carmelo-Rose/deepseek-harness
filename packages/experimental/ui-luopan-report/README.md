@@ -11,7 +11,7 @@ Renders `luopan/report-published` events as permanent Chat summary cards and ope
 
 ## Summary
 
-Web cards and sidebar pages for the luopan daily report: frozen events and board snapshots with server pagination, retryable reads, and report-aware question submission. No model turn starts on arrival or open; questions reach the Luopan tools with the `reportId` pinned, and the gateway preserves deep links through login.
+Web cards and sidebar pages for the luopan daily report: frozen events and board snapshots with server pagination, retryable reads, a report-local candidate list, and editable report-aware questions. No model turn starts on arrival, open, or draft insertion; submitted questions reach the Luopan tools with the `reportId` pinned, and the gateway preserves deep links through login.
 
 ## Table of Contents
 
@@ -26,7 +26,9 @@ Web cards and sidebar pages for the luopan daily report: frozen events and board
 
 Compose this package beside [luopan-report](../luopan-report/README.md) and [tool-luopan](../tool-luopan/README.md) in a Web profile. The gateway tenant overlay includes all three. The Host report plugin authorizes every data read using the published report in the current tenant's Session.
 
-Cards show the collection time, event and category counts, failures, baselines, and backlog indicator. The sidebar separates frozen event details from board snapshots and offers round, category, product, movement-type, board, and sort filters where applicable. Both views use server pagination and a virtual product list; product images load lazily. Failed reads offer retry, and changing filters cancels outstanding reads.
+Cards show the collection time, event and category counts, failures, baselines, and backlog indicator. The sidebar opens on rank movements sorted by largest climb. Each compact row keeps the current rank, previous rank, movement, and captured payment band visible; board rows also show captured click and order bands. Search and sort stay visible, while round, category, movement type, and board filters expand on demand. Both views use server pagination and a virtual product list; product images load lazily. Failed reads offer retry, and changing filters cancels outstanding reads.
+
+The candidate list stores product ID, board key, title, category, and link in browser local storage under the authorized report batch ID. It is available only in that browser and report; it does not follow products into later daily reports. Product links can be copied from the captured URL.
 
 Links of the form `/?session=luopan-main-YYYY-MM-DD&report=1` authorize the report before selecting its existing Session and opening the corresponding sidebar tab. The gateway preserves a signed local destination through login, failed password attempts, and account switching. A mismatched recipient sees an account-switch page without report data.
 
@@ -51,15 +53,15 @@ None; the card is Session history and opening a report adds no request traffic.
 
 #### What the model sees
 
-**Ask about this report** sends the user's question as an ordinary logged user message, including the selected report number and collection time; the prompt asks the model to pass `reportId` to the Luopan tools, whose Host executor independently enforces report ownership and allowed scopes.
+**Ask about report** and each row's **Ask** action place an editable question in the current Session's main composer, including the selected report number and collection time. An existing draft or attachment is preserved and the user is asked to resolve it first. Sending the draft creates the ordinary logged user message; the prompt asks the model to pass `reportId` to the Luopan tools, whose Host executor independently enforces report ownership and allowed scopes.
 
 #### Token effect
 
-Only the question's ordinary user-message history and the subsequent tool calls and results.
+None until the user sends the draft; then the ordinary user-message history and subsequent tool calls and results.
 
 #### KV Cache effect
 
-Append-only; the follow-up tool reads do not invalidate existing cache entries.
+None until the user sends the draft; then append-only tool reads do not invalidate existing cache entries.
 
 ## Known Limitations and Deferred Work
 

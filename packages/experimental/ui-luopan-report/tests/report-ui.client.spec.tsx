@@ -67,7 +67,7 @@ describe('Luopan report Chat card', () => {
 })
 
 describe('Luopan report sidebar', () => {
-  it('loads report pages and submits a question with the report coordinates pinned', async () => {
+  it('loads report pages and prefills an editable question with the report coordinates pinned', async () => {
     const meta = {
       batchId: report.batchId,
       reportId: report.reportId,
@@ -92,25 +92,21 @@ describe('Luopan report sidebar', () => {
       events: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null })),
       board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
     }
-    const ask = vi.fn(async () => undefined)
+    const prefill = vi.fn(() => 'filled' as const)
     const props = {
       useTabInfo: () => ({ tab: { navigation: { address: `dsh-resource://luopan-report/${SESSION_ID}/1` } } }),
       api,
-      ask,
+      prefill,
       t: translate,
     } as unknown as Parameters<typeof ReportPanel>[0]
     render(<ReportPanel {...props} />)
 
     expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
     await waitFor(() => { expect(api.events).toHaveBeenCalled() })
-    fireEvent.change(screen.getByRole('textbox', { name: '输入你的问题' }), {
-      target: { value: '为什么排名上升？' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: '发送追问' }))
+    fireEvent.click(screen.getByRole('button', { name: '追问报告' }))
 
-    await waitFor(() => { expect(ask).toHaveBeenCalled() })
-    expect(ask).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('reportId="1"'))
-    expect(ask).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('为什么排名上升？'))
+    expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('reportId="1"'))
+    expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('当前名次靠前'))
     expect(api.meta).toHaveBeenCalledWith({ sessionId: SESSION_ID, reportId: '1' }, expect.any(AbortSignal))
   })
 })

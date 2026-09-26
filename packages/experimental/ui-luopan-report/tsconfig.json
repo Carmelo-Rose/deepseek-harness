@@ -30,6 +30,9 @@
       "path": "../../client/ui-renderer"
     },
     {
+      "path": "../../client/ui-primitives"
+    },
+    {
       "path": "../../client/ui-slots"
     },
     {
