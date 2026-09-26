@@ -18,7 +18,7 @@ import {
 import { saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/luopan-report', import.meta.url))
-const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
+const FIXTURE = join(SNAPSHOT_DIR, 'session.v4.jsonl')
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PANEL_EXPECTED = join(SNAPSHOT_DIR, 'panel.expected.md')
 const DRAFT_EXPECTED = join(SNAPSHOT_DIR, 'draft.expected.md')
