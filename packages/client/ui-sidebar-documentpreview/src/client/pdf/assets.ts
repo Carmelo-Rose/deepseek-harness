@@ -45,7 +45,9 @@ function parsePayload(value: unknown): PdfPayload {
 }
 
 function fetchPayload(): Promise<PdfPayload> {
-  return fetch(PDF_PAYLOAD_PATH).then(async (response) => {
+  // The Host registers the absolute route; the browser resolves this document-relative
+  // so a page served under an application base still reaches the same route.
+  return fetch(PDF_PAYLOAD_PATH.slice(1)).then(async (response) => {
     if (!response.ok) throw new Error(`PDF.js payload HTTP ${String(response.status)}`)
     return parsePayload(await response.json())
   })

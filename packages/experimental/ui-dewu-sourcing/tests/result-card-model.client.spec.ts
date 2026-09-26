@@ -91,4 +91,30 @@ describe('dewuResultCardModel', () => {
     expect(model.state).toBe('fallback')
     expect(model.fallbackText).toContain('bash finished')
   })
+
+  it('reports running for a dispatched call polling a Dewu sourcing job', () => {
+    const model = dewuResultCardModel({
+      phase: 'start',
+      argsRaw: JSON.stringify({ job_id: 'dewu-sourcing-1' }),
+    } as never)
+    expect(model.state).toBe('running')
+  })
+
+  it('reports running-other for a dispatched call polling some other job kind', () => {
+    const model = dewuResultCardModel({
+      phase: 'start',
+      argsRaw: JSON.stringify({ job_id: 'bash-3' }),
+    } as never)
+    expect(model.state).toBe('running-other')
+  })
+
+  it('reports running-other while a call is still preparing (arguments not yet known)', () => {
+    const model = dewuResultCardModel({ phase: 'preparing' } as never)
+    expect(model.state).toBe('running-other')
+  })
+
+  it('reports running-other for malformed poll arguments', () => {
+    const model = dewuResultCardModel({ phase: 'start', argsRaw: '{not-json}' } as never)
+    expect(model.state).toBe('running-other')
+  })
 })

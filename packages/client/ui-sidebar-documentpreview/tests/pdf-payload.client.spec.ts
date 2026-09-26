@@ -17,13 +17,13 @@ afterEach(() => {
 })
 
 describe('PDF payload fetch', () => {
-  it('loads GET /dsh-documentpreview/pdf-payload.json once and reuses the parsed result', async () => {
+  it('loads the pdf-payload route document-relative once and reuses the parsed result', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }))
     vi.stubGlobal('fetch', fetch)
     const { loadPdfPayload } = await import('../src/client/pdf/assets.ts')
     await expect(loadPdfPayload()).resolves.toEqual(payload)
     await expect(loadPdfPayload()).resolves.toEqual(payload)
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(PDF_PAYLOAD_PATH)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(PDF_PAYLOAD_PATH.slice(1))
   })
 
   it('rejects a missing or malformed payload without constructing a Worker factory', async () => {

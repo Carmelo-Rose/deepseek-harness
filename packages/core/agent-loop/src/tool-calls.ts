@@ -126,7 +126,7 @@ function toolRuntimeScheduler(tools: Context['tools']): ToolRuntimeScheduler {
     (candidate): candidate is symbol =>
       typeof candidate === 'symbol' && candidate.description === TOOL_RUNTIME_SCHEDULER.description,
   )
-  const resolved = key === undefined ? undefined : (tools as unknown as Record<symbol, ToolRuntimeScheduler>)[key]
+  const resolved = key === undefined ? undefined : Reflect.get(tools, key) as ToolRuntimeScheduler | undefined
   if (resolved === undefined) {
     // Contract invariant, not a caller-recoverable fallback: the tools service
     // must expose its scheduler view. Surface a precise failure instead of a

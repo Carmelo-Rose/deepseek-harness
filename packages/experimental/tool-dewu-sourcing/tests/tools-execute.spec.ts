@@ -19,7 +19,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 
 const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.meta.url))
@@ -206,8 +206,10 @@ describe('dewu_sourcing_run execute', () => {
         rootCallId: ToolCallId('aborted-body'),
         name: 'dewu_sourcing_run',
         arguments: {},
-        token: 'tok' as never,
-      } as unknown as ToolRunContext,
+        token: Symbol('aborted-body') as ToolExecutionToken,
+        deferContext: () => {},
+        concludeTurn: () => {},
+      } satisfies ToolRunContext,
     )).rejects.toMatchObject({ name: 'AbortError' })
   })
 

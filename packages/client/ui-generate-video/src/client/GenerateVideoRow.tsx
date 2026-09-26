@@ -34,8 +34,7 @@ export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: Gen
   const stopped = !running && block.error?.code === 'interrupted'
   const video = videoOf(block)
   const failed = !running && !stopped && (block.isError || video === null)
-  const callArgsRaw = 'call' in block ? block.call?.argsRaw : undefined
-  const argsRaw = ('argsRaw' in block ? block.argsRaw : callArgsRaw) || ''
+  const argsRaw = running ? block.phase === 'start' ? block.argsRaw : '' : (block.call?.argsRaw ?? '')
   const prompt = promptText(argsRaw)
   const title = prompt.split('\n')[0] || t('title')
   const state = running ? 'running' : stopped ? 'stopped' : failed ? 'error' : 'ready'

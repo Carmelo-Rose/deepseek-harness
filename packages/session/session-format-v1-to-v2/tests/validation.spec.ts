@@ -261,7 +261,7 @@ describe('released v2 Image2 checkpoints', () => {
    * @param model - the run's model and quality selection.
    * @param imageSize - vendor output size, supplied only for an HD run.
    */
-  function image2Data(model: SessionFormatJsonObject, imageSize?: string): SessionFormatJsonObject {
+  function image2Data(model: SessionFormatJsonObject, imageSize?: string): Record<string, SessionFormatJsonValue> {
     return {
       jobId: 'job-1',
       prompt: 'a cat',
@@ -298,7 +298,7 @@ describe('released v2 Image2 checkpoints', () => {
       slots: Record<string, SessionFormatJsonValue>[],
     ) => void,
   ): SessionFormatJsonObject {
-    const data = structuredClone(image2Data(image2StandardModel)) as unknown as Record<string, SessionFormatJsonValue>
+    const data = structuredClone(image2Data(image2StandardModel))
     const snapshot = data['snapshot'] as Record<string, SessionFormatJsonValue>
     mutate(data, snapshot, snapshot['slots'] as Record<string, SessionFormatJsonValue>[])
     return data

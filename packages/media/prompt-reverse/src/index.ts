@@ -105,7 +105,7 @@ function isRetryableStatus(status: number): boolean {
  * @returns the delay, or `undefined` when absent or malformed.
  */
 function retryAfterMs(response: Response): number | undefined {
-  const raw = response.headers?.get('retry-after')?.trim()
+  const raw = response.headers.get('retry-after')?.trim()
   if (raw === undefined || raw.length === 0) return undefined
   const seconds = Number(raw)
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)

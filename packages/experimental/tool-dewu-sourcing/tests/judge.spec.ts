@@ -192,12 +192,10 @@ describe('judgeSameProduct', () => {
   })
 
   it('covers the response.text failure arm on a non-OK reply', async () => {
-    const response = {
-      ok: false,
-      status: 503,
-      text: () => Promise.reject(new Error('body gone')),
-    }
-    vi.stubGlobal('fetch', () => Promise.resolve(response as unknown as Response))
+    const body = new ReadableStream({
+      start: (controller) => { controller.error(new Error('body gone')) },
+    })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(body, { status: 503 })))
     await expect(judgeSameProduct(settings, 'key', query, candidates, new AbortController().signal))
       .resolves.toEqual({ kind: 'failed', reason: '同款判定 API 503：' })
   })
@@ -206,13 +204,13 @@ describe('judgeSameProduct', () => {
     const controller = new AbortController()
     const abortError = new Error('aborted body')
     abortError.name = 'AbortError'
-    vi.stubGlobal('fetch', () => Promise.resolve({
-      ok: true,
-      json: () => {
+    const body = new ReadableStream({
+      pull: () => {
         controller.abort()
         return Promise.reject(abortError)
       },
-    } as unknown as Response))
+    })
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(body)))
     await expect(judgeSameProduct(settings, 'key', query, candidates, controller.signal))
       .rejects.toBe(abortError)
   })

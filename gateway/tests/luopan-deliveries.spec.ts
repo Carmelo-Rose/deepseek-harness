@@ -8,11 +8,11 @@
  * collector is never allowed to name a tenant.
  */
 
-import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer, IncomingMessage, Server, ServerResponse, type OutgoingHttpHeader, type OutgoingHttpHeaders } from 'node:http'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough, Readable } from 'node:stream'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
@@ -20,7 +20,7 @@ import {
   BACKEND_DELIVERIES_PATH, handleLuopanDelivery, LUOPAN_TOKEN_HEADER,
 } from '../src/luopan-deliveries.ts'
 import { proxyHttp } from '../src/proxy.ts'
-import type { Supervisor, TenantBackend } from '../src/supervisor.ts'
+import { Supervisor, type TenantBackend } from '../src/supervisor.ts'
 
 const TOKEN = 'collector-shared-token'
 
@@ -40,6 +40,7 @@ function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ?
   const tokenFile = join(root, 'token')
   writeFileSync(tokenFile, `${TOKEN}\n`)
   return {
+    tenantRoot: join(root, 'tenants'),
     luopan: options.noTokenFile === true
       ? { tokenFile: '', lanes: {} }
       : {
@@ -52,38 +53,101 @@ function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ?
   } as GatewayConfig
 }
 
+/**
+ * A socket whose peer is the address the case names, which is the one fact the
+ * loopback fence reads off the connection.
+ */
+function socketAt(remoteAddress: string): Socket {
+  const socket = new Socket()
+  Object.defineProperty(socket, 'remoteAddress', { value: remoteAddress })
+  return socket
+}
+
 function request(
   method: string,
   body: unknown,
-  options: { token?: string, remoteAddress?: string, raw?: string } = {},
+  options: {
+    token?: string | undefined
+    remoteAddress?: string | undefined
+    raw?: string | undefined
+    url?: string
+    headers?: Record<string, string>
+  } = {},
 ): IncomingMessage {
+  const req = new IncomingMessage(socketAt(options.remoteAddress ?? '127.0.0.1'))
+  req.method = method
+  req.url = options.url ?? '/__gw/internal/luopan-deliveries'
+  req.headers = options.headers ?? (options.token === undefined ? {} : { [LUOPAN_TOKEN_HEADER]: options.token })
   const payload = options.raw ?? JSON.stringify(body)
-  const stream = Readable.from(payload === '' ? [] : [Buffer.from(payload)]) as unknown as IncomingMessage & {
-    headers: Record<string, string>
-  }
-  stream.method = method
-  stream.url = '/__gw/internal/luopan-deliveries'
-  stream.headers = options.token === undefined ? {} : { [LUOPAN_TOKEN_HEADER]: options.token }
-  Object.defineProperty(stream, 'socket', { value: { remoteAddress: options.remoteAddress ?? '127.0.0.1' } })
-  return stream
+  if (payload !== '') req.push(Buffer.from(payload))
+  req.push(null)
+  // Node reports a request its parser never marked `complete` as `aborted` when
+  // it auto-destroys after EOF, and `proxyHttp` destroys its upstream on `aborted`.
+  req.complete = true
+  return req
 }
 
-class Recorder {
+/**
+ * A real `ServerResponse` over an unconnected socket, with the writes recorded
+ * rather than serialized, so nothing reaches a wire. `completed` settles on
+ * `end` because a fire-and-forget caller such as `proxyHttp` returns nothing.
+ */
+class Recorder extends ServerResponse {
   status = 0
+  override headersSent = false
   headers: Record<string, string> = {}
   body = ''
-  headersSent = false
+  readonly completed = Promise.withResolvers<void>()
 
-  writeHead(status: number, headers: Record<string, string> = {}): this {
+  constructor() {
+    super(new IncomingMessage(new Socket()))
+  }
+
+  override writeHead(
+    status: number,
+    reasonOrHeaders?: string | OutgoingHttpHeaders | OutgoingHttpHeader[],
+    headers?: OutgoingHttpHeaders | OutgoingHttpHeader[],
+  ): this {
     this.status = status
-    Object.assign(this.headers, headers)
     this.headersSent = true
+    const record = typeof reasonOrHeaders === 'string' ? headers : reasonOrHeaders
+    if (record !== undefined) Object.assign(this.headers, record)
     return this
   }
 
-  end(chunk?: Buffer | string): void {
-    if (chunk !== undefined) this.body += chunk.toString('utf8')
+  override write(chunk: unknown): boolean {
+    this.body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
+    return true
   }
+
+  override end(chunk?: unknown): this {
+    if (chunk !== undefined) this.body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
+    this.completed.resolve()
+    return this
+  }
+}
+
+/**
+ * A `Supervisor` handing out the backends the case prepared: nothing spawns,
+ * and `asked` records the tenant names it was called with.
+ */
+class FakeSupervisor extends Supervisor {
+  constructor(
+    config: GatewayConfig,
+    private readonly backendFor: (user: string) => TenantBackend,
+    private readonly asked: string[] = [],
+  ) {
+    super(config)
+  }
+
+  override async ensureReady(user: string): Promise<TenantBackend> {
+    this.asked.push(user)
+    return this.backendFor(user)
+  }
+}
+
+function supervisorFor(config: GatewayConfig, backend: TenantBackend, seen: string[] = []): Supervisor {
+  return new FakeSupervisor(config, () => backend, seen)
 }
 
 interface CapturedDelivery {
@@ -121,23 +185,14 @@ async function fakeBackend(replyStatus = 200, replyBody = '{"reportId":"r1","ses
   return { backend, captured }
 }
 
-function supervisorFor(backend: TenantBackend, seen: string[]): Supervisor {
-  return {
-    ensureReady: async (user: string) => {
-      seen.push(user)
-      return backend
-    },
-    touch: () => undefined,
-  } as unknown as Supervisor
-}
-
 describe('handleLuopanDelivery', () => {
   it('rejects non-POST methods', async () => {
     const res = new Recorder()
     const seen: string[] = []
     const { backend } = await fakeBackend()
-    await handleLuopanDelivery(request('GET', {}, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor: supervisorFor(backend, seen),
+    const config = deployment()
+    await handleLuopanDelivery(request('GET', {}, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
     })
     expect(res.status).toBe(405)
     expect(seen).toEqual([])
@@ -146,8 +201,9 @@ describe('handleLuopanDelivery', () => {
   it('answers 404 when the endpoint is not configured', async () => {
     const res = new Recorder()
     const { backend } = await fakeBackend()
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res as never, {
-      config: deployment({ noTokenFile: true }), supervisor: supervisorFor(backend, []),
+    const config = deployment({ noTokenFile: true })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend),
     })
     expect(res.status).toBe(404)
   })
@@ -155,10 +211,11 @@ describe('handleLuopanDelivery', () => {
   it('answers 404 to a non-loopback caller even with a valid token', async () => {
     const res = new Recorder()
     const { backend } = await fakeBackend()
+    const config = deployment()
     await handleLuopanDelivery(
       request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN, remoteAddress: '192.168.1.66' }),
-      res as never,
-      { config: deployment(), supervisor: supervisorFor(backend, []) },
+      res,
+      { config, supervisor: supervisorFor(config, backend) },
     )
     expect(res.status).toBe(404)
   })
@@ -168,8 +225,8 @@ describe('handleLuopanDelivery', () => {
     const config = deployment()
     for (const token of [undefined, 'wrong-token']) {
       const res = new Recorder()
-      await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token }), res as never, {
-        config, supervisor: supervisorFor(backend, []),
+      await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token }), res, {
+        config, supervisor: supervisorFor(config, backend),
       })
       expect(res.status).toBe(401)
       expect(res.body).toBe('{"error":"unauthorized"}')
@@ -190,8 +247,8 @@ describe('handleLuopanDelivery', () => {
     for (const entry of cases) {
       const res = new Recorder()
       await handleLuopanDelivery(
-        request('POST', entry.body, { token: TOKEN, raw: entry.raw }), res as never,
-        { config, supervisor: supervisorFor(backend, []) },
+        request('POST', entry.body, { token: TOKEN, raw: entry.raw }), res,
+        { config, supervisor: supervisorFor(config, backend) },
       )
       expect(res.status).toBe(400)
     }
@@ -201,8 +258,9 @@ describe('handleLuopanDelivery', () => {
     const res = new Recorder()
     const seen: string[] = []
     const { backend } = await fakeBackend()
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'root', batchId: 'b1' }, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor: supervisorFor(backend, seen),
+    const config = deployment()
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'root', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
     })
     expect(res.status).toBe(400)
     expect(seen).toEqual([])
@@ -212,8 +270,9 @@ describe('handleLuopanDelivery', () => {
     const { backend, captured } = await fakeBackend()
     const seen: string[] = []
     const res = new Recorder()
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'main:run42:abc' }, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor: supervisorFor(backend, seen),
+    const config = deployment()
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'main:run42:abc' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
     })
     expect(seen).toEqual(['dashen'])
     expect(captured.path).toBe(BACKEND_DELIVERIES_PATH)
@@ -235,8 +294,9 @@ describe('handleLuopanDelivery', () => {
     const { backend, captured } = await fakeBackend()
     const seen: string[] = []
     const res = new Recorder()
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'acc', batchId: 'b-acc' }, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor: supervisorFor(backend, seen),
+    const config = deployment()
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'acc', batchId: 'b-acc' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
     })
     expect(res.status).toBe(200)
     expect(seen).toEqual(['fupei'])
@@ -246,8 +306,9 @@ describe('handleLuopanDelivery', () => {
   it('relays a backend failure status rather than inventing success', async () => {
     const { backend } = await fakeBackend(500, '{"error":"duplicate batch"}')
     const res = new Recorder()
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor: supervisorFor(backend, []),
+    const config = deployment()
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend),
     })
     expect(res.status).toBe(500)
     expect(res.body).toBe('{"error":"duplicate batch"}')
@@ -257,13 +318,6 @@ describe('handleLuopanDelivery', () => {
     const first = await fakeBackend(200, '{"reportId":"1","sessionId":"luopan-main-2026-09-23","url":"/?session=luopan-main-2026-09-23&report=1"}')
     const second = await fakeBackend(200, '{"reportId":"4","sessionId":"luopan-main-2026-09-23","url":"/?session=luopan-main-2026-09-23&report=4"}')
     const seen: string[] = []
-    const supervisor = {
-      ensureReady: async (user: string) => {
-        seen.push(user)
-        return user === 'admin' ? first.backend : second.backend
-      },
-      touch: () => undefined,
-    } as unknown as Supervisor
     const res = new Recorder()
     const config = deployment({
       lanes: {
@@ -276,7 +330,8 @@ describe('handleLuopanDelivery', () => {
         },
       },
     })
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b-two' }, { token: TOKEN }), res as never, { config, supervisor })
+    const supervisor = new FakeSupervisor(config, user => (user === 'admin' ? first.backend : second.backend), seen)
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b-two' }, { token: TOKEN }), res, { config, supervisor })
     expect(seen).toEqual(['admin', 'jalen'])
     expect(JSON.parse(first.captured.body)).toMatchObject({ user: 'admin', workspace: 'D:/t/admin/罗盘报告', batchId: 'b-two' })
     expect(JSON.parse(second.captured.body)).toMatchObject({ user: 'jalen', workspace: 'D:/t/jalen/罗盘报告', batchId: 'b-two' })
@@ -287,10 +342,6 @@ describe('handleLuopanDelivery', () => {
   it('fails the whole delivery when a later recipient refuses it, so the collector retries', async () => {
     const first = await fakeBackend()
     const second = await fakeBackend(400, '{"error":"workspace resolves to nothing"}')
-    const supervisor = {
-      ensureReady: async (user: string) => user === 'admin' ? first.backend : second.backend,
-      touch: () => undefined,
-    } as unknown as Supervisor
     const res = new Recorder()
     const config = deployment({
       lanes: {
@@ -298,7 +349,8 @@ describe('handleLuopanDelivery', () => {
         lanes: { main: { recipients: [{ user: 'admin', workspace: '' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] } },
       },
     })
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res as never, { config, supervisor })
+    const supervisor = new FakeSupervisor(config, user => (user === 'admin' ? first.backend : second.backend), [])
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, { config, supervisor })
     expect(first.captured.body).not.toBe('')
     expect(res.status).toBe(400)
     expect(res.body).toBe('{"error":"workspace resolves to nothing"}')
@@ -306,12 +358,12 @@ describe('handleLuopanDelivery', () => {
 
   it('answers 502 when the recipient backend will not start', async () => {
     const res = new Recorder()
-    const supervisor = {
-      ensureReady: async () => { throw new Error('role typo') },
-      touch: () => undefined,
-    } as unknown as Supervisor
-    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res as never, {
-      config: deployment(), supervisor,
+    const config = deployment()
+    const supervisor = new FakeSupervisor(config, () => {
+      throw new Error('role typo')
+    })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor,
     })
     expect(res.status).toBe(502)
     expect(res.body).toContain('role typo')
@@ -373,33 +425,21 @@ describe('proxyHttp header stripping', () => {
     const backend: TenantBackend = {
       user: 'dashen', home: '', port, cookies: new Map(), activeSockets: 0, lastActivity: 0, ready: true,
     }
-    const supervisor = {
-      touch: () => undefined,
-      storeCookies: () => undefined,
-    } as unknown as Supervisor
+    const supervisor = supervisorFor(deployment(), backend)
 
-    const stream = Readable.from([]) as unknown as IncomingMessage & { headers: Record<string, string> }
-    stream.method = 'GET'
-    stream.url = '/__luopan/internal/deliveries'
-    stream.headers = {
-      authorization: `Bearer ${TOKEN}`,
-      [LUOPAN_TOKEN_HEADER]: TOKEN,
-      accept: 'application/json',
-    }
+    const stream = request('GET', undefined, {
+      raw: '',
+      url: '/__luopan/internal/deliveries',
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        [LUOPAN_TOKEN_HEADER]: TOKEN,
+        accept: 'application/json',
+      },
+    })
     // A real stream sink: proxyHttp pipes the upstream response into it.
-    const sink = new PassThrough() as PassThrough & {
-      writeHead: (status: number, headers?: Record<string, string>) => PassThrough
-      headersSent: boolean
-    }
-    sink.headersSent = false
-    sink.writeHead = () => {
-      sink.headersSent = true
-      return sink
-    }
-    const done = new Promise<void>(settle => { sink.once('end', settle) })
-    sink.resume()
-    proxyHttp(stream, sink as never, backend, supervisor)
-    await done
+    const sink = new Recorder()
+    proxyHttp(stream, sink, backend, supervisor)
+    await sink.completed.promise
     expect(seenAuthorization).toBeUndefined()
     expect(seenToken).toBeUndefined()
   })

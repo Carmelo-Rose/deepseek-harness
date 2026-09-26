@@ -3,9 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
+
+/** The Session members this suite drives: its identity and the job events it appends. */
+interface SessionStandIn {
+  readonly id: SessionId
+  append(type: string, data: object): void
+}
 
 class AttachmentStub extends Service {
   constructor(ctx: Context) {
@@ -20,24 +26,24 @@ class ImageGenerationStub extends Service {
 }
 
 class SessionRegistryStub extends Service {
-  private readonly sessions = new Map<string, Session>()
+  private readonly sessions = new Map<string, SessionStandIn>()
 
   constructor(ctx: Context) {
     super(ctx, 'sessions')
   }
 
-  get(id: string): Session | undefined {
+  get(id: string): SessionStandIn | undefined {
     return this.sessions.get(id)
   }
 
-  add(session: Session): void {
+  add(session: SessionStandIn): void {
     this.sessions.set(session.id, session)
   }
 }
 
 interface CommandDefinition {
   readonly name: string
-  readonly handler: (input: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
+  readonly handler: (input: { agent: { session: SessionStandIn }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
 }
 
 class CommandsStub extends Service {
@@ -55,6 +61,19 @@ class CommandsStub extends Service {
   }
 }
 
+/**
+ * Load one `Service` stub as a plugin and return the instance it provided, so a
+ * test reads its own recording members instead of looking the name up again.
+ */
+async function mountService<S>(ctx: Context, Ctor: new (ctx: Context) => S): Promise<S> {
+  let service: S | undefined
+  await ctx.plugin((inner: Context) => {
+    service = new Ctor(inner)
+  })
+  if (service === undefined) throw new Error(`expected the ${Ctor.name} stub to mount`)
+  return service
+}
+
 async function mount(config: Config, options: { commands?: boolean } = {}): Promise<{
   ctx: Context
   fiber: Awaited<ReturnType<Context['plugin']>>
@@ -64,20 +83,18 @@ async function mount(config: Config, options: { commands?: boolean } = {}): Prom
   const ctx = new Context()
   await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
-  await ctx.plugin(SessionRegistryStub)
-  const sessions = ctx.get('sessions') as unknown as SessionRegistryStub
+  const sessions = await mountService(ctx, SessionRegistryStub)
   let commands: CommandsStub | undefined
   if (options.commands) {
-    await ctx.plugin(CommandsStub)
-    commands = ctx.get('commands') as unknown as CommandsStub
+    commands = await mountService(ctx, CommandsStub)
   }
   const fiber = await ctx.plugin(ProductPipeline, config)
   return commands === undefined ? { ctx, fiber, sessions } : { ctx, fiber, sessions, commands }
 }
 
-function session(id = 'session-1'): { value: Session; append: ReturnType<typeof vi.fn> } {
+function session(id = 'session-1'): { value: SessionStandIn; append: ReturnType<typeof vi.fn> } {
   const append = vi.fn()
-  return { value: { id, append } as unknown as Session, append }
+  return { value: { id: SessionId(id), append }, append }
 }
 
 function result() {

@@ -15,26 +15,100 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import type { ComposerTool, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
 
 import {
-  ProductPipelineChip, type ProductPipelineCandidateListing, type ProductPipelineChipProps,
+  ProductPipelineChip, type ProductPipelineChipProps,
 } from '../src/client/ProductPipelineChip.tsx'
 import * as ProductPipelineClient from '../src/client/index.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 
-/** Locale mock resolving the zh dictionary, with parameter interpolation. */
-function t(key: keyof typeof zh, params: Record<string, unknown> = {}): string {
-  let text = zh[key]
-  for (const [name, value] of Object.entries(params)) {
-    text = text.replace(`{${name}}`, String(value))
+/** The Session the composed chip is bound to, as the slot machinery passes it. */
+const SESSION = SessionId('session-1')
+
+/** The composer tool row this chip holds while the suite renders it. */
+const FOCUSED_ID: string | null = 'product-pipeline'
+
+/** The composer roster the framework publishes while this chip holds the tool row. */
+const TOOLS: readonly ComposerTool[] = [{ id: 'product-pipeline', label: '商品套图' }]
+
+/** An empty composer draft, so confirming fills it without the replace-existing-draft step. */
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
+// Any translate key resolves here, so a shared common-vocabulary key falls
+// through to its echo the way the locale service's lookup chain does.
+const templates: Readonly<Record<string, string>> = zh
+
+/** Locale mock resolving the zh dictionary, with `{param}` interpolation. */
+const t: TranslateNS<'productPipeline'> = (key, params) => {
+  const template = templates[key] ?? key
+  if (params === undefined) return template
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    const value = params[name]
+    return typeof value === 'string' ? value : whole
+  })
+}
+
+/** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
+function unused(): never {
+  throw new Error('framework seat unused by this chip')
+}
+
+/** A complete `InputActions`; only the draft write and submit carry the caller's implementation. */
+function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void): InputActions {
+  return {
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: onDraft,
+    addAttachments: () => false,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: onSubmit,
   }
-  return text
+}
+
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
+const standard = {
+  sessionId: SESSION,
+  useSession: unused,
+  useProjection: unused,
+  useConversation: unused,
+  useChat: unused,
+  useTrajectory: unused,
+  useInput: <S,>(select: (state: InputState) => S): S => select(INPUT_STATE),
+  inputActions: makeInputActions(() => undefined, () => undefined),
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
+
+/** The chip's inject face as its props declare it, minus the hooks compartment the renderer binds. */
+type ChipInjected = Pick<
+  ProductPipelineChipProps, 'getCachedCandidates' | 'listCandidates' | 'listTemplates' | 'setFocus'
+>
+
+/**
+ * Check the injected members the chip consumes. {@link StoredEntry} keeps the
+ * registrant's face as `Record<string, unknown>`, so nothing above this point
+ * proves a member is present or callable.
+ * @param face - the face returned by the registration's inject factory.
+ * @returns the same face, narrowed to the declared member set.
+ */
+function isChipInjected(face: Record<string, unknown>): face is ChipInjected {
+  const consumed = ['getCachedCandidates', 'listCandidates', 'listTemplates', 'setFocus']
+  return consumed.every(name => typeof face[name] === 'function')
 }
 
 const SLOTS = 'test-product-pipeline-client-slots'
@@ -163,27 +237,30 @@ describe('real Loader composition', () => {
     expect(remote.mounts).toHaveBeenCalledOnce()
     expect(chipEntry.component).toBe(ProductPipelineChip)
     expect(chipEntry.options.label).toBeDefined()
-    const injectFace = chipEntry.inject as unknown as
-      ((sessionId: string) => ProductPipelineCandidateListing & { setFocus: (id: string | null) => void }) | undefined
-    const injected = injectFace?.('session-1')
-    if (injected === undefined) throw new Error('expected the chip listing injection')
-    const store = createProductPipelineStore().create('session-1')
+    // `StoredEntry` keeps the inject factory with its declared parameters
+    // erased to `never[]`, so this restates the session-scoped call the
+    // registration declared; the face it returns stays erased and is checked.
+    if (typeof chipEntry.inject !== 'function') throw new Error('expected the chip listing injection')
+    const inject = chipEntry.inject as (sessionId: SessionId) => Record<string, unknown>
+    const injected = inject(SESSION)
+    if (!isChipInjected(injected)) throw new Error('expected the chip to inject its listing and focus face')
+    const store = createProductPipelineStore().create(SESSION)
     const setDraft = vi.fn()
     const submit = vi.fn()
     const Chip = chipEntry.component as typeof ProductPipelineChip
-    render(<Chip {...{
-      sessionId: 'session-1',
-      useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
-        useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
-      actions: store.actions,
-      useInput: <T,>(select: (state: { draft: string }) => T): T => select({ draft: '' }),
-      useToolFocus: (select: (id: string | null) => string | null): string | null => select('product-pipeline'),
-      useToolRoster: (select: (list: readonly { id: string; label: string }[]) => unknown): unknown =>
-        select([{ id: 'product-pipeline', label: '商品套图' }]),
-      t,
+    const props = {
+      ...standard,
       ...injected,
-      inputActions: { setDraft, submit, addImages: () => false, removeImage: () => undefined, pruneImages: () => undefined },
-    } as unknown as ProductPipelineChipProps} />)
+      useStore: <S,>(select: (state: ReturnType<typeof store.getSnapshot>) => S): S =>
+        useSyncExternalStore(fn => store.subscribe(fn), () => select(store.getSnapshot())),
+      actions: store.actions,
+      inputActions: makeInputActions(setDraft, submit),
+      pickAttachments: unused,
+      useToolFocus: <S,>(select: (id: string | null) => S): S => select(FOCUSED_ID),
+      useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+      t,
+    } satisfies ProductPipelineChipProps
+    render(<Chip {...props} />)
 
     fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
     await waitFor(() => { expect(screen.getByRole('radio', { name: /^sku-1/ })).toBeTruthy() })

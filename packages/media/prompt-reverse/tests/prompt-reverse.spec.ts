@@ -227,17 +227,15 @@ describe('requestReversePrompt failures', () => {
   it('does not rewrite an abort raised while reading the failure body', async () => {
     const abort = new Error('aborted')
     abort.name = 'AbortError'
-    const response = { ok: false, status: 500, text: () => Promise.reject(abort) } as unknown as Response
+    const response = new Response('server error', { status: 500 })
+    response.text = () => Promise.reject(abort)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
     await expect(requestReversePrompt(request())).rejects.toBe(abort)
   })
 
   it('swallows a non-abort failure while reading the failure body and keeps the status', async () => {
-    const response = {
-      ok: false,
-      status: 503,
-      text: () => Promise.reject(new TypeError('stream torn')),
-    } as unknown as Response
+    const response = new Response('gateway down', { status: 503 })
+    response.text = () => Promise.reject(new TypeError('stream torn'))
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
     await expect(requestReversePrompt(request())).rejects.toThrow('probe_tool: probe API 503: ')
   })
@@ -251,7 +249,8 @@ describe('requestReversePrompt failures', () => {
   it('rethrows an abort raised while decoding the body', async () => {
     const abort = new Error('aborted')
     abort.name = 'AbortError'
-    const response = { ok: true, json: () => Promise.reject(abort) } as unknown as Response
+    const response = new Response('{}', { status: 200 })
+    response.json = () => Promise.reject(abort)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
     await expect(requestReversePrompt(request())).rejects.toBe(abort)
   })
@@ -323,7 +322,7 @@ describe('requestReversePrompt retry', () => {
   it('stops waiting and rethrows an AbortError when the signal aborts mid-backoff', async () => {
     const controller = new AbortController()
     const fetchMock = vi.fn().mockImplementation(() => {
-      queueMicrotask(() => controller.abort())
+      queueMicrotask(() => { controller.abort() })
       return Promise.resolve(new Response('', { status: 429 }))
     })
     vi.stubGlobal('fetch', fetchMock)

@@ -5,8 +5,9 @@ import {
 import { createPortal } from 'react-dom'
 import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
-  IconRefreshOutlineRegular, ImageLightbox, Menu, useNearViewport, type MenuEntry,
+  IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import {
@@ -488,23 +489,8 @@ function useGalleryLightbox(
 
   const current = cursor === null ? undefined : images[cursor]
   const src = current === undefined ? undefined : frames.get(current.index)?.url
-  const lightbox = current !== undefined && src !== undefined
-    ? (
-      <ImageLightbox
-        src={src}
-        alt={current.image.name ?? t('gallery.image')}
-        labels={{
-          dialog: t('lightbox.dialog'),
-          close: t('lightbox.close'),
-          prev: t('lightbox.prev'),
-          next: t('lightbox.next'),
-        }}
-        onClose={close}
-        {...(cursor !== null && cursor > 0 ? { onPrev: () => { setCursor(cursor - 1) } } : {})}
-        {...(cursor !== null && cursor < images.length - 1 ? { onNext: () => { setCursor(cursor + 1) } } : {})}
-      />
-    )
-    : null
+  const lightbox = <Image2Lightbox src={src} name={current?.image.name} t={t} cursor={cursor}
+    total={images.length} onCursor={setCursor} onClose={close} />
 
   return { openAt, lightbox }
 }

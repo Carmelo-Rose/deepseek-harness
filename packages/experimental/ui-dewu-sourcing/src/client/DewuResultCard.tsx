@@ -225,6 +225,9 @@ export function DewuResultCard({ block, openFile, t }: DewuResultCardProps) {
   if (model.state === 'running') {
     return <p className={css.statusLine} aria-live="polite">{t('result.reading')}</p>
   }
+  if (model.state === 'running-other') {
+    return <p className={css.statusLine} aria-live="polite">{t('result.runningOther')}</p>
+  }
   if (model.state === 'ready' && model.result !== null) {
     return <ResultPanel result={model.result} openFile={openFile} t={t} />
   }

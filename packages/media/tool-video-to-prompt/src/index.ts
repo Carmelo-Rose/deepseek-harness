@@ -429,6 +429,8 @@ export function apply(ctx: Context, config: Config): void {
       + '用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；'
       + '用户给了本地视频文件路径时传 videoPath；两者恰好二选一。'
       + '不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。'
+      + '成功后拉片表、总结和提示词已在界面卡片里完整展示给用户：只回复一句话（例如共几个镜头、整体风格一句概括），'
+      + '不要复述拉片表、总结或提示词。'
       + '失败时把错误原文转述给用户并停下，不要改用 web_fetch、curl 或 pwsh 自己去抓页面。',
     parameters: {
       videoUrl: {
@@ -489,8 +491,6 @@ export function apply(ctx: Context, config: Config): void {
       const apiKey = resolveReversePromptApiKey(resolved, 'video_to_prompt', 'video-analysis')
       const videoUrl = await resolveVideoUrl(ctx, resolved, args, exec.signal)
       const analysis = await callVideoApi(resolved, apiKey, videoUrl, args.focus, exec.signal)
-      // The structured card is the user-visible result; a follow-up restatement duplicates it.
-      exec.concludeTurn()
       return { video: compactVideoRef(args), analysis }
     },
   }))

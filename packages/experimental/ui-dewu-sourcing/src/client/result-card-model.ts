@@ -8,48 +8,24 @@
  */
 
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import type {
+  DewuResultMeta,
+  DewuResultRow,
+  DewuResultRowStatus,
+} from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing/src/types.ts'
 
-/** Wire status buckets rendered by the result panel. */
-export type DewuResultRowStatus = 'ok' | 'dup' | 'error'
-
-/** One offer row the panel can safely render. */
-export interface DewuResultRow {
-  /** Stable offer id. */
-  readonly id: string
-  /** Absolute main-image path when present. */
-  readonly thumb?: string
-  /** Offer title. */
-  readonly title: string
-  /** Panel status bucket. */
-  readonly status: DewuResultRowStatus
-  /** Canonical 1688 detail URL. */
-  readonly url: string
-  /** Failure remark for `error` rows (no `reason：` prefix). */
-  readonly reason?: string
-}
-
-/** Structured envelope parsed from the job-output trailer. */
-export interface DewuResultMeta {
-  /** Discriminator. */
-  readonly kind: 'dewu-sourcing-results'
-  /** Wall-clock duration in milliseconds. */
-  readonly elapsedMs: number
-  /** Absolute report.csv path. */
-  readonly reportPath: string
-  /** Per-status counts. */
-  readonly counts: {
-    readonly ok: number
-    readonly dup: number
-    readonly error: number
-  }
-  /** Every concluded offer in screening order. */
-  readonly rows: readonly DewuResultRow[]
-}
+export type { DewuResultMeta, DewuResultRow, DewuResultRowStatus }
 
 /** Lifecycle + display model for one `job_output` call. */
 export interface DewuResultCardModel {
-  /** Call lifecycle derived from the durable call slice. */
-  readonly state: 'running' | 'ready' | 'error' | 'fallback'
+  /**
+   * Call lifecycle derived from the durable call slice. `running` and
+   * `running-other` both precede a result; `running-other` is a `job_output`
+   * poll for some other job kind (this card shadows the shared key for every
+   * background job, not only Dewu's), so it must not claim to be reading a
+   * Dewu result.
+   */
+  readonly state: 'running' | 'running-other' | 'ready' | 'error' | 'fallback'
   /** Parsed structured result when the trailer is well formed. */
   readonly result: DewuResultMeta | null
   /** Raw result text retained for error / non-dewu / malformed states. */
@@ -58,6 +34,9 @@ export interface DewuResultCardModel {
 
 const META_PREFIX = '<!--dsh-dewu-result:'
 const META_SUFFIX = '-->'
+
+/** Prefix `jobs.start({ kind: 'dewu-sourcing', ... })` mints every Dewu job id from. */
+const DEWU_JOB_ID_PREFIX = 'dewu-sourcing-'
 
 type CallBlock = ToolCallViewProps['block']
 
@@ -140,7 +119,8 @@ export function parseDewuResultMetaFromText(text: string): DewuResultMeta | null
   if (end < 0) return null
   const raw = text.slice(jsonStart, end)
   try {
-    return parseDewuResultMeta(JSON.parse(raw) as unknown)
+    const parsed: unknown = JSON.parse(raw)
+    return parseDewuResultMeta(parsed)
   } catch {
     return null
   }
@@ -158,12 +138,36 @@ function resultText(block: CallBlock): string | null {
 }
 
 /**
+ * Read the polled `job_id` from a dispatched (not yet settled) `job_output`
+ * call. Absent for a call still in `preparing`, before its arguments land.
+ * @param block - running call slice.
+ * @returns the job id, or null when it is not yet known or not well-formed.
+ */
+function runningJobId(block: CallBlock): string | null {
+  if (!('argsRaw' in block)) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(block.argsRaw)
+  } catch {
+    return null
+  }
+  const jobId = record(parsed)?.job_id
+  return typeof jobId === 'string' ? jobId : null
+}
+
+/**
  * Derive a result-card state from one frozen tool-call slice.
  * @param block - running call or settled result node.
  * @returns a safe card model with raw-text fallback where needed.
  */
 export function dewuResultCardModel(block: CallBlock): DewuResultCardModel {
-  if (!('kind' in block)) return { state: 'running', result: null, fallbackText: null }
+  if (!('kind' in block)) {
+    // This key is shared with every other job kind (bash, pwsh, subagent,
+    // workflow, …): only claim the Dewu-specific running copy once the
+    // polled job id proves this poll is actually a Dewu sourcing run.
+    const isDewuJob = runningJobId(block)?.startsWith(DEWU_JOB_ID_PREFIX) === true
+    return { state: isDewuJob ? 'running' : 'running-other', result: null, fallbackText: null }
+  }
   const fallbackText = resultText(block)
   if (block.isError) return { state: 'error', result: null, fallbackText }
   const result = fallbackText === null ? null : parseDewuResultMetaFromText(fallbackText)

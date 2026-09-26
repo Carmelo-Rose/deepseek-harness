@@ -49,8 +49,7 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
           : gallery.images.length === 0 ? 'failed'
             : gallery.failedSlots.length > 0 ? 'partial'
               : 'ok'
-  const callArgsRaw = 'call' in block ? block.call?.argsRaw : undefined
-  const argsRaw = ('argsRaw' in block ? block.argsRaw : callArgsRaw) || ''
+  const argsRaw = running ? block.phase === 'start' ? block.argsRaw : '' : (block.call?.argsRaw ?? '')
   const prompt = promptText(argsRaw)
   const status = reading === 'running' ? t('row.running')
     : reading === 'stopped' ? t('row.stopped')

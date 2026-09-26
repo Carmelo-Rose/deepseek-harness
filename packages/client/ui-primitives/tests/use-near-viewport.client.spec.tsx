@@ -4,11 +4,16 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useNearViewport } from '@deepseek-ai/dsh-client-ui-primitives'
 
-class IntersectionObserverStub {
+/** An `IntersectionObserver` whose deliveries the test drives by hand. */
+class IntersectionObserverStub implements IntersectionObserver {
   static instances: IntersectionObserverStub[] = []
 
   readonly observed = new Set<Element>()
   disconnected = false
+  readonly root: Element | Document | null = null
+  readonly rootMargin = ''
+  readonly scrollMargin = ''
+  readonly thresholds: readonly number[] = []
 
   constructor(
     private readonly callback: IntersectionObserverCallback,
@@ -18,12 +23,14 @@ class IntersectionObserverStub {
   }
 
   observe(element: Element): void { this.observed.add(element) }
+  unobserve(_element: Element): void {}
   disconnect(): void { this.disconnected = true }
+  takeRecords(): IntersectionObserverEntry[] { return [] }
 
   intersect(element: Element, isIntersecting: boolean): void {
     this.callback(
       [{ target: element, isIntersecting } as IntersectionObserverEntry],
-      this as unknown as IntersectionObserver,
+      this,
     )
   }
 }

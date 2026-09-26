@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import type { RunningToolCall } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -73,13 +74,13 @@ function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
   }
 }
 
-function props(block: ToolResultNode): Parameters<typeof VideoPromptRow>[0] {
+function props(block: ToolResultNode | RunningToolCall): Parameters<typeof VideoPromptRow>[0] {
   return {
+    useDisclosure,
     callId: block.callId,
     toolName: 'video_to_prompt',
-    block,
+    ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }),
     openFile: vi.fn(),
-    useDisclosure,
     t,
     renderSlot: () => null,
   } as Parameters<typeof VideoPromptRow>[0]
@@ -202,7 +203,7 @@ describe('VideoPromptRow output modules', () => {
       subCalls: [],
     }
     const runningView = render(
-      <VideoPromptRow {...props(result())} phase="start" block={running} renderSlot={renderSlot} />,
+      <VideoPromptRow {...props(running)} renderSlot={renderSlot} />,
     )
     expect(runningView.queryByText('音画总结')).toBeNull()
     runningView.unmount()

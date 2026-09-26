@@ -214,7 +214,7 @@ function sha256(bytes: Buffer): string {
  */
 export function calibratedShadowManifestSha256(bytes: Buffer): string {
   let value: unknown
-  try { value = JSON.parse(bytes.toString('utf8')) as unknown }
+  try { value = JSON.parse(bytes.toString('utf8')) }
   catch { throw new Error('product-pipeline: shadow preset manifest is not valid JSON') }
   return sha256(Buffer.from(JSON.stringify(value), 'utf8'))
 }
@@ -264,7 +264,7 @@ type UncheckedManifest = {
  */
 export function parseCalibratedShadowManifest(bytes: Buffer): CalibratedShadowManifest {
   let value: unknown
-  try { value = JSON.parse(bytes.toString('utf8')) as unknown }
+  try { value = JSON.parse(bytes.toString('utf8')) }
   catch { throw new Error('product-pipeline: shadow preset manifest is not valid JSON') }
   if (!value || typeof value !== 'object') throw new Error('product-pipeline: shadow preset manifest is malformed')
   const manifest = value as UncheckedManifest

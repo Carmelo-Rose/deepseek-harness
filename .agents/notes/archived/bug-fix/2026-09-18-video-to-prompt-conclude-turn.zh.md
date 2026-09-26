@@ -1,6 +1,7 @@
 # Agent Note: 视频反推在工具卡片处结束轮次
 
 Status: implemented
+Archived: 2026-09-25
 
 [English](2026-09-18-video-to-prompt-conclude-turn.md) | 中文
 

@@ -285,11 +285,17 @@ describe('submit transaction hardening', () => {
       signal: AbortSignal,
       projection?: SinkProjection,
     ) => Promise<SubmitOutcome>>(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
-    const inputTriggers = {
+    const inputTriggers: InputTriggerController = {
+      launcher: { getSnapshot: () => null, subscribe: () => () => {} },
+      lexicon: { getSnapshot: () => new Map<'/' | '@', readonly string[]>(), subscribe: () => () => {} },
       serializeReference,
       track: vi.fn(),
-      lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
-    } as unknown as InputTriggerController
+      arbitrate: () => { throw new Error('this submit path never arbitrates a key') },
+      onSpace: () => { throw new Error('this submit path never applies Space') },
+      adjudicate: () => { throw new Error('this submit path never adjudicates a line') },
+      openReference: () => { throw new Error('this submit path never opens a reference preview') },
+      toggleSource: () => { throw new Error('this submit path never toggles a trigger source') },
+    }
     const shell = new SessionInputShell({
       actx: {} as Context,
       inputTriggers: () => inputTriggers,

@@ -380,7 +380,7 @@ describe('planImage2Submission', () => {
     const overflow = planImage2Submission({
       draftText: '@第七张',
       references: [subjectRef(0, subject.id, '@第七张')],
-      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'].map((id): DraftAttachmentId => id as DraftAttachmentId),
       subjectOf: ref => registry.get(ref),
       mention,
       note,
@@ -390,7 +390,7 @@ describe('planImage2Submission', () => {
     const reserved = planImage2Submission({
       draftText: '围巾',
       references: [],
-      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'].map((id): DraftAttachmentId => id as DraftAttachmentId),
       subjectOf: () => undefined,
       mention,
       note,

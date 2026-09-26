@@ -62,12 +62,18 @@ function attachment(id: string, name: string): ComposerImageAttachment {
   }
 }
 
+/** One `slots.register` call: the entry's declaration plus its Component. */
+interface Registered {
+  name: string
+  inject?: (sessionId: SessionId) => unknown
+}
+
 function harness(options: {
   rail?: readonly ComposerImageAttachment[]
   history?: readonly unknown[]
 } = {}) {
   const rail = options.rail ?? [attachment('d1', 'hat.png')]
-  const register = vi.fn(() => () => undefined)
+  const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
   const removeReferences = vi.fn<(
     match: (reference: { readonly source: string; readonly ref: string }) => boolean,
   ) => number>(() => 1)
@@ -131,8 +137,7 @@ function harness(options: {
     },
     locale: { bind: () => t },
   } as never)
-  type Registered = [{ name: string; inject?: (sessionId: SessionId) => unknown }, unknown]
-  const calls = register.mock.calls as unknown as Registered[]
+  const calls = register.mock.calls
   const face = (name: string): unknown =>
     calls.find(([options_]) => options_.name === name)?.[0].inject?.(SESSION)
   return {
@@ -443,7 +448,7 @@ describe('composer subject wiring', () => {
       prompt: '@猫',
       draftText: '@猫',
       references: [subjectRef(0, 'image2-subject-1', '@猫')],
-      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'] as unknown as readonly DraftAttachmentId[],
+      imageIds: ['a', 'b', 'c', 'd', 'e', 'f'].map((id): DraftAttachmentId => id as DraftAttachmentId),
     })).resolves.toEqual({
       ok: false, message: 'Image2：参考图最多 6 张，当前 7 张',
     })

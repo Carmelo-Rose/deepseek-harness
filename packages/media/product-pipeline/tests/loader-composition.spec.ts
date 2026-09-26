@@ -182,20 +182,22 @@ describe('product-pipeline Loader composition', () => {
     context = new Context()
     context.baseUrl = pathToFileURL(root).href + '/'
     await context.plugin(Loader)
-    context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
       ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
       ['@deepseek-ai/dsh-image-generation', ImageGenerationService],
       ['@deepseek-ai/dsh-session', SessionStore],
       ['@deepseek-ai/dsh-product-pipeline', ProductPipeline],
     ])
-    context.loader.internal = {
-      version: 'v2',
-      async import(specifier: string) {
-        if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
-        return modules.get(specifier)
-      },
-    } as unknown as NonNullable<typeof context.loader.internal>
+    // A composition test has no Node internal loader to install as `loader.internal`,
+    // so the include resolves row specifiers through the source-plane map.
+    context.loader.builtins.include = class SourcePlaneInclude extends Include {
+      override import(name: string, getOuterStack?: () => string[]): unknown {
+        if (name.startsWith('.') || name.startsWith('cordis:')) return super.import(name, getOuterStack)
+        const resolved = modules.get(name)
+        if (resolved === undefined) throw new Error(`unexpected Loader import: ${name}`)
+        return resolved
+      }
+    }
     await context.loader.create({
       name: 'cordis:include',
       config: { path: pathToFileURL(configPath).href },

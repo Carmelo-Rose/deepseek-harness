@@ -11,7 +11,7 @@ import type { EntitlementUsageKey, EntitlementUsageRow } from './types.ts'
 export const entitlementUsageRowSchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   used: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-}) as unknown as z.ZodType<EntitlementUsageRow>
+}) satisfies z.ZodType<EntitlementUsageRow>
 
 /**
  * Daily usage counts keyed by `<entitlementKey>:<value>`.

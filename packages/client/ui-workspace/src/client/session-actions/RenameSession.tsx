@@ -9,7 +9,7 @@ import { Button, IconEditOutlineRegular, MenuItemButton, Modal } from '@deepseek
 import type {
   RenameSessionInjected, SessionMenuItemProps, SessionRenameDialogInjected, SessionRenameDialogProps, SessionRenameTarget,
 } from '../contract/slots.ts'
-import css from '../rows/WorkspaceBrowser.module.css'
+import { renameErrorClass, renameInputClass } from '../contract/styles.ts'
 
 /**
  * Menu row (order 200): ask for the rename dialog, seeded with the row's current title.
@@ -100,7 +100,7 @@ function RenameForm({ request, renameSession, onSettle, t }: {
       )}
     >
       <input
-        className={css.renameInput}
+        className={renameInputClass}
         value={draft}
         aria-label={t('field.sessionName')}
         autoFocus
@@ -116,7 +116,7 @@ function RenameForm({ request, renameSession, onSettle, t }: {
           }
         }}
       />
-      {error !== null && <div className={css.renameError} role="alert">{error}</div>}
+      {error !== null && <div className={renameErrorClass} role="alert">{error}</div>}
     </Modal>
   )
 }

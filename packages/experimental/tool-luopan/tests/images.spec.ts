@@ -208,7 +208,7 @@ describe('routeAcceptsImages', () => {
       ...provider === undefined ? {} : {
         agent: { session: { requestHeader: () => undefined }, options: { provider, model } },
       },
-    } as unknown as ToolRunContext
+    } as ToolRunContext
   }
 
   it('reports the route as text-only when no agent named one', async () => {
@@ -243,7 +243,7 @@ describe('routeAcceptsImages', () => {
         session: { requestHeader: () => ({ config: { provider: 'pinned', model: 'vision' } }) },
         options: { provider: 'deepseek', model: 'chat' },
       },
-    } as unknown as ToolRunContext
+    } as ToolRunContext
     expect(await routeAcceptsImages(ctx, pinned)).toBe(true)
   })
 })

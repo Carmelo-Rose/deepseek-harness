@@ -31,17 +31,22 @@ const provider = new DouyinVideoResolveProvider({
   browser: { enabled: false, timeoutMs: 5_000, settleMs: 0, headless: true, channel: 'chrome' },
 })
 
-/** Build a Response-like object the provider's fetch path accepts. */
+/**
+ * One fetch reply carrying the given body, status, and content type.
+ *
+ * Built on the platform `Response` so `status`, `headers`, and `arrayBuffer` keep
+ * their real semantics. `url` is the one fact only the fetch layer normally sets,
+ * and the resolver reads it to report the landed address.
+ */
 function reply(body: string | Uint8Array, init: { url?: string; type?: string; status?: number; contentLength?: number } = {}): Response {
-  const bytes = typeof body === 'string' ? new Uint8Array(Buffer.from(body)) : body
   const headers = new Headers(init.type === undefined ? {} : { 'content-type': init.type })
   if (init.contentLength !== undefined) headers.set('content-length', String(init.contentLength))
-  return {
-    url: init.url ?? '',
-    status: init.status ?? 200,
-    headers,
-    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  } as unknown as Response
+  const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body)
+  // A `Blob` carrier, because a string body makes `Response` default the content
+  // type to `text/plain` and these cases need a reply that carries none.
+  const response = new Response(new Blob([bytes]), { status: init.status ?? 200, headers })
+  Object.defineProperty(response, 'url', { value: init.url ?? '' })
+  return response
 }
 
 /** Route stubbed requests by URL prefix; unmatched URLs fail the test. */

@@ -431,10 +431,10 @@ export async function runSourcing(
   // because a settling judgement can still hand it a recheck.
   let inFlight = 0
   let wake: () => void = () => undefined
-  let changed = new Promise<void>(resolve => { wake = resolve })
+  let changed = new Promise<void>((resolve) => { wake = resolve })
   const notify = (): void => {
     const resolve = wake
-    changed = new Promise<void>(next => { wake = next })
+    changed = new Promise<void>((next) => { wake = next })
     resolve()
   }
   signal.addEventListener('abort', notify, { once: true })

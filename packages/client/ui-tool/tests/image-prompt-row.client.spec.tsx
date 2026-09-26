@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
+import type { RunningToolCall } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -31,13 +32,13 @@ function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
   }
 }
 
-function props(block: ToolResultNode): Parameters<typeof ImagePromptRow>[0] {
+function props(block: ToolResultNode | RunningToolCall): Parameters<typeof ImagePromptRow>[0] {
   return {
+    useDisclosure,
     callId: block.callId,
     toolName: 'image_to_prompt',
-    block,
+    ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }),
     openFile: vi.fn(),
-    useDisclosure,
     t,
     renderSlot: () => null,
   } as Parameters<typeof ImagePromptRow>[0]
@@ -67,9 +68,7 @@ describe('ImagePromptRow', () => {
     }
     const runningView = render(
       <ImagePromptRow
-        {...props(result())}
-        phase="start"
-        block={running}
+        {...props(running)}
         renderSlot={renderSlot}
       />,
     )

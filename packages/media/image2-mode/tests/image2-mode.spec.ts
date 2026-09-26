@@ -12,8 +12,10 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
+import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import Image2ModeService, {
   image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
@@ -294,7 +296,9 @@ describe('Image2ModeService', () => {
     if (title?.type !== 'session/title') return
     const now = new Date()
     const expected = `生成图片-${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-    expect(title.data).toMatchObject({ title: expected, messageSeqs: [], source: { kind: 'fallback' } })
+    // The `user` source is what the date title requires, not a label for who typed it:
+    // the session-title invariant rejects a citation-free `fallback` title.
+    expect(title.data).toMatchObject({ title: expected, messageSeqs: [], source: { kind: 'user' } })
 
     // A second generation on the same session must not overwrite the first date.
     await ctx.image2.generate({
@@ -809,7 +813,9 @@ describe('Image2ModeService', () => {
     expect(earlier.ok && later.ok).toBe(true)
     const after = await ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: true })
     expect(after.ok && after.value.favorite).toBe(true)
-    const table = (ctx.image2 as unknown as { table: { put: (id: unknown, row: unknown) => Promise<void> } }).table
+    // The history table is the service's private durable handle; a failing
+    // write has to be forced on that object itself.
+    const table = Reflect.get(ctx.image2, 'table') as KvTable<Image2JobId, Image2HistoryItem>
     vi.spyOn(table, 'put').mockRejectedValueOnce(new Error('disk'))
     await expect(ctx.image2.setFavorite({ jobId: first.value.jobId, favorite: false })).rejects.toThrow('disk')
   })

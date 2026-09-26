@@ -108,7 +108,7 @@ describe('video_to_prompt schema', () => {
     expect(parameters.required ?? []).toEqual([])
     expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'videoPath', 'videoUrl'])
     expect(schema!.description).toContain('失败时把错误原文转述给用户并停下')
-    expect(schema!.description).not.toContain('只回一句')
+    expect(schema!.description).toContain('只回复一句话（例如共几个镜头、整体风格一句概括），不要复述拉片表、总结或提示词')
   })
 })
 
@@ -162,7 +162,7 @@ describe('video_to_prompt source arguments', () => {
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
     expect(out.isError).toBeFalsy()
-    expect(out.concludesTurn).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(fs.resolve).not.toHaveBeenCalled()
     expect(fs.readBytes).not.toHaveBeenCalled()
     const body = requestBody(fetchMock)
@@ -641,6 +641,7 @@ describe('video_to_prompt vendor failures', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false,
       status: 500,
+      headers: new Headers(),
       text: async () => { throw new Error('disk full') },
     })))
     const out = await callThroughRetries({ videoUrl: 'https://cdn.example/clip.mp4' })
@@ -678,7 +679,7 @@ describe('video_to_prompt result projection', () => {
 
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
-    expect(out.concludesTurn).toBe(true)
+    expect(out.concludesTurn).toBeUndefined()
     expect(text(out)).toBe(ANSWER)
     const meta = out.meta as {
       shots: unknown[]

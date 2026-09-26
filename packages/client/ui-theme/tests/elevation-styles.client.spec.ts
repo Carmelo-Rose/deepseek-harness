@@ -217,6 +217,8 @@ describe('neutral solid borders are hairlines', () => {
   const RING_TRACKS = new Set([
     'boot-page.module.css .spinner',
     'GenerateImageRow.module.css .tileSpinner',
+    // The video row carries the same 22px ring as the image row's tile
+    // spinner, under its own file and class names.
     'GenerateVideoRow.module.css .spinner',
   ])
 

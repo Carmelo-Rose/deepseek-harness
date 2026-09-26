@@ -31,7 +31,7 @@ function props(block: unknown): Parameters<typeof GenerateVideoRow>[0] {
   return {
     callId: 'c1', toolName: 'generate_video', block, sessionId: 'session/one', t,
     openFile: vi.fn(), loadImage: vi.fn(),
-  } as unknown as Parameters<typeof GenerateVideoRow>[0]
+  } as Parameters<typeof GenerateVideoRow>[0]
 }
 
 describe('GenerateVideoRow', () => {

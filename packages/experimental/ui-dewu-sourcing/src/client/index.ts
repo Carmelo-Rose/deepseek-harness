@@ -50,6 +50,10 @@ export function apply(ctx: Context): void {
       clearSourcingFocus: () => { ctx.conversation.toolFocus.set(sessionId, null) },
     }),
   }, DewuCatalogCard))
+  // `client-ui-tool` owns the `job_output` key with its generic `DetailsRow` at the
+  // default priority 0. A keyed cell holds one entry per priority, and the lowest
+  // priority renders, so this shadows that row for every job-output call.
+  // `DewuResultCard` keeps non-Dewu jobs readable through its plain-text fallback.
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
     name: 'tool.call.toolview',
     key: 'job_output',
@@ -59,5 +63,4 @@ export function apply(ctx: Context): void {
     // plain text for non-Dewu job_output, so shadowing it is the intended layering.
     priority: -1,
   }, DewuResultCard))
-
 }

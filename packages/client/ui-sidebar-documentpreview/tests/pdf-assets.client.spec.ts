@@ -69,7 +69,7 @@ describe('PDF payload loading', () => {
     const { loadPdfPayload } = await freshAssets()
     const first = await loadPdfPayload()
     expect(await loadPdfPayload()).toBe(first)
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(PDF_PAYLOAD_PATH)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(PDF_PAYLOAD_PATH.slice(1))
     expect(first.workerSource).toBe(payload.workerSource)
     expect(first.assets).toEqual(assets)
   })

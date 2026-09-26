@@ -8,8 +8,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { Image2JobSlot, Image2PanelBox } from '@deepseek-ai/dsh-image2-mode/types'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import {
+  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+} from '@deepseek-ai/dsh-client-test-runtime'
+import type { Image2JobSlot, Image2PanelBox, Image2SplitId } from '@deepseek-ai/dsh-image2-mode/types'
 // Export discipline: packages/client/AGENTS.md.
 import { Image2SlotGallery } from '../src/client/ImageGallery.tsx'
 import { Image2SplitNode, type Image2SplitNodeProps } from '../src/client/Image2SplitNode.tsx'
@@ -33,6 +39,43 @@ const BOXES: readonly Image2PanelBox[] = [
   { left: 0, top: 0, width: 96, height: 100 },
   { left: 104, top: 0, width: 96, height: 100 },
 ]
+
+const SID = 's1' as SessionId
+
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
+/** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by the split Node')
+}
+
+/** Framework seats of a session-scope slot component; the split card reads none of them. */
+const standard: StandardPropsOf<'conversation.chat.node'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions: {
+    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: () => undefined,
+    addAttachments: () => true,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+  } satisfies InputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
 
 /** A promise the test settles by hand, to hold one step open. */
 function deferred<T>(): {
@@ -640,21 +683,35 @@ describe('panel split confirmation', () => {
 })
 
 describe('Image2SplitNode', () => {
-  const renderNode = (
+  const nodeProps = (
     panels: readonly ImageAttachmentRef[],
-    over: Record<string, unknown> = {},
-  ) => render(<Image2SplitNode {...{
+    over: Partial<Image2SplitNodeProps> = {},
+  ): Image2SplitNodeProps => ({
+    ...standard,
     node: {
       key: 'k', kind: 'image2-split', id: 'split-1', target: 'chat',
       anchorSeq: 2, location: { kind: 'unresolved' }, visibility: 'visible',
-      data: { splitId: 'split-1', source: image('sha256:src'), panels },
+      data: { splitId: 'split-1' as Image2SplitId, source: image('sha256:src'), panels },
     },
+    openSkill: () => undefined,
+    openFile: () => undefined,
+    inspectCall: undefined,
+    forkAt: () => undefined,
+    renderMessageImages: () => null,
+    fileMentions: () => undefined,
+    useTurnData: () => undefined,
+    useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     loadImage: vi.fn(async () => 'blob:panel'),
     useAsReference: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(async () => []), splitPanels: vi.fn(async () => undefined) },
     t,
     ...over,
-  } as unknown as Image2SplitNodeProps} />)
+  })
+
+  const renderNode = (
+    panels: readonly ImageAttachmentRef[],
+    over: Partial<Image2SplitNodeProps> = {},
+  ) => render(<Image2SplitNode {...nodeProps(panels, over)} />)
 
   it('shows the committed panels as ordinary gallery tiles', async () => {
     const view = renderNode([image('sha256:p1'), image('sha256:p2')])

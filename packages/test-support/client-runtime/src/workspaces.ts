@@ -22,6 +22,9 @@ type WorkspaceStub<Key extends WorkspaceAction> = (
   ...args: Parameters<IWorkspaces[Key]>
 ) => ReturnType<IWorkspaces[Key]>
 
+/** Fixed instant the inert default Workspace views carry. */
+const FIXTURE_INSTANT = '2026-01-01T00:00:00.000Z'
+
 /**
  * Workspaces test double. Implements the same IWorkspaces face features
  * receive as `ctx.workspaces`, so a production face change breaks this
@@ -99,7 +102,9 @@ export class TestWorkspaces implements IWorkspaces {
       title: input.name,
       path: `/managed/${input.name}`,
       sessionIds: [],
-    } as unknown as WorkspaceView
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /** Adopt a provider-issued managed candidate (recorded). */
@@ -112,7 +117,9 @@ export class TestWorkspaces implements IWorkspaces {
       title: String(input.candidateId),
       path: `/managed/${String(input.candidateId)}`,
       sessionIds: [],
-    } as unknown as WorkspaceView
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /**

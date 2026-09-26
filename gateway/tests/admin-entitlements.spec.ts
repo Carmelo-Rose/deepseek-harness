@@ -18,7 +18,7 @@ import { AdminAuthorizationError } from '../src/admin-authorization.ts'
 import {
   consoleRoleBases, createRole, deleteRole, type EntitlementCatalog, type EntitlementDraft,
   listRoles, loadConsoleState, loadEntitlementCatalog, renderRoleOverlay, resolveEntitlementSources,
-  validateEntitlements, writeRoleEntitlements,
+  toEntitlementDraft, validateEntitlements, writeRoleEntitlements,
 } from '../src/admin-entitlements.ts'
 import type { GatewayConfig } from '../src/config.ts'
 import { resolveRolePatches } from '../src/supervisor.ts'
@@ -176,6 +176,65 @@ describe('validating a draft against the catalog', () => {
       resetTimezone: 'Nowhere/Here',
     })
     expect(problems.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('interpreting a submitted request body', () => {
+  // The route hands these checks a `Record<string, unknown>` straight from
+  // `JSON.parse`, so every arm below is a body a caller can actually send.
+  it('accepts the draft the console submits, and keeps a number vocabulary numeric', () => {
+    expect(toEntitlementDraft({
+      allow: { 'image2.model': ['gpt-image-2.5'], 'image2.variants': [2] },
+      dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } },
+    })).toEqual({
+      allow: { 'image2.model': ['gpt-image-2.5'], 'image2.variants': [2] },
+      dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } },
+    })
+  })
+
+  it('keeps a submitted timezone', () => {
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: {}, resetTimezone: 'Asia/Shanghai' }))
+      .toEqual({ resetTimezone: 'Asia/Shanghai', allow: {}, dailyLimits: {} })
+  })
+
+  it('refuses a timezone that is not a string', () => {
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: {}, resetTimezone: 480 })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: {}, resetTimezone: {} })).toBeUndefined()
+  })
+
+  it('refuses an allow that is absent, null, an array, or a scalar', () => {
+    for (const allow of [undefined, null, ['image2.model'], 'image2.model', 1]) {
+      expect(toEntitlementDraft({ allow, dailyLimits: {} })).toBeUndefined()
+    }
+  })
+
+  it('refuses an allow entry that is not a list', () => {
+    expect(toEntitlementDraft({ allow: { 'image2.model': 'gpt-image-2.5' }, dailyLimits: {} })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: { 'image2.model': { 0: 'gpt-image-2.5' } }, dailyLimits: {} })).toBeUndefined()
+  })
+
+  it('refuses an allow value that is neither a string nor a number', () => {
+    expect(toEntitlementDraft({ allow: { 'image2.model': [null] }, dailyLimits: {} })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: { 'image2.model': [['gpt-image-2.5']] }, dailyLimits: {} })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: { 'image2.model': [true] }, dailyLimits: {} })).toBeUndefined()
+  })
+
+  it('refuses a dailyLimits that is absent, null, an array, or a scalar', () => {
+    for (const dailyLimits of [undefined, null, ['image2.model'], 'image2.model', 1]) {
+      expect(toEntitlementDraft({ allow: {}, dailyLimits })).toBeUndefined()
+    }
+  })
+
+  it('refuses a dailyLimits entry that is not a mapping', () => {
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': 5 } })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': [5] } })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': null } })).toBeUndefined()
+  })
+
+  it('refuses a limit that is not a number, and one that is not finite', () => {
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': { 'gpt-image-2.5': '5' } } })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': { 'gpt-image-2.5': Number.NaN } } })).toBeUndefined()
+    expect(toEntitlementDraft({ allow: {}, dailyLimits: { 'image2.model': { 'gpt-image-2.5': Number.POSITIVE_INFINITY } } })).toBeUndefined()
   })
 })
 
