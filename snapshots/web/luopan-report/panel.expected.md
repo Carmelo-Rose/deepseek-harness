@@ -1,6 +1,6 @@
 - heading "大盘 · 2026-09-22" [level=2]
-- paragraph: 异动 3 条 · 采集 4 类 · 失败 1 类
-- text: {{clock}} 执行完成 · 包含此前轮次积压
+- paragraph: 异动 3 · 类目 4 · 失败 1
+- text: {{clock}} 执行完成 · 含此前积压
 - button "追问报告"
 - group "罗盘报告":
   - button "异动明细" [pressed]
@@ -39,7 +39,7 @@
 - list:
   - listitem:
     - text: 示例商品 3 帽子 · 2026-09-22 加入
-    - button "追问这个商品"
+    - button "追问"
     - button "移除"
 - text: 1 件候选 按商品保存，跨报告保留
 - button "收起" [expanded]

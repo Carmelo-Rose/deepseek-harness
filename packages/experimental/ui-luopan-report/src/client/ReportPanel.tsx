@@ -297,8 +297,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
 
     <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters}
       picked={candidates === null ? null : picked} pending={pending}
-      onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct}
-      onCopy={(url) => { void copyText(url, 'copied') }} t={t} />
+      onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct} t={t} />
 
     {candidates !== null && candidates.length > 0 && <div className={css.dock}>
       {manage && <ul className={css.dockList}>{candidates.map(item => <li key={item.productId}>
@@ -337,7 +336,6 @@ interface ReportRowsProps {
   pending: ReadonlySet<string>
   onToggle: (row: ReportRow) => void
   onAsk: (row: ReportRow) => void
-  onCopy: (url: string) => void
 }
 
 /** Rows load page after page as the reader scrolls; a filter change remounts this list. */
@@ -419,7 +417,6 @@ function ReportRows(props: ReportRowsProps & Copy) {
 
 function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; start: number; measure: (element: Element | null) => void }) {
   const { row, t, picked } = props
-  const url = webUrl(row.url)
   const image = webUrl(row.image)
   const current = 'rank' in row ? row.rank : row.rankCurrent
   const isNew = 'eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new'
@@ -436,7 +433,7 @@ function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; st
       <div className={css.details}>
         <div className={css.title}>
           {isNew && <span className={css.badgeNew}>{t('newEntry')}</span>}
-          {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
+          <strong>{title}</strong>
         </div>
         <small>{[row.leafCategory || row.category, row.shop].filter(Boolean).join(' · ')}</small>
       </div>
@@ -457,8 +454,6 @@ function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; st
     </dl>
     <div className={css.ops}>
       <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
-      {url !== undefined && <button title={t('copyLink')} aria-label={t('copyLink')} onClick={() => { props.onCopy(url) }}><CopyIcon /></button>}
-      {url !== undefined && <a href={url} target="_blank" rel="noopener noreferrer" title={t('openProduct')} aria-label={t('openProduct')}><OpenIcon /></a>}
     </div>
   </article>
 }
@@ -469,12 +464,4 @@ function SearchIcon() {
 
 function AskIcon() {
   return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" strokeLinejoin="round" /></svg>
-}
-
-function CopyIcon() {
-  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 3.5v-1h-8v8h1" /></svg>
-}
-
-function OpenIcon() {
-  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5V13h-8.5V4.5H6.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }

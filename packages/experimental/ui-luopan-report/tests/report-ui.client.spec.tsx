@@ -202,7 +202,7 @@ describe('Luopan report sidebar', () => {
 
     expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
     await waitFor(() => { expect(api.events).toHaveBeenCalled() })
-    fireEvent.click(screen.getByRole('button', { name: '追问' }))
+    fireEvent.click(screen.getByRole('button', { name: '追问报告' }))
 
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('reportId="1"'))
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('当前名次靠前'))

@@ -222,15 +222,15 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
 
   it.skipIf(MODE === 'record')('renders the persisted delivery summary in the conversation', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-luopan-report'))
-    expect(await page.getByText('异动 3 条 · 采集 4 类 · 失败 1 类').count()).toBe(1)
-    expect(await page.getByText('包含此前轮次积压').count()).toBe(1)
+    expect(await page.getByText('异动 3 · 类目 4 · 失败 1').count()).toBe(1)
+    expect(await page.getByText('含此前积压').count()).toBe(1)
     expect(await page.getByText('配饰 2').count()).toBe(1)
     expect(await page.getByRole('button', { name: '查看完整报告' }).count()).toBe(1)
 
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
     await page.goto(new URL(deliveryResult!.url, scaffold!.baseUrl).toString(), { waitUntil: 'load' })
-    await page.getByText('异动 3 条 · 采集 4 类 · 失败 1 类', { exact: true }).first().waitFor({ timeout: 20_000 })
+    await page.getByText('异动 3 · 类目 4 · 失败 1', { exact: true }).first().waitFor({ timeout: 20_000 })
     await page.getByText(/共 3 条/).waitFor({ timeout: 20_000 })
     expect(await page.getByRole('alertdialog', { name: '罗盘报告' }).count()).toBe(0)
     expect(await page.getByText('无法读取报告，请确认登录账号或稍后重试。', { exact: true }).count()).toBe(0)
