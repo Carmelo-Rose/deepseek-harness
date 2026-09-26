@@ -19,6 +19,12 @@ export const REPORT_META_PATH = '/__luopan/report/meta'
 export const REPORT_EVENTS_PATH = '/__luopan/report/events'
 /** Paged board snapshot of one published report card. */
 export const REPORT_BOARD_PATH = '/__luopan/report/board'
+/** The tenant's saved candidates of the report's lane. */
+export const CANDIDATES_LIST_PATH = '/__luopan/candidates/list'
+/** Save one product as a candidate of the report's lane. */
+export const CANDIDATES_PUT_PATH = '/__luopan/candidates/put'
+/** Remove one product from the candidates of the report's lane. */
+export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
 
 /** Every report data request carries the report's coordinates. */
 export interface ReportAccessRequest {
@@ -50,6 +56,8 @@ export interface ReportMetaReply {
   scopePrefixes: string[]
   /** Boards the batch's rounds captured, for the snapshot view's selector. */
   scopes: string[]
+  /** Board → frozen event count, for the detail view's board chips. */
+  scopeCounts: Record<string, number>
   /** Event types present in the collector's vocabulary, for the detail view's filter. */
   eventTypes: string[]
 }
@@ -58,6 +66,8 @@ export interface ReportMetaReply {
 export interface ReportEventsRequest extends ReportAccessRequest {
   /** Restrict to one round of a multi-round batch. */
   runId?: string
+  /** Exact board; must lie inside the lane's scope prefix. */
+  scopeKey?: string
   eventType?: string
   /** Category substring matched against the four category-name columns. */
   category?: string
@@ -98,4 +108,65 @@ export interface ReportBoardReply {
   nextCursor: string | null
   /** The round the rows actually belong to (echoed after defaulting). */
   runId: string
+}
+
+/**
+ * One product a reader kept for follow-up. Candidates belong to the tenant
+ * and the lane, not to one report: the same product stays selected across
+ * every daily report of that lane, which is what a later watch list builds on.
+ */
+export interface LuopanCandidate {
+  /** Delivery lane the product was picked from, e.g. `acc`. */
+  lane: string
+  /** Douyin product id; the candidate's identity inside its lane. */
+  productId: string
+  /** Board the product was picked on, e.g. `video_acc_帽子`. */
+  scopeKey: string
+  title: string
+  shop: string
+  /** Leaf category name as the row carried it. */
+  category: string
+  url: string
+  image: string
+  /** Rank on that board when picked; absent when the row carried none. */
+  rank?: number
+  /** Masked payment-amount band when picked. */
+  payAmount: string
+  /** Price text or price range when picked. */
+  price: string
+  /** Epoch milliseconds of the pick. */
+  addedAt: number
+  /** The report the product was picked from. */
+  source: { sessionId: string; reportId: string; date: string }
+}
+
+/** Product fields the browser supplies; the host adds lane, time, and source. */
+export type LuopanCandidateInput = Omit<LuopanCandidate, 'lane' | 'addedAt' | 'source'>
+
+/** `POST CANDIDATES_LIST_PATH` body: any report of the lane authorizes it. */
+export type CandidatesListRequest = ReportAccessRequest
+
+/** The lane's candidates, newest pick first. */
+export interface CandidatesListReply {
+  candidates: LuopanCandidate[]
+}
+
+/** `POST CANDIDATES_PUT_PATH` body. */
+export interface CandidatesPutRequest extends ReportAccessRequest {
+  candidate: LuopanCandidateInput
+}
+
+/** The stored record. */
+export interface CandidatesPutReply {
+  candidate: LuopanCandidate
+}
+
+/** `POST CANDIDATES_REMOVE_PATH` body. */
+export interface CandidatesRemoveRequest extends ReportAccessRequest {
+  productId: string
+}
+
+/** Whether a record existed. */
+export interface CandidatesRemoveReply {
+  removed: boolean
 }

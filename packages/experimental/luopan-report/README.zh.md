@@ -45,7 +45,9 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 -----
 
-浏览器数据接口 `POST /__luopan/report/meta`、`/events`、`/board` 要求 `sessionId`、`reportId`、连接信任校验以及本租户任务中已发布的报告。不存在的任务会被拒绝而不会被创建；异动限定在固化批次内，榜单限定在批次轮次和已发布的范围内。`luopanReportAccess` 为模型工具提供相同授权。第 2 版投影从发布事件重建每份报告的授权前缀。[ui-luopan-report](../ui-luopan-report/README.zh.md) 负责卡片、分页和深链接导航。
+浏览器数据接口 `POST /__luopan/report/meta`、`/events`、`/board` 要求 `sessionId`、`reportId`、连接信任校验以及本租户任务中已发布的报告。不存在的任务会被拒绝而不会被创建；异动限定在固化批次内，榜单限定在批次轮次和已发布的范围内。两种视图都接受线路前缀内的精确 `scopeKey`，meta 还返回 `scopeCounts`，即批次内每个榜单的固化异动数。
+
+候选接口 `POST /__luopan/candidates/list`、`/put`、`/remove` 使用相同的坐标和校验。线路取自已授权报告的批次，从不取自请求；候选存放在 `luopan_candidates` 存储域中，以 `<lane>:<productId>` 为键，因此一次选择由本租户该线路的所有报告共享。`put` 校验并限制商品字段（数字商品 ID、文本长度上限、每条线路最多 500 件候选），同一商品再次加入时保留首次加入的时间和来源报告；`remove` 返回记录是否存在；`list` 按加入时间从新到旧返回该线路的候选。只有组合提供 `storageDomain` 时才注册这些接口；否则它们返回 404，面板隐藏候选控件。`luopanReportAccess` 为模型工具提供相同授权。第 2 版投影从发布事件重建每份报告的授权前缀。[ui-luopan-report](../ui-luopan-report/README.zh.md) 负责卡片、分页和深链接导航。
 
 <a id="config"></a>
 ## 配置
@@ -111,6 +113,6 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 批次账表（`report_delivery` 等）位于采集端数据库，经由 `@deepseek-ai/dsh-experimental-tool-luopan` 的 `db.ts` 查询——那是 `compass.db` 访问的唯一归宿；账表尚不存在的数据库读作「无批次」而不是报错。幂等状态是 host 侧 Session 投影（从不发给客户端），遵循仓库「resume 后的状态来自投影而非同步事件日志读取」的规则。追加 `luopan/report-published` 时，Session 列表活跃度会由 `packages/api/session-controller/src/list.ts` 中的事件处理器更新；它与 `image2/job-start` 使用相同的活跃度规则。
 
-不发布运行时不变量伴随包；本包注册投影、投递和授权读取接口，没有采集库的独立可变副本。
+不发布运行时不变量伴随包；本包注册投影、投递接口、授权读取接口，以及基于一个存储域的候选接口；没有采集库的独立可变副本，候选记录也没有可能分叉的第二份副本。
 
 </details>

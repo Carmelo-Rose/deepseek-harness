@@ -2,7 +2,7 @@
   "name": "@fixture/luopan-report-web-bundle",
   "version": "0.0.1",
   "private": true,
-  "description": "Web e2e composition for the Luopan report card and delivery route.",
+  "description": "Web e2e composition for Luopan report delivery, the reader panel, and candidates.",
   "type": "module",
   "main": "index.js",
   "dsh": {

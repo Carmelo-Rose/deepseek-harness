@@ -19,8 +19,16 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import * as LuopanReport from '../src/index.ts'
+import {
+  CANDIDATES_LIST_PATH,
+  CANDIDATES_PUT_PATH,
+  CANDIDATES_REMOVE_PATH,
+} from '../src/report-api.ts'
 
 const TOKEN = 'luopan-test-token'
 const BATCH_ID = 'batch-test-1'
@@ -37,7 +45,7 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { workspaceRegistry?: object; created?: unknown[] } = {}): Promise<{
+async function boot(options: { workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
@@ -89,6 +97,17 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[] }
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
+    ...options.storage === true
+      ? [
+          "- name: '@deepseek-ai/dsh-storage'",
+          "- name: '@deepseek-ai/dsh-storage-json'",
+          '  config:',
+          `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
+          "- name: '@deepseek-ai/dsh-storage-domain'",
+          '  config:',
+          "    backend: 'json'",
+        ]
+      : [],
     "- name: '@deepseek-ai/dsh-experimental-luopan-report'",
     '  config:',
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
@@ -130,6 +149,9 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[] }
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@deepseek-ai/dsh-session-title', SessionTitleService],
     ['@deepseek-ai/dsh-host-webserver', WebServer],
+    ['@deepseek-ai/dsh-storage', Storage],
+    ['@deepseek-ai/dsh-storage-json', StorageJson],
+    ['@deepseek-ai/dsh-storage-domain', StorageDomain],
     ['@deepseek-ai/dsh-experimental-luopan-report', LuopanReport],
   ])
   // The Loader reads this table only through `import`; the other module-loader
@@ -276,5 +298,48 @@ describe('luopan report delivery route (real Loader composition)', () => {
     expect(response.status).toBe(401)
     await expect(response.json()).resolves.toEqual({ error: 'unauthorized' })
     expect(context?.sessions.get(SessionId('luopan-main-2026-09-22'))).toBeUndefined()
+  })
+
+  it('stores, lists, and removes lane candidates, authorizing every call by report', async () => {
+    const app = await boot({ storage: true })
+    const delivered = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+    expect(delivered.status).toBe(200)
+    const post = (path: string, body: object) => fetch(`${app.base}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1', ...body }),
+    })
+    const candidate = {
+      productId: '3842026839694508335', scopeKey: 'video_order_配饰', title: '网纱蝴蝶结丝巾', shop: '梵奇烈服配',
+      category: '丝巾', url: 'https://example.test/p', image: '', rank: 12, payAmount: '5000~7500', price: '¥21-¥44.8',
+    }
+
+    const put = await post(CANDIDATES_PUT_PATH, { candidate })
+    expect(put.status).toBe(200)
+    await expect(post(CANDIDATES_LIST_PATH, {}).then(response => response.json())).resolves.toMatchObject({
+      candidates: [{ ...candidate, lane: 'main', source: { sessionId: 'luopan-main-2026-09-22', reportId: '1', date: '2026-09-22' } }],
+    })
+    expect((await post(CANDIDATES_PUT_PATH, { candidate: { ...candidate, productId: 'not-an-id' } })).status).toBe(400)
+    expect((await post(CANDIDATES_LIST_PATH, { reportId: '2' })).status).toBe(404)
+
+    await expect(post(CANDIDATES_REMOVE_PATH, { productId: candidate.productId }).then(response => response.json()))
+      .resolves.toEqual({ removed: true })
+    await expect(post(CANDIDATES_LIST_PATH, {}).then(response => response.json())).resolves.toEqual({ candidates: [] })
+  })
+
+  it('serves no candidate routes when the composition has no storage domain', async () => {
+    const app = await boot()
+    const response = await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })
+    expect(response.status).toBe(404)
   })
 })

@@ -1,0 +1,47 @@
+- heading "大盘 · 2026-09-22" [level=2]
+- paragraph: 异动 3 条 · 采集 4 类 · 失败 1 类
+- text: {{clock}} 执行完成 · 包含此前轮次积压
+- button "追问报告"
+- group "罗盘报告":
+  - button "异动明细" [pressed]
+  - button "榜单快照"
+- text: 采集轮次
+- combobox "采集轮次":
+  - option "09-22 {{clock}}" [selected]
+- text: 搜索商品标题
+- searchbox "搜索商品标题"
+- group "排序":
+  - button "升幅" [pressed]
+  - button "名次"
+- text: 异动类型
+- combobox "异动类型":
+  - option "+ 异动类型" [selected]
+  - option "上升 150+"
+  - option "上升 100+"
+  - option "上升 50+"
+  - option "新进榜"
+- group "榜单":
+  - button "全部 3"
+  - button "帽子 1" [pressed]
+  - button "配饰 2"
+- status: 共 1 条 · 已加载 1
+- article:
+  - strong: 示例商品 3
+  - text: 配饰 · 示例店铺
+  - strong: "#3"
+  - text: "↑50 上轮 #53"
+  - button "移出候选" [pressed]: ✓ 候选
+  - term: 价格
+  - definition: ¥99
+  - term: 支付金额区间
+  - definition: 2500~5000
+- text: 已全部载入
+- list:
+  - listitem:
+    - text: 示例商品 3 帽子 · 2026-09-22 加入
+    - button "追问这个商品"
+    - button "移除"
+- text: 1 件候选 按商品保存，跨报告保留
+- button "收起" [expanded]
+- button "复制表格"
+- button "追问 1 件"

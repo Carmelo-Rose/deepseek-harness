@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/luopan-report/README.md
-README.md: f56628d5c6d8cc8ad655a5a7138d9464dc10bbed
-README.zh.md: 9ffcea8cb35e32b0b20ad70a85dcf163d4a533be
+README.md: 4f2572f61624a9f82a80f3aa55a70e6f9320df88
+README.zh.md: 276c6f367905927d043a734b8011872f6c324a81

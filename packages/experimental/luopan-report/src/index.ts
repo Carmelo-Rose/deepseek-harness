@@ -64,6 +64,7 @@ import type {} from '@deepseek-ai/dsh-experimental-tool-luopan/report-access'
 import type { LuopanReportPublished } from './types.ts'
 import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } from './report-data.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
+import { registerCandidateRoutes } from './candidates.ts'
 
 export type { LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
 
@@ -323,6 +324,11 @@ export function apply(ctx: Context, config: Config): void {
   }, 'luopan-report: compass.db connection')
 
   registerReportDataRoutes(ctx, database)
+  // Candidates need durable tenant storage; a composition without it serves
+  // the report routes alone, and the panel hides its candidate controls.
+  ctx.inject(['storageDomain'], (scope: Context) => {
+    registerCandidateRoutes(scope, database)
+  })
   ctx.provide('luopanReportAccess', {
     resolve: async (sessionId, reportId) => {
       const { batch, runIds, scopePrefixes } = await authorizeReportAccess(ctx, database, sessionId, reportId)

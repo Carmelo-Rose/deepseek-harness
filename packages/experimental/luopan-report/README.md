@@ -45,7 +45,9 @@ The gateway already stripped this header from every browser-relayed request, so 
 
 -----
 
-The browser data routes `POST /__luopan/report/meta`, `/events`, and `/board` require `sessionId` and `reportId`, the connection trust checks, and an existing published report in this tenant. They refuse missing Sessions without creating one, constrain event rows to the frozen batch, and constrain board queries to the batch rounds and published scope. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, pagination, and deep-link navigation.
+The browser data routes `POST /__luopan/report/meta`, `/events`, and `/board` require `sessionId` and `reportId`, the connection trust checks, and an existing published report in this tenant. They refuse missing Sessions without creating one, constrain event rows to the frozen batch, and constrain board queries to the batch rounds and published scope. Both views accept an exact `scopeKey` inside the lane's prefix, and meta answers `scopeCounts`, the batch's frozen event count per board.
+
+The candidate routes `POST /__luopan/candidates/list`, `/put`, and `/remove` take the same coordinates and checks. The lane comes from the authorized report's batch, never from the request, and candidates are stored in the `luopan_candidates` storage domain keyed by `<lane>:<productId>`, so one pick is shared by every report of that lane in this tenant. `put` validates and bounds the product fields (numeric product id, text length limits, at most 500 candidates per lane) and keeps the first pick's time and source report when the product is picked again; `remove` answers whether a record existed; `list` answers the lane's candidates newest first. The routes register only when the composition provides `storageDomain`; without it they answer 404 and the panel hides its candidate controls. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, pagination, and deep-link navigation.
 
 <a id="config"></a>
 ## Config
@@ -111,6 +113,6 @@ Tool reads append normal Session request/result history and do not invalidate ex
 
 The batch ledger tables (`report_delivery` etc.) live in the collector's database and are queried through `@deepseek-ai/dsh-experimental-tool-luopan`'s `db.ts`, the single home of `compass.db` access; a database whose ledger tables do not exist yet reads as "no batches" rather than failing. The idempotency state is a host-only Session projection (never sent to clients), following the repository's rule that resumed state comes from projections rather than synchronous event-log reads. Session-list recency advances when `luopan/report-published` is appended, through the event handler in `packages/api/session-controller/src/list.ts`; it uses the same activity rule as `image2/job-start`.
 
-No runtime invariant companion is published; the package registers one projection and one route and authorized read routes; it owns no independently mutable replica of the collector data.
+No runtime invariant companion is published; the package registers one projection, one delivery route, authorized read routes, and the candidate routes over one storage domain; it owns no independently mutable replica of the collector data, and the candidate records have no second copy to diverge from.
 
 </details>

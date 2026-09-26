@@ -996,7 +996,7 @@ export interface Config {
 }
 ```
 
-Source: [`packages/experimental/luopan-report/src/index.ts:96`](../packages/experimental/luopan-report/src/index.ts)
+Source: [`packages/experimental/luopan-report/src/index.ts:97`](../packages/experimental/luopan-report/src/index.ts)
 
 <a id="deepseek-aidsh-experimental-ptc-runtime-python"></a>
 

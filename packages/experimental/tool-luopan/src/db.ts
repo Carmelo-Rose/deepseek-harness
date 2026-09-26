@@ -932,6 +932,8 @@ export interface ReportEventQuery {
   batchId: string
   /** 只看批次内某一轮（多轮合并批次用）。 */
   runId?: string
+  /** 精确 scope_key（只看某个榜）。 */
+  scopeKey?: string
   /** 精确事件类型。 */
   eventType?: string
   /** 类目子串（匹配四级类目名列）。 */
@@ -957,6 +959,10 @@ function reportEventClause(query: ReportEventQuery): Clause {
   if (query.runId !== undefined) {
     conditions.push('e.run_id = ?')
     params.push(query.runId)
+  }
+  if (query.scopeKey !== undefined) {
+    conditions.push('e.scope_key = ?')
+    params.push(query.scopeKey)
   }
   if (query.eventType !== undefined) {
     conditions.push('e.event_type = ?')
@@ -1014,6 +1020,25 @@ export function countReportBatchEvents(db: DatabaseSync, query: ReportEventQuery
     + ` WHERE ${clause.sql}`,
   ).get(...clause.params) as Record<string, unknown>
   return Number(row.total)
+}
+
+/**
+ * Count a batch's frozen events per board, for the report UI's board chips.
+ * @param db - open read-only connection.
+ * @param query - batch and the lane's authorized scope prefix.
+ * @returns scope key → event count, boards without events omitted.
+ */
+export function countReportBatchEventsByScope(
+  db: DatabaseSync,
+  query: { batchId: string; scopePrefix: string },
+): Record<string, number> {
+  if (!hasReportDeliveryTables(db)) return {}
+  const clause = reportEventClause({ ...query, sort: 'delta', offset: 0, limit: 0 })
+  const rows = db.prepare(
+    'SELECT e.scope_key AS scope_key, count(*) AS total FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
+    + ` WHERE ${clause.sql} GROUP BY e.scope_key ORDER BY e.scope_key`,
+  ).all(...clause.params) as Array<Record<string, unknown>>
+  return Object.fromEntries(rows.map(row => [textOf(row.scope_key), Number(row.total)]))
 }
 
 /** 榜单快照查询：一轮快照的扁平行 + scope/类目/搜索筛选 + offset 分页。 */

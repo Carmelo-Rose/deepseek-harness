@@ -2,7 +2,8 @@
  * Browser-facing report data routes: the paged reads behind the
  * `ui-luopan-report` conversation card's full-report panel.
  *
- * Three POST routes — meta, events, board — all guarded the same two ways:
+ * Three POST routes — meta, events, board — all guarded the same two ways
+ * (the candidate routes in `candidates.ts` reuse the same skeleton):
  * the composition's `connection` trust fence (Host/Origin plus the backend
  * login cookie, which the gateway relays on the browser's behalf) answers
  * before anything else, and then the report coordinates are authorized
@@ -24,6 +25,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import {
   EVENT_TYPES,
   countReportBatchEvents,
+  countReportBatchEventsByScope,
   countReportBoardRows,
   getReportBatch,
   getReportBatchRunIds,
@@ -173,8 +175,14 @@ function runIdOf(body: Record<string, unknown>, runIds: readonly string[]): stri
   return runId
 }
 
-/** The shared route skeleton: method, fence, body, then the route's own work. */
-async function serve(
+/**
+ * The shared route skeleton: method, fence, body, then the route's own work.
+ * @param ctx - plugin context carrying the connection fence and logger.
+ * @param req - incoming request.
+ * @param res - response target.
+ * @param work - the route's own work over the parsed JSON body.
+ */
+export async function serve(
   ctx: Context,
   req: IncomingMessage,
   res: ServerResponse,
@@ -213,8 +221,12 @@ async function serve(
   }
 }
 
-/** The coordinates every route body must carry. */
-function accessOf(body: Record<string, unknown>): { sessionId: string; reportId: string } {
+/**
+ * The coordinates every route body must carry.
+ * @param body - parsed request body.
+ * @returns the report coordinates.
+ */
+export function accessOf(body: Record<string, unknown>): { sessionId: string; reportId: string } {
   const { sessionId, reportId } = body
   if (typeof sessionId !== 'string' || typeof reportId !== 'string') {
     throw new DeliveryError(400, 'expected { sessionId, reportId }')
@@ -249,6 +261,9 @@ export function registerReportDataRoutes(
         ...reportSummaryFields(batch),
         scopePrefixes,
         scopes: listReportBoardScopes(database(), runIds, scopePrefixes),
+        scopeCounts: batch.summary.scopePrefix === ''
+          ? {}
+          : countReportBatchEventsByScope(database(), { batchId: batch.batchId, scopePrefix: batch.summary.scopePrefix }),
         eventTypes: [...EVENT_TYPES],
       }
     }),
@@ -262,6 +277,10 @@ export function registerReportDataRoutes(
       const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
       const sort = body.sort === 'rank' ? 'rank' : 'delta'
       const runId = runIdOf(body, runIds)
+      const scopeKey = filterOf(body.scopeKey)
+      if (scopeKey !== undefined && !scopeKey.startsWith(batch.summary.scopePrefix)) {
+        throw new DeliveryError(400, 'scopeKey is outside the lane scope')
+      }
       const eventType = filterOf(body.eventType)
       const category = filterOf(body.category)
       const search = filterOf(body.search)
@@ -270,6 +289,7 @@ export function registerReportDataRoutes(
         batchId: batch.batchId,
         scopePrefix: batch.summary.scopePrefix,
         ...runId === undefined ? {} : { runId },
+        ...scopeKey === undefined ? {} : { scopeKey },
         ...eventType === undefined ? {} : { eventType },
         ...category === undefined ? {} : { category },
         ...search === undefined ? {} : { search },

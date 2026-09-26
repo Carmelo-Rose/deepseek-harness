@@ -6,6 +6,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatNodeDataMap } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { LuopanReportPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
+import type { CandidatesPutRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type { PaneId, SidebarRightTabInfo, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
@@ -107,7 +108,10 @@ function tabInfo(address: string): SidebarRightTabInfo {
   }
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('Luopan report Chat card', () => {
   it('renders the logged summary and opens the full report by its stable id', () => {
@@ -138,32 +142,53 @@ describe('Luopan report Chat card', () => {
   })
 })
 
+/** Meta reply of the report above, as the Host route returns it. */
+function reportMeta() {
+  return {
+    batchId: report.batchId,
+    reportId: report.reportId,
+    lane: report.lane,
+    laneLabel: report.laneLabel,
+    date: report.date,
+    executedAt: report.executedAt,
+    runIds: report.runIds,
+    eventCount: report.eventCount,
+    categoriesCollected: report.categoriesCollected,
+    failedCount: report.failedCount,
+    baselineCount: report.baselineCount,
+    noEventCount: report.noEventCount,
+    l1Counts: report.l1Counts,
+    includesBacklog: report.includesBacklog,
+    scopePrefixes: ['video_order'],
+    scopes: ['video_order_配饰', 'video_order_帽子'],
+    scopeCounts: { video_order_配饰: 2, video_order_帽子: 1 },
+    eventTypes: ['NEW_ENTRY'],
+  }
+}
+
+const eventRow = {
+  scopeKey: 'video_order_配饰', productId: '3842026839694508335', title: '网纱蝴蝶结丝巾', shop: '梵奇烈服配',
+  url: 'https://example.test/p', image: '', leafCategory: '丝巾', categoryL3: '', category: '配饰', industry: '服饰内衣',
+  payAmount: '5000~7500', rankPrevious: 177, rankDelta: 165, eventType: 'RANK_UP_150', rankCurrent: 12, price: '¥21-¥44.8',
+}
+
+/** Report API double: one event row, and a lane candidate store kept in memory. */
+function reportApi(): ReportApi {
+  return {
+    meta: vi.fn(async () => reportMeta()),
+    events: vi.fn(async () => ({ rows: [eventRow], total: 1, nextCursor: null })),
+    board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
+    candidates: vi.fn(async () => ({ candidates: [] })),
+    addCandidate: vi.fn(async ({ candidate }: CandidatesPutRequest) => ({
+      candidate: { ...candidate, lane: 'main', addedAt: 1, source: { sessionId: SESSION_ID, reportId: '1', date: '2026-09-22' } },
+    })),
+    removeCandidate: vi.fn(async () => ({ removed: true })),
+  }
+}
+
 describe('Luopan report sidebar', () => {
   it('loads report pages and prefills an editable question with the report coordinates pinned', async () => {
-    const meta = {
-      batchId: report.batchId,
-      reportId: report.reportId,
-      lane: report.lane,
-      laneLabel: report.laneLabel,
-      date: report.date,
-      executedAt: report.executedAt,
-      runIds: report.runIds,
-      eventCount: report.eventCount,
-      categoriesCollected: report.categoriesCollected,
-      failedCount: report.failedCount,
-      baselineCount: report.baselineCount,
-      noEventCount: report.noEventCount,
-      l1Counts: report.l1Counts,
-      includesBacklog: report.includesBacklog,
-      scopePrefixes: report.scopePrefixes,
-      scopes: ['video_order'],
-      eventTypes: ['NEW_ENTRY'],
-    }
-    const api: ReportApi = {
-      meta: vi.fn(async () => meta),
-      events: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null })),
-      board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
-    }
+    const api = reportApi()
     const prefill = vi.fn(() => 'filled' as const)
     const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
     const props: PanelProps = {
@@ -181,6 +206,34 @@ describe('Luopan report sidebar', () => {
 
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('reportId="1"'))
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('当前名次靠前'))
+    expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('不要换算倍数'))
     expect(api.meta).toHaveBeenCalledWith({ sessionId: SESSION_ID, reportId: '1' }, expect.any(AbortSignal))
+  })
+
+  it('filters by board chip and keeps a picked product as a lane candidate to ask about', async () => {
+    const api = reportApi()
+    const prefill = vi.fn(() => 'filled' as const)
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={prefill} t={t} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '帽子1' }))
+    await waitFor(() => {
+      expect(api.events).toHaveBeenLastCalledWith(expect.objectContaining({ scopeKey: 'video_order_帽子' }), expect.any(AbortSignal))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '加入候选' }))
+    await waitFor(() => {
+      expect(api.addCandidate).toHaveBeenCalledWith({
+        sessionId: SESSION_ID, reportId: '1',
+        candidate: expect.objectContaining({ productId: eventRow.productId, rank: 12, price: '¥21-¥44.8' }),
+      }, expect.any(AbortSignal))
+    })
+    expect(await screen.findByText('1 件候选')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '追问 1 件' }))
+
+    expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining(`商品 ID ${eventRow.productId}，榜单 video_order_配饰`))
+    expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('全文不超过 400 字'))
   })
 })

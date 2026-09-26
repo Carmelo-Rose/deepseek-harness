@@ -20,9 +20,16 @@ import { saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/luopan-report', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
+const PANEL_EXPECTED = join(SNAPSHOT_DIR, 'panel.expected.md')
+const DRAFT_EXPECTED = join(SNAPSHOT_DIR, 'draft.expected.md')
 const FIXTURE_BUNDLE = fileURLToPath(new URL('./fixtures/luopan-report-web-bundle/package.json', import.meta.url))
 const HOST_PACKAGE = fileURLToPath(new URL('../../../packages/experimental/luopan-report/package.json', import.meta.url))
 const UI_PACKAGE = fileURLToPath(new URL('../../../packages/experimental/ui-luopan-report/package.json', import.meta.url))
+const STORAGE_PACKAGES = [
+  fileURLToPath(new URL('../../../packages/storage/storage/package.json', import.meta.url)),
+  fileURLToPath(new URL('../../../packages/storage/storage-json/package.json', import.meta.url)),
+  fileURLToPath(new URL('../../../packages/storage/storage-domain/package.json', import.meta.url)),
+]
 const TOKEN = 'luopan-web-snapshot-token'
 const BATCH_ID = 'luopan-web-snapshot-batch'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
@@ -72,16 +79,19 @@ async function prepareDelivery(): Promise<string> {
       baseline_count: 2,
       no_event_count: 0,
       includes_backlog: true,
-      scope_prefix: 'video_order',
+      scope_prefix: 'video_order_',
     }))
     db.prepare('INSERT INTO report_delivery_run VALUES (?, ?)').run(BATCH_ID, RUN_ID)
-    db.prepare('INSERT INTO products_snapshot VALUES (?, ?, 1)').run(RUN_ID, 'video_order')
+    db.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run(RUN_ID, 'video_order_配饰', 1)
+    db.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run(RUN_ID, 'video_order_帽子', 12)
     const insertEvent = db.prepare(`
-      INSERT INTO ranking_event VALUES (?, ?, 'video_order', ?, ?, ?, '示例店铺', '', ?, ?, ?, '', '2500~5000', '¥99', '配饰', '配饰', '配饰', '服饰内衣')
+      INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, '示例店铺', '', ?, ?, ?, '', '2500~5000', '¥99', '配饰', '配饰', '配饰', '服饰内衣')
     `)
     for (const [index, eventType] of ['NEW_ENTRY', 'RANK_UP_50', 'RANK_UP_100'].entries()) {
       const eventId = index + 1
-      insertEvent.run(eventId, RUN_ID, eventType, `product-${String(eventId)}`, `示例商品 ${String(eventId)}`, eventId, eventId + 50, 50)
+      const scopeKey = eventId === 3 ? 'video_order_帽子' : 'video_order_配饰'
+      const productId = String(100_000 + eventId)
+      insertEvent.run(eventId, RUN_ID, scopeKey, eventType, productId, `示例商品 ${String(eventId)}`, eventId, eventId + 50, 50)
       db.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run(BATCH_ID, eventId)
     }
   } finally {
@@ -89,6 +99,16 @@ async function prepareDelivery(): Promise<string> {
   }
   await writeFile(overlayPath, [
     '- insert:',
+    '    - id: storage',
+    "      name: '@deepseek-ai/dsh-storage'",
+    '    - id: storage-json',
+    "      name: '@deepseek-ai/dsh-storage-json'",
+    '      config:',
+    `        root: ${JSON.stringify(join(root, 'storages').replaceAll('\\', '/'))}`,
+    '    - id: storage-domain',
+    "      name: '@deepseek-ai/dsh-storage-domain'",
+    '      config:',
+    "        backend: 'json'",
     '    - id: luopan-report',
     "      name: '@deepseek-ai/dsh-experimental-luopan-report'",
     '      config:',
@@ -124,7 +144,7 @@ async function publishReport(workspaceId: string): Promise<{ reportId: string; s
       batchId: BATCH_ID,
       user: 'tenant',
       workspace: workspaceId,
-      scopePrefixes: ['video'],
+      scopePrefixes: ['video_order_'],
     }),
   })
   expect(response.status).toBe(200)
@@ -137,13 +157,13 @@ async function publishReport(workspaceId: string): Promise<{ reportId: string; s
   return result
 }
 
-describe('web snapshot: Luopan report delivery card', () => {
+describe('web snapshot: Luopan report delivery and sidebar', () => {
   beforeAll(async () => {
     const overlayPath = await prepareDelivery()
     scaffold = await launchWebScaffold({
       ...(MODE === 'record' ? {} : { replayFixture: FIXTURE, replayProvidersOnly: true }),
       extraOverlayPath: overlayPath,
-      extraInstallAnchors: [HOST_PACKAGE, UI_PACKAGE],
+      extraInstallAnchors: [HOST_PACKAGE, UI_PACKAGE, ...STORAGE_PACKAGES],
       profile: { packages: [{ dir: join(FIXTURE_BUNDLE, '..'), enabled: true }] },
     })
     browser = await chromium.launch()
@@ -209,12 +229,34 @@ describe('web snapshot: Luopan report delivery card', () => {
 
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
-    await assertFixtureInventory(SNAPSHOT_DIR, ['session.v3.jsonl', 'ui.expected.md'])
     await page.goto(new URL(deliveryResult!.url, scaffold!.baseUrl).toString(), { waitUntil: 'load' })
     await page.getByText('异动 3 条 · 采集 4 类 · 失败 1 类', { exact: true }).first().waitFor({ timeout: 20_000 })
-    await page.getByText('共 3 条', { exact: true }).waitFor({ timeout: 20_000 })
+    await page.getByText(/共 3 条/).waitFor({ timeout: 20_000 })
     expect(await page.getByRole('alertdialog', { name: '罗盘报告' }).count()).toBe(0)
     expect(await page.getByText('无法读取报告，请确认登录账号或稍后重试。', { exact: true }).count()).toBe(0)
+
+    const panel = page.locator('section:has(> header > div > h2)')
+    await panel.waitFor({ timeout: 20_000 })
+    await page.getByRole('button', { name: /帽子\s*1/ }).click()
+    await page.getByText(/共 1 条/).waitFor({ timeout: 20_000 })
+    await expect.poll(async () => await page.getByText('示例商品 3', { exact: true }).count()).toBeGreaterThan(0)
+    await page.getByRole('button', { name: '加入候选', exact: true }).click()
+    await page.getByText('已加入候选', { exact: true }).waitFor({ state: 'detached', timeout: 20_000 })
+    await page.getByRole('button', { name: '管理', exact: true }).click()
+    await expect.poll(async () => await page.getByText('1 件候选', { exact: true }).count()).toBe(1)
+    await expect.poll(async () => await page.getByText('示例商品 3', { exact: true }).count()).toBeGreaterThan(0)
+    const panelSnapshot = await captureStableAria(page, 'section:has(> header > div > h2)', scaffold!.workspaceCwd)
+    await compareOrRefreshGolden(PANEL_EXPECTED, panelSnapshot, MODE)
+
+    await page.getByRole('button', { name: '追问 1 件', exact: true }).click()
+    const composer = page.locator('[data-composer-input][contenteditable="true"]')
+    await expect.poll(async () => await composer.textContent()).toContain('商品 ID 100003')
+    await expect.poll(async () => await composer.textContent()).toContain('全文不超过 400 字')
+    const draftSnapshot = await captureStableAria(page, '[data-composer-input][contenteditable="true"]', scaffold!.workspaceCwd)
+    await compareOrRefreshGolden(DRAFT_EXPECTED, draftSnapshot, MODE)
+    await assertFixtureInventory(SNAPSHOT_DIR, [
+      'session.v3.jsonl', 'session.v4.jsonl', 'ui.expected.md', 'panel.expected.md', 'draft.expected.md',
+    ])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })
