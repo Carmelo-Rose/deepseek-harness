@@ -64,7 +64,7 @@ const node: CardProps['node'] = {
 }
 
 /** Session- and global-scope standard kit shared by both report seats. */
-const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'ask' | 't'> = {
+const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   sessionId: brandString<SessionId>(SESSION_ID),
   useSession: unused,
   useProjection: unused,
