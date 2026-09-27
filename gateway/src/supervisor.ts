@@ -16,6 +16,7 @@ import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { consoleRoleBases, loadConsoleState } from './admin-entitlements.ts'
+import { isAdminIn } from './admin-authorization.ts'
 import type { GatewayConfig } from './config.ts'
 import { BACKEND_COOKIE_PREFIX } from './session-cookie.ts'
 import { loadUsers } from './users.ts'
@@ -131,6 +132,60 @@ export interface TenantBackend {
   log?: WriteStream
   /** In-flight start, shared by concurrent requests for the same tenant. */
   starting?: Promise<TenantBackend>
+}
+
+/** What one tenant's login resolves to before its backend is composed. */
+export interface TenantComposition {
+  /** Role overlays in application order. */
+  readonly rolePatches: readonly string[]
+  /** Whether the effective role is in `harness.admin.roles`. */
+  readonly isAdmin: boolean
+}
+
+/**
+ * Build the `dsh web` arguments and environment for one tenant backend.
+ *
+ * Overlay order is load-bearing: `--patch` merges per row id with the last
+ * writer winning, so the shared model-selection policy is appended after every
+ * role layer and a custom role cannot inherit the administrator's model picker.
+ *
+ * @param config - resolved gateway settings.
+ * @param record - the tenant's login name, home, and allocated port.
+ * @param managed - the tenant's managed Workspace roots.
+ * @param composition - the tenant's role overlays and administrator status.
+ * @returns child arguments for the source launcher and the child environment.
+ */
+export function tenantLaunch(
+  config: GatewayConfig,
+  record: Pick<TenantBackend, 'user' | 'home' | 'port'>,
+  managed: TenantManagedRoots,
+  composition: TenantComposition,
+): { readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv } {
+  const args = [
+    '--import', 'tsx/esm',
+    join(config.repoRoot, 'apps', 'cli', 'src', 'bin.ts'), 'web',
+    ...config.patches.flatMap(patch => ['--patch', patch]),
+    ...composition.rolePatches.flatMap(patch => ['--patch', patch]),
+    // Last, so it follows every role layer, whether hand-written or generated.
+    '--patch', join(config.repoRoot, 'gateway', 'model-selection-policy.cordis.patch.yml'),
+    '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
+  ]
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    DSH_HOME: record.home,
+    DSH_GATEWAY_ADMIN: String(composition.isAdmin),
+    DSH_LUOPAN_TOKEN_FILE: config.luopan?.tokenFile ?? '',
+    DSH_LUOPAN_SCOPE_PREFIXES: JSON.stringify([...new Set(Object.values(config.luopan?.lanes ?? {}).filter(lane => lane.recipients.some(recipient => recipient.user === record.user)).flatMap(lane => lane.scopePrefixes))]),
+    DSH_TENANT_ROOT: managed.workspacesRoot,
+    DSH_TENANT_WORKSPACES_ROOT: managed.workspacesRoot,
+    DSH_TENANT_SCRATCH_ROOT: managed.scratchRoot,
+    DSH_TENANT_RETIRED_ROOT: managed.retiredRoot,
+  }
+  // The tenant patch pins the sandbox mode, but the approval row still reads
+  // this variable; the operator's shell must not be able to hand every tenant
+  // a never-ask agent.
+  delete env.DSH_PERMISSION_MODE
+  return { args, env }
 }
 
 /** Raised when the concurrency cap is reached and every backend is busy. */
@@ -287,23 +342,26 @@ export class Supervisor {
   }
 
   /**
-   * This tenant's role overlays. The user table is re-read per start rather
-   * than cached: it is tiny, and an operator who edits `users.yaml` then
-   * restarts that one tenant backend gets the new role without restarting the
-   * whole gateway.
+   * Resolve role overlays and administrator status from current user data.
    * @param user - login name.
-   * @returns absolute overlay paths.
+   * @returns role overlay paths and whether the effective role is in `admin.roles`.
    */
-  private rolePatchesOf(user: string): readonly string[] {
-    return resolveRolePatches(
-      this.config,
-      user,
-      loadUsers(this.config.usersFile).get(user)?.role,
-      // Read per start for the same reason the user table is: an operator who
-      // creates a role in the console and restarts that one tenant gets it,
-      // without restarting the gateway.
-      consoleRoleBases(loadConsoleState(this.config)),
-    )
+  private compositionOf(user: string): TenantComposition {
+    const users = loadUsers(this.config.usersFile)
+    return {
+      rolePatches: resolveRolePatches(
+        this.config,
+        user,
+        users.get(user)?.role,
+        // Read per start so console-created role bases take effect after one
+        // tenant restart without restarting the whole gateway.
+        consoleRoleBases(loadConsoleState(this.config)),
+      ),
+      // One resolution shared with the admin console's own checks, so a role the
+      // console treats as an administrator cannot lose the model picker, and a
+      // custom role cannot gain it.
+      isAdmin: isAdminIn(this.config, users, user),
+    }
   }
 
   private async start(record: TenantBackend): Promise<TenantBackend> {
@@ -314,9 +372,9 @@ export class Supervisor {
     const { config } = this
     const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
     log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
-    let rolePatches: readonly string[]
+    let composition: TenantComposition
     try {
-      rolePatches = this.rolePatchesOf(record.user)
+      composition = this.compositionOf(record.user)
     } catch (error) {
       // Fail loud in the tenant's own log as well as to the caller: a role
       // typo must never read as a silent downgrade to some other entitlement.
@@ -324,29 +382,7 @@ export class Supervisor {
       log.end()
       throw error
     }
-    const args = [
-      '--import', 'tsx/esm',
-      join(config.repoRoot, 'apps', 'cli', 'src', 'bin.ts'), 'web',
-      ...config.patches.flatMap(patch => ['--patch', patch]),
-      // Last, so a role overlay overrides the shared tenant hardening rows it
-      // targets; `--patch` layering is per row id, last writer wins.
-      ...rolePatches.flatMap(patch => ['--patch', patch]),
-      '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
-    ]
-    const env = {
-      ...process.env,
-      DSH_HOME: record.home,
-      DSH_LUOPAN_TOKEN_FILE: config.luopan?.tokenFile ?? '',
-      DSH_LUOPAN_SCOPE_PREFIXES: JSON.stringify([...new Set(Object.values(config.luopan?.lanes ?? {}).filter(lane => lane.recipients.some(recipient => recipient.user === record.user)).flatMap(lane => lane.scopePrefixes))]),
-      DSH_TENANT_ROOT: workspacesRoot,
-      DSH_TENANT_WORKSPACES_ROOT: workspacesRoot,
-      DSH_TENANT_SCRATCH_ROOT: scratchRoot,
-      DSH_TENANT_RETIRED_ROOT: retiredRoot,
-    }
-    // The tenant patch pins the sandbox mode, but the approval row still reads
-    // this variable; the operator's shell must not be able to hand every tenant
-    // a never-ask agent.
-    delete env.DSH_PERMISSION_MODE
+    const { args, env } = tenantLaunch(config, record, { workspacesRoot, scratchRoot, retiredRoot }, composition)
     const child = spawn(config.nodeExecutable, args, {
       cwd: config.repoRoot,
       env,

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { loadCordisYaml, type JsExpr } from '../../scripts/cordis-yaml.ts'
 import { REPO_ROOT, loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
-import { resolveRolePatches } from '../src/supervisor.ts'
+import { resolveRolePatches, tenantLaunch } from '../src/supervisor.ts'
 import { loadUsers } from '../src/users.ts'
 
 type LoaderRow = {
@@ -188,5 +188,48 @@ describe('resolveRolePatches', () => {
 
   it('adds nothing when the deployment configures no role table', () => {
     expect(resolveRolePatches(config({ rolePatches: {} }), 'bob', 'admin')).toEqual([])
+  })
+})
+
+describe('the model-selection policy overlay', () => {
+  it('keys the model picker off the gateway administrator flag alone', async () => {
+    const rows = await rowsOf('model-selection-policy.cordis.patch.yml')
+    expect(rows).toEqual([
+      { id: 'ui-model-selection', disabled: { __jsExpr: "process.env.DSH_GATEWAY_ADMIN !== 'true'" } },
+    ])
+  })
+})
+
+describe('the tenant launch plan', () => {
+  const settings = config({ repoRoot: '/repo', patches: ['/patches/tenant.cordis.patch.yml'] })
+  const record = { user: 'bob', home: '/tenants/bob', port: 3123 }
+  const managed = {
+    workspacesRoot: '/tenants/bob/workspaces',
+    scratchRoot: '/tenants/bob/scratch',
+    retiredRoot: '/tenants/bob/retired-workspaces',
+  }
+  const memberPatch = '/repo/gateway/roles/member.cordis.patch.yml'
+  const policyPatch = join('/repo', 'gateway', 'model-selection-policy.cordis.patch.yml')
+
+  it('layers the model-selection policy after the shared and role overlays', () => {
+    const { args } = tenantLaunch(settings, record, managed, { rolePatches: [memberPatch], isAdmin: false })
+    // `--patch` is last-writer-wins per row id, so this order is what keeps a
+    // custom role that inherits a generated admin base from keeping the picker.
+    expect(args).toEqual([
+      '--import', 'tsx/esm',
+      join('/repo', 'apps', 'cli', 'src', 'bin.ts'), 'web',
+      '--patch', '/patches/tenant.cordis.patch.yml',
+      '--patch', memberPatch,
+      '--patch', policyPatch,
+      '--no-open', '--host', '127.0.0.1', '--port', '3123',
+    ])
+  })
+
+  it('publishes the administrator verdict into the tenant environment', () => {
+    const admin = tenantLaunch(settings, record, managed, { rolePatches: [], isAdmin: true })
+    const member = tenantLaunch(settings, record, managed, { rolePatches: [], isAdmin: false })
+    expect(admin.env.DSH_GATEWAY_ADMIN).toBe('true')
+    expect(member.env.DSH_GATEWAY_ADMIN).toBe('false')
+    expect(admin.env.DSH_TENANT_ROOT).toBe(managed.workspacesRoot)
   })
 })
