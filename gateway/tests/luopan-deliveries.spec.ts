@@ -41,6 +41,7 @@ function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ?
   writeFileSync(tokenFile, `${TOKEN}\n`)
   return {
     tenantRoot: join(root, 'tenants'),
+    tempRoot: '',
     luopan: options.noTokenFile === true
       ? { tokenFile: '', lanes: {} }
       : {

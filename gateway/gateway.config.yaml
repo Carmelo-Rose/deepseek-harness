@@ -1,5 +1,8 @@
 # DSH LAN multi-tenant gateway, deployment configuration.
 #
+# With DSH_GATEWAY_DATA set, the gateway reads <data>/config/gateway.config.yaml
+# instead of this file; see docs/lan-managed-workspaces.md.
+#
 # The gateway listens on the LAN, authenticates against users.yaml, and routes
 # each logged-in user to their OWN `dsh web` backend process, each with its own
 # DSH_HOME. Sessions, workspaces, settings and attachments are isolated because

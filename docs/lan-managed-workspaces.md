@@ -17,11 +17,27 @@ For user `<user>`, `gateway/src/supervisor.ts` creates these directories under t
     <workspaceId>/workspace/  administrator-retained deleted directory
 ```
 
+### Deployment data root
+
+Setting `DSH_GATEWAY_DATA=<data>` moves everything a deployment owns out of the source tree:
+
+```text
+<data>/
+  config/   gateway.config.yaml, users.yaml, .secret, .luopan-internal-token
+  state/    console-state.yaml, audit.jsonl (set admin.overlayDir to state/roles-generated)
+  tenants/  default tenant root when tenants.root is not set
+  tmp/<user>/  TEMP, TMP and TMPDIR of that tenant's backend
+```
+
+Without the variable the gateway reads `gateway.config.yaml`, `users.yaml`, `.secret`, `console-state.yaml` and `audit.jsonl` from `gateway/` and leaves the inherited TEMP alone. The variable must also be set for `gateway/src/bin.ts adduser`, or the command writes the source tree's `users.yaml`. Moving an existing tenant root means rewriting the absolute Workspace paths stored under each tenant's `storages/` while the gateway is stopped; the startup audit rejects records outside the new root.
+
 The managed provider requires the three roots to be non-overlapping and the active and retired roots to be on the same filesystem. It rejects a registered Workspace unless its canonical path is a real direct child of `workspaces`. Nested Workspaces, symlinks, the root itself, and paths outside the root are invalid.
 
 ## Browser behavior
 
 The tenant overlay disables `directory-picker-auto` and mounts `managed-workspaces-local` with `ui-workspace-managed`. **Create blank workspace** slugifies a display name and creates one direct child; when a nonempty name produces no slug, its directory uses a deterministic ASCII digest segment while the Workspace keeps the display name as its title. **Add existing directory** lists only unregistered real first-level directories; Workspaces created through this UI are registered immediately and do not reappear as candidates. It sends an opaque candidate id back to the Host. **Continue without a workspace** creates a Session whose cwd is its own persistent scratch directory. The UI does not expose drive letters, editable paths, server breadcrumbs, or an OS folder dialog.
+
+Non-admin Sessions do not show the `/model` command or composer model control. A new Session uses the provider and model from its tenant profile's `agent-default-model` setting; the deployed tenant template selects `volcengine-agent-plan` / `doubao-seed-evolving`. Admin roles keep the model picker. Existing Sessions continue using model routes already recorded in their logs.
 
 ## Deletion and recovery
 
@@ -48,6 +64,8 @@ The console refuses any change that would leave nobody holding an admin role, re
 ```
 node --import tsx/esm gateway/src/bin.ts adduser <name> --role admin
 ```
+
+Gateway composition changes take effect after the Gateway process restarts. Shutdown stops every tenant backend and interrupts in-flight Agent work; Session logs remain available when each backend starts again.
 
 ## Security limits
 

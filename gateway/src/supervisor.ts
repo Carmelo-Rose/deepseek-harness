@@ -181,6 +181,12 @@ export function tenantLaunch(
     DSH_TENANT_SCRATCH_ROOT: managed.scratchRoot,
     DSH_TENANT_RETIRED_ROOT: managed.retiredRoot,
   }
+  if (config.tempRoot !== '') {
+    const temp = join(config.tempRoot, record.user)
+    env.TEMP = temp
+    env.TMP = temp
+    env.TMPDIR = temp
+  }
   // The tenant patch pins the sandbox mode, but the approval row still reads
   // this variable; the operator's shell must not be able to hand every tenant
   // a never-ask agent.
@@ -368,6 +374,7 @@ export class Supervisor {
     this.makeRoom(record.user)
     const { workspacesRoot, scratchRoot, retiredRoot } = resolveTenantManagedRoots(record.home)
     for (const root of [workspacesRoot, scratchRoot, retiredRoot]) mkdirSync(root, { recursive: true })
+    if (this.config.tempRoot !== '') mkdirSync(join(this.config.tempRoot, record.user), { recursive: true })
     record.port = await this.allocatePort(record.user)
     const { config } = this
     const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })

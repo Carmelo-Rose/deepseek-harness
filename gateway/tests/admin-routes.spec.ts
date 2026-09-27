@@ -86,6 +86,7 @@ function deployment(users: string): GatewayConfig {
     listenHost: '0.0.0.0',
     listenPort: 9090,
     tenantRoot: join(root, 'tenants'),
+    tempRoot: '',
     repoRoot: root,
   } as GatewayConfig
 }

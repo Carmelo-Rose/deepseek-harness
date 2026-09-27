@@ -16,6 +16,17 @@ export const GATEWAY_DIR = resolve(fileURLToPath(import.meta.url), '../..')
 /** Absolute path of the repository the gateway ships inside. */
 export const REPO_ROOT = resolve(GATEWAY_DIR, '..')
 
+/**
+ * Deployment data root from `DSH_GATEWAY_DATA`, or '' when unset. When set,
+ * everything the deployment owns lives under it instead of beside the source:
+ * `config/` (gateway.config.yaml, users.yaml, .secret), `state/` (console
+ * state, audit log), `tenants/` (default tenant root) and `tmp/<user>/`.
+ */
+export const DATA_DIR = process.env.DSH_GATEWAY_DATA ? resolve(process.env.DSH_GATEWAY_DATA) : ''
+
+const configDir = DATA_DIR === '' ? GATEWAY_DIR : resolve(DATA_DIR, 'config')
+const stateDir = DATA_DIR === '' ? GATEWAY_DIR : resolve(DATA_DIR, 'state')
+
 /** One tenant receiving a lane's reports. */
 export interface LuopanRecipientConfig {
   /** Login name of the receiving tenant. */
@@ -48,6 +59,8 @@ export interface GatewayConfig {
   listenPort: number
   /** Directory holding one DSH_HOME per user. */
   tenantRoot: string
+  /** Parent of each tenant's TEMP directory; '' leaves the inherited TEMP alone. */
+  tempRoot: string
   /** Lowest backend port the supervisor may hand out. */
   basePort: number
   /** How many consecutive ports above `basePort` may be probed. */
@@ -197,7 +210,7 @@ function readRecipients(entry: Record<string, unknown>, where: string): LuopanRe
  * @param file - config path; defaults to `gateway/gateway.config.yaml`.
  * @returns the resolved settings.
  */
-export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.yaml')): GatewayConfig {
+export function loadGatewayConfig(file = resolve(configDir, 'gateway.config.yaml')): GatewayConfig {
   let parsed: unknown
   try {
     parsed = yaml.load(readFileSync(file, 'utf8'))
@@ -231,7 +244,7 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
 
   const configuredRepoRoot = readString(harness, 'repoRoot', '')
   const repoRoot = configuredRepoRoot === '' ? REPO_ROOT : resolve(configuredRepoRoot)
-  const tenantRoot = resolve(readString(tenants, 'root', resolve(GATEWAY_DIR, 'tenants')))
+  const tenantRoot = resolve(readString(tenants, 'root', resolve(DATA_DIR === '' ? GATEWAY_DIR : DATA_DIR, 'tenants')))
   const resolvePatch = (entry: string): string => (isAbsolute(entry) ? entry : resolve(repoRoot, entry))
   const patches = readStringList(harness, 'patches', []).map(resolvePatch)
   const rolePatches = Object.fromEntries(
@@ -245,6 +258,7 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
     listenHost: readString(listen, 'host', '0.0.0.0'),
     listenPort: readNumber(listen, 'port', 8080, 1, 65_535),
     tenantRoot,
+    tempRoot: DATA_DIR === '' ? '' : resolve(DATA_DIR, 'tmp'),
     basePort,
     portSpan,
     startupTimeoutMs: readNumber(backends, 'startupTimeoutSeconds', 180, 5, 3600) * 1000,
@@ -257,13 +271,13 @@ export function loadGatewayConfig(file = resolve(GATEWAY_DIR, 'gateway.config.ya
     defaultRole: readString(harness, 'defaultRole', 'member'),
     adminRoles,
     sessionMaxAgeMs: readNumber(sessionSection, 'maxAgeHours', 168, 1, 8760) * 3_600_000,
-    usersFile: resolve(GATEWAY_DIR, 'users.yaml'),
-    secretFile: resolve(GATEWAY_DIR, '.secret'),
+    usersFile: resolve(configDir, 'users.yaml'),
+    secretFile: resolve(configDir, '.secret'),
     consoleOverlayDir: readString(admin, 'overlayDir', '') === ''
       ? ''
       : resolvePatch(readString(admin, 'overlayDir', '')),
-    consoleStateFile: resolve(GATEWAY_DIR, 'console-state.yaml'),
-    auditFile: resolve(GATEWAY_DIR, 'audit.jsonl'),
+    consoleStateFile: resolve(stateDir, 'console-state.yaml'),
+    auditFile: resolve(stateDir, 'audit.jsonl'),
     entitlementCatalogFile: resolve(repoRoot, 'docs', 'entitlement-catalog.json'),
     luopan: {
       tokenFile: readString(luopan, 'tokenFile', '') === ''
