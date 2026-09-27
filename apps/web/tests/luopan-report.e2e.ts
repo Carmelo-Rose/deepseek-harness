@@ -232,7 +232,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
     await page.goto(new URL(deliveryResult!.url, scaffold!.baseUrl).toString(), { waitUntil: 'load' })
     await page.getByText('异动 3 · 类目 4 · 失败 1', { exact: true }).first().waitFor({ timeout: 20_000 })
-    await page.getByText(/共 3 条/).waitFor({ timeout: 20_000 })
+    await page.getByText('已加载 3 / 3', { exact: true }).waitFor({ timeout: 20_000 })
     expect(await page.getByRole('alertdialog', { name: '罗盘报告' }).count()).toBe(0)
     expect(await page.getByText('无法读取报告，请确认登录账号或稍后重试。', { exact: true }).count()).toBe(0)
 
@@ -243,7 +243,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
     expect(await titleLink.getAttribute('href')).toBe('https://example.test/product/100001')
     expect(await titleLink.getAttribute('target')).toBe('_blank')
     await page.getByRole('button', { name: /帽子\s*1/ }).click()
-    await page.getByText(/共 1 条/).waitFor({ timeout: 20_000 })
+    await page.getByText('已加载 1 / 1', { exact: true }).waitFor({ timeout: 20_000 })
     await expect.poll(async () => await page.getByText('示例商品 3', { exact: true }).count()).toBeGreaterThan(0)
     await page.getByRole('button', { name: '加入候选', exact: true }).click()
     await page.getByText('已加入候选', { exact: true }).waitFor({ state: 'detached', timeout: 20_000 })

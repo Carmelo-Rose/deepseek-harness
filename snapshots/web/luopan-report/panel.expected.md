@@ -1,41 +1,36 @@
-- heading "大盘 · 2026-09-22" [level=2]
-- paragraph: 异动 3 · 类目 4 · 失败 1
-- text: {{clock}} 执行完成 · 含此前积压
+- heading "大盘 · 09-22" [level=2]
+- paragraph: 3 条异动 · 4 个类目 · 失败 1 · {{clock}} 完成 · 含此前积压
 - button "追问报告"
 - group "罗盘报告":
   - button "异动明细" [pressed]
   - button "榜单快照"
-- text: 采集轮次
-- combobox "采集轮次":
-  - option "09-22 {{clock}}" [selected]
-- text: 搜索商品标题
-- searchbox "搜索商品标题"
-- group "排序":
-  - button "升幅" [pressed]
-  - button "名次"
-- text: 异动类型
-- combobox "异动类型":
-  - option "+ 异动类型" [selected]
-  - option "上升 150+"
-  - option "上升 100+"
-  - option "上升 50+"
-  - option "新进榜"
 - group "榜单":
   - button "全部 3"
   - button "帽子 1" [pressed]
   - button "配饰 2"
-- status: 共 1 条 · 已加载 1
+- text: 异动类型
+- combobox "异动类型":
+  - option "筛选" [selected]
+  - option "上升 150+"
+  - option "上升 100+"
+  - option "上升 50+"
+  - option "新进榜"
+- button "搜索商品标题"
+- group "排序":
+  - button "升幅" [pressed]
+  - button "名次"
+- group "视图":
+  - button "列表" [pressed]
+  - button "网格"
 - article:
   - strong: 示例商品 3
-  - text: 配饰 · 示例店铺
-  - strong: "#3"
-  - text: "↑50 上轮 #53"
-  - button "移出候选" [pressed]: ✓ 候选
-  - term: 价格
-  - definition: ¥99
-  - term: 支付金额区间
-  - definition: 2500~5000
-- text: 已全部载入
+  - text: 配饰 示例店铺
+  - strong: ¥99
+  - text: 支付 2.5k–5k
+  - strong: ↑50
+  - text: "#53 → #3"
+  - button "移出候选" [pressed]: ✓ 已候选
+- status: 已加载 1 / 1
 - list:
   - listitem:
     - text: 示例商品 3 帽子 · 2026-09-22 加入
