@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>罗盘报告侧栏 · 现状 vs 优化（真实数据对比）</title>
+<style>
+  :root {
+    --canvas: rgb(236, 238, 241);
+    --bg: rgb(255, 255, 255);              /* light bg-layer */
+    --chrome: rgb(247, 248, 249);
+    --text-1: rgb(15, 17, 21);             /* label-primary */
+    --text-2: rgb(97, 102, 107);           /* label-secondary */
+    --text-3: rgba(97, 102, 107, .65);
+    --link: rgb(65, 118, 230);             /* deepseek-500 */
+    --b1: rgba(0, 0, 0, .04);
+    --b2: rgba(0, 0, 0, .1);
+    --hover: rgba(38, 49, 72, .06);
+    --active: rgba(38, 49, 72, .1);
+    --red: rgb(236, 19, 19);
+    --green: rgb(34, 197, 94);
+    --amber: rgb(221, 134, 41);
+    --mark: rgb(255, 204, 51);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--canvas); }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: var(--text-1); font-size: 13px; line-height: 1.5;
+    padding: 36px 40px 72px; font-variant-numeric: tabular-nums;
+  }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+  .page-head { max-width: 1500px; margin: 0 auto 26px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .page-head h1 { font-size: 21px; font-weight: 600; }
+  .page-head h1 span { color: var(--text-2); font-weight: 400; font-size: 13px; margin-left: 10px; }
+  .page-head .meta { color: var(--text-2); font-size: 12px; text-align: right; line-height: 1.8; }
+  .page-head .meta b { color: var(--text-1); font-weight: 500; }
+
+  h2.section { max-width: 1500px; margin: 30px auto 14px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  h2.section::after { content: ""; flex: 1; border-top: .5px solid var(--b2); }
+  h2.section small { color: var(--text-2); font-weight: 400; font-size: 12px; }
+
+  .compare { max-width: 1500px; margin: 0 auto; display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+  .col > h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .col > h3 .pill { font-size: 11px; font-weight: 500; border-radius: 5px; padding: 1px 7px; }
+  .col > h3 .pill.now { background: rgba(38,49,72,.08); color: var(--text-2); }
+  .col > h3 .pill.new { background: rgba(65,118,230,.12); color: var(--link); }
+  .col > h3 em { font-style: normal; color: var(--text-3); font-weight: 400; font-size: 12px; }
+
+  /* ============ 侧栏窗口 ============ */
+  .win { width: 600px; background: var(--bg); border: .5px solid var(--b2); border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px rgba(15, 23, 42, .12); position: relative; }
+  .chrome { display: flex; align-items: center; gap: 2px; background: var(--chrome); border-bottom: .5px solid var(--b2); padding: 5px 8px 0; }
+  .chrome .tab { background: var(--bg); border: .5px solid var(--b2); border-bottom: none; border-radius: 7px 7px 0 0; padding: 5px 10px; font-size: 12px; display: flex; align-items: center; gap: 7px; }
+  .chrome .tab .x { color: var(--text-3); font-size: 11px; }
+  .chrome .plus { color: var(--text-2); font-size: 14px; padding: 0 6px; }
+  .chrome .sp { flex: 1; }
+  .chrome .ctl { color: var(--text-3); font-size: 12px; padding: 0 5px; }
+
+  .body { padding: 12px 14px 0; }
+
+  /* 标注 */
+  .anno { position: relative; }
+  .anno > i { position: absolute; z-index: 30; width: 18px; height: 18px; border-radius: 50%; background: var(--mark); color: rgb(58, 44, 0); font-size: 11px; font-weight: 700; font-style: normal; display: grid; place-items: center; box-shadow: 0 0 0 2px rgb(255,255,255), 0 1px 5px rgba(0,0,0,.25); }
+  .anno > i.tl { top: -8px; left: -8px; }
+  .anno > i.tr { top: -8px; right: -8px; }
+
+  /* ---- 报告头 ---- */
+  .rp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .rp-head h4 { font-size: 15px; line-height: 21px; font-weight: 500; }
+  .rp-head .sub { color: var(--text-2); font-size: 12px; margin-top: 2px; }
+  .rp-head .ts { color: var(--text-2); font-size: 11px; margin-top: 2px; overflow-wrap: anywhere; }
+  .ask-link { color: var(--link); font-size: 12px; border: .5px solid var(--b2); border-radius: 6px; padding: 5px 8px; flex: none; }
+  .btn-primary { background: var(--link); color: #fff; border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 500; flex: none; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 8px rgba(65, 118, 230, .3); }
+  .fail-pill { color: var(--text-2); background: var(--hover); border: .5px solid var(--b2); border-radius: 5px; padding: 0 5px; font-size: 11px; }
+  .fail-pill.warn { color: var(--amber); background: rgba(221,134,41,.1); border-color: rgba(221,134,41,.4); }
+
+  /* ---- tabs / 工具行 ---- */
+  .tabs { display: flex; gap: 6px; margin-top: 10px; }
+  .tabs button { border: .5px solid var(--b2); border-radius: 6px; padding: 5px 8px; font-size: 13px; color: var(--text-1); }
+  .tabs button.on { background: var(--active); font-weight: 500; }
+  .tools { display: flex; gap: 8px; margin-top: 8px; }
+  .tools .fld { display: flex; flex-direction: column; gap: 2px; color: var(--text-2); font-size: 12px; }
+  .tools .fld:first-child { flex: 1; min-width: 0; }
+  .tools input, .tools select { color: var(--text-1); background: var(--bg); border: .5px solid var(--b2); border-radius: 6px; min-width: 0; width: 100%; padding: 5px 6px; font: inherit; }
+  .more { margin-top: 8px; color: var(--text-2); font-size: 13px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .more::before { content: "›"; display: inline-block; font-size: 12px; }
+  .total { color: var(--text-2); font-size: 12px; margin-top: 8px; min-height: 20px; }
+
+  /* 优化后控件 */
+  .seg { display: flex; background: rgb(244, 245, 246); border: .5px solid var(--b1); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { padding: 4px 12px; border-radius: 6px; font-size: 12px; color: var(--text-2); }
+  .seg button.on { background: #fff; color: var(--text-1); font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .tabs-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .round-hint { margin-left: auto; color: var(--text-3); font-size: 11px; white-space: nowrap; }
+  .round-hint b { color: var(--text-2); font-weight: 500; }
+  .tools2 { display: flex; gap: 8px; margin-top: 9px; }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--bg); border: .5px solid var(--b2); border-radius: 8px; padding: 0 9px; height: 30px; }
+  .search svg { flex: none; opacity: .5; }
+  .search input { flex: 1; min-width: 0; border: none; outline: none; font: inherit; font-size: 12px; color: var(--text-1); }
+  .search input::placeholder { color: var(--text-3); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; align-items: center; min-height: 22px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: rgba(65,118,230,.08); border: .5px solid rgba(65,118,230,.35); color: var(--link); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 11px; }
+  .chip b { font-weight: 400; color: var(--text-2); }
+  .chip button { width: 15px; height: 15px; border-radius: 4px; display: grid; place-items: center; opacity: .75; }
+  .chip.ghost { background: transparent; border-style: dashed; border-color: var(--b2); color: var(--text-3); padding: 2px 8px; }
+  .status2 { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 11px; margin-top: 8px; }
+  .status2 .bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(38,49,72,.08); overflow: hidden; }
+  .status2 .bar i { display: block; height: 100%; width: 5.6%; border-radius: 2px; background: var(--link); }
+
+  /* ---- 列表行（现状） ---- */
+  .rows { margin-top: 6px; border-top: .5px solid var(--b1); }
+  .row { display: grid; gap: 4px; padding: 8px 4px; border-bottom: .5px solid var(--b1); }
+  .row:hover { background: var(--hover); }
+  .row-main { display: grid; grid-template-columns: 40px minmax(0,1fr) 78px; gap: 9px; align-items: center; }
+  .row-main img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; background: rgb(244,245,246); display: block; }
+  .who { min-width: 0; }
+  .who .nm { color: var(--text-1); font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 17px; }
+  .who .cat { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rank { display: grid; justify-items: end; line-height: 16px; white-space: nowrap; }
+  .rank .cur { font-size: 15px; font-weight: 500; }
+  .rank .prev { font-size: 12px; color: var(--text-2); }
+  .rank .d { font-size: 12px; }
+  .rank .d.up { color: var(--red); }
+  .row-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
+  .row-foot .ops { display: flex; gap: 10px; }
+  .row-foot .ops button { color: var(--link); font-size: 12px; padding: 2px 0; }
+  .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 12px; padding: 8px 0 12px; }
+  .pager button { border: .5px solid var(--b2); border-radius: 6px; padding: 5px 8px; }
+  .pager button:disabled { opacity: .45; }
+
+  /* ---- 列表行（优化后） ---- */
+  .row2 { position: relative; display: grid; gap: 5px; padding: 9px 8px; border-bottom: .5px solid var(--b1); border-left: 2px solid transparent; }
+  .row2:hover { background: var(--hover); }
+  .row2.picked { background: rgba(221, 134, 41, .06); border-left-color: var(--amber); }
+  .row2 .row-main { grid-template-columns: 44px minmax(0,1fr) auto; }
+  .row2 .row-main img { width: 44px; height: 44px; }
+  .evt { display: inline-flex; align-items: center; border-radius: 5px; padding: 0 5px; height: 17px; font-size: 10px; font-weight: 600; margin-right: 5px; vertical-align: 1.5px; }
+  .evt.u150 { color: #fff; background: var(--red); }
+  .evt.u100 { color: var(--red); background: rgba(236,19,19,.1); }
+  .evt.u50 { color: var(--red); background: rgba(236,19,19,.06); }
+  .evt.new { color: #fff; background: var(--amber); }
+  .rank2 { text-align: right; line-height: 1.15; white-space: nowrap; }
+  .rank2 .now { font-size: 16px; font-weight: 600; }
+  .rank2 .now small { font-size: 11px; font-weight: 400; color: var(--text-3); margin-right: 1px; }
+  .rank2 .delta { font-size: 12px; font-weight: 600; margin-left: 4px; color: var(--red); }
+  .rank2 .delta.down { color: var(--green); }
+  .rank2 .delta.flat { color: var(--text-3); font-weight: 400; }
+  .rank2 .delta.new { color: var(--amber); }
+  .rank2 .prev { color: var(--text-3); font-size: 10px; margin-top: 2px; }
+  .metrics { display: flex; align-items: stretch; margin-left: 53px; }
+  .metric { padding: 0 10px; border-left: .5px solid var(--b2); }
+  .metric:first-child { padding-left: 0; border-left: none; }
+  .metric .k { color: var(--text-3); font-size: 10px; line-height: 1.3; }
+  .metric .v { color: var(--text-1); font-size: 12px; font-weight: 500; line-height: 1.35; }
+  .hover-ops { position: absolute; top: 7px; right: 8px; display: none; gap: 2px; background: #fff; border: .5px solid var(--b2); border-radius: 7px; padding: 2px; box-shadow: 0 6px 18px rgba(15,23,42,.14); }
+  .row2:hover .hover-ops { display: flex; }
+  .row2.force .hover-ops { display: flex; }
+  .hover-ops button { width: 26px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--text-2); }
+  .hover-ops button:hover { background: var(--hover); color: var(--text-1); }
+  .pick-btn { position: absolute; right: 8px; bottom: 8px; font-size: 11px; border-radius: 6px; padding: 2.5px 9px; border: .5px solid var(--b2); color: var(--link); background: #fff; }
+  .pick-btn.on { color: var(--amber); border-color: rgba(221,134,41,.5); background: rgba(221,134,41,.08); font-weight: 500; }
+
+  .sk { display: grid; grid-template-columns: 44px 1fr auto; gap: 9px; padding: 10px 8px; border-bottom: .5px solid var(--b1); align-items: center; }
+  .sk i { display: block; border-radius: 6px; background: linear-gradient(90deg, rgba(38,49,72,.06) 25%, rgba(38,49,72,.12) 50%, rgba(38,49,72,.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .loading-line { text-align: center; color: var(--text-2); font-size: 11px; padding: 9px 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(0,0,0,.12); border-top-color: var(--link); animation: rot 1s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  .dock-wrap { padding: 0 10px 10px; }
+  .dock-fade { height: 12px; margin: 0 -10px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff); position: relative; top: 0; }
+  .dock { border-radius: 10px; background: #fff; border: .5px solid var(--b2); box-shadow: 0 -4px 20px rgba(15,23,42,.08), 0 8px 24px rgba(15,23,42,.12); padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
+  .dock .star { width: 24px; height: 24px; border-radius: 7px; background: rgba(221,134,41,.12); display: grid; place-items: center; flex: none; }
+  .dock .n { font-size: 12px; font-weight: 600; }
+  .dock .n small { display: block; color: var(--text-3); font-size: 10px; font-weight: 400; }
+  .dock .sp { flex: 1; }
+  .btn-ghost { border: .5px solid var(--b2); border-radius: 7px; padding: 5px 10px; font-size: 11px; color: var(--text-2); }
+  .dock .btn-primary { padding: 5px 10px; font-size: 11px; }
+
+  /* ---- 图例 ---- */
+  .legend { max-width: 1500px; margin: 18px auto 0; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+  .legend .item { background: #fff; border: .5px solid var(--b1); border-radius: 9px; padding: 8px 10px; display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--text-2); }
+  .legend .no { flex: none; width: 17px; height: 17px; border-radius: 50%; background: var(--mark); color: rgb(58,44,0); font-size: 10px; font-weight: 700; display: inline-grid; place-items: center; transform: translateY(2px); }
+  .legend .item b { color: var(--text-1); font-weight: 500; }
+
+  footer.note { max-width: 1500px; margin: 30px auto 0; color: var(--text-2); font-size: 12px; line-height: 2; border-top: .5px solid var(--b2); padding-top: 14px; }
+  footer.note code { color: var(--text-1); background: rgba(38,49,72,.06); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>罗盘报告侧栏 · 现状 vs 优化<span>左：按你的截图 1:1 复刻 · 右：同一批真实数据套用改进方案</span></h1>
+  <div class="meta">
+    <b>数据</b>：服配 · 2026-09-25 批次（异动 715 条 · 第 1 页前 6 行）<br>
+    缩略图取自你的截图原图 · 浅色主题令牌取自 <b>design-platform.css</b>
+  </div>
+</div>
+
+<h2 class="section">异动明细 · 同屏对比 <small>右侧面板上的黄点 = 改进点，对应底部图例</small></h2>
+<div class="compare">
+
+  <!-- ================= 现状复刻 ================= -->
+  <div class="col">
+    <h3><span class="pill now">现状</span>截图复刻 <em>未做任何改动</em></h3>
+    <div class="win">
+      <div class="chrome"><span class="tab">罗盘报告 <span class="x">✕</span></span><span class="plus">＋</span><span class="sp"></span><span class="ctl">— ☐ ✕</span></div>
+      <div class="body">
+        <div class="rp-head">
+          <div>
+            <h4>服配 · 2026-09-25</h4>
+            <div class="sub">异动 715 条 · 采集 5 类 · 失败 0 类</div>
+            <div class="ts">2026-09-25T09:21:28.990202+08:00 · 包含此前轮次积压</div>
+          </div>
+          <button class="ask-link">追问报告</button>
+        </div>
+        <div class="tabs"><button class="on">异动明细</button><button>榜单快照</button></div>
+        <div class="tools">
+          <div class="fld">搜索商品<input placeholder="" value=""></div>
+          <div class="fld">排序<select><option>升幅优先</option></select></div>
+        </div>
+        <div class="more">更多筛选</div>
+        <div class="total">共 715 条</div>
+      </div>
+      <div class="rows" style="padding:0 14px">
+        <!-- R1 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">新款2026秋百搭羊毛花边针织绞花冷帽 优雅显气质手工钩花包头针织帽</div>
+              <div class="cat">帽子 · 发财甜糖 · video_acc_帽子</div>
+            </div>
+            <div class="rank"><span class="cur">#1</span><span class="prev">上轮 #1168</span><span class="d up">↑1167</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 1000~2500</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+        <!-- R2 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">（厚款）秋冬2026新款高端镂空保暖披肩方格百搭时尚气质针织开衫潮</div>
+              <div class="cat">丝巾/披肩/头巾 · MuseAtelier潮牌 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank"><span class="cur">#36</span><span class="prev">上轮 #1187</span><span class="d up">↑1151</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 1000~2500</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+        <!-- R3 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">钓鱼帽长舌男士夏季透气防风网眼遮阳鸭舌帽钢路亚帽子折叠</div>
+              <div class="cat">帽子 · 江湖户外钓具 · video_acc_帽子</div>
+            </div>
+            <div class="rank"><span class="cur">#48</span><span class="prev">上轮 #1197</span><span class="d up">↑1149</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 2500~5000</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+        <!-- R4 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">艾贝德产妇四季孕妇披肩秋冬两用百搭保暖围巾月子披肩多种穿搭</div>
+              <div class="cat">丝巾/披肩/头巾 · 艾贝德官方旗舰店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank"><span class="cur">#43</span><span class="prev">上轮 #1184</span><span class="d up">↑1141</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 1000~2500</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+        <!-- R5 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">夏季防晒袖套透气宽松大码防紫外线套舒适冰袖宽松其他居家日用</div>
+              <div class="cat">防晒袖套/冰袖 · 卡苏百货店 · video_acc_防晒袖套/冰袖</div>
+            </div>
+            <div class="rank"><span class="cur">#23</span><span class="prev">上轮 #1161</span><span class="d up">↑1138</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 0~250</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+        <!-- R6 -->
+        <div class="row">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCABgAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD78LYBJwBjqa5fX/iB4c8OfLqGo26sOo3jiqvxJ8RN4b8FXV4jYbymx9cV+cnj7xrrPiHU7iaa6l2jPG73rnrVOQpRuffn/C+/ARJH9qQZBx98VKvxy8DOwC6nB/30K/KybUL62UzGWYqT/epbbxVcqMGWUH/eqFWbBxs7M/VJvjl4HRyDqUGP98VC/wAffAMf39UhH/AxX5fJ4hupXz58v/fVdD4a8Oav4zumispJmK+jGl7ZrqaxpXP0eHx+8AMf+QpBj13Cj/hf3gD/AKCsH/fQr83PGXh3UvB8Jtb+SZJh83Ldq4YaxOyri4l5/wBo1UKrYSpWP1dHx/8Ah+WCjVYM/wC+KkHx58BmTH9pwgeu4V+W2mpeTnzPtEuOv3quXdxdxABZ5c/71HtXcSpn6q6R8V/CGr3Igg1O33NwPnHNdrFNHNGHSRGVuQVOc1+Qul+JdY0i6gura7m3IwJG6v0V/Z78bz+LfAsJugzSxoBuJzWsJXIlGxJ+0bK0PwnnZGwdh5r84JrkXHmqxzliDX6N/tKf8kknP+wa/NiJwZpvZjXLildl03Ytmyhn0Eh0BrkDp2bp1U8ZrqLS8JthD6k1D9jZJjLs681zwdtC5a6mQtiyQgKCX7V9N/s2eHryGc3TIE3dzXiXhqxj1bxJFZsoHzCvsLwP4Un0nToFglEakAkjitpRujSjI88/ak+Hd5fW3/CS2zrsEQRo174r42gtyszeYNmz+E1+mXjTw+2p+EJIp8zwouSTXzJ4k+EWl6tpMt3pNsUmQnIHFFJWNau1zxvRHBst4XtzTLkF5NxPGelasWky6FPLZXAwQSuDVeWCNZfm6daXUwpsYIYxFuxluK+6/wBkWQ/8InImOMc18LF0wQK+5v2QmJ8KTewrWlIiojtP2nm2/B+5P+wa/L5dRaG7l92P86/Ub9peLzfhDcrj+A1+Xl5pZF1JtGRuP86uqzKKLVjqUX2kl2AzWjfapGlniNgTiubk0qZSzxg5qrOtwibW3YFc8bOWpT0NLR/EF1pOvpqEeSFbJr6y+HXxktNb0mKxuJwkgwOTXxiWnZdioea6vwNdLaeJ7cPMY0JG45xXYoxaJU2j79v/AIk6Fpvh+Sz1K8jy0eQCa4Dwzr1jrbXUdpIrREk4FeE/GKOcLbajY3heEwKCFeuO8C/Eq98L3jFdzxkd6iUEti3O6PVfir4ZSyuf7Qhb7/zfSvJQ7iMhhuya9I1n4lad4s8PmGcbJ8fdxXnWD9oxH8y1zydjSmhirjNfdX7IQH/CKTEfexXwykcjkjac190/siQPH4UmZwRx3qqQqh3f7SH/ACSW5/3DX5qXCp5jgnnca/Sz9o8E/CW5x/cNfl/fTyRakytk5cjH41dd2M4F7fGJShPanNHYvAdwUms7VoLi3hWdCTuA6dqyI57p2K8/WueMblysbaQ26Mdirz60qeFrvULrzLJZNw5+QVjk3QwgY5Jr6u+A3hWOfTlu9QtFlVk4JFaX5dzSnSUj5ouYdUW3MerTzFIzt2uTVOKO3aQeSoxXrH7Qejz6X4hm+zWYgtz0IGBXi2kSyyXSK5+QHB96aqc2w5UuV6nd6ba4iBWNeR6VabEM33BV23WKLTUZR/DVSJN938/INZvVhsTqgFwjBQASK+8f2ZoUi8G5RQNy818HY/09FGcZFfev7NC48Gf8BreijKodD+0CiyfCq5B5+Q/yr8xtcsVGpO68Yc/zr9N/2gG2/Cu4PfacV+amv73u5Ai87jn86jF3uKmiLUQJdMSJsdBWLBZorFjWtGpmKggkAY61DftFYxP8vIGRk1z07s0cVa5seEvCia94hhgfO3PavszwVpa6B4PisYE+dehxXzZ8Bdd0RtcY6oUWTgLmvra31iwuXW3sUUnsQOK6ZU7odOpys8b+PPh6fxRoES28aiT7p9a+VLjwjqvh+/VLq2k8vPLYr768WeDJLl4NQmuTHF1Ydq5XxD4O0zVPDrEwRyYU7ZAO9TCLQ6tS58z29p5mmIV+6RxRDp7i5BFa11biw1Ca0kBUI5UY6U+3MZm+9zisXJ3DdGMYz/acYx3FfeH7N42eDQMfwiviQWO7UUYNkZr7i/Z5haPwf8wwNorrosyqHbfFHw6/iTwJeWUSlmETEAeuK/NHxj4T1PQtauo57eQEMeoPrX6ysqspVgCDwRXB+J/hL4U8TzNLe2MKs3Vgoya1qUucxjKx+REmpX1pqUkbROFB9DVPVNVuLsA+W+D14r9R7j9lX4d3E5le3j56/KKrN+yR8NnP/HumP92pjRUSnUufl5puoalpN2t1YvJFIpyAB96vor4V/GfXXvorO9jcuP4itfXX/DJXw2VlJt1+uBWppP7MvgPSLszwQLk98c1s0jNNo8Q8UfHXTI/DZ0+/bdP6dDUvgTxtpviHw4kCSDBz8te0at+zJ4C1e+NxcwjeRjpVnQv2cvBugSh7JnUDsOKhQKcrnzB8SNAt1kF3aW+B94nFecQxhpuE5HWv0JvvhF4Zv7UQSx5AGOaxY/2fPBkblvITJ/2a55YZt3uaqskrHxdpWm3N/q0EVtbHlh2r7r+EugS6P4MhWZdrOg4p2jfCPwtotys0NrExU5G5a76KKOGJY4lCoowAK1p0nAiVS5//2Q==" alt="">
+            <div class="who">
+              <div class="nm">【100%纯绒过检版】双面羊绒经典时尚百搭芯片披肩冬季围巾中长款</div>
+              <div class="cat">丝巾/披肩/头巾 · 友趣柯柯奢品店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank"><span class="cur">#52</span><span class="prev">上轮 #1189</span><span class="d up">↑1137</span></div>
+          </div>
+          <div class="row-foot"><span>支付金额区间 0~250</span>
+            <span class="ops"><button>加入候选</button><button>追问</button><button>复制链接</button></span></div>
+        </div>
+      </div>
+      <div class="pager" style="padding:8px 14px 12px">
+        <button disabled>上一页</button><span>第 1/18 页</span><button>下一页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 优化后 ================= -->
+  <div class="col">
+    <h3><span class="pill new">优化后</span>同数据重排 <em>布局 / 控件 / 信息层级改进</em></h3>
+    <div class="win">
+      <div class="chrome"><span class="tab">罗盘报告 <span class="x">✕</span></span><span class="plus">＋</span><span class="sp"></span><span class="ctl">— ☐ ✕</span></div>
+      <div class="body">
+        <div class="rp-head">
+          <div>
+            <h4>服配 · 2026-09-25</h4>
+            <div class="sub anno"><i class="tl">9</i>异动 715 条 · 采集 5 类 · <span class="fail-pill">失败 0 类</span></div>
+            <div class="ts">09:21 执行完成 · 包含此前轮次积压</div>
+          </div>
+          <button class="btn-primary anno"><i class="tr">13</i>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 3.5A1.5 1.5 0 013.5 2h9A1.5 1.5 0 0114 3.5v6a1.5 1.5 0 01-1.5 1.5H8l-3.2 2.6c-.4.3-1-.03-1-.3V11H3.5A1.5 1.5 0 012 9.5v-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+            追问报告</button>
+        </div>
+        <div class="tabs-row">
+          <div class="seg"><button class="on">异动明细</button><button>榜单快照</button></div>
+        </div>
+        <div class="tools2 anno"><i class="tl">3</i>
+          <div class="search">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <input placeholder="搜索商品标题 / ID">
+          </div>
+          <div class="seg"><button class="on">升幅</button><button>名次</button></div>
+        </div>
+        <div class="chips anno"><i class="tl">4</i>
+          <button class="chip ghost">+ 筛选</button>
+          <span style="color:var(--text-3);font-size:11px">生效的筛选条件会以 chips 平铺在这里，可单独移除</span>
+        </div>
+        <div class="status2 anno"><i class="tl">11</i>
+          <span>共 <b style="color:var(--text-1)">715</b> 条 · 已加载 40</span>
+          <span class="bar"><i></i></span>
+        </div>
+      </div>
+      <div class="rows" style="padding:0 6px">
+        <!-- R1 -->
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150 anno"><i class="tl" style="top:-11px;left:-13px">1</i>上升 150+</span>新款2026秋百搭羊毛花边针织绞花冷帽 优雅显气质手工钩花包头针织帽</div>
+              <div class="cat">帽子 · 发财甜糖 · video_acc_帽子</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>1</span><span class="delta">↑1167</span></div><div class="prev">上轮 #1168</div></div>
+          </div>
+          <div class="metrics"><div class="metric anno"><i class="tl" style="left:-6px">8</i><div class="k">支付金额区间</div><div class="v">1000~2500</div></div></div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <!-- R2：hover 工具条强制展示 -->
+        <div class="row2 force anno"><i class="tr">6</i>
+          <div class="hover-ops">
+            <button title="追问"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 3.5A1.5 1.5 0 013.5 2h9A1.5 1.5 0 0114 3.5v6a1.5 1.5 0 01-1.5 1.5H8l-3.2 2.6c-.4.3-1-.03-1-.3V11H3.5A1.5 1.5 0 012 9.5v-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
+            <button title="复制链接"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M6.5 9.5a3 3 0 004.2 0l2-2a3 3 0 10-4.2-4.2l-1 1M9.5 6.5a3 3 0 00-4.2 0l-2 2a3 3 0 104.2 4.2l1-1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+            <button title="打开商品"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M6 3H3.5A1.5 1.5 0 002 4.5v8A1.5 1.5 0 003.5 14h8a1.5 1.5 0 001.5-1.5V10M9.5 2H14v4.5M13.5 2.5L8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+          </div>
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150">上升 150+</span>（厚款）秋冬2026新款高端镂空保暖披肩方格百搭时尚气质针织开衫潮</div>
+              <div class="cat">丝巾/披肩/头巾 · MuseAtelier潮牌 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2 anno"><i class="tr" style="top:-11px">2</i><div><span class="now"><small>#</small>36</span><span class="delta">↑1151</span></div><div class="prev">上轮 #1187</div></div>
+          </div>
+          <div class="metrics"><div class="metric"><div class="k">支付金额区间</div><div class="v">1000~2500</div></div></div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <!-- R3：已选 -->
+        <div class="row2 picked anno"><i class="tl" style="left:-4px">12</i>
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150">上升 150+</span>钓鱼帽长舌男士夏季透气防风网眼遮阳鸭舌帽钢路亚帽子折叠</div>
+              <div class="cat">帽子 · 江湖户外钓具 · video_acc_帽子</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>48</span><span class="delta">↑1149</span></div><div class="prev">上轮 #1197</div></div>
+          </div>
+          <div class="metrics"><div class="metric"><div class="k">支付金额区间</div><div class="v">2500~5000</div></div></div>
+          <button class="pick-btn on">✓ 候选</button>
+        </div>
+        <!-- R4 -->
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150">上升 150+</span>艾贝德产妇四季孕妇披肩秋冬两用百搭保暖围巾月子披肩多种穿搭</div>
+              <div class="cat">丝巾/披肩/头巾 · 艾贝德官方旗舰店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>43</span><span class="delta">↑1141</span></div><div class="prev">上轮 #1184</div></div>
+          </div>
+          <div class="metrics"><div class="metric"><div class="k">支付金额区间</div><div class="v">1000~2500</div></div></div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <!-- R5：已选 -->
+        <div class="row2 picked">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150">上升 150+</span>夏季防晒袖套透气宽松大码防紫外线套舒适冰袖宽松其他居家日用</div>
+              <div class="cat">防晒袖套/冰袖 · 卡苏百货店 · video_acc_防晒袖套/冰袖</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>23</span><span class="delta">↑1138</span></div><div class="prev">上轮 #1161</div></div>
+          </div>
+          <div class="metrics"><div class="metric"><div class="k">支付金额区间</div><div class="v">0~250</div></div></div>
+          <button class="pick-btn on">✓ 候选</button>
+        </div>
+        <!-- R6 -->
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm"><span class="evt u150">上升 150+</span>【100%纯绒过检版】双面羊绒经典时尚百搭芯片披肩冬季围巾中长款</div>
+              <div class="cat">丝巾/披肩/头巾 · 友趣柯柯奢品店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>52</span><span class="delta">↑1137</span></div><div class="prev">上轮 #1189</div></div>
+          </div>
+          <div class="metrics"><div class="metric"><div class="k">支付金额区间</div><div class="v">0~250</div></div></div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <!-- 骨架 -->
+        <div class="sk anno"><i class="tl" style="left:-4px">10</i>
+          <i style="width:44px;height:44px"></i>
+          <span><i style="width:76%;height:11px;margin-bottom:6px"></i><i style="width:52%;height:9px"></i></span>
+          <i style="width:48px;height:20px"></i>
+        </div>
+        <div class="loading-line"><span class="spin"></span>滚动到底自动载入第 2 页…</div>
+      </div>
+      <div class="dock-wrap">
+        <div class="dock-fade"></div>
+        <div class="dock anno"><i class="tr">5</i>
+          <span class="star"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2l1.8 3.7 4.2.6-3 3 .7 4.2L8 11.6 4.3 13.5 5 9.3 2 6.3l4.2-.6L8 2z" fill="rgb(221,134,41)"/></svg></span>
+          <span class="n">2 件候选<small>已随本报告保存</small></span>
+          <span class="sp"></span>
+          <button class="btn-ghost">管理</button>
+          <button class="btn-primary">追问 2 件候选</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 图例 -->
+<div class="legend">
+  <div class="item"><span class="no">1</span><span><b>异动徽章</b>：新进榜 amber 实心 / 上升 50+·100+·150+ 红色渐强，一屏分级</span></div>
+  <div class="item"><span class="no">2</span><span><b>名次单行</b>：#名次+升幅合并强读数，上轮收 10px 小字，行高更紧凑</span></div>
+  <div class="item"><span class="no">3</span><span><b>控件去 label</b>：搜索改图标+占位文案，排序改 segmented 同行放置</span></div>
+  <div class="item"><span class="no">4</span><span><b>筛选 chips</b>：生效条件平铺可单删，不再藏进「更多筛选 (N)」</span></div>
+  <div class="item"><span class="no">5</span><span><b>候选浮动条</b>：数量常显 + 一键追问全部候选 + 管理入口</span></div>
+  <div class="item"><span class="no">6</span><span><b>hover 工具条</b>：追问/复制/打开收成图标，常显只留「+ 候选」</span></div>
+  <div class="item"><span class="no">7</span><span><b>轮次常显</b>：榜单快照 tab 行右侧显示当前轮次时间（见下图）</span></div>
+  <div class="item"><span class="no">8</span><span><b>指标单元格</b>：微标签+等宽数值，替代「·」连成串的小字</span></div>
+  <div class="item"><span class="no">9</span><span><b>失败告警</b>：失败数 &gt; 0 时胶囊变 amber，点开看失败类目与原因</span></div>
+  <div class="item"><span class="no">10</span><span><b>骨架加载</b>：缩略图+文本条 shimmer，替代一行灰字等待</span></div>
+  <div class="item"><span class="no">11</span><span><b>滚动自动加载</b>：到底自动取下一页 + 进度条，替代手动分页器</span></div>
+  <div class="item"><span class="no">12</span><span><b>已选锚点</b>：整行 amber 淡底+左侧色条，滚动中找得到选过谁</span></div>
+  <div class="item"><span class="no">13</span><span><b>追问报告升级</b>：核心 LLM 动作从文字链接升为主按钮</span></div>
+</div>
+
+<h2 class="section">榜单快照 · 优化后 <small>改进点 7 8 · 指标三项仅本视图有（点击 / 商品卡订单为示意值）</small></h2>
+<div class="compare">
+  <div class="col">
+    <h3><span class="pill new">优化后</span>榜单快照 <em>轮次 09-25 08:00 · 前 4 名</em></h3>
+    <div class="win">
+      <div class="chrome"><span class="tab">罗盘报告 <span class="x">✕</span></span><span class="plus">＋</span><span class="sp"></span><span class="ctl">— ☐ ✕</span></div>
+      <div class="body">
+        <div class="tabs-row anno"><i class="tl">7</i>
+          <div class="seg"><button>异动明细</button><button class="on">榜单快照</button></div>
+          <span class="round-hint">轮次 <b>09-25 08:00</b></span>
+        </div>
+        <div class="status2"><span>共 <b style="color:var(--text-1)">200</b> 条 · 已加载 40</span><span class="bar"><i style="width:20%"></i></span></div>
+      </div>
+      <div class="rows" style="padding:0 6px">
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">新款2026秋百搭羊毛花边针织绞花冷帽 优雅显气质手工钩花包头针织帽</div>
+              <div class="cat">帽子 · 发财甜糖 · video_acc_帽子</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>1</span><span class="delta">↑2</span></div><div class="prev">上轮 #3</div></div>
+          </div>
+          <div class="metrics anno"><i class="tl" style="left:-6px">8</i>
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">1000~2500</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">3.2万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">486</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="row2 picked">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/2wBDAQQEBAYFBgsGBgsYEA0QGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCABgAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD78JwMk0xpQn3mqG9uIre3aWZsIveuZfxXpzOxMo+X3rKVTlNYU+Y6o3SAE7hx1pv22ELuLDFcRP4z0UFRJcBd5wOetLb+J9KuphbQS7j9ay9vqa/Vzs5NRt0XcX4qhJ4l01ZNhnANZt26/YTtXPHWvO71/wDiZkc9a562M5TenhE9z1keI9O2j98DmsPW/id4V0A4v9RjQ+7CvIfHPjCLwp4YmnTPm7Tjmvhvx38QNd8S6pO091Kke445IopYlzJqYVRP050b4r+EdcXbaapCXzgDcK6hNbspCCsy7cdc9a/Hnwl441vw9riXEeozNErcjca+8fh18UbTXvA0FxJNmUAA5atZ1XEmNFM+notRt5iAsgq2CCMg5ryPTvEKSW6SRyfrXo2h3xurJWJycVdGvzGNWjykPiWSEaPKk7hIyOTXke/w5HI0bagvzNz81er+KLKK/wBKmtZX2qw614vP8L7OR2kXUeWbP3ulZ1Tag9Bur6L4fubuAx6lgA54Oas6NpOkWHiETJqTHA6ZqT/hWkQjUC+cBf4getPh8BwRXpb+1W6etc/NbQ6Grs9CGo2d3p5ihnEjKvWuCun8y/Kn+Fq2tI0aPTEci+8zj+I81z16xGpMemWrjryTOikjzr4s6e17d2ck4JthxgV82/FzwitnLHPptsUilHLAV9qatocWtacEYBmUZFcL4r8L2mp6Gun3lngpwHxUwqezV0dEaSqaNnwdaeE9RlQyxRsQDzWr4f8AF+v+H/EcWmWryBA4DKDxivorRvCFrYahPYOiuhJwcVlap8FbdLmbW7eNnk5YKorT61z6MVTCez1R7D4B8RSanoNoZJMMMZGa+lPBjbtOznkgV8L/AA7vNQs9c+yyMyxxtg57V9sfDm6NzogO7kDrWuEep52K1R0euRRyWrI/Q+lce2iWygEzsuTnGa6TxLdi3IXOCa5e78+5eNopGxmuqu/eM8OvdL8lnZxWwRpyMjuazho9nM5Kzt+Bpmq2N1cRQokrAr6VFp9ne2r5kkJFZtXNrFwaLDBG7CVjxnmuDvnU6qYiT97iut8V+I4dB8Oy3FwcMFyK+Y7z4ytJ44hhhUvGZMfLz3rlqwOmkj6c0+0MdgkjjAx19ao61pkerWZjhTa396q2k+KotT06KI5UlRgAVtWs3yeU2AD3p043VhSm4yPLLL4fvY6lI9w+7cxYE12Gl6PBb27xTRLKrjafYGtW9gluJyY/ujjJptvF9ijIZyzN2qVh9TSeK0scvB8ONCt7yaeNVVmbdXrfgazhs9P2QkEAY4rg5lZrvLSYXb0Brs/AAlWGRXOVycVtQjaRxV/hLXjSNyVZc4rnbe4uY4lIXIrrfFtzDBa5lTIxXCwXeWGx8oT+VXinyy1FhV7poanqVxHEjxryeoqCw1OaVsSjFZ2ravBYXCidWdD0OKl0zWdOvTtjjIb6VmqiNuRnC/HuPUpvBTz6aGcKh3ba+Xvg/wCGdQ8U/EIB7aXZG/zlhX254gnsI9NaG8hWSF1+ZGrG8LaX4Y0+N7rQ7OO2dzlnUdaipNHTSibFj4TsdMt4GVxuAwRS3kgtL5Tj5PWsXXdfnhuCinAXoc06yv21fTDk4dRSo1Eh1qT3Omlvbd4Q6YxtrE+1+ZdOxPyrzWK189lBJBM30Y1Rt7yR7d2jyxbitXPU5ZRRq6VO95cXcjngSfKPavV/B8SpbllH8IryzTdOlWFZQxU91x1r1XwipSwGeTWlBNyuY137tjnPivqLWelny32vXl+geKIRH5dzI28txXZ/GrzUjjYNhWIBrM8NeDbO60q2u5IQc4JrHG3dQ2wtlAnmiuNYkTbGGjXkE1ftNIW0wwIU966LFlpkAjjtjyMcUSxC601pIkKnHpVxou12OVVXsjmvEVjFc6FKDOHfbgc1m+DNKc+H5oQfnB6mnm01Ce8eM7jHnnNadjnRkbJKButZTgawqHM6tol5LfshO4UmmWk+nTNG77AfWtiXVITqJkEhK54GK43xhrd0t0DaQyEdyBWCi4s7HJSidHqmgXGpRrNE3y98VoaVo1tZwLDMV3dea5jRfG1zb28VrfQsikDkiuiuleWEajbT+bEwxtU9K3WpySSuXLy5jtH2o4weld94KkZ9OLN36V80eMPHI0DUYLeWUFmYDBr6H+Gd/wD2l4Vguh/GoNdmHRxYnYqfFnRpb3QPPjXdtIOKo+CrqT+wIrcxEleOleo3lpb3lo0FyoZG9aybTw1aWW7yPl3HjHauidBSlzHLGvaNjnbuS8MqhLUYzySK2bQj7BhkQZHIrRGjgD5pCfrQ2kRsuA5H0rWULrQmM9btmBcW9tyybVb0FUZbCxnXZcck10reHoznMhzUP/CLRlsmZvzrldFnQsQkclcaFptsNyouB0zVC4tdMaIs8URx6iu+m8MRSQBDIT7ms2bwDbTLzMw9hWTwzZqsWkeMa+9hc3v2ZEVM/KCKoaJca5o981gI2ngkOBnnANetSfB/TpNQW5N05wc4JrorHwNYWThshyOhIzVRw7QpYpM+add+CmpeM/GEWo3M5hgVgQK+mfAnhtfDPhmHTg/mbVA3Vrw6NBCeACPTFaUaCNQqgAe1b0qTgctWtz7H/9k=" alt="">
+            <div class="who">
+              <div class="nm">艾贝德产妇四季孕妇披肩秋冬两用百搭保暖围巾月子披肩多种穿搭</div>
+              <div class="cat">丝巾/披肩/头巾 · 艾贝德官方旗舰店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>2</span><span class="delta new">NEW</span></div><div class="prev">上轮 未入榜</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">1000~2500</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">2.8万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">431</div></div>
+          </div>
+          <button class="pick-btn on">✓ 候选</button>
+        </div>
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">【100%纯绒过检版】双面羊绒经典时尚百搭芯片披肩冬季围巾中长款</div>
+              <div class="cat">丝巾/披肩/头巾 · 友趣柯柯奢品店 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>3</span><span class="delta down">↓1</span></div><div class="prev">上轮 #2</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">0~250</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">2.1万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">377</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="row2">
+          <div class="row-main">
+            <img src="data:image/jpeg;base64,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" alt="">
+            <div class="who">
+              <div class="nm">（厚款）秋冬2026新款高端镂空保暖披肩方格百搭时尚气质针织开衫潮</div>
+              <div class="cat">丝巾/披肩/头巾 · MuseAtelier潮牌 · video_acc_丝巾/披肩/头巾</div>
+            </div>
+            <div class="rank2"><div><span class="now"><small>#</small>4</span><span class="delta flat">—</span></div><div class="prev">上轮 #4</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">1000~2500</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">1.9万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">352</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="loading-line"><span class="spin"></span>滚动到底自动载入更多…</div>
+      </div>
+      <div class="dock-wrap">
+        <div class="dock-fade"></div>
+        <div class="dock">
+          <span class="star"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2l1.8 3.7 4.2.6-3 3 .7 4.2L8 11.6 4.3 13.5 5 9.3 2 6.3l4.2-.6L8 2z" fill="rgb(221,134,41)"/></svg></span>
+          <span class="n">1 件候选<small>已随本报告保存</small></span>
+          <span class="sp"></span>
+          <button class="btn-ghost">管理</button>
+          <button class="btn-primary">追问 1 件候选</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="note">
+  <b>说明</b><br>
+  · 左侧「现状」严格按截图复刻（控件层级、文案、间距均来自 <code>ReportPanel.tsx</code> 与 <code>report.module.css</code>）；右侧为同数据重排。色值：主文案 <code>rgb(15,17,21)</code>、次级 <code>rgb(97,102,107)</code>、链接/主按钮 <code>rgb(65,118,230)</code>、上升 <code>rgb(236,19,19)</code>、下降 <code>rgb(34,197,94)</code>、新进榜/告警 <code>rgb(221,134,41)</code>，边框 0.5px 发丝线。<br>
+  · 截图中被截断的升幅数值按排序连贯性补齐（↑1167 / ↑1151 / ↑1149…），名次与上轮名次按「当前+升幅」自洽推算；点击 / 商品卡订单为示意。<br>
+  · 需要后端配合的仅一处：失败类目清单需 meta 接口返回失败类目数组（当前只有 failedCount）。滚动自动加载复用现有 cursor 接口，纯前端。若你更想保留手动分页器，告诉我，我按保留分页器再出一版。
+</footer>
+
+</body>
+</html>
