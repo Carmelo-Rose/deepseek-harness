@@ -22,8 +22,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-heart-u-v1': [7, 3],
     'hat-rainbow-v1': [7, 3],
     'hat-s-mark-v1': [7, 3],
-    'hat-closeup-v1': [7, 3],
-    'hat-lookbook-v1': [7, 3],
+    'hat-closeup-ulzzang-v1': [4, 3],
     'hat-k-street-v1': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
@@ -31,9 +30,12 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
+  expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
+    .toEqual([['hat-closeup-ulzzang-v1', '年轻人群25-40', 'IT棒球帽']])
+  expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : 'cap'])
+    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v1' ? 'it-cap' : 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
@@ -43,6 +45,15 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   }
   const legacy = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   expect(templateSlots(legacy)).toHaveLength(11)
+})
+
+it('keeps the four released portrait prompts in their authored page order', async () => {
+  const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))
+  const prompts = ['01', '03', '04', '05'].map((id) => {
+    const slot = template.detail!.slots.find(page => page[0] === id)!
+    return `PAGE ${id}\n${buildModelPrompt(template, id, 0, slot[1], slot[2])}`
+  }).join('\n\n') + '\n'
+  await expect(prompts).toMatchFileSnapshot('./expected/hat-closeup-ulzzang-v1-prompts.expected.txt')
 })
 
 /** One shelf axis value as a bundle authors it. */
@@ -65,7 +76,7 @@ async function shelve(
   supportedRanges: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all'],
 ): Promise<void> {
   const folder = join(root, id)
-  await cp(join(templates, 'hat-closeup-v1'), folder, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), folder, { recursive: true })
   const data = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
   data.version = id
   data.supportedRanges = supportedRanges
@@ -122,11 +133,11 @@ it('refuses a catalog that labels one shelf id two different ways', async () => 
 })
 
 it('admits only the ranges a bundle declares', async () => {
-  const cap = await loadProductTemplate(join(templates, 'hat-closeup-v1'))
+  const cap = await loadProductTemplate(join(templates, 'hat-heart-u-v1'))
   const scarf: ProductTemplate = { ...cap, supportedRanges: ['images'] }
 
-  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', undefined) }).not.toThrow()
-  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', 'main-sku') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', undefined) }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', 'main-sku') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'images') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'main-sku') })
     .toThrow('does not serve range main-sku')
@@ -136,30 +147,30 @@ it('admits only the ranges a bundle declares', async () => {
 
 it('refuses corrupted bundles before generation', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-closeup-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
   await writeFile(join(root, 'preview.jpg'), 'broken')
-  await expect(validateTemplateBundle(root, 'hat-closeup-v1')).rejects.toThrow('corrupted')
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('corrupted')
 })
 
 it('requires hashes for every referenced preview and fixed image', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-closeup-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
   const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as { files: Record<string, unknown> }
   delete manifest.files['preview.jpg']
   await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest))
-  await expect(validateTemplateBundle(root, 'hat-closeup-v1')).rejects.toThrow('unverified template asset')
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('unverified template asset')
 })
 
 it('keeps successful information pages when a sibling page fails and retries without paid calls', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-layout-'))
-  const template = await loadProductTemplate(join(templates, 'hat-closeup-v1'))
+  const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))
   if (template.detail === undefined) throw new Error('missing detail design')
   const design: ProductTemplate = { ...template, fixedSlots: { '02': 'missing.jpg', '09': 'fixed-09.jpg' },
     detail: { ...template.detail, slots: [['02', 790, 681, 'fixed'], ['09', 790, 688, 'fixed']] } }
   const input = {
     classification: { colors: [], details: [], warnings: [] }, prepared: [], namedDetails: [],
     template: design,
-    templateRoot: join(templates, 'hat-closeup-v1'), baseName: 'cap', stagingRoot: root,
+    templateRoot: join(templates, 'hat-closeup-ulzzang-v1'), baseName: 'cap', stagingRoot: root,
     signal: new AbortController().signal, paidSlotConcurrency: 1,
     imageGeneration: { generate() { throw new Error('unexpected paid call') } },
     attachments: { async readImage(): Promise<never> { throw new Error('unexpected attachment call') } },

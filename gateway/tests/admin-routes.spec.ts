@@ -14,6 +14,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { handleAdminRequest, isAdminPath } from '../src/admin-routes.ts'
+import { effectiveLuopan, effectiveTenantTemplate } from '../src/console-settings.ts'
+import { consumeLoginLink } from '../src/login-links.ts'
+import { loadUsers } from '../src/users.ts'
 import type { GatewayConfig } from '../src/config.ts'
 import { Supervisor, type TenantBackend } from '../src/supervisor.ts'
 
@@ -78,6 +81,14 @@ function deployment(users: string): GatewayConfig {
     entitlementCatalogFile: catalogFile,
     consoleStateFile: join(root, 'console-state.yaml'),
     auditFile: join(root, 'audit.jsonl'),
+    loginLinksFile: join(root, 'login-links.json'),
+    consoleSettingsFile: join(root, 'console-settings.yaml'),
+    tenantTemplate: '',
+    luopan: {
+      tokenFile: join(root, 'token'),
+      lanes: { main: { recipients: [{ user: 'bob', workspace: '' }], scopePrefixes: ['video_order'] } },
+    },
+    loginLinkTtlMs: 3_600_000,
     consoleOverlayDir: join(root, 'generated'),
     patches: [shared],
     rolePatches: { admin: [adminOverlay], member: [memberOverlay] },
@@ -400,6 +411,140 @@ describe('writing entitlements through the API', () => {
     }))
     expect(res.status).toBe(400)
     expect(String(res.json().error)).toMatch(/a JSON body is required/u)
+  })
+})
+
+describe('importing a roster and issuing login links', () => {
+  it('adds every good row and reports the bad ones without stopping', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('POST', '/__gw/admin/api/users', {
+      origin: `http://${HOST}`,
+      body: {
+        users: [
+          { name: 'zhangsan', displayName: '张三', role: 'admin' },
+          { name: 'bob' },
+          { name: 'carol', role: 'nope' },
+          { name: '李四' },
+          { name: 'lisi', displayName: '李四' },
+        ],
+      },
+    }))
+    expect(res.status).toBe(200)
+    expect((res.json().results as { name: string; ok: boolean }[]).map(result => [result.name, result.ok])).toEqual([
+      ['zhangsan', true], ['bob', false], ['carol', false], ['李四', false], ['lisi', true],
+    ])
+    const users = loadUsers(config.usersFile)
+    expect(users.get('zhangsan')).toEqual({ name: 'zhangsan', displayName: '张三', role: 'admin' })
+    expect(users.get('lisi')).toEqual({ name: 'lisi', displayName: '李四' })
+    // A refused role never leaves a half-added row behind.
+    expect(users.has('carol')).toBe(false)
+    expect(readFileSync(config.auditFile, 'utf8')).toMatch(/user\.create/u)
+  })
+
+  it('returns one link per person on the Host the admin used, each signing in once', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('POST', '/__gw/admin/api/login-links', {
+      origin: `http://${HOST}`,
+      body: { names: ['bob', 'ann', 'bob'] },
+    }))
+    expect(res.status).toBe(200)
+    const links = res.json().links as { name: string; url: string }[]
+    expect(links.map(link => link.name)).toEqual(['bob', 'ann'])
+    for (const link of links) {
+      const url = new URL(link.url)
+      expect(url.host).toBe(HOST)
+      expect(url.pathname).toBe('/__gw/link')
+      expect(consumeLoginLink(config, url.searchParams.get('t'))).toBe(link.name)
+    }
+    expect(readFileSync(config.auditFile, 'utf8')).toMatch(/user\.link/u)
+  })
+
+  it('issues nothing when any name is unknown', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('POST', '/__gw/admin/api/login-links', {
+      origin: `http://${HOST}`,
+      body: { names: ['bob', 'ghost'] },
+    }))
+    expect(res.status).toBe(400)
+    expect(String(res.json().error)).toContain('ghost')
+  })
+
+  it('is not available to a non-admin', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'bob', request('POST', '/__gw/admin/api/login-links', {
+      origin: `http://${HOST}`,
+      body: { names: ['bob'] },
+    }))
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('console-owned settings', () => {
+  it('reports each value and where it comes from', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('GET', '/__gw/admin/api/settings'))
+    expect(res.status).toBe(200)
+    const body = res.json() as { template: { path: string; source: string }; luopan: { enabled: boolean; lanes: { name: string; source: string; recipients: { user: string }[] }[] } }
+    expect(body.template).toMatchObject({ path: '', source: 'config' })
+    expect(body.luopan.enabled).toBe(true)
+    expect(body.luopan.lanes[0]).toMatchObject({ name: 'main', source: 'config', recipients: [{ user: 'bob' }] })
+  })
+
+  it('sets a template directory, refuses a missing one, and reverts to the config file', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const template = join(config.repoRoot, '_template')
+    mkdirSync(template)
+    writeFileSync(join(template, 'settings.yaml'), 'a: 1\n')
+    const missing = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/template', {
+      origin: `http://${HOST}`, body: { path: join(config.repoRoot, 'nope') },
+    }))
+    expect(missing.status).toBe(400)
+    const saved = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/template', {
+      origin: `http://${HOST}`, body: { path: template },
+    }))
+    expect(saved.status).toBe(200)
+    expect(effectiveTenantTemplate(config)).toBe(template)
+    const shown = (await call(config, 'ann', request('GET', '/__gw/admin/api/settings'))).json() as { template: { source: string; summary: { copied: string[] } } }
+    expect(shown.template.source).toBe('console')
+    expect(shown.template.summary.copied).toEqual(['settings.yaml'])
+    await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/template', { origin: `http://${HOST}`, body: { path: null } }))
+    expect(effectiveTenantTemplate(config)).toBe('')
+    expect(readFileSync(config.auditFile, 'utf8')).toMatch(/settings\.template/u)
+  })
+
+  it('sets a lane\u2019s recipients with workspace folder names, refuses unknown people, and reverts', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const refused = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/main', {
+      origin: `http://${HOST}`, body: { recipients: [{ user: 'ghost', workspaceName: '罗盘报告' }] },
+    }))
+    expect(refused.status).toBe(400)
+    const badName = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/main', {
+      origin: `http://${HOST}`, body: { recipients: [{ user: 'ann', workspaceName: '../x' }] },
+    }))
+    expect(badName.status).toBe(400)
+    const saved = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/main', {
+      origin: `http://${HOST}`, body: { recipients: [{ user: 'ann', workspaceName: '罗盘报告' }, { user: 'bob', workspaceName: '' }] },
+    }))
+    expect(saved.status).toBe(200)
+    expect(effectiveLuopan(config)?.lanes.main?.recipients).toEqual([
+      { user: 'ann', workspace: join(config.tenantRoot, 'ann', 'workspaces', '罗盘报告') },
+      { user: 'bob', workspace: '' },
+    ])
+    const shown = (await call(config, 'ann', request('GET', '/__gw/admin/api/settings'))).json() as { luopan: { lanes: { source: string; recipients: { workspaceName: string }[] }[] } }
+    expect(shown.luopan.lanes[0]?.source).toBe('console')
+    expect(shown.luopan.lanes[0]?.recipients.map(recipient => recipient.workspaceName)).toEqual(['罗盘报告', ''])
+    await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/main', { origin: `http://${HOST}`, body: { recipients: null } }))
+    expect(effectiveLuopan(config)?.lanes.main?.recipients).toEqual([{ user: 'bob', workspace: '' }])
+    expect(readFileSync(config.auditFile, 'utf8')).toMatch(/settings\.luopan/u)
+  })
+
+  it('refuses an unknown lane, and hides everything from a non-admin', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const unknown = await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/nope', {
+      origin: `http://${HOST}`, body: { recipients: [] },
+    }))
+    expect(unknown.status).toBe(400)
+    expect((await call(config, 'bob', request('GET', '/__gw/admin/api/settings'))).status).toBe(404)
   })
 })
 

@@ -228,7 +228,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       ? [['', t('allRounds')], ...meta.runIds.map(id => [id, roundLabel(id)])]
       : meta.runIds.map(id => [id === latest ? '' : id, roundLabel(id)])
     : [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
-        ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
+      ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
   const firstRound = meta.runIds[0]
   const backlog = meta.includesBacklog
     ? meta.runIds.length > 1 && firstRound !== undefined
@@ -291,7 +291,12 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <button aria-pressed={scopeKey === ''} onClick={() => { setScopeKey('') }}>
           {t('allBoards')}{view === 'events' && <b>{meta.eventCount}</b>}
         </button>
-        {meta.scopes.map(scope => <button key={scope} aria-pressed={scopeKey === scope} title={scope} onClick={() => { setScopeKey(scope) }}>
+        {meta.scopes.map(scope => <button
+          key={scope}
+          aria-pressed={scopeKey === scope}
+          title={scope}
+          onClick={() => { setScopeKey(scope) }}
+        >
           {board(scope)}{view === 'events' && <b>{meta.scopeCounts[scope] ?? 0}</b>}
         </button>)}
       </div>}

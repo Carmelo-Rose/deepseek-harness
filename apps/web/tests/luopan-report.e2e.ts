@@ -34,7 +34,7 @@ const TOKEN = 'luopan-web-snapshot-token'
 const BATCH_ID = 'luopan-web-snapshot-batch'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
 const SESSION_ID = 'luopan-main-2026-09-22'
-const SESSION_TITLE = '罗盘大盘 · 2026-09-22'
+const SESSION_TITLE = '大盘 · 2026-09-22'
 const MODE = webSnapshotMode()
 
 let root: string | undefined
@@ -196,7 +196,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await page.getByText(SESSION_TITLE, { exact: true }).click()
-    await page.getByText('大盘 · 2026-09-22', { exact: true }).waitFor({ timeout: 20_000 })
+    await page.getByLabel('会话层级').getByText(SESSION_TITLE, { exact: true }).waitFor({ timeout: 20_000 })
   }, 120_000)
 
   afterAll(async () => {

@@ -22,7 +22,7 @@
 
 import type { IncomingHttpHeaders } from 'node:http'
 import type { GatewayConfig } from './config.ts'
-import { type GatewayUser, isValidRole, loadUsers, writeUsers } from './users.ts'
+import { type GatewayUser, isValidRole, loadUsers, withRole, writeUsers } from './users.ts'
 
 /** Why an admin-console request was refused, and the status that expresses it. */
 export type AdminRefusal =
@@ -280,7 +280,7 @@ export function applyUserRoleChange(
   }
 
   const after = new Map(before)
-  after.set(target, { name: row.name, password: row.password, ...nextRole === undefined ? {} : { role: nextRole } })
+  after.set(target, withRole(row, nextRole))
   assertAdminSurvives(config, before, after, actor)
   writeUsers(config.usersFile, after)
 }

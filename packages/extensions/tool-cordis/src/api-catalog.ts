@@ -6541,7 +6541,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductTemplateChoice',
-    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n}',
+    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n}',
   },
   {
     name: 'ProductTemplateTaxon',

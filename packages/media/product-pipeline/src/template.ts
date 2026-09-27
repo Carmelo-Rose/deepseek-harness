@@ -48,6 +48,7 @@ const supportedRangesSchema = z.array(z.enum(RANGE_IDS)).min(1)
 const detailSchema = z.object({
   name: titleText,
   description: titleText,
+  release: z.enum(['stable', 'beta']).default('beta'),
   taxonomy: z.object({ brand: taxonSchema, category: taxonSchema }),
   /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
   order: z.number().int().nonnegative(),
@@ -481,6 +482,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         workflowId: entry.name,
         name: design.name,
         description: design.description,
+        release: design.release,
         brand: design.taxonomy.brand,
         category: design.taxonomy.category,
         supportedRanges: template.supportedRanges,

@@ -247,21 +247,10 @@ export function ProductPipelinePanel({
     }
     if (templates === null) return <p className={css.note}>{t('template.loading')}</p>
     if (templates.length === 0) return <p className={css.note}>{t('template.empty')}</p>
-    const rows: ReactNode[] = []
-    let shelf: string | null = null
-    for (const template of templates) {
-      const next = `${template.brand.id}|${template.category.id}`
-      if (next !== shelf) {
-        rows.push(
-          <p key={`shelf-${next}`} className={css.shelf}>
-            {t('template.group', { brand: template.brand[language], category: template.category[language] })}
-          </p>,
-        )
-        shelf = next
-      }
+    const card = (template: ProductTemplateChoice): ReactNode => {
       const serves = templateServesRange(template, range)
       const name = template.name[language]
-      rows.push(
+      return (
         <div key={template.workflowId} className={css.templateCard}
           data-selected={template.workflowId === workflowId || undefined} data-disabled={!serves || undefined}>
           <button
@@ -292,10 +281,36 @@ export function ProductPipelinePanel({
               )}
             </span>
           </label>
-        </div>,
+        </div>
       )
     }
-    return rows
+    const grouped = (choices: readonly ProductTemplateChoice[]): ReactNode[] => {
+      const rows: ReactNode[] = []
+      let shelf: string | null = null
+      for (const template of choices) {
+        const next = `${template.brand.id}|${template.category.id}`
+        if (next !== shelf) {
+          rows.push(
+            <p key={`shelf-${next}`} className={css.shelf}>
+              {t('template.group', { brand: template.brand[language], category: template.category[language] })}
+            </p>,
+          )
+          shelf = next
+        }
+        rows.push(card(template))
+      }
+      return rows
+    }
+    const stable = templates.filter(template => template.release === 'stable')
+    const beta = templates.filter(template => template.release !== 'stable')
+    return <>
+      {grouped(stable)}
+      {beta.length > 0 && <details className={css.betaSection}
+        open={beta.some(template => template.workflowId === workflowId) || undefined}>
+        <summary className={css.betaSummary}>{t('template.beta', { count: beta.length })}</summary>
+        <div className={css.betaGrid}>{grouped(beta)}</div>
+      </details>}
+    </>
   })()
 
   return (

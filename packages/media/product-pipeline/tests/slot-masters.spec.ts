@@ -11,7 +11,7 @@ import type { ProductTemplate } from '../src/template.ts'
 import { runImagesBranch } from '../src/images.ts'
 import type { SourceMetric } from '../src/classify.ts'
 
-const source = fileURLToPath(new URL('../templates/hat-closeup-v1', import.meta.url))
+const source = fileURLToPath(new URL('../templates/hat-heart-u-v1', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
@@ -113,7 +113,7 @@ it('puts the master first, distributes only portrait colours, preserves page lay
   }))
   const data = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#225588' } }).jpeg().toBuffer()
   const ref = { attachmentId: AttachmentId('fixture'), mediaType: 'image/jpeg' as const, bytes: data.length, width: 80, height: 80 }
-  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }) }))
   const input = {
     template, templateRoot: folder, baseName: 'scarf', stagingRoot: folder,
     classification: { colors, details: [], warnings: [] }, namedDetails: [],

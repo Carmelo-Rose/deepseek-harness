@@ -1,7 +1,7 @@
 /**
  * The admin console's append-only change log.
  *
- * Every role, entitlement and user change lands here. The reason it is a
+ * Every role, entitlement and user change, and every issued login link, lands here. The reason it is a
  * separate file rather than a column on something is that the things it
  * records live in three different places — `users.yaml`, the generated role
  * overlays, and the console's own state — and the question an operator asks
@@ -22,12 +22,22 @@ export type AuditAction =
   | 'user.role'
   /** A person's password was reset. */
   | 'user.password'
+  /** A person was added to users.yaml. */
+  | 'user.create'
+  /** A person's display name changed. */
+  | 'user.profile'
+  /** A one-time login link was issued for a person. */
+  | 'user.link'
   /** A role was created by copying another. */
   | 'role.create'
   /** A role's entitlements were rewritten. */
   | 'role.entitlements'
   /** A role was deleted. */
   | 'role.delete'
+  /** The tenant template directory was changed in the console. */
+  | 'settings.template'
+  /** A luopan lane's recipients were changed in the console. */
+  | 'settings.luopan'
   /** A tenant backend was stopped so a change would take effect. */
   | 'tenant.restart'
 

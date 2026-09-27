@@ -139,6 +139,11 @@ function throttle(baseMs: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+/** Read the live abort state outside TypeScript's stale readonly-property narrowing. */
+function abortRequested(signal: AbortSignal): boolean {
+  return signal.aborted
+}
+
 /**
  * Copy one bridge artifact into the report tree, tolerating a file the
  * manifest names but the run directory no longer holds.
@@ -551,7 +556,7 @@ export async function runSourcing(
         continue
       }
       if (searchedSerials.has(serial)) await throttle(config.searchGapMs, signal)
-      if (signal.aborted) {
+      if (abortRequested(signal)) {
         requeue(task, true)
         return
       }

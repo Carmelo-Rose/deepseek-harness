@@ -162,13 +162,13 @@ describe('productPipeline Remote', () => {
     mounted.sessions.add(current.value)
     for (const selection of [{ range: 'images' }, { range: 'all' }, { range: 'main-sku', onlySlots: ['01'] }] as const) {
       const result = mounted.ctx.productPipeline.start({
-        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-closeup-v1', ...selection,
+        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v1', ...selection,
       })
       expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
     const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
-    expect(listed).toContain('hat-closeup-v1')
+    expect(listed).toContain('hat-heart-u-v1')
     expect(listed).not.toContain('hat-62604171-v1')
   })
 

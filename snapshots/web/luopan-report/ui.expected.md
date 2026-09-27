@@ -1,5 +1,5 @@
 - banner:
-  - navigation "会话层级": 罗盘大盘 · 2026-09-22
+  - navigation "会话层级": 大盘 · 2026-09-22
   - button "复制会话ID"
   - text: 标准模式
   - button "更多操作"

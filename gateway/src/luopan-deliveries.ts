@@ -8,11 +8,13 @@
  * that bypass three ways: it answers only on loopback, it demands a shared
  * internal token that browsers can never relay (the proxy strips the header
  * from every forwarded request), and its payload can only select a configured
- * lane — never a tenant. The lane table in gateway.config.yaml owns the
- * lane → recipients (user + workspace) → scope prefixes mapping, so a stolen
+ * lane — never a tenant. gateway.config.yaml owns the lanes and their scope
+ * prefixes; each lane's recipients (user + workspace) come from the admin
+ * console when set there (console-settings.ts), else from the config file, so a stolen
  * collector token still cannot aim a report at an arbitrary user.
  *
- * On success the gateway starts (or reuses) each recipient's backend in turn
+ * Recipients missing from users.yaml are skipped. On success the gateway
+ * starts (or reuses) each remaining recipient's backend in turn
  * and POSTs the enriched delivery to that backend's own
  * `/__luopan/internal/deliveries` route. Only when every recipient accepted
  * it does the collector get a 200, carrying the first recipient's JSON answer
@@ -25,8 +27,10 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { GatewayConfig, LuopanLaneConfig, LuopanRecipientConfig } from './config.ts'
+import { effectiveLuopan } from './console-settings.ts'
 import { readBody } from './http-body.ts'
 import type { Supervisor, TenantBackend } from './supervisor.ts'
+import { loadUsers } from './users.ts'
 
 /** The one unauthenticated route this module serves. */
 export const LUOPAN_DELIVERIES_PATH = '/__gw/internal/luopan-deliveries'
@@ -192,18 +196,43 @@ export async function handleLuopanDelivery(
     sendJson(res, 400, { error: 'expected { version: 1, lane, batchId }' })
     return
   }
-  const lane = luopan?.lanes[delivery.lane]
+  // Recipients come from the admin console when it has set them for this lane.
+  const lane = effectiveLuopan(config)?.lanes[delivery.lane]
   if (lane === undefined) {
     sendJson(res, 400, { error: `unknown lane ${JSON.stringify(delivery.lane)}` })
     return
   }
-  // Every recipient gets the batch in order, and the delivery only succeeds
+  // A recipient not in users.yaml yet is skipped, never started: starting a
+  // backend would create (and template-provision) a home for somebody with no
+  // account. A lane with nobody registered DROPS the batch: the collector
+  // retries any non-200 (or a 200 without reportId/sessionId) every window and
+  // replays its whole backlog first, so anything but an accepted answer would
+  // pile up until somebody registers. `skipped` marks the placeholder ids.
+  const registered = loadUsers(config.usersFile)
+  const recipients = lane.recipients.filter(recipient => registered.has(recipient.user))
+  const skipped = lane.recipients.filter(recipient => !registered.has(recipient.user)).map(recipient => recipient.user)
+  if (skipped.length > 0) {
+    console.log(`gateway: luopan lane ${delivery.lane} skipped unregistered recipient(s) ${skipped.join(', ')}`)
+  }
+  if (recipients.length === 0) {
+    sendJson(res, 200, {
+      reportId: 'skipped',
+      sessionId: 'skipped',
+      url: '/',
+      skipped: true,
+      reason: skipped.length === 0
+        ? `lane ${JSON.stringify(delivery.lane)} has no recipients configured; batch dropped`
+        : `lane ${JSON.stringify(delivery.lane)} has no registered recipient yet (${skipped.join(', ')}); batch dropped`,
+    })
+    return
+  }
+  // Every registered recipient gets the batch in order, and the delivery only succeeds
   // once all of them hold it. The first failure answers the collector
   // immediately, so it retries the whole batch later; recipients that already
   // hold the card answer the retry idempotently instead of appending a second.
   // The first recipient's reply (report id, Session, link) is the one relayed.
   let first: BackendReply | undefined
-  for (const recipient of lane.recipients) {
+  for (const recipient of recipients) {
     let backend: TenantBackend
     try {
       backend = await supervisor.ensureReady(recipient.user)

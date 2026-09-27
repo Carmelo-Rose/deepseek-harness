@@ -18,7 +18,9 @@ import { join } from 'node:path'
 import { consoleRoleBases, loadConsoleState } from './admin-entitlements.ts'
 import { isAdminIn } from './admin-authorization.ts'
 import type { GatewayConfig } from './config.ts'
+import { effectiveLuopan, effectiveTenantTemplate } from './console-settings.ts'
 import { BACKEND_COOKIE_PREFIX } from './session-cookie.ts'
+import { provisionTenantHome } from './tenant-template.ts'
 import { loadUsers } from './users.ts'
 
 /** Readiness line printed by packages/bundle/web-app/src/index.ts. */
@@ -372,6 +374,12 @@ export class Supervisor {
 
   private async start(record: TenantBackend): Promise<TenantBackend> {
     this.makeRoom(record.user)
+    // Before anything below creates the home: an existing home is never re-provisioned.
+    // The admin console may override the template; read per start, like roles.
+    const template = effectiveTenantTemplate(this.config)
+    if (template !== '' && provisionTenantHome(template, record.home)) {
+      console.log(`gateway: provisioned ${record.home} from ${template}`)
+    }
     const { workspacesRoot, scratchRoot, retiredRoot } = resolveTenantManagedRoots(record.home)
     for (const root of [workspacesRoot, scratchRoot, retiredRoot]) mkdirSync(root, { recursive: true })
     if (this.config.tempRoot !== '') mkdirSync(join(this.config.tempRoot, record.user), { recursive: true })
@@ -389,7 +397,11 @@ export class Supervisor {
       log.end()
       throw error
     }
-    const { args, env } = tenantLaunch(config, record, { workspacesRoot, scratchRoot, retiredRoot }, composition)
+    // Luopan recipients decide this tenant's report scope prefixes; the console
+    // may have changed them since the gateway started, so resolve them per start.
+    const luopan = effectiveLuopan(config)
+    const launchConfig = luopan === undefined ? config : { ...config, luopan }
+    const { args, env } = tenantLaunch(launchConfig, record, { workspacesRoot, scratchRoot, retiredRoot }, composition)
     const child = spawn(config.nodeExecutable, args, {
       cwd: config.repoRoot,
       env,

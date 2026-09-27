@@ -41,7 +41,7 @@ it.each(['scarf-original-v1', 'scarf-new-model-v1', 'scarf-sweet-model-v1'])('%s
     const representative = { path: reference, metric }
     const colors = [0, 1].map(rank => ({ rank, lab: metric.lab, members: [representative], representative }))
     const ref = { attachmentId: AttachmentId('scarf-result'), mediaType: 'image/jpeg' as const, bytes: photo.length, width: 120, height: 180 }
-    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }) }))
+    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }) }))
     const input = {
       classification: { colors, details: [], warnings: [] },
       prepared: [{ source: { path: reference, name: 'scarf.jpg', stem: 'scarf', size: 0, mtimeMs: 0, hash: '' }, master: reference, metric, foreground: photo, skuForeground: photo }],
@@ -53,6 +53,7 @@ it.each(['scarf-original-v1', 'scarf-new-model-v1', 'scarf-sweet-model-v1'])('%s
     expect(result.failedSlots).toEqual([])
     expect(result.records).toHaveLength(13)
     expect(generate).toHaveBeenCalledTimes(12)
+    expect(generate.mock.calls.map(([request]) => request.model)).toEqual(Array(12).fill('gpt-image-2'))
     if (id === 'scarf-sweet-model-v1') {
       expect(generate.mock.calls[0]![0].prompt).toContain('封面中近景')
       const anchor = await sharp(await readFile(join(stagingRoot, 'images', 'test-scarf_01.jpg'))).jpeg({ quality: 90 }).toBuffer()

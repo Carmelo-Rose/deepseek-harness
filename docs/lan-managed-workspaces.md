@@ -24,7 +24,7 @@ Setting `DSH_GATEWAY_DATA=<data>` moves everything a deployment owns out of the 
 ```text
 <data>/
   config/   gateway.config.yaml, users.yaml, .secret, .luopan-internal-token
-  state/    console-state.yaml, audit.jsonl (set admin.overlayDir to state/roles-generated)
+  state/    console-state.yaml, console-settings.yaml, audit.jsonl, login-links.json (set admin.overlayDir to state/roles-generated)
   tenants/  default tenant root when tenants.root is not set
   tmp/<user>/  TEMP, TMP and TMPDIR of that tenant's backend
 ```
@@ -51,11 +51,27 @@ To restore manually, stop the tenant backend, inspect the manifest, verify that 
 
 Every backend start audits the Workspace registry. An out-of-root record aborts the managed provider and names each Workspace id and path. Correct the record or filesystem placement while the backend is stopped, then restart it. The gateway performs no migration from an older tenant layout.
 
+## Signing in
+
+A person signs in with a password (`adduser`) or with a one-time login link. A link-only row in `users.yaml` has a `name` (the stable tenant directory and cookie subject), an optional `displayName` shown on gateway pages, and no `password`. In the console, **Import roster** adds people from pasted lines of `login-name display-name [role]` (tabs, commas or spaces, so an Excel paste works); a bad or duplicate line is reported and skipped without stopping the rest, and importing issues no links. Later the admin ticks one or more people and generates their links in one step; the console copies ready-to-send messages that the admin pastes into WeCom. Opening a link on the person's own computer shows a confirm page, and confirming signs them in for `session.maxAgeHours` (at most 8760, one year). The link is consumed by that POST, not by the GET, so a chat app prefetching the URL for a preview does not burn it. A link is single-use, expires after `session.loginLinkHours` (default 72), and issuing another for the same person revokes the previous one. Only SHA-256 digests of outstanding tokens are kept, in `state/login-links.json`. Every issued link is recorded in the audit log.
+
+From the command line, `link` adds the person when missing and prints a link; this is how the first admin gets in on a link-only deployment:
+
+```
+node --import tsx/esm gateway/src/bin.ts link <name> --display <display name> --role admin [--host <host:port>]
+```
+
+`--host` defaults to this machine's first `192.168.*` address and the listen port.
+
+With a tenant template set — `tenants.template`, or the admin console's **Settings** tab, which overrides it — a tenant whose home does not exist yet gets a copy of that directory on its first backend start. The copy is staged beside the home and renamed into place, and a failed copy leaves nothing behind. `workspaces`, `scratch`, `retired-workspaces`, `sessions` and `gateway-backend.log` at the template's top level are skipped, and `records` are removed from the copied `.credentials.yaml`, because they hold per-backend secrets such as the browser-session signing key; `refs` such as a shared `ARK_API_KEY` are kept. An existing home is never re-provisioned.
+
 ## Admin console
 
 Holders of a role listed in `admin.roles` (default `admin`) can open `/__gw/admin`, where people, roles, entitlements, backend status and backend logs are managed without editing files on the server. Everybody else gets 404 from that path, including the API below it, so the console is not discoverable from a tenant session. Membership is re-read from `users.yaml` on every request rather than carried in the login cookie, so a promotion or demotion takes effect on the next request.
 
 Entitlement edits are written to a generated overlay per role, `<admin.overlayDir>/<role>.cordis.patch.yml`, applied after the hand-written overlay in `gateway/roles/`. The console never edits the hand-written files, whose comments record why each row narrows what it narrows. `admin.overlayDir` is empty by default, which makes the console read-only; set it to opt a deployment into writes. Permitted values are offered as checkboxes from `docs/entitlement-catalog.json` and a value outside that catalog is refused, because a misspelled model name narrows an axis to nothing rather than failing visibly. If that catalog is missing, the console stays read-only and says so.
+
+The **Settings** tab owns two deployment values, stored in `state/console-settings.yaml` and layered over `gateway.config.yaml`, which is never rewritten: the tenant template directory, and the recipients of each luopan lane. The lanes themselves, their scope prefixes and the shared token stay in the config file, since they are the contract with the collector. A recipient is chosen from `users.yaml` together with a folder name under their `workspaces` directory. A saved value applies from the next backend start or the next delivery, with no gateway restart; a running recipient's report scope prefixes refresh when that backend restarts. Each value can be reverted to the config file. A recipient with no account is skipped, and a lane with nobody to receive a batch drops it: the gateway answers the collector with placeholder ids and `skipped: true`, because the collector replays every batch not answered that way.
 
 Two limits are shown on the page and repeated here. Saving does not take effect for anyone already signed in: a tenant composition is assembled once when that backend spawns, so the console offers a per-tenant restart and names who needs one. Resetting a password does not end that person's existing sessions, because the gateway has no server-side session store; rotating `gateway/.secret` and restarting the gateway is the only bulk invalidation.
 

@@ -109,5 +109,7 @@ gateway/tenants/
 # ARE committed — the console never writes those.
 gateway/console-state.yaml
 gateway/audit.jsonl
+gateway/login-links.json
+gateway/console-settings.yaml
 gateway/roles/generated/
 native/system/test/bin/

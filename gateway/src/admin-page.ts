@@ -128,23 +128,45 @@ function tab(name) {
   }
   if (name === 'status') refreshStatus()
   if (name === 'audit') refreshAudit()
+  if (name === 'settings') refreshSettings()
 }
 
 /* ---------- users ---------- */
 
+const selected = new Set()
+
+function matchesFilter(user) {
+  const query = $('user-filter').value.trim().toLowerCase()
+  return !query || user.name.includes(query) || (user.displayName || '').toLowerCase().includes(query)
+}
+
+function renderSelection() {
+  const visible = state.users.filter(matchesFilter)
+  $('selected-count').textContent = String(selected.size)
+  $('links-selected').disabled = selected.size === 0
+  $('select-all').checked = visible.length > 0 && visible.every(user => selected.has(user.name))
+}
+
 function renderUsers() {
-  const rows = state.users.map(user => {
+  for (const name of [...selected]) if (!state.users.some(user => user.name === name)) selected.delete(name)
+  const rows = state.users.filter(matchesFilter).map(user => {
     const options = state.roles.map(role =>
       '<option value="' + esc(role.name) + '"' + (role.name === user.role ? ' selected' : '') + '>' + esc(role.name) + '</option>'
     ).join('')
-    return '<tr><td class="mono">' + esc(user.name) + '</td>'
+    return '<tr><td><input type="checkbox" data-pick="' + esc(user.name) + '"' + (selected.has(user.name) ? ' checked' : '') + '></td>'
+      + '<td class="mono">' + esc(user.name) + '</td>'
+      + '<td>' + (user.displayName ? esc(user.displayName) : '<span class="dim">—</span>')
+      + ' <button class="ghost" data-rename-user="' + esc(user.name) + '">改</button></td>'
       + '<td><select data-user="' + esc(user.name) + '">' + options + '</select>'
       + (user.explicit ? '' : ' <span class="dim">（未显式设置，取默认）</span>') + '</td>'
       + '<td>' + (user.running ? '<span class="mono">运行中 :' + user.port + '</span>' : '<span class="dim">未运行</span>') + '</td>'
       + '<td><button class="ghost" data-save-user="' + esc(user.name) + '">保存角色</button> '
-      + '<button class="ghost" data-reset-user="' + esc(user.name) + '">重置密码</button></td></tr>'
+      + '<button data-link-user="' + esc(user.name) + '">生成登录链接</button> '
+      + '<button class="ghost" data-reset-user="' + esc(user.name) + '">' + (user.hasPassword ? '重置密码' : '设置密码') + '</button></td></tr>'
   }).join('')
-  $('users').innerHTML = rows || '<tr><td colspan="4" class="dim">users.yaml 里还没有人。</td></tr>'
+  $('users').innerHTML = rows || '<tr><td colspan="6" class="dim">'
+    + (state.users.length ? '没有匹配的人。' : 'users.yaml 里还没有人，先在下面导入名单。') + '</td></tr>'
+  renderSelection()
 }
 
 async function saveUserRole(name) {
@@ -158,6 +180,106 @@ async function saveUserRole(name) {
     await load()
   } catch (error) { say('users-msg', String(error.message), 'err') }
 }
+
+/** One roster line: "登录名 姓名 [角色]", split on tabs, commas or spaces, so an Excel paste works. */
+function parseRoster(text) {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
+    .map(line => {
+      const [name = '', displayName = '', role = ''] = line.split(/[\t,，]+|\s+/).map(cell => cell.trim())
+      return { name: name.toLowerCase(), displayName, ...(role ? { role } : {}) }
+    })
+}
+
+async function importRoster() {
+  const users = parseRoster($('import-rows').value)
+  if (!users.length) { say('import-msg', '每行填一个人：登录名 姓名 [角色]。', 'err'); return }
+  try {
+    const { results } = await api('/__gw/admin/api/users', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ users }),
+    })
+    const added = results.filter(result => result.ok)
+    const failed = results.filter(result => !result.ok)
+    say('import-msg', '新增 ' + added.length + ' 人' + (failed.length
+      ? '；跳过 ' + failed.length + ' 行：\n' + failed.map(result => (result.name || '(空)') + '：' + result.error).join('\n')
+      : '。'), failed.length ? 'err' : 'ok')
+    // Keep only the rows that failed, so fixing them and importing again is one step.
+    $('import-rows').value = failed.map(result => {
+      const row = users.find(user => user.name === result.name)
+      return row ? [row.name, row.displayName, row.role || ''].join(' ').trim() : ''
+    }).filter(Boolean).join('\n')
+    await load()
+  } catch (error) { say('import-msg', String(error.message), 'err') }
+}
+
+function linkMessage(link) {
+  return (link.displayName || link.name) + '，你的 DSH 登录链接（' + new Date(link.expiresAt).toLocaleString()
+    + ' 前有效，只能用一次，请在自己的电脑上打开）：' + link.url
+}
+
+// The LAN gateway is plain HTTP, which is not a secure context, so
+// navigator.clipboard is usually absent or refused; execCommand still works.
+function legacyCopy(text) {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  return ok
+}
+
+async function copyText(text, note) {
+  let ok = false
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      ok = true
+    }
+  } catch {}
+  if (!ok) ok = legacyCopy(text)
+  $('links-copied').textContent = ok ? note : '浏览器不允许自动复制，请在下面的框里手动全选复制。'
+}
+
+let issued = []
+
+async function makeLinks(names) {
+  if (!names.length) return
+  if (names.length > 1 && !confirm('为 ' + names.length + ' 人生成新链接？他们手上还没用的旧链接会作废。')) return
+  try {
+    const { links } = await api('/__gw/admin/api/login-links', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ names }),
+    })
+    issued = links
+    $('links-box').hidden = false
+    $('links').innerHTML = links.map((link, index) =>
+      '<tr><td>' + esc(link.displayName || '—') + '</td><td class="mono">' + esc(link.name) + '</td>'
+      + '<td class="mono" style="word-break:break-all">' + esc(link.url) + '</td>'
+      + '<td><button class="ghost" data-copy-link="' + index + '">复制</button></td></tr>'
+    ).join('')
+    $('links-all').value = links.map(linkMessage).join('\n')
+    say('users-msg', '', '')
+    await copyText($('links-all').value, links.length === 1 ? '已复制，直接粘贴到企微发给本人。' : '全部 ' + links.length + ' 条已复制。')
+    $('links-box').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  } catch (error) { say('users-msg', String(error.message), 'err') }
+}
+
+async function renameUser(name) {
+  const current = (state.users.find(user => user.name === name) || {}).displayName || ''
+  const displayName = prompt('给 ' + name + ' 设置显示姓名：', current)
+  if (displayName === null || !displayName.trim()) return
+  try {
+    await api('/__gw/admin/api/users/' + encodeURIComponent(name), {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName: displayName.trim() }),
+    })
+    await load()
+  } catch (error) { say('users-msg', String(error.message), 'err') }
+}
+
 
 async function resetPassword(name) {
   const password = prompt('给 ' + name + ' 设置新密码（至少 8 位）。\n注意：这不会把该用户已有的登录态踢下线。')
@@ -377,6 +499,108 @@ async function refreshAudit() {
   } catch (error) { say('audit-msg', String(error.message), 'err') }
 }
 
+/* ---------- settings ---------- */
+
+let settings = null
+const laneDrafts = new Map()
+
+async function refreshSettings() {
+  try {
+    settings = await api('/__gw/admin/api/settings')
+    laneDrafts.clear()
+    for (const lane of settings.luopan.lanes) {
+      laneDrafts.set(lane.name, lane.recipients.map(recipient => ({ user: recipient.user, workspaceName: recipient.workspaceName })))
+    }
+    renderTemplate()
+    renderLanes()
+  } catch (error) { say('template-msg', String(error.message), 'err') }
+}
+
+function sourceLabel(source, hasConfigValue) {
+  return source === 'console' ? '管理台设置' : hasConfigValue ? 'gateway.config.yaml' : '未设置'
+}
+
+function renderTemplate() {
+  const template = settings.template
+  $('template-path').value = template.path
+  let html = '<p>当前生效：' + (template.path ? '<span class="mono">' + esc(template.path) + '</span>' : '<b>不使用模板</b>（新租户从空目录开始）')
+    + ' <span class="src">来源：' + sourceLabel(template.source, template.configPath !== '') + '</span></p>'
+  const summary = template.summary
+  if (summary && !summary.exists) {
+    html += '<p class="note bad"><strong>目录不存在。</strong> 新租户第一次登录时后端会起不来，请改成存在的目录或选择不使用模板。</p>'
+  } else if (summary) {
+    html += '<p class="dim">会复制：' + (summary.copied.map(name => '<span class="mono">' + esc(name) + '</span>').join('、') || '（空）') + '</p>'
+    if (summary.skipped.length) html += '<p class="dim">会跳过（运行时数据）：' + summary.skipped.map(name => '<span class="mono">' + esc(name) + '</span>').join('、') + '</p>'
+    if (summary.dropsRecords) html += '<p class="dim"><span class="mono">.credentials.yaml</span> 里的 <span class="mono">records</span>（每个后端自己的会话密钥）复制时会去掉，共享的 API key 保留。</p>'
+  }
+  $('template-info').innerHTML = html
+}
+
+async function saveTemplate(path) {
+  try {
+    await api('/__gw/admin/api/settings/template', {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }),
+    })
+    say('template-msg', '已保存。只影响之后新建的个人目录，已有的不会被改动。', 'ok')
+    await refreshSettings()
+  } catch (error) { say('template-msg', String(error.message), 'err') }
+}
+
+function userOptions(selectedName) {
+  const known = settings.users.some(user => user.name === selectedName)
+  return (known || !selectedName ? '' : '<option value="' + esc(selectedName) + '" selected>' + esc(selectedName) + '（未注册）</option>')
+    + settings.users.map(user => '<option value="' + esc(user.name) + '"' + (user.name === selectedName ? ' selected' : '') + '>'
+      + esc(user.displayName ? user.displayName + '（' + user.name + '）' : user.name) + '</option>').join('')
+}
+
+function renderLanes() {
+  const luopan = settings.luopan
+  if (!luopan.enabled) {
+    $('lanes').innerHTML = '<p class="dim">这台 gateway 没有配置罗盘投递（gateway.config.yaml 里没有 <span class="mono">luopan.tokenFile</span>）。</p>'
+    return
+  }
+  $('lanes').innerHTML = luopan.lanes.map(lane => {
+    const rows = laneDrafts.get(lane.name).map((row, index) =>
+      '<tr><td><select data-lane-user="' + esc(lane.name) + '" data-index="' + index + '">' + userOptions(row.user) + '</select>'
+      + (settings.users.some(user => user.name === row.user) ? '' : ' <span class="dim">投递时跳过</span>') + '</td>'
+      + '<td><input data-lane-ws="' + esc(lane.name) + '" data-index="' + index + '" value="' + esc(row.workspaceName) + '" placeholder="留空由插件决定"></td>'
+      + '<td><button class="ghost" data-lane-remove="' + esc(lane.name) + '" data-index="' + index + '">移除</button></td></tr>'
+    ).join('')
+    return '<div class="axis"><h3>线路 <span class="mono">' + esc(lane.name) + '</span>'
+      + ' <span class="key">scope：' + esc(lane.scopePrefixes.join(', ') || '—') + '</span>'
+      + ' <span class="src">来源：' + sourceLabel(lane.source, true) + '</span></h3>'
+      + '<table><thead><tr><th>收件人</th><th>工作区名</th><th></th></tr></thead><tbody>'
+      + (rows || '<tr><td colspan="3" class="dim">没有收件人：这条线路的报告会被直接丢弃。</td></tr>') + '</tbody></table>'
+      + '<div class="bar"><button class="ghost" data-lane-add="' + esc(lane.name) + '"' + (settings.users.length ? '' : ' disabled') + '>添加收件人</button>'
+      + '<button data-lane-save="' + esc(lane.name) + '">保存</button>'
+      + (lane.source === 'console' ? '<button class="ghost" data-lane-reset="' + esc(lane.name) + '">恢复为配置文件</button>' : '')
+      + '</div></div>'
+  }).join('')
+}
+
+async function saveLane(name, recipients) {
+  try {
+    const result = await api('/__gw/admin/api/settings/luopan/' + encodeURIComponent(name), {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recipients }),
+    })
+    say('lanes-msg', '线路 ' + name + ' 已保存，下一次投递起生效。'
+      + (result.restart.length ? ' ' + result.restart.join('、') + ' 的后端正在运行，报告侧栏的范围要在「运行状态」里重启后才更新。' : ''), 'ok')
+    await refreshSettings()
+  } catch (error) { say('lanes-msg', String(error.message), 'err') }
+}
+
+document.addEventListener('change', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.dataset.laneUser) laneDrafts.get(target.dataset.laneUser)[Number(target.dataset.index)].user = target.value
+})
+
+document.addEventListener('input', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.dataset.laneWs) laneDrafts.get(target.dataset.laneWs)[Number(target.dataset.index)].workspaceName = target.value
+})
+
 /* ---------- boot ---------- */
 
 async function load() {
@@ -392,13 +616,48 @@ document.addEventListener('click', (event) => {
   if (target.dataset.tab) tab(target.dataset.tab)
   if (target.dataset.saveUser) saveUserRole(target.dataset.saveUser)
   if (target.dataset.resetUser) resetPassword(target.dataset.resetUser)
+  if (target.dataset.pick) {
+    if (target.checked) selected.add(target.dataset.pick)
+    else selected.delete(target.dataset.pick)
+    renderSelection()
+  }
+  if (target.id === 'select-all') {
+    for (const user of state.users.filter(matchesFilter)) {
+      if (target.checked) selected.add(user.name)
+      else selected.delete(user.name)
+    }
+    renderUsers()
+  }
+  if (target.dataset.linkUser) makeLinks([target.dataset.linkUser])
+  if (target.dataset.renameUser) renameUser(target.dataset.renameUser)
+  if (target.dataset.copyLink) copyText(linkMessage(issued[Number(target.dataset.copyLink)]), '已复制 ' + (issued[Number(target.dataset.copyLink)].displayName || issued[Number(target.dataset.copyLink)].name) + ' 的链接。')
+  if (target.id === 'import-roster') importRoster()
+  if (target.id === 'links-selected') makeLinks([...selected])
+  if (target.id === 'copy-all-links') { $('links-all').select(); copyText($('links-all').value, '全部 ' + issued.length + ' 条已复制。') }
   if (target.dataset.editRole) editRole(target.dataset.editRole)
   if (target.dataset.delRole) deleteRole(target.dataset.delRole)
   if (target.dataset.restart) restartTenant(target.dataset.restart)
   if (target.dataset.log) streamLog(target.dataset.log)
   if (target.id === 'create-role') createRole()
   if (target.id === 'refresh-status') refreshStatus()
+  if (target.id === 'template-save') saveTemplate($('template-path').value)
+  if (target.id === 'template-none') saveTemplate('')
+  if (target.id === 'template-reset') saveTemplate(null)
+  if (target.dataset.laneAdd) {
+    const taken = new Set(laneDrafts.get(target.dataset.laneAdd).map(row => row.user))
+    const next = settings.users.find(user => !taken.has(user.name)) || settings.users[0]
+    laneDrafts.get(target.dataset.laneAdd).push({ user: next.name, workspaceName: '罗盘报告' })
+    renderLanes()
+  }
+  if (target.dataset.laneRemove) {
+    laneDrafts.get(target.dataset.laneRemove).splice(Number(target.dataset.index), 1)
+    renderLanes()
+  }
+  if (target.dataset.laneSave) saveLane(target.dataset.laneSave, laneDrafts.get(target.dataset.laneSave))
+  if (target.dataset.laneReset && confirm('恢复为 gateway.config.yaml 里的收件人？')) saveLane(target.dataset.laneReset, null)
 })
+
+$('user-filter').addEventListener('input', () => { renderUsers() })
 
 load().catch(error => { document.body.insertAdjacentHTML('afterbegin',
   '<p class="note bad"><strong>加载失败。</strong> ' + esc(error.message) + '</p>') })
@@ -427,6 +686,7 @@ export function renderAdminPage(user: string): string {
   <button data-tab="roles" aria-selected="false">角色</button>
   <button data-tab="entitlements" aria-selected="false">权益</button>
   <button data-tab="status" aria-selected="false">运行状态</button>
+  <button data-tab="settings" aria-selected="false">配置</button>
   <button data-tab="audit" aria-selected="false">变更记录</button>
 </div>
 
@@ -434,9 +694,31 @@ ${CAVEATS}
 
 <section data-panel="users">
   <h2>用户</h2>
-  <table><thead><tr><th>登录名</th><th>角色</th><th>后端</th><th></th></tr></thead>
+  <div class="bar">
+    <input id="user-filter" placeholder="按登录名或姓名筛选">
+    <span class="dim">已选 <b id="selected-count">0</b> 人</span>
+    <button id="links-selected" disabled>为选中的人生成登录链接</button>
+  </div>
+  <table><thead><tr><th><input type="checkbox" id="select-all" title="全选当前列表"></th>
+  <th>登录名</th><th>姓名</th><th>角色</th><th>后端</th><th></th></tr></thead>
   <tbody id="users"></tbody></table>
   <p id="users-msg" class="msg"></p>
+
+  <div id="links-box" class="note" hidden>
+    <p><strong>一次性登录链接</strong>：每条只能用一次，过期前没用会失效；再生成会让这个人手上的旧链接作废。
+    发给本人，让他在<b>自己的电脑</b>上打开，之后一直保持登录，直到他主动退出。</p>
+    <table><thead><tr><th>姓名</th><th>登录名</th><th>链接</th><th></th></tr></thead><tbody id="links"></tbody></table>
+    <textarea id="links-all" class="mono" readonly rows="4" style="width:100%;margin-top:8px"></textarea>
+    <div class="bar"><button class="ghost" id="copy-all-links">全部复制</button> <span id="links-copied" class="dim"></span></div>
+  </div>
+
+  <h2 style="margin-top:20px">导入名单</h2>
+  <p class="dim" style="font-size:12px">每行一人：<span class="mono">登录名 姓名 [角色]</span>，
+  空格、逗号或 Tab 分隔，可以直接从 Excel 粘贴两三列。登录名同时是个人目录名，只能用小写字母、数字和 . - _，建好后不能改；
+  角色不填就是默认角色。已存在的登录名会跳过。导入只建账号，<b>不生成链接</b>，要发给谁时再勾选生成。</p>
+  <textarea id="import-rows" class="mono" rows="6" style="width:100%" placeholder="zhangsan 张三&#10;lisi 李四 member&#10;jalen 何某 admin"></textarea>
+  <div class="bar"><button id="import-roster">导入</button></div>
+  <p id="import-msg" class="msg"></p>
 </section>
 
 <section data-panel="roles" hidden>
@@ -467,6 +749,27 @@ ${CAVEATS}
   <p id="status-msg" class="msg"></p>
   <h2 id="log-title" style="margin-top:16px">后端日志</h2>
   <pre class="log" id="log"></pre>
+</section>
+
+<section data-panel="settings" hidden>
+  <h2>新员工模板</h2>
+  <p class="dim" style="font-size:12px">员工第一次登录时，从这个服务机目录复制出他的个人目录（模型设置、配置补丁、共享 API key）。
+  只影响之后新建的目录；已经存在的个人目录不会被改。这里设置的值优先于 gateway.config.yaml 的 <span class="mono">tenants.template</span>。</p>
+  <div id="template-info"></div>
+  <div class="bar">
+    <input id="template-path" class="mono" style="flex:1;min-width:320px" placeholder="D:\hyk_sort\dsh-lan\tenants\_template">
+    <button id="template-save">保存</button>
+    <button class="ghost" id="template-none">不使用模板</button>
+    <button class="ghost" id="template-reset">恢复为配置文件</button>
+  </div>
+  <p id="template-msg" class="msg"></p>
+
+  <h2 style="margin-top:20px">罗盘报告收件人</h2>
+  <p class="dim" style="font-size:12px">每条线路的报告投给哪些人、放进他们的哪个工作区（工作区名是他个人 workspaces 下的文件夹名，没有会自动建）。
+  线路本身和 scope 由 gateway.config.yaml 定义。收件人还没账号会跳过；一条线路一个能收的人都没有时，这批报告直接丢弃、不会补发。
+  保存后下一次投递立即生效，不用重启 gateway。</p>
+  <div id="lanes"></div>
+  <p id="lanes-msg" class="msg"></p>
 </section>
 
 <section data-panel="audit" hidden>

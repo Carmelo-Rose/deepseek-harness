@@ -47,8 +47,8 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-rainbow-v1', name: { zh: '彩虹型麦', en: 'Rainbow' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
   { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
   { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
   { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
@@ -316,19 +316,36 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
     fireEvent.click(fill())
 
     expect(setDraft).toHaveBeenCalledWith(
-      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：极简品牌画册（workflowId=hat-lookbook-v1）',
+      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
     )
     expect(submit).not.toHaveBeenCalled()
     expect(store.getSnapshot()).toMatchObject({
-      selectedPath: '123', range: 'images', workflowId: 'hat-lookbook-v1',
+      selectedPath: '123', range: 'images', workflowId: 'hat-rainbow-v1',
     })
     // The panel is done; the chip now carries the confirmed summary.
     expect(screen.queryByRole('dialog', { name: '商品套图设置' })).toBeNull()
     expect(screen.getByRole('button', { name: '当前选择：123 · 详情图' })).toBeTruthy()
+  })
+
+  it('shows the stable template and folds beta choices until opened', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    expect(screen.getByText('模板——型麦-IT棒球帽')).toBeTruthy()
+    const beta = screen.getByText('Beta 实验模板（4）').closest('details')
+    expect(beta).toHaveProperty('open', false)
+    fireEvent.click(screen.getByText('Beta 实验模板（4）'))
+    expect(beta).toHaveProperty('open', true)
+    expect(screen.getByRole('radio', { name: /^彩虹型麦/ })).toBeTruthy()
+    fireEvent.click(radio('整套'))
+    expect(radio('年轻人群25-40')).toHaveProperty('disabled', false)
   })
 
   it('keeps 主图＋SKU template-free and never asks for the catalog', () => {
@@ -336,7 +353,7 @@ describe('ProductPipelineChip', () => {
     openPanel()
 
     fireEvent.click(radio('123'))
-    expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
+    expect(screen.queryByRole('radio', { name: /^彩虹型麦/ })).toBeNull()
     // The section holds its place with a guide rather than unmounting.
     expect(screen.getByText('无需选择模板')).toBeTruthy()
     fireEvent.click(fill())
@@ -351,12 +368,13 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
 
     expect(radio('整套')).toHaveProperty('checked', true)
     fireEvent.click(fill())
     expect(setDraft).toHaveBeenLastCalledWith(
-      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：极简品牌画册（workflowId=hat-lookbook-v1）',
+      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
     )
   })
 
@@ -366,11 +384,12 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     await waitFor(() => { expect(radio('围巾·原模特')).toHaveProperty('disabled', true) })
     expect(radio('围巾·新模特')).toHaveProperty('disabled', true)
     expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('disabled', true)
     expect(screen.getAllByText('不适用于「整套」')).toHaveLength(3)
-    expect(radio('极简品牌画册')).toHaveProperty('disabled', false)
+    expect(radio('彩虹型麦')).toHaveProperty('disabled', false)
 
     fireEvent.click(radio('详情图'))
 
@@ -386,6 +405,7 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(radio('整套'))
 
@@ -420,10 +440,11 @@ describe('ProductPipelineChip', () => {
     await waitFor(() => { expect(screen.getByText('请选择详情模板')).toBeTruthy() })
     expect(fill()).toHaveProperty('disabled', true)
 
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
     expect(screen.queryByText('请选择详情模板')).toBeNull()
     // With nothing missing, the footer reads the pending selection back.
-    expect(screen.getByText('123 · 整套 · 极简品牌画册')).toBeTruthy()
+    expect(screen.getByText('123 · 整套 · 彩虹型麦')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', false)
   })
 
@@ -457,7 +478,8 @@ describe('ProductPipelineChip', () => {
     expect(fill()).toHaveProperty('disabled', true)
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
 
     expect(fill()).toHaveProperty('disabled', false)
   })
@@ -468,7 +490,8 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
-    fireEvent.click(await screen.findByRole('button', { name: '放大预览：极简品牌画册' }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：彩虹型麦' }))
 
     expect(screen.getByRole('dialog', { name: '模板预览' })).toBeTruthy()
     expect(panel()).toBeTruthy()
@@ -529,6 +552,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(fill())
     expect(setDraft).not.toHaveBeenCalled()
 
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(fill())
     act(() => { composer.type('更新后的要求') })
@@ -547,6 +571,7 @@ describe('ProductPipelineChip', () => {
     openPanel()
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(fill())
     fireEvent.click(screen.getByRole('button', { name: '刷新模板' }))

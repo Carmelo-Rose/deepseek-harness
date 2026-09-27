@@ -23,6 +23,12 @@ tenants:
   # managed provider; workspaces is also the agentless sandbox fallback. This
   # partitions product state but does not enforce ACL isolation.
   root: D:\dsh-tenants
+  # Optional directory copied into a tenant's home on its first backend start
+  # (the admin console's Settings tab can override it without a restart)
+  # (settings.yaml, profiles/, a .credentials.yaml with shared API key refs).
+  # `records` in the copied .credentials.yaml are dropped: they are
+  # per-backend secrets. Empty = new tenants start empty.
+  template: ''
 
 backends:
   # Backend ports are picked deterministically from this base, so a given user
@@ -63,8 +69,11 @@ harness:
   defaultRole: member
 
 session:
-  # Gateway login cookie lifetime.
+  # Gateway login cookie lifetime. Up to 8760 (one year); a person signed in
+  # with a login link stays signed in this long unless they sign out.
   maxAgeHours: 168
+  # How long an unused one-time login link stays valid (1-720).
+  loginLinkHours: 72
 
 admin:
   # Roles whose holders may use the admin console at /__gw/admin. Membership is
@@ -108,8 +117,14 @@ admin:
 # Generate the token with:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 # and keep the file readable only by the gateway's Windows account.
 #
+# Recipients here are defaults: the admin console's Settings tab can replace a
+# lane's list (state/console-settings.yaml), and a lane may list none here.
 # Every recipient gets its own daily report Session; a batch counts as
-# delivered only once all of a lane's recipients hold it. `workspace` is a
+# delivered only once all of a lane's registered recipients hold it. A
+# recipient not yet in users.yaml is skipped (no backend is started for
+# them); a lane with no registered recipient drops the batch: it answers 200
+# with placeholder ids (`skipped: true`) so the collector marks it published
+# and does not replay it later. `workspace` is a
 # workspace id or an absolute directory path in that tenant; a path nobody
 # registered yet is created and registered on the first delivery. One inline
 # `user:` + `workspace:` pair still works for a single-recipient lane.

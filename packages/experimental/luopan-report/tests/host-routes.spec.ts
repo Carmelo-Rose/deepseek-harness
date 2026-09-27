@@ -45,7 +45,7 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
+async function boot(options: { lane?: string; workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
@@ -66,8 +66,8 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
   `)
   db.prepare(`
-    INSERT INTO report_delivery VALUES (?, 'main', ?, ?, 3, ?, 'pending', '', '', '', 'pending')
-  `).run(BATCH_ID, RUN_ID, RUN_ID, JSON.stringify({
+    INSERT INTO report_delivery VALUES (?, ?, ?, ?, 3, ?, 'pending', '', '', '', 'pending')
+  `).run(BATCH_ID, options.lane ?? 'main', RUN_ID, RUN_ID, JSON.stringify({
     event_count: 3,
     l1_counts: { 配饰: 2 },
     categories_collected: 4,
@@ -99,14 +99,14 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     '    port: 0',
     ...options.storage === true
       ? [
-          "- name: '@deepseek-ai/dsh-storage'",
-          "- name: '@deepseek-ai/dsh-storage-json'",
-          '  config:',
-          `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
-          "- name: '@deepseek-ai/dsh-storage-domain'",
-          '  config:',
-          "    backend: 'json'",
-        ]
+        "- name: '@deepseek-ai/dsh-storage'",
+        "- name: '@deepseek-ai/dsh-storage-json'",
+        '  config:',
+        `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
+        "- name: '@deepseek-ai/dsh-storage-domain'",
+        '  config:',
+        "    backend: 'json'",
+      ]
       : [],
     "- name: '@deepseek-ai/dsh-experimental-luopan-report'",
     '  config:',
@@ -182,6 +182,24 @@ function publishedEvents(sessionId: string): readonly { type: string; data: unkn
 }
 
 describe('luopan report delivery route (real Loader composition)', () => {
+  it('uses an unlabelled lane name for its Session title and card label', async () => {
+    const app = await boot({ lane: 'custom' })
+    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'custom', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    const sessionId = SessionId('luopan-custom-2026-09-22')
+    const session = context?.sessions.get(sessionId)
+    expect(session?.snapshotEvents().some(event => event.type === 'session/title'
+      && event.data.title === 'custom · 2026-09-22')).toBe(true)
+    expect(publishedEvents(sessionId)).toMatchObject([{ data: { laneLabel: 'custom' } }])
+  })
+
   it('publishes one card, flushes it, and returns the same id for a repeated batch', async () => {
     const app = await boot()
     const request = () => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
@@ -224,7 +242,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
     const session = context?.sessions.get(sessionId)
     expect(session).toBeDefined()
     expect(session?.snapshotEvents().some(event => event.type === 'session/title'
-      && event.data.title === '罗盘大盘 · 2026-09-22')).toBe(true)
+      && event.data.title === '大盘 · 2026-09-22')).toBe(true)
     expect(app.flush).toHaveBeenCalledTimes(1)
 
     const stored = await context?.sessionPersistence.open(sessionId, 'read')

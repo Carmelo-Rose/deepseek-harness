@@ -284,7 +284,7 @@ async function deliver(
     // The first card of the day names the daily Session; later cards keep it.
     await ctx.sessionController.rename({
       sessionId,
-      title: `罗盘${LANE_LABELS[delivery.lane] ?? delivery.lane} · ${date}`,
+      title: `${LANE_LABELS[delivery.lane] ?? delivery.lane} · ${date}`,
     })
   }
   const reportId = String(reports.length + 1)

@@ -228,10 +228,13 @@ describe('Luopan report sidebar', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: '加入候选' }))
     await waitFor(() => {
-      expect(api.addCandidate).toHaveBeenCalledWith({
-        sessionId: SESSION_ID, reportId: '1',
-        candidate: expect.objectContaining({ productId: eventRow.productId, rank: 12, price: '¥21-¥44.8' }),
-      }, expect.any(AbortSignal))
+      const call = vi.mocked(api.addCandidate).mock.calls.at(-1)
+      expect(call?.[0]).toMatchObject({
+        sessionId: SESSION_ID,
+        reportId: '1',
+        candidate: { productId: eventRow.productId, rank: 12, price: '¥21-¥44.8' },
+      })
+      expect(call?.[1]).toBeInstanceOf(AbortSignal)
     })
     expect(await screen.findByText('1 件候选')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '追问 1 件' }))

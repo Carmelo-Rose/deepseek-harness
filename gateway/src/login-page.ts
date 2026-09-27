@@ -70,6 +70,26 @@ export function renderLoginPage(error?: string, returnTo = ''): string {
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit">登录</button>
+  </form>
+  <p class="foot">没有密码？请找管理员要一条登录链接，在这台电脑上打开即可。</p>`)
+}
+
+/**
+ * Render the one-time link confirm page. Consuming is a POST from here, so a
+ * chat app prefetching the URL for a preview cannot burn the link.
+ * @param label - who the link signs in as.
+ * @param token - the link token, carried into the form.
+ * @param current - who this browser is signed in as now, when anybody.
+ * @returns a complete HTML document.
+ */
+export function renderLinkConfirmPage(label: string, token: string, current?: string): string {
+  return page('DSH 登录', `
+  <h1>登录 DSH</h1>
+  <p class="sub">这条链接只能用一次。登录后这台电脑会一直保持登录，直到你主动退出。</p>
+  ${current === undefined ? '' : `<p class="error">这个浏览器当前登录的是 ${escapeHtml(current)}，继续将切换账号。</p>`}
+  <form method="post" action="/__gw/link" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='登录中…'">
+    <input type="hidden" name="t" value="${escapeHtml(token)}">
+    <button type="submit">以 ${escapeHtml(label)} 的身份登录</button>
   </form>`)
 }
 
@@ -77,7 +97,7 @@ export function renderLoginPage(error?: string, returnTo = ''): string {
  * Render the "already signed in" page: who you are, and the way out.
  * @param returnTo - signed report destination preserved through logout.
  * @param reportDenied - show the account-switch explanation.
- * @param user - the current session subject.
+ * @param user - the current session subject, as shown (display name and login name).
  * @returns a complete HTML document.
  */
 export function renderAccountPage(user: string, returnTo = '', reportDenied = false): string {

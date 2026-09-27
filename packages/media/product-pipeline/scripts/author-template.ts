@@ -12,7 +12,7 @@
  * emitted bundle is deliberately not hashed; run `--hash` once they are filled in.
  *
  * Usage:
- *   tsx scripts/author-template.ts --hash templates/hat-closeup-v1
+ *   tsx scripts/author-template.ts --hash templates/hat-closeup-ulzzang-v1
  *   tsx scripts/author-template.ts --from-published "Z:/型麦-得物-品牌/【详情页】-待审/【备份】/62608205-彩虹型麦/images" \
  *     --out templates/scarf-shomarne-v1 --fixed 02 --care-tiled 09 --detail 10
  */

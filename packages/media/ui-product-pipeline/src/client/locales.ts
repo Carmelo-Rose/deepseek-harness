@@ -45,13 +45,14 @@ export const zh = {
   // Detail template catalog, shelved by brand and category.
   'template.aria': '详情模板',
   'template.choose': '未选择',
-  'template.group': '模板——{brand}{category}',
+  'template.group': '模板——{brand}-{category}',
   'template.language': 'zh',
   'template.refresh': '刷新模板',
   'template.retry': '重试',
   'template.loading': '正在加载模板…',
   'template.failed': '模板加载失败：{reason}',
   'template.empty': '暂无可用模板',
+  'template.beta': 'Beta 实验模板（{count}）',
   'template.disabled': '不适用于「{label}」',
   // The guide that holds the template section's place for `main-sku`, so the
   // panel keeps its shape instead of growing a section mid-conversation.
@@ -135,6 +136,7 @@ export const en = {
   'template.loading': 'Loading templates…',
   'template.failed': 'Could not load templates: {reason}',
   'template.empty': 'No templates available',
+  'template.beta': 'Beta templates ({count})',
   'template.disabled': 'Does not serve "{label}"',
   'template.guide.title': 'No detail template needed',
   'template.preview.aria': 'Enlarge preview: {name}',

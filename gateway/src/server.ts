@@ -5,6 +5,8 @@
  *   GET  /__gw/login    the login form, or the account page when already signed in
  *   POST /__gw/login    check users.yaml, mint `dsh-gw`, redirect to /
  *   POST /__gw/logout   clear `dsh-gw` and return to the login form
+ *   GET  /__gw/link     confirm page for a one-time login link
+ *   POST /__gw/link     consume the link, mint `dsh-gw`, redirect to /
  *   /__gw/admin*        the admin console, for holders of an `admin.roles` role
  *   *                   require `dsh-gw`, then proxy to that user's backend
  *
@@ -17,8 +19,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream'
 import { handleAdminRequest, isAdminPath, shouldOfferConsole } from './admin-routes.ts'
 import type { GatewayConfig } from './config.ts'
+import { effectiveLuopan } from './console-settings.ts'
 import { readBody } from './http-body.ts'
-import { renderAccountPage, renderLoginPage, renderStatusPage } from './login-page.ts'
+import { consumeLoginLink, LOGIN_LINK_PATH, peekLoginLink } from './login-links.ts'
+import { renderAccountPage, renderLinkConfirmPage, renderLoginPage, renderStatusPage } from './login-page.ts'
 import { handleLuopanDelivery, LUOPAN_DELIVERIES_PATH } from './luopan-deliveries.ts'
 import { reportDestination, signReportReturn, verifyReportReturn } from './report-return.ts'
 import { proxyHttp, proxyUpgrade } from './proxy.ts'
@@ -26,7 +30,7 @@ import {
   clearedSessionCookie, GATEWAY_COOKIE, mintSession, readCookie, serializeSessionCookie, verifySession,
 } from './session-cookie.ts'
 import { BackendsBusyError, Supervisor } from './supervisor.ts'
-import { loadUsers, verifyPassword } from './users.ts'
+import { labelOf, loadUsers, verifyPassword } from './users.ts'
 
 /** Cap on the login form body; anything larger is not a login. */
 const MAX_BODY_BYTES = 8192
@@ -103,7 +107,7 @@ export class Gateway {
       if (req.method === 'GET' || req.method === 'HEAD') {
         const current = this.sessionUser(req)
         if (current !== undefined) {
-          sendHtml(res, 200, renderAccountPage(current, returnTo))
+          sendHtml(res, 200, renderAccountPage(labelOf(loadUsers(this.config.usersFile), current), returnTo))
           return
         }
         sendHtml(res, 200, renderLoginPage(undefined, returnTo))
@@ -115,6 +119,10 @@ export class Gateway {
       }
       res.writeHead(405, { allow: 'GET, POST' })
       res.end()
+      return
+    }
+    if (path === LOGIN_LINK_PATH) {
+      await this.loginLink(req, res, requestUrl)
       return
     }
     if (path === LOGOUT_PATH) {
@@ -148,9 +156,9 @@ export class Gateway {
     if (destination !== undefined) {
       const session = new URL(destination, 'http://gateway.invalid').searchParams.get('session')!
       const laneName = session.slice('luopan-'.length, -11)
-      if (this.config.luopan?.lanes[laneName]?.recipients.some(recipient => recipient.user === user) !== true) {
+      if (effectiveLuopan(this.config)?.lanes[laneName]?.recipients.some(recipient => recipient.user === user) !== true) {
         const signed = signReportReturn(this.secret, destination, this.config.sessionMaxAgeMs)
-        sendHtml(res, 403, renderAccountPage(user, signed, true))
+        sendHtml(res, 403, renderAccountPage(labelOf(loadUsers(this.config.usersFile), user), signed, true))
         return
       }
     }
@@ -181,6 +189,42 @@ export class Gateway {
     console.log(`gateway: ${name} signed in from ${req.socket.remoteAddress ?? 'unknown'}`)
     const session = mintSession(this.secret, name, this.config.sessionMaxAgeMs)
     redirect(res, destination ?? '/', { 'set-cookie': serializeSessionCookie(session) })
+  }
+
+  /** `GET /__gw/link` shows who the link signs in as; `POST` consumes it. */
+  private async loginLink(req: IncomingMessage, res: ServerResponse, requestUrl: URL): Promise<void> {
+    const expired = (): void => {
+      sendHtml(res, 410, renderStatusPage('链接已失效', '这条登录链接已经用过、已过期，或被新链接替换。请找管理员重新生成一条。'))
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const token = requestUrl.searchParams.get('t')
+      const user = peekLoginLink(this.config, token)
+      if (user === undefined || token === null) {
+        expired()
+        return
+      }
+      const users = loadUsers(this.config.usersFile)
+      const current = this.sessionUser(req)
+      sendHtml(res, 200, renderLinkConfirmPage(
+        labelOf(users, user), token, current === undefined || current === user ? undefined : labelOf(users, current),
+      ))
+      return
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405, { allow: 'GET, POST' })
+      res.end()
+      return
+    }
+    const body = await readBody(req, MAX_BODY_BYTES)
+    const user = consumeLoginLink(this.config, body === undefined ? undefined : new URLSearchParams(body).get('t'))
+    // A link issued for somebody later removed from users.yaml signs nobody in.
+    if (user === undefined || !loadUsers(this.config.usersFile).has(user)) {
+      expired()
+      return
+    }
+    console.log(`gateway: ${user} signed in with a login link from ${req.socket.remoteAddress ?? 'unknown'}`)
+    const session = mintSession(this.secret, user, this.config.sessionMaxAgeMs)
+    redirect(res, '/', { 'set-cookie': serializeSessionCookie(session) })
   }
 
   /** Turn away an unauthenticated request without letting it reach a backend. */

@@ -59,6 +59,12 @@ export interface GatewayConfig {
   listenPort: number
   /** Directory holding one DSH_HOME per user. */
   tenantRoot: string
+  /**
+   * Directory copied into a tenant's DSH_HOME the first time their backend
+   * starts; '' starts every new tenant empty. `records` in its
+   * `.credentials.yaml` are dropped on copy (see tenant-template.ts).
+   */
+  tenantTemplate: string
   /** Parent of each tenant's TEMP directory; '' leaves the inherited TEMP alone. */
   tempRoot: string
   /** Lowest backend port the supervisor may hand out. */
@@ -89,6 +95,10 @@ export interface GatewayConfig {
   adminRoles: readonly string[]
   /** Gateway login-cookie lifetime in milliseconds. */
   sessionMaxAgeMs: number
+  /** How long an unused one-time login link stays valid, in milliseconds. */
+  loginLinkTtlMs: number
+  /** Absolute path of the outstanding login-link table (token hashes only). */
+  loginLinksFile: string
   /** Absolute path of the user table. */
   usersFile: string
   /** Absolute path of the cookie-signing secret. */
@@ -102,6 +112,8 @@ export interface GatewayConfig {
   consoleOverlayDir: string
   /** Absolute path of the console's own state (role list, bases, drafts). */
   consoleStateFile: string
+  /** Absolute path of the console-owned settings layered over this file (console-settings.ts). */
+  consoleSettingsFile: string
   /** Absolute path of the append-only admin audit log. */
   auditFile: string
   /** Absolute path of the generated entitlement catalog the console renders from. */
@@ -187,10 +199,14 @@ function readLanes(source: Record<string, unknown>, key: string): Record<string,
   return lanes
 }
 
-/** A lane names its tenants as a `recipients` list, or as one inline `user` + `workspace`. */
+/**
+ * A lane names its tenants as a `recipients` list, or as one inline `user` +
+ * `workspace`. Neither (or an empty list) is a lane whose recipients are set in
+ * the admin console; with none there either, its deliveries are dropped.
+ */
 function readRecipients(entry: Record<string, unknown>, where: string): LuopanRecipientConfig[] {
   const list = entry.recipients
-  const raw: unknown[] = list === undefined ? [entry] : Array.isArray(list) ? list : []
+  const raw: unknown[] = list === undefined ? (entry.user === undefined ? [] : [entry]) : Array.isArray(list) ? list : []
   if (list !== undefined && !Array.isArray(list)) throw new Error(`gateway config: "${where}.recipients" must be a list`)
   const recipients: LuopanRecipientConfig[] = []
   for (const [index, item] of raw.entries()) {
@@ -201,7 +217,6 @@ function readRecipients(entry: Record<string, unknown>, where: string): LuopanRe
     if (recipients.some(recipient => recipient.user === user)) throw new Error(`gateway config: "${where}" names ${JSON.stringify(user)} twice`)
     recipients.push({ user, workspace: readString(item, 'workspace', '') })
   }
-  if (recipients.length === 0) throw new Error(`gateway config: "${where}" must name at least one recipient`)
   return recipients
 }
 
@@ -258,6 +273,7 @@ export function loadGatewayConfig(file = resolve(configDir, 'gateway.config.yaml
     listenHost: readString(listen, 'host', '0.0.0.0'),
     listenPort: readNumber(listen, 'port', 8080, 1, 65_535),
     tenantRoot,
+    tenantTemplate: readString(tenants, 'template', '') === '' ? '' : resolve(readString(tenants, 'template', '')),
     tempRoot: DATA_DIR === '' ? '' : resolve(DATA_DIR, 'tmp'),
     basePort,
     portSpan,
@@ -271,12 +287,15 @@ export function loadGatewayConfig(file = resolve(configDir, 'gateway.config.yaml
     defaultRole: readString(harness, 'defaultRole', 'member'),
     adminRoles,
     sessionMaxAgeMs: readNumber(sessionSection, 'maxAgeHours', 168, 1, 8760) * 3_600_000,
+    loginLinkTtlMs: readNumber(sessionSection, 'loginLinkHours', 72, 1, 720) * 3_600_000,
+    loginLinksFile: resolve(stateDir, 'login-links.json'),
     usersFile: resolve(configDir, 'users.yaml'),
     secretFile: resolve(configDir, '.secret'),
     consoleOverlayDir: readString(admin, 'overlayDir', '') === ''
       ? ''
       : resolvePatch(readString(admin, 'overlayDir', '')),
     consoleStateFile: resolve(stateDir, 'console-state.yaml'),
+    consoleSettingsFile: resolve(stateDir, 'console-settings.yaml'),
     auditFile: resolve(stateDir, 'audit.jsonl'),
     entitlementCatalogFile: resolve(repoRoot, 'docs', 'entitlement-catalog.json'),
     luopan: {

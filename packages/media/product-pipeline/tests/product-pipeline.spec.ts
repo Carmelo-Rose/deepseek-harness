@@ -168,7 +168,7 @@ describe('productPipeline HMR and run validation', () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
     const templatesDir = mkdtempSync(join(tmpdir(), 'dsh-product-templates-'))
     const bundle = join(templatesDir, 'scarf-v1')
-    cpSync(new URL('../templates/hat-closeup-v1', import.meta.url), bundle, { recursive: true })
+    cpSync(new URL('../templates/hat-heart-u-v1', import.meta.url), bundle, { recursive: true })
     const authored = JSON.parse(readFileSync(join(bundle, 'template.json'), 'utf8')) as Record<string, unknown>
     authored.version = 'scarf-v1'
     authored.supportedRanges = ['images']

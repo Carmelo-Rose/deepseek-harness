@@ -3,6 +3,7 @@
  *
  *   node --import tsx/esm gateway/src/bin.ts serve
  *   node --import tsx/esm gateway/src/bin.ts adduser <name> [password] [--role <role>]
+ *   node --import tsx/esm gateway/src/bin.ts link <name> [--display <姓名>] [--role <role>] [--host <host:port>]
  *   node --import tsx/esm gateway/src/bin.ts users
  *
  * WHAT THIS IS. One `dsh web` process per logged-in user, each with its own
@@ -19,11 +20,14 @@
  * Traffic is plain HTTP: cookies and prompts cross the LAN in the clear.
  */
 
+import { networkInterfaces } from 'node:os'
 import { createInterface } from 'node:readline/promises'
 import { loadGatewayConfig } from './config.ts'
 import { Gateway } from './server.ts'
 import { loadOrCreateSecret } from './session-cookie.ts'
-import { loadUsers, upsertUser } from './users.ts'
+import { consoleRoleBases, loadConsoleState } from './admin-entitlements.ts'
+import { issueLoginLink, LOGIN_LINK_PATH } from './login-links.ts'
+import { ensureUser, loadUsers, upsertUser } from './users.ts'
 
 const USAGE = `dsh gateway
 
@@ -33,6 +37,10 @@ const USAGE = `dsh gateway
                              entitlement role, and is how the first admin is
                              created, since the admin console cannot mint one
                              before any admin exists
+  link <name> [--display <姓名>] [--role <role>] [--host <host:port>]
+                             add <name> as a password-free user when missing,
+                             then print a one-time login link for them; this is
+                             how the first admin gets in on a link-only gateway
   users                      list the configured login names
 `
 
@@ -46,27 +54,76 @@ async function promptPassword(): Promise<string> {
   }
 }
 
-/** `adduser` positionals with `--role <role>` / `--role=<role>` lifted out. */
-function takeRoleFlag(args: readonly string[]): { positionals: string[]; role?: string } {
+/** Positionals with each `--<flag> <value>` / `--<flag>=<value>` in `flags` lifted out. */
+function takeFlags(args: readonly string[], flags: readonly string[]): { positionals: string[]; values: Map<string, string> } {
   const positionals: string[] = []
-  let role: string | undefined
+  const values = new Map<string, string>()
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === undefined) continue
-    if (arg === '--role') {
-      const value = args[index + 1]
-      if (value === undefined) throw new Error('gateway: --role needs a role name')
-      role = value
-      index += 1
+    const flag = flags.find(name => arg === `--${name}` || arg.startsWith(`--${name}=`))
+    if (flag === undefined) {
+      positionals.push(arg)
       continue
     }
-    if (arg.startsWith('--role=')) {
-      role = arg.slice('--role='.length)
+    if (arg.startsWith(`--${flag}=`)) {
+      values.set(flag, arg.slice(`--${flag}=`.length))
       continue
     }
-    positionals.push(arg)
+    const value = args[index + 1]
+    if (value === undefined) throw new Error(`gateway: --${flag} needs a value`)
+    values.set(flag, value)
+    index += 1
   }
+  return { positionals, values }
+}
+
+/** `adduser` positionals with `--role <role>` / `--role=<role>` lifted out. */
+function takeRoleFlag(args: readonly string[]): { positionals: string[]; role?: string } {
+  const { positionals, values } = takeFlags(args, ['role'])
+  const role = values.get('role')
   return { positionals, ...role === undefined ? {} : { role } }
+}
+
+/** The address a LAN colleague most likely reaches this machine at: a private IPv4, else any external one. */
+function lanAddress(): string | undefined {
+  const addresses = Object.values(networkInterfaces())
+    .flatMap(entries => entries ?? [])
+    .filter(entry => entry.family === 'IPv4' && !entry.internal)
+    .map(entry => entry.address)
+  return addresses.find(address => address.startsWith('192.168.')) ?? addresses[0]
+}
+
+function link(args: readonly string[]): number {
+  const config = loadGatewayConfig()
+  const { positionals, values } = takeFlags(args, ['display', 'role', 'host'])
+  const name = positionals[0]
+  if (name === undefined) {
+    process.stderr.write('gateway: link needs a login name\n')
+    return 2
+  }
+  const role = values.get('role')
+  if (role !== undefined) {
+    // The operator channel, like `adduser --role`: no admin check, because it
+    // is how the first admin comes to exist. The role must still resolve, or
+    // their backend would refuse to start.
+    const known = new Set([...Object.keys(config.rolePatches), ...consoleRoleBases(loadConsoleState(config)).keys()])
+    if (known.size > 0 && !known.has(role)) {
+      process.stderr.write(`gateway: role ${JSON.stringify(role)} is not defined; known roles are ${[...known].sort().join(', ')}\n`)
+      return 2
+    }
+  }
+  const displayName = values.get('display')
+  const existed = ensureUser(config.usersFile, name, {
+    ...displayName === undefined ? {} : { displayName },
+    ...role === undefined ? {} : { role },
+  })
+  const { token, expiresAt } = issueLoginLink(config, name)
+  const host = values.get('host') ?? `${lanAddress() ?? 'localhost'}:${String(config.listenPort)}`
+  process.stdout.write(`gateway: ${existed ? 'updated' : 'added'} ${name} in ${config.usersFile}\n`)
+  process.stdout.write(`gateway: one-time login link, valid until ${new Date(expiresAt).toLocaleString()}:\n`)
+  process.stdout.write(`http://${host}${LOGIN_LINK_PATH}?t=${token}\n`)
+  return 0
 }
 
 async function adduser(args: readonly string[]): Promise<number> {
@@ -129,6 +186,7 @@ async function main(): Promise<number> {
   switch (command) {
     case 'serve': return serve()
     case 'adduser': return adduser(args)
+    case 'link': return link(args)
     case 'users': return listUsers()
     case '--help': case '-h': case 'help':
       process.stdout.write(USAGE)

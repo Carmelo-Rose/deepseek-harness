@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
+import { setLuopanRecipients } from '../src/console-settings.ts'
 import {
   BACKEND_DELIVERIES_PATH, handleLuopanDelivery, LUOPAN_TOKEN_HEADER,
 } from '../src/luopan-deliveries.ts'
@@ -34,12 +35,16 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ? T : never, noTokenFile?: boolean } = {}): GatewayConfig {
+function deployment(options: { lanes?: GatewayConfig['luopan'] extends infer T ? T : never, noTokenFile?: boolean, users?: string[] } = {}): GatewayConfig {
   const root = mkdtempSync(join(tmpdir(), 'dsh-gw-luopan-'))
   roots.push(root)
   const tokenFile = join(root, 'token')
   writeFileSync(tokenFile, `${TOKEN}\n`)
+  const usersFile = join(root, 'users.yaml')
+  writeFileSync(usersFile, `users:\n${(options.users ?? ['dashen', 'fupei', 'admin', 'jalen']).map(name => `  - name: ${name}\n`).join('')}`)
   return {
+    usersFile,
+    consoleSettingsFile: join(root, 'console-settings.yaml'),
     tenantRoot: join(root, 'tenants'),
     tempRoot: '',
     luopan: options.noTokenFile === true
@@ -357,6 +362,70 @@ describe('handleLuopanDelivery', () => {
     expect(res.body).toBe('{"error":"workspace resolves to nothing"}')
   })
 
+  it('skips a recipient who is not in users.yaml yet and delivers to the rest', async () => {
+    const { backend, captured } = await fakeBackend()
+    const seen: string[] = []
+    const res = new Recorder()
+    const config = deployment({
+      users: ['jalen'],
+      lanes: {
+        tokenFile: '',
+        lanes: { main: { recipients: [{ user: 'admin', workspace: '' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] } },
+      },
+    })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
+    })
+    expect(seen).toEqual(['jalen'])
+    expect(JSON.parse(captured.body)).toMatchObject({ user: 'jalen' })
+    expect(res.status).toBe(200)
+  })
+
+  it('starts nobody and drops the batch with an accepted answer when no recipient is registered', async () => {
+    const { backend } = await fakeBackend()
+    const seen: string[] = []
+    const res = new Recorder()
+    const config = deployment({ users: [] })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
+    })
+    expect(seen).toEqual([])
+    // The collector records only a 200 carrying reportId and sessionId as published;
+    // anything else it retries every window, backlog first.
+    expect(res.status).toBe(200)
+    const body = JSON.parse(res.body) as Record<string, unknown>
+    expect(body).toMatchObject({ reportId: 'skipped', sessionId: 'skipped', skipped: true })
+    expect(String(body.reason)).toContain('dashen')
+  })
+
+  it('delivers to the recipients the admin console set, not the config file ones', async () => {
+    const { backend, captured } = await fakeBackend()
+    const seen: string[] = []
+    const res = new Recorder()
+    const config = deployment()
+    setLuopanRecipients(config, 'main', [{ user: 'jalen', workspace: 'D:/t/jalen/workspaces/罗盘报告' }])
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
+    })
+    expect(seen).toEqual(['jalen'])
+    expect(JSON.parse(captured.body)).toMatchObject({ user: 'jalen', workspace: 'D:/t/jalen/workspaces/罗盘报告', scopePrefixes: ['video_order'] })
+    expect(res.status).toBe(200)
+  })
+
+  it('drops the batch when the admin console emptied the lane', async () => {
+    const { backend } = await fakeBackend()
+    const seen: string[] = []
+    const res = new Recorder()
+    const config = deployment()
+    setLuopanRecipients(config, 'main', [])
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, {
+      config, supervisor: supervisorFor(config, backend, seen),
+    })
+    expect(seen).toEqual([])
+    expect(JSON.parse(res.body)).toMatchObject({ skipped: true })
+    expect(String(JSON.parse(res.body).reason)).toContain('no recipients configured')
+  })
+
   it('answers 502 when the recipient backend will not start', async () => {
     const res = new Recorder()
     const config = deployment()
@@ -402,9 +471,10 @@ describe('luopan lane config', () => {
     })
   })
 
-  it('refuses a lane with no recipient or a duplicated one', () => {
-    expect(() => loadGatewayConfig(configFile('luopan:\n  lanes:\n    main:\n      recipients: []\n')))
-      .toThrow(/at least one recipient/)
+  it('accepts a lane whose recipients are left to the admin console, and refuses a duplicated one', () => {
+    const lanes = loadGatewayConfig(configFile('luopan:\n  lanes:\n    main:\n      scopePrefixes: [video_order]\n    acc:\n      recipients: []\n')).luopan?.lanes
+    expect(lanes?.main?.recipients).toEqual([])
+    expect(lanes?.acc?.recipients).toEqual([])
     expect(() => loadGatewayConfig(configFile('luopan:\n  lanes:\n    main:\n      recipients: [{ user: a }, { user: a }]\n')))
       .toThrow(/twice/)
   })

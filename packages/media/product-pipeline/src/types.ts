@@ -33,6 +33,8 @@ export interface ProductTemplateChoice {
   readonly workflowId: string
   readonly name: ProductTemplateText
   readonly description: ProductTemplateText
+  /** Stable templates appear first; omitted marks existing bundles as beta. */
+  readonly release?: 'stable' | 'beta'
   /** Brand shelf this template belongs to. */
   readonly brand: ProductTemplateTaxon
   /** Product category shelf this template belongs to. */

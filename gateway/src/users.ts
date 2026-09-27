@@ -1,7 +1,9 @@
 /**
- * The local user table: gateway/users.yaml holding a name, an scrypt hash, and
- * an optional entitlement role per person. No directory service, no
- * self-registration — an operator runs `adduser` and hands the password over.
+ * The local user table: gateway/users.yaml holding a name, an optional scrypt
+ * hash, an optional display name, and an optional entitlement role per person.
+ * No directory service, no self-registration — an operator either runs
+ * `adduser` and hands the password over, or issues a one-time login link
+ * (login-links.ts) and the row carries no password at all.
  */
 
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
@@ -33,8 +35,10 @@ const ROLE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/
 export interface GatewayUser {
   /** Login name, also the tenant directory name. */
   readonly name: string
-  /** Encoded scrypt verifier. */
-  readonly password: string
+  /** Encoded scrypt verifier; absent for a link-only account, which cannot sign in with a password. */
+  readonly password?: string
+  /** Human name shown on gateway pages; the login name stays the stable tenant id. */
+  readonly displayName?: string
   /** Entitlement role, resolved against `harness.rolePatches`; absent means the configured default role. */
   readonly role?: string
 }
@@ -86,7 +90,8 @@ export async function hashPassword(password: string): Promise<string> {
  * @param stored - the verifier from users.yaml.
  * @returns true only on an exact match of a well-formed verifier.
  */
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+export async function verifyPassword(password: string, stored: string | undefined): Promise<boolean> {
+  if (stored === undefined) return false
   const parts = stored.split('$')
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false
   const [, rawN, rawR, rawP, rawSalt, rawHash] = parts
@@ -113,9 +118,13 @@ function parseUsers(content: string, file: string): Map<string, GatewayUser> {
   const users = new Map<string, GatewayUser>()
   for (const row of rows as unknown[]) {
     if (typeof row !== 'object' || row === null) throw new Error(`gateway users: ${file} has a non-mapping entry`)
-    const { name, password, role } = row as { name?: unknown; password?: unknown; role?: unknown }
-    if (typeof name !== 'string' || typeof password !== 'string') {
-      throw new Error(`gateway users: ${file} entries need string "name" and "password"`)
+    const { name, password, displayName, role } = row as { name?: unknown; password?: unknown; displayName?: unknown; role?: unknown }
+    if (typeof name !== 'string') throw new Error(`gateway users: ${file} entries need a string "name"`)
+    if (password !== undefined && typeof password !== 'string') {
+      throw new Error(`gateway users: ${JSON.stringify(name)} has a non-string "password"`)
+    }
+    if (displayName !== undefined && typeof displayName !== 'string') {
+      throw new Error(`gateway users: ${JSON.stringify(name)} has a non-string "displayName"`)
     }
     if (!isValidUsername(name)) {
       throw new Error(`gateway users: ${JSON.stringify(name)} is not a valid login name (a-z, 0-9, dot, dash, underscore; max 32)`)
@@ -126,9 +135,43 @@ function parseUsers(content: string, file: string): Map<string, GatewayUser> {
     if (role !== undefined && !isValidRole(role)) {
       throw new Error(`gateway users: ${JSON.stringify(role)} is not a valid role name (a-z, 0-9, dot, dash, underscore; max 32)`)
     }
-    users.set(name, { name, password, ...role === undefined ? {} : { role } })
+    users.set(name, withFields({ name }, { password, displayName, role }))
   }
   return users
+}
+
+/** Build a row, leaving out every field whose value is undefined. */
+function withFields(
+  base: { name: string },
+  fields: { password?: string | undefined; displayName?: string | undefined; role?: string | undefined },
+): GatewayUser {
+  return {
+    ...base,
+    ...fields.password === undefined ? {} : { password: fields.password },
+    ...fields.displayName === undefined ? {} : { displayName: fields.displayName },
+    ...fields.role === undefined ? {} : { role: fields.role },
+  }
+}
+
+/**
+ * Copy of a row with its role replaced; undefined clears it back to the default role.
+ * @param row - the existing row.
+ * @param role - the new role, or undefined.
+ * @returns the updated row.
+ */
+export function withRole(row: GatewayUser, role: string | undefined): GatewayUser {
+  return withFields({ name: row.name }, { password: row.password, displayName: row.displayName, role })
+}
+
+/**
+ * The name a gateway page shows for a login name.
+ * @param users - the loaded table.
+ * @param name - login name.
+ * @returns `显示名（login）` when a display name is set, else the login name.
+ */
+export function labelOf(users: ReadonlyMap<string, GatewayUser>, name: string): string {
+  const displayName = users.get(name)?.displayName
+  return displayName === undefined || displayName === '' ? name : `${displayName}（${name}）`
 }
 
 /**
@@ -158,8 +201,13 @@ export function loadUsers(file: string): Map<string, GatewayUser> {
  */
 export function writeUsers(file: string, users: ReadonlyMap<string, GatewayUser>): void {
   const rows = [...users.values()].sort((left, right) => left.name.localeCompare(right.name))
+  // displayName is free text (usually Chinese); a JSON string is a valid YAML
+  // double-quoted scalar, so it round-trips without a YAML emitter.
   const body = rows.map(user => (
-    `  - name: ${user.name}\n    password: ${user.password}\n${user.role === undefined ? '' : `    role: ${user.role}\n`}`
+    `  - name: ${user.name}\n`
+    + (user.displayName === undefined ? '' : `    displayName: ${JSON.stringify(user.displayName)}\n`)
+    + (user.password === undefined ? '' : `    password: ${user.password}\n`)
+    + (user.role === undefined ? '' : `    role: ${user.role}\n`)
   )).join('')
   writeFileSync(file, `# Gateway user table. Managed by \`bin.ts adduser\`; keep it out of git.\nusers:\n${body}`, { mode: 0o600 })
 }
@@ -191,7 +239,35 @@ export async function upsertUser(file: string, name: string, password: string, r
   const replaced = previous !== undefined
   // A password reset must not silently drop the person's entitlement role.
   const kept = role ?? previous?.role
-  users.set(name, { name, password: await hashPassword(password), ...kept === undefined ? {} : { role: kept } })
+  users.set(name, withFields({ name }, { password: await hashPassword(password), displayName: previous?.displayName, role: kept }))
   writeUsers(file, users)
   return replaced
+}
+
+/**
+ * Add a link-only user, or update an existing row's display name and role.
+ * An existing password is kept, so this never locks anybody out.
+ * @param file - absolute path of users.yaml.
+ * @param name - login name, also the tenant directory name.
+ * @param changes - display name and role to set; omitted fields keep what the row had.
+ * @returns whether the row already existed.
+ */
+export function ensureUser(file: string, name: string, changes: { displayName?: string; role?: string } = {}): boolean {
+  if (!isValidUsername(name)) {
+    throw new Error(`gateway users: ${JSON.stringify(name)} is not a valid login name (a-z, 0-9, dot, dash, underscore; max 32)`)
+  }
+  if (changes.role !== undefined && !isValidRole(changes.role)) {
+    throw new Error(`gateway users: ${JSON.stringify(changes.role)} is not a valid role name (a-z, 0-9, dot, dash, underscore; max 32)`)
+  }
+  const displayName = changes.displayName?.trim()
+  if (displayName !== undefined && displayName.length > 64) throw new Error('gateway users: display name must be at most 64 characters')
+  const users = loadUsers(file)
+  const previous = users.get(name)
+  users.set(name, withFields({ name }, {
+    password: previous?.password,
+    displayName: displayName === undefined || displayName === '' ? previous?.displayName : displayName,
+    role: changes.role ?? previous?.role,
+  }))
+  writeUsers(file, users)
+  return previous !== undefined
 }

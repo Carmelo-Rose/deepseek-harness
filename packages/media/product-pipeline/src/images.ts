@@ -335,7 +335,7 @@ async function generateModelSlot(input: {
     aspectRatio: nearestAspectRatio(width, height),
     variants: 1,
     referenceImages: references,
-    model: 'gpt-image-2.5',
+    model: 'gpt-image-2',
   }, { signal: input.signal })
   const snapshot = await run.result
   const slotState = snapshot.slots[0]

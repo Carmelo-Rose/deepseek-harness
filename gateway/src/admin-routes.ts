@@ -14,7 +14,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createReadStream, statSync, watchFile, unwatchFile } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
   AdminAuthorizationError, applyUserRoleChange, assertAdmin, assertSameOrigin, effectiveRole, isAdmin,
 } from './admin-authorization.ts'
@@ -24,10 +24,15 @@ import {
   loadEntitlementCatalog, resolveEntitlementSources, toEntitlementDraft, writeRoleEntitlements,
 } from './admin-entitlements.ts'
 import { renderAdminPage, renderNotFoundPage } from './admin-page.ts'
-import type { GatewayConfig } from './config.ts'
+import type { GatewayConfig, LuopanRecipientConfig } from './config.ts'
+import {
+  effectiveLuopan, effectiveTenantTemplate, loadConsoleSettings, setLuopanRecipients, setTenantTemplate,
+} from './console-settings.ts'
 import { readBody } from './http-body.ts'
-import { resolveRolePatches, type Supervisor } from './supervisor.ts'
-import { loadUsers, upsertUser } from './users.ts'
+import { issueLoginLink, LOGIN_LINK_PATH } from './login-links.ts'
+import { resolveRolePatches, resolveTenantManagedRoots, type Supervisor } from './supervisor.ts'
+import { describeTemplate } from './tenant-template.ts'
+import { ensureUser, isValidUsername, loadUsers, upsertUser } from './users.ts'
 
 /** Path prefix this module owns. */
 export const ADMIN_PATH = '/__gw/admin'
@@ -143,6 +148,8 @@ function rolesPayload(context: AdminContext): Record<string, unknown> {
     }),
     users: [...users.values()].map(user => ({
       name: user.name,
+      displayName: user.displayName ?? '',
+      hasPassword: user.password !== undefined,
       role: effectiveRole(config, user),
       explicit: user.role !== undefined,
       running: running.has(user.name),
@@ -236,10 +243,220 @@ function streamLog(res: ServerResponse, config: GatewayConfig, user: string): vo
   res.once('error', stop)
 }
 
-/** Apply `PUT /api/users/<name>`: a role change, a password reset, or both. */
+/** Cap on one import or one batch of links; a roster is tens of people, not thousands. */
+const MAX_BATCH = 500
+
+/** Outcome of one row of a batch. */
+interface BatchResult {
+  readonly name: string
+  readonly ok: boolean
+  readonly error?: string
+}
+
+/** Add one link-only person, optionally with a role. */
+function addUser(context: AdminContext, row: unknown): void {
+  const { config, user: actor } = context
+  assertAdmin(config, actor)
+  if (typeof row !== 'object' || row === null) throw new Error('gateway admin: each user must be an object')
+  const { name, displayName, role } = row as Record<string, unknown>
+  if (typeof name !== 'string' || !isValidUsername(name)) {
+    throw new Error('登录名只能用小写字母、数字和 . - _，最长 32 位')
+  }
+  if (displayName !== undefined && typeof displayName !== 'string') throw new Error('gateway admin: "displayName" must be a string')
+  if (role !== undefined && typeof role !== 'string') throw new Error('gateway admin: "role" must be a string')
+  if (loadUsers(config.usersFile).has(name)) throw new Error('已存在')
+  // Validated before anything is written, so a bad role never leaves a half-added row.
+  const bases = consoleRoleBases(loadConsoleState(config))
+  if (role !== undefined && role !== '' && Object.keys(config.rolePatches).length > 0
+    && config.rolePatches[role] === undefined && !bases.has(role)) {
+    throw new Error(`没有 ${role} 这个角色`)
+  }
+  ensureUser(config.usersFile, name, displayName === undefined ? {} : { displayName })
+  appendAudit(config, { actor, action: 'user.create', target: name, summary: `added${displayName === undefined || displayName === '' ? '' : ` as ${displayName}`}; signs in with a login link` })
+  // Through the guarded writer, so a role change on creation obeys the same rules as an edit.
+  if (role !== undefined && role !== '') {
+    applyUserRoleChange(config, actor, name, role, bases)
+    appendAudit(config, { actor, action: 'user.role', target: name, summary: `role set to ${role} on creation` })
+  }
+}
+
+/**
+ * Apply `POST /api/users` with `{ users: [{ name, displayName?, role? }] }`:
+ * add each person, one result per row. A bad or duplicate row is reported and
+ * skipped; it does not stop the rest of the roster.
+ */
+function importUsers(context: AdminContext, body: Record<string, unknown>): BatchResult[] {
+  assertAdmin(context.config, context.user)
+  const rows = body.users
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('gateway admin: "users" must be a non-empty list')
+  if (rows.length > MAX_BATCH) throw new Error(`gateway admin: at most ${String(MAX_BATCH)} users per import`)
+  return rows.map((row: unknown) => {
+    const name = typeof row === 'object' && row !== null && typeof (row as { name?: unknown }).name === 'string'
+      ? (row as { name: string }).name
+      : ''
+    try {
+      addUser(context, row)
+      return { name, ok: true }
+    } catch (error) {
+      return { name, ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+}
+
+/** One issued link as the console shows it. */
+interface IssuedLink {
+  readonly name: string
+  readonly displayName: string
+  readonly url: string
+  readonly expiresAt: number
+}
+
+/**
+ * Apply `POST /api/login-links` with `{ names: [...] }`: issue a one-time link
+ * per person, each revoking that person's previous one.
+ */
+function createLoginLinks(context: AdminContext, req: IncomingMessage, body: Record<string, unknown>): IssuedLink[] {
+  const { config, user: actor } = context
+  assertAdmin(config, actor)
+  const names = body.names
+  if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== 'string')) {
+    throw new Error('gateway admin: "names" must be a non-empty list of login names')
+  }
+  if (names.length > MAX_BATCH) throw new Error(`gateway admin: at most ${String(MAX_BATCH)} links per batch`)
+  const users = loadUsers(config.usersFile)
+  const missing = (names as string[]).filter(name => !users.has(name))
+  if (missing.length > 0) throw new Error(`gateway admin: no user named ${missing.map(name => JSON.stringify(name)).join(', ')}`)
+  // The admin reached the console through this Host, so the people they send
+  // the links to reach the gateway through it too.
+  const host = req.headers.host ?? `${config.listenHost}:${String(config.listenPort)}`
+  return [...new Set(names as string[])].map((name) => {
+    const { token, expiresAt } = issueLoginLink(config, name)
+    appendAudit(config, { actor, action: 'user.link', target: name, summary: `one-time login link issued, valid until ${new Date(expiresAt).toISOString()}` })
+    return { name, displayName: users.get(name)?.displayName ?? '', url: `http://${host}${LOGIN_LINK_PATH}?t=${token}`, expiresAt }
+  })
+}
+
+/**
+ * A workspace folder name as the console shows it: the last segment when the
+ * stored value is a directory directly under that tenant's workspaces root,
+ * else the stored value verbatim (a workspace id, or some other path).
+ */
+function workspaceNameOf(config: GatewayConfig, recipient: LuopanRecipientConfig): string {
+  const root = resolveTenantManagedRoots(join(config.tenantRoot, recipient.user)).workspacesRoot
+  const parent = dirname(recipient.workspace)
+  return recipient.workspace !== '' && parent.toLowerCase() === root.toLowerCase() ? basename(recipient.workspace) : recipient.workspace
+}
+
+/** `GET /api/settings`: the console-owned deployment settings, with where each value comes from. */
+function settingsPayload(config: GatewayConfig): Record<string, unknown> {
+  const settings = loadConsoleSettings(config)
+  const template = effectiveTenantTemplate(config)
+  const users = loadUsers(config.usersFile)
+  const luopan = effectiveLuopan(config)
+  return {
+    tenantRoot: config.tenantRoot,
+    template: {
+      path: template,
+      source: settings.tenantTemplate === undefined ? 'config' : 'console',
+      configPath: config.tenantTemplate,
+      summary: template === '' ? null : describeTemplate(template),
+    },
+    luopan: {
+      enabled: luopan !== undefined && luopan.tokenFile !== '',
+      lanes: Object.entries(luopan?.lanes ?? {}).map(([name, lane]) => ({
+        name,
+        scopePrefixes: lane.scopePrefixes,
+        source: settings.luopanRecipients?.[name] === undefined ? 'config' : 'console',
+        recipients: lane.recipients.map(recipient => ({
+          user: recipient.user,
+          displayName: users.get(recipient.user)?.displayName ?? '',
+          registered: users.has(recipient.user),
+          workspace: recipient.workspace,
+          workspaceName: workspaceNameOf(config, recipient),
+        })),
+      })),
+    },
+    users: [...users.values()].map(user => ({ name: user.name, displayName: user.displayName ?? '' })),
+  }
+}
+
+/** Apply `PUT /api/settings/template` with `{ path }`: a directory, '' to disable, or null to fall back to the config file. */
+function putTemplate(context: AdminContext, body: Record<string, unknown>): void {
+  const { config, user: actor } = context
+  assertAdmin(config, actor)
+  const { path } = body
+  if (path !== null && typeof path !== 'string') throw new Error('gateway admin: "path" must be a string or null')
+  const trimmed = path?.trim()
+  if (trimmed !== undefined && trimmed !== '') {
+    if (!isAbsolute(trimmed)) throw new Error('模板路径必须是服务机上的绝对路径')
+    if (!describeTemplate(trimmed).exists) throw new Error(`${trimmed} 不存在或不是目录`)
+  }
+  setTenantTemplate(config, trimmed)
+  appendAudit(config, {
+    actor,
+    action: 'settings.template',
+    target: 'tenant-template',
+    summary: trimmed === undefined ? 'reverted to tenants.template from gateway.config.yaml'
+      : trimmed === '' ? 'provisioning disabled' : `template set to ${trimmed}; applies to homes created from now on`,
+  })
+}
+
+/**
+ * Apply `PUT /api/settings/luopan/<lane>` with `{ recipients: [{ user, workspaceName }] }`,
+ * or `{ recipients: null }` to fall back to the config file.
+ * @returns tenants whose running backend holds stale report scope prefixes until restarted.
+ */
+function putLuopanLane(context: AdminContext, lane: string, body: Record<string, unknown>): string[] {
+  const { config, user: actor } = context
+  assertAdmin(config, actor)
+  const before = effectiveLuopan(config)?.lanes[lane]
+  if (before === undefined) throw new Error(`gateway admin: no luopan lane ${JSON.stringify(lane)} in gateway.config.yaml`)
+  const rows = body.recipients
+  let recipients: LuopanRecipientConfig[] | undefined
+  if (rows !== null) {
+    if (!Array.isArray(rows)) throw new Error('gateway admin: "recipients" must be a list or null')
+    const users = loadUsers(config.usersFile)
+    recipients = []
+    for (const row of rows as unknown[]) {
+      if (typeof row !== 'object' || row === null) throw new Error('gateway admin: each recipient must be an object')
+      const { user, workspaceName } = row as { user?: unknown; workspaceName?: unknown }
+      if (typeof user !== 'string' || !users.has(user)) throw new Error(`没有用户 ${JSON.stringify(user)}`)
+      if (recipients.some(recipient => recipient.user === user)) throw new Error(`${user} 重复了`)
+      const name = typeof workspaceName === 'string' ? workspaceName.trim() : ''
+      if (name !== '' && (/[\\/:*?"<>|]/u.test(name) || name === '.' || name === '..')) {
+        throw new Error(`工作区名 ${JSON.stringify(name)} 不能含路径分隔符或 Windows 保留字符`)
+      }
+      recipients.push({
+        user,
+        workspace: name === '' ? '' : join(resolveTenantManagedRoots(join(config.tenantRoot, user)).workspacesRoot, name),
+      })
+    }
+  }
+  setLuopanRecipients(config, lane, recipients)
+  const after = effectiveLuopan(config)?.lanes[lane]?.recipients ?? []
+  appendAudit(config, {
+    actor,
+    action: 'settings.luopan',
+    target: lane,
+    summary: recipients === undefined
+      ? 'recipients reverted to gateway.config.yaml'
+      : `recipients set to ${after.map(recipient => recipient.user).join(', ') || '(nobody: deliveries dropped)'}`,
+  })
+  const running = new Set(context.supervisor.running.map(backend => backend.user))
+  return [...new Set([...before.recipients, ...after].map(recipient => recipient.user))].filter(user => running.has(user)).sort()
+}
+
+/** Apply `PUT /api/users/<name>`: a role change, a password reset, a display name, or several. */
 async function putUser(context: AdminContext, name: string, body: Record<string, unknown>): Promise<string[]> {
   const { config, user: actor } = context
   const done: string[] = []
+  if (typeof body.displayName === 'string') {
+    assertAdmin(config, actor)
+    if (!loadUsers(config.usersFile).has(name)) throw new Error(`gateway admin: no user named ${JSON.stringify(name)}`)
+    ensureUser(config.usersFile, name, { displayName: body.displayName })
+    appendAudit(config, { actor, action: 'user.profile', target: name, summary: `display name set to ${body.displayName}` })
+    done.push('姓名已更新')
+  }
   if (typeof body.password === 'string') {
     assertAdmin(config, actor)
     await upsertUser(config.usersFile, name, body.password)
@@ -340,6 +557,53 @@ export async function handleAdminRequest(
         sendJson(res, 200, { ok: true })
         return
       }
+    }
+
+    if (path === `${ADMIN_PATH}/api/users` && method === 'POST') {
+      const body = await readJson(req)
+      if (body === undefined) {
+        sendJson(res, 400, { error: 'gateway admin: a JSON body is required' })
+        return
+      }
+      sendJson(res, 200, { ok: true, results: importUsers(context, body) })
+      return
+    }
+
+    if (path === `${ADMIN_PATH}/api/settings` && method === 'GET') {
+      sendJson(res, 200, settingsPayload(config))
+      return
+    }
+
+    if (path === `${ADMIN_PATH}/api/settings/template` && method === 'PUT') {
+      const body = await readJson(req)
+      if (body === undefined) {
+        sendJson(res, 400, { error: 'gateway admin: a JSON body is required' })
+        return
+      }
+      putTemplate(context, body)
+      sendJson(res, 200, { ok: true })
+      return
+    }
+
+    const laneMatch = /^\/__gw\/admin\/api\/settings\/luopan\/([^/]+)$/u.exec(path)
+    if (laneMatch?.[1] !== undefined && method === 'PUT') {
+      const body = await readJson(req)
+      if (body === undefined) {
+        sendJson(res, 400, { error: 'gateway admin: a JSON body is required' })
+        return
+      }
+      sendJson(res, 200, { ok: true, restart: putLuopanLane(context, decodeURIComponent(laneMatch[1]), body) })
+      return
+    }
+
+    if (path === `${ADMIN_PATH}/api/login-links` && method === 'POST') {
+      const body = await readJson(req)
+      if (body === undefined) {
+        sendJson(res, 400, { error: 'gateway admin: a JSON body is required' })
+        return
+      }
+      sendJson(res, 200, { ok: true, links: createLoginLinks(context, req, body) })
+      return
     }
 
     const userMatch = /^\/__gw\/admin\/api\/users\/([^/]+)$/u.exec(path)

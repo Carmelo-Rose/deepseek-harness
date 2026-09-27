@@ -23,7 +23,7 @@ it('keeps ten pages and records the complete seven-page model prompts', async ()
   expect(modelPages.map(id => template.modelSlots[id]?.identityFrom)).toEqual([
     undefined, '01', '01', '01', '01', '01', '01',
   ])
-  const existing = fileURLToPath(new URL('../templates/hat-lookbook-v1', import.meta.url))
+  const existing = fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url))
   for (const asset of ['fixed-02.jpg', 'fixed-09.jpg', 'shomarne-logo.png']) {
     expect(await readFile(join(templateRoot, asset))).toEqual(await readFile(join(existing, asset)))
   }
@@ -54,7 +54,7 @@ it('uses the retained cover before both colourways on retries and withholds depe
       bytes: photo.length, width: 120, height: 180 }
     const succeeded = (): ImageGenerationRun => ({ cancel() {}, result: Promise.resolve({
       slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }],
-      succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+      succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2',
     }) })
     const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => succeeded())
     const input = {

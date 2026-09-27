@@ -1,5 +1,5 @@
 {
-  "version": "hat-closeup-v1",
+  "version": "hat-closeup-ulzzang-v1",
   "files": {
     "fixed-02.jpg": {
       "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
@@ -18,7 +18,7 @@
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "ced506810efe488077322115c552da0b56cd263ba9481e5187e189491403602c",
+      "sha256": "9c9e5bf054c3d5652eb8103cafa9599bca7e2e2ab85c25ed40d8b6e2ba0921d1",
       "kind": "template"
     }
   }

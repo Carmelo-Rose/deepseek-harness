@@ -39,6 +39,8 @@ function config(over: Partial<GatewayConfig> = {}): GatewayConfig {
     // Unset means the admin console writes no generated overlays, which is the
     // shipped default and the pre-console behaviour these cases assert.
     consoleOverlayDir: '',
+    // No DSH_GATEWAY_DATA root: the backend keeps the inherited TEMP.
+    tempRoot: '',
     ...over,
   } as GatewayConfig
 }
