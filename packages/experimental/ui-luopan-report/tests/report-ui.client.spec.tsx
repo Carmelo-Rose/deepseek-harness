@@ -385,4 +385,24 @@ describe('Luopan report sidebar', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: '搜索商品标题' })).toBeTruthy()
   })
+
+  it('names the ask action and keeps it reachable by keyboard in both layouts', async () => {
+    const prefill = vi.fn(() => 'filled' as const)
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={reportApi()} prefill={prefill} t={t} />)
+
+    for (const layout of ['列表', '网格']) {
+      fireEvent.click(await screen.findByRole('button', { name: layout }))
+      const ask = await screen.findByRole('button', { name: '追问' })
+      expect(ask.getAttribute('title')).toBe('追问')
+      ask.focus()
+      expect(document.activeElement).toBe(ask)
+      fireEvent.click(ask)
+      expect(prefill).toHaveBeenLastCalledWith(SESSION_ID, expect.stringContaining(`商品 ID ${eventRow.productId}`))
+    }
+    expect(prefill).toHaveBeenCalledTimes(2)
+  })
 })

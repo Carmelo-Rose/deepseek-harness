@@ -556,7 +556,7 @@ function Row(props: ItemProps & { index: number; style: { transform: string }; m
         : <><strong className={css.lead}>{rank}</strong><small className={`${css.follow} ${move.tone}`}>{move.text}</small></>}
       <div className={css.actions}>
         <div className={css.ops}>
-          <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
+          <button type="button" title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
         </div>
         {picked !== null && <button className={css.pick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
           aria-label={t(selected ? 'removeCandidate' : 'addCandidate')} onClick={() => { props.onToggle(row) }}>
@@ -584,7 +584,7 @@ function Tile(props: ItemProps) {
       </button>}
       <span className={css.tileBadge}>{lead}{follow}</span>
       <div className={css.ops}>
-        <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
+        <button type="button" title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
       </div>
       {picked !== null && <button className={css.tilePick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
         title={t(selected ? 'removeCandidate' : 'addCandidate')} aria-label={t(selected ? 'removeCandidate' : 'addCandidate')}

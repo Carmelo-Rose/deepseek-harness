@@ -29,6 +29,7 @@
   - text: 支付 2.5k–5k
   - strong: ↑50
   - text: "#53 → #3"
+  - button "追问"
   - button "移出候选" [pressed]: ✓ 已候选
 - status: 已加载 1 / 1
 - list:
