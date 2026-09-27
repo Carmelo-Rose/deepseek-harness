@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -111,6 +111,7 @@ function tabInfo(address: string): SidebarRightTabInfo {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('Luopan report Chat card', () => {
@@ -143,7 +144,7 @@ describe('Luopan report Chat card', () => {
 })
 
 /** Meta reply of the report above, as the Host route returns it. */
-function reportMeta() {
+function reportMeta(failedCount = report.failedCount) {
   return {
     batchId: report.batchId,
     reportId: report.reportId,
@@ -154,7 +155,7 @@ function reportMeta() {
     runIds: report.runIds,
     eventCount: report.eventCount,
     categoriesCollected: report.categoriesCollected,
-    failedCount: report.failedCount,
+    failedCount,
     baselineCount: report.baselineCount,
     noEventCount: report.noEventCount,
     l1Counts: report.l1Counts,
@@ -175,10 +176,20 @@ const eventRow = {
 /** A row the collector left without media or link, so only its product id identifies it. */
 const linklessRow = { ...eventRow, productId: '3842026839694508336', title: '', url: '', image: '' }
 
+type EventRow = Omit<typeof eventRow, 'rankPrevious' | 'rankDelta'> & { rankPrevious?: number; rankDelta?: number }
+
+const { rankPrevious: _rankPrevious, rankDelta: _rankDelta, ...unrankedRow } = eventRow
+
+/** A product that entered the board this round, so it has no previous rank. */
+const newRow: EventRow = {
+  ...unrankedRow, productId: '3842026839694508337', title: '新款渔夫帽', eventType: 'NEW_ENTRY',
+  rankCurrent: 30, payAmount: '750~1000', price: '¥59',
+}
+
 /** Report API double: the given event rows, and a lane candidate store kept in memory. */
-function reportApi(rows: readonly typeof eventRow[] = [eventRow]): ReportApi {
+function reportApi(rows: readonly EventRow[] = [eventRow], failedCount = report.failedCount): ReportApi {
   return {
-    meta: vi.fn(async () => reportMeta()),
+    meta: vi.fn(async () => reportMeta(failedCount)),
     events: vi.fn(async () => ({ rows: [...rows], total: rows.length, nextCursor: null })),
     board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
     candidates: vi.fn(async () => ({ candidates: [] })),
@@ -203,7 +214,7 @@ describe('Luopan report sidebar', () => {
     }
     render(<ReportPanel {...props} />)
 
-    expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: '大盘 · 09-22' })).toBeTruthy()
     await waitFor(() => { expect(api.events).toHaveBeenCalled() })
     fireEvent.click(screen.getByRole('button', { name: '追问报告' }))
 
@@ -226,7 +237,9 @@ describe('Luopan report sidebar', () => {
     await waitFor(() => {
       expect(api.events).toHaveBeenLastCalledWith(expect.objectContaining({ scopeKey: 'video_order_帽子' }), expect.any(AbortSignal))
     })
-    fireEvent.click(await screen.findByRole('button', { name: '加入候选' }))
+    const pick = await screen.findByRole('button', { name: '加入候选' })
+    expect(pick.textContent).toBe('＋ 候选')
+    fireEvent.click(pick)
     await waitFor(() => {
       expect(api.addCandidate).toHaveBeenCalledWith({
         sessionId: SESSION_ID, reportId: '1',
@@ -234,6 +247,7 @@ describe('Luopan report sidebar', () => {
       }, expect.any(AbortSignal))
     })
     expect(await screen.findByText('1 件候选')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '移出候选' }).textContent).toBe('✓ 已候选')
     fireEvent.click(screen.getByRole('button', { name: '追问 1 件' }))
 
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining(`商品 ID ${eventRow.productId}，榜单 video_order_配饰`))
@@ -259,5 +273,116 @@ describe('Luopan report sidebar', () => {
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe(eventRow.image)
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  })
+
+  it('states the report in one line and hides the failure count when nothing failed', async () => {
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    const failing = render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={reportApi()} prefill={() => 'filled' as const} t={t} />)
+    expect(await screen.findByText('失败 1')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '大盘 · 09-22' }).parentElement?.textContent)
+      .toContain('3 条异动 · 4 个类目 · 失败 1 · 01:00 完成 · 含此前积压')
+    expect(await screen.findByText('已加载 1 / 1')).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: '采集轮次' })).toBeNull()
+    failing.unmount()
+
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={reportApi([eventRow], 0)} prefill={() => 'filled' as const} t={t} />)
+    const heading = await screen.findByRole('heading', { name: '大盘 · 09-22' })
+    expect(heading.parentElement?.textContent).toContain('3 条异动 · 4 个类目 · 01:00 完成')
+    expect(screen.queryByText(/失败/)).toBeNull()
+  })
+
+  it('leads each row with the climb or the rank to match the sort and abbreviates thousands', async () => {
+    const api = reportApi([eventRow, newRow])
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={() => 'filled' as const} t={t} />)
+
+    expect((await screen.findByText('↑165')).tagName).toBe('STRONG')
+    expect(screen.getByText('#177 → #12').tagName).toBe('SMALL')
+    const fresh = within(screen.getByText('#30').closest('article')!)
+    expect(fresh.getByText('新进榜').tagName).toBe('STRONG')
+    expect(fresh.getByText('#30').tagName).toBe('SMALL')
+    expect(screen.queryByText(/上轮/)).toBeNull()
+    expect(screen.getByText('¥21–44.8')).toBeTruthy()
+    expect(screen.getByText('支付 5k–7.5k')).toBeTruthy()
+    expect(screen.getByText('支付 750–1k')).toBeTruthy()
+    expect(screen.queryByText('支付金额区间')).toBeNull()
+    expect(screen.getByTitle(eventRow.title)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '名次' }))
+    await waitFor(() => {
+      expect(api.events).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'rank' }), expect.any(AbortSignal))
+    })
+    expect((await screen.findByText('#12')).tagName).toBe('STRONG')
+    expect(screen.getByText('↑165').tagName).toBe('SMALL')
+    expect(within(screen.getByText('#30').closest('article')!).getByText('新进榜').tagName).toBe('SMALL')
+    expect(screen.queryByText('#177 → #12')).toBeNull()
+  })
+
+  it('remembers the grid layout and shows each product as a tile with its badge and pick control', async () => {
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    const first = render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={reportApi([eventRow, newRow])} prefill={() => 'filled' as const} t={t} />)
+    await screen.findByText('↑165')
+    expect(screen.getByRole('button', { name: '列表' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '网格' }))
+    expect(localStorage.getItem('dsh.luopanReport.layout')).toBe('grid')
+    first.unmount()
+
+    const api = reportApi([eventRow, newRow])
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={() => 'filled' as const} t={t} />)
+    expect((await screen.findByRole('button', { name: '网格' })).getAttribute('aria-pressed')).toBe('true')
+    const badge = (await screen.findByText('↑165')).parentElement
+    expect(badge?.firstElementChild?.textContent).toBe('↑165')
+    expect(badge?.textContent).toBe('↑165#12')
+    expect(screen.getByRole('link', { name: eventRow.title }).getAttribute('href')).toBe(eventRow.url)
+    expect(screen.getByText('支付 5k–7.5k')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: '追问' })).toHaveLength(2)
+
+    const picks = await screen.findAllByRole('button', { name: '加入候选' })
+    expect(picks).toHaveLength(2)
+    fireEvent.click(picks[0]!)
+    await waitFor(() => { expect(api.addCandidate).toHaveBeenCalled() })
+    expect((await screen.findByRole('button', { name: '移出候选' })).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: '名次' }))
+    const rankBadge = (await screen.findByText('#12')).parentElement
+    expect(rankBadge?.firstElementChild?.textContent).toBe('#12')
+    expect(rankBadge?.textContent).toBe('#12↑165')
+  })
+
+  it('keeps only the ask action on tiles when the Host keeps no candidates', async () => {
+    const api = { ...reportApi(), candidates: vi.fn(async () => { throw new Error('no candidate routes') }) }
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    localStorage.setItem('dsh.luopanReport.layout', 'grid')
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={() => 'filled' as const} t={t} />)
+
+    await screen.findByText('↑165')
+    await waitFor(() => { expect(api.candidates).toHaveBeenCalled() })
+    expect(screen.getByRole('button', { name: '追问' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '加入候选' })).toBeNull()
+  })
+
+  it('opens the search field from its icon and closes it with Escape', async () => {
+    const api = reportApi()
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={() => 'filled' as const} t={t} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '搜索商品标题' }))
+    const input = screen.getByRole('searchbox', { name: '搜索商品标题' })
+    fireEvent.change(input, { target: { value: '丝巾' } })
+    await waitFor(() => {
+      expect(api.events).toHaveBeenLastCalledWith(expect.objectContaining({ search: '丝巾' }), expect.any(AbortSignal))
+    })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.getByRole('button', { name: '搜索商品标题' })).toBeTruthy()
   })
 })

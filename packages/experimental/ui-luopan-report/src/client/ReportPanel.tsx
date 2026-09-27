@@ -13,9 +13,15 @@ const PAGE_SIZE = 40
 /** Start the next page once the reader is this many rows from the loaded end. */
 const LOAD_AHEAD = 6
 const EVENT_TYPES = ['NEW_ENTRY', 'RANK_UP_50', 'RANK_UP_100', 'RANK_UP_150'] as const
+/** Products per grid line; the grid virtualizes whole lines. */
+const GRID_COLUMNS = 3
+/** Browser-local key of the reader's list/grid choice, shared by every report. */
+const LAYOUT_STORAGE_KEY = 'dsh.luopanReport.layout'
 
 type Product = ReportRow | Candidate
 type View = 'events' | 'board'
+type Sort = 'delta' | 'rank'
+type Layout = 'list' | 'grid'
 
 /** Query and draft insertion callbacks. */
 export interface ReportPanelActions {
@@ -34,6 +40,49 @@ type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & Copy & ReportPanelAct
 /** `HH:mm` of a Beijing-time ISO instant as the collector wrote it. */
 function clockOf(executedAt: string): string {
   return /T(\d{2}:\d{2})/.exec(executedAt)?.[1] ?? executedAt
+}
+
+/** `MM-DD` of a report's `YYYY-MM-DD` date; other values stay as the collector wrote them. */
+function shortDate(date: string): string {
+  return /^\d{4}-(\d{2}-\d{2})$/.exec(date)?.[1] ?? date
+}
+
+/** The layout this browser last chose; unreadable storage falls back to the list. */
+function storedLayout(): Layout {
+  try {
+    return localStorage.getItem(LAYOUT_STORAGE_KEY) === 'grid' ? 'grid' : 'list'
+  } catch (_error) { return 'list' /* Storage is blocked (e.g. privacy mode); the list is the default layout. */ }
+}
+
+function storeLayout(layout: Layout): void {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, layout)
+  } catch (_error) { /* Storage is blocked or full; the choice then lasts only for this panel. */ }
+}
+
+/** `1234` → `1.23k` for amounts of a thousand and more; smaller amounts stay unchanged. */
+function thousands(value: string): string {
+  const amount = Number(value)
+  return amount < 1000 ? value : `${String(Number((amount / 1000).toFixed(2)))}k`
+}
+
+/**
+ * Compact a collector band such as `5000~7500` into `5k–7.5k`.
+ * @param band - collector band text; non-numeric parts are kept.
+ * @returns the band with thousands abbreviated and an en dash between its ends.
+ */
+function compactBand(band: string): string {
+  return band.replace(/\d+(?:\.\d+)?/g, thousands).replace(/\s*[~-]\s*/g, '–')
+}
+
+/**
+ * Compact a collector price such as `¥21-¥44.8` into `¥21–44.8`.
+ * @param price - collector price or price range text.
+ * @returns the price with one leading currency sign and an en dash between its ends.
+ */
+function compactPrice(price: string): string {
+  const [first = '', ...rest] = price.split(/\s*[~-]\s*/)
+  return [first, ...rest.map(part => part.replace(/^[¥￥]/, ''))].join('–')
 }
 
 /** A round id (UTC ISO, microsecond precision) rendered as Beijing `MM-DD HH:mm`. */
@@ -94,7 +143,10 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const [eventType, setEventType] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<'delta' | 'rank'>('delta')
+  const [sort, setSort] = useState<Sort>('delta')
+  const [layout, setLayout] = useState<Layout>(storedLayout)
+  // The search field stays collapsed behind its icon until the reader opens it or has typed a query.
+  const [searchOpen, setSearchOpen] = useState(false)
   // `null` means this backend keeps no candidates; the controls then stay hidden.
   const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
@@ -221,6 +273,9 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const switchView = (next: View): void => {
     setView(next); setRunId('')
   }
+  const switchLayout = (next: Layout): void => {
+    setLayout(next); storeLayout(next)
+  }
 
   const latest = meta.runIds.at(-1)
   const roundOptions = view === 'events'
@@ -240,64 +295,74 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   return <section className={css.panel}>
     <header className={css.header}>
       <div>
-        <h2>{meta.laneLabel} · {meta.date}</h2>
-        <p>{t('summaryShort', { events: meta.eventCount, categories: meta.categoriesCollected })}
-          {' · '}<span className={meta.failedCount > 0 ? css.failWarn : css.fail}>{t('failedCategories', { failed: meta.failedCount })}</span></p>
-        <small>{t('executed', { time })}{backlog === undefined ? '' : ` · ${backlog}`}</small>
+        <h2 title={meta.date} aria-label={`${meta.laneLabel} · ${shortDate(meta.date)}`}>{meta.laneLabel}<span className={css.date}> · {shortDate(meta.date)}</span></h2>
+        <p>{t('headline.events', { events: meta.eventCount })}
+          {' · '}{t('headline.categories', { categories: meta.categoriesCollected })}
+          {meta.failedCount > 0 && <>{' · '}<span className={css.failWarn}>{t('headline.failed', { failed: meta.failedCount })}</span></>}
+          {' · '}{t('headline.finished', { time })}{backlog === undefined ? '' : ` · ${backlog}`}</p>
       </div>
-      <button className={css.primary} onClick={askReport}><AskIcon />{t('ask')}</button>
+      <div className={css.headerActions}>
+        {roundOptions.length > 1 && <label className={css.roundPill} title={t('round')}>
+          <span className={css.hidden}>{t('round')}</span>
+          <select value={runId} onChange={(event) => { setRunId(event.target.value) }}>
+            {roundOptions.map(([value = '', label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>}
+        <button className={css.primary} onClick={askReport}><AskIcon />{t('ask')}</button>
+      </div>
     </header>
 
-    <div className={css.tabsRow}>
+    <div className={css.toolbar}>
       <div className={css.seg} role="group" aria-label={t('title')}>
         {(['events', 'board'] as const).map(value => (
           <button key={value} aria-pressed={view === value} onClick={() => { switchView(value) }}>{t(value)}</button>
         ))}
       </div>
-      <label className={css.roundPill} title={t('round')}>
-        <span className={css.hidden}>{t('round')}</span>
-        <select value={runId} onChange={(event) => { setRunId(event.target.value) }}>
-          {roundOptions.map(([value = '', label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-    </div>
-
-    <div className={css.tools}>
-      <label className={css.search}>
-        <SearchIcon />
-        <span className={css.hidden}>{t('search')}</span>
-        <input type="search" value={searchInput} maxLength={100} placeholder={t('search')}
-          onChange={(event) => { setSearchInput(event.target.value) }} />
-      </label>
-      {view === 'events' && <div className={css.seg} role="group" aria-label={t('sort')}>
-        {(['delta', 'rank'] as const).map(value => (
-          <button key={value} aria-pressed={sort === value} onClick={() => { setSort(value) }}>{t(value)}</button>
-        ))}
+      {meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('scope')}>
+        <button aria-pressed={scopeKey === ''} onClick={() => { setScopeKey('') }}>
+          {t('allBoards')}{view === 'events' && <b>{meta.eventCount}</b>}
+        </button>
+        {meta.scopes.map(scope => <button key={scope} aria-pressed={scopeKey === scope} title={board(scope)}
+          onClick={() => { setScopeKey(scope) }}>
+          <span className={css.boardName}>{board(scope)}</span>{view === 'events' && <b>{meta.scopeCounts[scope] ?? 0}</b>}
+        </button>)}
       </div>}
-    </div>
-
-    {(meta.scopes.length > 1 || view === 'events') && <div className={css.chips}>
       {view === 'events' && (eventType === ''
         ? <label className={css.ghostChip}>
+          <FilterIcon />
           <span className={css.hidden}>{t('eventType')}</span>
           <select value="" onChange={(event) => { setEventType(event.target.value) }}>
-            <option value="">{t('addEventType')}</option>
+            <option value="">{t('filter')}</option>
             {meta.eventTypes.filter(isEventType).map(type => <option key={type} value={type}>{t(`event.${type}`)}</option>)}
           </select>
         </label>
         : <button className={css.activeChip} aria-label={t('removeFilter', { name: isEventType(eventType) ? t(`event.${eventType}`) : eventType })}
           onClick={() => { setEventType('') }}>{isEventType(eventType) ? t(`event.${eventType}`) : eventType}<span aria-hidden="true">×</span></button>)}
-      {meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('scope')}>
-        <button aria-pressed={scopeKey === ''} onClick={() => { setScopeKey('') }}>
-          {t('allBoards')}{view === 'events' && <b>{meta.eventCount}</b>}
-        </button>
-        {meta.scopes.map(scope => <button key={scope} aria-pressed={scopeKey === scope} title={scope} onClick={() => { setScopeKey(scope) }}>
-          {board(scope)}{view === 'events' && <b>{meta.scopeCounts[scope] ?? 0}</b>}
-        </button>)}
-      </div>}
-    </div>}
+      <div className={css.toolEnd}>
+        {searchOpen || searchInput !== ''
+          ? <label className={css.search}>
+            <SearchIcon />
+            <span className={css.hidden}>{t('search')}</span>
+            <input type="search" value={searchInput} maxLength={100} placeholder={t('search')} autoFocus
+              onChange={(event) => { setSearchInput(event.target.value) }}
+              onBlur={() => { setSearchOpen(false) }}
+              onKeyDown={(event) => { if (event.key === 'Escape') { setSearchInput(''); setSearchOpen(false) } }} />
+          </label>
+          : <button className={css.iconButton} title={t('search')} aria-label={t('search')}
+            onClick={() => { setSearchOpen(true) }}><SearchIcon /></button>}
+        {view === 'events' && <div className={css.seg} role="group" aria-label={t('sort')}>
+          {(['delta', 'rank'] as const).map(value => (
+            <button key={value} aria-pressed={sort === value} onClick={() => { setSort(value) }}>{t(value)}</button>
+          ))}
+        </div>}
+        <div className={`${css.seg} ${css.iconSeg}`} role="group" aria-label={t('layout')}>
+          <button aria-pressed={layout === 'list'} title={t('layout.list')} aria-label={t('layout.list')} onClick={() => { switchLayout('list') }}><ListIcon /></button>
+          <button aria-pressed={layout === 'grid'} title={t('layout.grid')} aria-label={t('layout.grid')} onClick={() => { switchLayout('grid') }}><GridIcon /></button>
+        </div>
+      </div>
+    </div>
 
-    <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters}
+    <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters} layout={layout}
       picked={candidates === null ? null : picked} pending={pending}
       onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct} onZoom={setPreview} t={t} />
 
@@ -329,7 +394,7 @@ interface Filters {
   scopeKey: string
   eventType: string
   search: string
-  sort: 'delta' | 'rank'
+  sort: Sort
 }
 
 interface ReportRowsProps {
@@ -337,6 +402,7 @@ interface ReportRowsProps {
   api: ReportApi
   view: View
   filters: Filters
+  layout: Layout
   /** Picked product ids, or `null` when this backend keeps no candidates. */
   picked: ReadonlySet<string> | null
   pending: ReadonlySet<string>
@@ -345,9 +411,9 @@ interface ReportRowsProps {
   onZoom: (preview: { src: string; alt: string }) => void
 }
 
-/** Rows load page after page as the reader scrolls; a filter change remounts this list. */
+/** Rows load page after page as the reader scrolls; a filter change remounts this list, a layout change keeps its rows. */
 function ReportRows(props: ReportRowsProps & Copy) {
-  const { coordinates, api, view, filters, t } = props
+  const { coordinates, api, view, filters, layout, t } = props
   const { sessionId, reportId } = coordinates
   const [rows, setRows] = useState<ReportRow[]>([])
   const [total, setTotal] = useState<number>()
@@ -379,93 +445,157 @@ function ReportRows(props: ReportRowsProps & Copy) {
       if (!own.signal.aborted) setLoading(false)
     })
   }
+  const columns = layout === 'grid' ? GRID_COLUMNS : 1
   const virtual = useVirtualizer({
-    count: rows.length,
+    count: Math.ceil(rows.length / columns),
     getScrollElement: () => scroller.current,
-    estimateSize: () => 100,
+    estimateSize: () => layout === 'grid' ? 300 : 132,
     overscan: 4,
     // A viewport before the first measurement, so the opening page paints rows instead of nothing.
     initialRect: { width: 0, height: 600 },
   })
+  // Sizes measured in one layout do not apply to the other.
+  useEffect(() => { virtual.measure() }, [virtual, layout])
   const items = virtual.getVirtualItems()
-  const lastIndex = items.at(-1)?.index ?? -1
+  const lastIndex = ((items.at(-1)?.index ?? -1) + 1) * columns - 1
   useEffect(() => {
     if (loading || failed || next === null) return
     if (total === undefined || lastIndex >= rows.length - LOAD_AHEAD) load(next)
   })
   const initial = total === undefined
+  // Board rows are already ordered by rank, so they lead with the rank.
+  const emphasis: Sort = view === 'board' ? 'rank' : filters.sort
   return <>
-    <div className={css.status} role="status">
-      {initial
-        ? failed ? t('failed') : t('loading')
-        : <>
-          <span>{t('total', { total, loaded: rows.length })}</span>
-          <span className={css.progress} aria-hidden="true"><i style={{ width: `${total === 0 ? 100 : Math.min(100, rows.length / total * 100)}%` }} /></span>
-        </>}
-      {failed && <button onClick={() => { if (next !== null) load(next) }}>{t('retry')}</button>}
-    </div>
     <div ref={scroller} className={css.rows} aria-label={t(view)} tabIndex={0}>
       {total === 0 && <p className={css.empty}>{t('empty')}</p>}
       {initial && !failed && [0, 1, 2, 3].map(index => <div key={index} className={css.skeleton} aria-hidden="true"><i /><span><i /><i /></span><i /></div>)}
       <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
         {items.map((item) => {
-          const row = rows[item.index]
-          if (row === undefined) return null
-          return <Row key={item.key} row={row} index={item.index} start={item.start} measure={virtual.measureElement} {...props} />
+          const line = rows.slice(item.index * columns, (item.index + 1) * columns)
+          const style = { transform: `translateY(${item.start}px)` }
+          return layout === 'grid'
+            ? <div key={item.key} data-index={item.index} ref={virtual.measureElement} className={css.gridLine} style={style}>
+              {line.map((row, offset) => <Tile key={item.index * columns + offset} row={row} emphasis={emphasis} {...props} />)}
+            </div>
+            : line.map(row => <Row key={item.key} row={row} index={item.index} style={style} measure={virtual.measureElement}
+              emphasis={emphasis} {...props} />)
         })}
       </div>
-      {!initial && rows.length > 0 && <div className={css.loadingLine}>
-        {loading ? <><span className={css.spin} aria-hidden="true" />{t('loadingMore')}</>
-          : failed ? t('loadMoreFailed') : next === null ? t('end') : null}
-      </div>}
+    </div>
+    <div className={css.status} role="status">
+      {total === undefined
+        ? failed ? t('failed') : t('loading')
+        : total > 0 && <>
+          {loading && <span className={css.spin} aria-hidden="true" />}
+          <span>{t('loaded', { loaded: rows.length, total })}</span>
+          {failed && <span>{t('loadMoreFailed')}</span>}
+        </>}
+      {failed && <button onClick={() => { if (next !== null) load(next) }}>{t('retry')}</button>}
     </div>
   </>
 }
 
-function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; start: number; measure: (element: Element | null) => void }) {
-  const { row, t, picked } = props
-  const url = webUrl(row.url)
-  const image = webUrl(row.image)
+/** Rank and movement texts of one row; which of them leads follows the sort. */
+function movementOf(row: ReportRow, t: Copy['t']) {
   const current = 'rank' in row ? row.rank : row.rankCurrent
-  const isNew = 'eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new'
-  const delta = row.rankDelta
+  const rank = current === undefined ? '—' : `#${current}`
+  const delta = row.rankDelta ?? 0
+  const isNew = ('eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new') || row.rankPrevious === undefined
+  const move = isNew ? { text: t('newEntry'), tone: css.fresh }
+    : delta > 0 ? { text: `↑${delta}`, tone: css.up }
+      : delta < 0 ? { text: `↓${Math.abs(delta)}`, tone: css.down }
+        : { text: t('unchanged'), tone: css.flat }
+  const path = isNew || current === undefined ? rank : `#${String(row.rankPrevious)} → ${rank}`
+  return { rank, move, path }
+}
+
+/** Product fields both layouts display, compacted for scanning. */
+function factsOf(row: ReportRow, t: Copy['t']) {
+  const band = (key: ReportKey, value: string) => value === '' ? [] : [{ key, text: t(key, { value: compactBand(value) }) }]
+  const price = 'priceRange' in row ? row.priceRange : row.price
+  return {
+    title: row.title || row.productId,
+    url: webUrl(row.url),
+    image: webUrl(row.image),
+    price: price === '' ? '—' : compactPrice(price),
+    pay: band('metric.pay', row.payAmount),
+    extra: 'priceRange' in row ? [...band('metric.clicks', row.clicks), ...band('metric.orders', row.cardOrderCount)] : [],
+  }
+}
+
+type ItemProps = ReportRowsProps & Copy & { row: ReportRow; emphasis: Sort }
+
+function Row(props: ItemProps & { index: number; style: { transform: string }; measure: (element: Element | null) => void }) {
+  const { row, t, picked } = props
+  const { title, url, image, price, pay, extra } = factsOf(row, t)
+  const { rank, move, path } = movementOf(row, t)
   const selected = picked?.has(row.productId) === true
-  const metrics: Array<[ReportKey, string]> = 'priceRange' in row
-    ? [['metric.priceRange', row.priceRange], ['metric.payAmount', row.payAmount], ['metric.clicks', row.clicks], ['metric.orders', row.cardOrderCount]]
-    : [['metric.price', row.price], ['metric.payAmount', row.payAmount]]
-  const title = row.title || row.productId
-  return <article data-index={props.index} ref={props.measure} className={selected ? `${css.row} ${css.picked}` : css.row}
-    style={{ transform: `translateY(${props.start}px)` }}>
-    <div className={css.rowMain}>
-      {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.thumb}
-        title={t('image.open')} aria-label={t('image.openNamed', { title })}
-        onClick={() => { props.onZoom({ src: image, alt: t('image.alt', { title }) }) }}>
-        <img src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
-      </button>}
-      <div className={css.details}>
-        <div className={css.title}>
-          {isNew && <span className={css.badgeNew}>{t('newEntry')}</span>}
-          {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
-        </div>
-        <small>{[row.leafCategory || row.category, row.shop].filter(Boolean).join(' · ')}</small>
+  const category = row.leafCategory || row.category
+  return <article data-index={props.index} ref={props.measure} className={selected ? `${css.row} ${css.picked}` : css.row} style={props.style}>
+    {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.thumb}
+      title={t('image.open')} aria-label={t('image.openNamed', { title })}
+      onClick={() => { props.onZoom({ src: image, alt: t('image.alt', { title }) }) }}>
+      <img src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+    </button>}
+    <div className={css.details}>
+      <div className={css.title} title={title}>
+        {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
       </div>
-      <div className={css.side}>
-        <div className={css.rank}>
-          <strong>{current === undefined ? '—' : `#${current}`}</strong>
-          {!isNew && delta !== undefined && delta !== 0 && <span className={delta > 0 ? css.up : css.down}>{delta > 0 ? `↑${delta}` : `↓${Math.abs(delta)}`}</span>}
+      <div className={css.sub}>
+        {category !== '' && <span className={css.tag}>{category}</span>}
+        {row.shop !== '' && <span className={css.shop}>{row.shop}</span>}
+      </div>
+      <div className={css.metrics}>
+        <strong className={css.price} title={t('metric.price')}>{price}</strong>
+        {[...pay, ...extra].map(({ key, text }) => <span key={key} className={css.pill}>{text}</span>)}
+      </div>
+    </div>
+    <div className={css.side}>
+      {props.emphasis === 'delta'
+        ? <><strong className={`${css.lead} ${move.tone}`}>{move.text}</strong><small className={css.follow}>{path}</small></>
+        : <><strong className={css.lead}>{rank}</strong><small className={`${css.follow} ${move.tone}`}>{move.text}</small></>}
+      <div className={css.actions}>
+        <div className={css.ops}>
+          <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
         </div>
-        <small>{isNew || row.rankPrevious === undefined ? t('notRanked') : t('previousRank', { rank: `#${row.rankPrevious}` })}</small>
         {picked !== null && <button className={css.pick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
           aria-label={t(selected ? 'removeCandidate' : 'addCandidate')} onClick={() => { props.onToggle(row) }}>
           {t(selected ? 'picked' : 'pick')}
         </button>}
       </div>
     </div>
-    <dl className={css.metrics}>
-      {metrics.map(([key, value]) => <div key={key}><dt>{t(key)}</dt><dd>{value || '—'}</dd></div>)}
-    </dl>
-    <div className={css.ops}>
-      <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
+  </article>
+}
+
+function Tile(props: ItemProps) {
+  const { row, t, picked } = props
+  const { title, url, image, price, pay } = factsOf(row, t)
+  const { rank, move } = movementOf(row, t)
+  const selected = picked?.has(row.productId) === true
+  const [lead, follow] = props.emphasis === 'delta'
+    ? [<b key="lead" className={move.tone}>{move.text}</b>, <span key="follow">{rank}</span>]
+    : [<b key="lead">{rank}</b>, <span key="follow" className={move.tone}>{move.text}</span>]
+  return <article className={selected ? `${css.tile} ${css.picked}` : css.tile}>
+    <div className={css.media}>
+      {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.cover}
+        title={t('image.open')} aria-label={t('image.openNamed', { title })}
+        onClick={() => { props.onZoom({ src: image, alt: t('image.alt', { title }) }) }}>
+        <img src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+      </button>}
+      <span className={css.tileBadge}>{lead}{follow}</span>
+      <div className={css.ops}>
+        <button title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
+      </div>
+      {picked !== null && <button className={css.tilePick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
+        title={t(selected ? 'removeCandidate' : 'addCandidate')} aria-label={t(selected ? 'removeCandidate' : 'addCandidate')}
+        onClick={() => { props.onToggle(row) }}>{selected ? <CheckIcon /> : <PlusIcon />}</button>}
+    </div>
+    <div className={css.title} title={title}>
+      {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
+    </div>
+    <div className={css.tileMeta}>
+      <strong className={css.price} title={t('metric.price')}>{price}</strong>
+      {pay.map(({ key, text }) => <span key={key}>{text}</span>)}
     </div>
   </article>
 }
@@ -476,4 +606,24 @@ function SearchIcon() {
 
 function AskIcon() {
   return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" strokeLinejoin="round" /></svg>
+}
+
+function FilterIcon() {
+  return <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2.5 3.5h11l-4.25 5v4l-2.5 1v-5z" strokeLinejoin="round" /></svg>
+}
+
+function ListIcon() {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10" strokeLinecap="round" /></svg>
+}
+
+function GridIcon() {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></svg>
+}
+
+function PlusIcon() {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" /></svg>
+}
+
+function CheckIcon() {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }
