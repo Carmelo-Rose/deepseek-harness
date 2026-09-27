@@ -26,6 +26,7 @@
  */
 
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { LUOPAN_TOKEN_HEADER } from './luopan-deliveries.ts'
 import type { Supervisor, TenantBackend } from './supervisor.ts'
@@ -212,7 +213,9 @@ export function proxyUpgrade(
   })
   upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
     supervisor.storeCookies(backend, upstreamRes.headers['set-cookie'] ?? [])
-    socket.setNoDelay(true)
+    // The HTTP server exposes its TCP upgrade socket as Duplex in its types.
+    const clientSocket = socket as Socket
+    clientSocket.setNoDelay(true)
     upstreamSocket.setNoDelay(true)
     upstreamSocket.on('error', () => { upstreamSocket.destroy() })
     upstreamSocket.once('close', release)

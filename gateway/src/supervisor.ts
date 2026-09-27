@@ -286,7 +286,7 @@ export class Supervisor {
     if (existing?.starting !== undefined) return existing.starting
     const record = existing ?? this.createRecord(user)
     this.backends.set(user, record)
-    const start = this.start(record).finally(() => { record.starting = undefined })
+    const start = this.start(record).finally(() => { delete record.starting })
     record.starting = start
     return start
   }
@@ -422,10 +422,10 @@ export class Supervisor {
       // A stop() that already replaced the record must not be undone here.
       if (record.child !== child) return
       console.log(`gateway: backend for ${record.user} exited (code ${String(code)}); it restarts on the next request`)
-      record.child = undefined
+      delete record.child
       record.ready = false
       record.cookies.clear()
-      record.log = undefined
+      delete record.log
       log.end()
     })
     try {
@@ -530,7 +530,7 @@ export class Supervisor {
 
   private stop(backend: TenantBackend, reason: string): void {
     const child = backend.child
-    backend.child = undefined
+    delete backend.child
     backend.ready = false
     backend.cookies.clear()
     backend.activeSockets = 0
@@ -538,7 +538,7 @@ export class Supervisor {
     console.log(`gateway: stopping backend for ${backend.user} (${reason})`)
     backend.log?.write(`=== stopped by gateway: ${reason} ===\n`)
     backend.log?.end()
-    backend.log = undefined
+    delete backend.log
     if (child.pid === undefined) return
     // Windows has no process group, and the harness spawns its own children,
     // so the whole tree has to go.

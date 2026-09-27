@@ -98,7 +98,15 @@ function deployment(users: string): GatewayConfig {
     listenPort: 9090,
     tenantRoot: join(root, 'tenants'),
     tempRoot: '',
+    basePort: 31000,
+    portSpan: 16,
+    startupTimeoutMs: 30_000,
+    idleTimeoutMs: 0,
+    maxActiveBackends: 8,
     repoRoot: root,
+    nodeExecutable: process.execPath,
+    sessionMaxAgeMs: 7 * 24 * 60 * 60 * 1000,
+    secretFile: join(root, '.secret'),
   } as GatewayConfig
 }
 
