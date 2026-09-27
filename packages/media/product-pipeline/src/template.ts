@@ -352,7 +352,7 @@ export function buildModelPrompt(
     `You will receive numbered reference images. Product references start at image ${firstProduct}.`,
     `【Product fidelity · highest priority】\nImage ${firstProduct} and later images are multiple angles of the same article and are the only authority for its appearance.\n${template.productLock}`,
     ...(slot.identityFrom === undefined ? [] : [
-      '【人物一致性 · 参考图1】\n参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、围法或围巾配色。按本页取景重新拍摄同一个人；围巾外观仅以参考图2及之后的商品实拍为准，服装可协调调整。',
+      '【人物一致性 · 参考图1】\n参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、穿戴方式或商品配色。按本页取景重新拍摄同一个人；商品颜色、文字、图案和结构仅以参考图2及之后的商品实拍为准，服装可协调调整。',
     ]),
     ...(slot.master === undefined ? [] : [
       `【Master reference · image 1】\n${slot.master.role === 'person'

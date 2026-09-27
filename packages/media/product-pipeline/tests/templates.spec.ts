@@ -24,6 +24,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-s-mark-v1': [7, 3],
     'hat-closeup-v1': [7, 3],
     'hat-lookbook-v1': [7, 3],
+    'hat-k-street-v1': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
     'scarf-sweet-model-v1': [12, 1],
