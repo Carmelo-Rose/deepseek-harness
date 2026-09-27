@@ -1,7 +1,7 @@
 /** Report reading with board chips, scroll-loaded rows, lane candidates, and contract-shaped follow-ups. */
 import { useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ImageLightbox, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LuopanCandidateInput, ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -100,6 +100,8 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const [manage, setManage] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string; tone?: 'success' } | null>(null)
+  // The row image the reader enlarged, or `null` while no preview is open.
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
   const toastSeq = useRef(0)
   useEffect(() => {
     const controller = new AbortController()
@@ -297,7 +299,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
 
     <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters}
       picked={candidates === null ? null : picked} pending={pending}
-      onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct} t={t} />
+      onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct} onZoom={setPreview} t={t} />
 
     {candidates !== null && candidates.length > 0 && <div className={css.dock}>
       {manage && <ul className={css.dockList}>{candidates.map(item => <li key={item.productId}>
@@ -312,6 +314,10 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <button className={css.primary} onClick={askCandidates}>{t('askCandidates', { count: candidates.length })}</button>
       </div>
     </div>}
+
+    {preview !== null && <ImageLightbox src={preview.src} alt={preview.alt}
+      labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
+      onClose={() => { setPreview(null) }} />}
 
     {toast !== null && <Toast key={toast.seq} text={toast.text}
       {...toast.tone === undefined ? {} : { tone: toast.tone }} onDone={() => { setToast(null) }} />}
@@ -336,6 +342,7 @@ interface ReportRowsProps {
   pending: ReadonlySet<string>
   onToggle: (row: ReportRow) => void
   onAsk: (row: ReportRow) => void
+  onZoom: (preview: { src: string; alt: string }) => void
 }
 
 /** Rows load page after page as the reader scrolls; a filter change remounts this list. */
@@ -417,6 +424,7 @@ function ReportRows(props: ReportRowsProps & Copy) {
 
 function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; start: number; measure: (element: Element | null) => void }) {
   const { row, t, picked } = props
+  const url = webUrl(row.url)
   const image = webUrl(row.image)
   const current = 'rank' in row ? row.rank : row.rankCurrent
   const isNew = 'eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new'
@@ -429,11 +437,15 @@ function Row(props: ReportRowsProps & Copy & { row: ReportRow; index: number; st
   return <article data-index={props.index} ref={props.measure} className={selected ? `${css.row} ${css.picked}` : css.row}
     style={{ transform: `translateY(${props.start}px)` }}>
     <div className={css.rowMain}>
-      {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+      {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.thumb}
+        title={t('image.open')} aria-label={t('image.openNamed', { title })}
+        onClick={() => { props.onZoom({ src: image, alt: t('image.alt', { title }) }) }}>
+        <img src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+      </button>}
       <div className={css.details}>
         <div className={css.title}>
           {isNew && <span className={css.badgeNew}>{t('newEntry')}</span>}
-          <strong>{title}</strong>
+          {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
         </div>
         <small>{[row.leafCategory || row.category, row.shop].filter(Boolean).join(' · ')}</small>
       </div>

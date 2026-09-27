@@ -168,15 +168,18 @@ function reportMeta() {
 
 const eventRow = {
   scopeKey: 'video_order_配饰', productId: '3842026839694508335', title: '网纱蝴蝶结丝巾', shop: '梵奇烈服配',
-  url: 'https://example.test/p', image: '', leafCategory: '丝巾', categoryL3: '', category: '配饰', industry: '服饰内衣',
+  url: 'https://example.test/p', image: 'https://example.test/i.jpg', leafCategory: '丝巾', categoryL3: '', category: '配饰', industry: '服饰内衣',
   payAmount: '5000~7500', rankPrevious: 177, rankDelta: 165, eventType: 'RANK_UP_150', rankCurrent: 12, price: '¥21-¥44.8',
 }
 
-/** Report API double: one event row, and a lane candidate store kept in memory. */
-function reportApi(): ReportApi {
+/** A row the collector left without media or link, so only its product id identifies it. */
+const linklessRow = { ...eventRow, productId: '3842026839694508336', title: '', url: '', image: '' }
+
+/** Report API double: the given event rows, and a lane candidate store kept in memory. */
+function reportApi(rows: readonly typeof eventRow[] = [eventRow]): ReportApi {
   return {
     meta: vi.fn(async () => reportMeta()),
-    events: vi.fn(async () => ({ rows: [eventRow], total: 1, nextCursor: null })),
+    events: vi.fn(async () => ({ rows: [...rows], total: rows.length, nextCursor: null })),
     board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: RUN_ID })),
     candidates: vi.fn(async () => ({ candidates: [] })),
     addCandidate: vi.fn(async ({ candidate }: CandidatesPutRequest) => ({
@@ -235,5 +238,26 @@ describe('Luopan report sidebar', () => {
 
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining(`商品 ID ${eventRow.productId}，榜单 video_order_配饰`))
     expect(prefill).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining('全文不超过 400 字'))
+  })
+
+  it('opens the product page from a row title and enlarges its main image', async () => {
+    const api = reportApi([eventRow, linklessRow])
+    const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
+    })
+    render(<ReportPanel {...standardSeat} useTabInfo={() => tabInfo(address)} api={api} prefill={() => 'filled' as const} t={t} />)
+
+    const link = await screen.findByRole('link', { name: '网纱蝴蝶结丝巾' })
+    expect(link.getAttribute('href')).toBe(eventRow.url)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(screen.getByText(linklessRow.productId)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: linklessRow.productId })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '放大查看 网纱蝴蝶结丝巾 主图' }))
+    const dialog = await screen.findByRole('dialog', { name: '商品主图预览' })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe(eventRow.image)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 })

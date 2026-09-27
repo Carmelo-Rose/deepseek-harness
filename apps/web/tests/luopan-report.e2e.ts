@@ -85,13 +85,14 @@ async function prepareDelivery(): Promise<string> {
     db.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run(RUN_ID, 'video_order_配饰', 1)
     db.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run(RUN_ID, 'video_order_帽子', 12)
     const insertEvent = db.prepare(`
-      INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, '示例店铺', '', ?, ?, ?, '', '2500~5000', '¥99', '配饰', '配饰', '配饰', '服饰内衣')
+      INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, '示例店铺', ?, ?, ?, ?, '', '2500~5000', '¥99', '配饰', '配饰', '配饰', '服饰内衣')
     `)
     for (const [index, eventType] of ['NEW_ENTRY', 'RANK_UP_50', 'RANK_UP_100'].entries()) {
       const eventId = index + 1
       const scopeKey = eventId === 3 ? 'video_order_帽子' : 'video_order_配饰'
       const productId = String(100_000 + eventId)
-      insertEvent.run(eventId, RUN_ID, scopeKey, eventType, productId, `示例商品 ${String(eventId)}`, eventId, eventId + 50, 50)
+      insertEvent.run(eventId, RUN_ID, scopeKey, eventType, productId, `示例商品 ${String(eventId)}`,
+        eventId === 1 ? `https://example.test/product/${productId}` : '', eventId, eventId + 50, 50)
       db.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run(BATCH_ID, eventId)
     }
   } finally {
@@ -237,6 +238,10 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
 
     const panel = page.locator('section:has(> header > div > h2)')
     await panel.waitFor({ timeout: 20_000 })
+    const titleLink = page.getByRole('link', { name: '示例商品 1', exact: true })
+    await titleLink.waitFor({ timeout: 20_000 })
+    expect(await titleLink.getAttribute('href')).toBe('https://example.test/product/100001')
+    expect(await titleLink.getAttribute('target')).toBe('_blank')
     await page.getByRole('button', { name: /帽子\s*1/ }).click()
     await page.getByText(/共 1 条/).waitFor({ timeout: 20_000 })
     await expect.poll(async () => await page.getByText('示例商品 3', { exact: true }).count()).toBeGreaterThan(0)
