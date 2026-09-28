@@ -20,9 +20,9 @@
  * tenant's port.
  *
  * Responses are piped, never buffered, so SSE and chunked streams pass through
- * live; `content-encoding` is forwarded as-is rather than decoded. The one
- * exception: a top-level HTML document request drops `accept-encoding` and its
- * response is buffered so the floating logout button can be appended.
+ * live; `content-encoding` is forwarded as-is rather than decoded. Nothing is
+ * injected into pages: the account entry (who am I, console, sign out) is the
+ * tenant's own `ui-gateway-account` sidebar plugin reading `/__gw/whoami`.
  */
 
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -76,25 +76,17 @@ function forwardHeaders(headers: IncomingHttpHeaders, backend: TenantBackend): I
  * @param res - the client response, owned by this call.
  * @param backend - the ready tenant backend.
  * @param supervisor - owner of the backend cookie jar and activity clock.
- * @param offerConsole - whether to inject the admin console entry point, which
- *   only holders of an `admin.roles` role ever see.
  */
 export function proxyHttp(
   req: IncomingMessage,
   res: ServerResponse,
   backend: TenantBackend,
   supervisor: Supervisor,
-  offerConsole = false,
 ): void {
   supervisor.touch(backend)
   // Streamed responses (SSE, chunked model output) must not wait on Nagle.
   res.socket?.setNoDelay(true)
   const headers = forwardHeaders(req.headers, backend)
-  // A document request is forwarded uncompressed so the logout-button
-  // injection below can run; `isDoc` matches this condition on the response.
-  if (req.method === 'GET' && (req.headers.accept ?? '').includes('text/html')) {
-    delete headers['accept-encoding']
-  }
   const upstream = httpRequest({
     host: '127.0.0.1',
     port: backend.port,
@@ -109,41 +101,6 @@ export function proxyHttp(
       // The backend session cookie stays server-side; see the module comment.
       if (HOP_BY_HOP.has(lower) || lower === 'set-cookie' || value === undefined) continue
       downstream[lower] = value
-    }
-    // The one buffered case; see the module comment. A compressed or
-    // non-HTML response skips injection and takes the streaming path below.
-    const isDoc =
-      req.method === 'GET'
-      && (req.headers.accept ?? '').includes('text/html')
-      && upstreamRes.statusCode === 200
-      && (upstreamRes.headers['content-type'] ?? '').includes('text/html')
-      && upstreamRes.headers['content-encoding'] === undefined
-    if (isDoc) {
-      const chunks: Buffer[] = []
-      upstreamRes.on('data', (chunk: Buffer) => { chunks.push(chunk) })
-      upstreamRes.on('end', () => {
-        const BUTTON = 'font:12px/1 system-ui,sans-serif;padding:6px 10px;border:0;border-radius:6px;'
-          + 'color:#fff;cursor:pointer;opacity:.85;text-decoration:none;display:inline-block'
-        const console_ = offerConsole
-          ? `<a href="/__gw/admin" style="${BUTTON};background:#3b6ef6">管理台</a>`
-          : ''
-        const snippet = '<div style="position:fixed;right:12px;bottom:12px;z-index:2147483647;'
-          + 'display:flex;gap:8px;align-items:center">'
-          + console_
-          + '<form method="post" action="/__gw/logout" style="margin:0">'
-          + `<button type="submit" style="${BUTTON};background:#b42318">退出</button>`
-          + '</form></div>'
-        let html = Buffer.concat(chunks).toString('utf8')
-        html = html.includes('</body>')
-          ? html.replace(/<\/body>(?![\s\S]*<\/body>)/, `${snippet}</body>`)
-          : html + snippet
-        const body = Buffer.from(html, 'utf8')
-        downstream['content-length'] = String(body.byteLength)
-        res.writeHead(200, downstream)
-        res.end(body)
-      })
-      upstreamRes.on('error', () => { res.destroy() })
-      return
     }
     res.writeHead(upstreamRes.statusCode ?? 502, downstream)
     upstreamRes.pipe(res)

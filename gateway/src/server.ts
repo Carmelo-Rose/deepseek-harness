@@ -7,6 +7,7 @@
  *   POST /__gw/logout   clear `dsh-gw` and return to the login form
  *   GET  /__gw/link     confirm page for a one-time login link
  *   POST /__gw/link     consume the link, mint `dsh-gw`, redirect to /
+ *   GET  /__gw/whoami   the signed-in user as JSON, for the tenant's sidebar account menu
  *   /__gw/admin*        the admin console, for holders of an `admin.roles` role
  *   *                   require `dsh-gw`, then proxy to that user's backend
  *
@@ -37,6 +38,7 @@ const MAX_BODY_BYTES = 8192
 
 const LOGIN_PATH = '/__gw/login'
 const LOGOUT_PATH = '/__gw/logout'
+const WHOAMI_PATH = '/__gw/whoami'
 
 function sendHtml(res: ServerResponse, status: number, html: string, extra: Record<string, string> = {}): void {
   res.writeHead(status, {
@@ -146,6 +148,14 @@ export class Gateway {
       this.refuse(req, res, path)
       return
     }
+    if (path === WHOAMI_PATH) {
+      // Re-read per request, like the console entry used to be: a role or
+      // display-name change reaches the next page load, not the next sign-in.
+      const displayName = loadUsers(this.config.usersFile).get(user)?.displayName ?? ''
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(JSON.stringify({ name: user, displayName, console: shouldOfferConsole(this.config, user) }))
+      return
+    }
     // Before the proxy fallback: `/__gw/admin` is the gateway's own surface and
     // must never be forwarded to a tenant backend.
     if (isAdminPath(path)) {
@@ -248,9 +258,7 @@ export class Gateway {
       this.fail(res, error)
       return
     }
-    // Re-read per document request rather than carried in the cookie: a role
-    // change must reach the next page load, not the next sign-in.
-    proxyHttp(req, res, backend, this.supervisor, shouldOfferConsole(this.config, user))
+    proxyHttp(req, res, backend, this.supervisor)
   }
 
   private fail(res: ServerResponse, error: unknown): void {

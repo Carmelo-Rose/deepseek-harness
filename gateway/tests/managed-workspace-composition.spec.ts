@@ -32,6 +32,7 @@ describe('LAN managed Workspace composition', () => {
     expect(inserted.map(row => row.name)).toEqual([
       '@deepseek-ai/dsh-managed-workspaces-local',
       '@deepseek-ai/dsh-client-ui-workspace-managed',
+      '@deepseek-ai/dsh-client-ui-gateway-account',
       '@deepseek-ai/dsh-experimental-luopan-report',
       '@deepseek-ai/dsh-experimental-ui-luopan-report',
       '@deepseek-ai/dsh-entitlement-policy',
