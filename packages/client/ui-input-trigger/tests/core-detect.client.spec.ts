@@ -1,8 +1,10 @@
 // detectTrigger word-boundary, position, guard-tier, and span behavior.
 // URL rule pinned here: '/' is dead when its predecessor is
 // another '/' (second slash of '//') or a ':' itself preceded by a
-// non-whitespace char (scheme separator) — this is the concrete rule chosen
-// to honor "no trigger inside URLs".
+// non-whitespace char (scheme separator); '@' is dead when its predecessor is
+// an ASCII token character (email address or handle) or a '/' that itself
+// follows non-whitespace (URL path). CJK text and its punctuation need no
+// separator before '@'.
 import { describe, expect, it } from 'vitest'
 import { detectTrigger } from '../src/core/detect.ts'
 import type { TriggerGuard } from '../src/types.ts'
@@ -27,10 +29,24 @@ describe('detectTrigger word boundaries', () => {
     expect(atEnd('ping @wo')).toMatchObject({ trigger: '@', query: 'wo' })
   })
 
-  it('does not trigger after a word character', () => {
+  it('triggers after CJK text and punctuation without a separator', () => {
+    expect(atEnd('画一张@红色')).toMatchObject({ trigger: '@', query: '红色', position: 'inline' })
+    expect(atEnd('画一张，@红色')).toMatchObject({ trigger: '@', query: '红色', position: 'inline' })
+  })
+
+  it('anchors on the nearest live @ in an unspaced CJK run', () => {
+    expect(atEnd('参考@图一的风格画@')).toMatchObject({ trigger: '@', query: '', span: { start: 9, end: 10 } })
+    expect(atEnd('把a@b改成红色，画@猫')).toMatchObject({ trigger: '@', query: '猫', span: { start: 10, end: 12 } })
+  })
+
+  it('does not trigger inside an ASCII token', () => {
     expect(atEnd('user@host')).toBeNull()
     expect(atEnd('a/b')).toBeNull()
     expect(atEnd('foo_1@bar')).toBeNull()
+  })
+
+  it('does not trigger on an @ inside a URL path', () => {
+    expect(atEnd('https://x.com/@user')).toBeNull()
   })
 
   it('does not trigger on URL slashes', () => {
