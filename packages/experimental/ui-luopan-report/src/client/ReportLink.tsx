@@ -32,7 +32,7 @@ export function ReportLink({ destination, navigate, t }: ReportLinkActions & Pro
   return <div className={css.overlay}><section className={css.dialog} role="alertdialog" aria-label={t('title')}>
     <p>{t('unavailable')}</p>
     <button onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</button>
-    <a href="/__gw/login">{t('account')}</a>
+    <a href="__gw/login">{t('account')}</a>
     <button onClick={() => { setDismissed(true) }}>{t('dismiss')}</button>
   </section></div>
 }
