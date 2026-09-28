@@ -202,6 +202,24 @@ describe('the model-selection policy overlay', () => {
   })
 })
 
+describe('the administrator-only settings overlay', () => {
+  it('hides models, presets, and plugin surfaces behind the administrator flag alone', async () => {
+    const rows = await rowsOf('admin-surfaces.cordis.patch.yml')
+    const gate = { __jsExpr: "process.env.DSH_GATEWAY_ADMIN !== 'true'" }
+    expect(rows).toEqual([
+      'ui-settings-models',
+      'ui-agent-preset',
+      'ui-settings-plugins',
+      'ui-settings-plugin-inventory',
+      'ui-plugin-manager',
+      'ui-settings-shell',
+      'ui-settings-agent-loop',
+      'ui-settings-subagent',
+      'ui-settings-web-search',
+    ].map(id => ({ id, disabled: gate })))
+  })
+})
+
 describe('the tenant launch plan', () => {
   const settings = config({ repoRoot: '/repo', patches: ['/patches/tenant.cordis.patch.yml'] })
   const record = { user: 'bob', home: '/tenants/bob', port: 3123 }
@@ -212,8 +230,9 @@ describe('the tenant launch plan', () => {
   }
   const memberPatch = '/repo/gateway/roles/member.cordis.patch.yml'
   const policyPatch = join('/repo', 'gateway', 'model-selection-policy.cordis.patch.yml')
+  const surfacesPatch = join('/repo', 'gateway', 'admin-surfaces.cordis.patch.yml')
 
-  it('layers the model-selection policy after the shared and role overlays', () => {
+  it('layers the administrator policies after the shared and role overlays', () => {
     const { args } = tenantLaunch(settings, record, managed, { rolePatches: [memberPatch], isAdmin: false })
     // `--patch` is last-writer-wins per row id, so this order is what keeps a
     // custom role that inherits a generated admin base from keeping the picker.
@@ -223,6 +242,7 @@ describe('the tenant launch plan', () => {
       '--patch', '/patches/tenant.cordis.patch.yml',
       '--patch', memberPatch,
       '--patch', policyPatch,
+      '--patch', surfacesPatch,
       '--no-open', '--host', '127.0.0.1', '--port', '3123',
     ])
   })

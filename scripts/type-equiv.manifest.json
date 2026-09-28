@@ -23,6 +23,11 @@
     },
     {
       "doc": "docs/subsystems/media.md",
+      "symbol": "ImageGenerationResumeRequest",
+      "source": "packages/media/image-generation/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/media.md",
       "symbol": "ImageGenerationRun",
       "source": "packages/media/image-generation/src/index.ts"
     },

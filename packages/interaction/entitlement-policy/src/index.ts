@@ -225,11 +225,14 @@ export class EntitlementPolicyService extends Service {
       if (limit === undefined) continue
       const remaining = limit - this.usedToday(charge)
       if (remaining < count) {
+        const left = remaining > 0 ? remaining : 0
         return {
           reason: 'quota-exhausted',
           key: charge.key,
           value: String(charge.value),
-          message: `daily limit reached for ${charge.key} "${String(charge.value)}": ${String(limit)} per day, ${String(remaining > 0 ? remaining : 0)} left`,
+          message: `daily limit reached for ${charge.key} "${String(charge.value)}": ${String(limit)} per day, ${String(left)} left`,
+          limit,
+          remaining: left,
         }
       }
     }

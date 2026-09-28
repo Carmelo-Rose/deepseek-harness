@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-gateway-account` puts the LAN gateway's account controls into the sidebar foot, directly above Settings, instead of the floating buttons the gateway proxy used to inject into every page. It reads `GET /__gw/whoami` and renders one row with the person's name; the row opens a menu with the admin console link (administrators only) and sign out. It is meant for gateway tenants only — `gateway/tenant.cordis.patch.yml` mounts it. A backend reached without the gateway has no `/__gw/whoami`, so the row renders nothing. No runtime invariant companion is published.
+`dsh-client-ui-gateway-account` puts the LAN gateway's account controls into the sidebar foot, in the Settings seat, instead of the floating buttons the gateway proxy used to inject into every page. It reads `GET /__gw/whoami` and renders one row with the person's name; the row opens a menu with Settings, the admin console link (administrators only) and sign out. It is meant for gateway tenants only — `gateway/tenant.cordis.patch.yml` mounts it. A backend reached without the gateway has no `/__gw/whoami`, so the plain Settings button stays. No runtime invariant companion is published.
 
 ## Table of Contents
 
@@ -47,7 +47,7 @@ This package declares no configuration fields.
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client entry registers one localized component in `sidebar.footer.action` with a high order, so it is the last footer action and sits directly above Settings. The component fetches `/__gw/whoami` once on mount; the gateway answers `{ name, displayName, console }` from its user table and role configuration on every request, so a role change shows on the next page load. The trigger reuses the Settings trigger geometry in both the wide column and the 56px rail. The menu is the shared `Menu` primitive in portal mode, opening upward. The console row navigates to `/__gw/admin`; sign out submits a top-level POST form to `/__gw/logout`, the gateway's POST-only route.
+The Client entry occupies `settings.launcher`, replacing the plain Settings row; its menu opens Settings through the seat's `openSettings`. The component fetches `/__gw/whoami` once on mount; the gateway answers `{ name, displayName, console }` from its user table and role configuration on every request, so a role change shows on the next page load. The trigger reuses the Settings trigger geometry in both the wide column and the 56px rail. The menu is the shared `Menu` primitive in portal mode, opening upward. The console row navigates to `/__gw/admin`; sign out submits a top-level POST form to `/__gw/logout`, the gateway's POST-only route.
 
 </details>
 
@@ -56,7 +56,7 @@ The Client entry registers one localized component in `sidebar.footer.action` wi
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-sidebar](../ui-sidebar/README.md) — owner of the `sidebar.footer.action` seat.
+- [ui-settings-general](../ui-settings-general/README.md) — the Settings shell declaring the `settings.launcher` seat.
 - [LAN gateway routes](../../../gateway/src/server.ts) — `/__gw/whoami`, the console, and sign-in.
 
 -----
@@ -68,7 +68,7 @@ The Client entry registers one localized component in `sidebar.footer.action` wi
 
 #### What the model sees
 
-Nothing. The row changes browser chrome only.
+Nothing from `GET /__gw/whoami`; the row changes browser chrome only.
 
 #### Token effect
 
@@ -90,6 +90,6 @@ None; UI composition does not change request prefixes.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-None.
+The launcher owns the `settings.launcher` seat and its menu calls `openSettings`; the gateway account row therefore has one stable browser entry for settings, console access, and sign-out.
 
 </details>

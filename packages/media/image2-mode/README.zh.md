@@ -46,6 +46,8 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 `generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例、张数与 `includeReferenceModels` 开关全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
+历史行在任务第一次写入检查点时打开。它把进行中的厂商 `taskId` 保存到会话进度，因此重启恢复会对已检查点的任务调用 `ImageGenerationService.resume`，而不是再次提交 generate 请求；没有检查点的槽位会以本地重启失败结算，并仍可重试。
+
 每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。
 
 `prompt` 是用户写下的内容，也是任务卡和历史展示的内容；`generationPrompt` 是厂商实际收到的内容（Image2 UI 在调用前把 `@主体` chip 编译成 `参考图N（名称）`）。两者相同时省略它。`model` 是 UI 上的模型 + 清晰度组合，不是厂商模型 id；每个模型只接受其能力表开放的清晰度档位：

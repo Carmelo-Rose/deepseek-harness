@@ -315,6 +315,12 @@ export interface Image2JobSlot {
    * slots are understood to have used the job's own model.
    */
   readonly model?: Image2ModelSelection
+  /**
+   * Vendor async task id of the attempt in flight. Checkpointed so a job a
+   * process restart interrupted can collect that task's result instead of
+   * showing a spinner forever; absent once the slot settles.
+   */
+  readonly taskId?: string
 }
 
 /** Whole-run checkpoint carried on every `image2/job-*` event. */
@@ -343,6 +349,8 @@ export interface Image2ReferenceModelResult {
   readonly error?: string
   readonly errorSource?: 'vendor' | 'local'
   readonly errorDetail?: string
+  /** Vendor async task id while `generating`; see {@link Image2JobSlot.taskId}. */
+  readonly taskId?: string
 }
 
 /** Shared payload of start, progress, and end events. */

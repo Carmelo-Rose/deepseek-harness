@@ -356,7 +356,7 @@ describe('reference-model entitlement and usage', () => {
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
     ].sort())
     expect(result.value.snapshot.referenceModels?.[1]?.error).toMatch(/not available/u)
-    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/daily limit reached/u)
+    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/今日额度/u)
   })
 })
 
@@ -393,8 +393,10 @@ describe('daily quota', () => {
     expect(second.value.snapshot.succeeded).toBe(0)
     const slot = second.value.snapshot.slots[0]
     expect(slot?.status).toBe('failed')
-    expect(slot?.errorSource).toBe('vendor')
-    expect(slot?.error).toMatch(/daily limit reached/)
+    // The account's own limit: no vendor/project tag, a plain Chinese sentence.
+    expect(slot).not.toHaveProperty('errorSource')
+    expect(slot).not.toHaveProperty('errorDetail')
+    expect(slot?.error).toBe('今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成')
   })
 
   it('refuses the whole run when the balance cannot cover every slot', async () => {
@@ -410,6 +412,8 @@ describe('daily quota', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.failed).toBe(2)
+    expect(result.value.snapshot.slots[0]?.error)
+      .toBe('今日额度不足：gpt-image-2.5 每天 1 张，今天还剩 1 张，这次需要 2 张。请减少张数，或等明天重置')
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(1)
   })
 
@@ -429,7 +433,7 @@ describe('daily quota', () => {
     expect(second.ok).toBe(true)
     if (!second.ok) return
     expect(second.value.snapshot.slots[0]?.status).toBe('failed')
-    expect(second.value.snapshot.slots[0]?.error).toMatch(/daily limit reached/)
+    expect(second.value.snapshot.slots[0]?.error).toMatch(/今日额度/u)
     expect(second.value.snapshot.imageSize).toBe('4K')
   })
 
@@ -455,6 +459,6 @@ describe('daily quota', () => {
     if (!retried.ok) return
     const slot = retried.value.snapshot.slots[0]
     expect(slot?.status).toBe('failed')
-    expect(slot?.error).toMatch(/daily limit reached/)
+    expect(slot?.error).toMatch(/今日额度/u)
   })
 })

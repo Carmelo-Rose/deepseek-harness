@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/entitlement-policy.md
-entitlement-policy.md: baf19f54dba870f0d2c8bc448c76ee134c06b4b4
-entitlement-policy.zh.md: c0c45cd132198b92df592a2454e469dbf9874143
+entitlement-policy.md: e66392e386cd2b165021896d2fe367f32184d35a
+entitlement-policy.zh.md: 55473f22d3e15d7c74a0ba860b47d29f06e69ee2

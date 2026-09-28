@@ -21,7 +21,8 @@ const PAYLOAD_VERSION = 1
 const SECRET_BYTES = 32
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]*$/
 
-interface SessionPayload {
+/** Authenticated gateway session and its fixed lifetime. */
+export interface SessionPayload {
   readonly version: typeof PAYLOAD_VERSION
   readonly user: string
   readonly issuedAt: number
@@ -92,9 +93,9 @@ export function mintSession(secret: Buffer, user: string, maxAgeMs: number): Min
  * @param secret - the signing secret.
  * @param value - the raw cookie value.
  * @param maxAgeMs - the configured lifetime; a cookie claiming more is refused.
- * @returns the subject when the signature and window both hold.
+ * @returns the subject and signed lifetime when the signature and window both hold.
  */
-export function verifySession(secret: Buffer, value: string, maxAgeMs: number): string | undefined {
+export function verifySession(secret: Buffer, value: string, maxAgeMs: number): SessionPayload | undefined {
   const parts = value.split('.')
   if (parts.length !== 3 || parts[0] !== 'v1') return undefined
   const [, body, encodedSignature] = parts
@@ -119,7 +120,7 @@ export function verifySession(secret: Buffer, value: string, maxAgeMs: number): 
   const { issuedAt = 0, expiresAt = 0 } = payload
   const now = Date.now()
   if (issuedAt > now || expiresAt <= now || expiresAt <= issuedAt || expiresAt - issuedAt > maxAgeMs) return undefined
-  return payload.user
+  return { version: PAYLOAD_VERSION, user: payload.user, issuedAt, expiresAt }
 }
 
 /**

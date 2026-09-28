@@ -509,10 +509,10 @@ function layerOf(config: GatewayConfig, file: string): EntitlementLayer {
  */
 export function resolveEntitlementSources(config: GatewayConfig, patches: readonly string[]): ResolvedEntitlements {
   const layers: OverlayLayer[] = []
-  const allow: Record<string, readonly EntitlementValue[]> = {}
-  const dailyLimits: Record<string, Readonly<Record<string, number>>> = {}
-  const allowSources: Record<string, EntitlementSource> = {}
-  const dailyLimitSources: Record<string, EntitlementSource> = {}
+  let allow: Record<string, readonly EntitlementValue[]> = {}
+  let dailyLimits: Record<string, Readonly<Record<string, number>>> = {}
+  let allowSources: Record<string, EntitlementSource> = {}
+  let dailyLimitSources: Record<string, EntitlementSource> = {}
   let resetTimezone: string | undefined
   let resetTimezoneSource: EntitlementSource | undefined
 
@@ -523,6 +523,16 @@ export function resolveEntitlementSources(config: GatewayConfig, patches: readon
     // entitlements is exactly the one an operator wastes time opening.
     layers.push({ ...source, contributes: policy !== undefined })
     if (policy === undefined) continue
+    // A patch replaces the policy row's whole `config` (include's
+    // `applyEntryPatches` assigns it, it never merges), so a key this layer
+    // omits is unrestricted at runtime even when a lower layer set it. The
+    // screen must say the same, or a cleared limit reads as still in force.
+    allow = {}
+    dailyLimits = {}
+    allowSources = {}
+    dailyLimitSources = {}
+    resetTimezone = undefined
+    resetTimezoneSource = undefined
     if (typeof policy.resetTimezone === 'string') {
       resetTimezone = policy.resetTimezone
       resetTimezoneSource = source

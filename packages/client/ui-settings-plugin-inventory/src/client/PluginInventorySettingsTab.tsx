@@ -13,6 +13,7 @@ import {
 import type { StateDotState, TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PluginInventoryLocaleKey } from './locales.ts'
+import type { PluginGuide, PluginGuideKind } from './plugin-guide.zh.ts'
 import css from './PluginInventorySettingsTab.module.css'
 
 type PluginInventoryEntry = PluginInventorySnapshot['entries'][number]
@@ -34,6 +35,8 @@ export interface PluginInventorySettingsTabInjected {
    * agent-preset dictionaries, user-authored ones keep their own metadata.
    */
   presetName: (preset: AgentPresetGroup) => string
+  /** Plain-language guide for one module in the current locale, when one is written. */
+  guideOf: (moduleName: string) => PluginGuide | undefined
 }
 type PluginFiberPhase = PluginInventoryEntry['fiberPhase']
 
@@ -58,6 +61,15 @@ const PHASE_KEYS = {
   unloading: 'unloading',
 } satisfies Record<Exclude<PluginFiberPhase, null>, PluginInventoryLocaleKey>
 
+const GUIDE_KIND_KEYS = {
+  core: 'guideKindCore',
+  ui: 'guideKindUi',
+  tool: 'guideKindTool',
+  business: 'guideKindBusiness',
+  policy: 'guideKindPolicy',
+  admin: 'guideKindAdmin',
+} satisfies Record<PluginGuideKind, PluginInventoryLocaleKey>
+
 /** Localized accessible label for one root Fiber phase. */
 function phaseLabel(phase: PluginFiberPhase, t: Translate): string {
   return phase === null ? t('unobserved') : t(PHASE_KEYS[phase])
@@ -77,19 +89,28 @@ function entrySubtitle(entryId: string): string {
   return entryId.replace(/^include:/, '')
 }
 
-/** Preserve translated titles and shorten literal package or module name fallbacks in Settings. */
-function pluginText(row: PluginInventoryEntry | AgentPresetRow, resolveText: PluginInventorySettingsTabInjected['resolveText']) {
+/** Text resolvers the card copy reads. */
+type TextSources = Pick<PluginInventorySettingsTabInjected, 'resolveText' | 'guideOf'>
+
+/**
+ * Preserve translated titles and shorten literal package or module name fallbacks in Settings.
+ * A written guide replaces the package description, which is usually English.
+ */
+function pluginText(row: PluginInventoryEntry | AgentPresetRow, { resolveText, guideOf }: TextSources) {
   const title = row.meta?.title
+  const guide = guideOf(row.moduleName)
   return {
     title: typeof title === 'object' ? resolveText(title) : moduleShortName(title ?? row.moduleName),
-    description: row.meta?.description === undefined ? undefined : resolveText(row.meta.description) || undefined,
+    description: guide?.what
+      ?? (row.meta?.description === undefined ? undefined : resolveText(row.meta.description) || undefined),
+    guide,
   }
 }
 
 /** Match translated text alongside the row's technical module and entry identities. */
-function matches(row: PluginInventoryEntry | AgentPresetRow, normalizedQuery: string, resolveText: PluginInventorySettingsTabInjected['resolveText']): boolean {
+function matches(row: PluginInventoryEntry | AgentPresetRow, normalizedQuery: string, sources: TextSources): boolean {
   if (normalizedQuery.length === 0) return true
-  const { title, description } = pluginText(row, resolveText)
+  const { title, description } = pluginText(row, sources)
   return [row.moduleName, row.entryId, title, description]
     .some(value => value?.toLocaleLowerCase().includes(normalizedQuery))
 }
@@ -109,16 +130,18 @@ function presetLabel(preset: AgentPresetGroup, t: Translate, presetName: (preset
 
 /** One expandable plugin card; the caller owns the trailing status content. */
 function PluginCard({
-  rowKey, moduleName, title, description, metadataError, entryId, trailing, ariaLabel, failed, expanded, onToggle, children,
+  rowKey, moduleName, title, description, guide, metadataError, entryId, trailing, ariaLabel, failed, expanded, onToggle, children, t,
 }: {
   readonly rowKey: string
   readonly moduleName: string
   readonly title: string
   readonly description: string | undefined
+  readonly guide: PluginGuide | undefined
   readonly metadataError: string | undefined
   readonly entryId: string | null
   readonly trailing: ReactNode
   readonly ariaLabel: string
+  readonly t: Translate
   readonly failed: boolean
   readonly expanded: string | null
   readonly onToggle: (key: string) => void
@@ -142,16 +165,24 @@ function PluginCard({
         aria-controls={detailId}
         aria-label={ariaLabel}
         aria-describedby={description === undefined ? undefined : descriptionId}
+        title={guide === undefined ? undefined : [guide.what, guide.how].filter(Boolean).join('\n')}
         onClick={() => { onToggle(rowKey) }}
       >
         <span className={css.cardMainRow}>
-          <strong className={css.cardTitle} title={moduleName}>{title}</strong>
+          <strong className={css.cardTitle} title={guide === undefined ? moduleName : undefined}>{title}</strong>
           <span className={css.cardTrailing}>
             {trailing}
             <IconChevronDownOutlineRegular className={css.chevron} size={12} aria-hidden="true" />
           </span>
         </span>
-        {description === undefined ? null : <span className={css.hint} id={descriptionId}>{description}</span>}
+        {description === undefined ? null : (
+          <span className={css.hint} id={descriptionId}>
+            {guide === undefined ? null : (
+              <span className={css.guideKind} data-guide-kind={guide.kind}>{t(GUIDE_KIND_KEYS[guide.kind])}</span>
+            )}
+            {description}
+          </span>
+        )}
         {entryId === null ? null : <code className={css.cardIdentity} title={entryId}>{entrySubtitle(entryId)}</code>}
       </button>
       {metadataError === undefined ? null : <p className={css.brokenNote} role="status" data-package-meta-error>{metadataError}</p>}
@@ -161,14 +192,30 @@ function PluginCard({
 }
 
 /** Detail rows shared by every card: the Loader identity, then labeled facts. */
-function CardFacts({ moduleName, moduleLabel, entryId, facts }: {
+function CardFacts({ moduleName, moduleLabel, entryId, guide, t, facts }: {
   readonly moduleName: string
   readonly moduleLabel: string
   readonly entryId: string | null
+  readonly guide: PluginGuide | undefined
+  readonly t: Translate
   readonly facts: readonly (readonly [label: string, value: ReactNode])[]
 }): ReactNode {
   return (
     <>
+      {guide === undefined ? null : (
+        <dl className={css.guide} data-plugin-guide>
+          <div>
+            <dt>{t('guideWhat')}</dt>
+            <dd>{guide.what}</dd>
+          </div>
+          {guide.how === undefined ? null : (
+            <div>
+              <dt>{t('guideHow')}</dt>
+              <dd>{guide.how}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       {entryId === null ? null : <code className={css.entryValue} data-loader-entry>{entryId}</code>}
       <dl className={css.details}>
         <div>
@@ -234,7 +281,7 @@ function StateTag({ kind, label }: { readonly kind: EnablementKind; readonly lab
 
 /** Render the read-only plugin inventory: agent presets first, then the global plane. */
 export function PluginInventorySettingsTab(
-  { list, presetName, resolveText, t, useClientSync, retryClient }: PluginInventorySettingsTabProps,
+  { list, presetName, resolveText, guideOf, t, useClientSync, retryClient }: PluginInventorySettingsTabProps,
 ): ReactNode {
   const clientSync = useClientSync(snapshot => snapshot)
   const sectionId = useId()
@@ -284,8 +331,9 @@ export function PluginInventorySettingsTab(
     else regularEntries.push(entry)
   }
 
-  const entryMatch = (entry: PluginInventoryEntry): boolean => matches(entry, normalizedQuery, resolveText)
-  const rowMatch = (row: AgentPresetRow): boolean => matches(row, normalizedQuery, resolveText)
+  const sources: TextSources = { resolveText, guideOf }
+  const entryMatch = (entry: PluginInventoryEntry): boolean => matches(entry, normalizedQuery, sources)
+  const rowMatch = (row: AgentPresetRow): boolean => matches(row, normalizedQuery, sources)
   const filteredFailed = failedEntries.filter(entryMatch)
   const filteredRegular = regularEntries.filter(entryMatch)
   const globalCount = filteredFailed.length + filteredRegular.length
@@ -313,7 +361,7 @@ export function PluginInventorySettingsTab(
   /** Trailing status and detail facts for one row of the selected preset. */
   const presetRowCard = (preset: AgentPresetGroup, row: AgentPresetRow, index: number): ReactNode => {
     const key = `preset:${preset.id}:${String(index)}`
-    const { title, description } = pluginText(row, resolveText)
+    const { title, description, guide } = pluginText(row, sources)
     const failed = row.fiberPhase === 'failed'
     const stateText = failed
       ? t('failedTag')
@@ -326,8 +374,10 @@ export function PluginInventorySettingsTab(
         moduleName={row.moduleName}
         title={title}
         description={description}
+        guide={guide}
         metadataError={row.meta?.error === undefined ? undefined : t('metadataError', { error: row.meta.error })}
         entryId={row.entryId}
+        t={t}
         failed={failed}
         expanded={expanded}
         onToggle={toggleRow}
@@ -345,6 +395,8 @@ export function PluginInventorySettingsTab(
           moduleName={row.moduleName}
           moduleLabel={t('moduleLabel')}
           entryId={row.entryId}
+          guide={guide}
+          t={t}
           facts={[
             [t('fromPreset'), presetName(preset)],
             [t('configuration'), stateText],
@@ -362,7 +414,7 @@ export function PluginInventorySettingsTab(
     providers?: readonly [AgentPresetGroup, ...AgentPresetGroup[]],
   ): ReactNode => {
     const key = `global:${entry.entryId}`
-    const { title, description } = pluginText(entry, resolveText)
+    const { title, description, guide } = pluginText(entry, sources)
     const failed = entry.fiberPhase === 'failed'
     const stateText = failed
       ? t('failedTag')
@@ -375,8 +427,10 @@ export function PluginInventorySettingsTab(
         moduleName={entry.moduleName}
         title={title}
         description={description}
+        guide={guide}
         metadataError={entry.meta?.error === undefined ? undefined : t('metadataError', { error: entry.meta.error })}
         entryId={entry.entryId}
+        t={t}
         failed={failed}
         expanded={expanded}
         onToggle={toggleRow}
@@ -394,6 +448,8 @@ export function PluginInventorySettingsTab(
           moduleName={entry.moduleName}
           moduleLabel={t('moduleLabel')}
           entryId={entry.entryId}
+          guide={guide}
+          t={t}
           facts={providers !== undefined
             ? [
               [t('configuration'), t('presetProvidedDetail')],

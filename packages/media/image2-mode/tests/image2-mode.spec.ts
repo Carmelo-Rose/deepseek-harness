@@ -8,7 +8,9 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
@@ -1445,5 +1447,102 @@ describe('Image2 panel split', () => {
         .rejects.toThrow('whole pixels inside the source image')
     }
     expect(savedImages).toHaveLength(0)
+  })
+})
+
+describe('Image2 restart recovery', () => {
+  /** A session header for a restored log. */
+  const header = (id: string): SessionHeader => ({
+    version: SESSION_FORMAT_VERSION,
+    id: SessionId(id),
+    createdAt: 1,
+    cwd: '/workspace',
+    isSeeded: false,
+  })
+
+  /** One job event exactly as an earlier process would have written it. */
+  const jobEvent = (type: string, seq: number, slots: readonly Record<string, unknown>[]): SessionEvent => ({
+    type,
+    seq: SessionSeq(seq),
+    time: seq + 1,
+    data: {
+      jobId: '11111111-1111-4111-8111-111111111111',
+      prompt: '一只猫',
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      aspectRatio: '3:4',
+      variants: 2,
+      snapshot: { slots, succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5' },
+    },
+  } as SessionEvent)
+
+  beforeEach(async () => {
+    await ctx.plugin(SessionProjectionRegistry)
+  })
+
+  it('collects a checkpointed vendor task and fails the slot that never got one', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      calls.push(`${url.pathname}${url.search}`)
+      if (url.pathname === '/v1/api/result') return jsonResponse({ results: [{ url: 'https://cdn.example/late.png' }] })
+      return pngResponse()
+    }))
+    const generating = [
+      { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
+      { index: 1, status: 'generating', attempt: 1 },
+    ]
+    const session = ctx.sessions.create(SessionId('image2-restored'), {
+      meta: header('image2-restored'),
+      seed: [jobEvent('image2/job-start', 0, generating), jobEvent('image2/job-progress', 1, generating)],
+    })
+    await vi.waitFor(() => {
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(true)
+    })
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    const snapshot = end?.type === 'image2/job-end' ? end.data.snapshot : undefined
+    expect(snapshot?.slots[0]).toMatchObject({ index: 0, status: 'succeeded' })
+    expect(snapshot?.slots[0]).not.toHaveProperty('taskId')
+    expect(snapshot?.slots[1]).toMatchObject({ index: 1, status: 'failed', error: '服务重启，任务中断，请重试', errorSource: 'local' })
+    expect(snapshot).toMatchObject({ succeeded: 1, failed: 1 })
+    // Collected, never re-submitted.
+    expect(calls.some(call => call.endsWith('/generate'))).toBe(false)
+    expect(calls).toContain('/v1/api/result?id=task-7')
+    expect(ctx.sessionProjections.stateOf(session, 'image2OpenJobs')?.jobs).toEqual([])
+  })
+
+  it('leaves a job that already ended alone', async () => {
+    const fetchMock = vi.fn(async () => pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const settled = [{ index: 0, status: 'failed', attempt: 1, error: 'x' }, { index: 1, status: 'failed', attempt: 1, error: 'x' }]
+    const session = ctx.sessions.create(SessionId('image2-closed'), {
+      meta: header('image2-closed'),
+      seed: [jobEvent('image2/job-start', 0, settled), jobEvent('image2/job-end', 1, settled)],
+    })
+    await vi.waitFor(() => {
+      expect(session.snapshotEvents().filter(event => event.type.startsWith('image2/'))).toHaveLength(2)
+    })
+    expect(session.snapshotEvents().filter(event => event.type.startsWith('image2/'))).toHaveLength(2)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('checkpoints the vendor task id while an async attempt polls', async () => {
+    let polls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url.endsWith('/generate')) return jsonResponse({ id: 'task-9' })
+      if (url.includes('/result')) {
+        polls += 1
+        return jsonResponse(polls < 2 ? { status: 'running' } : { results: [{ url: 'https://cdn.example/a.png' }] })
+      }
+      return pngResponse()
+    }))
+    const session = ctx.sessions.create(SessionId('image2-task-checkpoint'))
+    const result = await ctx.image2.generate({ sessionId: session.id, prompt: '一只猫', aspectRatio: '9:16', variants: 1 })
+    expect(result.ok).toBe(true)
+    const checkpointed = session.snapshotEvents().some(event =>
+      event.type === 'image2/job-progress' && event.data.snapshot.slots[0]?.taskId === 'task-9')
+    expect(checkpointed).toBe(true)
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    expect(end?.type === 'image2/job-end' ? end.data.snapshot.slots[0] : undefined).not.toHaveProperty('taskId')
   })
 })
