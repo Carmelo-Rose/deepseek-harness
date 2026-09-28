@@ -65,6 +65,16 @@ interface ImageGenerationRunOptions {
 ```
 
 ```ts type-equiv
+/** One vendor task a previous process submitted and never collected. */
+interface ImageGenerationResumeRequest {
+  /** Vendor async task id the earlier attempt checkpointed. */
+  readonly taskId: string
+  /** Model that task was submitted with, echoed on the snapshot. */
+  readonly model: string
+}
+```
+
+```ts type-equiv
 /** Handle over one started run. */
 interface ImageGenerationRun {
   /**
@@ -253,6 +263,18 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
  */
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
+
+/**
+ * Collect one vendor task an earlier process submitted but never collected:
+ * poll its result and commit the image, without ever submitting a new
+ * generate. The run has one slot; a task the vendor no longer answers ends
+ * failed once the poll budget runs out, and is never retried here because a
+ * retry would bill again.
+ * @param request - the checkpointed task id and the model it ran with.
+ * @param options - hard cancellation and progress observation.
+ * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
+ */
+resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 ```
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)

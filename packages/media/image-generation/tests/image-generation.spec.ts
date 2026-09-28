@@ -369,6 +369,60 @@ describe('imageGeneration vendor flow', () => {
     expect(savedImages).toHaveLength(1)
   })
 
+  it('reports the accepted task id on the slot while polling and drops it once settled', async () => {
+    let pollCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse({ id: 'task-42' })
+      if (url.pathname === '/v1/api/result') {
+        pollCount += 1
+        return jsonResponse(pollCount < 2 ? { status: 'running' } : directResult('https://cdn.example/polled.png'))
+      }
+      return pngResponse()
+    }))
+    const seen: (string | undefined)[] = []
+    const snapshot = await ctx.imageGeneration.generate(REQUEST, {
+      onUpdate: (update) => { seen.push(update.slots[0]?.taskId) },
+    }).result
+    expect(seen).toContain('task-42')
+    expect(snapshot.slots[0]).not.toHaveProperty('taskId')
+  })
+
+  it('resumes a checkpointed task by polling only, never re-submitting generate', async () => {
+    const paths: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      paths.push(`${url.pathname}${url.search}`)
+      if (url.pathname === '/v1/api/result') return jsonResponse(directResult('https://cdn.example/late.png'))
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'task-7', model: 'gpt-image-2.5' }).result
+    expect(snapshot).toMatchObject({ succeeded: 1, failed: 0, model: 'gpt-image-2.5' })
+    expect(snapshot.slots[0]?.image).toBeDefined()
+    expect(paths.filter(path => path.startsWith('/v1/api/generate'))).toEqual([])
+    expect(paths).toContain('/v1/api/result?id=task-7')
+    expect(savedImages).toHaveLength(1)
+  })
+
+  it('fails a resumed task whose result never appears within the budget', async () => {
+    // A coarse interval keeps the fake-clock walk to a handful of polls.
+    await fiber.dispose()
+    fiber = await mount({ pollIntervalMs: 20_000 })
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ status: 'running' })))
+      const pending = ctx.imageGeneration.resume({ taskId: 'task-gone', model: 'gpt-image-2.5' }).result
+      for (let elapsed = 0; elapsed < 200_000; elapsed += 20_000) {
+        await vi.advanceTimersByTimeAsync(20_000)
+      }
+      const snapshot = await pending
+      expect(snapshot.slots[0]).toMatchObject({ status: 'failed', error: '图片生成任务超时', errorSource: 'vendor' })
+      expect(savedImages).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('accepts task_id and data.id spellings for the async task id', async () => {
     for (const payload of [{ task_id: 't1' }, { data: { id: 't2' } }]) {
       const fetchMock = vi.fn(async (input: string | URL) => {

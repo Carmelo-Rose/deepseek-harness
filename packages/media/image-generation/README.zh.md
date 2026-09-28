@@ -28,6 +28,7 @@ kind: "package-reference"
 | 方法 | 行为 |
 |---|---|
 | `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
+| `resume(request, options?)` | 使用 `request.model` 轮询已检查点保存的 `request.taskId`，不重新提交 generate 请求，然后保存恢复的图片或返回终态失败快照。厂商任务进行期间，更新中的 `taskId` 会保留。 |
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
@@ -36,6 +37,8 @@ kind: "package-reference"
 每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
+
+对于 `async` 厂商响应，`ImageGenerationSlot.taskId` 是消费者可以检查点保存的厂商任务 ID。进程重启后，`ImageGenerationService.resume({ taskId, model })` 会在不重复计费 generate 请求的情况下收集任务；缺失或过期的任务会结算为失败。
 
 <a id="config"></a>
 ## 配置

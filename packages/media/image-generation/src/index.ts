@@ -262,6 +262,13 @@ export interface ImageGenerationSlot {
   errorSource?: ImageGenerationErrorSource
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   errorDetail?: string
+  /**
+   * Vendor async task id of the attempt in flight, present from the moment the
+   * vendor accepted it until the slot leaves that attempt. A consumer that
+   * checkpoints it can hand it to {@link ImageGenerationService.resume} after a
+   * process restart instead of re-billing a fresh generate.
+   */
+  taskId?: string
 }
 
 /** Immutable progress view of one whole run. */
@@ -294,6 +301,14 @@ export interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+}
+
+/** One vendor task a previous process submitted and never collected. */
+export interface ImageGenerationResumeRequest {
+  /** Vendor async task id the earlier attempt checkpointed. */
+  readonly taskId: string
+  /** Model that task was submitted with, echoed on the snapshot. */
+  readonly model: string
 }
 
 /** Handle over one started run. */
@@ -340,6 +355,9 @@ interface SlotRun {
   readonly cancelRequested: () => boolean
   readonly notify: () => void
 }
+
+/** The vendor endpoint and budget facts result polling needs. */
+type PollRun = Pick<SlotRun, 'apiKey' | 'baseUrl' | 'deadline' | 'signal'>
 
 /**
  * Vendor `aspectRatio` and `imageSize` body fields for one model. Most models
@@ -645,6 +663,64 @@ export class ImageGenerationService extends Service {
     }
   }
 
+  /**
+   * Collect one vendor task an earlier process submitted but never collected:
+   * poll its result and commit the image, without ever submitting a new
+   * generate. The run has one slot; a task the vendor no longer answers ends
+   * failed once the poll budget runs out, and is never retried here because a
+   * retry would bill again.
+   * @param request - the checkpointed task id and the model it ran with.
+   * @param options - hard cancellation and progress observation.
+   * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
+   */
+  resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
+    return {
+      result: this.runResume(request, options),
+      cancel: (): void => {},
+    }
+  }
+
+  /** Poll one checkpointed task to a terminal single-slot snapshot. */
+  private async runResume(
+    request: ImageGenerationResumeRequest,
+    options: ImageGenerationRunOptions,
+  ): Promise<ImageGenerationSnapshot> {
+    const run: PollRun = {
+      apiKey: this.resolveApiKey(),
+      baseUrl: this.requireBaseUrl(),
+      deadline: Date.now() + this.resolved.timeoutMs,
+      signal: options.signal,
+    }
+    const slot: MutableSlot = { index: 0, status: 'generating', attempt: 1, taskId: request.taskId }
+    const snapshot = (): ImageGenerationSnapshot => {
+      const copy: ImageGenerationSlot = { ...slot }
+      return Object.freeze({
+        slots: Object.freeze([copy]),
+        succeeded: copy.status === 'succeeded' ? 1 : 0,
+        failed: copy.status === 'failed' ? 1 : 0,
+        stopped: false,
+        model: request.model,
+      })
+    }
+    const notify = (): void => {
+      options.onUpdate?.(snapshot())
+    }
+    notify()
+    let providerUrl: string
+    try {
+      providerUrl = await this.pollResult(request.taskId, run)
+    } catch (error: unknown) {
+      if (run.signal?.aborted) throw error
+      delete slot.taskId
+      this.recordSlotFailure(slot, classifyFailure(error))
+      notify()
+      return snapshot()
+    }
+    delete slot.taskId
+    await this.persistSlot(slot, providerUrl, run.signal, notify)
+    return snapshot()
+  }
+
   /** Validate, resolve references, then drive every slot in parallel to a terminal state. */
   private async runGeneration(
     request: ImageGenerationRequest,
@@ -735,43 +811,67 @@ export class ImageGenerationService extends Service {
       }
       slot.status = attempt === 1 ? 'generating' : 'retrying'
       slot.attempt = attempt
+      delete slot.taskId
       this.clearSlotFailure(slot)
       run.notify()
       try {
-        providerUrl = await this.runSingleGeneration(run, slot.index)
+        providerUrl = await this.runSingleGeneration(run, slot.index, (taskId) => {
+          slot.taskId = taskId
+          run.notify()
+        })
         break
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
         lastFailure = classifyFailure(error)
       }
     }
+    delete slot.taskId
     if (providerUrl === undefined) {
       this.recordSlotFailure(slot, lastFailure)
       run.notify()
       return
     }
-    // The vendor call may already be billable: persist failures retry without
-    // ever submitting another image. A persist failure is always this
-    // service's own downstream I/O, never the vendor's.
+    await this.persistSlot(slot, providerUrl, run.signal, run.notify)
+  }
+
+  /**
+   * Commit one vendor result onto its slot. The vendor call may already be
+   * billable: persist failures retry without ever submitting another image. A
+   * persist failure is always this service's own downstream I/O, never the
+   * vendor's.
+   */
+  private async persistSlot(
+    slot: MutableSlot,
+    providerUrl: string,
+    signal: AbortSignal | undefined,
+    notify: () => void,
+  ): Promise<void> {
     let lastPersistMessage = ''
     for (let persistAttempt = 1; persistAttempt <= PERSIST_ATTEMPTS; persistAttempt += 1) {
       try {
-        slot.image = await this.persistImage(providerUrl, run.signal)
+        slot.image = await this.persistImage(providerUrl, signal)
         slot.status = 'succeeded'
         this.clearSlotFailure(slot)
-        run.notify()
+        notify()
         return
       } catch (error: unknown) {
-        if (run.signal?.aborted) throw error
+        if (signal?.aborted) throw error
         lastPersistMessage = error instanceof Error ? error.message : String(error)
       }
     }
     this.recordSlotFailure(slot, { message: `生成成功，但保存失败：${lastPersistMessage}`, source: 'local' })
-    run.notify()
+    notify()
   }
 
-  /** One vendor attempt: submit, extract a direct URL or poll the async result. */
-  private async runSingleGeneration(run: SlotRun, slotIndex: number): Promise<string> {
+  /**
+   * One vendor attempt: submit, extract a direct URL or poll the async result.
+   * @param onTask - told the async task id the moment the vendor accepts one, before polling starts.
+   */
+  private async runSingleGeneration(
+    run: SlotRun,
+    slotIndex: number,
+    onTask: (taskId: string) => void,
+  ): Promise<string> {
     const generateUrl = endpointUrl(run.baseUrl, this.resolved.generatePath)
     let response: Response
     try {
@@ -807,11 +907,12 @@ export class ImageGenerationService extends Service {
     if (imageUrl !== undefined) return imageUrl
     const taskId = extractTaskId(data)
     if (taskId === undefined) throw new Error('图片生成服务没有返回图片或任务 ID')
+    onTask(taskId)
     return await this.pollResult(taskId, run)
   }
 
   /** Poll the vendor result endpoint until a URL appears or the budget ends. */
-  private async pollResult(taskId: string, run: SlotRun): Promise<string> {
+  private async pollResult(taskId: string, run: PollRun): Promise<string> {
     const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
     const pollDeadline = Math.min(Date.now() + POLL_BUDGET_MS, run.deadline)
     while (Date.now() < pollDeadline) {

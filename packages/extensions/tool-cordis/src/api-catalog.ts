@@ -1367,6 +1367,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
         returns: 'a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.',
       },
+      {
+        signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
+        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed once the poll budget runs out, and is never retried here because a retry would bill again.',
+        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
+        returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
+      },
     ],
   },
   {
@@ -5265,7 +5271,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EntitlementDenial',
-    declaration: 'export interface EntitlementDenial {\n    readonly reason: \'not-allowed\' | \'quota-exhausted\';\n    readonly key: EntitlementKey;\n    readonly value: string;\n    readonly message: string;\n}',
+    declaration: 'export interface EntitlementDenial {\n    readonly reason: \'not-allowed\' | \'quota-exhausted\';\n    readonly key: EntitlementKey;\n    readonly value: string;\n    readonly message: string;\n    readonly limit?: number;\n    readonly remaining?: number;\n}',
   },
   {
     name: 'EntitlementKey',
@@ -5537,7 +5543,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSlot',
-    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n}',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2JobSnapshot',
@@ -5589,7 +5595,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2ReferenceModelResult',
-    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n}',
+    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2RegenerateRequest',
@@ -5716,6 +5722,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
+    name: 'ImageGenerationResumeRequest',
+    declaration: 'export interface ImageGenerationResumeRequest {\n    readonly taskId: string;\n    readonly model: string;\n}',
+  },
+  {
     name: 'ImageGenerationRun',
     declaration: 'export interface ImageGenerationRun {\n    readonly result: Promise<ImageGenerationSnapshot>;\n    cancel(): void;\n}',
   },
@@ -5725,7 +5735,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationSlot',
-    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n}',
+    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    taskId?: string;\n}',
   },
   {
     name: 'ImageGenerationSnapshot',

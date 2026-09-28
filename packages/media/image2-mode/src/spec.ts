@@ -83,6 +83,7 @@ const resultFields = {
   error: z.string().optional(),
   errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
   errorDetail: z.string().optional(),
+  taskId: z.string().optional(),
 }
 
 const slotSchema = z.object({
@@ -172,7 +173,8 @@ export const image2HistoryDomainSpec = defineDomain({
   // schema. v3 then widened in place (optional `slotMasterCount` for per-slot
   // masters, and optional reference-model settings/results) while keeping
   // version 3: every prior v3 row stayed legal and merely lacked the new
-  // optional fields. Pre-release stance: no
+  // optional fields. A later in-place widening added the optional per-slot
+  // and per-reference-model vendor `taskId`. Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI

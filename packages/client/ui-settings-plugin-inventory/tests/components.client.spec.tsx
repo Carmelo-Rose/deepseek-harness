@@ -27,12 +27,14 @@ function props(
   list: PluginInventorySettingsTabInjected['list'],
   presetName: PluginInventorySettingsTabInjected['presetName'] = preset => preset.name ?? preset.id,
   resolveText: PluginInventorySettingsTabInjected['resolveText'] = text => typeof text === 'string' ? text : text.en,
+  guideOf: PluginInventorySettingsTabInjected['guideOf'] = () => undefined,
 ): PluginInventorySettingsTabProps {
   return {
     t,
     list,
     presetName,
     resolveText,
+    guideOf,
     useClientSync: bindSnapshotSelector(createSnapshotStore<ClientEntryState>({ syncing: false, failures: [] })),
     retryClient: vi.fn(),
   } as PluginInventorySettingsTabProps
@@ -594,6 +596,30 @@ describe('PluginInventorySettingsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'off, off, Disabled' }))
     expect(screen.getAllByText(en.moduleLabel).length).toBeGreaterThan(0)
     expect(screen.queryByText(en.runtime)).toBeNull()
+  })
+
+  it('replaces the package description with a written guide and shows its details on expand', async () => {
+    const guideOf: PluginInventorySettingsTabInjected['guideOf'] = moduleName => moduleName === '@fixture/pipeline'
+      ? { kind: 'business', what: '商品套图生成', how: '点「商品套图」' }
+      : undefined
+    const list = async () => ({
+      entries: [{
+        entryId: 'pipeline', moduleName: '@fixture/pipeline', enabled: true, fiberPhase: 'active',
+        meta: { title: 'pipeline', description: 'English package text' },
+      }],
+    } satisfies Snapshot)
+    const view = render(<PluginInventorySettingsTab {...props(list, undefined, undefined, guideOf)} />)
+    fireEvent.click(await waitFor(() => globalToggle()))
+
+    const card = screen.getByRole('button', { name: 'pipeline, pipeline, Enabled' })
+    expect(card.getAttribute('title')).toBe('商品套图生成\n点「商品套图」')
+    expect(card.textContent).toContain(en.guideKindBusiness)
+    expect(card.textContent).toContain('商品套图生成')
+    expect(card.textContent).not.toContain('English package text')
+
+    fireEvent.click(card)
+    const guide = view.container.querySelector('[data-plugin-guide]')
+    expect(guide?.textContent).toBe(`${en.guideWhat}商品套图生成${en.guideHow}点「商品套图」`)
   })
 
   it('renders a preset-only snapshot without the global section', async () => {

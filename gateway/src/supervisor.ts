@@ -148,8 +148,9 @@ export interface TenantComposition {
  * Build the `dsh web` arguments and environment for one tenant backend.
  *
  * Overlay order is load-bearing: `--patch` merges per row id with the last
- * writer winning, so the shared model-selection policy is appended after every
- * role layer and a custom role cannot inherit the administrator's model picker.
+ * writer winning, so the shared administrator policies (model picker, settings
+ * surfaces) are appended after every role layer and a custom role cannot
+ * inherit them from an administrator base.
  *
  * @param config - resolved gateway settings.
  * @param record - the tenant's login name, home, and allocated port.
@@ -168,8 +169,9 @@ export function tenantLaunch(
     join(config.repoRoot, 'apps', 'cli', 'src', 'bin.ts'), 'web',
     ...config.patches.flatMap(patch => ['--patch', patch]),
     ...composition.rolePatches.flatMap(patch => ['--patch', patch]),
-    // Last, so it follows every role layer, whether hand-written or generated.
+    // Last, so they follow every role layer, whether hand-written or generated.
     '--patch', join(config.repoRoot, 'gateway', 'model-selection-policy.cordis.patch.yml'),
+    '--patch', join(config.repoRoot, 'gateway', 'admin-surfaces.cordis.patch.yml'),
     '--no-open', '--host', '127.0.0.1', '--port', String(record.port),
   ]
   const env: NodeJS.ProcessEnv = {

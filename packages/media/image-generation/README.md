@@ -28,6 +28,7 @@ One shared image-generation path for the `generate_image` chat tool and the Imag
 | Method | Behavior |
 |---|---|
 | `generate(request, options?)` | Returns a run handle: `result` resolves with the terminal snapshot after every slot ended; `cancel()` soft-cancels. `options.signal` hard-aborts in-flight vendor requests and rejects `result`; `options.onUpdate` receives a fresh snapshot after every slot change. |
+| `resume(request, options?)` | Polls the checkpointed `request.taskId` for `request.model` without submitting a new generate request, then persists the recovered image or returns a terminal failure snapshot. `taskId` is present in updates while the vendor task is in flight. |
 
 The request carries `prompt` (1..8000), `aspectRatio` (`1:1` / `3:4` / `9:16` / `4:3` / `16:9`), `variants` (`1` / `2` / `4` / `6` / `8`), optional `referenceImages` (at most 6; each an http(s)/data URL or an admitted attachment, never deduplicated here; omit when `slotReferenceImages` is set), optional `slotReferenceImages` (one list per variant, each at most 6; slot `i` sends list `i`), an optional `model`, an optional `imageSize` (`1K` / `2K` / `4K`), an optional `quality` (`auto` / `low` / `medium` / `high` / `xhigh` / `max`), and an optional `background` (`transparent`). Consumers own defaulting: the tool defaults `aspectRatio` to `1:1`, the Image2 UI to `9:16`.
 
@@ -36,6 +37,8 @@ A standard-quality request omits `imageSize` — that omission is what selects t
 Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result endpoint every `pollIntervalMs` under a fixed 120s per-attempt budget from the upstream contract. Soft cancel only blocks the next attempt or unstarted slot — an in-flight vendor request runs to completion because it is likely already billable. A whole run also ends at `timeoutMs`. Result bytes are downloaded (`redirect: 'error'`) and committed via `ctx.attachments.saveImage` with its own retry loop, so a transient download failure never re-bills the vendor; an image above the attachment admission limits fails its slot with the admission error.
 
 The `./slot-result` subpath exports `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)` to project a slot's error fields after the caller decides that the slot failed. It omits absent vendor detail fields and carries no mutable state.
+
+For `async` vendor replies, `ImageGenerationSlot.taskId` is the vendor task id that consumers can checkpoint. After a process restart, `ImageGenerationService.resume({ taskId, model })` collects that task without billing a second generate request; a missing or expired task settles as a failure.
 
 <a id="config"></a>
 ## Config

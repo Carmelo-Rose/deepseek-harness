@@ -336,15 +336,43 @@ describe('layering', () => {
     expect(entitlementSources.layers[1]?.contributes).toBe(true)
   })
 
-  it('attributes a key only the shared overlay sets to the shared layer', () => {
+  it('drops a key the top policy layer omits, because a patch replaces the whole config', () => {
     const config = deployment()
     const patches = [...config.patches, ...resolveRolePatches(config, 'bob', 'member')]
     const entitlementSources = resolveEntitlementSources(config, patches)
     // The hand-written member overlay narrows image2.model but says nothing
-    // about image2.variants, so that axis still comes from the shared layer.
+    // about image2.variants. Its row replaces the shared row's whole config at
+    // boot, so that axis is unrestricted for a member — not the shared value.
     expect(entitlementSources.allowSources['image2.model']?.layer).toBe('role')
-    expect(entitlementSources.allowSources['image2.variants']?.layer).toBe('shared')
-    expect(entitlementSources.resetTimezoneSource?.layer).toBe('shared')
+    expect(entitlementSources.allowSources['image2.variants']).toBeUndefined()
+    expect(entitlementSources.effective.allow['image2.variants']).toBeUndefined()
+    expect(entitlementSources.resetTimezoneSource).toBeUndefined()
+  })
+
+  it('shows a limit the console cleared as unlimited, not the lower layer value', () => {
+    const config = deployment()
+    // The hand-written role overlay caps the model; the console then saves the
+    // same role with that limit field left empty.
+    writeFileSync(config.rolePatches.member?.[0] ?? '', [
+      '- id: entitlement-policy',
+      "  name: '@deepseek-ai/dsh-entitlement-policy'",
+      '  config:',
+      '    allow:',
+      "      image2.model: ['gpt-image-2.5']",
+      '    dailyLimits:',
+      '      image2.model:',
+      '        gpt-image-2.5: 40',
+      '',
+    ].join('\n'))
+    writeRoleEntitlements(config, 'ann', 'member', {
+      allow: { 'image2.model': ['gpt-image-2.5'] },
+      dailyLimits: {},
+    })
+    const patches = [...config.patches, ...resolveRolePatches(config, 'bob', 'member')]
+    const entitlementSources = resolveEntitlementSources(config, patches)
+    expect(entitlementSources.effective.dailyLimits['image2.model']).toBeUndefined()
+    expect(entitlementSources.dailyLimitSources['image2.model']).toBeUndefined()
+    expect(entitlementSources.allowSources['image2.model']?.layer).toBe('console')
   })
 })
 

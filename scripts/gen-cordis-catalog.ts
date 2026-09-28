@@ -369,6 +369,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ImageGenerationRequest: 'media.md',
   ImageGenerationRun: 'media.md',
   ImageGenerationRunOptions: 'media.md',
+  ImageGenerationResumeRequest: 'media.md',
   Image2CancelRequest: 'media.md',
   Image2CancelResult: 'media.md',
   Image2CancelValue: 'media.md',

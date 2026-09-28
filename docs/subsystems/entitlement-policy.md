@@ -39,6 +39,10 @@ interface EntitlementDenial {
   readonly value: string
   /** One sentence naming the refusal, suitable for a user-visible error detail. */
   readonly message: string
+  /** The daily limit that refused; present only for `quota-exhausted`. */
+  readonly limit?: number
+  /** Units still left today (never negative); present only for `quota-exhausted`. */
+  readonly remaining?: number
 }
 ```
 
