@@ -73,6 +73,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-deliverables` | no | Changed-files card with per-file comparison tabs, delivery cards, and clickable final-response file references for Web |
 | `@deepseek-ai/dsh-client-ui-directory-picker-browse` | no | In-app directory browsing surface: the workspace directory-flow owner rendering the host's listing and creation primitives |
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | no | Native directory-picker surface: the renderless workspace directory-flow occupant driving the local Desktop or Host OS chooser |
+| `@deepseek-ai/dsh-client-ui-gateway-account` | no | Gateway account launcher in the sidebar's Settings seat: the signed-in person as an initial avatar, the Settings opener, the admin console link for administrators, and sign out |
 | `@deepseek-ai/dsh-client-ui-generate-video` | no | Dedicated generate_video result card with pending, playback, download, stopped, and failure states |
 | `@deepseek-ai/dsh-client-ui-goal` | no | Session goal surface: GoalBar docked above the composer, read from the goal session projection |
 | `@deepseek-ai/dsh-client-ui-image2` | no | Image2 surface: the generate_image gallery toolview plus the dedicated image-generation composer mode |

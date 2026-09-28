@@ -24,8 +24,8 @@
     - id: ui-workspace-managed
       name: '@deepseek-ai/dsh-client-ui-workspace-managed'
 
-    # Sidebar-foot account row (who am I / 管理台 / 退出登录), fed by the
-    # gateway's /__gw/whoami. Replaces the old floating buttons the proxy injected.
+    # Sidebar Settings-seat account launcher (avatar + name / 管理台 / 退出登录), fed by
+    # the gateway's /__gw/whoami. Replaces the old floating buttons the proxy injected.
     - id: ui-gateway-account
       name: '@deepseek-ai/dsh-client-ui-gateway-account'
 

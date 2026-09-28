@@ -7,7 +7,7 @@
     { "path": "../locale/tsconfig.client.json" },
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
-    { "path": "../ui-sidebar" },
+    { "path": "../ui-settings/tsconfig.client.json" },
     { "path": "../ui-slots" }
   ]
 }
