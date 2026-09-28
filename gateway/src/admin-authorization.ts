@@ -285,6 +285,33 @@ export function applyUserRoleChange(
   writeUsers(config.usersFile, after)
 }
 
+/**
+ * Remove one person from users.yaml through the guarded path.
+ *
+ * This decides only whether the row may come out of the table — the same
+ * lockout guard {@link applyUserRoleChange} uses, so deleting the last admin
+ * or deleting yourself while you hold the only admin role is refused exactly
+ * like demoting them would be. Everything the row owned outside users.yaml
+ * (a running backend, the tenant directory, outstanding login links, luopan
+ * recipient entries) is the caller's responsibility once this returns —
+ * `admin-routes.ts` orchestrates that cleanup.
+ * @param config - resolved deployment settings.
+ * @param actor - login name from the verified session cookie.
+ * @param target - login name to remove.
+ * @throws {AdminAuthorizationError} when the actor is not an admin, or when a
+ *   lockout guard refuses.
+ * @throws {Error} when the target does not exist.
+ */
+export function applyUserDelete(config: GatewayConfig, actor: string, target: string): void {
+  assertAdmin(config, actor)
+  const before = loadUsers(config.usersFile)
+  if (!before.has(target)) throw new Error(`gateway admin: no user named ${JSON.stringify(target)}`)
+  const after = new Map(before)
+  after.delete(target)
+  assertAdminSurvives(config, before, after, actor)
+  writeUsers(config.usersFile, after)
+}
+
 /** Everything that still points at a role, and therefore blocks deleting it. */
 export interface RoleUsage {
   /** True when `admin.roles` still lists the role. */

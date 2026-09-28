@@ -16,7 +16,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createReadStream, statSync, watchFile, unwatchFile } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
-  AdminAuthorizationError, applyUserRoleChange, assertAdmin, assertSameOrigin, effectiveRole, isAdmin,
+  AdminAuthorizationError, applyUserDelete, applyUserRoleChange, assertAdmin, assertSameOrigin, effectiveRole, isAdmin,
 } from './admin-authorization.ts'
 import { appendAudit, readAudit } from './admin-audit.ts'
 import {
@@ -26,12 +26,13 @@ import {
 import { renderAdminPage, renderNotFoundPage } from './admin-page.ts'
 import type { GatewayConfig, LuopanRecipientConfig } from './config.ts'
 import {
-  effectiveLuopan, effectiveTenantTemplate, loadConsoleSettings, setLuopanRecipients, setTenantTemplate,
+  effectiveLuopan, effectiveTenantTemplate, loadConsoleSettings, removeLuopanRecipientEverywhere,
+  setLuopanRecipients, setTenantTemplate,
 } from './console-settings.ts'
 import { readBody } from './http-body.ts'
-import { issueLoginLink, LOGIN_LINK_PATH } from './login-links.ts'
+import { issueLoginLink, LOGIN_LINK_PATH, revokeLoginLinks } from './login-links.ts'
 import { resolveRolePatches, resolveTenantManagedRoots, type Supervisor } from './supervisor.ts'
-import { describeTemplate } from './tenant-template.ts'
+import { deleteTenantHome, describeTemplate } from './tenant-template.ts'
 import { ensureUser, isValidUsername, loadUsers, upsertUser } from './users.ts'
 
 /** Path prefix this module owns. */
@@ -486,6 +487,60 @@ async function putUser(context: AdminContext, name: string, body: Record<string,
   return done
 }
 
+/** Outcome of `DELETE /api/users/<name>`: what was cleaned up, and what could not be. */
+interface DeleteResult {
+  readonly done: string[]
+  readonly warnings: string[]
+}
+
+/**
+ * Apply `DELETE /api/users/<name>`: remove the row from users.yaml, then tear
+ * down everything that name owned.
+ *
+ * {@link applyUserDelete} runs first and alone decides whether the request is
+ * refused (last admin, deleting yourself as the only admin) — nothing below
+ * it runs on a refusal, so a locked-out request never touches a tenant's
+ * files. Once the row is gone the rest is best-effort cleanup of derived
+ * state: the backend is stopped (so the directory delete below is not
+ * fighting open file handles), the tenant directory is erased, outstanding
+ * login links are revoked, and the name is dropped from any console-owned
+ * luopan recipient list. A failure past that point is reported as a warning
+ * rather than undone, because the row is already gone and nobody could sign
+ * in as that name again regardless.
+ * @param context - config, backend pool, and the acting admin.
+ * @param name - login name to delete.
+ * @returns what was cleaned up, and any step that failed.
+ */
+function deleteUser(context: AdminContext, name: string): DeleteResult {
+  const { config, supervisor, user: actor } = context
+  applyUserDelete(config, actor, name)
+  const done: string[] = ['users.yaml 中的账号已删除']
+  const warnings: string[] = []
+
+  if (supervisor.stopTenant(name, `deleted from the admin console by ${actor}`)) {
+    done.push('正在运行的后端已停止')
+  }
+
+  try {
+    deleteTenantHome(join(config.tenantRoot, name))
+    done.push('租户目录已删除')
+  } catch (error) {
+    warnings.push(`租户目录删除失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  revokeLoginLinks(config, name)
+  const lanes = removeLuopanRecipientEverywhere(config, name)
+  if (lanes.length > 0) done.push(`已从罗盘收件人中移除（${lanes.join(', ')}）`)
+
+  appendAudit(config, {
+    actor,
+    action: 'user.delete',
+    target: name,
+    summary: `${done.join('；')}${warnings.length > 0 ? `；警告：${warnings.join('；')}` : ''}`,
+  })
+  return { done, warnings }
+}
+
 /**
  * Serve one `/__gw/admin*` request.
  *
@@ -615,6 +670,11 @@ export async function handleAdminRequest(
       }
       const done = await putUser(context, decodeURIComponent(userMatch[1]), body)
       sendJson(res, 200, { ok: true, done })
+      return
+    }
+    if (userMatch?.[1] !== undefined && method === 'DELETE') {
+      const result = deleteUser(context, decodeURIComponent(userMatch[1]))
+      sendJson(res, 200, { ok: true, ...result })
       return
     }
 

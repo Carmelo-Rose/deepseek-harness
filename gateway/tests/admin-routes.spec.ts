@@ -7,7 +7,7 @@
  * response a caller actually receives, not on an internal call.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { IncomingMessage, ServerResponse, type OutgoingHttpHeader, type OutgoingHttpHeaders } from 'node:http'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { handleAdminRequest, isAdminPath } from '../src/admin-routes.ts'
 import { effectiveLuopan, effectiveTenantTemplate } from '../src/console-settings.ts'
-import { consumeLoginLink } from '../src/login-links.ts'
+import { consumeLoginLink, issueLoginLink } from '../src/login-links.ts'
 import { loadUsers } from '../src/users.ts'
 import type { GatewayConfig } from '../src/config.ts'
 import { Supervisor, type TenantBackend } from '../src/supervisor.ts'
@@ -248,7 +248,7 @@ describe('the admin check is re-read per request', () => {
 
     const res = await call(config, 'bob', request('GET', '/__gw/admin'))
     expect(res.status).toBe(200)
-    expect(res.body).toMatch(/DSH 管理台/u)
+    expect(res.body).toMatch(/Baoluo 管理台/u)
   })
 })
 
@@ -366,6 +366,60 @@ describe('changing a user', () => {
     }))
     expect(res.status).toBe(200)
     expect(readFileSync(config.usersFile, 'utf8')).toMatch(/name: bob\n\s+password: x\n\s+role: designer/u)
+  })
+})
+
+describe('deleting a user', () => {
+  it('removes the row, stops any running backend, and erases the tenant directory', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const home = join(config.tenantRoot, 'bob')
+    mkdirSync(join(home, 'workspaces'), { recursive: true })
+    writeFileSync(join(home, 'workspaces', 'note.txt'), 'hi')
+    const stopped: string[] = []
+    const res = await call(
+      config, 'ann', request('DELETE', '/__gw/admin/api/users/bob', { origin: `http://${HOST}` }),
+      supervisor(config, [], stopped),
+    )
+    expect(res.status).toBe(200)
+    expect(loadUsers(config.usersFile).has('bob')).toBe(false)
+    expect(stopped).toEqual(['bob'])
+    expect(existsSync(home)).toBe(false)
+    expect((res.json().done as string[])).toContain('租户目录已删除')
+  })
+
+  it('revokes any outstanding login link for the deleted user', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const { token } = issueLoginLink(config, 'bob')
+    const res = await call(config, 'ann', request('DELETE', '/__gw/admin/api/users/bob', { origin: `http://${HOST}` }))
+    expect(res.status).toBe(200)
+    expect(consumeLoginLink(config, token)).toBeUndefined()
+  })
+
+  it('drops the deleted user from console-owned luopan recipients', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    await call(config, 'ann', request('PUT', '/__gw/admin/api/settings/luopan/main', {
+      origin: `http://${HOST}`,
+      body: { recipients: [{ user: 'bob', workspaceName: '' }] },
+    }))
+    expect(effectiveLuopan(config)?.lanes.main.recipients.map(recipient => recipient.user)).toEqual(['bob'])
+    const res = await call(config, 'ann', request('DELETE', '/__gw/admin/api/users/bob', { origin: `http://${HOST}` }))
+    expect(res.status).toBe(200)
+    expect(effectiveLuopan(config)?.lanes.main.recipients.map(recipient => recipient.user)).toEqual([])
+  })
+
+  it('refuses the last admin deleting themselves, and writes nothing', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const before = readFileSync(config.usersFile, 'utf8')
+    const res = await call(config, 'ann', request('DELETE', '/__gw/admin/api/users/ann', { origin: `http://${HOST}` }))
+    expect(res.status).toBe(409)
+    expect(String(res.json().error)).toMatch(/cannot drop their own admin role/u)
+    expect(readFileSync(config.usersFile, 'utf8')).toBe(before)
+  })
+
+  it('refuses a non-admin actor as 404, same as any unserved path', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'bob', request('DELETE', '/__gw/admin/api/users/ann', { origin: `http://${HOST}` }))
+    expect(res.status).toBe(404)
   })
 })
 

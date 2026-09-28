@@ -116,3 +116,15 @@ export function provisionTenantHome(template: string, home: string): boolean {
     throw new Error(`gateway: could not provision ${home} from ${template}: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
+
+/**
+ * Erase a tenant's entire home directory: workspaces, scratch, sessions,
+ * credentials, everything it ever wrote. Irreversible, and a no-op when the
+ * directory is already gone. Callers must stop that tenant's backend first —
+ * a running process still holding files open can make individual entries fail
+ * to delete even under `force`.
+ * @param home - the tenant's home directory (`tenantRoot/<name>`).
+ */
+export function deleteTenantHome(home: string): void {
+  rmSync(home, { recursive: true, force: true })
+}

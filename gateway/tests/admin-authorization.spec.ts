@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  AdminAuthorizationError, adminNames, applyUserRoleChange, assertAdmin, assertAdminSurvives,
+  AdminAuthorizationError, adminNames, applyUserDelete, applyUserRoleChange, assertAdmin, assertAdminSurvives,
   assertRoleDeletable, assertSameOrigin, effectiveRole, findRoleUsage, isAdmin, isAdminIn,
 } from '../src/admin-authorization.ts'
 import { loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
@@ -340,6 +340,59 @@ describe('the console writer', () => {
     expect(() => { applyUserRoleChange(settings, 'ann', 'ann', 'member') })
       .toThrow(/cannot drop their own admin role/u)
     expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(isAdmin(settings, 'ann')).toBe(true)
+  })
+})
+
+describe('deleting a user through the guarded path', () => {
+  it('checks admin rights itself, not only at the route', () => {
+    const file = usersFile({ ann: 'member', bob: 'member' })
+    const settings = config({ usersFile: file })
+    const before = readFileSync(file, 'utf8')
+    expect(() => { applyUserDelete(settings, 'ann', 'bob') }).toThrow(AdminAuthorizationError)
+    expect(readFileSync(file, 'utf8')).toBe(before)
+  })
+
+  it('removes the row and leaves every other one alone', () => {
+    const file = usersFile({ ann: 'admin', bob: 'member' })
+    const settings = config({ usersFile: file })
+    applyUserDelete(settings, 'ann', 'bob')
+    const users = loadUsers(file)
+    expect(users.has('bob')).toBe(false)
+    expect(users.get('ann')?.role).toBe('admin')
+  })
+
+  it('refuses an unknown target', () => {
+    const settings = config({ usersFile: usersFile({ ann: 'admin' }) })
+    expect(() => { applyUserDelete(settings, 'ann', 'ghost') }).toThrow(/no user named "ghost"/u)
+  })
+
+  it('leaves users.yaml untouched when the last admin tries to delete themselves', () => {
+    const file = usersFile({ ann: 'admin', bob: 'member' })
+    const settings = config({ usersFile: file })
+    const before = readFileSync(file, 'utf8')
+    expect(() => { applyUserDelete(settings, 'ann', 'ann') }).toThrow(/cannot drop their own admin role/u)
+    expect(readFileSync(file, 'utf8')).toBe(before)
+    expect(isAdmin(settings, 'ann')).toBe(true)
+  })
+
+  it('refuses a change that would leave the deployment with no admin', () => {
+    const file = usersFile({ ann: 'admin', bob: 'member' })
+    const settings = config({ usersFile: file })
+    const before = readFileSync(file, 'utf8')
+    // A second admin, deleted by someone else, hits depopulation rather than self-demotion.
+    const withTwo = usersFile({ ann: 'admin', carl: 'admin' })
+    const settingsTwo = config({ usersFile: withTwo })
+    expect(() => { applyUserDelete(settingsTwo, 'carl', 'ann') }).not.toThrow()
+    expect(() => { applyUserDelete(settings, 'ann', 'ann') }).toThrow(AdminAuthorizationError)
+    expect(readFileSync(file, 'utf8')).toBe(before)
+  })
+
+  it('allows an admin to delete another admin while one remains', () => {
+    const file = usersFile({ ann: 'admin', carl: 'admin' })
+    const settings = config({ usersFile: file })
+    expect(() => { applyUserDelete(settings, 'ann', 'carl') }).not.toThrow()
+    expect(loadUsers(file).has('carl')).toBe(false)
     expect(isAdmin(settings, 'ann')).toBe(true)
   })
 })

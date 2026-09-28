@@ -118,6 +118,36 @@ export function setLuopanRecipients(config: GatewayConfig, lane: string, recipie
 }
 
 /**
+ * Remove one user from every lane's console-owned recipient list, e.g.
+ * because their account was just deleted.
+ *
+ * A lane still falling back to gateway.config.yaml is left untouched — that
+ * file is never rewritten — so a deleted user can remain listed there;
+ * `luopan-deliveries.ts` already skips a recipient who is not in users.yaml,
+ * so a stale reference there is harmless, not a dangling pointer.
+ * @param config - resolved deployment settings.
+ * @param user - login name being removed.
+ * @returns console-owned lane names whose recipient list changed.
+ */
+export function removeLuopanRecipientEverywhere(config: GatewayConfig, user: string): string[] {
+  const { tenantTemplate, luopanRecipients } = loadConsoleSettings(config)
+  if (luopanRecipients === undefined) return []
+  const changed: string[] = []
+  const lanes: Record<string, LuopanRecipientConfig[]> = {}
+  for (const [lane, recipients] of Object.entries(luopanRecipients)) {
+    const next = recipients.filter(recipient => recipient.user !== user)
+    lanes[lane] = next
+    if (next.length !== recipients.length) changed.push(lane)
+  }
+  if (changed.length === 0) return []
+  saveConsoleSettings(config, {
+    ...tenantTemplate === undefined ? {} : { tenantTemplate },
+    luopanRecipients: lanes,
+  })
+  return changed
+}
+
+/**
  * The tenant template directory in force now.
  * @param config - resolved deployment settings.
  * @returns the console value when set, else `tenants.template`; '' means no provisioning.

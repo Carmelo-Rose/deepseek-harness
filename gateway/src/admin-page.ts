@@ -162,7 +162,8 @@ function renderUsers() {
       + '<td>' + (user.running ? '<span class="mono">运行中 :' + user.port + '</span>' : '<span class="dim">未运行</span>') + '</td>'
       + '<td><button class="ghost" data-save-user="' + esc(user.name) + '">保存角色</button> '
       + '<button data-link-user="' + esc(user.name) + '">生成登录链接</button> '
-      + '<button class="ghost" data-reset-user="' + esc(user.name) + '">' + (user.hasPassword ? '重置密码' : '设置密码') + '</button></td></tr>'
+      + '<button class="ghost" data-reset-user="' + esc(user.name) + '">' + (user.hasPassword ? '重置密码' : '设置密码') + '</button> '
+      + '<button class="danger" data-del-user="' + esc(user.name) + '">删除</button></td></tr>'
   }).join('')
   $('users').innerHTML = rows || '<tr><td colspan="6" class="dim">'
     + (state.users.length ? '没有匹配的人。' : 'users.yaml 里还没有人，先在下面导入名单。') + '</td></tr>'
@@ -213,7 +214,7 @@ async function importRoster() {
 }
 
 function linkMessage(link) {
-  return (link.displayName || link.name) + '，你的 DSH 登录链接（' + new Date(link.expiresAt).toLocaleString()
+  return (link.displayName || link.name) + '，你的 Baoluo 登录链接（' + new Date(link.expiresAt).toLocaleString()
     + ' 前有效，只能用一次，请在自己的电脑上打开）：' + link.url
 }
 
@@ -290,6 +291,17 @@ async function resetPassword(name) {
       body: JSON.stringify({ password }),
     })
     say('users-msg', name + ' 的密码已重置。该用户现有的登录 cookie 仍然有效。', 'ok')
+  } catch (error) { say('users-msg', String(error.message), 'err') }
+}
+
+async function deleteUser(name) {
+  if (!confirm('删除用户 ' + name + '？\n\n这会立刻停止 TA 正在运行的后端，并永久删除整个租户目录——工作区、脚本、会话记录、登录凭据，全部清空，不可恢复。\n\n确定要删除吗？')) return
+  try {
+    const result = await api('/__gw/admin/api/users/' + encodeURIComponent(name), { method: 'DELETE' })
+    selected.delete(name)
+    say('users-msg', name + ' 已删除：' + result.done.join('；')
+      + (result.warnings.length ? '；警告：' + result.warnings.join('；') : ''), result.warnings.length ? 'err' : 'ok')
+    await load()
   } catch (error) { say('users-msg', String(error.message), 'err') }
 }
 
@@ -630,6 +642,7 @@ document.addEventListener('click', (event) => {
   }
   if (target.dataset.linkUser) makeLinks([target.dataset.linkUser])
   if (target.dataset.renameUser) renameUser(target.dataset.renameUser)
+  if (target.dataset.delUser) deleteUser(target.dataset.delUser)
   if (target.dataset.copyLink) copyText(linkMessage(issued[Number(target.dataset.copyLink)]), '已复制 ' + (issued[Number(target.dataset.copyLink)].displayName || issued[Number(target.dataset.copyLink)].name) + ' 的链接。')
   if (target.id === 'import-roster') importRoster()
   if (target.id === 'links-selected') makeLinks([...selected])
@@ -672,10 +685,10 @@ export function renderAdminPage(user: string): string {
   return `<!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>DSH 管理台</title><style>${STYLE}</style></head>
+<meta name="referrer" content="no-referrer"><title>Baoluo 管理台</title><style>${STYLE}</style></head>
 <body>
 <header>
-  <h1>DSH 管理台</h1>
+  <h1>Baoluo 管理台</h1>
   <span class="who">当前登录：${escapeHtml(user)}</span>
   <span class="spacer"></span>
   <a href="/">← 返回工作区</a>

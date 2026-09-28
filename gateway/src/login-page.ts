@@ -61,7 +61,7 @@ function page(title: string, body: string): string {
  * @returns a complete HTML document.
  */
 export function renderLoginPage(error?: string, returnTo = ''): string {
-  return page('DSH 登录', `
+  return page('Baoluo 登录', `
   ${error === undefined ? '' : `<p class="error">${escapeHtml(error)}</p>`}
   <form method="post" action="/__gw/login" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='登录中…'">
     <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">
@@ -83,8 +83,8 @@ export function renderLoginPage(error?: string, returnTo = ''): string {
  * @returns a complete HTML document.
  */
 export function renderLinkConfirmPage(label: string, token: string, current?: string): string {
-  return page('DSH 登录', `
-  <h1>登录 DSH</h1>
+  return page('Baoluo 登录', `
+  <h1>登录 Baoluo</h1>
   <p class="sub">这条链接只能用一次。登录后这台电脑会一直保持登录，直到你主动退出。</p>
   ${current === undefined ? '' : `<p class="error">这个浏览器当前登录的是 ${escapeHtml(current)}，继续将切换账号。</p>`}
   <form method="post" action="/__gw/link" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='登录中…'">
@@ -101,7 +101,7 @@ export function renderLinkConfirmPage(label: string, token: string, current?: st
  * @returns a complete HTML document.
  */
 export function renderAccountPage(user: string, returnTo = '', reportDenied = false): string {
-  return page('DSH 账户', `
+  return page('Baoluo 账户', `
   ${reportDenied ? '<p class="error">此账号无法查看该报告，请切换账号。</p>' : ''}
   <p>当前登录：<strong>${escapeHtml(user)}</strong></p>
   <form method="post" action="/__gw/logout?returnTo=${encodeURIComponent(returnTo)}">

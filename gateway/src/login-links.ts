@@ -99,6 +99,21 @@ export function peekLoginLink(config: GatewayConfig, token: string | null | unde
 }
 
 /**
+ * Revoke every outstanding link for one user, e.g. because their account was
+ * just deleted. A no-op when none exist.
+ * @param config - resolved deployment settings.
+ * @param user - login name.
+ */
+export function revokeLoginLinks(config: GatewayConfig, user: string): void {
+  const table = load(config.loginLinksFile)
+  let changed = false
+  for (const [hash, entry] of Object.entries(table)) {
+    if (entry.user === user) { delete table[hash]; changed = true }
+  }
+  if (changed) save(config.loginLinksFile, table)
+}
+
+/**
  * Consume a token: it signs in exactly once.
  * @param config - resolved deployment settings.
  * @param token - the token from the confirm form.
