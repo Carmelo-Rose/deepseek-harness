@@ -55,6 +55,8 @@ Every backend start audits the Workspace registry. An out-of-root record aborts 
 
 A person signs in with a password (`adduser`) or with a one-time login link. A link-only row in `users.yaml` has a `name` (the stable tenant directory and cookie subject), an optional `displayName` shown on gateway pages, and no `password`. In the console, **Import roster** adds people from pasted lines of `login-name display-name [role]` (tabs, commas or spaces, so an Excel paste works); a bad or duplicate line is reported and skipped without stopping the rest, and importing issues no links. Later the admin ticks one or more people and generates their links in one step; the console copies ready-to-send messages that the admin pastes into WeCom. Opening a link on the person's own computer shows a confirm page, and confirming signs them in for `session.maxAgeHours` (at most 8760, one year). The link is consumed by that POST, not by the GET, so a chat app prefetching the URL for a preview does not burn it. A link is single-use, expires after `session.loginLinkHours` (default 72), and issuing another for the same person revokes the previous one. Only SHA-256 digests of outstanding tokens are kept, in `state/login-links.json`. Every issued link is recorded in the audit log.
 
+The gateway session has a fixed lifetime from issuance. If `session.maxAgeHours` increases, a browser with a still-valid shorter cookie receives a replacement cookie on its next authenticated HTTP request; an expired cookie cannot be renewed. Keeping the signing secret and browser origin stable preserves sessions across gateway restarts.
+
 From the command line, `link` adds the person when missing and prints a link; this is how the first admin gets in on a link-only deployment:
 
 ```

@@ -93,11 +93,16 @@ export class Gateway {
     this.server.close()
   }
 
-  /** The subject of a valid gateway session cookie, when present. */
-  private sessionUser(req: IncomingMessage): string | undefined {
+  /** The subject of a valid cookie; a response renews a shorter issued lifetime. */
+  private sessionUser(req: IncomingMessage, res?: ServerResponse): string | undefined {
     const value = readCookie(req.headers.cookie, GATEWAY_COOKIE)
     if (value === undefined) return undefined
-    return verifySession(this.secret, value, this.config.sessionMaxAgeMs)
+    const session = verifySession(this.secret, value, this.config.sessionMaxAgeMs)
+    if (session === undefined) return undefined
+    if (res !== undefined && session.expiresAt - session.issuedAt < this.config.sessionMaxAgeMs) {
+      res.setHeader('set-cookie', serializeSessionCookie(mintSession(this.secret, session.user, this.config.sessionMaxAgeMs)))
+    }
+    return session.user
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -107,7 +112,7 @@ export class Gateway {
     const returnTo = verifyReportReturn(this.secret, returnValue) === undefined ? '' : returnValue!
     if (path === LOGIN_PATH) {
       if (req.method === 'GET' || req.method === 'HEAD') {
-        const current = this.sessionUser(req)
+        const current = this.sessionUser(req, res)
         if (current !== undefined) {
           sendHtml(res, 200, renderAccountPage(labelOf(loadUsers(this.config.usersFile), current), returnTo))
           return
@@ -143,7 +148,7 @@ export class Gateway {
       await handleLuopanDelivery(req, res, { config: this.config, supervisor: this.supervisor })
       return
     }
-    const user = this.sessionUser(req)
+    const user = this.sessionUser(req, res)
     if (user === undefined) {
       this.refuse(req, res, path)
       return
@@ -214,7 +219,7 @@ export class Gateway {
         return
       }
       const users = loadUsers(this.config.usersFile)
-      const current = this.sessionUser(req)
+      const current = this.sessionUser(req, res)
       sendHtml(res, 200, renderLinkConfirmPage(
         labelOf(users, user), token, current === undefined || current === user ? undefined : labelOf(users, current),
       ))
