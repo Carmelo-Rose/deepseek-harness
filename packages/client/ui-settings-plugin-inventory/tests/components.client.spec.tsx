@@ -604,7 +604,7 @@ describe('PluginInventorySettingsTab', () => {
       : undefined
     const list = async () => ({
       entries: [{
-        entryId: 'pipeline', moduleName: '@fixture/pipeline', enabled: true, fiberPhase: 'active',
+        entryId: 'pipeline' as PluginEntryId, moduleName: '@fixture/pipeline', enabled: true, fiberPhase: 'active',
         meta: { title: 'pipeline', description: 'English package text' },
       }],
     } satisfies Snapshot)
