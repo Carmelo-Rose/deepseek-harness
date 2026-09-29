@@ -80,6 +80,7 @@ it('signs out through the gateway POST route as a top-level form', async () => {
   fireEvent.click(screen.getByRole('menuitem', { name: en.signOut }))
   const form = document.querySelector('form')
   expect(form?.method).toBe('post')
-  expect(form?.getAttribute('action')).toBe('/__gw/logout')
+  // Document-relative, so a mount prefix in front of the gateway still reaches /__gw/logout.
+  expect(form?.getAttribute('action')).toBe('__gw/logout')
   expect(submit).toHaveBeenCalledOnce()
 })

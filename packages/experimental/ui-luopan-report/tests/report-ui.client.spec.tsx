@@ -10,6 +10,7 @@ import type { CandidatesPutRequest } from '@deepseek-ai/dsh-experimental-luopan-
 import type { PaneId, SidebarRightTabInfo, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
+import { ReportLink } from '../src/client/ReportLink.tsx'
 import { ReportPanel } from '../src/client/ReportPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -262,5 +263,16 @@ describe('Luopan report sidebar', () => {
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe(eventRow.image)
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  })
+})
+
+describe('ReportLink', () => {
+  it('offers a localized account switch that survives a gateway mount prefix', async () => {
+    render(<ReportLink destination="luopan/report-7" navigate={() => Promise.reject(new Error('not this account'))} t={t} />)
+    const link = await screen.findByRole('link', { name: zh.account })
+    // Document-relative, so a mount in front of the gateway still reaches /__gw/login.
+    expect(link.getAttribute('href')).toBe('__gw/login')
+    expect(screen.getByRole('button', { name: zh.retry })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh.dismiss })).toBeTruthy()
   })
 })
