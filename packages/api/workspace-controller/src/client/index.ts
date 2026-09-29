@@ -20,7 +20,7 @@ export type { IWorkspaces, WorkspaceSource } from './service.ts'
 export type {
   ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId,
   SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, WorkspaceId,
-  WorkspaceInitializeDefaultRequest, WorkspaceView,
+  WorkspaceView,
 } from '../types.ts'
 
 type WorkspaceBaselineFrame = Extract<WorkspaceFollowFrame, { type: 'baseline' }>

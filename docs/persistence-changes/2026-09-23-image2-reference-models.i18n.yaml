@@ -1,6 +1,28 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-23-image2-reference-models.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-09-23-image2-reference-models.md
-2026-09-23-image2-reference-models.md: 98d3325607d2c88dd4e58d81b869ac26da71558b
-2026-09-23-image2-reference-models.zh.md: 79a60c25b17fcc5a7202a54a2e4dad532e362cfd
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-09-23-image2-reference-models:
+  en: 5e45639c16b87229
+  zh: f545e8f0e17954a8
+/2026-09-23-image2-reference-models/summary:
+  en: 032b033860ab4e62
+  zh: baf0dff3918fa33c
+/2026-09-23-image2-reference-models/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-09-23-image2-reference-models/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-09-23-image2-reference-models/compatibility:
+  en: 16ea8020640b3660
+  zh: 6ceeab445b376588
+/2026-09-23-image2-reference-models/verification:
+  en: c1eccba61248aa36
+  zh: 7388eac76d5b7c45
+/2026-09-23-image2-reference-models/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

@@ -1,6 +1,28 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-05-image2-trim-models-and-hd-sizes.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-09-05-image2-trim-models-and-hd-sizes.md
-2026-09-05-image2-trim-models-and-hd-sizes.md: ca7f98d2e91bf43e32df4342f9c6fcd0091870aa
-2026-09-05-image2-trim-models-and-hd-sizes.zh.md: 1f0013361957b152758572217e7592dd3bd53f6b
+/agent-note-trim-image2-to-two-models-and-4k-only-hd:
+  en: fd2e5124e87954d0
+  zh: 0cd287816db4a353
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/problem:
+  en: 51eeefdc738ac7b3
+  zh: 96cc01956483c203
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/decision:
+  en: 727201ba755265dd
+  zh: 1f2a7cb908372749
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/decision/the-gpt-image-2-vip-vendor-encoding:
+  en: 9b8a9b47ea16fb5b
+  zh: 11590b12599b9f64
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/alternatives-considered:
+  en: e3cf122f4a56355b
+  zh: 18a3a07c331afb24
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/consequences:
+  en: 426f29caf5c5c478
+  zh: 3d9f5a528159f29d
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/testing:
+  en: 9900005923963e62
+  zh: bd6c7f4e0fc6a5f9
+/agent-note-trim-image2-to-two-models-and-4k-only-hd/related:
+  en: ab4566313a013717
+  zh: 5e6b191129683946

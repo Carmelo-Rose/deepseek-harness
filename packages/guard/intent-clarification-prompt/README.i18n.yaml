@@ -1,6 +1,58 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/guard/intent-clarification-prompt/README.md
-README.md: f51dd69be7d25d5d71bbb971937ffc20f62aa78b
-README.zh.md: 191d3b7cc687f64abd6147bdb6bd16ebb3c0b981
+/:
+  en: 573a422971010722
+  zh: 726c71e9a958ea84
+/deepseek-ai-dsh-intent-clarification-prompt:
+  en: 377b827434064fb6
+  zh: 6c0d00e74a312603
+/deepseek-ai-dsh-intent-clarification-prompt/summary:
+  en: 82800f56871464c9
+  zh: 712dfe2f88a5ddf0
+/deepseek-ai-dsh-intent-clarification-prompt/table-of-contents:
+  en: 938d4f19f9838848
+  zh: 5f2367e4909d865c
+/deepseek-ai-dsh-intent-clarification-prompt/wiring:
+  en: ac99822b23a4d224
+  zh: 0f82a73e5361cf57
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience:
+  en: 215e7ba838619b7b
+  zh: 215e7ba838619b7b
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-user-language:
+  en: 5f715c6e0bd61910
+  zh: f147499ad00bd16c
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-user-language/what-the-model-sees:
+  en: febd69947f08f3b0
+  zh: f7139505c8249c57
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-user-language/what-the-model-sees/verbatim-section-text:
+  en: aae04b15468b4390
+  zh: ed9617738602de4d
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-user-language/token-effect:
+  en: b232e795a97d6f3c
+  zh: 13cb69f6ce50137e
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-user-language/kv-cache-effect:
+  en: 77ea7518a0f4b969
+  zh: af8429c5543a831e
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-intent-clarification:
+  en: a9d1267f7ddc5393
+  zh: d5fc4fc16c83ac2f
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-intent-clarification/what-the-model-sees:
+  en: febd69947f08f3b0
+  zh: f7139505c8249c57
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-intent-clarification/what-the-model-sees/verbatim-section-text:
+  en: aae04b15468b4390
+  zh: ed9617738602de4d
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-intent-clarification/token-effect:
+  en: b232e795a97d6f3c
+  zh: 13cb69f6ce50137e
+/deepseek-ai-dsh-intent-clarification-prompt/model-experience/system-prompt-section-policy-intent-clarification/kv-cache-effect:
+  en: 77ea7518a0f4b969
+  zh: aeac6c86db48b4cc
+/deepseek-ai-dsh-intent-clarification-prompt/known-limitations-and-deferred-work:
+  en: 6ff399bc555600e9
+  zh: a03bf6fe60b3e464
+/deepseek-ai-dsh-intent-clarification-prompt/known-limitations-and-deferred-work/dev-note:
+  en: f7e8c4682b6b163b
+  zh: 213531decba44de7

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-02-ungrouped-new-session-plus.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-02-ungrouped-new-session-plus.md
-2026-09-02-ungrouped-new-session-plus.md: c97526812f6fb5ee42fc270c0aef30e3bf04abab
-2026-09-02-ungrouped-new-session-plus.zh.md: 0a4d95e36462c815d2719e53918a08c96c2a4d34
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session:
+  en: 31f4878aca6ed8c3
+  zh: 2c0e24d5fda2df29
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session/problem:
+  en: d0c087fd2b8dd107
+  zh: 7e2dee02f7baf5d9
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session/decision:
+  en: 7e2d0876596acfac
+  zh: 992968f3b540536d
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session/alternatives-considered:
+  en: 2701ae37ca317c6e
+  zh: 0e5efdb36a3a76ad
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session/consequences:
+  en: 5823f75dd2e9c1c5
+  zh: 3683b6fea5e049bb
+/agent-note-ungrouped-new-session-action-creates-a-scratch-session/testing:
+  en: 1826e2107a5c190f
+  zh: c89df2c1742e9902

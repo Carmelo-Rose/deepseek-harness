@@ -222,8 +222,8 @@ describe('Image2HistoryDialog', () => {
     const click = vi.fn()
     const anchor = document.createElement('a')
     anchor.click = click
-    const create = vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
-      tag === 'a' ? anchor : document.createElementNS('http://www.w3.org/1999/xhtml', tag))
+    const create = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) =>
+      tag === 'a' ? anchor : document.createElementNS('http://www.w3.org/1999/xhtml', tag)) as typeof document.createElement)
     const loadImage = vi.fn(async () => 'blob:full')
     show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
     fireEvent.click(await screen.findByRole('button', { name: '下载：一只猫' }))

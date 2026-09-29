@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-image2-admit-sniff-media-type.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-15-image2-admit-sniff-media-type.md
-2026-09-15-image2-admit-sniff-media-type.md: b479b2e1acef70385e7946f2e30d46d0f40e2ed5
-2026-09-15-image2-admit-sniff-media-type.zh.md: 8f5b180ea54e5d13a421f8e7d941a5e8ba833f53
+/agent-note-image2-admit-uses-sniffed-media-type:
+  en: 9d04f54c547206a3
+  zh: aedabcadb97d351b
+/agent-note-image2-admit-uses-sniffed-media-type/problem:
+  en: 887d42964105a3f9
+  zh: 6d017e59a582bec9
+/agent-note-image2-admit-uses-sniffed-media-type/decision:
+  en: 9ec8dfdc8c78e59d
+  zh: 5590d74c9216cdbe
+/agent-note-image2-admit-uses-sniffed-media-type/alternatives-considered:
+  en: d4cc49b67a36b0af
+  zh: 696ab10891fd7546
+/agent-note-image2-admit-uses-sniffed-media-type/consequences:
+  en: a10426ea367d0eef
+  zh: 6007f6b6a98598c3
+/agent-note-image2-admit-uses-sniffed-media-type/testing:
+  en: dfbef8edb6a0465a
+  zh: ec44ad4251fbd166

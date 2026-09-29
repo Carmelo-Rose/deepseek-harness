@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-image2-scarf-studio-fold-template.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-15-image2-scarf-studio-fold-template.md
-2026-09-15-image2-scarf-studio-fold-template.md: 053242f40b194e39fe9c0763f5819d8f701758d3
-2026-09-15-image2-scarf-studio-fold-template.zh.md: be8a78dacee49b67809272ee680143511cc3a189
+/agent-note-image2-scarf-studio-fold-template:
+  en: 3722b97b22ec68ae
+  zh: b1030b8dcb6b870d
+/agent-note-image2-scarf-studio-fold-template/problem:
+  en: 8bc7fc0e2b7d7dcd
+  zh: da72d4fb51b8a873
+/agent-note-image2-scarf-studio-fold-template/decision:
+  en: 7111504898165036
+  zh: 3dc84dd45367849c
+/agent-note-image2-scarf-studio-fold-template/alternatives-considered:
+  en: d830db7e27ade66b
+  zh: 0a1ab33180681b23
+/agent-note-image2-scarf-studio-fold-template/consequences:
+  en: 599afdce056fe479
+  zh: b00ecf29913db8a2

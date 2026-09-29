@@ -1,6 +1,67 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/interaction/entitlement-policy/README.md
-README.md: 08fb6cb90c58ef2cdd4a5baffa83c9a6d4e45b41
-README.zh.md: a28cea1a638ce757f38890f8cfb163b3d2eda4e6
+/:
+  en: 417d9f0d097eb502
+  zh: 13330fb046809f0f
+/deepseek-ai-dsh-entitlement-policy:
+  en: 83000aecd829a4d0
+  zh: 968b981874d37629
+/deepseek-ai-dsh-entitlement-policy/summary:
+  en: 7feed24c35c9f098
+  zh: e3f491759e10bb8d
+/deepseek-ai-dsh-entitlement-policy/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 5452fccb37762c88
+/deepseek-ai-dsh-entitlement-policy/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/deepseek-ai-dsh-entitlement-policy/use-this-package/when-to-choose-it:
+  en: d1ef04fcecaa4bb4
+  zh: 8b2539c3105db359
+/deepseek-ai-dsh-entitlement-policy/use-this-package/minimal-configuration:
+  en: b191192e249f68ec
+  zh: 1c69cf8ba287c68d
+/deepseek-ai-dsh-entitlement-policy/use-this-package/declaring-a-key:
+  en: 86d2dfcf3def8b01
+  zh: 8bfa1f90fd8ee879
+/deepseek-ai-dsh-entitlement-policy/use-this-package/daily-limits:
+  en: c820a4010b4c11db
+  zh: 348b42067f547361
+/deepseek-ai-dsh-entitlement-policy/use-this-package/failures-and-recovery:
+  en: 8c4c2cd36390fb4a
+  zh: d7b9d732a4321a42
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation:
+  en: f2eb53c7e4872565
+  zh: 8c666cb864392591
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation/narrowing-not-defining:
+  en: 500da913655215dd
+  zh: f87471b4515a364d
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation/where-a-decision-is-enforced:
+  en: aef08581f41e5c34
+  zh: a6dbcc492dcb0ccb
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation/the-usage-domain:
+  en: 855a14b34df5c353
+  zh: 023b4d662df3ce4e
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation/the-wire-view:
+  en: f733a30f6afa30d4
+  zh: 24af8789384a5f29
+/deepseek-ai-dsh-entitlement-policy/understand-the-implementation/source-map:
+  en: ecb253366a97b320
+  zh: f37292fc9d31bf77
+/deepseek-ai-dsh-entitlement-policy/further-exploration:
+  en: cf8280a010b34f4d
+  zh: eff2254b31747a21
+/deepseek-ai-dsh-entitlement-policy/model-experience:
+  en: dc0d55ba2a8e89de
+  zh: c35c5356f84bad7e
+/deepseek-ai-dsh-entitlement-policy/model-experience/kv-cache-effect:
+  en: 7f12ca92e7722f98
+  zh: 76d9453e16beec32
+/deepseek-ai-dsh-entitlement-policy/known-limitations-and-deferred-work:
+  en: 9bf7d451354c7c96
+  zh: 5bb2b1630890f8ab
+/deepseek-ai-dsh-entitlement-policy/known-limitations-and-deferred-work/dev-note:
+  en: e62b63d9a6cfedbf
+  zh: 67b313ad066d32bb

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-25-video-to-prompt-keeps-turn-open.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-25-video-to-prompt-keeps-turn-open.md
-2026-09-25-video-to-prompt-keeps-turn-open.md: bd53f2b2d60e33b2b48543f82864cc5cb3085b2f
-2026-09-25-video-to-prompt-keeps-turn-open.zh.md: 33443bdace5079b6f2d68b08ff7161c42dc30efd
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model:
+  en: 9ba1e6d1046cb7b2
+  zh: cdce3d07ecee24a3
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model/problem:
+  en: 86cf6d13d27118cd
+  zh: d3a33372d07b4ac2
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model/decision:
+  en: 960439677d046f13
+  zh: 86c58a035c9f0c41
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model/alternatives-considered:
+  en: 181be63dcb1b578e
+  zh: b6027d86580b41ec
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model/consequences:
+  en: 554deb5593cdec77
+  zh: f53bc5d064982d79
+/agent-note-video-reverse-prompt-leaves-the-turn-to-the-session-model/testing:
+  en: 362be4de7479d636
+  zh: 33bbcf8cc6214b60

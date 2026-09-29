@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-27-product-pipeline-stage-timing.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-27-product-pipeline-stage-timing.md
-2026-08-27-product-pipeline-stage-timing.md: 5a9a9b36525afd1f8f1318b2dc7510c632bdde19
-2026-08-27-product-pipeline-stage-timing.zh.md: bb0f6606169887b1e24e02dfe371921cd40eda94
+/agent-note-product-pipeline-stage-timing-logs:
+  en: 28ab348b219d4fc1
+  zh: 1ba9bcedd3f18f9a
+/agent-note-product-pipeline-stage-timing-logs/problem:
+  en: acda4b34c4e22dfe
+  zh: 0c6926a930025f0c
+/agent-note-product-pipeline-stage-timing-logs/decision:
+  en: 0d8640bfc2f00d34
+  zh: 9311f60f8b81b812
+/agent-note-product-pipeline-stage-timing-logs/alternatives-considered:
+  en: 3d8d27bc41bd2a98
+  zh: f4a4d7b61b80c048
+/agent-note-product-pipeline-stage-timing-logs/consequences:
+  en: a3442b39a129a647
+  zh: 4e1657893a9405ee

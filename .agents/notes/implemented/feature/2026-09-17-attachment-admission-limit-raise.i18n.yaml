@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-17-attachment-admission-limit-raise.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-17-attachment-admission-limit-raise.md
-2026-09-17-attachment-admission-limit-raise.md: 24ef5a1ec104f5a7795f1fe249930224aec7df03
-2026-09-17-attachment-admission-limit-raise.zh.md: 4185f2fee7722f7e9b0a01141bf2612741eff995
+/agent-note-raise-local-attachment-image-admission-defaults:
+  en: c08533c01d81354a
+  zh: 71a5fd35d3439b22
+/agent-note-raise-local-attachment-image-admission-defaults/problem:
+  en: f18c0749baeb8191
+  zh: 0eac622f9a5fbded
+/agent-note-raise-local-attachment-image-admission-defaults/decision:
+  en: f2a3bc2f898d8b7c
+  zh: b019e9e4262dc97d
+/agent-note-raise-local-attachment-image-admission-defaults/alternatives-considered:
+  en: 91b8beee552d4ed0
+  zh: 856088196e549b74
+/agent-note-raise-local-attachment-image-admission-defaults/consequences:
+  en: d44452192d3dfde0
+  zh: d04e729c86d358e2

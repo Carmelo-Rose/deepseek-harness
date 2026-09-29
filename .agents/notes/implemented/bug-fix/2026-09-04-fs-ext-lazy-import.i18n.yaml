@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-04-fs-ext-lazy-import.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-04-fs-ext-lazy-import.md
-2026-09-04-fs-ext-lazy-import.md: 111976caa709436025937b3e5ddd31a75ff5f45b
-2026-09-04-fs-ext-lazy-import.zh.md: 4523b20f568f19a0691f82c571b35853ebdb71fe
+/agent-note-lazy-fs-ext-import-keeps-the-session-lease-loadable-on-windows:
+  en: fdfc918cae9ee7fd
+  zh: ff1bb20c333c1b63
+/agent-note-lazy-fs-ext-import-keeps-the-session-lease-loadable-on-windows/problem:
+  en: 1634cf25541008ae
+  zh: 7ced59c89349ef47
+/agent-note-lazy-fs-ext-import-keeps-the-session-lease-loadable-on-windows/decision:
+  en: ca39f83d0e7ef465
+  zh: ef01e03790fddf56
+/agent-note-lazy-fs-ext-import-keeps-the-session-lease-loadable-on-windows/alternatives-considered:
+  en: f800043017ec4f22
+  zh: 88d43875233268dd
+/agent-note-lazy-fs-ext-import-keeps-the-session-lease-loadable-on-windows/consequences:
+  en: 575b57bb756bf310
+  zh: 03dc9127dcf3f87c

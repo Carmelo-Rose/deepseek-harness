@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for lan-managed-workspaces.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/lan-managed-workspaces.md
-lan-managed-workspaces.md: 44960d7949635506ccc2fca9bafb8c3b4995ef28
-lan-managed-workspaces.zh.md: ae288a8014eac6338afde0f87ffb75b37c66a3df
+/lan-managed-workspaces:
+  en: efbad9381df2abe5
+  zh: 86ff697a254c72ff
+/lan-managed-workspaces/directory-layout:
+  en: ba642eb298765e00
+  zh: b4235e64ca10f4d6
+/lan-managed-workspaces/directory-layout/deployment-data-root:
+  en: f7ecb5a29f8e7de4
+  zh: 7bf71ea8cda8c69d
+/lan-managed-workspaces/browser-behavior:
+  en: b2154f91a7f151e9
+  zh: b4f48fd12b797ddf
+/lan-managed-workspaces/deletion-and-recovery:
+  en: f44a7f97794e6f13
+  zh: 92b1a2052c0ceae5
+/lan-managed-workspaces/startup-audit:
+  en: 8019ca2d138c6e7f
+  zh: b3ce4d771c82e68a
+/lan-managed-workspaces/signing-in:
+  en: f5baa151f6918645
+  zh: 5b8eaa8ce602b11d
+/lan-managed-workspaces/admin-console:
+  en: 713fad49dcf1693c
+  zh: b353aafa41068281
+/lan-managed-workspaces/security-limits:
+  en: 2c07584693951dc4
+  zh: 1edbd73bb1cc6445

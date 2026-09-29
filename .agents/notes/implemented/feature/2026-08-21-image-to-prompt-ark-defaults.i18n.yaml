@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-image-to-prompt-ark-defaults.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-ark-defaults.md
-2026-08-21-image-to-prompt-ark-defaults.md: 246bd4cf419b71aa9f9d6ef5473566a5b8c3f9a4
-2026-08-21-image-to-prompt-ark-defaults.zh.md: 4f18d9197a32fd64f6d9ed04c1359ff7cd31bde3
+/agent-note-image-to-prompt-ark-defaults:
+  en: 6abc9e14738acad8
+  zh: ac88dc34c36df2c1
+/agent-note-image-to-prompt-ark-defaults/problem:
+  en: dce2ee30e963fa43
+  zh: 8565a8ec5be5facf
+/agent-note-image-to-prompt-ark-defaults/decision:
+  en: c7e62181a401cda0
+  zh: 93f9301e703deb9c
+/agent-note-image-to-prompt-ark-defaults/alternatives-considered:
+  en: 46a9500a7441fcd4
+  zh: 82250cfc25fcf72f
+/agent-note-image-to-prompt-ark-defaults/consequences:
+  en: 85188c98ffd7d1b5
+  zh: ba0a610fe81d58c6

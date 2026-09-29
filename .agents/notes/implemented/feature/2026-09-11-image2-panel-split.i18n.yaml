@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-image2-panel-split.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-11-image2-panel-split.md
-2026-09-11-image2-panel-split.md: e854afe1fe7da7e77b0c280cee95e032fbb644da
-2026-09-11-image2-panel-split.zh.md: 593350a8317ca0ea22dbd59a32f1c9d9b48694b7
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery:
+  en: 59ffdc49b1436ef1
+  zh: 3d5ca3b6e1bf6d68
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/problem:
+  en: 0ced53ed0ce25f91
+  zh: a9cdb41ef549700f
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/decision:
+  en: 2dcd5d9389015646
+  zh: d12d85994b7c8b89
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/decision/detection-is-geometric-and-says-so-when-it-cannot-read-a-layout:
+  en: 6273011d3cf5e6c9
+  zh: 0d17f2ea69e11fe2
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/decision/the-confirmation-and-what-a-late-answer-may-not-do:
+  en: a751737aeb4dae74
+  zh: b9c69966dd475625
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/decision/detection-proposes-the-reader-may-overrule-it:
+  en: dd12b984681cca52
+  zh: c5d71b050dab9c25
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/decision/where-it-does-not-appear:
+  en: b9ce4e90e33ebe57
+  zh: 173957ddf943732b
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/alternatives-considered:
+  en: 6e4591338acd0542
+  zh: e10ee456ed9c01a7
+/agent-note-a-generated-collage-is-split-into-its-panels-from-the-gallery/consequences:
+  en: fd87c1174d574bf3
+  zh: e2a1e11a63f6d018

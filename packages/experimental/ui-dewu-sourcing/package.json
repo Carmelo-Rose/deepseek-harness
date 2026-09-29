@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-ui-dewu-sourcing",
   "description": "Web composer entry for mixed 1688 catalog and product-link Dewu sourcing",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.0-rc.1",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",

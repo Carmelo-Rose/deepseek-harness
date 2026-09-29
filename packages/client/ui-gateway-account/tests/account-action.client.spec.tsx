@@ -29,7 +29,7 @@ function serveWhoami(account?: GatewayAccount) {
  * @param props - column state and the seat's settings opener.
  */
 function mount(copy: typeof en | typeof zh, props: { wide: boolean; openSettings: () => void }): void {
-  render(<AccountAction {...({} as GlobalStandardProps)} openOnboarding={() => {}} {...props}
+  render(<AccountAction {...({} as GlobalStandardProps)} openOnboarding={() => {}} settingsOpen={false} {...props}
     t={key => key in copy ? copy[key as GatewayAccountKey] : key} />)
 }
 

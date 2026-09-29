@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-03-image-to-prompt-web-promotion.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-03-image-to-prompt-web-promotion.md
-2026-09-03-image-to-prompt-web-promotion.md: cf19716c6483dd93e0f2182ac654a3b770dd1ba0
-2026-09-03-image-to-prompt-web-promotion.zh.md: be869c2efd80fc41da1af2166f4dc9ce46834701
+/agent-note-image-to-prompt-web-promotion:
+  en: 119a30a7f3f12967
+  zh: fa7e2e620e9fbb45
+/agent-note-image-to-prompt-web-promotion/problem:
+  en: 9785921908b3ff7c
+  zh: 870861b63f62b7cb
+/agent-note-image-to-prompt-web-promotion/decision:
+  en: b2b1d76d69e1af00
+  zh: 1a21c5b9cb60de42
+/agent-note-image-to-prompt-web-promotion/alternatives-considered:
+  en: 85176aed3329223c
+  zh: 2cb276222399a1bb
+/agent-note-image-to-prompt-web-promotion/consequences:
+  en: b8cc59e8895dea20
+  zh: bba9e900679383b4

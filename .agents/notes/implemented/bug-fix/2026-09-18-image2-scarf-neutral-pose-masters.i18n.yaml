@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-18-image2-scarf-neutral-pose-masters.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-18-image2-scarf-neutral-pose-masters.md
-2026-09-18-image2-scarf-neutral-pose-masters.md: 4bda4f3747ae7f30b2ad81ce80c48dd763dbee24
-2026-09-18-image2-scarf-neutral-pose-masters.zh.md: c6b478b98b4abf430aecb5db26774db09466bb7a
+/agent-note-image2-scarf-pose-masters-are-neutral-blanks:
+  en: 61a00f1660baf9b4
+  zh: d379135cc0122b2e
+/agent-note-image2-scarf-pose-masters-are-neutral-blanks/problem:
+  en: 064fae56a6682951
+  zh: 1469e1f217b0b37a
+/agent-note-image2-scarf-pose-masters-are-neutral-blanks/decision:
+  en: 0ad8d4b8905b1a17
+  zh: 37a17d802aed3ae9
+/agent-note-image2-scarf-pose-masters-are-neutral-blanks/alternatives-considered:
+  en: 0b384e973bb13b6a
+  zh: 3d4560e44fa20f30
+/agent-note-image2-scarf-pose-masters-are-neutral-blanks/consequences:
+  en: 20fa741185999bc6
+  zh: 872a8a8b3a20fe53

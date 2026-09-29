@@ -1,6 +1,58 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/luopan-report/README.md
-README.md: 2454c0d7b979726075240433ca7e89c90a151f3f
-README.zh.md: e3c16cf8d739d146747f5cac54600e02eb1138c1
+/:
+  en: 2314569b71fb67db
+  zh: 753f61f8b94e5117
+/deepseek-ai-dsh-experimental-luopan-report:
+  en: 5697a1db46dc77c4
+  zh: ca072f6f321b27a8
+/deepseek-ai-dsh-experimental-luopan-report/summary:
+  en: d737e37e0618a45d
+  zh: 48d246536c429516
+/deepseek-ai-dsh-experimental-luopan-report/table-of-contents:
+  en: e94569dd239842d7
+  zh: 36b7cf148501541f
+/deepseek-ai-dsh-experimental-luopan-report/route:
+  en: f0e0b7295cabffd3
+  zh: 8b5bfd3da6578cee
+/deepseek-ai-dsh-experimental-luopan-report/delivery-flow:
+  en: 4318a2e00687768c
+  zh: 400926b777958e6d
+/deepseek-ai-dsh-experimental-luopan-report/config:
+  en: c95b27e32de020d8
+  zh: 5f91a67f2c8cdc5b
+/deepseek-ai-dsh-experimental-luopan-report/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/batch-delivery:
+  en: 2e70011e40321f38
+  zh: 600abae506510451
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/batch-delivery/what-the-model-sees:
+  en: 9df30e9da99ae34b
+  zh: 708f51bff279edb8
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/batch-delivery/token-effect:
+  en: 2d363bf5b142002f
+  zh: 619798534419abb2
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/batch-delivery/kv-cache-effect:
+  en: 7aafdf9fcd3fc5e9
+  zh: e234c34233aaf05e
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/report-reads:
+  en: 05f2f1f44c842c1e
+  zh: 66e051137d42dfa6
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/report-reads/what-the-model-sees:
+  en: 32453fc754528143
+  zh: be34beee51b667d3
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/report-reads/token-effect:
+  en: a73bdc99aa34ce09
+  zh: 98d7e0fc9dc10823
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/report-reads/kv-cache-effect:
+  en: 19cbe3960281ca2e
+  zh: abea83e2096ea9e5
+/deepseek-ai-dsh-experimental-luopan-report/known-limitations-and-deferred-work:
+  en: b67aeb03048ee7b1
+  zh: 42488ff5f40cd876
+/deepseek-ai-dsh-experimental-luopan-report/known-limitations-and-deferred-work/dev-note:
+  en: 08c69cc6e31d4ddb
+  zh: e7fc8612ee75f681

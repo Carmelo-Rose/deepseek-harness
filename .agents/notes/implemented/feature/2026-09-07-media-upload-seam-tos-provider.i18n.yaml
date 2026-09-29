@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-07-media-upload-seam-tos-provider.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-07-media-upload-seam-tos-provider.md
-2026-09-07-media-upload-seam-tos-provider.md: 1dd1e20bca7520bd9539e1ae1867b8493f91975d
-2026-09-07-media-upload-seam-tos-provider.zh.md: a5e9df9f01806133c78ab74d4c2db06ad98b6d59
+/agent-note-media-upload-seam-tos-provider-and-douyin-browser-resolution:
+  en: 1707a08388ea20a3
+  zh: b1a3eaff793d4b3a
+/agent-note-media-upload-seam-tos-provider-and-douyin-browser-resolution/problem:
+  en: f47b85aeaa8a4c94
+  zh: 72abf096f564c70f
+/agent-note-media-upload-seam-tos-provider-and-douyin-browser-resolution/decision:
+  en: fc36ecbfbfea699c
+  zh: 2dcc545843a0ffae
+/agent-note-media-upload-seam-tos-provider-and-douyin-browser-resolution/alternatives-considered:
+  en: 9c16259a0361727c
+  zh: 50b2687f207f515a
+/agent-note-media-upload-seam-tos-provider-and-douyin-browser-resolution/consequences:
+  en: 8a4781bf3cd73f2e
+  zh: 4a22eac70dda6d8d

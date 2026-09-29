@@ -1,6 +1,55 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/tool-luopan/README.md
-README.md: fbacf67bc011f7877b72e031226975c40f333dee
-README.zh.md: 19e419e276a67e4d838887ddea12e10cca4c6d88
+/:
+  en: 7d8e7ab3cb73072a
+  zh: 1594213f4c9ae018
+/deepseek-ai-dsh-experimental-tool-luopan:
+  en: 4971c66452bbf9a9
+  zh: d6b75caa0f474f2a
+/deepseek-ai-dsh-experimental-tool-luopan/summary:
+  en: e49e74faecb93ff4
+  zh: a5358e027d2f6006
+/deepseek-ai-dsh-experimental-tool-luopan/table-of-contents:
+  en: d1622d23c9788064
+  zh: e8cca7f4cec826dc
+/deepseek-ai-dsh-experimental-tool-luopan/tools:
+  en: 7617175e48b1f78c
+  zh: ad0a4f70f2a8b81d
+/deepseek-ai-dsh-experimental-tool-luopan/config:
+  en: 8a9b0c668d2f3294
+  zh: 44b47fa1d7cc9b18
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-schema/what-the-model-sees:
+  en: 9abfac4ae676912e
+  zh: ec51860a993409e8
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-schema/token-effect:
+  en: c39ad8da495db000
+  zh: b3ac7cac96b2c94d
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-schema/kv-cache-effect:
+  en: 1a67b2cfbc6fbff3
+  zh: 1c49a1a75c2d7e1a
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-result:
+  en: f8ffc2b983f05ffc
+  zh: 8573891441963be4
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-result/what-the-model-sees:
+  en: 056436bfbad57f2e
+  zh: 8bb9f9bb9f842dbb
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-result/token-effect:
+  en: 9b69bed2c4411777
+  zh: 1409f481cec35332
+/deepseek-ai-dsh-experimental-tool-luopan/model-experience/tool-result/kv-cache-effect:
+  en: 8484cd2f59d7eb46
+  zh: d0aa6e4ee7d8c2ec
+/deepseek-ai-dsh-experimental-tool-luopan/known-limitations-and-deferred-work:
+  en: d9469c2d255291ec
+  zh: c565d0c67e7d58c8
+/deepseek-ai-dsh-experimental-tool-luopan/known-limitations-and-deferred-work/dev-note:
+  en: a02997ebc46a9d81
+  zh: a49c40ccb539d771

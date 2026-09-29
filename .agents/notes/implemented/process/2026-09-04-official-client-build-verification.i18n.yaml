@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-04-official-client-build-verification.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-09-04-official-client-build-verification.md
-2026-09-04-official-client-build-verification.md: 78e7932bda4fb25f70f918056b83ecdaac6a0606
-2026-09-04-official-client-build-verification.zh.md: c64deccf0777c6ad5a87fcf3bcac0519af80e9da
+/agent-note-verify-official-client-build-deployment-gate:
+  en: 518be9b026cc6ed6
+  zh: 52e668382ffce593
+/agent-note-verify-official-client-build-deployment-gate/problem:
+  en: cc0a73ccbc557724
+  zh: 9abf99503f6d9d1f
+/agent-note-verify-official-client-build-deployment-gate/decision:
+  en: bb7c5aa56d871f32
+  zh: 1270815692814542
+/agent-note-verify-official-client-build-deployment-gate/alternatives-considered:
+  en: 85b07d87dcbcf325
+  zh: d2e6e476fc7b510d
+/agent-note-verify-official-client-build-deployment-gate/consequences:
+  en: 011203467b07b93c
+  zh: 1a1d5e3d713e3f1d

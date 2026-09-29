@@ -1,6 +1,28 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-session-image-display-variant.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-11-session-image-display-variant.md
-2026-09-11-session-image-display-variant.md: 186ae35d61fc5e06b0a31c9bfc470b17ed4df90e
-2026-09-11-session-image-display-variant.zh.md: b13aec3d9f6b0cd3ebc91a8bcd29b05e5b675ffa
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one:
+  en: b7b909b258dd853b
+  zh: cdb92cc1b5ac5983
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/problem:
+  en: e1c62fb4a826fbf2
+  zh: e34a7041445ed4e0
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/decision:
+  en: 149ce00c1accee54
+  zh: 32e139146b767155
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/decision/the-budget-is-set-on-the-short-edge:
+  en: 0b9da335b2be2d09
+  zh: 7e9d2798598f9b67
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/decision/which-version-each-caller-asks-for:
+  en: 25c1caf842d228ae
+  zh: 5e2eefe22ec803ab
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/decision/what-the-cache-now-owns:
+  en: 22b0eb216fcab74f
+  zh: 973a27819564793a
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/alternatives-considered:
+  en: 70babd351ec9c04f
+  zh: aca26ee34f661366
+/agent-note-session-images-are-read-as-a-display-version-or-the-stored-one/consequences:
+  en: e423ba90e5398690
+  zh: 93794910ba7a1a52

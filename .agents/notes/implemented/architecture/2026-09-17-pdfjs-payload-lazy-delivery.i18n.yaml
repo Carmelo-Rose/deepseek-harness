@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-17-pdfjs-payload-lazy-delivery.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-17-pdfjs-payload-lazy-delivery.md
-2026-09-17-pdfjs-payload-lazy-delivery.md: c949e668bb792186a526e266372369c75757693c
-2026-09-17-pdfjs-payload-lazy-delivery.zh.md: 658715cbfa6df48b6e40398e564dfc6b0c5aeb66
+/agent-note-pdf-js-runtime-payload-moved-out-of-the-client-bundle:
+  en: 94e5c932da1221ed
+  zh: dcc58448c4a97260
+/agent-note-pdf-js-runtime-payload-moved-out-of-the-client-bundle/problem:
+  en: 6529feb7a046f15c
+  zh: 47d184f6831b3735
+/agent-note-pdf-js-runtime-payload-moved-out-of-the-client-bundle/decision:
+  en: 55002d7dee6b3cf2
+  zh: a73823cf9e3e54ac
+/agent-note-pdf-js-runtime-payload-moved-out-of-the-client-bundle/alternatives-considered:
+  en: f6e0927b83e20ba6
+  zh: b212a4d4aeb385d8
+/agent-note-pdf-js-runtime-payload-moved-out-of-the-client-bundle/consequences:
+  en: f0e9f76f59ca7c20
+  zh: a013f5f1914dbc86

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-22-image2-attachment-authorization.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-22-image2-attachment-authorization.md
-2026-08-22-image2-attachment-authorization.md: 7c7aac4c92dda42f1e9957dca41c1d1dbc24ca58
-2026-08-22-image2-attachment-authorization.zh.md: 0afd681e4c2d835341bfb010930600dfad47926e
+/agent-note-image2-attachment-authorization:
+  en: c25d7ef37785d062
+  zh: 78119f4f4c1b5825
+/agent-note-image2-attachment-authorization/problem:
+  en: f0f4dc7b5a511752
+  zh: 6394589551575097
+/agent-note-image2-attachment-authorization/decision:
+  en: dfd2e82239753484
+  zh: fb43ec9f6ba302de
+/agent-note-image2-attachment-authorization/alternatives-considered:
+  en: 2fb3614dc710d465
+  zh: 03bef94b3172c3be
+/agent-note-image2-attachment-authorization/consequences:
+  en: 0ead6dd606db6899
+  zh: 664ff4ea86f3f1d0
+/agent-note-image2-attachment-authorization/testing:
+  en: 73440e12dce388b7
+  zh: 127cd93b2e808224

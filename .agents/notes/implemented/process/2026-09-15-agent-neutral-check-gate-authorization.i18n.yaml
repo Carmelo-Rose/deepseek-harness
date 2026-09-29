@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-agent-neutral-check-gate-authorization.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-09-15-agent-neutral-check-gate-authorization.md
-2026-09-15-agent-neutral-check-gate-authorization.md: 1705900096723da67a4cb151c481ab867fad9a02
-2026-09-15-agent-neutral-check-gate-authorization.zh.md: 26f411c41b852645bfa0da2b3cc8bbdba68fd3c2
+/agent-note-agent-neutral-check-gate-authorization:
+  en: ab9ab152fc9824ca
+  zh: 2bcc72beb556036c
+/agent-note-agent-neutral-check-gate-authorization/problem:
+  en: 275b9d977b0f09c9
+  zh: 77bf0ae4c18ccd40
+/agent-note-agent-neutral-check-gate-authorization/decision:
+  en: 6f298f9f9bc63749
+  zh: c1486033193cd54e
+/agent-note-agent-neutral-check-gate-authorization/alternatives-considered:
+  en: b1f4eab6f36e885f
+  zh: 6ed8fa80fd73b737
+/agent-note-agent-neutral-check-gate-authorization/consequences:
+  en: cd23336ee515d2d1
+  zh: d46488a3e0607e90
+/agent-note-agent-neutral-check-gate-authorization/verification:
+  en: 7fb0b9863f201ed8
+  zh: 2aee01691c455708

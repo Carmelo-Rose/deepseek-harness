@@ -1,6 +1,40 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-video-to-prompt/README.md
-README.md: 677269cb12cc3d1a9dab30ba120b0d22142c17b9
-README.zh.md: 20d7ce376856e60a7135c5581899671d3f5708ac
+/:
+  en: f86107c8faba16a9
+  zh: ad204257ce3e4ddc
+/deepseek-ai-dsh-ui-video-to-prompt:
+  en: a51d069b3013624c
+  zh: 77d46f5773c2bb75
+/deepseek-ai-dsh-ui-video-to-prompt/summary:
+  en: 9ebf924f99a9e909
+  zh: 6938c929b9588b9b
+/deepseek-ai-dsh-ui-video-to-prompt/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: fcb8aebace5f460f
+/deepseek-ai-dsh-ui-video-to-prompt/use-this-package:
+  en: bfe0ca18dc81f654
+  zh: df8aea48f88b381c
+/deepseek-ai-dsh-ui-video-to-prompt/use-this-package/when-to-choose-it:
+  en: 3796db54b6b7d84f
+  zh: 30becbb8e393c0a0
+/deepseek-ai-dsh-ui-video-to-prompt/understand-the-implementation:
+  en: 130c96c9a7d87400
+  zh: 80159cf2b583af89
+/deepseek-ai-dsh-ui-video-to-prompt/further-exploration:
+  en: 4771635d8bc0ed07
+  zh: c5fb31cd0655caf2
+/deepseek-ai-dsh-ui-video-to-prompt/model-experience:
+  en: 3e30e6b3bbfe5209
+  zh: f387be2d80950b01
+/deepseek-ai-dsh-ui-video-to-prompt/model-experience/kv-cache-effect:
+  en: 12b19b6ed73595b2
+  zh: d77a621aa93e1e3c
+/deepseek-ai-dsh-ui-video-to-prompt/known-limitations-and-deferred-work:
+  en: c4b57d3bb6fdcbef
+  zh: 99e163946e597a25
+/deepseek-ai-dsh-ui-video-to-prompt/known-limitations-and-deferred-work/dev-note:
+  en: 21cb8899798f6e29
+  zh: 2560e7c3729dff07

@@ -1,6 +1,52 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-workspace-managed/README.md
-README.md: 79e19fae5ed3774d548792843360d430ee1ddd62
-README.zh.md: 2c340d17a3668fa748c5f14f35adce028b2b4373
+/:
+  en: 7e2be8d2cf6af428
+  zh: ee542c2b37185aa3
+/deepseek-ai-dsh-client-ui-workspace-managed:
+  en: 843e6c45698ebd12
+  zh: ce326cce02793cbb
+/deepseek-ai-dsh-client-ui-workspace-managed/summary:
+  en: f3f1cc99b373da7d
+  zh: f192e2201482a5a9
+/deepseek-ai-dsh-client-ui-workspace-managed/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-workspace-managed/use-this-package:
+  en: dacc9272b53be79d
+  zh: 6237cbacc2ce23b1
+/deepseek-ai-dsh-client-ui-workspace-managed/use-this-package/when-to-choose-it:
+  en: 399b10befc07e8a5
+  zh: f5db2331d40dff4d
+/deepseek-ai-dsh-client-ui-workspace-managed/use-this-package/minimal-configuration:
+  en: 1291348a19df2875
+  zh: afd71e8946e511ff
+/deepseek-ai-dsh-client-ui-workspace-managed/understand-the-implementation:
+  en: 22943e650ad86c1c
+  zh: a852354e62ec8959
+/deepseek-ai-dsh-client-ui-workspace-managed/further-exploration:
+  en: 9de72a5ffd0fd28b
+  zh: e552eaafa11267d1
+/deepseek-ai-dsh-client-ui-workspace-managed/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-workspace-managed/model-experience/managed-workspace-dialog:
+  en: b987c1ae45db4c56
+  zh: 322f87894bcb5ca3
+/deepseek-ai-dsh-client-ui-workspace-managed/model-experience/managed-workspace-dialog/what-the-model-sees:
+  en: 9d5d49ddde2bd240
+  zh: 081dbd6830f547fd
+/deepseek-ai-dsh-client-ui-workspace-managed/model-experience/managed-workspace-dialog/token-effect:
+  en: 474a192b52826eb5
+  zh: ab1bd7c7ee940819
+/deepseek-ai-dsh-client-ui-workspace-managed/model-experience/managed-workspace-dialog/kv-cache-effect:
+  en: 4d7df8aef4d20533
+  zh: 7479656a724cb6f7
+/deepseek-ai-dsh-client-ui-workspace-managed/known-limitations-and-deferred-work:
+  en: 94fc6ee5ea2f066f
+  zh: b7a7186db0132cbd
+/deepseek-ai-dsh-client-ui-workspace-managed/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

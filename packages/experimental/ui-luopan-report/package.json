@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-ui-luopan-report",
   "description": "Luopan daily report cards, paged sidebar reports, and report links",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

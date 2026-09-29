@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-image2",
   "description": "Image2 surface: the generate_image gallery toolview plus the dedicated image-generation composer mode",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

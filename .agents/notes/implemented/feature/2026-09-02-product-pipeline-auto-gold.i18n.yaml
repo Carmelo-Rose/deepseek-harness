@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-02-product-pipeline-auto-gold.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-02-product-pipeline-auto-gold.md
-2026-09-02-product-pipeline-auto-gold.md: 45af1bf9cded6ebffcfdafb96e977e87529df71b
-2026-09-02-product-pipeline-auto-gold.zh.md: f4bc0ef165ef1222fb150d6a339e3565003014ca
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure:
+  en: 4ad967722bce7e48
+  zh: 83b507d7391f5f3a
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure/problem:
+  en: 4f8bfbc9b71b0eef
+  zh: 6c44d3197359b4ba
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure/decision:
+  en: ab0ba8a22c8783d3
+  zh: 30ec87139204d7c0
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure/surfaces:
+  en: f94fe36b8cc18efe
+  zh: c593f656978a92f0
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure/alternatives-considered:
+  en: 85aa1b4e3ea58ce3
+  zh: 66b37bfd5967ce47
+/agent-note-auto-gold-enrollment-on-product-box-compose-failure/consequences:
+  en: 202a5bf36757ed91
+  zh: 7ce89a2f81f8ef2f

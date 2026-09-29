@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-14-image2-retained-session-vocabulary.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-14-image2-retained-session-vocabulary.md
-2026-09-14-image2-retained-session-vocabulary.md: 7b04d6fd9d857049ea4a791f8d6e9a3be4d2ac92
-2026-09-14-image2-retained-session-vocabulary.zh.md: 12e8d6be7fa0fd715c408efc603abf590dd7ff81
+/agent-note-image2-checkpoints-join-the-retained-session-vocabulary:
+  en: 73125012ff13c99e
+  zh: 8b887dc5b9da896d
+/agent-note-image2-checkpoints-join-the-retained-session-vocabulary/problem:
+  en: f2ddd7fd0d752d7c
+  zh: 309f507a6859c9a7
+/agent-note-image2-checkpoints-join-the-retained-session-vocabulary/decision:
+  en: 159b4288c1957f24
+  zh: ef1371cecc49d347
+/agent-note-image2-checkpoints-join-the-retained-session-vocabulary/alternatives-considered:
+  en: 70dc01b963561bf8
+  zh: 30b917e08ca50f1a
+/agent-note-image2-checkpoints-join-the-retained-session-vocabulary/consequences:
+  en: 7e5893c6174e90c4
+  zh: 1a6302b6f4fb2709

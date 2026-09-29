@@ -1,6 +1,34 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/product-pipeline/README.md
-README.md: 6b60e9bc60f17b9c9473c0c6a38c061e43bd2853
-README.zh.md: f0097abc7acd6aa06304709ba7d66da61850176c
+/:
+  en: f791a531fbb09429
+  zh: ffbeb6462aa7fcea
+/deepseek-ai-dsh-product-pipeline:
+  en: d02fb4cfc59625ac
+  zh: 76de5886efef9bef
+/deepseek-ai-dsh-product-pipeline/summary:
+  en: 444421cb72502aa6
+  zh: 59589e6b6836f3fb
+/deepseek-ai-dsh-product-pipeline/table-of-contents:
+  en: 4be52fdc51695061
+  zh: da3e441c7ad3ff13
+/deepseek-ai-dsh-product-pipeline/service:
+  en: 4c83eb1ea5f77a0c
+  zh: 9330097964cbf6c2
+/deepseek-ai-dsh-product-pipeline/config:
+  en: 129dba51f5b17690
+  zh: ba0743738992162a
+/deepseek-ai-dsh-product-pipeline/model-experience:
+  en: 040d01dba7e3543f
+  zh: 170f3b6c99c0400a
+/deepseek-ai-dsh-product-pipeline/model-experience/kv-cache-effect:
+  en: 6a1b98fc066c88ba
+  zh: 571e9e40e306bf09
+/deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work:
+  en: eec416b48fb43f6d
+  zh: 71fd2b1f929f7839
+/deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work/dev-note:
+  en: e471b23b7c6cd70c
+  zh: 3f0356eafe0ce3f6

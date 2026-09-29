@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/ui-dewu-sourcing/README.md
-README.md: 591861b1fda93d239c3c99942830c1a5b0802932
-README.zh.md: da8a8d1ef92d9db65684a506aec98064d441cf53
+/:
+  en: ce7b722bb2cc260f
+  zh: ce7b722bb2cc260f
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing:
+  en: 765c185576d4bb2b
+  zh: a09c1dd1b50172cf
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/summary:
+  en: 130ca91656955e30
+  zh: 779805a157444281
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/table-of-contents:
+  en: 2e89ddb1e73218cb
+  zh: 5b9aa0e046408356
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/use-this-package:
+  en: 816fafebb7d6c71a
+  zh: 237890c36529114f
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/model-experience:
+  en: 06ce865ee7adf4fb
+  zh: a1f1b086e64f9cf4
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/model-experience/kv-cache-effect:
+  en: 2f43ac4ce8b0fb02
+  zh: 6252ea70f8963d16
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/known-limitations-and-deferred-work:
+  en: 64a0831beecb359b
+  zh: 687faaeef2332032
+/deepseek-ai-dsh-experimental-ui-dewu-sourcing/known-limitations-and-deferred-work/dev-note:
+  en: 3f8a1046ce46267d
+  zh: 4c69665b57879323

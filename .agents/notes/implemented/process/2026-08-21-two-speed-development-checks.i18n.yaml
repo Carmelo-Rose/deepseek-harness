@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-two-speed-development-checks.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-21-two-speed-development-checks.md
-2026-08-21-two-speed-development-checks.md: a6843bf7ddc60859a9afee899af0c9a58093d171
-2026-08-21-two-speed-development-checks.zh.md: 1b4e435cca999ae154189b86e5b2b87cae9648e4
+/agent-note-two-speed-development-checks:
+  en: d9efd5770a8f4bb0
+  zh: b3db262051df7b79
+/agent-note-two-speed-development-checks/problem:
+  en: 65db35692495dccc
+  zh: 9fca61ceb026a705
+/agent-note-two-speed-development-checks/decision:
+  en: a716c8a38e75c69a
+  zh: 85abaccd22a92adf
+/agent-note-two-speed-development-checks/verification:
+  en: 59a82fa970fd34d2
+  zh: 994882c142fc0c78
+/agent-note-two-speed-development-checks/alternatives-considered:
+  en: d5881eaf46909985
+  zh: be280ad2ec2cbd92
+/agent-note-two-speed-development-checks/consequences:
+  en: c9d6ea9045448cb0
+  zh: 38906b4e94c74dd3

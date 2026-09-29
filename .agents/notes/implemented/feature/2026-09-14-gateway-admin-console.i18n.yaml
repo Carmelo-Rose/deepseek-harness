@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-14-gateway-admin-console.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-14-gateway-admin-console.md
-2026-09-14-gateway-admin-console.md: a651683bdc55107a335eabee3fb76ff97a080260
-2026-09-14-gateway-admin-console.zh.md: 61e5515c3538e1ad2e96889e4306be3835c233e7
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements:
+  en: 60e6096b498cf060
+  zh: 4843bca99e4192ac
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/problem:
+  en: d291713faee3f696
+  zh: 21b10470133195d1
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision:
+  en: f3f1ba9afbb4d74b
+  zh: 8b682f8572a954f3
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/the-console-never-edits-a-hand-written-overlay:
+  en: 73ddf0f889abd1c3
+  zh: 847cb238b4d4f0d2
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/three-layers-need-a-per-value-source-or-they-are-a-black-box:
+  en: 4451ce64d7b3e0e3
+  zh: 0144a56d05865982
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/the-catalog-is-the-only-authority-on-legal-values:
+  en: 7c4d9792595cb7cc
+  zh: 30b0a59b1c79418c
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/nobody-can-lock-themselves-out:
+  en: d54cfb23c914e093
+  zh: 3ee5cebb2848e459
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/alternatives-considered:
+  en: b53b1d9ea3651ec5
+  zh: fb4b6b2d35edce28
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/consequences:
+  en: 886725b216efeb92
+  zh: 583e179c06edb51e

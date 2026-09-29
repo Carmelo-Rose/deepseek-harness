@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-19-product-set-output-directory-copy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-19-product-set-output-directory-copy.md
-2026-09-19-product-set-output-directory-copy.md: e02a2d793fd2097099fe26356f3f4de0da3ed3a9
-2026-09-19-product-set-output-directory-copy.zh.md: 673a398625ab3a539c78d747a6177476157bfb35
+/agent-note-product-set-completion-carries-a-copyable-output-directory:
+  en: 3151af0906b3fb88
+  zh: 0d91a01952937d4d
+/agent-note-product-set-completion-carries-a-copyable-output-directory/problem:
+  en: 5fb6402d29737265
+  zh: 320c6e7191a2104a
+/agent-note-product-set-completion-carries-a-copyable-output-directory/decision:
+  en: 6ce93b992462a5e9
+  zh: 4875b7da3dbd1802
+/agent-note-product-set-completion-carries-a-copyable-output-directory/alternatives-considered:
+  en: cf0c27c1a684c161
+  zh: 41e1a7982f134326
+/agent-note-product-set-completion-carries-a-copyable-output-directory/consequences:
+  en: 6c0c42f0e5abfd43
+  zh: 0b833332353ffbcd
+/agent-note-product-set-completion-carries-a-copyable-output-directory/testing:
+  en: e5c7d460a8065622
+  zh: e8791dc72a530dae

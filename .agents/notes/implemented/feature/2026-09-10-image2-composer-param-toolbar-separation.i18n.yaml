@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-10-image2-composer-param-toolbar-separation.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-composer-param-toolbar-separation.md
-2026-09-10-image2-composer-param-toolbar-separation.md: 0e4db56e2111079f551a609fb663d2bb64d2d631
-2026-09-10-image2-composer-param-toolbar-separation.zh.md: 803bc21189002aa836af4fdff676496464f73958
+/agent-note-image2-bottom-bar-mode-placeholder-and-selection-clearance:
+  en: fc733a5b12364450
+  zh: 21e53fe853e27cd6
+/agent-note-image2-bottom-bar-mode-placeholder-and-selection-clearance/problem:
+  en: 7970479ec5e15303
+  zh: d1653598c8ff1786
+/agent-note-image2-bottom-bar-mode-placeholder-and-selection-clearance/decision:
+  en: 41a0b615ef91539c
+  zh: 38285df11b0de7b2
+/agent-note-image2-bottom-bar-mode-placeholder-and-selection-clearance/alternatives-considered:
+  en: 0429ffed8a18077c
+  zh: f5eaabe1e1683793
+/agent-note-image2-bottom-bar-mode-placeholder-and-selection-clearance/consequences:
+  en: c44b21c6011d2b78
+  zh: 20f0b0875bde160b

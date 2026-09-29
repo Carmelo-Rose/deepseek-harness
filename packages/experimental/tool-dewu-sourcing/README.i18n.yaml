@@ -1,6 +1,58 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/tool-dewu-sourcing/README.md
-README.md: 473f8e5d538561d48241f24e196a19e2142e8bf2
-README.zh.md: ab86363e58ec8d1a984ce97944ccbb450142c985
+/:
+  en: d4f2d638e3a6fb8c
+  zh: ebc865db579728cb
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing:
+  en: 2f63681c40f170ee
+  zh: 3d8bdb30799dfda1
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/summary:
+  en: e3b832182da80309
+  zh: cd2db2adaf4ecadb
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/table-of-contents:
+  en: 3445e37b772f0a45
+  zh: 2009dcaf0a207f16
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/tools:
+  en: 4e921fbb3d31e6c2
+  zh: e3aa1fe4e2be9e71
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/config:
+  en: 2f5670856bbe0845
+  zh: 9b060bde5775c4c6
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/report-files:
+  en: ef416066c01df2f6
+  zh: a76e2dd0ad30e47d
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-schema/what-the-model-sees:
+  en: 755fd7f1c1a5e2cb
+  zh: 85a4cd8bfea2adb5
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-schema/token-effect:
+  en: 56613432a3f1b392
+  zh: 1407a04af97b2826
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-schema/kv-cache-effect:
+  en: b05d04f13c0572db
+  zh: 026b057c60e2acf6
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-result:
+  en: f8ffc2b983f05ffc
+  zh: 8573891441963be4
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-result/what-the-model-sees:
+  en: 88a6d8fc5e8f1537
+  zh: 307c60dc173ff238
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-result/token-effect:
+  en: 4b4a04dad7cd8e68
+  zh: b50542cd0885594f
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/model-experience/tool-result/kv-cache-effect:
+  en: 4612e8e6673f8dd2
+  zh: d0aa6e4ee7d8c2ec
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/known-limitations-and-deferred-work:
+  en: 85c34a0a399bbf57
+  zh: fc099b190df0f68c
+/deepseek-ai-dsh-experimental-tool-dewu-sourcing/known-limitations-and-deferred-work/dev-note:
+  en: 236a3c6dcfab349b
+  zh: 9e3b11a7c264c6c7

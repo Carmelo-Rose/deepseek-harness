@@ -104,7 +104,7 @@ function tabInfo(address: string): SidebarRightTabInfo {
       visible: true,
       navigation: { address, params: undefined, revision: 1 },
       signal: new AbortController().signal,
-      actions: { openResource: unused, openTab: unused, close: unused },
+      actions: { openResource: unused, openTab: unused, close: unused, bindCommands: () => () => {} },
     },
   }
 }

@@ -25,6 +25,7 @@ function launcherProps(copy: Record<GatewayAccountKey, string>, wide = true): Ac
     wide,
     openSettings: vi.fn(),
     openOnboarding: vi.fn(),
+    settingsOpen: false,
     t: key => copy[key as GatewayAccountKey],
   }
 }

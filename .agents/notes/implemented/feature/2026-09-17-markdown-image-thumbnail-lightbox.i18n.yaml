@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-17-markdown-image-thumbnail-lightbox.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-17-markdown-image-thumbnail-lightbox.md
-2026-09-17-markdown-image-thumbnail-lightbox.md: 4651d7025a440ce420370ec5245f5c6a8049282f
-2026-09-17-markdown-image-thumbnail-lightbox.zh.md: 15323bfed088a04e0dc9fda25d5cb2affe43349d
+/agent-note-markdown-images-render-as-thumbnails-with-click-to-enlarge:
+  en: c3d71163b30ee49f
+  zh: 9745b045184e5c46
+/agent-note-markdown-images-render-as-thumbnails-with-click-to-enlarge/problem:
+  en: 8cb50df7a5a37845
+  zh: 39e813edae75e2f3
+/agent-note-markdown-images-render-as-thumbnails-with-click-to-enlarge/decision:
+  en: 79ed7b3149d7cb7b
+  zh: ef2c7cf1ffa3341f
+/agent-note-markdown-images-render-as-thumbnails-with-click-to-enlarge/alternatives-considered:
+  en: 2527afb99b63e738
+  zh: 9c8ea43765a62dd4
+/agent-note-markdown-images-render-as-thumbnails-with-click-to-enlarge/consequences:
+  en: b7f0d08ba0d5d80a
+  zh: 57dc2ab970cf85c0

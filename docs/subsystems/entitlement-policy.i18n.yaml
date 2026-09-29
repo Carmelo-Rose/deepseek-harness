@@ -1,6 +1,16 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for entitlement-policy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/entitlement-policy.md
-entitlement-policy.md: e66392e386cd2b165021896d2fe367f32184d35a
-entitlement-policy.zh.md: 55473f22d3e15d7c74a0ba860b47d29f06e69ee2
+/entitlement-policy:
+  en: 1c6d86d5f6a18312
+  zh: e25cda8d5469f93c
+/entitlement-policy/declared-vocabulary:
+  en: 59917197298e3fe3
+  zh: f56f78ad40f11c22
+/entitlement-policy/enforcement-and-metering:
+  en: 4f56219bf3523ed7
+  zh: 25fa623418715eaf
+/entitlement-policy/the-wire-view:
+  en: 1ea4eb999a5d33ee
+  zh: 2f5c52fb46371871

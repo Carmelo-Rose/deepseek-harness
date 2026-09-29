@@ -1,6 +1,6 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
 import { memo, useMemo } from 'react'
-import { DisclosureRow, IconThinkOutlineRegular, MarkdownText, markdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DisclosureRow, IconThinkOutlineRegular, MarkdownText, TextShimmer, markdownLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts'
 import a11yCss from './accessibility.module.css'
 import css from './ReasoningRow.module.css'
@@ -58,9 +58,11 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running, usePrese
     && (running || policy.settledReasoningPreview))
   const collapsedContent = useMemo(() => (
     <>
-      <span className={css.separator} aria-hidden />
+      <span className={css.separator} data-shimmer-decoration aria-hidden />
       <span className={css.summary} data-streaming={running || undefined}>
-        <span className={css.summaryText}>{summary}</span>
+        <span className={css.summaryText}>
+          <TextShimmer>{summary}</TextShimmer>
+        </span>
       </span>
     </>
   ), [running, summary])
@@ -86,6 +88,7 @@ export const ReasoningRow = memo(function ReasoningRow({ text, running, usePrese
         chevronClassName={css.chevron}
         icon={THINK_ICON}
         title={t('message.think')}
+        running={running}
         open={expanded}
         expandable
         expandOnRowClick

@@ -1,6 +1,52 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-gateway-account/README.md
-README.md: 378414647a104596adb51d13d8ce005faa68eef4
-README.zh.md: b2a89fc982c8f02f356f8039e001a5e4ac0bb0f6
+/:
+  en: f8053176a48fee7a
+  zh: 4b627052d183855c
+/deepseek-ai-dsh-client-ui-gateway-account:
+  en: 8283c1597f051167
+  zh: 88bd343b8991ab15
+/deepseek-ai-dsh-client-ui-gateway-account/summary:
+  en: e968f104e350cc3b
+  zh: 538fede78439a8d9
+/deepseek-ai-dsh-client-ui-gateway-account/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-gateway-account/use-this-package:
+  en: 7fa161ddc4b97284
+  zh: 93b5cf3b25cd65e1
+/deepseek-ai-dsh-client-ui-gateway-account/use-this-package/when-to-choose-it:
+  en: 15f9bf5808983222
+  zh: 83f2afbcb332b438
+/deepseek-ai-dsh-client-ui-gateway-account/use-this-package/minimal-configuration:
+  en: 1291348a19df2875
+  zh: afd71e8946e511ff
+/deepseek-ai-dsh-client-ui-gateway-account/understand-the-implementation:
+  en: edc42985ccd36eff
+  zh: 7e0e60bd333bb864
+/deepseek-ai-dsh-client-ui-gateway-account/further-exploration:
+  en: c1de9ed34cfa1ff9
+  zh: 7f079a09f85d555d
+/deepseek-ai-dsh-client-ui-gateway-account/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-gateway-account/model-experience/account-launcher:
+  en: a74d8ac7bc486172
+  zh: 87aa951ee50eb49f
+/deepseek-ai-dsh-client-ui-gateway-account/model-experience/account-launcher/what-the-model-sees:
+  en: c33023b93aa2e98c
+  zh: c183440adba04bcb
+/deepseek-ai-dsh-client-ui-gateway-account/model-experience/account-launcher/token-effect:
+  en: 474a192b52826eb5
+  zh: f991f49314fa7f27
+/deepseek-ai-dsh-client-ui-gateway-account/model-experience/account-launcher/kv-cache-effect:
+  en: 4d7df8aef4d20533
+  zh: 3d80091c177b9a70
+/deepseek-ai-dsh-client-ui-gateway-account/known-limitations-and-deferred-work:
+  en: b194f46dcb7b3287
+  zh: 5a0b67e2d1e38d68
+/deepseek-ai-dsh-client-ui-gateway-account/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

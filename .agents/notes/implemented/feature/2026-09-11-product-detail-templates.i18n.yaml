@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-product-detail-templates.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-11-product-detail-templates.md
-2026-09-11-product-detail-templates.md: 22379aa43d71c377ed9323519a08a38ff9be64aa
-2026-09-11-product-detail-templates.zh.md: 3241977792758cf2c7403c945f71ecb69cd5fad7
+/agent-note-product-detail-templates-and-recoverable-publication:
+  en: d818eb8f5d0e2fd0
+  zh: 49cf541dff9ecb26
+/agent-note-product-detail-templates-and-recoverable-publication/problem:
+  en: 28500773a983484b
+  zh: 41e4b97a4976b0a1
+/agent-note-product-detail-templates-and-recoverable-publication/decision:
+  en: c42a64cd5f25e5d4
+  zh: ec3c672fc0453c2a
+/agent-note-product-detail-templates-and-recoverable-publication/alternatives-considered:
+  en: 7142312db50aa322
+  zh: 038db013991bd8bd
+/agent-note-product-detail-templates-and-recoverable-publication/consequences:
+  en: 4e93ce5845283c92
+  zh: ee4e059ab9e86e62

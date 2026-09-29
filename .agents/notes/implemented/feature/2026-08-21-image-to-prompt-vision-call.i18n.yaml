@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-image-to-prompt-vision-call.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-vision-call.md
-2026-08-21-image-to-prompt-vision-call.md: 12064e8da901ce1f06150908128c2c3e1aef5f92
-2026-08-21-image-to-prompt-vision-call.zh.md: cece14b5beffb2982f49635d751a4c6182eec611
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin:
+  en: b22d8948784b4cd5
+  zh: 4eb4a5b0f62eb5e1
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/problem:
+  en: c86ea4e6c783f320
+  zh: 81daba1069d0a038
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/decision:
+  en: c61664acd31d2b4a
+  zh: d35a7aa748894ddc
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/decision/the-ported-call:
+  en: 2b0149fef54cb701
+  zh: ca3b0d852438aa91
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/decision/testing:
+  en: bccef3b8b93b796e
+  zh: f7dd33947689a71a
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/alternatives-considered:
+  en: 74de419af3e010af
+  zh: f40f58c8d5c1f4cb
+/agent-note-image-to-prompt-vision-call-fills-the-existing-plugin/consequences:
+  en: 1f7814bcaeb0e5b6
+  zh: e5bb6e06deadc363

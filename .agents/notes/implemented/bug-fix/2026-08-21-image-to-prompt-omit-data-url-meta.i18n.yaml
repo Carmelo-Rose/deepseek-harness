@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-image-to-prompt-omit-data-url-meta.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-21-image-to-prompt-omit-data-url-meta.md
-2026-08-21-image-to-prompt-omit-data-url-meta.md: c49797f9cfcc885fdc7aea46c1e0db106b090682
-2026-08-21-image-to-prompt-omit-data-url-meta.zh.md: b30593b365fbf3be98e717168100c96101fcffe2
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls:
+  en: 049e6a2b505a4a7e
+  zh: 0f36f00448671f11
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls/problem:
+  en: eda2e155dce37591
+  zh: 892dc756f1048e64
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls/decision:
+  en: 02b6b6fa1f3bde69
+  zh: f8e074cc03203e4f
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls/alternatives-considered:
+  en: 5c4717f00c35f4ee
+  zh: 665c165ed3afc25e
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls/consequences:
+  en: 33a57e40d4000760
+  zh: 61a3aee4ab091750
+/agent-note-image-to-prompt-does-not-persist-vendor-data-urls/testing:
+  en: 555555f8398aeb51
+  zh: 61bca439b9dce292

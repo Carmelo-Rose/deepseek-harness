@@ -84,7 +84,7 @@ export const en = {
   enabledTag: 'Enabled',
   disabledTag: 'Disabled',
   conditionalTag: 'Conditional',
-  presetEnabledTag: 'Enabled via presets',
+  presetEnabledTag: 'Via presets',
   failedTag: 'Failed',
   guideWhat: 'Purpose',
   guideHow: 'How to use',

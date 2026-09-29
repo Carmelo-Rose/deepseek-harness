@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-image-to-prompt-output-copy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-21-image-to-prompt-output-copy.md
-2026-08-21-image-to-prompt-output-copy.md: 4bbba275afffd1f2ee47e8a5112e5e7e6838e0d4
-2026-08-21-image-to-prompt-output-copy.zh.md: 91bd8922082eae66adbea8d0972fee518b532c0f
+/agent-note-image-to-prompt-output-copy:
+  en: af546a11a0f224a9
+  zh: 252b5dfe2edb2cff
+/agent-note-image-to-prompt-output-copy/problem:
+  en: e59837a46680db5f
+  zh: 9dbc8c60516fadc9
+/agent-note-image-to-prompt-output-copy/decision:
+  en: acb191f0252e3ec2
+  zh: 462f562c147c24d7
+/agent-note-image-to-prompt-output-copy/alternatives-considered:
+  en: 3b1b094157079546
+  zh: c51382172a7a9634
+/agent-note-image-to-prompt-output-copy/consequences:
+  en: cc98cab33c784479
+  zh: 2e4c66548b3414d4

@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-22-baoluo-browser-branding.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-baoluo-browser-branding.md
-2026-08-22-baoluo-browser-branding.md: df0bd8cf5f12d42dd0d03de7a770485be5a73621
-2026-08-22-baoluo-browser-branding.zh.md: 22d110e4666bde847a0ae58595d1ab3749014624
+/agent-note-baoluo-browser-branding:
+  en: 0fc0e07d8506d8b9
+  zh: 1e2a1381efe94beb
+/agent-note-baoluo-browser-branding/problem:
+  en: 50ea5693a20aadfd
+  zh: 8ca2441ed112f6f9
+/agent-note-baoluo-browser-branding/decision:
+  en: 40c34c961caf11aa
+  zh: 86ca7f87d540d2f3
+/agent-note-baoluo-browser-branding/alternatives-considered:
+  en: d3bdffb6ab079515
+  zh: 8151c069e8947022
+/agent-note-baoluo-browser-branding/consequences:
+  en: e91b9c25f5b013ac
+  zh: 2c07bee1620adff3

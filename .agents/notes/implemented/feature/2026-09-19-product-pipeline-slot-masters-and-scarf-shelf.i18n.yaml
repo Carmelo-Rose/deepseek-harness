@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md
-2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md: f5657ba37594a5a83c53e84f9d443f3b0d8ab5ed
-2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.zh.md: e2b6aabbabf07e69d50e0ee7386cfc56cdb3b76d
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf:
+  en: aa000e7b29672c6c
+  zh: 26c6879962b30332
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf/problem:
+  en: aeea6ea103e8d73d
+  zh: 004ffded0e55a109
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf/decision:
+  en: 48fdff452387540b
+  zh: 75e87aa1ed923da9
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf/alternatives-considered:
+  en: f3ffa8028fb88146
+  zh: 0ca9d3509183b5f8
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf/consequences:
+  en: cf49d2f3942ecadf
+  zh: 96c133dd97ba7153
+/agent-note-product-pipeline-paid-slot-masters-hero-colourways-and-the-scarf-shelf/testing:
+  en: f9aa823d3e2ac0cc
+  zh: 27847ae03f7c962c

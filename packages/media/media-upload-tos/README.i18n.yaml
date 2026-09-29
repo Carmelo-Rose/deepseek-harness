@@ -1,6 +1,37 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/media-upload-tos/README.md
-README.md: 49636a04942dedd0738c0c8e911c66f4482efdf1
-README.zh.md: 0273fa794314803ade1917d4c772ee0146ac114a
+/:
+  en: d4e53033e90c144d
+  zh: f2bae5dd78a1334c
+/deepseek-ai-dsh-media-upload-tos:
+  en: ca3e6a5a10487846
+  zh: 9f39ababfd1e5a95
+/deepseek-ai-dsh-media-upload-tos/summary:
+  en: ddd752c06bbfdeab
+  zh: 21d53498da903242
+/deepseek-ai-dsh-media-upload-tos/table-of-contents:
+  en: 6d0438f5265d0930
+  zh: 1b1a4469e5e219f6
+/deepseek-ai-dsh-media-upload-tos/provider:
+  en: 58e339d131bc396c
+  zh: 16f87504b2f42912
+/deepseek-ai-dsh-media-upload-tos/the-tos-signature:
+  en: a05f28133e5c5ecd
+  zh: 9d73dfe5677d6124
+/deepseek-ai-dsh-media-upload-tos/config:
+  en: 9c9b097bab1a98d2
+  zh: a954f340ceec59f0
+/deepseek-ai-dsh-media-upload-tos/model-experience:
+  en: 6e3762b883ab9ede
+  zh: a6e9ee29ea4353ac
+/deepseek-ai-dsh-media-upload-tos/model-experience/kv-cache-effect:
+  en: d4c12c4152004bbc
+  zh: 2c8023f39a065a34
+/deepseek-ai-dsh-media-upload-tos/known-limitations-and-deferred-work:
+  en: cce01b519b36688a
+  zh: ffacedd81dd5d156
+/deepseek-ai-dsh-media-upload-tos/known-limitations-and-deferred-work/dev-note:
+  en: b5c39c722b617579
+  zh: 6ffbbd3166ed5026

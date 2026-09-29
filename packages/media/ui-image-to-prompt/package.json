@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-ui-image-to-prompt",
   "description": "Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

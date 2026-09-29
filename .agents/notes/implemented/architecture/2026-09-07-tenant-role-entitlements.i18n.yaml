@@ -1,6 +1,34 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-07-tenant-role-entitlements.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-07-tenant-role-entitlements.md
-2026-09-07-tenant-role-entitlements.md: 3fd5dbdbcc6718fd9731e863144f199d889c8f00
-2026-09-07-tenant-role-entitlements.zh.md: a5a3fa5407e1e36c81fd49e8812704c8c72e605e
+/agent-note-tenant-role-entitlements:
+  en: 100f40f3e1ce9022
+  zh: 00198fc52784804d
+/agent-note-tenant-role-entitlements/problem:
+  en: a6977e434c2a50de
+  zh: 3982d27cd86f6b3c
+/agent-note-tenant-role-entitlements/decision:
+  en: 3cd1dca57897c708
+  zh: d778e914183c2077
+/agent-note-tenant-role-entitlements/decision/per-role-patch-layering:
+  en: 0cca7cc1e2e7b2e0
+  zh: 9531f10a4f98eb2d
+/agent-note-tenant-role-entitlements/decision/the-escalation-ceiling:
+  en: bee0946f22e4a891
+  zh: 8f2b777966c8869a
+/agent-note-tenant-role-entitlements/decision/what-each-role-ships:
+  en: 95756694e163c63c
+  zh: 2c6a1f0da5ff047c
+/agent-note-tenant-role-entitlements/deliberate-non-goals:
+  en: fb96708c647c6944
+  zh: 320fd7a0873b8f38
+/agent-note-tenant-role-entitlements/alternatives-considered:
+  en: dae441b1b0125245
+  zh: f7ff6837793d35b8
+/agent-note-tenant-role-entitlements/consequences:
+  en: decf54266e47bb16
+  zh: 5fac2bfc0ea80101
+/agent-note-tenant-role-entitlements/testing:
+  en: 2f667ff01e5d764c
+  zh: 6f805c6913895a61

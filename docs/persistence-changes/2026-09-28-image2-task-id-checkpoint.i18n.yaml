@@ -1,6 +1,28 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-28-image2-task-id-checkpoint.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-09-28-image2-task-id-checkpoint.md
-2026-09-28-image2-task-id-checkpoint.md: d849d96e2fd8a026a89a7695ce64024758157cc0
-2026-09-28-image2-task-id-checkpoint.zh.md: 11b1edca21ec05acd8c3c619e6422fce4568edf8
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-09-28-image2-task-id-checkpoint:
+  en: 19e7f3f2ee1f84af
+  zh: 7dcead6acd799e76
+/2026-09-28-image2-task-id-checkpoint/summary:
+  en: e247661393be83e5
+  zh: e642ff842e7e33bc
+/2026-09-28-image2-task-id-checkpoint/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-09-28-image2-task-id-checkpoint/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-09-28-image2-task-id-checkpoint/compatibility:
+  en: 952d17ec31edf985
+  zh: 72cbb812f5ddb1ca
+/2026-09-28-image2-task-id-checkpoint/verification:
+  en: 423f8bcfdc7984b7
+  zh: 311709802d215270
+/2026-09-28-image2-task-id-checkpoint/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

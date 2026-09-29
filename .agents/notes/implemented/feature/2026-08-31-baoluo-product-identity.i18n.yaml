@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-31-baoluo-product-identity.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-31-baoluo-product-identity.md
-2026-08-31-baoluo-product-identity.md: 839241910ef4f1980435b9040da94f7699f5f616
-2026-08-31-baoluo-product-identity.zh.md: 2f18a7474b26fdc441dc85b8d0bec1a072a0935c
+/agent-note-baoluo-product-identity-across-model-visible-surfaces:
+  en: 2c2d6b55a044fb16
+  zh: 4fe89afb37819e33
+/agent-note-baoluo-product-identity-across-model-visible-surfaces/problem:
+  en: 4b713caa853e9a87
+  zh: 127f26776ab59356
+/agent-note-baoluo-product-identity-across-model-visible-surfaces/decision:
+  en: 03e99a265685d13f
+  zh: 712255d18aff3786
+/agent-note-baoluo-product-identity-across-model-visible-surfaces/alternatives-considered:
+  en: 0cc0246e196fee7e
+  zh: af08b265340cd3a4
+/agent-note-baoluo-product-identity-across-model-visible-surfaces/consequences:
+  en: 6656e013940d6048
+  zh: 6931dbad13e2e7e7

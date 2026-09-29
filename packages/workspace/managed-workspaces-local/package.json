@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-managed-workspaces-local",
   "description": "Local-filesystem provider for tenant-owned managed workspaces, scratch directories, and retirement journals",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

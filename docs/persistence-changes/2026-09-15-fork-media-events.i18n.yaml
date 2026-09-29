@@ -1,6 +1,28 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-fork-media-events.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-09-15-fork-media-events.md
-2026-09-15-fork-media-events.md: 6d535a729d9590990fac36ccdfb51364a6f9826d
-2026-09-15-fork-media-events.zh.md: 660c1798395af46a0207fe2b0a09d01b18ecce92
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/image2-and-product-pipeline-job-events:
+  en: 39a258ec2bcbaf53
+  zh: 1e5a42389a91398b
+/image2-and-product-pipeline-job-events/summary:
+  en: 0b33cc51c1c4d8ed
+  zh: 803583ce98b8ff5a
+/image2-and-product-pipeline-job-events/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/image2-and-product-pipeline-job-events/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/image2-and-product-pipeline-job-events/compatibility:
+  en: eb70f8474689ea2f
+  zh: 7c144a818ba3d845
+/image2-and-product-pipeline-job-events/verification:
+  en: 1c84748ced603ee9
+  zh: 06b633ea65d92a4c
+/image2-and-product-pipeline-job-events/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

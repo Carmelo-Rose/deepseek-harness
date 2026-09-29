@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-14-product-template-brand-shelf.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-14-product-template-brand-shelf.md
-2026-09-14-product-template-brand-shelf.md: 7c75bd805bba798baae8a8bf84bacd4951b0d131
-2026-09-14-product-template-brand-shelf.zh.md: e2d28851d773a85b74c33c38d778b33305553781
+/agent-note-product-template-brand-shelves-and-declared-ranges:
+  en: 0ec4942e5b44ee9a
+  zh: 13f71c7ac896e693
+/agent-note-product-template-brand-shelves-and-declared-ranges/problem:
+  en: 5562f59bee423912
+  zh: d770a50ef7764d44
+/agent-note-product-template-brand-shelves-and-declared-ranges/decision:
+  en: f01f9c9f7d9c6603
+  zh: a0cb393cc941a276
+/agent-note-product-template-brand-shelves-and-declared-ranges/alternatives-considered:
+  en: 6a982c35ebee9855
+  zh: 119bd1d00a7d8fe4
+/agent-note-product-template-brand-shelves-and-declared-ranges/consequences:
+  en: 44c44145e1b4d899
+  zh: 9171396c89e0864a

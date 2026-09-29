@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/README.md
-README.md: 61b44823837e023cb55ee76d39a4096303f8ca3b
-README.zh.md: bc0f289235ae38e80cd925a9b302427058e6e365
+/:
+  en: bdfa11241262b3eb
+  zh: 64690e24d4cc6002
+/media-model-facing-media-tools:
+  en: 498ffe3f00ad859d
+  zh: d4fcd19beff80127
+/media-model-facing-media-tools/summary:
+  en: f2de53cc8ba4c55b
+  zh: e0f837e3bcf30bb2
+/media-model-facing-media-tools/table-of-contents:
+  en: 1eb35b015a6c423f
+  zh: a8a3dceee2c9e943
+/media-model-facing-media-tools/packages:
+  en: 36916db15ee7be46
+  zh: 50495cee70734681
+/media-model-facing-media-tools/related-documentation:
+  en: b96e900142d62df7
+  zh: d84a3b0f5f268dfb
+/media-model-facing-media-tools/dev-note:
+  en: 5de1d6304e00c58f
+  zh: 8d8225361cfa29e5

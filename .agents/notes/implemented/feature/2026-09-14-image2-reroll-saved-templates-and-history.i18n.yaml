@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-14-image2-reroll-saved-templates-and-history.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-14-image2-reroll-saved-templates-and-history.md
-2026-09-14-image2-reroll-saved-templates-and-history.md: 9ba471fda680b67573bf58155aa8fc8dab6bd496
-2026-09-14-image2-reroll-saved-templates-and-history.zh.md: 2d84c7fedbde09f816d8809f07cebb37bce282ad
+/agent-note-image2-re-roll-saved-inspiration-templates-and-a-readable-history:
+  en: 3bf699607d774741
+  zh: 0db17a091e3a5e94
+/agent-note-image2-re-roll-saved-inspiration-templates-and-a-readable-history/problem:
+  en: a915640aeb1f97dd
+  zh: 3c39709740077cef
+/agent-note-image2-re-roll-saved-inspiration-templates-and-a-readable-history/decision:
+  en: 551bc10e849b9566
+  zh: 021c97938485aebb
+/agent-note-image2-re-roll-saved-inspiration-templates-and-a-readable-history/alternatives-considered:
+  en: c88cec7338936462
+  zh: cdccab862d0bb4b6
+/agent-note-image2-re-roll-saved-inspiration-templates-and-a-readable-history/consequences:
+  en: ec9df0b0f150a754
+  zh: ccf8efea687ab887

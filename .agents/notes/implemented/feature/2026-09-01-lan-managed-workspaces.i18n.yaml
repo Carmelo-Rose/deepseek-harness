@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-01-lan-managed-workspaces.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-01-lan-managed-workspaces.md
-2026-09-01-lan-managed-workspaces.md: 2b1b4c1fed623faf26ddb6d6a2f8d5f1a55687ec
-2026-09-01-lan-managed-workspaces.zh.md: bc57764f7ec0a032cccd7d2c1c6986e0ce7d75b7
+/agent-note-lan-managed-workspaces:
+  en: 25150c45b92f4e5b
+  zh: 96695b507edbd972
+/agent-note-lan-managed-workspaces/problem:
+  en: 15b2eb3217189ec7
+  zh: 6af5f4812a34dc7c
+/agent-note-lan-managed-workspaces/decision:
+  en: 2080a952ff92d398
+  zh: 196fb62eb29f7194
+/agent-note-lan-managed-workspaces/security-limits:
+  en: b7e9eeec0195ed11
+  zh: 9f047e74946f88c2
+/agent-note-lan-managed-workspaces/alternatives-considered:
+  en: bb17d6a2ab4012a9
+  zh: 179c390b2377ffb1
+/agent-note-lan-managed-workspaces/consequences:
+  en: aadf14b810d94c31
+  zh: d6c26118b18e158e

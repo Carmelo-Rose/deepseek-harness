@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-18-video-to-prompt-result-ui-chrome.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-18-video-to-prompt-result-ui-chrome.md
-2026-09-18-video-to-prompt-result-ui-chrome.md: 9a3736a38f1fcd1b0faab7806284ff71a048b24d
-2026-09-18-video-to-prompt-result-ui-chrome.zh.md: 2898bfb4e106faa17b6bcaadcb4afdc6a97a8d7a
+/agent-note-video-reverse-prompt-result-chrome-template-a:
+  en: c13d4239e4084599
+  zh: 04a1705ae80440aa
+/agent-note-video-reverse-prompt-result-chrome-template-a/problem:
+  en: 0bb8e72f368b0aa4
+  zh: 3aa3723b3526a0d5
+/agent-note-video-reverse-prompt-result-chrome-template-a/decision:
+  en: 47ad5d08eec2fb8f
+  zh: f3a3acc8052e6d7a
+/agent-note-video-reverse-prompt-result-chrome-template-a/alternatives-considered:
+  en: eabb8a588cf41161
+  zh: fb9a01e1136ea1be
+/agent-note-video-reverse-prompt-result-chrome-template-a/consequences:
+  en: 148c5f033f374c2d
+  zh: eadeb3434e0cd41f
+/agent-note-video-reverse-prompt-result-chrome-template-a/testing:
+  en: 1c1d47b4a9f11bc8
+  zh: 7c7b39fc8ef21823

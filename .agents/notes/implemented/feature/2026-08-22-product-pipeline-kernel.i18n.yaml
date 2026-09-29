@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-22-product-pipeline-kernel.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-product-pipeline-kernel.md
-2026-08-22-product-pipeline-kernel.md: 5ccb58ef9be0a0d6994f1ec65fc7b165a8dcd4d2
-2026-08-22-product-pipeline-kernel.zh.md: 28c5c7118d8f11eebedd4959802af46dfc849195
+/agent-note-product-pipeline-kernel:
+  en: d7cf6e1441a46229
+  zh: 7198dcfea2322068
+/agent-note-product-pipeline-kernel/problem:
+  en: 12c94c9d7166f370
+  zh: 33ad2501200fc487
+/agent-note-product-pipeline-kernel/decision:
+  en: 90f2729419b921bd
+  zh: a050e31863edfd62
+/agent-note-product-pipeline-kernel/host-kernel:
+  en: ded21ac161b2b1a0
+  zh: ed60bb12675466a7
+/agent-note-product-pipeline-kernel/migration-boundary:
+  en: ed26ac097e96b8eb
+  zh: a9417afc96403332
+/agent-note-product-pipeline-kernel/alternatives-considered:
+  en: d7a67b8f5a0e1619
+  zh: 4ba70400a964a859
+/agent-note-product-pipeline-kernel/consequences:
+  en: dd04b67db430d9cd
+  zh: d0949102555c9d70

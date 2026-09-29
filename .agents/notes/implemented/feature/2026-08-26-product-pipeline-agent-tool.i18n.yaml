@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-26-product-pipeline-agent-tool.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-26-product-pipeline-agent-tool.md
-2026-08-26-product-pipeline-agent-tool.md: c886eb485f36dae56e8e79674b14f26211c3b19c
-2026-08-26-product-pipeline-agent-tool.zh.md: d40da36fdc312d7785353c959c2231740062abc7
+/agent-note-product-pipeline-agent-tool-and-chip-prompt:
+  en: 1b511380459ad1ad
+  zh: d9bd20b42bb56591
+/agent-note-product-pipeline-agent-tool-and-chip-prompt/problem:
+  en: 9bc2d24aa4d009d8
+  zh: 703a6ed6a3710799
+/agent-note-product-pipeline-agent-tool-and-chip-prompt/decision:
+  en: ff1bda031e9f7cfe
+  zh: 945e9e3d7bb42ec7
+/agent-note-product-pipeline-agent-tool-and-chip-prompt/alternatives-considered:
+  en: 5e8738fc6a26d8b6
+  zh: a5fc51846f1cffe5
+/agent-note-product-pipeline-agent-tool-and-chip-prompt/consequences:
+  en: 3d9042f108cacb08
+  zh: c72f82139dd29a0e

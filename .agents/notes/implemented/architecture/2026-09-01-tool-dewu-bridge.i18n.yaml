@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-01-tool-dewu-bridge.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-01-tool-dewu-bridge.md
-2026-09-01-tool-dewu-bridge.md: 8ef11c8559829ce9a636c41e6476eebf6c13c2dd
-2026-09-01-tool-dewu-bridge.zh.md: 144b826c4889fa9c381ff9f4dfc5e61bf346d800
+/agent-note-dewu-bridge-thin-tool-plugin:
+  en: 37cd9259e70f0dc0
+  zh: 1ae8b8fd18e0bacd
+/agent-note-dewu-bridge-thin-tool-plugin/problem:
+  en: 186b7af40b8861fb
+  zh: 9b3bdb8d5063543a
+/agent-note-dewu-bridge-thin-tool-plugin/decision:
+  en: b25e4a212db850d8
+  zh: 207f3876939acf49
+/agent-note-dewu-bridge-thin-tool-plugin/consequences:
+  en: ea33d3f53922529c
+  zh: 2b1c1aa41ee52edf
+/agent-note-dewu-bridge-thin-tool-plugin/alternatives-considered:
+  en: 6c87328b26dcee3c
+  zh: 6c5cfc416856f5b3

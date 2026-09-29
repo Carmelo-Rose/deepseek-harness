@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-20-product-pipeline-generated-page-identity.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-20-product-pipeline-generated-page-identity.md
-2026-09-20-product-pipeline-generated-page-identity.md: 40bf93e47b5cb03536f8d25b2f667337c3fadd3f
-2026-09-20-product-pipeline-generated-page-identity.zh.md: 30b17b5f4d877b2cebaa7fa22f75dd4d6b61cc06
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait:
+  en: 7eb021b4dafbfaec
+  zh: 98a50cbcca6d82bb
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait/problem:
+  en: b825d6af87076af0
+  zh: fbf69a0ad72b4b5b
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait/decision:
+  en: dd41e83553036e8b
+  zh: 1892bca876f69565
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait/alternatives-considered:
+  en: befa90b214aa8a79
+  zh: dedd7b7b36a932bb
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait/consequences:
+  en: 2ccd0cf084bf78d9
+  zh: 10455d2d8eb2237e
+/agent-note-product-pipeline-person-identity-from-a-completed-paid-portrait/testing:
+  en: 20a657b6ea5d895a
+  zh: 63542ab66a641567

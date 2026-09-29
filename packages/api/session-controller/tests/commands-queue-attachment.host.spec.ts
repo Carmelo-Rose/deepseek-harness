@@ -544,7 +544,7 @@ describe('Session attachment authorization', () => {
     }))
     const readImage = vi.fn(() => Promise.reject(new Error('the display read must not touch the stored bytes')))
     const { ctx, controller, sessionId } = await persistedController(
-      [event('fixture/content', SessionSeq(0), { content: [{ type: 'image', attachment: ref }] })],
+      [event('user/message', SessionSeq(0), { id: 'image-message', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', attachment: ref }] })],
       readImage,
       readImageRequest,
     )
@@ -567,7 +567,7 @@ describe('Session attachment authorization', () => {
     const readImage = vi.fn(() => Promise.reject(new Error('the variant check must run before any backend read')))
     const readImageRequest = vi.fn(() => Promise.reject(new Error('the variant check must run before any backend read')))
     const { ctx, controller, sessionId } = await persistedController(
-      [event('fixture/content', SessionSeq(0), { content: [{ type: 'image', attachment: ref }] })],
+      [event('user/message', SessionSeq(0), { id: 'image-message', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', attachment: ref }] })],
       readImage,
       readImageRequest,
     )

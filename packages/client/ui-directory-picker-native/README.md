@@ -53,7 +53,7 @@ Both slot registrations install as one transactional effect through nested `ctx.
 Read these pages when the picking surface is not enough. They move from the browser half to the host backend and the slots it fills.
 
 - [dsh-host-directory-picker-native](../../host/directory-picker-native/README.md) — the OS chooser backend this surface drives.
-- [ui-workspace](../ui-workspace/README.md) — declares the workspace-add slots and owns the outcome conversation.
+- [ui-workspace](../ui-workspace/README.md) — declares the directory-flow slots and owns the picking conversation.
 - [ui-directory-picker-browse](../ui-directory-picker-browse/README.md) — the in-app browsing alternative for remote and in-process deployments.
 - [Web client architecture](../../../.agents/notes/implemented/architecture/2026-07-19-gui-web-client-architecture.md) — how browser plugin rows load and register slots.
 
