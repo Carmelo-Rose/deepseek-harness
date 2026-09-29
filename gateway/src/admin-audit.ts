@@ -28,10 +28,14 @@ export type AuditAction =
   | 'user.profile'
   /** A one-time login link was issued for a person. */
   | 'user.link'
+  /** A person and their tenant directory were deleted. */
+  | 'user.delete'
   /** A role was created by copying another. */
   | 'role.create'
   /** A role's entitlements were rewritten. */
   | 'role.entitlements'
+  /** A role's business features were switched on or off. */
+  | 'role.features'
   /** A role was deleted. */
   | 'role.delete'
   /** The tenant template directory was changed in the console. */

@@ -11,7 +11,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, type WriteStream } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, type WriteStream } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -134,6 +134,8 @@ export interface TenantBackend {
   log?: WriteStream
   /** In-flight start, shared by concurrent requests for the same tenant. */
   starting?: Promise<TenantBackend>
+  /** {@link launchSignature} of the running child's composition. */
+  signature?: string
 }
 
 /** What one tenant's login resolves to before its backend is composed. */
@@ -196,6 +198,33 @@ export function tenantLaunch(
   // a never-ask agent.
   delete env.DSH_PERMISSION_MODE
   return { args, env }
+}
+
+/**
+ * Fingerprint of everything one spawn composes from: the argument vector, the
+ * content of every `--patch` file it names, and the environment values the
+ * overlays read. Two spawns with equal fingerprints compose the same
+ * backend, so a running backend whose fingerprint no longer matches what a
+ * spawn would use now is running on stale roles, features, or entitlements.
+ * @param args - the child arguments from {@link tenantLaunch}.
+ * @param env - the child environment from {@link tenantLaunch}.
+ * @returns a hex digest.
+ */
+export function launchSignature(args: readonly string[], env: NodeJS.ProcessEnv): string {
+  const hash = createHash('sha256')
+  for (const [index, arg] of args.entries()) {
+    hash.update(arg).update('\0')
+    if (args[index - 1] !== '--patch') continue
+    try {
+      hash.update(readFileSync(arg))
+    } catch {
+      // A missing overlay fails the spawn itself; here it only has to differ.
+      hash.update('<missing>')
+    }
+    hash.update('\0')
+  }
+  hash.update(env.DSH_GATEWAY_ADMIN ?? '').update('\0').update(env.DSH_LUOPAN_SCOPE_PREFIXES ?? '')
+  return hash.digest('hex')
 }
 
 /** Raised when the concurrency cap is reached and every backend is busy. */
@@ -309,6 +338,26 @@ export class Supervisor {
     return true
   }
 
+  /**
+   * Whether a running backend composes differently from what a spawn would
+   * use now — a role, feature, entitlement, or luopan recipient change saved
+   * since it started. Only a restart applies such a change.
+   * @param backend - a running backend.
+   * @returns true when a restart would change its composition, or when its
+   *   composition no longer resolves at all.
+   */
+  isStale(backend: TenantBackend): boolean {
+    if (backend.signature === undefined) return false
+    try {
+      const { args, env } = this.launchOf(backend)
+      return launchSignature(args, env) !== backend.signature
+    } catch {
+      // A role that no longer resolves will refuse the next spawn; flagging
+      // it is what gets an operator to look.
+      return true
+    }
+  }
+
   /** Stop every backend and the reaper. Idempotent. */
   shutdown(): void {
     if (this.stopped) return
@@ -374,6 +423,21 @@ export class Supervisor {
     }
   }
 
+  /**
+   * The spawn arguments and environment this tenant's backend gets now.
+   * Luopan recipients decide the report scope prefixes and the console may
+   * have changed them since the gateway started, so they resolve per call.
+   * @param record - the tenant's login name, home, and allocated port.
+   * @returns child arguments and environment.
+   * @throws when the tenant's role does not resolve.
+   */
+  private launchOf(record: Pick<TenantBackend, 'user' | 'home' | 'port'>): { readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv } {
+    const composition = this.compositionOf(record.user)
+    const luopan = effectiveLuopan(this.config)
+    const launchConfig = luopan === undefined ? this.config : { ...this.config, luopan }
+    return tenantLaunch(launchConfig, record, resolveTenantManagedRoots(record.home), composition)
+  }
+
   private async start(record: TenantBackend): Promise<TenantBackend> {
     this.makeRoom(record.user)
     // Before anything below creates the home: an existing home is never re-provisioned.
@@ -389,9 +453,9 @@ export class Supervisor {
     const { config } = this
     const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
     log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
-    let composition: TenantComposition
+    let launch: ReturnType<Supervisor['launchOf']>
     try {
-      composition = this.compositionOf(record.user)
+      launch = this.launchOf(record)
     } catch (error) {
       // Fail loud in the tenant's own log as well as to the caller: a role
       // typo must never read as a silent downgrade to some other entitlement.
@@ -399,11 +463,8 @@ export class Supervisor {
       log.end()
       throw error
     }
-    // Luopan recipients decide this tenant's report scope prefixes; the console
-    // may have changed them since the gateway started, so resolve them per start.
-    const luopan = effectiveLuopan(config)
-    const launchConfig = luopan === undefined ? config : { ...config, luopan }
-    const { args, env } = tenantLaunch(launchConfig, record, { workspacesRoot, scratchRoot, retiredRoot }, composition)
+    const { args, env } = launch
+    record.signature = launchSignature(args, env)
     const child = spawn(config.nodeExecutable, args, {
       cwd: config.repoRoot,
       env,

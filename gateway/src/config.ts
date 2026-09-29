@@ -118,6 +118,8 @@ export interface GatewayConfig {
   auditFile: string
   /** Absolute path of the generated entitlement catalog the console renders from. */
   entitlementCatalogFile: string
+  /** Absolute path of the per-role business feature catalog (admin-features.ts). */
+  featureCatalogFile: string
   /**
    * Luopan report delivery settings. Optional: a deployment without a
    * `luopan:` section serves no `/__gw/internal/luopan-deliveries` route at
@@ -298,6 +300,7 @@ export function loadGatewayConfig(file = resolve(configDir, 'gateway.config.yaml
     consoleSettingsFile: resolve(stateDir, 'console-settings.yaml'),
     auditFile: resolve(stateDir, 'audit.jsonl'),
     entitlementCatalogFile: resolve(repoRoot, 'docs', 'entitlement-catalog.json'),
+    featureCatalogFile: resolve(repoRoot, 'gateway', 'features.yaml'),
     luopan: {
       tokenFile: readString(luopan, 'tokenFile', '') === ''
         ? ''

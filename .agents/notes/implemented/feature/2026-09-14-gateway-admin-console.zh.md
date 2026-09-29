@@ -38,6 +38,10 @@ Status: implemented
 
 一个被声明却没有文案的键，或一个有文案却不再被声明的键，都会双向地让 `verify-entitlement-catalog` 失败，并指名该改哪个文件。管理台从 `docs/entitlement-catalog.json` 渲染复选框，并拒绝写入其外的取值。目录缺失时管理台降级为只读并明说——绝不降级成文本输入框，因为「让运维自己敲」正是这里唯一不能存在的选项。
 
+### 功能开关关闭的是宿主行，而不只是可见 chip
+
+`gateway/features.yaml` 是管理台可以按角色切换的业务能力目录。每个功能拥有自己的 Loader 行：输入框里的 composer chip、agent 可调用的宿主工具，以及只被该功能使用的内核行。生成的角色 overlay 为每一行写入 `disabled: true`，因为只在浏览器里隐藏 chip 会让宿主工具继续注册，agent 仍然可以调用。`loadFeatureCatalog` 拒绝重复归属的行，`assertFeaturesComposed` 在网关启动前把所有行与 base、web-app 和 harness patch 文件比对；未知行会被 Loader 跳过，功能就会保持开启。启动时会按保存的功能状态重写生成 overlay，包括显式的 `disabled: false`，因此目录新增的行会触达到已有角色，从某个角色复制出来的角色也可以重新授予功能。某个共享内核若被其他能力共同使用，就不放进功能列表。
+
 ### 没有人能把自己锁在门外
 
 这里没有重新进入的引导路径。如果唯一持有管理员角色的人失去了它，`/__gw/admin` 对所有人都不可达，直到有人在服务机上编辑 `users.yaml`。
@@ -58,16 +62,22 @@ Status: implemented
 
 **通过启动消费方插件来采集目录**，照 `gen-tool-catalog.ts` 的做法。运行时注册确实是更好的真相来源，但 `Image2ModeService` 注入 `storageDomain`、`sessions`、`imageGeneration` 和 `attachments`，这等于为了读四个冻结数组而把整个 host 立起来。静态 import 加上与 `collectDeclaredEntitlementKeys` 的双向漂移校验，用零启动成本买到了同样的保证。
 
+**只在浏览器里隐藏 composer chip。** 这样页面看起来受限，但宿主工具仍会注册给 agent。目录因此关闭完整的自有 Loader 行集合，并刻意排除会被其他功能共同使用的共享内核行。
+
 **`dataScope: own | workspace` 与两级组织**，同样来自 `workbench`。DSH 的隔离是一租户一进程一个 `DSH_HOME`，没有共享数据面可供行级可见性附着；而登录名即租户目录名，也就没有第二级可建模。
 
 ## 影响
 
 `gateway/src/bin.ts` 顶部的免责声明原封不动地成立。所有后端跑在同一个 Windows 账号下，沙箱限制的是写入而不是读取，流量是明文 HTTP。这个管理台治理的是产品给租户提供什么，不是操作系统允许他们的 agent 做什么——而且这句话写在页面的文案里，不只写在这份笔记里。
 
-有两处缺口写在页面本身而不是留给文档，因为管理台会主动诱发这两种误解。保存不等于生效：组装只在租户后端启动时发生一次，所以一次改动只有在那个人的后端被停掉之后才会触达已登录的他，页面为此提供了重启动作并指名谁需要重启。以及，重置密码不会让任何人退出登录：网关没有服务端会话存储、也没有吊销机制，已签发的 cookie 在其有效期内一直有效，而轮换 `gateway/.secret` 是唯一存在的批量失效手段。补上第二个缺口意味着引入服务端会话表，那是一次比这次更大的改动。
+有两处缺口写在页面本身而不是留给文档，因为管理台会主动诱发这两种误解。保存仍不等于正在运行的后端立刻改变：组装只在租户后端启动时发生一次，每个后端会记录当时采用的参数和环境变量指纹。管理台把该指纹与现在重新启动会采用的输入比较，准确列出角色、功能、权益或罗盘范围发生变化的在线租户，并为它们提供一次性重启动作。以及，重置密码不会让任何人退出登录：网关没有服务端会话存储、也没有吊销机制，已签发的 cookie 在其有效期内一直有效，而轮换 `gateway/.secret` 是唯一存在的批量失效手段。补上第二个缺口意味着引入服务端会话表，那是一次比这次更大的改动。
 
 `gateway/src/admin-entitlements.ts` import 了 `scripts/cordis-yaml.ts`，这是 `gateway/src/` 下第一次有东西伸到 `gateway/` 之外。它是解析共享租户 overlay 所携带的 `!!js` 标签所必需的，而普通 `yaml.load` 会直接拒绝；复制那个 54 行的解析器会重复一份仓库重复度门禁正在盯着的东西，而两份标签 schema 必然漂移。`dependencies: {}` 约束的是 npm 依赖，不是仓库内的相对 import。
 
 `gateway/` 没有 `tsconfig.json`，也不在 `tsc -b` 范围内，因此仓库里没有任何东西对这些代码做类型检查；它的测试跑在 vitest 下，而 vitest 是剥离类型而非检查类型。这次新增的模块是用一次独立的 `tsc --noEmit` 检查过的。给网关补一个 `tsconfig` 是值得做的，但不属于这次改动。
 
 原始设计里属于发布运维的那一半——由 change-scope 驱动的构建分阶段、构建锁、以及网关自重启——是刻意没有包含在内的。那部分会碰构建系统并杀进程，与读写三个 YAML 文件的影响半径完全不同，混在一起会让故障难以归因。
+
+## 测试
+
+`gateway/tests/admin-features.spec.ts` 覆盖目录与组装 Loader 行的校验、完整功能行 overlay、显式重新开启、目录新增行和启动指纹变化。`gateway/tests/admin-routes.spec.ts` 覆盖角色功能 API、管理员授权、审计输出，以及管理台暴露的待重启状态。

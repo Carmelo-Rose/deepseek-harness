@@ -90,6 +90,7 @@ function deployment(users: string): GatewayConfig {
     },
     loginLinkTtlMs: 3_600_000,
     consoleOverlayDir: join(root, 'generated'),
+    featureCatalogFile: join(root, 'features.yaml'),
     patches: [shared],
     rolePatches: { admin: [adminOverlay], member: [memberOverlay] },
     defaultRole: 'member',
@@ -620,6 +621,69 @@ describe('restarting a tenant', () => {
     expect(res.status).toBe(200)
     expect(stopped).toEqual(['bob'])
     expect(readFileSync(config.auditFile, 'utf8')).toMatch(/tenant\.restart/u)
+  })
+
+  it('stops several backends in one request, each audited', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const stopped: string[] = []
+    const res = await call(config, 'ann', request('POST', '/__gw/admin/api/restart', {
+      origin: `http://${HOST}`,
+      body: { names: ['bob', 'ann', 'bob'] },
+    }), supervisor(config, [], stopped))
+    expect(res.status).toBe(200)
+    expect(stopped).toEqual(['bob', 'ann'])
+    expect(readFileSync(config.auditFile, 'utf8').match(/tenant\.restart/gu)).toHaveLength(2)
+  })
+
+  it('refuses a batch without names', async () => {
+    const config = deployment(ADMIN_AND_MEMBER)
+    const res = await call(config, 'ann', request('POST', '/__gw/admin/api/restart', {
+      origin: `http://${HOST}`,
+      body: { names: [] },
+    }))
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('switching role features through the API', () => {
+  function withFeatures(): GatewayConfig {
+    const config = deployment(ADMIN_AND_MEMBER)
+    writeFileSync(config.featureCatalogFile, 'features:\n  - id: image2\n    kind: chip\n    name: Image2\n    rows: [ui-image2]\n')
+    return config
+  }
+
+  it('writes the switch and reports it back in the roles payload', async () => {
+    const config = withFeatures()
+    const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member/features', {
+      origin: `http://${HOST}`,
+      body: { features: { image2: false } },
+    }))
+    expect(res.status).toBe(200)
+    expect(res.json().affected).toEqual(['bob'])
+    const payload = (await call(config, 'ann', request('GET', '/__gw/admin/api/roles'))).json()
+    expect((payload.features as { id: string }[]).map(feature => feature.id)).toEqual(['image2'])
+    const roles = payload.roles as { name: string; featureStates: Record<string, { enabled: boolean }> }[]
+    expect(roles.find(role => role.name === 'member')?.featureStates.image2?.enabled).toBe(false)
+    expect(roles.find(role => role.name === 'admin')?.featureStates.image2?.enabled).toBe(true)
+    expect(readFileSync(config.auditFile, 'utf8')).toMatch(/role\.features/u)
+  })
+
+  it('refuses a body that is not a boolean map', async () => {
+    const config = withFeatures()
+    const res = await call(config, 'ann', request('PUT', '/__gw/admin/api/roles/member/features', {
+      origin: `http://${HOST}`,
+      body: { features: { image2: 'off' } },
+    }))
+    expect(res.status).toBe(400)
+  })
+
+  it('is invisible to a member', async () => {
+    const config = withFeatures()
+    const res = await call(config, 'bob', request('PUT', '/__gw/admin/api/roles/member/features', {
+      origin: `http://${HOST}`,
+      body: { features: { image2: true } },
+    }))
+    expect(res.status).toBe(404)
   })
 })
 

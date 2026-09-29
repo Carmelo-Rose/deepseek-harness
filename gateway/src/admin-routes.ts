@@ -20,9 +20,10 @@ import {
 } from './admin-authorization.ts'
 import { appendAudit, readAudit } from './admin-audit.ts'
 import {
-  consoleRoleBases, createRole, deleteRole, listRoles, loadConsoleState,
-  loadEntitlementCatalog, resolveEntitlementSources, toEntitlementDraft, writeRoleEntitlements,
+  consoleRoleBases, createRole, deleteRole, listRoles, loadConsoleState, loadEntitlementCatalog,
+  resolveEntitlementSources, resolveFeatureStates, toEntitlementDraft, writeRoleEntitlements, writeRoleFeatures,
 } from './admin-entitlements.ts'
+import { loadFeatureCatalog, toFeatureMap } from './admin-features.ts'
 import { renderAdminPage, renderNotFoundPage } from './admin-page.ts'
 import type { GatewayConfig, LuopanRecipientConfig } from './config.ts'
 import {
@@ -125,6 +126,8 @@ function rolesPayload(context: AdminContext): Record<string, unknown> {
   const bases = consoleRoleBases(state)
   const users = loadUsers(config.usersFile)
   const running = new Map(context.supervisor.running.map(backend => [backend.user, backend]))
+  const features = loadFeatureCatalog(config)
+  const entitlementCatalog = loadEntitlementCatalog(config)
 
   const holders = new Map<string, number>()
   for (const user of users.values()) {
@@ -133,8 +136,12 @@ function rolesPayload(context: AdminContext): Record<string, unknown> {
   }
 
   return {
-    writable: config.consoleOverlayDir !== '' && loadEntitlementCatalog(config) !== undefined,
-    catalog: loadEntitlementCatalog(config) ?? { keys: [] },
+    writable: config.consoleOverlayDir !== '',
+    catalogReady: entitlementCatalog !== undefined,
+    catalog: entitlementCatalog ?? { keys: [] },
+    features: features.features,
+    adminRoles: config.adminRoles,
+    defaultRole: config.defaultRole,
     roles: listRoles(config, state).map((role) => {
       const patches = patchesOf(config, role.name, bases)
       const entitlementSources = resolveEntitlementSources(config, patches)
@@ -142,20 +149,26 @@ function rolesPayload(context: AdminContext): Record<string, unknown> {
         name: role.name,
         ...role.base === undefined ? {} : { base: role.base },
         isProtected: role.isProtected,
+        isAdmin: config.adminRoles.includes(role.name),
         holders: holders.get(role.name) ?? 0,
         layers: entitlementSources.layers,
         entitlementSources,
+        featureStates: resolveFeatureStates(config, patches, features),
       }
     }),
-    users: [...users.values()].map(user => ({
-      name: user.name,
-      displayName: user.displayName ?? '',
-      hasPassword: user.password !== undefined,
-      role: effectiveRole(config, user),
-      explicit: user.role !== undefined,
-      running: running.has(user.name),
-      port: running.get(user.name)?.port ?? 0,
-    })),
+    users: [...users.values()].map((user) => {
+      const backend = running.get(user.name)
+      return {
+        name: user.name,
+        displayName: user.displayName ?? '',
+        hasPassword: user.password !== undefined,
+        role: effectiveRole(config, user),
+        explicit: user.role !== undefined,
+        running: backend !== undefined,
+        stale: backend !== undefined && context.supervisor.isStale(backend),
+        port: backend?.port ?? 0,
+      }
+    }),
   }
 }
 
@@ -164,6 +177,14 @@ function holdersOf(config: GatewayConfig, role: string): string[] {
   return [...loadUsers(config.usersFile).values()]
     .filter(user => effectiveRole(config, user) === role)
     .map(user => user.name)
+    .sort()
+}
+
+/** Running tenants whose backend composes differently from what a restart would give them. */
+function staleTenants(context: AdminContext): string[] {
+  return context.supervisor.running
+    .filter(backend => context.supervisor.isStale(backend))
+    .map(backend => backend.user)
     .sort()
 }
 
@@ -178,9 +199,13 @@ function statusPayload(context: AdminContext): Record<string, unknown> {
       uptime: humanizeMs(Math.round(process.uptime() * 1000)),
       tenantRoot: config.tenantRoot,
       repoRoot: config.repoRoot,
+      maxActive: config.maxActiveBackends,
+      idleTimeout: config.idleTimeoutMs === 0 ? '不回收' : humanizeMs(config.idleTimeoutMs),
     },
     tenants: supervisor.running.map(backend => ({
       user: backend.user,
+      displayName: users.get(backend.user)?.displayName ?? '',
+      stale: supervisor.isStale(backend),
       role: effectiveRole(config, users.get(backend.user)) ?? config.defaultRole,
       port: backend.port,
       pid: backend.child?.pid,
@@ -356,6 +381,22 @@ function settingsPayload(config: GatewayConfig): Record<string, unknown> {
   const luopan = effectiveLuopan(config)
   return {
     tenantRoot: config.tenantRoot,
+    runtime: {
+      listen: `${config.listenHost}:${String(config.listenPort)}`,
+      tenantRoot: config.tenantRoot,
+      repoRoot: config.repoRoot,
+      patches: config.patches,
+      rolePatches: config.rolePatches,
+      adminRoles: config.adminRoles,
+      defaultRole: config.defaultRole,
+      overlayDir: config.consoleOverlayDir,
+      featureCatalogFile: config.featureCatalogFile,
+      maxActive: config.maxActiveBackends,
+      idleTimeout: config.idleTimeoutMs === 0 ? '不回收' : humanizeMs(config.idleTimeoutMs),
+      startupTimeout: humanizeMs(config.startupTimeoutMs),
+      sessionMaxAge: humanizeMs(config.sessionMaxAgeMs),
+      loginLinkTtl: humanizeMs(config.loginLinkTtlMs),
+    },
     template: {
       path: template,
       source: settings.tenantTemplate === undefined ? 'config' : 'console',
@@ -542,6 +583,24 @@ function deleteUser(context: AdminContext, name: string): DeleteResult {
 }
 
 /**
+ * Stop one tenant's backend so its next request respawns on current settings.
+ * @param context - config, backend pool, and the acting admin.
+ * @param target - login name.
+ * @returns whether a running backend was stopped.
+ */
+function restartTenant(context: AdminContext, target: string): boolean {
+  assertAdmin(context.config, context.user)
+  const stopped = context.supervisor.stopTenant(target, `restarted from the admin console by ${context.user}`)
+  appendAudit(context.config, {
+    actor: context.user,
+    action: 'tenant.restart',
+    target,
+    summary: stopped ? 'backend stopped; it respawns on their next request' : 'no backend was running',
+  })
+  return stopped
+}
+
+/**
  * Serve one `/__gw/admin*` request.
  *
  * @param req - the incoming request.
@@ -589,6 +648,20 @@ export async function handleAdminRequest(
       return
     }
 
+    const featuresMatch = /^\/__gw\/admin\/api\/roles\/([^/]+)\/features$/u.exec(path)
+    if (featuresMatch?.[1] !== undefined && method === 'PUT') {
+      const role = decodeURIComponent(featuresMatch[1])
+      const body = await readJson(req)
+      const features = body === undefined ? undefined : toFeatureMap(body)
+      if (features === undefined) {
+        sendJson(res, 400, { error: 'gateway admin: a body of { "features": { "<feature id>": true | false } } is required' })
+        return
+      }
+      const file = writeRoleFeatures(config, context.user, role, features)
+      sendJson(res, 200, { ok: true, file, affected: holdersOf(config, role), stale: staleTenants(context) })
+      return
+    }
+
     const roleMatch = /^\/__gw\/admin\/api\/roles\/([^/]+)$/u.exec(path)
     if (roleMatch?.[1] !== undefined) {
       const role = decodeURIComponent(roleMatch[1])
@@ -604,7 +677,7 @@ export async function handleAdminRequest(
           return
         }
         const file = writeRoleEntitlements(config, context.user, role, draft)
-        sendJson(res, 200, { ok: true, file, affected: holdersOf(config, role) })
+        sendJson(res, 200, { ok: true, file, affected: holdersOf(config, role), stale: staleTenants(context) })
         return
       }
       if (method === 'DELETE') {
@@ -694,17 +767,22 @@ export async function handleAdminRequest(
       return
     }
 
+    if (path === `${ADMIN_PATH}/api/restart` && method === 'POST') {
+      const body = await readJson(req)
+      const names = body?.names
+      if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== 'string')) {
+        sendJson(res, 400, { error: 'gateway admin: "names" must be a non-empty list of login names' })
+        return
+      }
+      if (names.length > MAX_BATCH) throw new Error(`gateway admin: at most ${String(MAX_BATCH)} restarts per batch`)
+      const stopped = [...new Set(names as string[])].filter(target => restartTenant(context, target))
+      sendJson(res, 200, { ok: true, stopped })
+      return
+    }
+
     const restartMatch = /^\/__gw\/admin\/api\/restart\/([^/]+)$/u.exec(path)
     if (restartMatch?.[1] !== undefined && method === 'POST') {
-      const target = decodeURIComponent(restartMatch[1])
-      const stopped = context.supervisor.stopTenant(target, `restarted from the admin console by ${context.user}`)
-      appendAudit(config, {
-        actor: context.user,
-        action: 'tenant.restart',
-        target,
-        summary: stopped ? 'backend stopped; it respawns on their next request' : 'no backend was running',
-      })
-      sendJson(res, 200, { ok: true, stopped })
+      sendJson(res, 200, { ok: true, stopped: restartTenant(context, decodeURIComponent(restartMatch[1])) })
       return
     }
 

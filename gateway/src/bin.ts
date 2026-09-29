@@ -25,7 +25,8 @@ import { createInterface } from 'node:readline/promises'
 import { loadGatewayConfig } from './config.ts'
 import { Gateway } from './server.ts'
 import { loadOrCreateSecret } from './session-cookie.ts'
-import { consoleRoleBases, loadConsoleState } from './admin-entitlements.ts'
+import { consoleRoleBases, loadConsoleState, syncGeneratedOverlays } from './admin-entitlements.ts'
+import { assertFeaturesComposed, loadFeatureCatalog } from './admin-features.ts'
 import { issueLoginLink, LOGIN_LINK_PATH } from './login-links.ts'
 import { ensureUser, loadUsers, upsertUser } from './users.ts'
 
@@ -158,6 +159,11 @@ function listUsers(): number {
 
 async function serve(): Promise<number> {
   const config = loadGatewayConfig()
+  // Before any backend spawns: a catalog row the composition lacks would leave
+  // a denied feature on, and a catalog edit must reach roles already saved.
+  const features = loadFeatureCatalog(config)
+  assertFeaturesComposed(config, features)
+  syncGeneratedOverlays(config, features)
   const secret = loadOrCreateSecret(config.secretFile)
   const users = loadUsers(config.usersFile)
   if (users.size === 0) {

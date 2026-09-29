@@ -20,12 +20,18 @@
 /agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/the-catalog-is-the-only-authority-on-legal-values:
   en: 7c4d9792595cb7cc
   zh: 30b0a59b1c79418c
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/feature-switches-disable-the-host-rows-not-only-the-visible-chip:
+  en: 077c2aaa8b6e32a0
+  zh: fd1ce4dff92a1f20
 /agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/decision/nobody-can-lock-themselves-out:
   en: d54cfb23c914e093
   zh: 3ee5cebb2848e459
 /agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/alternatives-considered:
-  en: b53b1d9ea3651ec5
-  zh: fb4b6b2d35edce28
+  en: 938558be62a15204
+  zh: 8066ae087b450b78
 /agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/consequences:
-  en: 886725b216efeb92
-  zh: 583e179c06edb51e
+  en: f729d7bf2ba709d9
+  zh: ed2fd0de573f799f
+/agent-note-the-lan-gateway-grows-an-admin-console-for-people-roles-and-entitlements/testing:
+  en: 7141da76e714fa75
+  zh: 4fd2bc42407ada98

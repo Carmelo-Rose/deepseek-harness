@@ -38,6 +38,10 @@ It reports the layers that configure *nothing*, too. In the shipped configuratio
 
 A key declared but undocumented, or documented but no longer declared, fails `verify-entitlement-catalog` in both directions and names the file to edit. The console renders checkboxes from `docs/entitlement-catalog.json` and refuses to write a value outside it. When the catalog is missing the console degrades to read-only and says so — never to a text field, because "let the operator type it" is the one option that must not exist here.
 
+### Feature switches disable the host rows, not only the visible chip
+
+`gateway/features.yaml` is the catalog for business capabilities that the console may switch per role. Each feature owns the Loader rows for its composer chip and model-facing tool, plus any kernel row used only by that feature. The generated role overlay writes `disabled: true` for every owned row, because hiding a chip in the browser would leave the host tool registered and callable by the agent. `loadFeatureCatalog` rejects duplicate row ownership, and `assertFeaturesComposed` checks every row against the base, web-app, and harness patch files before the gateway starts; an unknown row would be skipped by the Loader and leave the feature enabled. Startup rewrites generated overlays from saved feature state, including explicit `disabled: false`, so catalog additions reach existing roles and a copied role can grant a feature again. Shared kernel rows stay out of feature lists when another capability also uses them.
+
 ### Nobody can lock themselves out
 
 There is no bootstrap path back in. If the only holder of an admin role loses it, `/__gw/admin` is unreachable for everyone until somebody edits `users.yaml` on the server.
@@ -58,16 +62,22 @@ Admin membership is re-read from `users.yaml` on every request rather than carri
 
 **Harvest the catalog by booting the consumer plugins,** the way `gen-tool-catalog.ts` does. Runtime registration really is the better source of truth, but `Image2ModeService` injects `storageDomain`, `sessions`, `imageGeneration` and `attachments`, so this would stand up the whole host to read four frozen arrays. Static import plus a two-way drift check against `collectDeclaredEntitlementKeys` buys the same guarantee at no startup cost.
 
+**Hide only the composer chip in the browser.** This would make the page look restricted while leaving the host tool registered for the agent. The catalog therefore disables the complete owned Loader-row set, and deliberately excludes shared kernel rows whose removal would affect another feature.
+
 **`dataScope: own | workspace` and two-level organisations,** also from `workbench`. DSH isolates by one tenant per process per `DSH_HOME`; there is no shared data plane for row-level visibility to attach to, and the login name is the tenant directory name, so there is no second level to model.
 
 ## Consequences
 
 The disclaimer at the top of `gateway/src/bin.ts` stands unchanged. Every backend runs as the same Windows account, the sandbox restricts writes rather than reads, and traffic is plain HTTP. This console governs what the product offers a tenant, not what the operating system permits their agent to do, and its copy says so on the page rather than only here.
 
-Two gaps are stated on the page itself rather than left to documentation, because the console actively invites both beliefs. Saving is not taking effect: a composition is assembled once when a tenant backend spawns, so a change reaches somebody already signed in only after their backend is stopped, and the page offers that restart and names who needs it. And resetting a password does not sign anybody out: the gateway has no server-side session store and no revocation, so an issued cookie stays valid for its lifetime, and rotating `gateway/.secret` is the only bulk invalidation there is. Closing the second gap means introducing a server-side session table, which is a larger change than this one.
+Two gaps are stated on the page itself rather than left to documentation, because the console actively invites both beliefs. Saving still does not mutate a running backend: a composition is assembled once when it spawns, and each backend records the arguments and environment fingerprint used at that point. The console compares that fingerprint with a new spawn's current inputs, names exactly the stale tenants whose role, feature, entitlement, or luopan scope changed, and offers one restart action for them. Resetting a password does not sign anybody out: the gateway has no server-side session store and no revocation, so an issued cookie stays valid for its lifetime, and rotating `gateway/.secret` is the only bulk invalidation there is. Closing the second gap means introducing a server-side session table, which is a larger change than this one.
 
 `gateway/src/admin-entitlements.ts` imports `scripts/cordis-yaml.ts`, the first time anything under `gateway/src/` reaches outside `gateway/`. It is needed to parse the `!!js` tags the shared tenant overlay carries, which a plain `yaml.load` refuses; copying the 54-line parser would duplicate something the repository's duplication gate watches, and two copies of a tag schema drift apart. `dependencies: {}` constrains npm dependencies, not repository-relative imports.
 
 `gateway/` has no `tsconfig.json` and is not part of `tsc -b`, so nothing in the repository typechecks this code; its tests run under vitest, which strips types rather than checking them. The modules added here were checked with a standalone `tsc --noEmit` pass. A gateway `tsconfig` would be worth having and is not part of this change.
 
 The deploy half of the original design — change-scope-driven build staging, a build lock, and gateway self-restart — is deliberately not here. It touches the build system and kills processes, which is a different blast radius from reading and writing three YAML files, and mixing the two would make a failure hard to attribute.
+
+## Testing
+
+`gateway/tests/admin-features.spec.ts` covers catalog validation against the composed Loader rows, complete feature-row overlays, explicit re-enabling, catalog additions, and launch-signature changes. `gateway/tests/admin-routes.spec.ts` covers the role-feature API, admin authorization, audit output, and the pending-restart status exposed by the console.
