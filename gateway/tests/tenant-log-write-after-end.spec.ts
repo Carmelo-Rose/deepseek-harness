@@ -21,7 +21,7 @@ class FakeBackend extends EventEmitter {
   readonly stderr = new EventEmitter()
   readonly pid: number | undefined = undefined
 
-  override kill(): boolean {
+  kill(): boolean {
     return true
   }
 }
@@ -50,6 +50,16 @@ function deployment(): { readonly config: GatewayConfig; readonly root: string }
       repoRoot: root,
       nodeExecutable: process.execPath,
       sessionMaxAgeMs: 30 * DAY_MS,
+      // No case here reaches these fields; they only complete the config.
+      listenHost: '127.0.0.1',
+      listenPort: 0,
+      loginLinkTtlMs: 3_600_000,
+      loginLinksFile: join(root, 'login-links.json'),
+      secretFile: join(root, '.secret'),
+      consoleOverlayDir: '',
+      auditFile: join(root, 'audit.jsonl'),
+      entitlementCatalogFile: join(root, 'entitlement-catalog.json'),
+      featureCatalogFile: join(root, 'features.yaml'),
     } as GatewayConfig,
   }
 }
