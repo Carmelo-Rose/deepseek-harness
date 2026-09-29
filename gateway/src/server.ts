@@ -68,6 +68,10 @@ export class Gateway {
       })
     })
     this.server.on('upgrade', (req, socket, head) => {
+      // Node hands over the raw socket with no error listener, and handleUpgrade awaits the
+      // login check and possibly a whole backend start before proxyUpgrade attaches its own.
+      // A client reset in that window (ECONNRESET) would otherwise crash the gateway.
+      socket.on('error', () => { socket.destroy() })
       this.handleUpgrade(req, socket, head).catch(() => { socket.destroy() })
     })
     // Streaming responses hold connections open far longer than the default.

@@ -452,6 +452,10 @@ export class Supervisor {
     record.port = await this.allocatePort(record.user)
     const { config } = this
     const log = createWriteStream(join(record.home, 'gateway-backend.log'), { flags: 'a' })
+    // stop() ends this log before the child's last output and exit line arrive, and those
+    // late writes raise ERR_STREAM_WRITE_AFTER_END. With no listener that is an uncaught
+    // exception that takes the whole gateway down, so it must stay a lost log line.
+    log.on('error', () => undefined)
     log.write(`\n=== ${new Date().toISOString()} spawn on port ${String(record.port)} ===\n`)
     let launch: ReturnType<Supervisor['launchOf']>
     try {
