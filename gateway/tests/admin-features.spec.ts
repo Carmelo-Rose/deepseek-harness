@@ -87,6 +87,23 @@ function deployment(features = FEATURES): GatewayConfig {
     rolePatches: { admin: [admin], member: [member] },
     defaultRole: 'member',
     adminRoles: ['admin'],
+    // No case here reaches these fields; they only complete the config.
+    listenHost: '0.0.0.0',
+    listenPort: 9090,
+    tenantRoot: join(root, 'tenants'),
+    tenantTemplate: '',
+    tempRoot: '',
+    basePort: 31000,
+    portSpan: 16,
+    startupTimeoutMs: 30_000,
+    idleTimeoutMs: 0,
+    maxActiveBackends: 8,
+    nodeExecutable: process.execPath,
+    sessionMaxAgeMs: 7 * 24 * 60 * 60 * 1000,
+    loginLinkTtlMs: 3_600_000,
+    loginLinksFile: join(root, 'login-links.json'),
+    secretFile: join(root, '.secret'),
+    consoleSettingsFile: join(root, 'console-settings.yaml'),
   } as GatewayConfig
 }
 

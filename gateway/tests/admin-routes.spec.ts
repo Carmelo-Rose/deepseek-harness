@@ -402,10 +402,10 @@ describe('deleting a user', () => {
       origin: `http://${HOST}`,
       body: { recipients: [{ user: 'bob', workspaceName: '' }] },
     }))
-    expect(effectiveLuopan(config)?.lanes.main.recipients.map(recipient => recipient.user)).toEqual(['bob'])
+    expect(effectiveLuopan(config)?.lanes.main?.recipients.map(recipient => recipient.user)).toEqual(['bob'])
     const res = await call(config, 'ann', request('DELETE', '/__gw/admin/api/users/bob', { origin: `http://${HOST}` }))
     expect(res.status).toBe(200)
-    expect(effectiveLuopan(config)?.lanes.main.recipients.map(recipient => recipient.user)).toEqual([])
+    expect(effectiveLuopan(config)?.lanes.main?.recipients.map(recipient => recipient.user)).toEqual([])
   })
 
   it('refuses the last admin deleting themselves, and writes nothing', async () => {
