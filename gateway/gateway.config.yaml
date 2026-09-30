@@ -24,7 +24,7 @@ tenants:
   # partitions product state but does not enforce ACL isolation.
   root: D:\dsh-tenants
   # Optional directory copied into a tenant's home on its first backend start
-  # (the admin console's Settings tab can override it without a restart)
+  # (the admin console's Settings page can override it without a restart)
   # (settings.yaml, profiles/, a .credentials.yaml with shared API key refs).
   # `records` in the copied .credentials.yaml are dropped: they are
   # per-backend secrets. Empty = new tenants start empty.
@@ -117,7 +117,7 @@ admin:
 # Generate the token with:  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 # and keep the file readable only by the gateway's Windows account.
 #
-# Recipients here are defaults: the admin console's Settings tab can replace a
+# Recipients here are defaults: the admin console's Luopan reports page can replace a
 # lane's list (state/console-settings.yaml), and a lane may list none here.
 # Every recipient gets its own daily report Session; a batch counts as
 # delivered only once all of a lane's registered recipients hold it. A

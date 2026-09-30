@@ -65,7 +65,7 @@ node --import tsx/esm gateway/src/bin.ts link <name> --display <display name> --
 
 `--host` 默认取本机第一个 `192.168.*` 地址加监听端口。
 
-设置租户模板后（`tenants.template`，或管理台「配置」页中覆盖它的值），家目录尚不存在的租户会在其后端首次启动时得到该目录的一份副本。副本先在家目录旁暂存，再改名就位；复制失败不会留下任何残留。模板顶层的 `workspaces`、`scratch`、`retired-workspaces`、`sessions` 与 `gateway-backend.log` 会被跳过；复制出的 `.credentials.yaml` 会删除 `records`，因为其中保存浏览器会话签名密钥等每个后端各自的密钥；共享的 `ARK_API_KEY` 等 `refs` 保留。已存在的家目录永不重新初始化。
+设置租户模板后（`tenants.template`，或管理台「系统设置」页中覆盖它的值），家目录尚不存在的租户会在其后端首次启动时得到该目录的一份副本。副本先在家目录旁暂存，再改名就位；复制失败不会留下任何残留。模板顶层的 `workspaces`、`scratch`、`retired-workspaces`、`sessions` 与 `gateway-backend.log` 会被跳过；复制出的 `.credentials.yaml` 会删除 `records`，因为其中保存浏览器会话签名密钥等每个后端各自的密钥；共享的 `ARK_API_KEY` 等 `refs` 保留。已存在的家目录永不重新初始化。
 
 ## 管理台
 
@@ -75,7 +75,7 @@ node --import tsx/esm gateway/src/bin.ts link <name> --display <display name> --
 
 业务功能也在同一个生成 overlay 里按角色开关。`gateway/features.yaml` 把每个功能对应的 Loader 行归为一组——输入框左侧的 chip、它的宿主工具，以及只有它使用的宿主内核——「角色与权限」矩阵为某角色不能用的功能的每一行写入 `disabled: true`，于是 chip 消失，agent 也拿不到这个工具。开和关两种状态都会写出，因此从禁用某功能的角色复制出来的新角色可以重新打开它。该文件若列出租户组装（`packages/bundle/base`、`packages/bundle/web-app` 与 `harness.patches`）中不存在的行，网关拒绝启动，因为 Loader 遇到未知行只会警告并跳过，功能会保持开启；网关启动时还会按管理台状态重写全部生成 overlay，让功能新增的行覆盖到之前已保存的角色。
 
-「配置」页管理两项部署值，保存在 `state/console-settings.yaml`，叠加在永不改写的 `gateway.config.yaml` 之上：租户模板目录，以及每条罗盘线路的收件人。线路本身、其 scope 前缀与共享令牌仍留在配置文件中，因为它们是与采集端的约定。收件人从 `users.yaml` 中选择，并指定其 `workspaces` 目录下的一个文件夹名。保存后的值从下一次后端启动或下一次投递起生效，无需重启网关；正在运行的收件人后端，其报告 scope 前缀在重启后刷新。每一项都可以恢复为配置文件中的值。没有账号的收件人会被跳过；一条线路没有任何人能接收某批报告时直接丢弃：网关以占位 ID 和 `skipped: true` 回复采集端，因为采集端会重放所有未以此方式回复的批次。
+「系统设置」页管理租户模板目录，「罗盘报告」页管理每条罗盘线路的收件人。两项都保存在 `state/console-settings.yaml`，叠加在永不改写的 `gateway.config.yaml` 之上。网关没有 `luopan.tokenFile` 时不显示「罗盘报告」。线路本身、其 scope 前缀与共享令牌仍留在配置文件中，因为它们是与采集端的约定。收件人从 `users.yaml` 中按姓名或登录名选择，并指定其 `workspaces` 目录下的一个文件夹名。保存后的值从下一次后端启动或下一次投递起生效，无需重启网关；正在运行的收件人后端，其报告 scope 前缀在重启后刷新。每一项都可以恢复为配置文件中的值。没有账号的收件人会被跳过；一条线路没有任何人能接收某批报告时直接丢弃：网关以占位 ID 和 `skipped: true` 回复采集端，因为采集端会重放所有未以此方式回复的批次。
 
 有两条限制既显示在页面上，也在此重申。保存对已经登录的人不会立即生效：租户的组装只在该后端启动时发生一次。每个后端会记录其启动时所用 overlay 与环境变量的指纹，管理台将其与现在启动会用到的指纹比较，于是页面顶部横幅会准确列出角色、功能、权益或罗盘范围已变更的在线租户，并可一键重启。重置密码不会结束该用户已有的会话，因为网关没有服务端会话存储；轮换 `gateway/.secret` 并重启网关是唯一的批量失效手段。
 

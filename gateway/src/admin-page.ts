@@ -192,6 +192,18 @@ const STYLE = `
   .axis-head .grow { flex: 1; }
   .axis-head .src { font-size: 11.5px; color: var(--muted); }
   .axis table td { padding: 7px 14px; }
+  .recipient { display: flex; align-items: center; gap: 8px; }
+  .picker { position: relative; flex: 1 1 240px; min-width: 220px; }
+  .picker input { width: 100%; }
+  .picker-pop { position: fixed; z-index: 30; max-height: 240px; overflow: auto; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; }
+  .picker-opt { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 12px;
+    border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; padding: 7px 10px;
+    border-radius: 6px; cursor: pointer; text-align: left; }
+  .picker-opt:hover, .picker-opt.active { background: var(--hover); }
+  .picker-opt b { font-weight: 600; }
+  .picker-opt .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .picker-empty { padding: 8px 10px; color: var(--muted); font-size: 12.5px; }
   .module-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
   .module-title:first-child { margin-top: 0; }
 
@@ -233,6 +245,7 @@ const ICONS: Readonly<Record<string, string>> = {
   roles: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   status: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  luopan: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
   audit: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
 }
 
@@ -251,7 +264,7 @@ const ACTION_LABEL = {
   'settings.luopan': '罗盘收件人', 'tenant.restart': '重启后端',
 }
 const KIND_LABEL = { chip: '对话框工具（输入框左侧的 chip）', tool: '后台工具（agent 可调用，无入口按钮）' }
-const PAGES = ['users', 'roles', 'status', 'settings', 'audit']
+const PAGES = ['users', 'roles', 'luopan', 'status', 'settings', 'audit']
 
 let state = null
 
@@ -393,16 +406,24 @@ function currentPage() {
   return PAGES.includes(name) ? name : 'users'
 }
 
+let settingsReady = false
+
 function show() {
   const page = currentPage()
+  if (page === 'luopan' && settings && !settings.luopan.enabled) {
+    location.hash = 'users'
+    return
+  }
   for (const link of document.querySelectorAll('.nav a[data-page]')) {
     if (link.dataset.page === page) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
   for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== page
   closeMenus()
+  closePickers()
   if (page === 'status') loadStatus()
-  if (page === 'settings') loadSettings()
+  if ((page === 'settings' || page === 'luopan') && !settingsReady) loadSettings()
+  settingsReady = false
   if (page === 'audit') loadAudit()
 }
 
@@ -415,6 +436,7 @@ async function load() {
   renderPending()
   renderUsers()
   renderRoles()
+  if (settings) renderLanes()
 }
 
 function staleUsers() { return state.users.filter(user => user.stale) }
@@ -973,10 +995,23 @@ async function loadSettings() {
     for (const lane of settings.luopan.lanes) {
       laneDrafts.set(lane.name, lane.recipients.map(recipient => ({ user: recipient.user, workspaceName: recipient.workspaceName })))
     }
+    syncLuopanNav()
     renderTemplate()
     renderLanes()
     renderRuntime()
-  } catch (error) { fail(error) }
+    if (currentPage() === 'luopan' && !settings.luopan.enabled) location.hash = 'users'
+    return true
+  } catch (error) {
+    fail(error)
+    return false
+  }
+}
+
+function syncLuopanNav() {
+  const link = $('nav-luopan')
+  const enabled = Boolean(settings && settings.luopan.enabled)
+  link.hidden = !enabled
+  if (!enabled) link.removeAttribute('aria-current')
 }
 
 function sourceLabel(source, hasConfigValue) {
@@ -1008,23 +1043,52 @@ async function saveTemplate(path) {
   } catch (error) { fail(error) }
 }
 
-function userChoices(selectedName) {
-  const known = settings.users.some(user => user.name === selectedName)
-  return (known || !selectedName ? '' : '<option value="' + esc(selectedName) + '" selected>' + esc(selectedName) + '（未注册）</option>')
-    + settings.users.map(user => '<option value="' + esc(user.name) + '"' + (user.name === selectedName ? ' selected' : '') + '>'
-      + esc(user.displayName ? user.displayName + '（' + user.name + '）' : user.name) + '</option>').join('')
+function roleOf(name) {
+  const user = state && state.users.find(item => item.name === name)
+  return user ? user.role : ''
+}
+
+function recipientLabel(name) {
+  const user = settings.users.find(item => item.name === name)
+  if (!user) return name
+  return user.displayName ? user.displayName + '（' + user.name + '）' : user.name
+}
+
+function matchesMember(user, query) {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const name = user.name.toLowerCase()
+  const display = (user.displayName || '').toLowerCase()
+  const role = roleOf(user.name).toLowerCase()
+  return name.includes(q) || display.includes(q) || role.includes(q) || (display + '（' + name + '）').includes(q)
+}
+
+function laneCandidates(lane, index) {
+  const taken = new Set(laneDrafts.get(lane).map((row, i) => i === index ? '' : row.user))
+  return settings.users.filter(user => !taken.has(user.name))
+}
+
+function pickerField(lane, index, row) {
+  const known = !row.user || settings.users.some(user => user.name === row.user)
+  return '<div class="recipient"><div class="picker"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false"'
+    + ' data-lane-query="' + esc(lane) + '" data-index="' + index + '" placeholder="搜索姓名或登录名" value="' + esc(row.user ? recipientLabel(row.user) : '') + '">'
+    + '<div class="picker-pop" hidden></div></div>'
+    + (known ? '' : '<span class="badge warn plain">投递时跳过</span>') + '</div>'
 }
 
 function renderLanes() {
   const luopan = settings.luopan
   if (!luopan.enabled) {
-    $('lanes').innerHTML = '<p class="muted" style="margin:0">这台网关没有配置罗盘投递（gateway.config.yaml 里没有 <code>luopan.tokenFile</code>）。</p>'
+    $('lanes').innerHTML = ''
+    return
+  }
+  if (luopan.lanes.length === 0) {
+    $('lanes').innerHTML = '<p class="muted" style="margin:0">gateway.config.yaml 里还没有线路。</p>'
     return
   }
   $('lanes').innerHTML = luopan.lanes.map(lane => {
     const rows = laneDrafts.get(lane.name).map((row, index) =>
-      '<tr><td><select data-lane-user="' + esc(lane.name) + '" data-index="' + index + '">' + userChoices(row.user) + '</select>'
-      + (settings.users.some(user => user.name === row.user) ? '' : ' <span class="badge warn plain">投递时跳过</span>') + '</td>'
+      '<tr><td>' + pickerField(lane.name, index, row) + '</td>'
       + '<td><input data-lane-ws="' + esc(lane.name) + '" data-index="' + index + '" value="' + esc(row.workspaceName) + '" placeholder="留空由插件决定"></td>'
       + '<td class="act"><button class="btn link sm" data-lane-remove="' + esc(lane.name) + '" data-index="' + index + '">移除</button></td></tr>'
     ).join('')
@@ -1037,6 +1101,81 @@ function renderLanes() {
       + '<table><thead><tr><th>收件人</th><th>工作区名</th><th></th></tr></thead><tbody>'
       + (rows || '<tr><td colspan="3" class="muted">没有收件人：这条线路的报告会被直接丢弃。</td></tr>') + '</tbody></table></div>'
   }).join('')
+}
+
+function pickerPop(input) {
+  return input.parentElement.querySelector('.picker-pop')
+}
+
+function placePicker(input) {
+  const pop = pickerPop(input)
+  const rect = input.getBoundingClientRect()
+  const width = Math.max(rect.width, 280)
+  const height = Math.min(pop.scrollHeight, 240)
+  const below = window.innerHeight - rect.bottom
+  const top = below < height + 12 && rect.top > height + 12 ? rect.top - height - 4 : rect.bottom + 4
+  pop.style.top = Math.max(8, top) + 'px'
+  pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px'
+  pop.style.width = width + 'px'
+}
+
+function showPicker(input, query) {
+  const pop = pickerPop(input)
+  const lane = input.dataset.laneQuery
+  const index = Number(input.dataset.index)
+  const available = laneCandidates(lane, index)
+  const matches = available.filter(user => matchesMember(user, query))
+  input.setAttribute('aria-expanded', 'true')
+  if (matches.length === 0) {
+    pop.innerHTML = '<div class="picker-empty">' + (available.length === 0 ? '没有其他可选成员' : '没有匹配的成员') + '</div>'
+  } else {
+    pop.innerHTML = matches.map((user, i) => {
+      const role = roleOf(user.name)
+      const meta = [user.displayName ? user.name : '', role].filter(Boolean).join(' · ')
+      return '<button type="button" class="picker-opt' + (i === 0 ? ' active' : '') + '" data-pick-user="' + esc(user.name)
+        + '" data-pick-lane="' + esc(lane) + '" data-pick-index="' + index + '"><b>' + esc(user.displayName || user.name) + '</b>'
+        + (meta ? '<span class="meta">' + esc(meta) + '</span>' : '') + '</button>'
+    }).join('')
+  }
+  pop.hidden = false
+  placePicker(input)
+}
+
+function closePickerInput(input) {
+  const pop = pickerPop(input)
+  if (pop) pop.hidden = true
+  input.setAttribute('aria-expanded', 'false')
+  const row = laneDrafts.get(input.dataset.laneQuery)[Number(input.dataset.index)]
+  input.value = row && row.user ? recipientLabel(row.user) : ''
+  input.placeholder = '搜索姓名或登录名'
+}
+
+function closePickers() {
+  for (const input of document.querySelectorAll('[data-lane-query]')) {
+    if (document.activeElement === input) input.blur()
+    else closePickerInput(input)
+  }
+}
+
+function chooseRecipient(lane, index, name) {
+  laneDrafts.get(lane)[index].user = name
+  renderLanes()
+}
+
+function moveActive(pop, delta) {
+  const buttons = [...pop.querySelectorAll('.picker-opt')]
+  if (buttons.length === 0) return
+  let index = buttons.findIndex(button => button.classList.contains('active'))
+  index = index < 0 ? (delta > 0 ? 0 : buttons.length - 1) : (index + delta + buttons.length) % buttons.length
+  buttons.forEach((button, i) => button.classList.toggle('active', i === index))
+  buttons[index].scrollIntoView({ block: 'nearest' })
+}
+
+function repositionPicker() {
+  const input = document.activeElement
+  if (!(input instanceof HTMLInputElement) || !input.dataset.laneQuery) return
+  const pop = pickerPop(input)
+  if (pop && !pop.hidden) placePicker(input)
 }
 
 async function saveLane(name, recipients) {
@@ -1071,17 +1210,70 @@ function renderRuntime() {
   $('runtime').innerHTML = rows.map(([label, value]) => '<dt>' + label + '</dt><dd class="mono" style="white-space:pre-wrap">' + esc(value) + '</dd>').join('')
 }
 
-document.addEventListener('change', (event) => {
-  const target = event.target
-  if (!(target instanceof HTMLElement)) return
-  if (target.dataset.laneUser) laneDrafts.get(target.dataset.laneUser)[Number(target.dataset.index)].user = target.value
-})
-
 document.addEventListener('input', (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   if (target.dataset.laneWs) laneDrafts.get(target.dataset.laneWs)[Number(target.dataset.index)].workspaceName = target.value
+  else if (target.dataset.laneQuery) showPicker(target, target.value)
 })
+
+document.addEventListener('focusin', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement) || !target.dataset.laneQuery) return
+  const row = laneDrafts.get(target.dataset.laneQuery)[Number(target.dataset.index)]
+  target.value = ''
+  target.placeholder = row && row.user ? recipientLabel(row.user) : '搜索姓名或登录名'
+  showPicker(target, '')
+})
+
+document.addEventListener('focusout', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement) || !target.dataset.laneQuery) return
+  if (!target.isConnected) return
+  closePickerInput(target)
+})
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement) || !target.dataset.laneQuery) return
+  if (event.isComposing || event.keyCode === 229) return
+  const pop = pickerPop(target)
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (pop.hidden) showPicker(target, target.value)
+    else moveActive(pop, event.key === 'ArrowDown' ? 1 : -1)
+  } else if (event.key === 'Enter') {
+    const active = pop.querySelector('.picker-opt.active') || pop.querySelector('.picker-opt')
+    if (!active || pop.hidden) return
+    event.preventDefault()
+    chooseRecipient(active.dataset.pickLane, Number(active.dataset.pickIndex), active.dataset.pickUser)
+  } else if (event.key === 'Escape' && !pop.hidden) {
+    event.preventDefault()
+    target.blur()
+  }
+})
+
+document.addEventListener('mousedown', (event) => {
+  const opt = event.target instanceof Element ? event.target.closest('[data-pick-user]') : null
+  if (opt) {
+    event.preventDefault()
+    chooseRecipient(opt.dataset.pickLane, Number(opt.dataset.pickIndex), opt.dataset.pickUser)
+    return
+  }
+  const input = document.activeElement
+  if (!(input instanceof HTMLInputElement) || !input.dataset.laneQuery) return
+  if (event.target instanceof Element && event.target.closest('.picker')) return
+  input.blur()
+})
+
+document.addEventListener('mouseover', (event) => {
+  const opt = event.target instanceof Element ? event.target.closest('.picker-opt') : null
+  if (!opt) return
+  for (const button of opt.parentElement.querySelectorAll('.picker-opt')) button.classList.toggle('active', button === opt)
+})
+
+window.addEventListener('scroll', repositionPicker, true)
+window.addEventListener('resize', repositionPicker)
 
 /* ---------- audit ---------- */
 
@@ -1132,16 +1324,26 @@ document.addEventListener('click', (event) => {
   else if (hit('#template-reset')) saveTemplate(null)
   else if ((el = hit('[data-lane-add]'))) {
     const lane = el.dataset.laneAdd
-    const taken = new Set(laneDrafts.get(lane).map(row => row.user))
-    const next = settings.users.find(user => !taken.has(user.name)) || settings.users[0]
-    laneDrafts.get(lane).push({ user: next.name, workspaceName: '罗盘报告' })
+    const rows = laneDrafts.get(lane)
+    rows.push({ user: '', workspaceName: '罗盘报告' })
     renderLanes()
+    const input = document.querySelector('[data-lane-query="' + CSS.escape(lane) + '"][data-index="' + (rows.length - 1) + '"]')
+    if (input) input.focus()
   }
   else if ((el = hit('[data-lane-remove]'))) {
     laneDrafts.get(el.dataset.laneRemove).splice(Number(el.dataset.index), 1)
     renderLanes()
   }
-  else if ((el = hit('[data-lane-save]'))) saveLane(el.dataset.laneSave, laneDrafts.get(el.dataset.laneSave))
+  else if ((el = hit('[data-lane-save]'))) {
+    const lane = el.dataset.laneSave
+    const rows = laneDrafts.get(lane)
+    const blank = rows.findIndex(row => !row.user)
+    if (blank >= 0) {
+      toast('还有没选收件人的空行。先选一个人，或把空行移除。', 'err')
+      const input = document.querySelector('[data-lane-query="' + CSS.escape(lane) + '"][data-index="' + blank + '"]')
+      if (input) input.focus()
+    } else saveLane(lane, rows)
+  }
   else if ((el = hit('[data-lane-reset]'))) {
     const lane = el.dataset.laneReset
     confirmDialog('恢复收件人', '把线路 <b>' + esc(lane) + '</b> 的收件人恢复为 gateway.config.yaml 里的配置？', '恢复').then(ok => { if (ok) saveLane(lane, null) })
@@ -1184,7 +1386,10 @@ window.addEventListener('beforeunload', (event) => {
   if (dirtyCells() > 0) event.preventDefault()
 })
 
-load().then(show).catch(error => {
+Promise.all([load(), loadSettings()]).then(([, ready]) => {
+  settingsReady = ready === true
+  show()
+}).catch(error => {
   $('pending').hidden = false
   $('pending').className = 'banner bad'
   $('pending').textContent = '加载失败：' + error.message
@@ -1207,6 +1412,7 @@ export function renderAdminPage(user: string): string {
   <div class="brand">Baoluo 管理台</div>
   <a href="#users" data-page="users">${navIcon('users')}成员</a>
   <a href="#roles" data-page="roles">${navIcon('roles')}角色与权限</a>
+  <a href="#luopan" data-page="luopan" id="nav-luopan" hidden>${navIcon('luopan')}罗盘报告</a>
   <a href="#status" data-page="status">${navIcon('status')}运行状态<span class="count" id="nav-stale" hidden></span></a>
   <a href="#settings" data-page="settings">${navIcon('settings')}系统设置</a>
   <a href="#audit" data-page="audit">${navIcon('audit')}操作记录</a>
@@ -1283,6 +1489,17 @@ export function renderAdminPage(user: string): string {
   </table></div></div>
 </section>
 
+<section data-panel="luopan" hidden>
+  <div class="page-head">
+    <div><h1>罗盘报告</h1><p>每条线路的报告投给哪些人、放进他们的哪个工作区。保存后下一次投递生效。</p></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>收件人</h2>
+      <p>线路和 scope 由 gateway.config.yaml 定义。没账号的收件人会被跳过；一条线路一个能收的人都没有时，这批报告直接丢弃。工作区不存在会自动建。</p></div>
+    <div class="card-body" id="lanes"></div>
+  </div>
+</section>
+
 <section data-panel="settings" hidden>
   <div class="page-head"><div><h1>系统设置</h1><p>保存后即时生效，不用重启网关。</p></div></div>
   <div class="card">
@@ -1297,11 +1514,6 @@ export function renderAdminPage(user: string): string {
         <button class="btn" id="template-reset">恢复为配置文件</button>
       </div>
     </div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>罗盘报告收件人</h2>
-      <p>每条线路的报告投给哪些人、放进他们的哪个工作区（没有会自动建）。线路和 scope 由 gateway.config.yaml 定义；没账号的收件人会被跳过，一个能收的人都没有时这批报告直接丢弃。</p></div>
-    <div class="card-body" id="lanes"></div>
   </div>
   <div class="card">
     <div class="card-head"><h2>运行参数</h2><p>来自 gateway.config.yaml，只读；修改后需重启网关。</p></div>
