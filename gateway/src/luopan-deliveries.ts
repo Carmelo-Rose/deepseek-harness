@@ -14,13 +14,19 @@
  * collector token still cannot aim a report at an arbitrary user.
  *
  * Recipients missing from users.yaml are skipped. On success the gateway
- * starts (or reuses) each remaining recipient's backend in turn
+ * starts (or reuses) every remaining recipient's backend concurrently
  * and POSTs the enriched delivery to that backend's own
  * `/__luopan/internal/deliveries` route. Only when every recipient accepted
  * it does the collector get a 200, carrying the first recipient's JSON answer
- * — report id, session id, link — unchanged. The gateway itself keeps no
- * delivery state; the immutable batch ledger lives in the collector's
- * compass.db.
+ * — report id, session id, link — unchanged. Every recipient is attempted even
+ * when another fails, and the collector then sees the first failure in lane
+ * order. The gateway itself keeps no delivery state; the immutable batch
+ * ledger lives in the collector's compass.db.
+ *
+ * Concurrency bounds the answer time by the slowest recipient (a cold backend
+ * start, at most `backends.startupTimeoutSeconds`, plus `BACKEND_TIMEOUT_MS`)
+ * instead of the sum over recipients, which the collector's request timeout
+ * must cover.
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -158,6 +164,47 @@ function postToBackend(backend: TenantBackend, token: string, payload: string): 
   })
 }
 
+/** A failed hop shaped like a backend reply, so the answer logic handles both alike. */
+function failureReply(message: string): BackendReply {
+  return {
+    status: 502,
+    contentType: 'application/json; charset=utf-8',
+    body: Buffer.from(JSON.stringify({ error: message }), 'utf8'),
+  }
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Deliver one batch to one recipient: start or reuse their backend, then POST.
+ * Never rejects — a backend that will not start or a transport error becomes a
+ * 502 reply — so recipients delivered alongside this one still run to
+ * completion.
+ */
+async function deliverToRecipient(
+  supervisor: Supervisor,
+  token: string,
+  delivery: DeliveryRequest,
+  lane: LuopanLaneConfig,
+  recipient: LuopanRecipientConfig,
+): Promise<BackendReply> {
+  let backend: TenantBackend
+  try {
+    backend = await supervisor.ensureReady(recipient.user)
+  } catch (error) {
+    return failureReply(`recipient backend unavailable: ${describeError(error)}`)
+  }
+  try {
+    const reply = await postToBackend(backend, token, backendPayload(delivery, lane, recipient))
+    supervisor.touch(backend)
+    return reply
+  } catch (error) {
+    return failureReply(`recipient backend rejected the delivery: ${describeError(error)}`)
+  }
+}
+
 /**
  * Serve one collector delivery. Errors are deliberately terse: this surface
  * is loopback-only, but it is also unauthenticated-by-cookie, so every
@@ -226,35 +273,21 @@ export async function handleLuopanDelivery(
     })
     return
   }
-  // Every registered recipient gets the batch in order, and the delivery only succeeds
-  // once all of them hold it. The first failure answers the collector
-  // immediately, so it retries the whole batch later; recipients that already
-  // hold the card answer the retry idempotently instead of appending a second.
-  // The first recipient's reply (report id, Session, link) is the one relayed.
-  let first: BackendReply | undefined
-  for (const recipient of recipients) {
-    let backend: TenantBackend
-    try {
-      backend = await supervisor.ensureReady(recipient.user)
-    } catch (error) {
-      sendJson(res, 502, { error: `recipient backend unavailable: ${error instanceof Error ? error.message : String(error)}` })
-      return
-    }
-    let reply: BackendReply
-    try {
-      reply = await postToBackend(backend, token, backendPayload(delivery, lane, recipient))
-      supervisor.touch(backend)
-    } catch (error) {
-      sendJson(res, 502, { error: `recipient backend rejected the delivery: ${error instanceof Error ? error.message : String(error)}` })
-      return
-    }
-    if (reply.status !== 200) {
-      first = reply
-      break
-    }
-    first ??= reply
-  }
-  const reply = first!
+  // Every registered recipient gets the batch at the same time: a rarely used
+  // tenant's cold backend start must not delay, or (by outlasting the
+  // collector's timeout) void, everyone else's delivery. The delivery only
+  // succeeds once all of them hold it. One failure answers the collector after
+  // the rest finish, so it retries the whole batch later; recipients that
+  // already hold the card answer the retry idempotently instead of appending
+  // a second. The first failure in lane order is relayed, else the first
+  // recipient's reply (report id, Session, link).
+  const started = Date.now()
+  const replies = await Promise.all(recipients.map(recipient => deliverToRecipient(supervisor, token, delivery, lane, recipient)))
+  replies.forEach((reply, index) => {
+    if (reply.status === 200) return
+    console.log(`gateway: luopan lane ${delivery.lane} delivery to ${recipients[index]!.user} failed after ${String(Date.now() - started)}ms: HTTP ${String(reply.status)} ${reply.body.toString('utf8').slice(0, 300)}`)
+  })
+  const reply = replies.find(candidate => candidate.status !== 200) ?? replies[0]!
   res.writeHead(reply.status, {
     'content-type': reply.contentType ?? 'application/json; charset=utf-8',
     'cache-control': 'no-store',

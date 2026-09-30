@@ -119,15 +119,17 @@ admin:
 #
 # Recipients here are defaults: the admin console's Luopan reports page can replace a
 # lane's list (state/console-settings.yaml), and a lane may list none here.
-# Every recipient gets its own daily report Session; a batch counts as
-# delivered only once all of a lane's registered recipients hold it. A
-# recipient not yet in users.yaml is skipped (no backend is started for
-# them); a lane with no registered recipient drops the batch: it answers 200
-# with placeholder ids (`skipped: true`) so the collector marks it published
-# and does not replay it later. `workspace` is a
-# workspace id or an absolute directory path in that tenant; a path nobody
-# registered yet is created and registered on the first delivery. One inline
-# `user:` + `workspace:` pair still works for a single-recipient lane.
+# Every recipient gets its own daily report Session, delivered to all of a
+# lane's recipients concurrently; a batch counts as delivered only once all of
+# a lane's registered recipients hold it, and one failing recipient does not
+# stop the others from receiving it. A recipient not yet in users.yaml is
+# skipped (no backend is started for them); a lane with no registered
+# recipient drops the batch: it answers 200 with placeholder ids
+# (`skipped: true`) so the collector marks it published and does not replay it
+# later. `workspace` is a workspace id or an absolute directory path in that
+# tenant; a path nobody registered yet is created and registered on the first
+# delivery. One inline `user:` + `workspace:` pair still works for a
+# single-recipient lane.
 luopan:
   # Shared internal token. Relative paths resolve against harness.repoRoot.
   tokenFile: gateway/.luopan-internal-token

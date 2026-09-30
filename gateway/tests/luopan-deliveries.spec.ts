@@ -14,7 +14,7 @@ import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadGatewayConfig, type GatewayConfig } from '../src/config.ts'
 import { setLuopanRecipients } from '../src/console-settings.ts'
 import {
@@ -149,6 +149,29 @@ class FakeSupervisor extends Supervisor {
   override async ensureReady(user: string): Promise<TenantBackend> {
     this.asked.push(user)
     return this.backendFor(user)
+  }
+}
+
+/** A `FakeSupervisor` that keeps one tenant "starting" until `release()`, like a cold backend. */
+class GatedSupervisor extends FakeSupervisor {
+  private readonly gate = Promise.withResolvers<void>()
+
+  constructor(
+    config: GatewayConfig,
+    backendFor: (user: string) => TenantBackend,
+    private readonly held: string,
+  ) {
+    super(config, backendFor)
+  }
+
+  release(): void {
+    this.gate.resolve()
+  }
+
+  override async ensureReady(user: string): Promise<TenantBackend> {
+    const backend = super.ensureReady(user)
+    if (user === this.held) await this.gate.promise
+    return backend
   }
 }
 
@@ -360,6 +383,48 @@ describe('handleLuopanDelivery', () => {
     expect(first.captured.body).not.toBe('')
     expect(res.status).toBe(400)
     expect(res.body).toBe('{"error":"workspace resolves to nothing"}')
+  })
+
+  it('delivers to a warm recipient while another recipient’s cold backend is still starting', async () => {
+    const cold = await fakeBackend()
+    const warm = await fakeBackend()
+    const res = new Recorder()
+    const config = deployment({
+      lanes: {
+        tokenFile: '',
+        lanes: { main: { recipients: [{ user: 'admin', workspace: '' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] } },
+      },
+    })
+    const supervisor = new GatedSupervisor(config, user => (user === 'admin' ? cold.backend : warm.backend), 'admin')
+    const done = handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, { config, supervisor })
+    await vi.waitFor(() => { expect(warm.captured.body).not.toBe('') })
+    expect(cold.captured.body).toBe('')
+    supervisor.release()
+    await done
+    expect(cold.captured.body).not.toBe('')
+    expect(res.status).toBe(200)
+  })
+
+  it('still delivers to the other recipients when one cannot start, and relays that failure', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const { backend, captured } = await fakeBackend()
+    const res = new Recorder()
+    const config = deployment({
+      lanes: {
+        tokenFile: '',
+        lanes: { main: { recipients: [{ user: 'admin', workspace: '' }, { user: 'jalen', workspace: '' }], scopePrefixes: ['video_order'] } },
+      },
+    })
+    const supervisor = new FakeSupervisor(config, user => {
+      if (user === 'admin') throw new Error('not ready within 180s')
+      return backend
+    })
+    await handleLuopanDelivery(request('POST', { version: 1, lane: 'main', batchId: 'b1' }, { token: TOKEN }), res, { config, supervisor })
+    expect(JSON.parse(captured.body)).toMatchObject({ user: 'jalen', batchId: 'b1' })
+    expect(res.status).toBe(502)
+    expect(res.body).toContain('not ready within 180s')
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/luopan lane main delivery to admin failed after \d+ms: HTTP 502 .*not ready within 180s/))
+    log.mockRestore()
   })
 
   it('skips a recipient who is not in users.yaml yet and delivers to the rest', async () => {
