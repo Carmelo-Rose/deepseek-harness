@@ -785,21 +785,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
       snapshot,
     })
-    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.requireTable().put(jobId, Object.freeze({
-      jobId,
-      createdAt,
-      sessionId: input.sessionId,
-      prompt: input.prompt,
-      generationPrompt,
-      model: selection,
-      aspectRatio: input.aspectRatio,
-      variants: input.variants,
-      ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
-      snapshot,
-      references: input.references,
-      ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
-      favorite: false,
-    }))
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, false)
     if (quotaDenial !== undefined) {
       // The run never reaches the vendor: the job opens and closes on the same
       // fully-failed checkpoint, so the grid shows the limit where the images
@@ -894,21 +880,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: input.variants,
       snapshot,
     })
-    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.requireTable().put(jobId, Object.freeze({
-      jobId,
-      createdAt,
-      sessionId: input.sessionId,
-      prompt: input.prompt,
-      generationPrompt,
-      model: selection,
-      aspectRatio: input.aspectRatio,
-      variants: input.variants,
-      includeReferenceModels: true,
-      snapshot,
-      references: input.references,
-      ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
-      favorite: false,
-    }))
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, true)
     const checkpoint = (): Image2JobSnapshot => Object.freeze({
       ...main,
       referenceModels: Object.freeze([...referenceModels]),
@@ -1322,6 +1294,44 @@ export class Image2ModeService extends TypertRemoteService {
     return write.catch((error: unknown) => {
       this.ctx.logger.warn(`image2: opening history row for job ${jobId} failed: ${String(error)}`)
     })
+  }
+
+  /**
+   * Write one started job's history row. Both start routes call this so the
+   * persisted field order stays a single definition: `image2/job-*` payloads
+   * and the row are read back by the grid and by `retrySlot`.
+   * @param input - the resolved run parameters the job started with.
+   * @param jobId - the id minted for this run.
+   * @param createdAt - the epoch when the run opened.
+   * @param snapshot - the checkpoint to persist.
+   * @param referenceModels - whether this row carries the fixed reference-model run.
+   * @returns the table write.
+   */
+  private recordJobRow(input: {
+    sessionId: SessionId
+    prompt: string
+    generationPrompt: string
+    selection: Image2ModelSelection
+    aspectRatio: Image2AspectRatio
+    variants: Image2VariantCount
+    references: readonly ImageAttachmentRef[]
+    slotMasterCount?: Image2VariantCount
+  }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
+    return this.requireTable().put(jobId, Object.freeze({
+      jobId,
+      createdAt,
+      sessionId: input.sessionId,
+      prompt: input.prompt,
+      generationPrompt: input.generationPrompt,
+      model: input.selection,
+      aspectRatio: input.aspectRatio,
+      variants: input.variants,
+      ...referenceModels ? { includeReferenceModels: true } : {},
+      snapshot,
+      references: input.references,
+      ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
+      favorite: false,
+    }))
   }
 
   /**
