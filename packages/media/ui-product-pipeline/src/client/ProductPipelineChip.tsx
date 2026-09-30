@@ -5,7 +5,7 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductTemplateChoice,
+  ProductPipelineListCandidatesValue, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
@@ -15,17 +15,17 @@ import {
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
 
-/** Browser-side candidate listing with an in-memory cache for fast reopen. */
+/** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
   /** Fetch the verified template catalog and its inline previews. */
   listTemplates: () => Promise<readonly ProductTemplateChoice[]>
   /**
-   * Return cached candidates when present and `force` is false; otherwise fetch.
+   * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
-  listCandidates: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
+  listCandidates: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
   /** Last successful listing, or `null` before the first fetch completes. */
-  getCachedCandidates: () => readonly ProductPipelineCandidate[] | null
+  getCachedCandidates: () => ProductPipelineListCandidatesValue | null
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -80,7 +80,7 @@ export function ProductPipelineChip({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
 
   const [panelOpen, setPanelOpen] = useState(false)
-  const [candidates, setCandidates] = useState<readonly ProductPipelineCandidate[] | null>(
+  const [catalog, setCatalog] = useState<ProductPipelineListCandidatesValue | null>(
     () => getCachedCandidates(),
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
@@ -123,12 +123,12 @@ export function ProductPipelineChip({
     void listing.current.listCandidates(codeRequest.force).then(
       (next) => {
         if (cancelled) return
-        setCandidates(next)
+        setCatalog(next)
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
         if (cancelled) return
-        setCandidates(null)
+        setCatalog(null)
         setCandidatesError(failureMessage(reason))
         setCandidatesLoading(false)
       },
@@ -238,9 +238,12 @@ export function ProductPipelineChip({
   // The idle chip only names the entry; the focused chip restates the
   // confirmed selection on its target segment, so an unopened chip stays clean.
   const summary = t('chip.label')
+  const selectedFolder = catalog?.browseFolders.find(folder => selectedPath?.startsWith(`${folder}/`))
+  const selectedCode = selectedPath === null ? null : selectedFolder === undefined
+    ? selectedPath : selectedPath.slice(selectedFolder.length + 1)
   const selectionText = selectedPath === null
     ? t('chip.summary.unset')
-    : t('chip.summary.selection', { code: selectedPath, range: rangeLabel })
+    : t('chip.summary.selection', { code: selectedCode, range: rangeLabel })
   const toggle = (): void => { setPanelOpen(current => !current) }
 
   return (
@@ -291,7 +294,8 @@ export function ProductPipelineChip({
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
           selection={{ relativePath: selectedPath, range, workflowId }}
-          candidates={candidates}
+          candidates={catalog?.candidates ?? null}
+          browseFolders={catalog?.browseFolders ?? []}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}

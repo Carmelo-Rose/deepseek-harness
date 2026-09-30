@@ -23,11 +23,13 @@ export const CANDIDATE_MAX_DEPTH = 5
  * List product folders under `sourceRoot` that contain `原图/`.
  * @param sourceRoot - absolute configured source root.
  * @param detailRoot - absolute configured detail root, or undefined when unset.
- * @returns sorted candidates; empty when the root is missing or unreadable.
+ * @param publishedPath - output path below `detailRoot` for a candidate.
+ * @returns sorted candidates; empty when the root is missing.
  */
 export async function listProductCandidates(
   sourceRoot: string,
   detailRoot: string | undefined,
+  publishedPath: (relativePath: string) => string = relativePath => relativePath,
 ): Promise<readonly ProductCandidate[]> {
   const found: ProductCandidate[] = []
   const queue: { absolute: string; relative: string; depth: number }[] = [
@@ -51,7 +53,7 @@ export async function listProductCandidates(
         relativePath: current.relative,
         hasPublishedOutput: detailRoot === undefined
           ? false
-          : await directoryExists(path.join(detailRoot, current.relative)),
+          : await directoryExists(path.join(detailRoot, publishedPath(current.relative))),
       })
       // A product folder is a leaf for discovery; do not descend into 原图 or siblings.
       continue
@@ -67,6 +69,19 @@ export async function listProductCandidates(
   }
 
   return found.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+}
+
+/**
+ * Flatten a product path below a configured business folder into one output
+ * name. A child that already starts with its parent code keeps that authored
+ * name; other children append their variant label.
+ * @param relativePath - candidate path below its configured business folder.
+ * @returns one directory name for the shared output root.
+ */
+export function flatProductOutputName(relativePath: string): string {
+  const [first, ...rest] = relativePath.split('/')
+  if (first === undefined || first === '') throw new Error('product-pipeline: empty product path')
+  return rest.reduce((name, segment) => segment.startsWith(`${name}-`) ? segment : `${name}-${segment}`, first)
 }
 
 /** True when `error` is an ENOENT filesystem failure. */

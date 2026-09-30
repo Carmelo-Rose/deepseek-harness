@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
-import type { ProductPipelineCandidate, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { ProductPipelineListCandidatesValue, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
 import productPipelineRemote from '@deepseek-ai/dsh-product-pipeline/remote'
 import {
   ProductPipelineChip,
@@ -39,10 +39,10 @@ export async function apply(ctx: Context): Promise<void> {
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(productPipelineRemote)
 
-  let cached: readonly ProductPipelineCandidate[] | null = null
-  let inflight: Promise<readonly ProductPipelineCandidate[]> | null = null
+  let cached: ProductPipelineListCandidatesValue | null = null
+  let inflight: Promise<ProductPipelineListCandidatesValue> | null = null
 
-  const fetchRemote = async (): Promise<readonly ProductPipelineCandidate[]> => {
+  const fetchRemote = async (): Promise<ProductPipelineListCandidatesValue> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
     const response = await remoteProductPipeline.listCandidates({})
     if (!response.ok) {
@@ -52,15 +52,15 @@ export async function apply(ctx: Context): Promise<void> {
     if (!result.ok) {
       throw new Error(result.error.message)
     }
-    return result.value.candidates
+    return result.value
   }
 
-  const listCandidates = async (force = false): Promise<readonly ProductPipelineCandidate[]> => {
+  const listCandidates = async (force = false): Promise<ProductPipelineListCandidatesValue> => {
     if (!force && cached !== null) return cached
     if (!force && inflight !== null) return inflight
-    const pending = fetchRemote().then((candidates) => {
-      cached = candidates
-      return candidates
+    const pending = fetchRemote().then((catalog) => {
+      cached = catalog
+      return catalog
     })
     inflight = pending
     try {

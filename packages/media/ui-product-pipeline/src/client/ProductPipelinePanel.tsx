@@ -11,9 +11,10 @@
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductPipelinePanel
  */
 
-import { useEffect, useId, useMemo, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
-  Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, ImageLightbox,
+  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
+  IconCloseOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -59,6 +60,8 @@ export interface ProductPipelinePanelProps {
   selection: ProductPipelineSelection
   /** Product-code catalog, owned by the chip so it survives reopening. */
   candidates: readonly ProductPipelineCandidate[] | null
+  /** Configured brand/business folders shown before their product codes. */
+  browseFolders: readonly string[]
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
@@ -99,7 +102,7 @@ export interface ProductPipelinePanelProps {
  * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
-  selection, candidates, candidatesLoading, candidatesError, onRefreshCandidates,
+  selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t,
@@ -109,6 +112,9 @@ export function ProductPipelinePanel({
   const [range, setRange] = useState(selection.range)
   const [workflowId, setWorkflowId] = useState(selection.workflowId)
   const [query, setQuery] = useState('')
+  const [browsePath, setBrowsePath] = useState<string | null>(null)
+  const codeListRef = useRef<HTMLDivElement | null>(null)
+  const previousBrowsePath = useRef<string | null>(null)
   const [replaceOpen, setReplaceOpen] = useState(false)
   // A branch change can strand the stored template; the notice explains the
   // emptied picker instead of leaving the operator guessing.
@@ -117,6 +123,13 @@ export function ProductPipelinePanel({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
+  const activeFolder = browsePath?.includes('/') ? browsePath : null
+  const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
+
+  const displayPath = (relativePath: string): string => {
+    const folder = browseFolders.find(entry => relativePath.startsWith(`${entry}/`))
+    return folder === undefined ? relativePath : relativePath.slice(folder.length + 1)
+  }
 
   // The template is never swapped for another one: a branch the stored
   // template cannot serve clears it and says so, which is the one behavior a
@@ -144,6 +157,16 @@ export function ProductPipelinePanel({
   }, [panelRef])
 
   useEffect(() => {
+    const moved = previousBrowsePath.current !== browsePath
+    previousBrowsePath.current = browsePath
+    if (browseFolders.length === 0 || !moved) return
+    const list = codeListRef.current
+    const first = list?.querySelector<HTMLButtonElement | HTMLInputElement>('button, input')
+    if (first === null || first === undefined) list?.focus()
+    else first.focus()
+  }, [browseFolders.length, browsePath])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || enlarged !== null) return
       if (replaceOpen) {
@@ -164,14 +187,19 @@ export function ProductPipelinePanel({
 
   const filtered = useMemo(() => {
     if (candidates === null) return null
+    const scoped = activeFolder === null ? candidates
+      : candidates.filter(candidate => candidate.relativePath.startsWith(`${activeFolder}/`))
     const needle = query.trim().toLowerCase()
-    if (needle === '') return candidates
-    return candidates.filter(candidate => candidate.relativePath.toLowerCase().includes(needle))
-  }, [candidates, query])
+    if (needle === '') return scoped
+    return scoped.filter(candidate => (activeFolder === null
+      ? candidate.relativePath
+      : candidate.relativePath.slice(activeFolder.length + 1)).toLowerCase().includes(needle))
+  }, [activeFolder, candidates, query])
 
   // What still blocks the primary action, named rather than merely disabled.
   const missing = ((): string | null => {
-    const codeMissing = path === null
+    const codeMissing = path === null || candidates === null
+      || !candidates.some(candidate => candidate.relativePath === path)
     const templateMissing = needsTemplate && (chosen === undefined || !templateServesRange(chosen, range))
     if (codeMissing && templateMissing) return t('panel.missing.both')
     if (codeMissing) return t('panel.missing.code')
@@ -212,7 +240,28 @@ export function ProductPipelinePanel({
       )
     }
     if (candidates === null) return <p className={css.note}>{t('picker.loading')}</p>
-    if (candidates.length === 0) return <p className={css.note}>{t('picker.empty')}</p>
+    if (browseFolders.length > 0 && activeFolder === null) {
+      const folders = browsePath === null
+        ? brands.map(name => ({ name, path: name }))
+        : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
+          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder }))
+      const needle = query.trim().toLowerCase()
+      const visible = needle === '' ? folders : folders.filter(folder => folder.name.toLowerCase().includes(needle))
+      if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>
+      return visible.map(folder => (
+        <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
+          setBrowsePath(folder.path)
+          setQuery('')
+        }}>
+          <IconFolderOpenOutlineRegular size={16} />
+          <span className={css.folderName}>{folder.name}</span>
+          <IconChevronRightOutlineRegular size={14} />
+        </button>
+      ))
+    }
+    const scopedCount = activeFolder === null ? candidates.length
+      : candidates.filter(candidate => candidate.relativePath.startsWith(`${activeFolder}/`)).length
+    if (scopedCount === 0) return <p className={css.note}>{t('picker.empty')}</p>
     if (filtered !== null && filtered.length === 0) {
       return <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
     }
@@ -226,7 +275,7 @@ export function ProductPipelinePanel({
           onChange={() => { setPath(candidate.relativePath) }}
         />
         <span className={css.codeText}>
-          <span className={css.codePath}>{candidate.relativePath}</span>
+          <span className={css.codePath}>{activeFolder === null ? candidate.relativePath : displayPath(candidate.relativePath)}</span>
           <span className={css.status}>
             <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
             {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
@@ -335,7 +384,17 @@ export function ProductPipelinePanel({
       <div className={css.body}>
         <section className={`${css.section} ${css.codePane}`}>
           <div className={css.sectionHead}>
-            <span className={css.sectionTitle}>{t('panel.section.code')}</span>
+            <span className={css.browseHeading}>
+              {browseFolders.length > 0 && browsePath !== null && (
+                <button type="button" className={css.iconButton} aria-label={t('picker.back')} onClick={() => {
+                  setBrowsePath(browsePath.includes('/') ? browsePath.split('/')[0] ?? null : null)
+                  setQuery('')
+                }}>
+                  <IconChevronLeftOutlineRegular size={14} />
+                </button>
+              )}
+              <span className={css.sectionTitle}>{browsePath?.split('/').at(-1) ?? t('panel.section.code')}</span>
+            </span>
             <span className={css.searchRow}>
               <input
                 className={css.search}
@@ -357,7 +416,11 @@ export function ProductPipelinePanel({
               </button>
             </span>
           </div>
-          <div className={css.codeList} role="radiogroup" aria-label={t('picker.aria')}>{codeRows}</div>
+          <div ref={codeListRef} className={css.codeList} tabIndex={-1}
+            role={browseFolders.length > 0 && activeFolder === null ? 'navigation' : 'radiogroup'}
+            aria-label={t(browseFolders.length > 0 && activeFolder === null ? 'picker.folders.aria' : 'picker.aria')}>
+            {codeRows}
+          </div>
         </section>
         <div className={css.cfgPane}>
           <section className={css.section}>
@@ -422,7 +485,7 @@ export function ProductPipelinePanel({
           <span className={css.missing} role="status">{missing}</span>
         ) : (
           <span className={css.summary} role="status">
-            {[path, t(`range.${range}`), needsTemplate && chosen !== undefined ? chosen.name[language] : null]
+            {[path === null ? null : displayPath(path), t(`range.${range}`), needsTemplate && chosen !== undefined ? chosen.name[language] : null]
               .filter((part): part is string => part !== null)
               .join(' · ')}
           </span>

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-09-29-product-pipeline-browse-folders-and-flat-output.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-29-product-pipeline-browse-folders-and-flat-output.md
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout:
+  en: d6d37c45de1e8504
+  zh: cc0c669eb915bc9e
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout/problem:
+  en: 10eddd0490144db9
+  zh: 66c941b246d22a4e
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout/decision:
+  en: 2f9ecef14242dd34
+  zh: 95d7a44540106e72
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout/alternatives-considered:
+  en: 9acb172e711e245f
+  zh: cc38f2ca87f2a9d9
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout/consequences:
+  en: 9e9356f36d6a431a
+  zh: 6045eb0ed47ad1fb
+/agent-note-product-pipeline-browse-folders-and-flat-output-layout/testing:
+  en: 303a0b47cc4e0cfd
+  zh: ced0f87784b92575

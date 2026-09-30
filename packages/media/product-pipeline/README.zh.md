@@ -28,7 +28,7 @@ kind: "package-reference"
 | `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。同一次 run 内每页连续尝试三次，仍失败才记入失败列表。调用者信号与配置的超时共同限制运行。 |
 | `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供 `/product-set` 与排障调用；Web chip 不再走此路径。 |
 | `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
-| `listCandidates(request)` | 在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。未配置 `sourceRoot` 时响亮失败。 |
+| `listCandidates(request)` | 返回已配置的品牌/业务文件夹，以及直接含 `原图/` 子目录的货号文件夹，按相对路径排序。它在每个业务文件夹内有界遍历；未配置业务文件夹时遍历整个 `sourceRoot`，并标注对应输出目录是否存在。已配置的文件夹缺失或未配置 `sourceRoot` 时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 
 没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-closeup-ulzzang-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`、`hat-k-street-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
@@ -53,7 +53,9 @@ kind: "package-reference"
 | 键 | 默认值 | 含义 |
 |---|---|---|
 | `sourceRoot` | 省略 | 商品源文件夹的绝对根目录。未配置时首次 `run` 响亮失败。 |
+| `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
+| `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
 | `comfyUrl` | 省略 | ComfyUI 基础 URL。 |
 | `comfyTimeoutMs` | `600000` | 单次 ComfyUI 任务预算（毫秒）。 |
 | `workflowsDir` | 包内 `workflows/` | ComfyUI 工作流 JSON 目录。运行时读该路径，绝不使用 `process.cwd()`。 |
@@ -68,7 +70,7 @@ kind: "package-reference"
 | `globalCutouts` | `12` | 跨文件夹在飞抠图数；上限 12。 |
 | `paidSlotConcurrency` | `8` | 在飞付费槽数；上限 8。 |
 | `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
-| `testMode` | `false` | 直接在 `detailRoot/<relativePath>/` 写入 `TEST_RESULT.txt` 并返回成功；不读取原图，也不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
+| `testMode` | `false` | 在已解析的输出目录写入 `TEST_RESULT.txt` 并返回成功；不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
 | `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 Ark 视觉分类。 |
 | `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI 兼容端点（自动追加 `/chat/completions`）。 |
@@ -107,6 +109,7 @@ kind: "package-reference"
 ## 已知限制与延期工作
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
+- **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；`/product-set` 仍是非模型的 Remote/slash 路径。
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。

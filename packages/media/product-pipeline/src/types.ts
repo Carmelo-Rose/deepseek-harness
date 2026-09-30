@@ -142,6 +142,8 @@ export interface ProductPipelineCandidate {
 
 /** Successful candidate listing. */
 export interface ProductPipelineListCandidatesValue {
+  /** Configured brand/business folders, in picker order, relative to `sourceRoot`. */
+  readonly browseFolders: readonly string[]
   /** Sorted relative product folders. */
   readonly candidates: readonly ProductPipelineCandidate[]
 }

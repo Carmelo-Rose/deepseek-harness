@@ -10,7 +10,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
@@ -40,6 +40,7 @@ const CANDIDATES: readonly ProductPipelineCandidate[] = [
   { relativePath: '123', hasPublishedOutput: false },
   { relativePath: 'brand/456', hasPublishedOutput: true },
 ]
+const CATALOG: ProductPipelineListCandidatesValue = { browseFolders: [], candidates: CANDIDATES }
 
 const BRAND = { id: 'shomarne', zh: '型麦', en: 'SHOMARNE', order: 0 }
 const CAP = { id: 'cap', zh: '棒球帽', en: 'Baseball cap', order: 0 }
@@ -102,9 +103,9 @@ interface ChipOverrides {
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
-  listCandidates?: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
+  listCandidates?: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
-  getCachedCandidates?: () => readonly ProductPipelineCandidate[] | null
+  getCachedCandidates?: () => ProductPipelineListCandidatesValue | null
 }
 
 /**
@@ -121,9 +122,9 @@ function renderChip(over: ChipOverrides = {}) {
     roster = TOOLS,
     draft: initialDraft = '',
     seed,
-    listCandidates = vi.fn(async () => CANDIDATES),
+    listCandidates = vi.fn(async () => CATALOG),
     listTemplates = vi.fn(async () => TEMPLATES),
-    getCachedCandidates = () => CANDIDATES,
+    getCachedCandidates = () => CATALOG,
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -254,14 +255,61 @@ describe('ProductPipelineChip', () => {
     renderChip()
     openPanel()
 
-    fireEvent.change(screen.getByRole('searchbox', { name: '筛选货号' }), { target: { value: 'brand' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'brand' } })
 
     expect(screen.queryByRole('radio', { name: /^123/ })).toBeNull()
     expect(radio('brand/456')).toBeTruthy()
   })
 
+  it('opens configured brand and business folders before selecting a product code', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】', '型麦-得物-品牌/【详情页】-待审', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [
+        { relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false },
+        { relativePath: '型麦-得物-品牌/【原图】-待制作/123', hasPublishedOutput: true },
+      ],
+    }
+    const { setDraft, store } = renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+    })
+    openPanel()
+
+    expect(screen.getByRole('navigation', { name: '选择目录' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^N4K0019/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '【IT-帽子】' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    expect(radio('N4K0019')).toBeTruthy()
+    expect(document.activeElement).toBe(radio('N4K0019'))
+    expect(screen.queryByRole('radio', { name: /^123/ })).toBeNull()
+
+    fireEvent.click(radio('N4K0019'))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：IT-GZO-品牌/【IT-帽子】/N4K0019\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
+  })
+
+  it('keeps configured folders visible when their product-code list is empty', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['型麦-得物-品牌/【详情页】-待审', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [{ relativePath: '型麦-得物-品牌/【原图】-待制作/123', hasPublishedOutput: false }],
+    }
+    renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    openPanel()
+
+    fireEvent.click(screen.getByRole('button', { name: '型麦-得物-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【详情页】-待审' }))
+    expect(screen.getByText(zh['picker.empty'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))
+    expect(radio('123')).toBeTruthy()
+  })
+
   it('paints the cached listing without waiting for the fetch', () => {
-    const listCandidates = vi.fn(() => new Promise<readonly ProductPipelineCandidate[]>(() => undefined))
+    const listCandidates = vi.fn(() => new Promise<ProductPipelineListCandidatesValue>(() => undefined))
     renderChip({ listCandidates })
 
     openPanel()
@@ -272,7 +320,9 @@ describe('ProductPipelineChip', () => {
 
   it('refetches the product-code list from the panel refresh control', async () => {
     const listCandidates = vi.fn(async (force?: boolean) =>
-      force === true ? [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] : CANDIDATES)
+      force === true
+        ? { browseFolders: [], candidates: [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] }
+        : CATALOG)
     renderChip({ listCandidates })
     openPanel()
     await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
@@ -286,7 +336,7 @@ describe('ProductPipelineChip', () => {
   it('retries a failed product-code listing from inside the panel', async () => {
     const listCandidates = vi.fn()
       .mockRejectedValueOnce(new Error('sourceRoot is not configured'))
-      .mockResolvedValue([{ relativePath: 'fresh-sku', hasPublishedOutput: true }])
+      .mockResolvedValue({ browseFolders: [], candidates: [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] })
     renderChip({ getCachedCandidates: () => null, listCandidates })
     openPanel()
 
@@ -297,7 +347,7 @@ describe('ProductPipelineChip', () => {
   })
 
   it('reports an empty drive and a query that matched nothing', async () => {
-    renderChip({ getCachedCandidates: () => null, listCandidates: vi.fn(async () => []) })
+    renderChip({ getCachedCandidates: () => null, listCandidates: vi.fn(async () => ({ browseFolders: [], candidates: [] })) })
     openPanel()
 
     expect(await screen.findByText(zh['picker.empty'])).toBeTruthy()
@@ -305,7 +355,7 @@ describe('ProductPipelineChip', () => {
     cleanup()
     renderChip()
     openPanel()
-    fireEvent.change(screen.getByRole('searchbox', { name: '筛选货号' }), { target: { value: 'zzz' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'zzz' } })
 
     expect(screen.getByText('没有匹配「zzz」的货号。')).toBeTruthy()
   })
@@ -680,15 +730,15 @@ describe('product-pipeline client entry', () => {
 
   it('caches listCandidates Remote results across calls and routes focus requests', async () => {
     let injected: {
-      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
-      getCachedCandidates?: () => readonly { relativePath: string; hasPublishedOutput: boolean }[] | null
+      listCandidates?: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
+      getCachedCandidates?: () => ProductPipelineListCandidatesValue | null
       setFocus?: (id: string | null) => void
     } | undefined
     const remoteList = vi.fn(async () => ({
       ok: true as const,
       value: {
         ok: true as const,
-        value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
+        value: { browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
       },
     }))
     const setToolFocus = vi.fn()
@@ -722,16 +772,16 @@ describe('product-pipeline client entry', () => {
       sessions: {},
     }
     await apply(ctx as never)
-    await expect(injected?.listCandidates?.()).resolves.toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
-    await expect(injected?.listCandidates?.()).resolves.toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
+    await expect(injected?.listCandidates?.()).resolves.toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
+    await expect(injected?.listCandidates?.()).resolves.toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
     expect(remoteList).toHaveBeenCalledOnce()
-    expect(injected?.getCachedCandidates?.()).toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
+    expect(injected?.getCachedCandidates?.()).toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
     expect(ctx.get).toHaveBeenCalledWith('remote.productPipeline')
 
     injected?.setFocus?.('product-pipeline')

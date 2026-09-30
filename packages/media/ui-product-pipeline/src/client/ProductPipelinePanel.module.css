@@ -85,6 +85,25 @@
   line-height: 18px;
 }
 
+.browseHeading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 50%;
+}
+
+.browseHeading .sectionTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browseHeading .iconButton {
+  width: 24px;
+  height: 24px;
+}
+
 /* ---- Left pane: the product-code list. ---- */
 .codePane {
   padding: 12px;
@@ -155,6 +174,32 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.folderRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folderRow:hover,
+.folderRow:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.folderName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Native radio, redrawn: the control keeps its own keyboard behavior, the

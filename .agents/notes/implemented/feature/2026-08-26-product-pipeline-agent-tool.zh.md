@@ -14,7 +14,7 @@ Status: implemented
 
 `@deepseek-ai/dsh-tool-product-pipeline` 在 `ctx.productPipeline` 上注册模型侧 `product_set` 工具。工具通过 `ctx.jobs`（kind `product-set`）启动 `run()`，立即返回 `{ kind: 'background', jobId }`，完成结果由 `job_output` / 通用任务完成通知收集。默认 `workflowId` 为内置帽子模板 `hat-62604171-v1`。完成文本是[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)所规定的中文短句。
 
-Host 内核新增 Remote `listCandidates`：在已配置的 `sourceRoot` 下查找直接含子目录 `原图/` 的货号（有深度上限），按相对路径排序返回，并标注 `detailRoot/<relativePath>` 是否已存在。绝对网络路径不进入模型面。
+Host 内核新增 Remote `listCandidates`：返回已配置的 `browseFolders`，以及这些文件夹下（未配置时在 `sourceRoot` 下）直接含 `原图/` 子目录的货号文件夹，有深度上限，按相对路径排序，并标注映射后的输出目录是否已存在。绝对网络路径不进入模型面。[浏览文件夹决策](2026-09-29-product-pipeline-browse-folders-and-flat-output.zh.md)负责目录树与输出映射。
 
 `@deepseek-ai/dsh-ui-product-pipeline` 保留「商品套图」chip。点击后打开由 `listCandidates` 支撑的 dock 列表；点选文件夹会把商品相对路径、生成范围及详情模板写入输入框草稿，不自动发送，由操作者确认后再发。浏览器缓存列表以便再次打开时更快，并提供显式刷新。不再使用 SubmitInterceptor，也不从 chip 直调 `start` Remote。结构化过滤 dock、Job Conversation Node 注册，以及 Chip Remote 旁路从 Web 入口移除。`/product-set` 与 Remote `start`/`cancel` 仍留给 headless 与排障。
 

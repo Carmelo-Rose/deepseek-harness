@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -24,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-image-generation'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
-import { listProductCandidates } from './candidates.ts'
+import { flatProductOutputName, listProductCandidates } from './candidates.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
@@ -53,6 +53,7 @@ import type {
   ProductPipelineCancelRequest,
   ProductPipelineCancelResult,
   ProductPipelineCancelValue,
+  ProductPipelineCandidate,
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
   ProductPipelineJobEndEventData,
@@ -108,11 +109,15 @@ export interface Config {
    * it loads successfully and the first `run` call fails loud.
    */
   sourceRoot?: string
+  /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
+  browseFolders?: string[]
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
    */
   detailRoot?: string
+  /** Output directory naming under `detailRoot`; defaults to the source relative path. */
+  outputFolderLayout?: 'relative' | 'flat'
   /**
    * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
    * calls fail loud.
@@ -194,7 +199,9 @@ export interface Config {
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
+  browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
+  outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
@@ -226,7 +233,9 @@ export const Config: Schema<Config> = z.object({
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
 export interface ResolvedConfig {
   readonly sourceRoot: string | undefined
+  readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
+  readonly outputFolderLayout: 'relative' | 'flat'
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
   readonly workflowsDir: string
@@ -271,11 +280,33 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Reject ambiguous or escaping configured browse paths before the plugin loads. */
+function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
+  const seen = new Set<string>()
+  for (const folder of folders) {
+    const parts = folder.split('/')
+    if (parts.length !== 2 || parts.some(part => part === '' || part === '.' || part === '..'
+      || part.includes('\\') || part.includes(':'))) {
+      throw new Error(`product-pipeline: browseFolder must be a brand/business path: ${folder}`)
+    }
+    if (seen.has(folder)) throw new Error(`product-pipeline: duplicate browseFolder: ${folder}`)
+    seen.add(folder)
+  }
+  return Object.freeze([...folders])
+}
+
 /** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
+  const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
+  const outputFolderLayout = config.outputFolderLayout ?? 'relative'
+  if (outputFolderLayout === 'flat' && browseFolders.length === 0) {
+    throw new Error('product-pipeline: flat output requires browseFolders')
+  }
   return {
     sourceRoot: config.sourceRoot,
+    browseFolders,
     detailRoot: config.detailRoot,
+    outputFolderLayout,
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
@@ -388,6 +419,45 @@ function validateRequest(request: ProductPipelineRequest, sourceRoot: string | u
   return resolveContained(sourceRoot, request.relativePath, 'sourceRoot')
 }
 
+/** Source and publish folders for one validated request. */
+interface ProductRunFolders {
+  readonly sourceFolder: string
+  readonly detailFolder: string
+  readonly outputName: string
+}
+
+/** Map one candidate below a business folder to its published relative path. */
+function candidateOutputName(folder: string, productPath: string, layout: 'relative' | 'flat'): string {
+  return layout === 'flat' ? flatProductOutputName(productPath) : `${folder}/${productPath}`
+}
+
+/**
+ * Resolve a selected business folder to one output folder without accepting
+ * source paths outside the configured picker branches.
+ */
+function resolveRunFolders(request: ProductPipelineRequest, config: ResolvedConfig): ProductRunFolders {
+  const sourceFolder = validateRequest(request, config.sourceRoot)
+  if (config.detailRoot === undefined || config.detailRoot.length === 0) {
+    throw new Error('product-pipeline: detailRoot is not configured')
+  }
+  let outputName = request.relativePath
+  if (config.browseFolders.length > 0) {
+    const segments = request.relativePath.split('/')
+    if (segments.some(segment => segment === '' || segment === '.' || segment === '..'
+      || segment.includes('\\') || segment.includes(':'))) {
+      throw new Error('product-pipeline: relativePath must use safe source folder segments')
+    }
+    const folder = config.browseFolders.find(candidate => request.relativePath.startsWith(`${candidate}/`))
+    if (folder === undefined) throw new Error('product-pipeline: relativePath is outside browseFolders')
+    outputName = candidateOutputName(folder, request.relativePath.slice(folder.length + 1), config.outputFolderLayout)
+  }
+  return {
+    sourceFolder,
+    detailFolder: resolveContained(config.detailRoot, outputName, 'detailRoot'),
+    outputName,
+  }
+}
+
 /** Coerce an unknown throw into an Error for Promise rejection. */
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
@@ -491,10 +561,11 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * List product folders under `sourceRoot` that contain an immediate `原图/`
-   * directory. Absolute paths stay on the Host; callers receive relative paths.
+   * List product folders containing an immediate `原图/` directory, grouped
+   * by configured brand/business folders when present. Absolute paths stay on
+   * the Host; callers receive paths relative to `sourceRoot`.
    * @param _request - empty request object for the Typert Remote signature.
-   * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+   * @returns sorted candidates and browse folders, or `invalid-request` when a configured root is unavailable.
    */
   @Remote('listCandidates')
   async listCandidates(
@@ -508,8 +579,30 @@ export class ProductPipeline extends Service {
       })
     }
     try {
-      const candidates = await listProductCandidates(sourceRoot, this.resolved.detailRoot)
+      const candidates: ProductPipelineCandidate[] = []
+      const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
+        ? new Set((await readdir(this.resolved.detailRoot, { withFileTypes: true }))
+          .filter(entry => entry.isDirectory()).map(entry => entry.name))
+        : null
+      if (this.resolved.browseFolders.length === 0) {
+        candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
+      } else {
+        for (const folder of this.resolved.browseFolders) {
+          const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
+          const info = await stat(absolute)
+          if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+          const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
+            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout))
+          candidates.push(...found.map(candidate => ({
+            relativePath: `${folder}/${candidate.relativePath}`,
+            hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat'))
+              ?? candidate.hasPublishedOutput,
+          })))
+        }
+        candidates.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+      }
       return success<ProductPipelineListCandidatesValue>(Object.freeze({
+        browseFolders: this.resolved.browseFolders,
         candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
       }))
     } catch (error: unknown) {
@@ -544,16 +637,15 @@ export class ProductPipeline extends Service {
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
-    const sourceFolder = validateRequest(request, this.resolved.sourceRoot)
+    const { sourceFolder, detailFolder, outputName } = resolveRunFolders(request, this.resolved)
     this.validatePaidRange(request)
-    if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
-      throw new Error('product-pipeline: detailRoot is not configured')
+    if (this.resolved.outputFolderLayout === 'flat') {
+      await this.assertUniqueCandidate(request.relativePath, outputName)
     }
-    const detailFolder = resolveContained(this.resolved.detailRoot, request.relativePath, 'detailRoot')
     const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
     if (this.resolved.testMode) {
       return await this.folders.run(
-        request.relativePath,
+        outputName,
         async () => await runTestProductSet(request, detailFolder, signal),
         signal,
       )
@@ -580,7 +672,7 @@ export class ProductPipeline extends Service {
       workspaceId: this.resolved.gatewayWorkspaceId,
       userId: this.resolved.gatewayUserId,
     })
-    return await this.folders.run(request.relativePath, async () => {
+    return await this.folders.run(outputName, async () => {
       const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
         const prototypeBank = request.range === 'images' ? undefined : await this.loadPrototypeBank()
@@ -625,6 +717,28 @@ export class ProductPipeline extends Service {
     }
   }
 
+  /** Refuse an absent candidate or a second source that would publish to the same flat folder. */
+  private async assertUniqueCandidate(relativePath: string, outputName: string): Promise<void> {
+    const sourceRoot = this.resolved.sourceRoot
+    if (sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    let selected = false
+    for (const folder of this.resolved.browseFolders) {
+      const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
+      const info = await stat(absolute)
+      if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+      const found = await listProductCandidates(absolute, undefined)
+      for (const candidate of found) {
+        const candidatePath = `${folder}/${candidate.relativePath}`
+        if (candidateOutputName(folder, candidate.relativePath, 'flat') !== outputName) continue
+        if (candidatePath !== relativePath) {
+          throw new Error(`product-pipeline: output folder ${outputName} also belongs to ${candidatePath}`)
+        }
+        selected = true
+      }
+    }
+    if (!selected) throw new Error('product-pipeline: selected folder has no 原图 directory')
+  }
+
   /** Load the configured angle prototypes once per service instance. */
   private async loadPrototypeBank(): Promise<AnglePrototypeBank | undefined> {
     if (!this.resolved.anglePrototype.enabled) return undefined
@@ -664,11 +778,8 @@ export class ProductPipeline extends Service {
   /** Validate, append the start event, and schedule the run without blocking the caller. */
   private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
     try {
-      validateRequest(request, this.resolved.sourceRoot)
+      resolveRunFolders(request, this.resolved)
       this.validatePaidRange(request)
-      if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
-        throw new Error('product-pipeline: detailRoot is not configured')
-      }
     } catch (error: unknown) {
       return rejected<ProductPipelineInvalidRequest>({ code: 'invalid-request', message: asError(error).message })
     }

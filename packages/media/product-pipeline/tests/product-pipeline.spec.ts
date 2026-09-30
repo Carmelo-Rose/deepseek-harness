@@ -94,6 +94,11 @@ describe('productPipeline HMR and run validation', () => {
     expect(mounted.ctx.get('productPipeline')).toBeUndefined()
   })
 
+  it('rejects unsafe browse folders and flat output without a picker tree at load', async () => {
+    await expect(mount({ browseFolders: ['brand/../outside'] })).rejects.toThrow('browseFolder')
+    await expect(mount({ outputFolderLayout: 'flat' })).rejects.toThrow('flat output requires browseFolders')
+  })
+
   it('fails loud when sourceRoot is unconfigured', async () => {
     const mounted = await mount()
     fiber = mounted.fiber

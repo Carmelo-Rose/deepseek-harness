@@ -28,7 +28,7 @@ Host kernel for product-set generation: give it one product folder and it valida
 | `run(request)` | Validates product paths, then generates the selected `range`: `main-sku`, `images`, or `all`. Omitted range retains legacy retry selection. Main and SKU preserve their calibrated-shadow and WhiteField workflows. `workflowId` selects the detail bundle; `onlySlots` retries its pages (paid pages only for the legacy template). Each detail page is attempted three times in the same run before it is listed as failed. The caller signal and configured timeout bound the run. |
 | `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. Used by `/product-set` and recovery callers; the Web chip does not call this path. |
 | `cancel(request)` | Aborts a live job owned by the supplied Session and reports whether cancellation was delivered. |
-| `listCandidates(request)` | Walks configured `sourceRoot` for folders that contain an immediate `原图/` child (bounded depth), returns sorted relative paths, and marks whether `detailRoot/<relativePath>` already exists. Fails loud when `sourceRoot` is unset. |
+| `listCandidates(request)` | Returns the configured brand/business folders and sorted product folders with an immediate `原图/` child. It scans each configured business folder to a bounded depth, or all of `sourceRoot` when none are configured, and marks whether the mapped output folder exists. Missing configured folders or `sourceRoot` fail loud. |
 | `listTemplates(request)` | Returns verified, localized template choices, inline JPEG previews, paid/information page counts, the brand and category shelf each bundle declares, and the ranges it serves. Choices come back in authored shelf order, then each bundle's own `order`, then bundle id. Two bundles that label or order one shelf id differently fail the listing. Legacy bundles without a detail design remain callable but are hidden. |
 
 There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. Every gateway request sends `x-toolbox-token` plus the Workbench tenant headers `x-workbench-workspace-id` / `x-workbench-user-id` (`gatewayWorkspaceId` / `gatewayUserId`; the gateway rejects requests without them). Packaged workflow JSON lives in `workflows/`; the hat template bundles live in `templates/` (`hat-62604171-v1/`, `hat-closeup-ulzzang-v1/`, `hat-heart-u-v1/`, `hat-rainbow-v1/`, `hat-s-mark-v1/`, `hat-k-street-v1/`); the calibrated main preset lives in `shadows/hat-ps-shadow-v2.5/` (`manifest.json` plus `regression/` PNGs). Config `workflowsDir`, `templatesDir`, and `shadowsDir` default to those packaged directories and never read `process.cwd()`. There is no `mainImageVersion` request field and no V1 product switch. Paid slots map photograph dimensions onto the closed `imageGeneration` aspect-ratio set; pages without an explicit photo region cover-fit the JPEG to the slot pixels. Paid detail slots explicitly request `gpt-image-2`; this choice is local to the product pipeline and leaves the shared image-generation default unchanged.
@@ -53,7 +53,9 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | Key | Default | Meaning |
 |---|---|---|
 | `sourceRoot` | omitted | Absolute root of product source folders. First `run` fails loud when unset. |
+| `browseFolders` | `[]` | Ordered two-segment brand/business paths below `sourceRoot`. Only these folders are scanned and accepted for runs; empty keeps the flat picker. |
 | `detailRoot` | omitted | Absolute root of published 主图/SKU/images trees. First `run` fails loud when unset. |
+| `outputFolderLayout` | `relative` | `relative` publishes below the source-relative path. `flat` requires `browseFolders` and publishes each product directly below `detailRoot` as its code or code plus variant; a second source with the same output name is rejected before generation. |
 | `comfyUrl` | omitted | ComfyUI base URL. |
 | `comfyTimeoutMs` | `600000` | Per-job ComfyUI budget (ms). |
 | `workflowsDir` | packaged `workflows/` | Directory of ComfyUI workflow JSON files. Runtime reads this path, never `process.cwd()`. |
@@ -68,7 +70,7 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `globalCutouts` | `12` | Cutouts in flight across folders; ceiling 12. |
 | `paidSlotConcurrency` | `8` | Paid model slots in flight; ceiling 8. |
 | `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
-| `testMode` | `false` | Writes `TEST_RESULT.txt` under `detailRoot/<relativePath>/` and returns success without reading originals or calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
+| `testMode` | `false` | Writes `TEST_RESULT.txt` under the resolved output folder and returns success without calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
 | `angleVisionEnabled` | `true` | Whether to call the Ark vision classifier when a filename carries no angle label. |
 | `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI-compatible endpoint (`/chat/completions` appended automatically). |
@@ -108,6 +110,7 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
+- **User-mounted output drives** — a Host process can write to a mounted drive only from a Windows logon session that can access it. If the client unmounts the drive, listing or publishing fails; its cache directory is not a replacement output root.
 - **Background tool is a separate Consumer** — long-running product-set work enters the agent loop only when `tool-product-pipeline` and `jobs` / `tool-jobs` are composed; `/product-set` remains a non-model Remote/slash path.
 - **No subject library** — paid slots omit `modelPairId`. A per-slot person master, or a paid portrait named by `identityFrom`, can supply an identity reference; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.

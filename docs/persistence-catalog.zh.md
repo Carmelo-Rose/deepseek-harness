@@ -795,7 +795,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:186`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:188`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -806,7 +806,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:184`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:186`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -4903,7 +4903,7 @@ SHA-256: `1d9cb3caa96100b18b1911fa3ff8c751ef6992971a03c5f4d9aefc1a0004a345`
 
 SHA-256: `ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59`
 
-来源：[`packages/media/product-pipeline/src/types.ts:170`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:172`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4926,7 +4926,7 @@ SHA-256: `ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59`
 
 SHA-256: `57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4`
 
-来源：[`packages/media/product-pipeline/src/types.ts:155`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:157`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4945,7 +4945,7 @@ SHA-256: `57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4`
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-来源：[`packages/media/product-pipeline/src/types.ts:167`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:169`](../packages/media/product-pipeline/src/types.ts)
 
 以下类型之一：
 

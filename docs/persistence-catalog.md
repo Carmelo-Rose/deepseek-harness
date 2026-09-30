@@ -793,7 +793,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/s
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:186`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:188`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -804,7 +804,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:186`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:184`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:186`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -4901,7 +4901,7 @@ Array of [`PresentedFile`](#persistence-type-sha256-b8fc636a2121df9d8423c242e03c
 
 SHA-256: `ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:170`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:172`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4924,7 +4924,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:170`](../packages/media/
 
 SHA-256: `57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:155`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:157`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4943,7 +4943,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:155`](../packages/media/
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:167`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:169`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 

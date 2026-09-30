@@ -2650,7 +2650,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:105`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:106`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -2660,11 +2660,15 @@ export interface Config {
    * it loads successfully and the first `run` call fails loud.
    */
   sourceRoot?: string
+  /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
+  browseFolders?: string[]
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
    */
   detailRoot?: string
+  /** Output directory naming under `detailRoot`; defaults to the source relative path. */
+  outputFolderLayout?: 'relative' | 'flat'
   /**
    * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
    * calls fail loud.

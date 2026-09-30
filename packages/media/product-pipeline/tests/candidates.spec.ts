@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { CANDIDATE_MAX_DEPTH, listProductCandidates } from '../src/candidates.ts'
+import { CANDIDATE_MAX_DEPTH, flatProductOutputName, listProductCandidates } from '../src/candidates.ts'
 
 describe('listProductCandidates', () => {
   let root: string | undefined
@@ -38,5 +38,11 @@ describe('listProductCandidates', () => {
     const segments = Array.from({ length: CANDIDATE_MAX_DEPTH + 2 }, (_, index) => `d${String(index)}`)
     mkdirSync(join(root, ...segments, '原图'), { recursive: true })
     await expect(listProductCandidates(root, undefined)).resolves.toEqual([])
+  })
+
+  it('uses the authored code plus variant for flat output names', () => {
+    expect(flatProductOutputName('123')).toBe('123')
+    expect(flatProductOutputName('XM2606011/普通版')).toBe('XM2606011-普通版')
+    expect(flatProductOutputName('PD62607026/PD62607026-1')).toBe('PD62607026-1')
   })
 })

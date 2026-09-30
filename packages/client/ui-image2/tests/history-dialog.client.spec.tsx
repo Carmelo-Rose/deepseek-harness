@@ -219,17 +219,17 @@ describe('Image2HistoryDialog', () => {
   })
 
   it('downloads one picture at full resolution', async () => {
-    const click = vi.fn()
-    const anchor = document.createElement('a')
-    anchor.click = click
-    const create = vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
-      tag === 'a' ? anchor : document.createElementNS('http://www.w3.org/1999/xhtml', tag))
-    const loadImage = vi.fn(async () => 'blob:full')
-    show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
-    fireEvent.click(await screen.findByRole('button', { name: '下载：一只猫' }))
-    await waitFor(() => { expect(click).toHaveBeenCalled() })
-    expect(anchor.getAttribute('download')).toBe('a.png')
-    create.mockRestore()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const loadImage = vi.fn(async () => 'blob:full')
+      show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
+      fireEvent.click(await screen.findByRole('button', { name: '下载：一只猫' }))
+      await waitFor(() => { expect(click).toHaveBeenCalled() })
+      const anchor = click.mock.instances[0] as HTMLAnchorElement
+      expect(anchor.getAttribute('download')).toBe('a.png')
+    } finally {
+      click.mockRestore()
+    }
   })
 
   it('leaves the history open when Escape closes the picture on top of it', async () => {

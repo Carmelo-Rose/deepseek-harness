@@ -147,7 +147,8 @@ async function loadComposition(): Promise<Bench> {
     '',
   ].join('\n'))
 
-  const candidates = [{ relativePath: 'sku-1', hasPublishedOutput: false }]
+  const browseFolders = ['型麦-得物-品牌/【原图】-待制作']
+  const candidates = [{ relativePath: '型麦-得物-品牌/【原图】-待制作/sku-1', hasPublishedOutput: false }]
   const starts = vi.fn()
   let remote: RemoteService | undefined
   const slotRuntime = {
@@ -164,7 +165,7 @@ async function loadComposition(): Promise<Bench> {
       ctx.provide('remote.productPipeline', {
         listCandidates: vi.fn(async () => ({
           ok: true as const,
-          value: { ok: true as const, value: { candidates } },
+          value: { ok: true as const, value: { browseFolders, candidates } },
         })),
         listTemplates: vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } })),
         start: starts,
@@ -263,11 +264,14 @@ describe('real Loader composition', () => {
     render(<Chip {...props} />)
 
     fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '型麦-得物-品牌' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '型麦-得物-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))
     await waitFor(() => { expect(screen.getByRole('radio', { name: /^sku-1/ })).toBeTruthy() })
     fireEvent.click(screen.getByRole('radio', { name: /^sku-1/ }))
     fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
 
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：sku-1\n生成范围：主图＋SKU（range=main-sku）')
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：型麦-得物-品牌/【原图】-待制作/sku-1\n生成范围：主图＋SKU（range=main-sku）')
     expect(submit).not.toHaveBeenCalled()
     expect(starts).not.toHaveBeenCalled()
   })

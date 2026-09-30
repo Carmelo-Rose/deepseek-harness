@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -299,8 +299,59 @@ describe('productPipeline Remote', () => {
     await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
       ok: true,
       value: {
+        browseFolders: [],
         candidates: [{ relativePath: 'sku-1', hasPublishedOutput: true }],
       },
+    })
+  })
+
+  it('lists configured folders and publishes a nested variant under one flat output name', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
+    mkdirSync(join(sourceRoot, '品牌B', '待制作', 'empty'), { recursive: true })
+    const browseFolders = ['品牌A/待制作', '品牌B/待制作']
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders, outputFolderLayout: 'flat', testMode: true })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true,
+      value: {
+        browseFolders,
+        candidates: [{ relativePath: '品牌A/待制作/XM2606011/普通版', hasPublishedOutput: false }],
+      },
+    })
+    await mounted.ctx.productPipeline.run({
+      relativePath: '品牌A/待制作/XM2606011/普通版',
+      workflowId: 'hat-62604171-v1',
+    })
+    expect(existsSync(join(detailRoot, 'XM2606011-普通版', 'TEST_RESULT.txt'))).toBe(true)
+    expect(existsSync(join(detailRoot, '品牌A'))).toBe(false)
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toMatchObject({
+      ok: true,
+      value: { candidates: [{ hasPublishedOutput: true }] },
+    })
+
+    mkdirSync(join(sourceRoot, '品牌B', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
+    await expect(mounted.ctx.productPipeline.run({
+      relativePath: '品牌A/待制作/XM2606011/普通版',
+      workflowId: 'hat-62604171-v1',
+    })).rejects.toThrow('also belongs to 品牌B/待制作/XM2606011/普通版')
+  })
+
+  it('reports an unavailable flat output drive during candidate listing', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    mkdirSync(join(sourceRoot, '品牌A', '待制作', 'sku-1', '原图'), { recursive: true })
+    const mounted = await mount({
+      sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat',
+    })
+    fiber = mounted.fiber
+    rmSync(detailRoot, { recursive: true })
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid-request' },
     })
   })
 
