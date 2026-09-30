@@ -18,14 +18,14 @@ import css from './ProductPipelineChip.module.css'
 /** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
   /** Fetch the verified template catalog and its inline previews. */
-  listTemplates: () => Promise<readonly ProductTemplateChoice[]>
+  listTemplates: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
   /**
    * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
-  listCandidates: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
+  listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   /** Last successful listing, or `null` before the first fetch completes. */
-  getCachedCandidates: () => ProductPipelineListCandidatesValue | null
+  getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -84,6 +84,7 @@ export function ProductPipelineChip({
     () => getCachedCandidates(),
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
   const [templatesLoading, setTemplatesLoading] = useState(false)
@@ -91,7 +92,7 @@ export function ProductPipelineChip({
   // Fetch requests are counters, 0 meaning "never asked": a request runs its
   // fetch once, so re-renders never re-issue a call, and the refresh controls
   // re-issue one by bumping the counter.
-  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean }>({ seq: 0, force: false })
+  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
@@ -120,10 +121,14 @@ export function ProductPipelineChip({
     let cancelled = false
     setCandidatesLoading(true)
     setCandidatesError(null)
-    void listing.current.listCandidates(codeRequest.force).then(
+    const pending = codeRequest.folder === undefined
+      ? listing.current.listCandidates(codeRequest.force)
+      : listing.current.listCandidates(codeRequest.force, codeRequest.folder)
+    void pending.then(
       (next) => {
         if (cancelled) return
         setCatalog(next)
+        setBrowseFolders(next.browseFolders)
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
@@ -144,7 +149,8 @@ export function ProductPipelineChip({
     let cancelled = false
     setTemplatesLoading(true)
     setTemplatesError(null)
-    void listing.current.listTemplates().then(
+    const pending = templateRequest === 1 ? listing.current.listTemplates() : listing.current.listTemplates(true)
+    void pending.then(
       (next) => {
         if (cancelled) return
         setTemplates(next)
@@ -203,7 +209,13 @@ export function ProductPipelineChip({
     setTemplateRequest(current => current + 1)
   }, [])
   const refreshCandidates = useCallback((): void => {
-    setCodeRequest(current => ({ seq: current.seq + 1, force: true }))
+    setCodeRequest(current => ({ ...current, seq: current.seq + 1, force: true }))
+  }, [])
+  const requestCandidates = useCallback((folder: string | null): void => {
+    const cached = listing.current.getCachedCandidates(folder ?? undefined)
+    setCatalog(cached)
+    setCandidatesError(null)
+    setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
   }, [])
 
   const confirm = (selection: ProductPipelineSelection): void => {
@@ -295,10 +307,11 @@ export function ProductPipelineChip({
         <ProductPipelinePanel
           selection={{ relativePath: selectedPath, range, workflowId }}
           candidates={catalog?.candidates ?? null}
-          browseFolders={catalog?.browseFolders ?? []}
+          browseFolders={browseFolders}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
+          onRequestCandidates={requestCandidates}
           templates={templates}
           templatesLoading={templatesLoading}
           templatesError={templatesError}

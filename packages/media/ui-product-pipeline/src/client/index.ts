@@ -39,12 +39,14 @@ export async function apply(ctx: Context): Promise<void> {
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(productPipelineRemote)
 
-  let cached: ProductPipelineListCandidatesValue | null = null
-  let inflight: Promise<ProductPipelineListCandidatesValue> | null = null
+  const cached = new Map<string, ProductPipelineListCandidatesValue>()
+  const inflight = new Map<string, Promise<ProductPipelineListCandidatesValue>>()
+  let templates: readonly ProductTemplateChoice[] | null = null
+  let templatePending: Promise<readonly ProductTemplateChoice[]> | null = null
 
-  const fetchRemote = async (): Promise<ProductPipelineListCandidatesValue> => {
+  const fetchRemote = async (browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
-    const response = await remoteProductPipeline.listCandidates({})
+    const response = await remoteProductPipeline.listCandidates(browseFolder === undefined ? {} : { browseFolder })
     if (!response.ok) {
       throw new Error(response.error.message)
     }
@@ -55,34 +57,48 @@ export async function apply(ctx: Context): Promise<void> {
     return result.value
   }
 
-  const listCandidates = async (force = false): Promise<ProductPipelineListCandidatesValue> => {
-    if (!force && cached !== null) return cached
-    if (!force && inflight !== null) return inflight
-    const pending = fetchRemote().then((catalog) => {
-      cached = catalog
+  const listCandidates = async (force = false, browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
+    const key = browseFolder ?? ''
+    const previous = cached.get(key)
+    if (!force && previous !== undefined) return previous
+    const existing = inflight.get(key)
+    if (existing !== undefined) return existing
+    const pending = fetchRemote(browseFolder).then((catalog) => {
+      cached.set(key, catalog)
       return catalog
     })
-    inflight = pending
+    inflight.set(key, pending)
     try {
       return await pending
     } finally {
-      if (inflight === pending) inflight = null
+      inflight.delete(key)
     }
   }
 
   const listing: ProductPipelineCandidateListing = {
-    listTemplates: async (): Promise<readonly ProductTemplateChoice[]> => {
-      const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
-      const response = await remote.listTemplates({})
-      if (!response.ok) throw new Error(response.error.message)
-      if (!response.value.ok) throw new Error(response.value.error.message)
-      return response.value.value.templates
+    listTemplates: async (force = false): Promise<readonly ProductTemplateChoice[]> => {
+      if (!force && templates !== null) return templates
+      if (templatePending !== null) return templatePending
+      const pending = (async (): Promise<readonly ProductTemplateChoice[]> => {
+        const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+        const response = await remote.listTemplates({})
+        if (!response.ok) throw new Error(response.error.message)
+        if (!response.value.ok) throw new Error(response.value.error.message)
+        templates = response.value.value.templates
+        return templates
+      })()
+      templatePending = pending
+      try {
+        return await pending
+      } finally {
+        templatePending = null
+      }
     },
     listCandidates,
-    getCachedCandidates: () => cached,
+    getCachedCandidates: (browseFolder?: string) => cached.get(browseFolder ?? '') ?? null,
   }
 
-  // Warm the cache so the first picker open is usually instant after boot.
+  // Configured folder navigation does not scan the shared drive.
   void listCandidates().catch(() => {
     // First-open fetch will surface the error in the picker menu.
   })

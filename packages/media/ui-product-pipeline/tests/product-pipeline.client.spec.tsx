@@ -103,9 +103,9 @@ interface ChipOverrides {
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
-  listCandidates?: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
+  listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
-  getCachedCandidates?: () => ProductPipelineListCandidatesValue | null
+  getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
 }
 
 /**
@@ -306,6 +306,56 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
     fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))
     expect(radio('123')).toBeTruthy()
+  })
+
+  it('keeps navigation usable during scans and ignores a late result from a previous folder', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const root: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let finishA: (value: ProductPipelineListCandidatesValue) => void = () => undefined
+    let finishB: (value: ProductPipelineListCandidatesValue) => void = () => undefined
+    const a = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishA = resolve })
+    const b = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishB = resolve })
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => folder === 'brand/A' ? a : folder === 'brand/B' ? b : root)
+    renderChip({ getCachedCandidates: folder => folder === undefined ? root : null, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+    expect(screen.getByText(zh['picker.loading'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: 'B' }))
+    await act(async () => { finishB({ browseFolders, candidates: [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }] }) })
+    expect(radio('sku-b')).toBeTruthy()
+    await act(async () => { finishA({ browseFolders, candidates: [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] }) })
+    expect(radio('sku-b')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^sku-a/ })).toBeNull()
+    expect(listCandidates).toHaveBeenCalledWith(false, 'brand/A')
+    expect(listCandidates).toHaveBeenCalledWith(false, 'brand/B')
+  })
+
+  it('reports a failed scan inside a business folder but keeps the folder tree through a nav-level failure', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let navFails = false
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => {
+      if (folder === 'brand/A') throw new Error('scan down')
+      if (navFails) throw new Error('nav down')
+      return nav
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+
+    expect(await screen.findByText('加载货号列表失败：scan down')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+    navFails = true
+    fireEvent.click(screen.getByRole('button', { name: '刷新货号列表' }))
+
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'A' })).toBeTruthy()
   })
 
   it('paints the cached listing without waiting for the fetch', () => {
@@ -730,8 +780,9 @@ describe('product-pipeline client entry', () => {
 
   it('caches listCandidates Remote results across calls and routes focus requests', async () => {
     let injected: {
-      listCandidates?: (force?: boolean) => Promise<ProductPipelineListCandidatesValue>
-      getCachedCandidates?: () => ProductPipelineListCandidatesValue | null
+      listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+      getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+      listTemplates?: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
       setFocus?: (id: string | null) => void
     } | undefined
     const remoteList = vi.fn(async () => ({
@@ -742,9 +793,10 @@ describe('product-pipeline client entry', () => {
       },
     }))
     const setToolFocus = vi.fn()
+    const remoteTemplates = vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } }))
     const ctx = {
       remote: { $mount: vi.fn() },
-      get: vi.fn(() => ({ listCandidates: remoteList })),
+      get: vi.fn(() => ({ listCandidates: remoteList, listTemplates: remoteTemplates })),
       effect: vi.fn(),
       locale: { register: vi.fn(), bind: () => t },
       slots: {
@@ -783,8 +835,83 @@ describe('product-pipeline client entry', () => {
       browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
     })
     expect(ctx.get).toHaveBeenCalledWith('remote.productPipeline')
+    await Promise.all([injected?.listCandidates?.(false, 'brand/A'), injected?.listCandidates?.(false, 'brand/A')])
+    expect(remoteList).toHaveBeenCalledTimes(2)
+    expect(remoteList).toHaveBeenLastCalledWith({ browseFolder: 'brand/A' })
+    await injected?.listCandidates?.(false, 'brand/B')
+    expect(remoteList).toHaveBeenCalledTimes(3)
+    await injected?.listCandidates?.(false, 'brand/A')
+    expect(remoteList).toHaveBeenCalledTimes(3)
+    await injected?.listCandidates?.(true, 'brand/A')
+    expect(remoteList).toHaveBeenCalledTimes(4)
+    await Promise.all([injected?.listTemplates?.(), injected?.listTemplates?.()])
+    expect(remoteTemplates).toHaveBeenCalledOnce()
+    await injected?.listTemplates?.()
+    expect(remoteTemplates).toHaveBeenCalledOnce()
+    await injected?.listTemplates?.(true)
+    expect(remoteTemplates).toHaveBeenCalledTimes(2)
 
     injected?.setFocus?.('product-pipeline')
     expect(setToolFocus).toHaveBeenCalledWith('session-1', 'product-pipeline')
+  })
+
+  it('surfaces both template catalog Remote failures and refetches once they clear', async () => {
+    let injected: {
+      listTemplates?: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
+    } | undefined
+    const responses = [
+      { ok: false as const, error: { message: 'remote offline' } },
+      { ok: true as const, value: { ok: false as const, error: { message: 'no verified template' } } },
+      { ok: true as const, value: { ok: true as const, value: { templates: [] } } },
+    ]
+    let call = 0
+    const remoteTemplates = vi.fn(async () => {
+      const response = responses[Math.min(call, responses.length - 1)]
+      call += 1
+      return response
+    })
+    const remoteList = vi.fn(async () => ({
+      ok: true as const,
+      value: { ok: true as const, value: { browseFolders: [], candidates: [] } },
+    }))
+    const ctx = {
+      remote: { $mount: vi.fn() },
+      get: vi.fn(() => ({
+        listTemplates: remoteTemplates,
+        listCandidates: remoteList,
+      })),
+      effect: vi.fn(),
+      locale: { register: vi.fn(), bind: () => t },
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof injected
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.left') {
+            injected = spec.inject?.('session-1')
+          }
+          return () => undefined
+        },
+      },
+      conversation: {
+        toolFocus: {
+          set: vi.fn(),
+          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+        },
+        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
+      },
+      sessions: {},
+    }
+    await apply(ctx as never)
+
+    await expect(injected?.listTemplates?.()).rejects.toThrow('remote offline')
+    await expect(injected?.listTemplates?.()).rejects.toThrow('no verified template')
+    await expect(injected?.listTemplates?.()).resolves.toEqual([])
+    await expect(injected?.listTemplates?.()).resolves.toEqual([])
+    expect(remoteTemplates).toHaveBeenCalledTimes(3)
   })
 })

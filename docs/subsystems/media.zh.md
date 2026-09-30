@@ -332,10 +332,10 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
  * List product folders containing an immediate `原图/` directory, grouped
  * by configured brand/business folders when present. Absolute paths stay on
  * the Host; callers receive paths relative to `sourceRoot`.
- * @param _request - empty request object for the Typert Remote signature.
- * @returns sorted candidates and browse folders, or `invalid-request` when a configured root is unavailable.
+ * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+ * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
  */
-@Remote('listCandidates') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
+@Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 
 /**
  * List verified templates with localized labels and packaged previews.

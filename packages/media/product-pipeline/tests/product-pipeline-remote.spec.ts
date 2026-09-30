@@ -310,11 +310,11 @@ describe('productPipeline Remote', () => {
     detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
     mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
     mkdirSync(join(sourceRoot, '品牌B', '待制作', 'empty'), { recursive: true })
-    const browseFolders = ['品牌A/待制作', '品牌B/待制作']
-    const mounted = await mount({ sourceRoot, detailRoot, browseFolders, outputFolderLayout: 'flat', testMode: true })
+    const browseFolders = ['品牌A/待制作', '品牌B/待制作'] as const
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], outputFolderLayout: 'flat', testMode: true })
     fiber = mounted.fiber
 
-    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
       ok: true,
       value: {
         browseFolders,
@@ -327,7 +327,7 @@ describe('productPipeline Remote', () => {
     })
     expect(existsSync(join(detailRoot, 'XM2606011-普通版', 'TEST_RESULT.txt'))).toBe(true)
     expect(existsSync(join(detailRoot, '品牌A'))).toBe(false)
-    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toMatchObject({
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toMatchObject({
       ok: true,
       value: { candidates: [{ hasPublishedOutput: true }] },
     })
@@ -349,9 +349,32 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
     rmSync(detailRoot, { recursive: true })
 
-    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toMatchObject({
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: '品牌A/待制作' })).resolves.toMatchObject({
       ok: false,
       error: { code: 'invalid-request' },
+    })
+  })
+
+  it('returns navigation without accessing unavailable drives and scans only the selected business folder', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseFolders = ['品牌A/待制作', '品牌B/待制作'] as const
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders] })
+    fiber = mounted.fiber
+    rmSync(sourceRoot, { recursive: true })
+    rmSync(detailRoot, { recursive: true })
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true, value: { browseFolders, candidates: [] },
+    })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: '../outside' })).resolves.toMatchObject({
+      ok: false, error: { code: 'invalid-request' },
+    })
+    mkdirSync(join(sourceRoot, '品牌A', '待制作', 'sku-1', '原图'), { recursive: true })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
+      ok: true, value: { browseFolders, candidates: [{ relativePath: '品牌A/待制作/sku-1', hasPublishedOutput: false }] },
+    })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[1] })).resolves.toMatchObject({
+      ok: false, error: { code: 'invalid-request' },
     })
   })
 

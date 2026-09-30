@@ -129,8 +129,11 @@ export type ProductPipelineCancelResult =
   | ProductPipelineSuccess<ProductPipelineCancelValue>
   | ProductPipelineRejected<ProductPipelineSessionNotFound>
 
-/** Empty request for listing product folders under the configured source root. */
-export interface ProductPipelineListCandidatesRequest {}
+/** Request for navigation metadata or one business folder's product codes. */
+export interface ProductPipelineListCandidatesRequest {
+  /** Configured brand/business folder to scan; omitted returns navigation metadata when folders are configured. */
+  readonly browseFolder?: string
+}
 
 /** One product folder that contains `原图/` under `sourceRoot`. */
 export interface ProductPipelineCandidate {

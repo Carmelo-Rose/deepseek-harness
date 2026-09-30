@@ -1992,10 +1992,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether a live run accepted the abort request.',
       },
       {
-        signature: '@Remote(\'listCandidates\') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
+        signature: '@Remote(\'listCandidates\') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
         description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute paths stay on the Host; callers receive paths relative to `sourceRoot`.',
-        parameters: [{ name: '_request', description: 'empty request object for the Typert Remote signature.' }],
-        returns: 'sorted candidates and browse folders, or `invalid-request` when a configured root is unavailable.',
+        parameters: [{ name: 'request', description: 'selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.' }],
+        returns: 'sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.',
       },
       {
         signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
@@ -6753,7 +6753,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineListCandidatesRequest',
-    declaration: 'export interface ProductPipelineListCandidatesRequest {\n}',
+    declaration: 'export interface ProductPipelineListCandidatesRequest {\n    readonly browseFolder?: string;\n}',
   },
   {
     name: 'ProductPipelineListCandidatesResult',

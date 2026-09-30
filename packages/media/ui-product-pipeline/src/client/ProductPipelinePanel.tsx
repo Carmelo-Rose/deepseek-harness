@@ -65,6 +65,8 @@ export interface ProductPipelinePanelProps {
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
+  /** Load navigation metadata or the selected business folder's codes. */
+  onRequestCandidates: (folder: string | null) => void
   /** Template catalog, owned by the chip for the same reason. */
   templates: readonly ProductTemplateChoice[] | null
   templatesLoading: boolean
@@ -102,7 +104,7 @@ export interface ProductPipelinePanelProps {
  * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
-  selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates,
+  selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t,
@@ -124,6 +126,9 @@ export function ProductPipelinePanel({
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
   const activeFolder = browsePath?.includes('/') ? browsePath : null
+  useEffect(() => {
+    if (browseFolders.length > 0) onRequestCandidates(activeFolder)
+  }, [activeFolder, browseFolders.length, onRequestCandidates])
   const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
 
   const displayPath = (relativePath: string): string => {
@@ -231,7 +236,7 @@ export function ProductPipelinePanel({
   }
 
   const codeRows = ((): ReactNode => {
-    if (candidatesError !== null) {
+    if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
       return (
         <div className={css.failure} role="alert">
           <p className={css.note}>{t('picker.failed', { reason: candidatesError })}</p>
@@ -239,7 +244,6 @@ export function ProductPipelinePanel({
         </div>
       )
     }
-    if (candidates === null) return <p className={css.note}>{t('picker.loading')}</p>
     if (browseFolders.length > 0 && activeFolder === null) {
       const folders = browsePath === null
         ? brands.map(name => ({ name, path: name }))
@@ -259,6 +263,7 @@ export function ProductPipelinePanel({
         </button>
       ))
     }
+    if (candidates === null) return <p className={css.note}>{t('picker.loading')}</p>
     const scopedCount = activeFolder === null ? candidates.length
       : candidates.filter(candidate => candidate.relativePath.startsWith(`${activeFolder}/`)).length
     if (scopedCount === 0) return <p className={css.note}>{t('picker.empty')}</p>

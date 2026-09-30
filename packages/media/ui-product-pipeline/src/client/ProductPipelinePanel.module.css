@@ -16,7 +16,7 @@
    * minus the placement margin, so the anchored-position clamp always has
    * room and the panel never runs off the edge. */
   width: min(880px, calc(100vw - 32px));
-  max-height: min(72vh, 620px);
+  height: min(72vh, 620px);
   box-sizing: border-box;
   transform: translate(-50%, -50%);
   border: 0;
@@ -59,6 +59,7 @@
 .body {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -100,8 +101,13 @@
 }
 
 .browseHeading .iconButton {
-  width: 24px;
+  flex: none;
+  width: 48px;
   height: 24px;
+}
+
+.browseHeading:has(.iconButton) .sectionTitle {
+  display: none;
 }
 
 /* ---- Left pane: the product-code list. ---- */

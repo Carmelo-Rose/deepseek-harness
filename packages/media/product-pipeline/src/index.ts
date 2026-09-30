@@ -564,12 +564,12 @@ export class ProductPipeline extends Service {
    * List product folders containing an immediate `原图/` directory, grouped
    * by configured brand/business folders when present. Absolute paths stay on
    * the Host; callers receive paths relative to `sourceRoot`.
-   * @param _request - empty request object for the Typert Remote signature.
-   * @returns sorted candidates and browse folders, or `invalid-request` when a configured root is unavailable.
+   * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+   * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
    */
   @Remote('listCandidates')
   async listCandidates(
-    _request: ProductPipelineListCandidatesRequest,
+    request: ProductPipelineListCandidatesRequest,
   ): Promise<ProductPipelineListCandidatesResult> {
     const sourceRoot = this.resolved.sourceRoot
     if (sourceRoot === undefined || sourceRoot.length === 0) {
@@ -579,6 +579,12 @@ export class ProductPipeline extends Service {
       })
     }
     try {
+      if (request.browseFolder !== undefined && !this.resolved.browseFolders.includes(request.browseFolder)) {
+        throw new Error('product-pipeline: browseFolder is not configured')
+      }
+      if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined) {
+        return success({ browseFolders: this.resolved.browseFolders, candidates: [] })
+      }
       const candidates: ProductPipelineCandidate[] = []
       const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
         ? new Set((await readdir(this.resolved.detailRoot, { withFileTypes: true }))
@@ -587,7 +593,7 @@ export class ProductPipeline extends Service {
       if (this.resolved.browseFolders.length === 0) {
         candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
       } else {
-        for (const folder of this.resolved.browseFolders) {
+        for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
           const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
           const info = await stat(absolute)
           if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
