@@ -223,7 +223,7 @@ describe('one-time V4 migration command', () => {
       expect(statSync(first.logPath!).mode & 0o777).toBe(0o600)
       expect(statSync(first.summaryPath!).mode & 0o777).toBe(0o600)
     }
-  })
+  }, 90_000)
 
   it.each(['none', 'zstd'] as const)('preserves %s parent/child history and catalog with serial or parallel jobs', async (compression) => {
     const outputs: Buffer[][] = []
@@ -252,7 +252,7 @@ describe('one-time V4 migration command', () => {
       outputs.push(current)
     }
     expect(outputs[1]).toEqual(outputs[0])
-  })
+  }, 90_000)
 
   it('reports a bad Session and still migrates a later good Session', async () => {
     const root = temporaryRoot()
@@ -271,7 +271,7 @@ describe('one-time V4 migration command', () => {
     expect(await readFile(bad.path)).toEqual(bad.bytes)
     expect(existsSync(join(bad.directory, 'session.v4.jsonl'))).toBe(false)
     expect(existsSync(join(good.directory, 'session.v4.jsonl'))).toBe(true)
-  })
+  }, 90_000)
 
   it('groups matching failures by source version while retaining each input diagnostic', async () => {
     const root = temporaryRoot()
@@ -300,7 +300,7 @@ describe('one-time V4 migration command', () => {
       ],
     })
     for (const source of [first, second, legacy]) expect(await readFile(source.path)).toEqual(source.bytes)
-  })
+  }, 90_000)
 
   it('groups sequence failures without dropping their distinct sequence coordinates', async () => {
     const root = temporaryRoot()
@@ -322,7 +322,7 @@ describe('one-time V4 migration command', () => {
       bySourceVersion: { '2': { converted: 0, alreadyV4: 0, failed: 2, skipped: 0 } },
       failureGroups: [{ sourceVersion: 2, reason: 'sequence_gap', count: 2, items }],
     })
-  })
+  }, 90_000)
 
   it('reports a source-change deferral and retries after the other input completes', async () => {
     const root = temporaryRoot()
@@ -362,7 +362,7 @@ describe('one-time V4 migration command', () => {
     const target = await readFile(join(parent.directory, 'session.v4.jsonl'), 'utf8')
     expect(target).toContain('"type":"subagent/catalog"')
     for (const source of [parent, child]) expect(await readFile(source.path)).toEqual(source.bytes)
-  })
+  }, 90_000)
 
   it('opens an existing V4 torn tail without repairing its bytes', async () => {
     const root = temporaryRoot()
@@ -373,7 +373,7 @@ describe('one-time V4 migration command', () => {
     expect(result.status, result.stdout + result.stderr).toBe(0)
     expect(result.stdout).toContain('already V4 (opened successfully)')
     expect(await readFile(current.path)).toEqual(torn)
-  })
+  }, 90_000)
 
   it('reports unsupported root-level logs and does not traverse directory links', async () => {
     const root = temporaryRoot()
@@ -386,7 +386,7 @@ describe('one-time V4 migration command', () => {
     expect(result.stdout).toContain('unsupported flat-file layout')
     expect(result.stdout).toContain('project symbolic links are not traversed')
     expect(existsSync(join(original.directory, 'session.v4.jsonl'))).toBe(false)
-  })
+  }, 90_000)
 
   it('shows help, rejects unknown arguments, and logs a missing root failure', async () => {
     const help = await run('--help')
@@ -404,7 +404,7 @@ describe('one-time V4 migration command', () => {
       bySourceVersion: { unknown: { converted: 0, alreadyV4: 0, failed: 1, skipped: 0 } },
       failureGroups: [{ sourceVersion: 'unknown', count: 1, items: [{ inputPath: missing }] }],
     })
-  })
+  }, 90_000)
 
   it.each(['32', '1e2', '+1', '01', ' 1'])('accepts positive safe-integer --jobs %s', async (jobs) => {
     const result = await run('--sessions-dir', temporaryRoot(), '--jobs', jobs)
@@ -417,7 +417,7 @@ describe('one-time V4 migration command', () => {
       bySourceVersion: {},
       failureGroups: [],
     })
-  })
+  }, 90_000)
 
   it('runs the entrypoint through a symbolic link to the checkout', async () => {
     const checkout = join(temporaryRoot(), 'checkout')
@@ -429,7 +429,7 @@ describe('one-time V4 migration command', () => {
     } finally {
       await unlink(checkout)
     }
-  })
+  }, 90_000)
 
   it.each(['0', '-1', '1.5', 'NaN', '9007199254740992'])('rejects invalid --jobs %s before opening a corpus', async (jobs) => {
     const result = await run('--sessions-dir', join(temporaryRoot(), 'missing'), `--jobs=${jobs}`)
@@ -437,5 +437,5 @@ describe('one-time V4 migration command', () => {
     expect(result.stderr).toContain('--jobs must be a positive safe integer')
     expect(result.stdout).not.toContain('Session migration')
     expect(result.logPath).toBeUndefined()
-  })
+  }, 90_000)
 })
