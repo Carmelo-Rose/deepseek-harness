@@ -125,10 +125,6 @@ const testIncludes = [
   'apps/*/tests/**/*.spec.{ts,tsx}',
   'scripts/**/*.spec.ts',
   'website/tests/**/*.spec.ts',
-  // The LAN gateway (gateway/) is deliberately outside the pnpm workspace
-  // (a deployment artifact, not a product package — see gateway/package.json),
-  // but its tests still need to run under the default test command.
-  'gateway/tests/**/*.spec.ts',
 ]
 
 // The instrumented coverage gate sets this env; the exempt heavy suites then

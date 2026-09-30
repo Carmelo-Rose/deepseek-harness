@@ -3,29 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/lan-managed-workspaces.md
 /lan-managed-workspaces:
-  en: efbad9381df2abe5
-  zh: 86ff697a254c72ff
-/lan-managed-workspaces/directory-layout:
-  en: ba642eb298765e00
-  zh: b4235e64ca10f4d6
-/lan-managed-workspaces/directory-layout/deployment-data-root:
-  en: f7ecb5a29f8e7de4
-  zh: 7bf71ea8cda8c69d
-/lan-managed-workspaces/browser-behavior:
-  en: b2154f91a7f151e9
-  zh: b4f48fd12b797ddf
-/lan-managed-workspaces/deletion-and-recovery:
-  en: f44a7f97794e6f13
-  zh: 92b1a2052c0ceae5
-/lan-managed-workspaces/startup-audit:
-  en: 8019ca2d138c6e7f
-  zh: b3ce4d771c82e68a
-/lan-managed-workspaces/signing-in:
-  en: 530c901666bf78bc
-  zh: 9b8df920359912d5
-/lan-managed-workspaces/admin-console:
-  en: 9871431959f90de8
-  zh: de020dd606e7c1ea
-/lan-managed-workspaces/security-limits:
-  en: 2c07584693951dc4
-  zh: 1edbd73bb1cc6445
+  en: 5e521e474b8443c4
+  zh: afebc5dd5fd3af08
+/lan-managed-workspaces/summary:
+  en: 72d886561ec60a0e
+  zh: 50c770f772d903b8
+/lan-managed-workspaces/table-of-contents:
+  en: e9addb5fb4a5d8f5
+  zh: 6d80715c77ea9f8a
+/lan-managed-workspaces/tenant-composition:
+  en: 1b0ca9cccf3bd8c3
+  zh: 014c217cfcecfdba
+/lan-managed-workspaces/dsh-components:
+  en: b90692dd4a0bd51b
+  zh: 33476d6d122ea28d
+/lan-managed-workspaces/account-and-administration-routes:
+  en: 1fa50c979d4648b9
+  zh: 0d154f7aca3b0379
+/lan-managed-workspaces/deployment-limits:
+  en: 1dc820c8febe357d
+  zh: 4cd674de283b04f6

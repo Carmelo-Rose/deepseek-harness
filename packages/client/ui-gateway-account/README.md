@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-gateway-account` puts the LAN gateway's account controls in the sidebar's Settings seat, replacing its plain Settings trigger, instead of the floating buttons the gateway proxy injected into every page. It reads `GET /__gw/whoami` and shows the signed-in person as an initial avatar and name; the menu opens Settings, the admin console (administrators only), and sign out. Gateway tenants mount it through `gateway/tenant.cordis.patch.yml`. Until the gateway answers, or where no gateway fronts the backend and `GET /__gw/whoami` is missing, the plain Settings button renders. No runtime invariant companion is published.
+`dsh-client-ui-gateway-account` shows the gateway account in the sidebar's Settings seat. It reads `GET /__gw/whoami` and offers Settings, the management link when `console` is true, and sign out. The standalone Baoluo deployment mounts it through its tenant overlay. The management link opens Console, whose independent administrator accounts govern operations access. Without a gateway response, the ordinary Settings trigger remains available. No runtime invariant companion is published.
 
 ## Table of Contents
 
@@ -58,7 +58,7 @@ The Client entry injects one localized component into `settings.launcher`, the s
 
 - [ui-settings](../ui-settings/README.md) — owner of the `settings.launcher` seat contract.
 - [ui-settings-general](../ui-settings-general/README.md) — the shell that renders the seat and its Settings fallback.
-- [LAN gateway routes](../../../gateway/src/server.ts) — `/__gw/whoami`, the console, and sign-in.
+- [LAN managed workspaces](../../../docs/lan-managed-workspaces.md) — tenant composition and gateway account routes.
 
 -----
 

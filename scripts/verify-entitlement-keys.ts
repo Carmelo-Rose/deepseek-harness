@@ -25,8 +25,6 @@ const DECLARATION_GLOBS = [
 const COMPOSITION_GLOBS = [
   'packages/*/*/cordis.patch.yml',
   'apps/*/config/**/*.yml',
-  'gateway/*.yml',
-  'gateway/roles/*.yml',
 ]
 
 /** The module whose interface merging declares entitlement keys. */

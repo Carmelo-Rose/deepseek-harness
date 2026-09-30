@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-gateway-account` 把局域网网关的账号操作放进侧边栏的设置席位，取代那里原本的「设置」触发按钮，不再依赖网关代理往每个页面注入的悬浮按钮。它读取 `GET /__gw/whoami`，用首字母头像和名字显示当前登录的人；菜单里是设置、管理台（仅管理员可见）和退出登录。网关租户通过 `gateway/tenant.cordis.patch.yml` 挂载它。网关尚未应答，或后端根本没有网关、`GET /__gw/whoami` 不存在时，渲染的就是原本那个「设置」按钮。不发布运行时不变量配套包。
+`dsh-client-ui-gateway-account` 在侧边栏的设置席位显示网关账号。它读取 `GET /__gw/whoami`，提供设置、`console` 为 true 时显示的管理入口，以及退出登录。独立 Baoluo 部署通过自己的租户 overlay 挂载它。管理入口打开 Console，运维权限由 Console 的独立管理员账号决定。网关尚未应答时，仍提供原本的设置触发按钮。不发布运行时不变量配套包。
 
 ## 目录
 
@@ -58,7 +58,7 @@ Client 入口把一个本地化组件注入 `settings.launcher`，这个席位�
 
 - [ui-settings](../ui-settings/README.zh.md)——`settings.launcher` 席位契约的所有者。
 - [ui-settings-general](../ui-settings-general/README.zh.md)——渲染该席位并保留「设置」回退按钮的外壳。
-- [局域网网关路由](../../../gateway/src/server.ts)——`/__gw/whoami`、管理台与登录。
+- [局域网托管工作区](../../../docs/lan-managed-workspaces.zh.md)——租户组合与网关账号路由。
 
 -----
 

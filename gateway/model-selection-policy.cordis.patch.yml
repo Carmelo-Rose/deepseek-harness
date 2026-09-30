@@ -1,3 +1,0 @@
-# Model picker visibility follows Gateway administrator roles, not role inheritance.
-- id: ui-model-selection
-  disabled: !!js process.env.DSH_GATEWAY_ADMIN !== 'true'

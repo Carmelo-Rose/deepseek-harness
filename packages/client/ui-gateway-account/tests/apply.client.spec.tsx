@@ -9,7 +9,7 @@ const manifest = JSON.parse(readFileSync(resolve(import.meta.dirname, '../packag
   name: string
   dsh: { client: { inject: string[] } }
 }
-// Gateway tenants mount this row through gateway/tenant.cordis.patch.yml, outside the shipped web bundles.
+// Gateway tenants mount this row through the standalone deployment tenant overlay, outside the shipped web bundles.
 const test = createClientTest({ roster: ClientRoster.of([...webApp.rows, {
   name: manifest.name, inject: manifest.dsh.client.inject, immediately: false,
 }]) })
