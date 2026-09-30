@@ -10,7 +10,7 @@ export default ((options) => bundle(options).map(config => ({
   plugins: [...(config.plugins ?? []), {
     name: 'account-onboarding-assets',
     resolveId(source: string) {
-      if (!/^\.\/assets\/[^/]+\.(?:svg|png)(\?raw)?$/.test(source)) return null
+      if (!/^\.{1,2}\/assets\/[^/]+\.(?:svg|png)(\?raw)?$/.test(source)) return null
       const url = new URL(`./src/client/assets/${basename(source)}`, import.meta.url)
       return fileURLToPath(url) + url.search
     },
