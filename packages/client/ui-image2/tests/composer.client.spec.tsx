@@ -22,6 +22,7 @@ import type {
   Image2GenerateRequest, Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
   Image2ReferenceModelResult, Image2SavedTemplateId,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2JobEventDataOf } from '@deepseek-ai/dsh-image2-mode/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
@@ -489,10 +490,17 @@ describe('Image2Chip', () => {
       .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
     fireEvent.click(screen.getByRole('menuitem', { name: '8 张' }))
     expect(store.getState().variants).toBe(8)
-    // Two model names, never a vendor variant id.
+    // Three model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2.5', 'GPT Image 2.5 Sunburst', '同时出参考 · +4'])
+      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', '同时出参考 · +4'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
@@ -2246,13 +2254,13 @@ describe('image2JobDefinition', () => {
       type: 'image2/job-progress' as const,
       seq: SessionSeq(12),
       time: 0,
-      data: {
+      data: image2JobEventDataOf({
         jobId: 'job-1' as Image2JobId,
         prompt: '猫',
         aspectRatio: '9:16' as const,
         variants: 1 as const,
         snapshot,
-      },
+      }),
     }
     const match: ConversationMatch = {
       event, role: 'update', location: { kind: 'unresolved' },

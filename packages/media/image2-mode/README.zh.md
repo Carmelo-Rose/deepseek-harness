@@ -54,10 +54,12 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
 |---|---|---|---|
+| GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
+| GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
 | GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
 | GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
 
-`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（当前集合里仅 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
+`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
 
 `includeReferenceModels` 缺省关闭。开启后，Host 与主任务并行调用四个隐藏参考模型，各生成一张；它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。只有 `nano-banana-2` 收到 `imageSize: '4K'`，其余参考调用省略清晰度与尺寸。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣模型额度，`nano-banana-2` 的成功图片还会扣 4K 额度。
 
@@ -80,7 +82,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 <a id="session-events"></a>
 ## 会话事件
 
-每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels`、比例和张数）。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。较旧事件没有这两个可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，原有 `model` 字段的取值范围保持不变，旧读取方可以忽略新字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。较旧事件没有这两个可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -100,7 +102,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 - **修正在客户端做，不在本包做** — `detectPanels` 与 `splitPanels` 只按拿到的框行事，从不征询人的意见；提交前拖动、缩放、新增、重新均分或改指比例，都落在 `ui-image2` 画在图片上的确认层里。
 - **同一张未中断照片里裁出的两块不会被拆分** — 第二遍识别只在画面"整行一起变"的地方切，所以拼图若没有画出来的缝、只是从一张连续图像里裁出来的版式，会读成"无可拆分"。
 - **附件被删后模板会失去配图** — 保存的模板只是指向一张它并不拥有的已落盘图片，配图没了的卡片仍然能应用提示词，只是画成一个空框。
-- **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除或清洗版本 3 之前的介质（或仍携带 Seedream / `gpt-image-2` / flare / nano-banana-2 等退役 UI 模型的行）；在声明 `invalidRecords: 'backup-and-skip'` 且后端支持时，单条坏记录可被挪开而不拖垮启动。
+- **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除或清洗版本 3 之前的介质（或仍携带 Seedream / flare / nano-banana-2 等退役 UI 模型的行）；在声明 `invalidRecords: 'backup-and-skip'` 且后端支持时，单条坏记录可被挪开而不拖垮启动。
 
 <a id="dev-note"></a>
 ### 开发备注

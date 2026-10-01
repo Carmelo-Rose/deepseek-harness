@@ -30,13 +30,13 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
 /**
- * The two models Image2 shows, in display order. These are UI identities, not
+ * The three models Image2 shows, in display order. These are UI identities, not
  * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
  * model (`-vip` variants included), so the UI never has to name a variant the
  * user did not ask for.
  */
 export const IMAGE2_MODEL_CHOICES = [
-  'gpt-image-2.5', 'gpt-image-2.5-sunburst',
+  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-sunburst',
 ] as const
 
 /** One model the Image2 UI offers. */
@@ -57,8 +57,9 @@ export const IMAGE2_HD_SIZES = ['2K', '4K'] as const
 export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
 
 /**
- * The quality tiers one model can take. Models differ: `gpt-image-2.5` is
- * standard-only; `gpt-image-2.5-sunburst` is HD-only (2K/4K).
+ * The quality tiers one model can take. `gpt-image-2` takes standard or 4K,
+ * `gpt-image-2.5` is standard-only, and `gpt-image-2.5-sunburst` is HD-only
+ * (2K/4K).
  * `IMAGE2_MODEL_CAPABILITIES` keys this per model; every validator and the
  * vendor resolver read from it, so a capability cannot drift from the routes a
  * wire or history row may carry.
@@ -72,6 +73,7 @@ export interface Image2ModelCapability {
 
 /** Per-model quality capabilities, mirroring {@link IMAGE2_MODEL_CHOICES} order. */
 export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image2ModelCapability>> = {
+  'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
   'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
   'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
 }
@@ -93,7 +95,8 @@ export type Image2Background = 'transparent'
 /**
  * Models whose vendor route takes a user-chosen `effort` tier; the chip hides
  * the effort flyout for every other model. Vendor-confirmed: plain
- * `gpt-image-2.5` only ever takes `auto` (nothing to choose).
+ * `gpt-image-2` and `gpt-image-2.5` only take vendor-default effort; neither
+ * exposes an effort choice.
  */
 export const IMAGE2_EFFORT_MODELS: readonly Image2ModelChoice[] = [
   'gpt-image-2.5-sunburst',
@@ -107,6 +110,7 @@ export const IMAGE2_EFFORT_MODELS: readonly Image2ModelChoice[] = [
  * none, which the vendor defaults itself).
  */
 export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, readonly Image2Effort[]>> = {
+  'gpt-image-2': [],
   'gpt-image-2.5': [],
   'gpt-image-2.5-sunburst': ['low', 'medium', 'high', 'xhigh', 'max'],
 }
@@ -162,11 +166,11 @@ export function image2SlotReferences(
 
 /**
  * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
- * sunburst is confirmed in the current model set. `image2SupportsBackground`
- * resolves a selection and tests this.
+ * GPT Image 2 VIP and sunburst accept this in the current model set.
+ * `image2SupportsBackground` resolves a selection and tests this.
  */
 const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
-  'gpt-image-2.5-sunburst',
+  'gpt-image-2-vip', 'gpt-image-2.5-sunburst',
 ])
 
 /**
@@ -188,6 +192,11 @@ export type Image2ModelSelection =
   | ({ readonly model: Image2ModelChoice; readonly quality: 'standard' } & Image2ModelAxes)
   | ({ readonly model: Image2ModelChoice; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
 
+/** Model-selection values retained in the original Image2 job-event fields. */
+export type Image2JobEventModelV1 =
+  | ({ readonly model: 'gpt-image-2.5' | 'gpt-image-2.5-sunburst'; readonly quality: 'standard' } & Image2ModelAxes)
+  | ({ readonly model: 'gpt-image-2.5' | 'gpt-image-2.5-sunburst'; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
+
 /** The Image2 default: GPT Image 2.5 at standard quality, opaque, vendor-default effort. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
   model: 'gpt-image-2.5',
@@ -208,12 +217,14 @@ export interface Image2ResolvedModel {
 
 /** Vendor model id for one UI model at standard quality; absent when it has none. */
 const IMAGE2_STANDARD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
+  'gpt-image-2': 'gpt-image-2',
   'gpt-image-2.5': 'gpt-image-2.5',
   'gpt-image-2.5-sunburst': undefined,
 }
 
 /** Vendor model id for one UI model at HD quality; absent when it has none. */
 const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> = {
+  'gpt-image-2': 'gpt-image-2-vip',
   'gpt-image-2.5': undefined,
   'gpt-image-2.5-sunburst': 'gpt-image-2.5-sunburst',
 }
@@ -242,7 +253,10 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
   if (model === undefined) {
     throw new Error(`image2: model ${selection.model} has no HD vendor model`)
   }
-  return Object.freeze({ model, imageSize: selection.size, ...axes })
+  const vipDefault = model === 'gpt-image-2-vip' && axes.quality === undefined
+    ? { quality: 'medium' as const }
+    : {}
+  return Object.freeze({ model, imageSize: selection.size, ...axes, ...vipDefault })
 }
 
 /**
@@ -341,6 +355,20 @@ export interface Image2JobSnapshot {
   readonly referenceModels?: readonly Image2ReferenceModelResult[]
 }
 
+/**
+ * Slot model fields stored in an Image2 job event. `model` keeps the original
+ * values; `modelV2` carries later choices without changing that field's type.
+ */
+export type Image2JobEventSlot = Omit<Image2JobSlot, 'model'> & {
+  readonly model?: Image2JobEventModelV1
+  readonly modelV2?: Image2ModelSelection
+}
+
+/** Image2 job checkpoint stored in the Session log. */
+export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots'> & {
+  readonly slots: readonly Image2JobEventSlot[]
+}
+
 /** Independent state and committed image for one hidden reference model. */
 export interface Image2ReferenceModelResult {
   readonly model: Image2ReferenceModelChoice
@@ -353,7 +381,7 @@ export interface Image2ReferenceModelResult {
   readonly taskId?: string
 }
 
-/** Shared payload of start, progress, and end events. */
+/** Payload of an Image2 job event as stored in the Session log. */
 export interface Image2JobEventData {
   /** Stable job identity; every event of one run carries the same value. */
   readonly jobId: Image2JobId
@@ -365,8 +393,10 @@ export interface Image2JobEventData {
    * before compiled prompts existed, and whenever it equals `prompt`.
    */
   readonly generationPrompt?: string
-  /** Model selection this run used; absent on events written before model choice existed. */
-  readonly model?: Image2ModelSelection
+  /** Original model choices; absent when `modelV2` carries a later choice. */
+  readonly model?: Image2JobEventModelV1
+  /** Model choices added after the original event vocabulary. */
+  readonly modelV2?: Image2ModelSelection
   /** Whether this run also called all four fixed reference models. */
   readonly includeReferenceModels?: boolean
   /** Aspect ratio used for this run. */
@@ -374,7 +404,69 @@ export interface Image2JobEventData {
   /** Variant count used for this run. */
   readonly variants: Image2VariantCount
   /** Whole snapshot at this event, so a window of only later events can still build a Node. */
+  readonly snapshot: Image2JobEventSnapshot
+}
+
+/** Current Image2 job-event value with both persisted model fields normalized. */
+export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'snapshot'> {
+  readonly model?: Image2ModelSelection
   readonly snapshot: Image2JobSnapshot
+}
+
+/**
+ * Encode current Image2 job state while retaining the original event fields.
+ * GPT Image 2 uses the optional `modelV2` field; other models keep using `model`.
+ * @param value - current job data and checkpoint.
+ * @returns an immutable Session-event payload.
+ */
+export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEventData {
+  const { model, snapshot, ...fields } = value
+  const slots = snapshot.slots.map((slot) => {
+    const { model: slotModel, ...slotFields } = slot
+    return Object.freeze({ ...slotFields, ...jobEventModelFields(slotModel) })
+  })
+  return Object.freeze({
+    ...fields,
+    ...jobEventModelFields(model),
+    snapshot: Object.freeze({ ...snapshot, slots: Object.freeze(slots) }),
+  })
+}
+
+/**
+ * Read either the original or extended Image2 model fields from a Session event.
+ * @param data - persisted Image2 event payload.
+ * @returns current job data for rendering and restart recovery.
+ */
+export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
+  const { model, modelV2, snapshot, ...fields } = data
+  const slots = snapshot.slots.map((slot) => {
+    const { model: slotModel, modelV2: slotModelV2, ...slotFields } = slot
+    const selection = image2ModelSelectionOf(slotModelV2) ?? image2ModelSelectionOf(slotModel)
+    return Object.freeze({ ...slotFields, ...selection === undefined ? {} : { model: selection } })
+  })
+  const selection = image2ModelSelectionOf(modelV2) ?? image2ModelSelectionOf(model)
+  return Object.freeze({
+    ...fields,
+    ...selection === undefined ? {} : { model: selection },
+    snapshot: Object.freeze({ ...snapshot, slots: Object.freeze(slots) }),
+  })
+}
+
+/** Select the legacy or extended event field for one model choice. */
+function jobEventModelFields(selection: Image2ModelSelection | undefined):
+  { readonly model?: Image2JobEventModelV1; readonly modelV2?: Image2ModelSelection } {
+  if (selection === undefined) return {}
+  return isImage2ModelSelectionV1(selection) ? { model: selection } : { modelV2: selection }
+}
+
+/** Match a selection that fits the original job-event model fields. */
+function isImage2ModelSelectionV1(selection: Image2ModelSelection): selection is Image2JobEventModelV1 {
+  return selection.model === 'gpt-image-2.5' || selection.model === 'gpt-image-2.5-sunburst'
+}
+
+/** Keep model selections only when a durable Session field carries a current value. */
+function image2ModelSelectionOf(selection: unknown): Image2ModelSelection | undefined {
+  return isImage2ModelSelection(selection) ? selection : undefined
 }
 
 /**

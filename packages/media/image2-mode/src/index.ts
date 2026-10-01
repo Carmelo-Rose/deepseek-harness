@@ -26,7 +26,8 @@ import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES,
-  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2SlotReferences, isImage2ModelSelection,
+  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
+  image2SlotReferences, isImage2ModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
 } from './types.ts'
 import type {
@@ -775,7 +776,7 @@ export class Image2ModeService extends TypertRemoteService {
     const resolved = resolveImage2Model(selection)
     const jobId = randomUUID() as Image2JobId
     const createdAt = Date.now()
-    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
       jobId,
       prompt: input.prompt,
       ...generationPrompt === input.prompt ? {} : { generationPrompt },
@@ -870,7 +871,7 @@ export class Image2ModeService extends TypertRemoteService {
       : quotaDeniedSnapshot(input.variants, selection, mainDenial)
     const jobId = randomUUID() as Image2JobId
     const createdAt = Date.now()
-    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
       jobId,
       prompt: input.prompt,
       ...generationPrompt === input.prompt ? {} : { generationPrompt },
@@ -1018,7 +1019,7 @@ export class Image2ModeService extends TypertRemoteService {
       // running off an old history row.
       const selection = override ?? row.model
       const resolved = resolveImage2Model(selection)
-      const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({
+      const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
         jobId: request.jobId,
         prompt: row.prompt,
         ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
@@ -1371,8 +1372,9 @@ export class Image2ModeService extends TypertRemoteService {
     // Re-checked under the per-job queue: a retry or an earlier recovery may
     // have closed or taken the job while this one waited its turn.
     if (this.liveJobs.has(jobId) || this.ctx.sessions.get(session.id) !== session) return
-    const data = projections.stateOf(session, 'image2OpenJobs')?.jobs.find(job => job.jobId === jobId)
-    if (data === undefined) return
+    const stored = projections.stateOf(session, 'image2OpenJobs')?.jobs.find(job => job.jobId === jobId)
+    if (stored === undefined) return
+    const data = image2JobEventValueOf(stored)
     const slots: Image2JobSlot[] = [...data.snapshot.slots]
     const references: Image2ReferenceModelResult[] | undefined = data.snapshot.referenceModels === undefined
       ? undefined
@@ -1384,7 +1386,7 @@ export class Image2ModeService extends TypertRemoteService {
       failed: slots.filter(slot => slot.status === 'failed').length,
       ...references === undefined ? {} : { referenceModels: Object.freeze([...references]) },
     })
-    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => Object.freeze({ ...data, snapshot })
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({ ...data, snapshot })
     const progress = (): void => { session.append('image2/job-progress', payload(checkpoint())) }
     const meter = async (charges: readonly EntitlementCharge[]): Promise<void> => {
       try {

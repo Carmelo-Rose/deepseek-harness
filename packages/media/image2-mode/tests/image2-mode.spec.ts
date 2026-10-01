@@ -898,6 +898,8 @@ describe('Image2ModeService', () => {
 
 describe('Image2 model routing', () => {
   const ROUTES = [
+    [{ model: 'gpt-image-2', quality: 'standard' }, 'gpt-image-2', undefined, undefined],
+    [{ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'gpt-image-2-vip', '4K', 'medium'],
     [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined, undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],

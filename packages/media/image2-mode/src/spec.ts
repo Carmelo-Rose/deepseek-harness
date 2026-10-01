@@ -167,10 +167,9 @@ export const image2HistoryDomainSpec = defineDomain({
   // v2 then widened in place (optional `background` / `effort`, per-slot
   // `errorSource` / `errorDetail` / `model` override) while keeping version 2:
   // every prior v2 row stayed legal and merely lacked the new optional fields.
-  // v3 narrows the UI catalog to `gpt-image-2.5` + `gpt-image-2.5-sunburst`
-  // (drops `gpt-image-2`, flare, nano-banana-2, and the reverted Seedream
-  // models / `3K`), so a v2 row that named a retired selection fails the
-  // schema. v3 then widened in place (optional `slotMasterCount` for per-slot
+  // v3 drops flare, nano-banana-2, the reverted Seedream models, and `3K`, so a
+  // v2 row that names one of those retired selections fails the schema. v3 then
+  // widened in place (optional `slotMasterCount` for per-slot
   // masters, and optional reference-model settings/results) while keeping
   // version 3: every prior v3 row stayed legal and merely lacked the new
   // optional fields. A later in-place widening added the optional per-slot

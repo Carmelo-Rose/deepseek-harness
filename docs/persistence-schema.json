@@ -10248,7 +10248,7 @@
       "kind": "event",
       "event": "image2/job-end",
       "surface": false,
-      "digest": "c471529a51c23bb37620eb24af718dfe5af8f966fd6039d293e9ecfc8c88bb3a",
+      "digest": "c62cfe660c92625a934198eecea556530f55cdd0cfcfe67d03dcd3123537f6f4",
       "schema": {
         "root": 0,
         "nodes": [
@@ -10262,22 +10262,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 62,
+                "type": 66,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 63,
+                "type": 67,
                 "optional": false
               }
             ],
@@ -10312,18 +10312,23 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "prompt",
                 "type": 8,
                 "optional": false
               },
               {
                 "name": "snapshot",
-                "type": 29,
+                "type": 34,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 56,
+                "type": 60,
                 "optional": false
               }
             ],
@@ -10341,7 +10346,11 @@
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
           },
           {
             "kind": "literal",
@@ -10349,11 +10358,7 @@
           },
           {
             "kind": "literal",
-            "value": "3:4"
-          },
-          {
-            "kind": "literal",
-            "value": "4:3"
+            "value": "1:1"
           },
           {
             "kind": "literal",
@@ -10422,19 +10427,11 @@
           },
           {
             "kind": "literal",
-            "value": "low"
-          },
-          {
-            "kind": "literal",
-            "value": "max"
+            "value": "xhigh"
           },
           {
             "kind": "literal",
             "value": "medium"
-          },
-          {
-            "kind": "literal",
-            "value": "xhigh"
           },
           {
             "kind": "literal",
@@ -10443,6 +10440,14 @@
           {
             "kind": "literal",
             "value": "high"
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
           },
           {
             "kind": "union",
@@ -10472,11 +10477,11 @@
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "object",
@@ -10509,11 +10514,87 @@
             "value": "standard"
           },
           {
+            "kind": "union",
+            "types": [
+              30,
+              33
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22,
+              32
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "failed",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -10528,12 +10609,12 @@
               },
               {
                 "name": "referenceModels",
-                "type": 31,
+                "type": 36,
                 "optional": true
               },
               {
                 "name": "slots",
-                "type": 52,
+                "type": 56,
                 "optional": false
               },
               {
@@ -10543,7 +10624,7 @@
               },
               {
                 "name": "succeeded",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -10555,7 +10636,7 @@
           },
           {
             "kind": "array",
-            "element": 32
+            "element": 37
           },
           {
             "kind": "object",
@@ -10572,22 +10653,22 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "model",
-                "type": 43,
+                "type": 48,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 48,
+                "type": 52,
                 "optional": false
               },
               {
@@ -10601,17 +10682,17 @@
           {
             "kind": "union",
             "types": [
-              34,
-              35
+              39,
+              40
             ]
           },
           {
             "kind": "literal",
-            "value": "local"
+            "value": "vendor"
           },
           {
             "kind": "literal",
-            "value": "vendor"
+            "value": "local"
           },
           {
             "kind": "object",
@@ -10623,17 +10704,17 @@
               },
               {
                 "name": "bytes",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 37,
+                "type": 42,
                 "optional": false
               },
               {
@@ -10643,12 +10724,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 42,
+                "type": 47,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -10657,10 +10738,10 @@
           {
             "kind": "union",
             "types": [
-              38,
-              39,
-              40,
-              41
+              43,
+              44,
+              45,
+              46
             ]
           },
           {
@@ -10684,12 +10765,12 @@
             "properties": [
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -10698,10 +10779,10 @@
           {
             "kind": "union",
             "types": [
-              44,
-              45,
-              46,
-              47
+              32,
+              49,
+              50,
+              51
             ]
           },
           {
@@ -10717,15 +10798,11 @@
             "value": "nano-banana-fast"
           },
           {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51
+              53,
+              54,
+              55
             ]
           },
           {
@@ -10742,14 +10819,14 @@
           },
           {
             "kind": "array",
-            "element": 53
+            "element": 57
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -10764,17 +10841,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -10783,8 +10860,13 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "status",
-                "type": 54,
+                "type": 58,
                 "optional": false
               },
               {
@@ -10798,10 +10880,10 @@
           {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51,
-              55
+              53,
+              54,
+              55,
+              59
             ]
           },
           {
@@ -10811,11 +10893,11 @@
           {
             "kind": "union",
             "types": [
-              57,
-              58,
-              59,
-              60,
-              61
+              61,
+              62,
+              63,
+              64,
+              65
             ]
           },
           {
@@ -10854,7 +10936,7 @@
       "kind": "event",
       "event": "image2/job-progress",
       "surface": false,
-      "digest": "831b83c322dcb01fe260137433c73cd7cfcedceb06ba464a8c399fa087629277",
+      "digest": "3c6d29d8a629e774f062a899f0690ec5e7efed56ef3acddf5ac0ddfb6d79ff68",
       "schema": {
         "root": 0,
         "nodes": [
@@ -10868,22 +10950,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 62,
+                "type": 66,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 63,
+                "type": 67,
                 "optional": false
               }
             ],
@@ -10918,18 +11000,23 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "prompt",
                 "type": 8,
                 "optional": false
               },
               {
                 "name": "snapshot",
-                "type": 29,
+                "type": 34,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 56,
+                "type": 60,
                 "optional": false
               }
             ],
@@ -10947,7 +11034,11 @@
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
           },
           {
             "kind": "literal",
@@ -10955,11 +11046,7 @@
           },
           {
             "kind": "literal",
-            "value": "3:4"
-          },
-          {
-            "kind": "literal",
-            "value": "4:3"
+            "value": "1:1"
           },
           {
             "kind": "literal",
@@ -11028,19 +11115,11 @@
           },
           {
             "kind": "literal",
-            "value": "low"
-          },
-          {
-            "kind": "literal",
-            "value": "max"
+            "value": "xhigh"
           },
           {
             "kind": "literal",
             "value": "medium"
-          },
-          {
-            "kind": "literal",
-            "value": "xhigh"
           },
           {
             "kind": "literal",
@@ -11049,6 +11128,14 @@
           {
             "kind": "literal",
             "value": "high"
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
           },
           {
             "kind": "union",
@@ -11078,11 +11165,11 @@
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "object",
@@ -11115,11 +11202,87 @@
             "value": "standard"
           },
           {
+            "kind": "union",
+            "types": [
+              30,
+              33
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22,
+              32
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "failed",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11134,12 +11297,12 @@
               },
               {
                 "name": "referenceModels",
-                "type": 31,
+                "type": 36,
                 "optional": true
               },
               {
                 "name": "slots",
-                "type": 52,
+                "type": 56,
                 "optional": false
               },
               {
@@ -11149,7 +11312,7 @@
               },
               {
                 "name": "succeeded",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11161,7 +11324,7 @@
           },
           {
             "kind": "array",
-            "element": 32
+            "element": 37
           },
           {
             "kind": "object",
@@ -11178,22 +11341,22 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "model",
-                "type": 43,
+                "type": 48,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 48,
+                "type": 52,
                 "optional": false
               },
               {
@@ -11207,17 +11370,17 @@
           {
             "kind": "union",
             "types": [
-              34,
-              35
+              39,
+              40
             ]
           },
           {
             "kind": "literal",
-            "value": "local"
+            "value": "vendor"
           },
           {
             "kind": "literal",
-            "value": "vendor"
+            "value": "local"
           },
           {
             "kind": "object",
@@ -11229,17 +11392,17 @@
               },
               {
                 "name": "bytes",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 37,
+                "type": 42,
                 "optional": false
               },
               {
@@ -11249,12 +11412,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 42,
+                "type": 47,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11263,10 +11426,10 @@
           {
             "kind": "union",
             "types": [
-              38,
-              39,
-              40,
-              41
+              43,
+              44,
+              45,
+              46
             ]
           },
           {
@@ -11290,12 +11453,12 @@
             "properties": [
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11304,10 +11467,10 @@
           {
             "kind": "union",
             "types": [
-              44,
-              45,
-              46,
-              47
+              32,
+              49,
+              50,
+              51
             ]
           },
           {
@@ -11323,15 +11486,11 @@
             "value": "nano-banana-fast"
           },
           {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51
+              53,
+              54,
+              55
             ]
           },
           {
@@ -11348,14 +11507,14 @@
           },
           {
             "kind": "array",
-            "element": 53
+            "element": 57
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11370,17 +11529,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11389,8 +11548,13 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "status",
-                "type": 54,
+                "type": 58,
                 "optional": false
               },
               {
@@ -11404,10 +11568,10 @@
           {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51,
-              55
+              53,
+              54,
+              55,
+              59
             ]
           },
           {
@@ -11417,11 +11581,11 @@
           {
             "kind": "union",
             "types": [
-              57,
-              58,
-              59,
-              60,
-              61
+              61,
+              62,
+              63,
+              64,
+              65
             ]
           },
           {
@@ -11460,7 +11624,7 @@
       "kind": "event",
       "event": "image2/job-start",
       "surface": false,
-      "digest": "76340a594317220a8963790d34a456d1d84cf895a4433a8722118fd432bb5ce7",
+      "digest": "e01785235885d9990681199fb1a9638d92ca0aed0b8913d9cee9f840269680e5",
       "schema": {
         "root": 0,
         "nodes": [
@@ -11474,22 +11638,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 62,
+                "type": 66,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 63,
+                "type": 67,
                 "optional": false
               }
             ],
@@ -11524,18 +11688,23 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "prompt",
                 "type": 8,
                 "optional": false
               },
               {
                 "name": "snapshot",
-                "type": 29,
+                "type": 34,
                 "optional": false
               },
               {
                 "name": "variants",
-                "type": 56,
+                "type": 60,
                 "optional": false
               }
             ],
@@ -11553,7 +11722,11 @@
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "3:4"
+          },
+          {
+            "kind": "literal",
+            "value": "4:3"
           },
           {
             "kind": "literal",
@@ -11561,11 +11734,7 @@
           },
           {
             "kind": "literal",
-            "value": "3:4"
-          },
-          {
-            "kind": "literal",
-            "value": "4:3"
+            "value": "1:1"
           },
           {
             "kind": "literal",
@@ -11634,19 +11803,11 @@
           },
           {
             "kind": "literal",
-            "value": "low"
-          },
-          {
-            "kind": "literal",
-            "value": "max"
+            "value": "xhigh"
           },
           {
             "kind": "literal",
             "value": "medium"
-          },
-          {
-            "kind": "literal",
-            "value": "xhigh"
           },
           {
             "kind": "literal",
@@ -11655,6 +11816,14 @@
           {
             "kind": "literal",
             "value": "high"
+          },
+          {
+            "kind": "literal",
+            "value": "low"
+          },
+          {
+            "kind": "literal",
+            "value": "max"
           },
           {
             "kind": "union",
@@ -11684,11 +11853,11 @@
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "object",
@@ -11721,11 +11890,87 @@
             "value": "standard"
           },
           {
+            "kind": "union",
+            "types": [
+              30,
+              33
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22,
+              32
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "gpt-image-2"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "background",
+                "type": 12,
+                "optional": true
+              },
+              {
+                "name": "effort",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 31,
+                "optional": false
+              },
+              {
+                "name": "quality",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "object",
             "properties": [
               {
                 "name": "failed",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11740,12 +11985,12 @@
               },
               {
                 "name": "referenceModels",
-                "type": 31,
+                "type": 36,
                 "optional": true
               },
               {
                 "name": "slots",
-                "type": 52,
+                "type": 56,
                 "optional": false
               },
               {
@@ -11755,7 +12000,7 @@
               },
               {
                 "name": "succeeded",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11767,7 +12012,7 @@
           },
           {
             "kind": "array",
-            "element": 32
+            "element": 37
           },
           {
             "kind": "object",
@@ -11784,22 +12029,22 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "model",
-                "type": 43,
+                "type": 48,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 48,
+                "type": 52,
                 "optional": false
               },
               {
@@ -11813,17 +12058,17 @@
           {
             "kind": "union",
             "types": [
-              34,
-              35
+              39,
+              40
             ]
           },
           {
             "kind": "literal",
-            "value": "local"
+            "value": "vendor"
           },
           {
             "kind": "literal",
-            "value": "vendor"
+            "value": "local"
           },
           {
             "kind": "object",
@@ -11835,17 +12080,17 @@
               },
               {
                 "name": "bytes",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "mediaType",
-                "type": 37,
+                "type": 42,
                 "optional": false
               },
               {
@@ -11855,12 +12100,12 @@
               },
               {
                 "name": "originalDimensions",
-                "type": 42,
+                "type": 47,
                 "optional": true
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11869,10 +12114,10 @@
           {
             "kind": "union",
             "types": [
-              38,
-              39,
-              40,
-              41
+              43,
+              44,
+              45,
+              46
             ]
           },
           {
@@ -11896,12 +12141,12 @@
             "properties": [
               {
                 "name": "height",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
                 "name": "width",
-                "type": 30,
+                "type": 35,
                 "optional": false
               }
             ],
@@ -11910,10 +12155,10 @@
           {
             "kind": "union",
             "types": [
-              44,
-              45,
-              46,
-              47
+              32,
+              49,
+              50,
+              51
             ]
           },
           {
@@ -11929,15 +12174,11 @@
             "value": "nano-banana-fast"
           },
           {
-            "kind": "literal",
-            "value": "gpt-image-2"
-          },
-          {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51
+              53,
+              54,
+              55
             ]
           },
           {
@@ -11954,14 +12195,14 @@
           },
           {
             "kind": "array",
-            "element": 53
+            "element": 57
           },
           {
             "kind": "object",
             "properties": [
               {
                 "name": "attempt",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11976,17 +12217,17 @@
               },
               {
                 "name": "errorSource",
-                "type": 33,
+                "type": 38,
                 "optional": true
               },
               {
                 "name": "image",
-                "type": 36,
+                "type": 41,
                 "optional": true
               },
               {
                 "name": "index",
-                "type": 30,
+                "type": 35,
                 "optional": false
               },
               {
@@ -11995,8 +12236,13 @@
                 "optional": true
               },
               {
+                "name": "modelV2",
+                "type": 29,
+                "optional": true
+              },
+              {
                 "name": "status",
-                "type": 54,
+                "type": 58,
                 "optional": false
               },
               {
@@ -12010,10 +12256,10 @@
           {
             "kind": "union",
             "types": [
-              49,
-              50,
-              51,
-              55
+              53,
+              54,
+              55,
+              59
             ]
           },
           {
@@ -12023,11 +12269,11 @@
           {
             "kind": "union",
             "types": [
-              57,
-              58,
-              59,
-              60,
-              61
+              61,
+              62,
+              63,
+              64,
+              65
             ]
           },
           {
@@ -24609,6 +24855,11 @@
       "sources": []
     },
     {
+      "digest": "1c78864feac78a5d619ea6b9b1206cb41ca7e033f96d57d4d737efc7cfb14701",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "1ccb56061942f5ccb0d30c9e4f2883b9d115ff906560029de637b61d3cde896d",
       "names": [],
       "sources": [
@@ -24765,7 +25016,7 @@
         "packages/media/image2-mode/src/types.ts#Image2Background"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:91"
+        "packages/media/image2-mode/src/types.ts:93"
       ]
     },
     {
@@ -25109,7 +25360,17 @@
       "sources": []
     },
     {
+      "digest": "3c01bbe277081119b795b920857776f3841100605c75e5626a51a1c53283fc7c",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "3c2535ca0a2062f172f15344f8040755002b5ac506cf94fc4ebaa822b15feb8c",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "3c6d29d8a629e774f062a899f0690ec5e7efed56ef3acddf5ac0ddfb6d79ff68",
       "names": [],
       "sources": []
     },
@@ -25220,15 +25481,6 @@
       "digest": "4312134fc6f9cad507c31390bd3d147535492dd77621ec517c5e85f853d53a03",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "435546e22bd4bca741a10fa4e918c2e94b3b626b94263afa3d8a82351164bfd9",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2JobEventData"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:357"
-      ]
     },
     {
       "digest": "437a1c86fb6f66449be77a2b71773ab83865d2d8ee7b82a8db1c08936000a004",
@@ -25388,7 +25640,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResult"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:345"
+        "packages/media/image2-mode/src/types.ts:373"
       ]
     },
     {
@@ -25761,15 +26013,6 @@
       "sources": []
     },
     {
-      "digest": "5f49fc32badfa6d6c94ac54eb67a8d8e53135391ab8dc74c7d13bca93bde5fd2",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2JobSlot"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:296"
-      ]
-    },
-    {
       "digest": "5f758f3de5f00c18968a7c6d347083aac5c9ae13f6a79c78f6611b23c4973564",
       "names": [
         "packages/subagent/subagent/src/descriptor.ts#OneShotSubagentDescriptorData"
@@ -25954,6 +26197,11 @@
       ]
     },
     {
+      "digest": "6bbf34c595eb31b303127c0fc03d875865dd0df5ed60c915b8ef35bd75cb3dfc",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "6bc8e51124d0874bc89e1d0ceff381a9c3cd0fc240667d69f841ce4f60f65fe5",
       "names": [],
       "sources": [
@@ -26125,11 +26373,6 @@
       "sources": []
     },
     {
-      "digest": "76340a594317220a8963790d34a456d1d84cf895a4433a8722118fd432bb5ce7",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "763c8a20af487263a0080548274f7437ef4a86e0ba8769127d1ced10a72c664d",
       "names": [],
       "sources": []
@@ -26263,11 +26506,6 @@
       ]
     },
     {
-      "digest": "7fb8f0c1d81069f4e3394c192dd84277e25b310319a42b6e62a2fd7caff414f6",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "8064c03c87c357fd1575cb9395ce86e6dcbe2d275bf7717864a02cddf01827d5",
       "names": [
         "packages/llm/llm/src/types.ts#ContentBlock"
@@ -26306,6 +26544,15 @@
       "sources": []
     },
     {
+      "digest": "81aa2f6d16c20b6f40a8cd4945e6505839ed97ba1edfa4be0ae7378242652684",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2JobEventData"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:385"
+      ]
+    },
+    {
       "digest": "82186a08abb5e35611de71e68216ac5dcd63b2feeed5976cd5f512b93827121c",
       "names": [],
       "sources": []
@@ -26331,11 +26578,6 @@
       "sources": [
         "packages/skill/tool-skill/src/index.ts:40"
       ]
-    },
-    {
-      "digest": "831b83c322dcb01fe260137433c73cd7cfcedceb06ba464a8c399fa087629277",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "8338ee303e2bd448e9e6144069942f63e3cfd5868962bddc9347d7009e8919d6",
@@ -26388,6 +26630,15 @@
       "digest": "854db3efdfb0cd39d30953b28703e519c121f1115cebfffc40369fe86c406dd1",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "857d336651d2f749dc5eb098763b4623eff71d65c780842e1bc9a038e24a2cd3",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2JobEventSnapshot"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:368"
+      ]
     },
     {
       "digest": "85f9b505b7bdff1f61845c4cea8f36fd0fde1b62facbe87d8924d1d27e616f3a",
@@ -26852,6 +27103,11 @@
       ]
     },
     {
+      "digest": "a57d7194768579e12722abfdb3fc688adc95f1a721c0e472807a7f9190c0d830",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "a6567ccb2e530606b775371eb4fa31468d72084339968e8b0440a516a23b39dc",
       "names": [],
       "sources": []
@@ -27017,6 +27273,15 @@
         "packages/interaction/commands/src/types.ts:79",
         "packages/llm/llm/src/message.ts:111",
         "packages/session/session-title/src/types.ts:35"
+      ]
+    },
+    {
+      "digest": "adb5eaf3c88c9993e3e9c6d24d099387f2aeca361af885e8b8e86d6faec3f5c4",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2JobEventSlot"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:362"
       ]
     },
     {
@@ -27391,11 +27656,6 @@
       "sources": []
     },
     {
-      "digest": "c471529a51c23bb37620eb24af718dfe5af8f966fd6039d293e9ecfc8c88bb3a",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3",
       "names": [
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
@@ -27429,13 +27689,9 @@
       ]
     },
     {
-      "digest": "c6a2ef3d7e97106a676b1600e2df0540b6ed3ef8cd74c57b3e09ac74d36caed0",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2JobSnapshot"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:327"
-      ]
+      "digest": "c62cfe660c92625a934198eecea556530f55cdd0cfcfe67d03dcd3123537f6f4",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "c748fb42c80a120038a8c587af80ec39924803c401364db11c8974d5bf6d0262",
@@ -27462,6 +27718,15 @@
       "names": [],
       "sources": [
         "packages/compaction/compaction/src/types.ts:72"
+      ]
+    },
+    {
+      "digest": "cb017597ce34b50185f4a853c75666c4a7f2f179627e2084312c010041ded2a1",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2ModelChoice"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:43"
       ]
     },
     {
@@ -27563,7 +27828,7 @@
         "packages/media/image2-mode/src/types.ts#Image2PanelBox"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:385"
+        "packages/media/image2-mode/src/types.ts:477"
       ]
     },
     {
@@ -27690,7 +27955,7 @@
         "packages/media/image2-mode/src/types.ts#Image2SplitEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:397"
+        "packages/media/image2-mode/src/types.ts:489"
       ]
     },
     {
@@ -27711,6 +27976,11 @@
       "sources": [
         "packages/experimental/agent-team/src/types.ts:44"
       ]
+    },
+    {
+      "digest": "e01785235885d9990681199fb1a9638d92ca0aed0b8913d9cee9f840269680e5",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "e0a787e6ec76c7c94fecbc501b489164ab0293db05bc947914077ad01e674f05",
@@ -28190,12 +28460,8 @@
     },
     {
       "digest": "fdf6e064f9bd392518de62042fc21260ef373a20b6522b50492d8f8864153651",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2ModelChoice"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:43"
-      ]
+      "names": [],
+      "sources": []
     },
     {
       "digest": "fe1a7acdeed4d0f5ab483396eaa5b3dc97263b7c10eb4da2f0028cb01728bfc9",

@@ -2,21 +2,21 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-16-image2-model-catalog-trim.md
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst:
-  en: 99a06bf2054e668a
-  zh: 06013c5564d38124
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst/problem:
-  en: 08b4e29a6c7a3940
-  zh: eda2eed73abe7f03
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst/decision:
-  en: a9072c5687ae7ef1
-  zh: cc1ad277d7e69f4e
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst/alternatives-considered:
-  en: e929bb42b98a8baf
-  zh: bbb74f9175c0921a
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst/consequences:
-  en: d1517a50e1ed5010
-  zh: 50a9ff2f1d5cbe57
-/agent-note-image2-catalog-trim-to-gpt-image-2-5-and-sunburst/testing:
-  en: 182810c29c3173ea
-  zh: 2e803a31f6200b83
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2:
+  en: ec9f012ead164ea6
+  zh: dcd83a8b6dd6874d
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2/problem:
+  en: 76164b64aa36b3ed
+  zh: 7b954180dbbffa51
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2/decision:
+  en: 762b7095c84b2c53
+  zh: b7375197a34a2cc7
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2/alternatives-considered:
+  en: 265d5d8f4045a82e
+  zh: 3a2c4ef278cb1830
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2/consequences:
+  en: 316ee382a67f8b5a
+  zh: 8692354b95549cce
+/agent-note-image2-catalog-excludes-flare-and-nano-banana-2/testing:
+  en: e926e4e3b593197e
+  zh: 3d556f1baf68bc3a
