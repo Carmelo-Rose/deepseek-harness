@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -317,4 +317,16 @@ describe('renderProductSetJobOutput', () => {
       failedBranches: [{ branch: 'images', reason: 'vendor timeout' }],
     })).toBe(withDirectory('sku-1 详情图没生成成功：vendor timeout。', '/tmp/detail/sku-1'))
   })
+})
+
+
+it('passes exactly the user-confirmed parameter snapshot to the background run', async () => {
+  const parameters = { code: '123', brand: '', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '' }
+  const run = vi.spyOn(ctx.productPipeline, 'run')
+  const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-heart-u-v2', parameters })
+  expect(call.isError).toBe(false)
+  expect(run).toHaveBeenCalledWith(expect.objectContaining({ parameters }))
+  const value = call.value as { jobId: string }
+  await ctx.jobs.wait(JobId(value.jobId), 10_000)
+  run.mockRestore()
 })

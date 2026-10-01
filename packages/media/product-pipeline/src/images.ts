@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import { renderParameterPage } from './parameter-page.ts'
+import { hasProductParameters } from './parameters.ts'
+import type { ProductParameters } from './types.ts'
 import type { OverlayOptions } from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -69,6 +72,16 @@ export function selectModelSlots(onlySlots: readonly string[] | undefined): Deta
  */
 export function templateSlots(template: ProductTemplate): readonly DetailSlot[] {
   return template.detail?.slots ?? DETAIL_SLOTS
+}
+
+/**
+ * Select pages for one frozen request, omitting a completely empty parameter page.
+ * @param template - validated template.
+ * @param parameters - the run's confirmed facts.
+ * @returns pages in template order.
+ */
+export function activeTemplateSlots(template: ProductTemplate, parameters: ProductParameters | undefined): readonly DetailSlot[] {
+  return templateSlots(template).filter(slot => slot[3] !== 'parameters' || hasProductParameters(parameters))
 }
 
 /** Image-generation kernel as used by paid slots. */
@@ -164,13 +177,14 @@ export async function runImagesBranch(input: {
   readonly attachments: ImageByteStore
   readonly signal: AbortSignal
   readonly paidSlotConcurrency: number
+  readonly parameters?: ProductParameters
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
   readonly completed?: readonly ImageSlotRecord[]
   readonly onRecord?: (record: ImageSlotRecord) => Promise<void>
 }): Promise<ImagesBranchResult> {
   const { classification, signal } = input
-  const allSlots = templateSlots(input.template)
+  const allSlots = activeTemplateSlots(input.template, input.parameters)
   const paid = allSlots.filter(slot => slot[3] === 'model')
   const distributed = paid.filter(slot => input.template.modelSlots[slot[0]]?.color !== 'hero')
   const allocation = allocateModelSlots(classification.colors.length, distributed.length)
@@ -260,6 +274,7 @@ export async function runImagesBranch(input: {
           slot,
           output,
           tiledForegrounds,
+          input.parameters,
         )
         await recordSuccess({
           slot: slot[0],
@@ -400,8 +415,14 @@ async function renderCompositedSlot(
   slot: DetailSlot,
   output: string,
   tiledForegrounds: readonly Buffer[],
+  parameters: ProductParameters | undefined,
 ): Promise<void> {
   const [id, width, height, kind] = slot
+  if (kind === 'parameters') {
+    if (parameters === undefined) throw new Error('product-pipeline: missing parameter snapshot')
+    await renderParameterPage(parameters, width, height, output)
+    return
+  }
   if (kind === 'fixed') {
     const asset = template.fixedSlots[id]
     if (asset === undefined) throw new Error(`product-pipeline: template is missing fixed page ${id}`)

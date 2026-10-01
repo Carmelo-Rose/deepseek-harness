@@ -2,6 +2,28 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'parameters.title': '产品参数',
+  'parameters.copy': '从历史复制',
+  'parameters.history': '查看历史',
+  'parameters.restore': '恢复到表单',
+  'parameters.search': '搜索历史商品',
+  'parameters.hint': '未填写的项目不展示；全部留空则不生成参数页。确认后保存历史记录。',
+  'parameters.field.code': '商品编号',
+  'parameters.field.brand': '商品品牌',
+  'parameters.field.name': '商品名称',
+  'parameters.field.material': '商品材质',
+  'parameters.field.size': '商品尺寸',
+  'parameters.history.empty': '暂无可用历史记录',
+  'parameters.blank': '未填写',
+  'parameters.load.failed': '参数历史加载失败，请重试',
+  'parameters.save.failed': '参数未能保存，请重试；填写内容已保留',
+  'parameters.retry': '重试',
+  'parameters.loading': '加载参数历史',
+  'parameters.pending': '请等待参数历史加载完成，加载失败时请重试',
+  'parameters.saving': '正在保存参数',
+  'parameters.overflow': '「{field}」内容超出参数页容量，请缩短填写内容',
+  'prompt.parameters': '产品参数（parameters）：{parameters}',
+
   // The chip: an idle summary that opens the panel, and the focused summary
   // that reopens it. The visible text is the confirmed selection, never a
   // pending edit.
@@ -97,6 +119,28 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'parameters.title': 'Product parameters',
+  'parameters.copy': 'Copy from history',
+  'parameters.history': 'View history',
+  'parameters.restore': 'Restore to form',
+  'parameters.search': 'Search past products',
+  'parameters.hint': 'Blank fields are hidden; leave every field blank to omit the parameter page. Confirming saves history.',
+  'parameters.field.code': 'Product code',
+  'parameters.field.brand': 'Brand',
+  'parameters.field.name': 'Product name',
+  'parameters.field.material': 'Material',
+  'parameters.field.size': 'Size',
+  'parameters.history.empty': 'No history available',
+  'parameters.blank': 'Not filled',
+  'parameters.load.failed': 'Could not load parameter history. Try again.',
+  'parameters.save.failed': 'Could not save parameters. Your edits are retained; try again.',
+  'parameters.retry': 'Retry',
+  'parameters.loading': 'Loading parameter history',
+  'parameters.pending': 'Wait for parameter history to load, or retry if it failed.',
+  'parameters.saving': 'Saving parameters',
+  'parameters.overflow': '"{field}" exceeds the parameter page capacity. Shorten the text.',
+  'prompt.parameters': 'Product parameters (parameters): {parameters}',
+
   'chip.label': 'Product set',
   'chip.open.aria': 'Open product-set settings',
   'chip.edit.aria': 'Edit product-set settings',

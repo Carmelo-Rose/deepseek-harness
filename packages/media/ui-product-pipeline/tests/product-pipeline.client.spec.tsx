@@ -10,7 +10,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
+  ProductParameterVersionId,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
@@ -104,6 +105,8 @@ interface ChipOverrides {
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  parameterHistory?: ProductPipelineChipProps['parameterHistory']
+  saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
   getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
 }
@@ -125,6 +128,8 @@ function renderChip(over: ChipOverrides = {}) {
     listCandidates = vi.fn(async () => CATALOG),
     listTemplates = vi.fn(async () => TEMPLATES),
     getCachedCandidates = () => CATALOG,
+    parameterHistory = vi.fn(async () => []),
+    saveParameters = vi.fn(),
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -159,6 +164,8 @@ function renderChip(over: ChipOverrides = {}) {
       listCandidates,
       listTemplates,
       getCachedCandidates,
+      parameterHistory,
+      saveParameters,
       setFocus: (id: string | null) => {
         setFocus(id)
         setFocusedId(id)
@@ -914,4 +921,104 @@ describe('product-pipeline client entry', () => {
     await expect(injected?.listTemplates?.()).resolves.toEqual([])
     expect(remoteTemplates).toHaveBeenCalledTimes(3)
   })
+})
+
+
+const PARAMETER_TEMPLATES: readonly ProductTemplateChoice[] = [{
+  ...TEMPLATES[0]!, workflowId: 'hat-closeup-ulzzang-v2', parameterPage: { width: 790, height: 681 },
+}]
+const EMPTY_PARAMETERS: ProductParameters = { code: '', brand: '', name: '', material: '', size: '' }
+const REVISION_ID = '00000000-0000-4000-8000-000000000001' as ProductParameterVersionId
+const parameterSeed = { relativePath: '123', range: 'images' as const, workflowId: 'hat-closeup-ulzzang-v2' }
+
+it('saves exactly the confirmed five facts before filling the draft; empty fields remain explicit', async () => {
+  const parameters = { ...EMPTY_PARAMETERS, code: '123', material: '主面料100%棉\n里料100%聚酯纤维' }
+  const saved = Promise.withResolvers<{ id: ProductParameterVersionId; confirmedAt: number; parameters: ProductParameters }>()
+  const saveParameters = vi.fn(() => saved.promise)
+  const { setDraft } = renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  openPanel()
+  const code = await screen.findByLabelText<HTMLInputElement>('商品编号')
+  await waitFor(() =>{  expect((code).disabled).toBe(false) })
+  fireEvent.change(code, { target: { value: ' 123 ' } })
+  fireEvent.change(screen.getByLabelText<HTMLTextAreaElement>('商品材质'), { target: { value: parameters.material } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters }) })
+  expect(setDraft).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '关闭设置面板' }).hasAttribute('disabled')).toBe(true)
+  await act(async () => { saved.resolve({ id: REVISION_ID, confirmedAt: 1, parameters }) })
+  await waitFor(() =>{  expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(parameters))
+})
+
+it('retains edits after a failed save and cancels without saving them', async () => {
+  const saveParameters = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS })
+  const { setDraft } = renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  openPanel()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() =>{  expect((material).disabled).toBe(false) })
+  fireEvent.change(material, { target: { value: '棉' } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await screen.findByText(zh['parameters.save.failed'])
+  expect((screen.getByLabelText<HTMLTextAreaElement>('商品材质')).value).toBe('棉')
+  expect(setDraft).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledTimes(2) })
+  await waitFor(() =>{  expect(setDraft).toHaveBeenCalled() })
+  cleanup()
+  const cancelled = vi.fn()
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters: cancelled })
+  openPanel()
+  await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  expect(cancelled).not.toHaveBeenCalled()
+})
+
+it('copies a different product while preserving this product code and restores a historical revision as pending edits', async () => {
+  const current = { ...EMPTY_PARAMETERS, code: '123', material: '棉' }
+  const previous = { ...current, material: '羊毛' }
+  const other = { ...EMPTY_PARAMETERS, code: '456', brand: '名创优品', material: '聚酯纤维' }
+  const parameterHistory = vi.fn(async (relativePath?: string) => relativePath === undefined
+    ? [{ relativePath: 'brand/456', versions: [{ id: REVISION_ID, confirmedAt: 2, parameters: other }] }]
+    : [{ relativePath, versions: [{ id: REVISION_ID, confirmedAt: 2, parameters: current },
+      { id: '00000000-0000-4000-8000-000000000002' as ProductParameterVersionId, confirmedAt: 1, parameters: previous }] }])
+  const saveParameters = vi.fn()
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, parameterHistory, saveParameters })
+  openPanel()
+  await waitFor(() =>{  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('123') })
+  fireEvent.click(screen.getByRole('button', { name: '从历史复制' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'brand/456' }))
+  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('123')
+  expect((screen.getByLabelText<HTMLInputElement>('商品品牌')).value).toBe('名创优品')
+  fireEvent.click(screen.getByRole('button', { name: '查看历史' }))
+  fireEvent.click(screen.getAllByRole('button', { name: '恢复到表单' })[1]!)
+  expect((screen.getByLabelText<HTMLTextAreaElement>('商品材质')).value).toBe('羊毛')
+  expect(saveParameters).not.toHaveBeenCalled()
+})
+
+it('does not apply an older history response after switching the product', async () => {
+  const first = Promise.withResolvers<Awaited<ReturnType<ProductPipelineChipProps['parameterHistory']>>>()
+  const parameterHistory = vi.fn((relativePath?: string) => relativePath === '123' ? first.promise
+    : Promise.resolve([{ relativePath: 'brand/456', versions: [{
+      id: REVISION_ID, confirmedAt: 1, parameters: { ...EMPTY_PARAMETERS, code: '456' },
+    }] }]))
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, parameterHistory })
+  openPanel()
+  await waitFor(() =>{  expect(parameterHistory).toHaveBeenCalledWith('123') })
+  fireEvent.click(screen.getByRole('radio', { name: /brand\/456/u }))
+  await waitFor(() =>{  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('456') })
+  await act(async () => { first.resolve([{ relativePath: '123', versions: [{ id: REVISION_ID, confirmedAt: 1, parameters: { ...EMPTY_PARAMETERS, code: '123' } }] }]) })
+  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('456')
+})
+
+it('blocks text that cannot fit the parameter page and confirms an empty snapshot', async () => {
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS }))
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  openPanel()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() =>{  expect((material).disabled).toBe(false) })
+  fireEvent.change(material, { target: { value: '棉'.repeat(1000) } })
+  expect(screen.getByRole('button', { name: '填入输入框' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.change(material, { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters: EMPTY_PARAMETERS }) })
 })

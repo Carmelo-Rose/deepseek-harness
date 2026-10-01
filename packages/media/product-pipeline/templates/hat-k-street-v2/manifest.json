@@ -1,0 +1,21 @@
+{
+  "version": "hat-k-street-v2",
+  "files": {
+    "fixed-09.jpg": {
+      "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "f74b0fdf037d8257bc3b26030d8b779640d81d056fc4c769ee283d2cc64d6795",
+      "kind": "asset"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "dd836aa045e86efcf509d8a679235d1023813568dfe91d6537afb0ab557dada6",
+      "kind": "template"
+    }
+  }
+}

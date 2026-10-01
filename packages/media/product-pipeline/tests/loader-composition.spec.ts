@@ -44,6 +44,7 @@ afterEach(async () => {
 describe('product-pipeline Loader composition', () => {
   it.each([
     ...([undefined, 'main-sku', 'images', 'all'] as const).map(range => ({ range, workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-heart-u-v1' })),
+    { range: 'images' as const, workflowId: 'hat-heart-u-v2' },
     { range: 'images' as const, workflowId: 'scarf-original-v1' },
     { range: 'images' as const, workflowId: 'scarf-new-model-v1' },
     { range: 'images' as const, workflowId: 'scarf-sweet-model-v1' },
@@ -207,6 +208,7 @@ describe('product-pipeline Loader composition', () => {
     const result = await context.productPipeline.run({
       relativePath: 'sku-1',
       workflowId,
+      ...(workflowId.endsWith('-v2') ? { parameters: { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' } } : {}),
       ...(range === undefined ? {} : { range }),
     })
     expect(result.mains).toHaveLength(range === 'images' ? 0 : 6)
@@ -238,6 +240,26 @@ describe('product-pipeline Loader composition', () => {
         .resolves.toMatchObject({ width: 790, height: scarf ? 1330 : 1243 })
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
         .resolves.toMatchObject({ width: 790, height: scarf ? 1324 : range === undefined ? 610 : 1049 })
+    }
+    if (workflowId === 'hat-heart-u-v2') {
+      await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata())
+        .resolves.toMatchObject({ width: 790, height: 681 })
+      const cleared = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+        parameters: { code: '', brand: '', name: '', material: '', size: '' },
+      })
+      expect(cleared.slots.map(slot => slot.slot)).not.toContain('02')
+      expect(cleared.failedBranches).toEqual([])
+      await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata()).rejects.toThrow()
+      const callsBeforeRetry = paidCalls
+      const retained = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+        parameters: { code: '', brand: '', name: '', material: '', size: '' }, onlySlots: ['01'],
+      })
+      expect(retained.failedBranches).toEqual([])
+      expect(paidCalls - callsBeforeRetry).toBe(1)
+      await expect(context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+        parameters: { code: 'NEW', brand: '', name: '', material: '', size: '' }, onlySlots: ['01'],
+      })).rejects.toThrow('retry template differs')
+      expect(paidCalls - callsBeforeRetry).toBe(1)
     }
     if (workflowId === 'scarf-sweet-model-v1') {
       const previousCalls = paidCalls

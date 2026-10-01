@@ -8,6 +8,8 @@
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
+商品套图的 `ProductParameters` 用编号、品牌、名称、材质和尺寸五个字符串保存用户确认的事实。生成请求及 `productPipeline/job-*` 记录携带本次快照，历史由商品套图的 storage-domain 保存；读取和确认保存通过该服务的 Remote 接口完成，生图不自动消费最新历史。空白字段省略对应图片行，全部为空时省略帽子 V2 参数页。
+
 ## 公开类型
 
 ```ts type-equiv
@@ -314,6 +316,20 @@ Source: [`packages/media/media-upload/src/index.ts`](../../packages/media/media-
 Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.
 
 ```ts cordis-catalog
+/**
+ * Read confirmed revisions for one product or all products in this source root.
+ * @param request - optional source-relative product folder.
+ * @returns newest-first revisions; rejects unavailable storage or escaping paths.
+ */
+@Remote('parameterHistory') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>
+
+/**
+ * Durably save changed operator facts before the composer draft is confirmed.
+ * @param request - source-relative product folder and complete parameter snapshot.
+ * @returns the new revision, or the latest revision when its facts are identical.
+ */
+@Remote('saveParameters') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>
+
 /**
  * Start one background product-set run and return after the job is admitted.
  * @param request - live Session and product folder/template inputs.

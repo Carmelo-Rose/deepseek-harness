@@ -40,7 +40,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，用一句短话确认后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。失败的详情页在任务内重试；除非用户要求，模型不得为同一次失败再开 `product_set`，也不得提及 `.dsh-images` 或恢复目录；而须把完成文本里的 `成品目录` 围栏块原样照抄到回复末尾，保证路径不经改写地到达聊天。`range` 参数把用户的选择原样带下去，它自身的描述要求在该选择为 `images` 时传入确切的 `workflowId`。
+生成的 [`product_set` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-pipeline)。描述会提示模型在用户说出 `请制作商品套图：<relativePath>` 一类请求时调用本工具，用一句短话确认后收手，等待会话内完成通知，再调用一次 `job_output` 收集结果（禁止忙轮询，禁止 `wait:true`）。失败的详情页在任务内重试；除非用户要求，模型不得为同一次失败再开 `product_set`，也不得提及 `.dsh-images` 或恢复目录；而须把完成文本里的 `成品目录` 围栏块原样照抄到回复末尾，保证路径不经改写地到达聊天。`range` 参数把用户的选择原样带下去，它自身的描述要求在该选择为 `images` 时传入确切的 `workflowId`。 `parameters` 原样传递用户确认的编号、品牌、名称、材质和尺寸，空字符串隐藏对应项目，全空或省略时跳过参数页。模型不得猜测或从历史补全字段。
 
 #### Token effect
 

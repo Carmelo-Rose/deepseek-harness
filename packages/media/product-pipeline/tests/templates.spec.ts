@@ -19,11 +19,11 @@ afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true
 it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
-    'hat-heart-u-v1': [7, 3],
-    'hat-rainbow-v1': [7, 3],
-    'hat-s-mark-v1': [7, 3],
-    'hat-closeup-ulzzang-v1': [4, 3],
-    'hat-k-street-v1': [7, 3],
+    'hat-heart-u-v2': [7, 3],
+    'hat-rainbow-v2': [7, 3],
+    'hat-s-mark-v2': [7, 3],
+    'hat-closeup-ulzzang-v2': [4, 3],
+    'hat-k-street-v2': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
     'scarf-sweet-model-v1': [12, 1],
@@ -31,11 +31,11 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
-    .toEqual([['hat-closeup-ulzzang-v1', '年轻人群25-40', 'IT棒球帽']])
+    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v1' ? 'it-cap' : 'cap'])
+    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v2' ? 'it-cap' : 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
@@ -186,4 +186,17 @@ it('keeps successful information pages when a sibling page fails and retries wit
     template: { ...design, detail: { ...template.detail,
       slots: [['01', 790, 1243, 'model'], ['02', 790, 681, 'fixed'], ['09', 790, 688, 'fixed']] } } })
   expect(incomplete.failedSlots.map(failure => failure.slot)).toEqual(['01'])
+})
+
+
+it('preserves every paid portrait prompt and frame when adding operator parameter pages', async () => {
+  for (const id of ['hat-62604171', 'hat-heart-u', 'hat-rainbow', 'hat-s-mark', 'hat-closeup-ulzzang', 'hat-k-street']) {
+    const previous = await loadProductTemplate(join(templates, `${id}-v1`))
+    const next = await loadProductTemplate(join(templates, `${id}-v2`))
+    expect(next.detail?.frame.margin).toBe(previous.detail?.frame.margin ?? 0)
+    for (const slot of templateSlots(previous).filter(page => page[3] === 'model')) {
+      expect(buildModelPrompt(next, slot[0], 0, slot[1], slot[2]))
+        .toBe(buildModelPrompt(previous, slot[0], 0, slot[1], slot[2]))
+    }
+  }
 })

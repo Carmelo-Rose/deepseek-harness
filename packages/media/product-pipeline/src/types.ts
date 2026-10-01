@@ -14,6 +14,42 @@ export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
 /** Deliverable branches selected by the operator. */
 export type ProductPipelineRange = 'main-sku' | 'images' | 'all'
 
+/** Operator-confirmed product facts; empty strings omit rows from the parameter page. */
+export interface ProductParameters {
+  readonly code: string
+  readonly brand: string
+  readonly name: string
+  readonly material: string
+  readonly size: string
+}
+
+/** Immutable identity of one confirmed parameter revision. */
+export type ProductParameterVersionId = Branded<'ProductParameterVersionId'>
+
+/** One durable confirmation, independent of image generation success. */
+export interface ProductParameterVersion {
+  readonly id: ProductParameterVersionId
+  readonly confirmedAt: number
+  readonly parameters: ProductParameters
+}
+
+/** Parameter history for one product under the configured source root, newest first. */
+export interface ProductParameterHistory {
+  readonly relativePath: string
+  readonly versions: readonly ProductParameterVersion[]
+}
+
+/** Select one product's history, or omit the path to list products with history. */
+export interface ProductParameterHistoryRequest {
+  readonly relativePath?: string
+}
+
+/** Confirm a complete parameter snapshot, including intentional empty fields. */
+export interface ProductParameterSaveRequest {
+  readonly relativePath: string
+  readonly parameters: ProductParameters
+}
+
 /** Localized template copy supplied by the template author. */
 export interface ProductTemplateText {
   readonly zh: string
@@ -44,6 +80,8 @@ export interface ProductTemplateChoice {
   readonly preview: string
   readonly paidCount: number
   readonly informationCount: number
+  /** Geometry of the user-filled parameter page; absent for fixed-page templates. */
+  readonly parameterPage?: { readonly width: number; readonly height: number }
 }
 
 /** Empty template catalog request. */
@@ -56,6 +94,8 @@ export type ProductPipelineListTemplatesResult =
 
 /** Start one product-set run in a live Session. */
 export interface ProductPipelineStartRequest {
+  /** Immutable facts for this run; omitted skips user-filled parameter pages. */
+  readonly parameters?: ProductParameters
   /** Omitted preserves legacy branch and retry selection. */
   readonly range?: ProductPipelineRange
   /** Live Session that receives `productPipeline/job-*` events. */
@@ -158,6 +198,8 @@ export type ProductPipelineListCandidatesResult =
 
 /** Data emitted when one product-set job begins. */
 export interface ProductPipelineJobStartEventData {
+  /** Parameter snapshot supplied at admission; absent in historical events. */
+  readonly parameters?: ProductParameters
   /** Operator selection; absent in historical events. */
   readonly range?: ProductPipelineRange
   /** Stable identity of the background run. */

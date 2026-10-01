@@ -1,0 +1,21 @@
+{
+  "version": "hat-s-mark-v2",
+  "files": {
+    "fixed-13.jpg": {
+      "sha256": "a581900aea2821db3d372ef74e78341e485faf1f70e7ee3a8340c5f64c144eab",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "786c7675e2e423234186ac7f711c374278f72e2f13f1c8d035a09ad0cdb4e05e",
+      "kind": "asset"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c38d6073e662df5e6aa851e58f27fff416627c4df6e870ffb0e490ba1b145b52",
+      "kind": "template"
+    }
+  }
+}

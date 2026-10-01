@@ -47,6 +47,8 @@ const supportedRangesSchema = z.array(z.enum(RANGE_IDS)).min(1)
   .refine(values => new Set(values).size === values.length, 'duplicate supported range')
 const detailSchema = z.object({
   name: titleText,
+  /** False keeps a callable template out of the picker. */
+  listed: z.boolean().optional(),
   description: titleText,
   release: z.enum(['stable', 'beta']).default('beta'),
   taxonomy: z.object({ brand: taxonSchema, category: taxonSchema }),
@@ -55,7 +57,7 @@ const detailSchema = z.object({
   preview: fileName,
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
-    z.enum(['model', 'fixed', 'tiled', 'care-tiled', 'detail']),
+    z.enum(['model', 'fixed', 'parameters', 'tiled', 'care-tiled', 'detail']),
   ])).min(1),
   photography: z.string().min(1),
   frame: z.object({ margin: z.number().int().nonnegative(), background: z.string().regex(/^#[\da-f]{6}$/iu) }),
@@ -93,6 +95,8 @@ export interface TemplateBrandMark {
 
 /** Parsed category template. */
 export interface ProductTemplate {
+  /** Older bundle replaced on the picker shelf; it remains loadable by id. */
+  readonly replaces?: string
   readonly detail?: ProductDetailDesign
   readonly version: string
   /** Deliverable branches this bundle serves; `run` rejects any other range. */
@@ -217,6 +221,7 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
     }
   }
   return {
+    ...(data.replaces === undefined ? {} : { replaces: fileName.parse(data.replaces) }),
     ...(detail === undefined ? {} : { detail }),
     version: requireString(data.version, 'version'),
     supportedRanges: supportedRangesSchema.parse(data.supportedRanges),
@@ -473,7 +478,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     await validateTemplateBundle(folder, entry.name)
     const template = await loadProductTemplate(folder)
     const design = template.detail
-    if (design === undefined) continue
+    if (design === undefined || design.listed === false) continue
     admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
     admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
     rows.push({
@@ -487,12 +492,27 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         category: design.taxonomy.category,
         supportedRanges: template.supportedRanges,
         preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
+        ...(() => {
+          const page = design.slots.find(slot => slot[3] === 'parameters')
+          return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2] } }
+        })(),
         paidCount: design.slots.filter(slot => slot[3] === 'model').length,
         informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
       },
     })
   }
-  return rows.sort((a, b) => a.choice.brand.order - b.choice.brand.order
+  const replaced = new Set<string>()
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const template = await loadProductTemplate(path.join(root, entry.name))
+    if (template.replaces !== undefined) {
+      if (!entries.some(old => old.isDirectory() && old.name === template.replaces)) {
+        throw new Error(`product-pipeline: missing replaced template ${template.replaces}`)
+      }
+      replaced.add(template.replaces)
+    }
+  }
+  return rows.filter(row => !replaced.has(row.choice.workflowId)).sort((a, b) => a.choice.brand.order - b.choice.brand.order
     || a.choice.category.order - b.choice.category.order
     || a.order - b.order
     || a.choice.workflowId.localeCompare(b.choice.workflowId))

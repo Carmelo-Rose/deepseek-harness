@@ -547,6 +547,7 @@ flowchart TD
   pkg_product_pipeline --> pkg_invariants
   pkg_product_pipeline --> pkg_llm
   pkg_product_pipeline --> pkg_session
+  pkg_product_pipeline --> pkg_storage_domain
   pkg_product_pipeline --> pkg_typert_protocol
   pkg_persona --> pkg_system_prompt
   pkg_sandbox --> pkg_llm
@@ -1658,7 +1659,7 @@ flowchart TD
 | [`experimental-webworker-runtime`](../packages/experimental/webworker-runtime) | `experimental` | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`host-webserver`](../packages/host/webserver) |
 | [`intent-clarification-prompt`](../packages/guard/intent-clarification-prompt) | `guard` | [`invariants`](../packages/runtime-diagnostics/invariants), [`system-prompt`](../packages/core/system-prompt) |
 | [`host-frontend-static`](../packages/host/frontend-static) | `host` | [`client-connection`](../packages/client/connection), [`host-webserver`](../packages/host/webserver) |
-| [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`typert-protocol`](../packages/typert/protocol) |
+| [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`invariants`](../packages/runtime-diagnostics/invariants), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`persona`](../packages/preset/persona) | `preset` | [`system-prompt`](../packages/core/system-prompt) |
 | [`sandbox`](../packages/sandbox/sandbox) | `sandbox` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl) | `sandbox` | [`skill`](../packages/skill/skill), [`subprocess`](../packages/subprocess/subprocess) |

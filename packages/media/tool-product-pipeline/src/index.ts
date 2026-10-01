@@ -12,6 +12,7 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type { ProductPipelineResult, ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline'
+import type { ProductParameters } from '@deepseek-ai/dsh-product-pipeline/types'
 import { DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID } from '@deepseek-ai/dsh-product-pipeline'
 import { backgroundJobToolOutputSchema, defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -35,6 +36,8 @@ export const Config: Schema<Config> = z.object({})
 
 /** Arguments accepted by `product_set`. */
 export interface ProductSetArgs {
+  /** Exact operator-confirmed facts; never infer missing fields from photos or history. */
+  parameters?: ProductParameters
   /** Requested deliverables; omitted preserves legacy behavior. */
   range?: ProductPipelineRange
   /** Product folder path relative to the configured `sourceRoot`. */
@@ -169,6 +172,18 @@ export function apply(ctx: Context, _config: Config): void {
         enum: ['main-sku', 'images', 'all'],
         description: 'Generate main images and SKU only, images details only, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.',
       },
+      parameters: {
+        type: 'object',
+        description: 'Copy the user-confirmed parameters object exactly. Never guess facts or read parameter history for this run. Empty strings hide fields; all empty or omitted skips the parameter page.',
+        additionalProperties: false,
+        properties: {
+          code: { type: 'string', required: true },
+          brand: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          material: { type: 'string', required: true },
+          size: { type: 'string', required: true },
+        },
+      },
       relativePath: {
         type: 'string',
         required: true,
@@ -241,6 +256,7 @@ export function apply(ctx: Context, _config: Config): void {
           done: ctx.productPipeline.run({
             relativePath,
             workflowId,
+            ...(args.parameters === undefined ? {} : { parameters: args.parameters }),
             ...(args.range === undefined ? {} : { range: args.range }),
             signal: controller.signal,
             ...args.onlyMain === undefined ? {} : { onlyMain: args.onlyMain },

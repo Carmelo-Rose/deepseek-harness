@@ -31,9 +31,11 @@ kind: "package-reference"
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录或所选目录不可用时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v1/`、`hat-closeup-v1/`、`hat-closeup-ulzzang-v1/`、`hat-heart-u-v1/`、`hat-lookbook-v1/`、`hat-rainbow-v1/`、`hat-s-mark-v1/`、`hat-k-street-v1/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
+产品参数由请求中的 `parameters` 五字段快照决定，不读取历史或推断商品事实。帽子 V2 模板用本地排版替换固定尺码页：空白项隐藏，全空或省略参数时跳过该页；过长文本拒绝生成，不截断。原 V1 模板保留，可按 id 调用；选择器只展示后继版本。详情恢复校验包含参数，参数变化后须生成完整详情图；完整发布会移除旧参数页。`parameterHistory` 读取当前 source root 下的确认记录，`saveParameters` 保存变化后的完整快照，包括清空；历史在确认时保存，与生图是否成功无关。历史操作要求挂载 `storage-domain` 及其存储提供者，缺失时明确失败；数据沿用该存储实例的可见范围。
 
-选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v1`（「年轻人群25-40」）。它支持详情图和整套；整套沿用现有主图／SKU 流程，详情图使用此模板。四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v1` 仍可调用，保持十一页。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-v1/`、`hat-closeup-ulzzang-v2/`、`hat-heart-u-v2/`、`hat-lookbook-v1/`、`hat-rainbow-v2/`、`hat-s-mark-v2/`、`hat-k-street-v2/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
+
+选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）。它支持详情图和整套；整套沿用现有主图／SKU 流程，详情图使用此模板。四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。
 
@@ -43,7 +45,7 @@ kind: "package-reference"
 
 型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
 
-`hat-k-street-v1` 的 01、03–08 页使用同一位成年东亚女模特，01 页在暖白棚景中确定清晰的双眼和面部，后六页以其已完成 JPEG 为第一张人物参考，商品实拍始终排在其后。七页按棚拍、都市左侧面、咖啡馆右侧四分之三、近景与街头穿搭分别取景；商品颜色、原有刺绣和结构只以本页商品实拍为准。02、09、10 页沿用现有固定信息、洗护平铺和实拍细节素材。人物相似度、帽色与刺绣仍需目视验收。
+`hat-k-street-v2` 的 01、03–08 页使用同一位成年东亚女模特，01 页在暖白棚景中确定清晰的双眼和面部，后六页以其已完成 JPEG 为第一张人物参考，商品实拍始终排在其后。七页按棚拍、都市左侧面、咖啡馆右侧四分之三、近景与街头穿搭分别取景；商品颜色、原有刺绣和结构只以本页商品实拍为准。02、09、10 页沿用现有固定信息、洗护平铺和实拍细节素材。人物相似度、帽色与刺绣仍需目视验收。
 
 实验模板 `scarf-sweet-model-v1`（围巾·甜美同模特（实验））采用甜美亲和的成年东亚女性与暖白棚拍。第 01 页确定人物，04/05/08/09/10 页把其已完成 JPEG 作为第一张参考，保持脸部与发型，变化姿势和协调穿搭。`identityFrom` 指向没有母版或其他人物来源的付费人物页；拒绝自引用、链式引用、缺失页面和主配色商品页。后续人物页等待来源完成，来源失败时不发起付费请求。重试复用保留的人物来源；重做已发布的来源页会同时选择其关联人物页。人物参考不提供商品外观。人物相似度仍需人工验收，预览图展示目标风格，不代表保证生成的结果。
 

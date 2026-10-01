@@ -1,0 +1,21 @@
+{
+  "version": "hat-rainbow-v2",
+  "files": {
+    "fixed-13.jpg": {
+      "sha256": "c7980c0322bdf79aecd96f0639e7daf94bbe517cf2d64978372693aeebb72691",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "d684f141842ede59eb24c2adf5cd3f457c113d5b34aa7a4f284e5323127764b7",
+      "kind": "asset"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "43a02e3251e8e5470d8e225eb298fa830beb48ead9de7ffd7630a7156098942c",
+      "kind": "template"
+    }
+  }
+}

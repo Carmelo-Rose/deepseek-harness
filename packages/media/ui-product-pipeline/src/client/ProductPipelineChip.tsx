@@ -5,7 +5,7 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
@@ -17,6 +17,10 @@ import css from './ProductPipelineChip.module.css'
 
 /** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
+  /** Read durable parameter confirmations for one product or all products. */
+  parameterHistory: (relativePath?: string) => Promise<readonly ProductParameterHistory[]>
+  /** Save a changed confirmation before filling the composer. */
+  saveParameters: (request: ProductParameterSaveRequest) => Promise<ProductParameterVersion>
   /** Fetch the verified template catalog and its inline previews. */
   listTemplates: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
   /**
@@ -67,7 +71,7 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, setFocus, t,
+  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -106,8 +110,8 @@ export function ProductPipelineChip({
   // The injected face is recreated by the slot host on its own schedule; the
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
-  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates }
+  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters })
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -218,7 +222,9 @@ export function ProductPipelineChip({
     setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
   }, [])
 
-  const confirm = (selection: ProductPipelineSelection): void => {
+  const readParameterHistory = useCallback((relativePath?: string) => listing.current.parameterHistory(relativePath), [])
+
+  const confirm = async (selection: ProductPipelineSelection): Promise<void> => {
     const { relativePath } = selection
     /* v8 ignore next -- the panel's primary action is disabled without a code */
     if (relativePath === null) return
@@ -230,6 +236,10 @@ export function ProductPipelineChip({
     const parts = [t('prompt.range', { label: t(`range.${selection.range}`), range: selection.range })]
     if (template !== undefined) {
       parts.push(t('prompt.template', { name: template.name[language], workflowId: template.workflowId }))
+    }
+    if (selection.parameters !== undefined) {
+      await listing.current.saveParameters({ relativePath, parameters: selection.parameters })
+      parts.push(t('prompt.parameters', { parameters: JSON.stringify(selection.parameters) }))
     }
     const text = productSetUserMessage(relativePath, parts.join('\n'))
     // Confirming is the only place the store moves: everything the panel
@@ -305,6 +315,7 @@ export function ProductPipelineChip({
       )}
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
+          readParameterHistory={readParameterHistory}
           selection={{ relativePath: selectedPath, range, workflowId }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}

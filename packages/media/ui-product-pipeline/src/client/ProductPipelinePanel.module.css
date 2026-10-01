@@ -595,3 +595,75 @@
   .summary { flex-basis: 100%; }
   .rangeName { font-size: 12px; }
 }
+
+.parameterActions {
+  display: flex;
+  gap: 4px;
+}
+
+.parameterFields,
+.parameterHistory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.parameterField {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.parameterInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  font: inherit;
+  resize: vertical;
+}
+
+.parameterInput:focus-visible {
+  outline: 1px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+
+.parameterInput:disabled {
+  opacity: 0.6;
+}
+
+.parameterSpinner {
+  align-self: center;
+}
+
+.parameterRevision {
+  padding: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
+
+.parameterValues {
+  margin: 0;
+  font: inherit;
+}
+
+.parameterValues > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.parameterValues dt {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.parameterValues dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

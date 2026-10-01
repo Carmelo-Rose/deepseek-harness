@@ -21,10 +21,15 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import { layoutProductParameters, normalizeProductParameters } from '@deepseek-ai/dsh-product-pipeline/parameters'
+import type { ProductParameters, ProductParameterHistory } from '@deepseek-ai/dsh-product-pipeline/types'
+import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
 import css from './ProductPipelinePanel.module.css'
 
 /** The three choices the panel edits and the chip confirms as one. */
 export interface ProductPipelineSelection {
+  /** Facts supplied only for a selected parameter-page template. */
+  parameters?: ProductParameters
   /** Product folder relative to `sourceRoot`, or null before the first pick. */
   relativePath: string | null
   /** Deliverable branch; the internal id never changes with the label. */
@@ -83,7 +88,9 @@ export interface ProductPipelinePanelProps {
   /** The exact draft this chip last wrote; equal means the draft is still ours. */
   lastFilled: string | null
   /** Persist the confirmed selection and write the draft. */
-  onConfirm: (selection: ProductPipelineSelection) => void
+  onConfirm: (selection: ProductPipelineSelection) => void | Promise<void>
+  /** Read Host-backed revisions for one product, or all products for copying. */
+  readParameterHistory: (relativePath?: string) => Promise<readonly ProductParameterHistory[]>
   /**
    * Discard the pending edits and leave the panel.
    * @param restoreFocus - true when the keyboard should return to the chip
@@ -107,9 +114,12 @@ export function ProductPipelinePanel({
   selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
-  panelRef, anchorRef, t,
+  panelRef, anchorRef, t, readParameterHistory,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
+  const [parameterDraft, setParameterDraft] = useState<ProductParametersDraft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [path, setPath] = useState(selection.relativePath)
   const [range, setRange] = useState(selection.range)
   const [workflowId, setWorkflowId] = useState(selection.workflowId)
@@ -125,6 +135,10 @@ export function ProductPipelinePanel({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
+  const parameterPage = needsTemplate ? chosen?.parameterPage : undefined
+  const parameterLayout = parameterPage !== undefined && parameterDraft?.relativePath === path && parameterDraft.ready
+    ? layoutProductParameters(normalizeProductParameters(parameterDraft.parameters), parameterPage.width, parameterPage.height) : null
+  const overflowField = parameterLayout !== null && !parameterLayout.ok ? parameterLayout.field : null
   const activeFolder = browsePath?.includes('/') ? browsePath : null
   useEffect(() => {
     if (browseFolders.length > 0) onRequestCandidates(activeFolder)
@@ -173,7 +187,7 @@ export function ProductPipelinePanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || enlarged !== null) return
+      if (event.key !== 'Escape' || enlarged !== null || saving) return
       if (replaceOpen) {
         setReplaceOpen(false)
         return
@@ -182,13 +196,13 @@ export function ProductPipelinePanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [enlarged, onDismiss, replaceOpen])
+  }, [enlarged, onDismiss, replaceOpen, saving])
 
   // An outside press dismisses, and a preview opened on top of the panel is
   // not "outside": while the lightbox is up the guard steps aside so clicking
   // the enlarged image does not tear the panel down behind it. The chip counts
   // as inside too — pressing it toggles the panel rather than dismissing it.
-  useDismissOnOutsidePointer(panelRef, enlarged === null, () => { onDismiss(false) }, anchorRef)
+  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving, () => { onDismiss(false) }, anchorRef)
 
   const filtered = useMemo(() => {
     if (candidates === null) return null
@@ -209,6 +223,9 @@ export function ProductPipelinePanel({
     if (codeMissing && templateMissing) return t('panel.missing.both')
     if (codeMissing) return t('panel.missing.code')
     if (templateMissing) return t('panel.missing.template')
+    if (parameterPage !== undefined && (parameterDraft?.relativePath !== path || !parameterDraft.ready)) return t('parameters.pending')
+    if (overflowField !== null) return t('parameters.overflow', { field: t(`parameters.field.${overflowField}`) })
+    if (saving) return t('parameters.saving')
     if (needsTemplate && templatesLoading) return t('template.loading')
     return null
   })()
@@ -219,7 +236,20 @@ export function ProductPipelinePanel({
 
   const commit = (): void => {
     if (missing !== null) return
-    onConfirm({ relativePath: path, range, workflowId })
+    const selection: ProductPipelineSelection = { relativePath: path, range, workflowId,
+      ...(parameterPage === undefined || parameterDraft === null ? {} : {
+        parameters: normalizeProductParameters(parameterDraft.parameters),
+      }),
+    }
+    if (selection.parameters === undefined) {
+      void onConfirm(selection)
+      return
+    }
+    setSaving(true)
+    setSaveFailed(false)
+    void Promise.resolve().then(() => onConfirm(selection)).catch(() => {
+      setSaveFailed(true)
+    }).finally(() => { setSaving(false) })
   }
 
   const fill = (): void => {
@@ -276,6 +306,7 @@ export function ProductPipelinePanel({
           className={css.radio}
           type="radio"
           name={`${groupName}-code`}
+          disabled={saving}
           checked={candidate.relativePath === path}
           onChange={() => { setPath(candidate.relativePath) }}
         />
@@ -311,7 +342,7 @@ export function ProductPipelinePanel({
             type="button"
             className={css.previewButton}
             aria-label={t('template.preview.aria', { name })}
-            disabled={!serves}
+            disabled={!serves || saving}
             onClick={() => { setEnlarged(template) }}
           >
             <img className={css.preview} src={template.preview} alt={name} />
@@ -322,7 +353,7 @@ export function ProductPipelinePanel({
               type="radio"
               name={`${groupName}-template`}
               checked={template.workflowId === workflowId}
-              disabled={!serves}
+              disabled={!serves || saving}
               onChange={() => {
                 setWorkflowId(template.workflowId)
                 setResetRange(null)
@@ -381,6 +412,7 @@ export function ProductPipelinePanel({
           type="button"
           className={css.iconButton}
           aria-label={t('panel.close')}
+          disabled={saving}
           onClick={() => { onDismiss(true) }}
         >
           <IconCloseOutlineRegular size={14} />
@@ -439,6 +471,7 @@ export function ProductPipelinePanel({
                     className={css.radio}
                     type="radio"
                     name={`${groupName}-range`}
+                    disabled={saving}
                     checked={id === range}
                     onChange={() => { setRange(id) }}
                   />
@@ -483,6 +516,10 @@ export function ProductPipelinePanel({
               </div>
             )}
           </section>
+          {parameterPage !== undefined && path !== null && <ProductParametersForm key={path}
+            relativePath={path} readHistory={readParameterHistory} onChange={setParameterDraft}
+            overflowField={overflowField} disabled={saving} t={t} />}
+          {saveFailed && <p className={css.note} role="alert">{t('parameters.save.failed')}</p>}
         </div>
       </div>
       <div className={css.footer}>
@@ -505,7 +542,7 @@ export function ProductPipelinePanel({
           </div>
         ) : (
           <>
-            <Button size="sm" variant="ghost" onClick={() => { onDismiss(true) }}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => { onDismiss(true) }}>
               {t('panel.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={missing !== null} onClick={fill}>

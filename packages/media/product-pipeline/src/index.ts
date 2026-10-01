@@ -13,7 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -36,6 +36,10 @@ import {
 import { runProductSet } from './pipeline.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
+import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
+import { normalizeProductParameters, layoutProductParameters } from './parameters.ts'
+import type { Domain } from '@deepseek-ai/dsh-storage-domain'
+import type { ProductParameters, ProductParameterHistoryRequest, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion } from './types.ts'
 import {
   DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN,
   DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY,
@@ -73,7 +77,7 @@ import type {
 } from './types.ts'
 
 /** Built-in hat template id used when callers omit `workflowId`. */
-export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v1'
+export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v2'
 
 export type * from './types.ts'
 
@@ -258,6 +262,8 @@ export interface ResolvedConfig {
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
 export interface ProductPipelineRequest {
+  /** Confirmed facts frozen at run entry; omitted skips parameter pages. */
+  readonly parameters?: ProductParameters
   /** Omitted preserves the legacy branch selection. */
   readonly range?: ProductPipelineRange
   /** Path relative to `sourceRoot`; must stay inside that root. */
@@ -510,6 +516,9 @@ export class ProductPipeline extends Service {
   private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
   private readonly jobTails = new Set<Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
+  private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
+  private parameterTail: Promise<void> = Promise.resolve()
+  private parameterClosed = false
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -528,6 +537,89 @@ export class ProductPipeline extends Service {
       for (const { controller } of this.liveJobs.values()) controller.abort()
       await Promise.all(this.jobTails)
     }, 'productPipeline.liveJobs')
+    this.ctx.effect(() => async () => {
+      this.parameterClosed = true
+      await this.parameterTail
+      if (this.parameterDomain !== undefined) await (await this.parameterDomain).close()
+    }, 'productPipeline.parameterHistory')
+  }
+
+  /**
+   * Read confirmed revisions for one product or all products in this source root.
+   * @param request - optional source-relative product folder.
+   * @returns newest-first revisions; rejects unavailable storage or escaping paths.
+   */
+  @Remote('parameterHistory')
+  parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
+    const snapshot = Object.freeze({ ...request })
+    return this.parameterOperation(() => this.readParameterHistory(snapshot))
+  }
+
+  private async readParameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
+    const sourceRoot = await this.parameterSourceRoot()
+    const domain = await this.openParameterDomain()
+    if (request.relativePath !== undefined) {
+      const identity = await this.parameterIdentity(sourceRoot, request.relativePath)
+      const record = domain.table('products').get(identity.key)
+      return record === undefined ? [] : [{ relativePath: record.relativePath, versions: record.versions }]
+    }
+    return [...domain.table('products').entries()]
+      .filter(([, record]) => record.sourceRoot === sourceRoot)
+      .map(([, record]) => ({ relativePath: record.relativePath, versions: record.versions }))
+      .sort((a, b) => (b.versions[0]?.confirmedAt ?? 0) - (a.versions[0]?.confirmedAt ?? 0))
+  }
+
+  /**
+   * Durably save changed operator facts before the composer draft is confirmed.
+   * @param request - source-relative product folder and complete parameter snapshot.
+   * @returns the new revision, or the latest revision when its facts are identical.
+   */
+  @Remote('saveParameters')
+  saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion> {
+    const { relativePath } = request
+    const parameters = normalizeProductParameters(productParametersSchema.parse(request.parameters))
+    return this.parameterOperation(async () => {
+      const sourceRoot = await this.parameterSourceRoot()
+      const identity = await this.parameterIdentity(sourceRoot, relativePath)
+      await assertOriginalsDir(identity.folder)
+      return await saveProductParameters(await this.openParameterDomain(), identity.key, sourceRoot, identity.relativePath, parameters)
+    })
+  }
+
+  private parameterOperation<T>(run: () => Promise<T>): Promise<T> {
+    if (this.parameterClosed) return Promise.reject(new Error('product-pipeline: parameter history is closed'))
+    const pending = this.parameterTail.then(run)
+    this.parameterTail = pending.then(() => {}, () => {})
+    return pending
+  }
+
+  private async parameterSourceRoot(): Promise<string> {
+    if (this.resolved.sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    const root = await realpath(this.resolved.sourceRoot)
+    return process.platform === 'win32' ? root.toLowerCase() : root
+  }
+
+  private async parameterIdentity(
+    sourceRoot: string, relativePath: string,
+  ): Promise<{ key: string; folder: string; relativePath: string }> {
+    const folder = await realpath(resolveContained(sourceRoot, relativePath, 'sourceRoot'))
+    const canonical = process.platform === 'win32' ? folder.toLowerCase() : folder
+    resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
+    return { key: productParameterKey(canonical), folder, relativePath: path.relative(sourceRoot, folder).split(path.sep).join('/') }
+  }
+
+  private async openParameterDomain(): Promise<Domain<typeof productParameterDomain>> {
+    if (this.parameterDomain !== undefined) return await this.parameterDomain
+    const storage = this.ctx.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: parameter history requires storageDomain')
+    const pending = storage.open(productParameterDomain)
+    this.parameterDomain = pending
+    try {
+      return await pending
+    } catch (error: unknown) {
+      this.parameterDomain = undefined
+      throw error
+    }
   }
 
   /**
@@ -643,6 +735,11 @@ export class ProductPipeline extends Service {
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
+    request = Object.freeze({ ...request,
+      ...(request.parameters === undefined ? {} : {
+        parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
+      }),
+    })
     const { sourceFolder, detailFolder, outputName } = resolveRunFolders(request, this.resolved)
     this.validatePaidRange(request)
     if (this.resolved.outputFolderLayout === 'flat') {
@@ -661,6 +758,13 @@ export class ProductPipeline extends Service {
     const template = await loadProductTemplate(templateRoot)
     if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
     assertTemplateServesRange(template, request.workflowId, request.range)
+    if (request.range !== 'main-sku' && request.parameters !== undefined) {
+      const page = template.detail?.slots.find(slot => slot[3] === 'parameters')
+      if (page !== undefined) {
+        const layout = layoutProductParameters(request.parameters, page[1], page[2])
+        if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
+      }
+    }
     if (request.range !== 'main-sku') {
       const retryIds = new Set(template.detail?.slots.map(slot => slot[0]) ?? MODEL_SLOT_IDS)
       if (request.onlySlots?.some(slot => !retryIds.has(slot))) {
@@ -686,6 +790,7 @@ export class ProductPipeline extends Service {
           sourceFolder,
           relativePath: request.relativePath,
           workflowId: request.workflowId,
+          ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
           ...(request.range === undefined ? {} : { range: request.range }),
           onlyMain: request.onlyMain,
           retryMain: request.retryMain === true,
@@ -784,6 +889,11 @@ export class ProductPipeline extends Service {
   /** Validate, append the start event, and schedule the run without blocking the caller. */
   private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
     try {
+      request = Object.freeze({ ...request,
+        ...(request.parameters === undefined ? {} : {
+          parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
+        }),
+      })
       resolveRunFolders(request, this.resolved)
       this.validatePaidRange(request)
     } catch (error: unknown) {
@@ -798,6 +908,7 @@ export class ProductPipeline extends Service {
       jobId,
       relativePath: request.relativePath,
       workflowId: request.workflowId,
+      ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
       ...(request.range === undefined ? {} : { range: request.range }),
     } satisfies ProductPipelineJobStartEventData))
 
@@ -823,6 +934,7 @@ export class ProductPipeline extends Service {
         jobId,
         relativePath: request.relativePath,
         workflowId: request.workflowId,
+        ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
         ...(request.range === undefined ? {} : { range: request.range }),
         status: 'succeeded',
         ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
@@ -834,6 +946,7 @@ export class ProductPipeline extends Service {
         jobId,
         relativePath: request.relativePath,
         workflowId: request.workflowId,
+        ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
         ...(request.range === undefined ? {} : { range: request.range }),
         status: controller.signal.aborted ? 'cancelled' : 'failed',
         failedSlotCount: 0,

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-09-30-product-parameter-snapshots.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-09-30-product-parameter-snapshots.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-09-30-product-parameter-snapshots:
+  en: 89bd77917b0489c6
+  zh: defa5b96fa86aeaa
+/2026-09-30-product-parameter-snapshots/summary:
+  en: 08e015fce6099135
+  zh: 668744a1a84ecc01
+/2026-09-30-product-parameter-snapshots/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-09-30-product-parameter-snapshots/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-09-30-product-parameter-snapshots/compatibility:
+  en: a754418609e4bb0e
+  zh: 1d729810a924a6ac
+/2026-09-30-product-parameter-snapshots/verification:
+  en: d4d0ac91712a5fa9
+  zh: 7952657b0482d2ab
+/2026-09-30-product-parameter-snapshots/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

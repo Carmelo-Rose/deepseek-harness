@@ -7,9 +7,9 @@ import { mkdir, rm, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { ImageByteStore, ImageSlotVendor } from './images.ts'
-import { runImagesBranch, templateSlots } from './images.ts'
+import { runImagesBranch, activeTemplateSlots } from './images.ts'
 import { openDetailPublication } from './detail-publication.ts'
-import type { ProductPipelineRange } from './types.ts'
+import type { ProductPipelineRange, ProductParameters } from './types.ts'
 import type { FailedModelSlot, ImageSlotRecord } from './images.ts'
 import type { ComfyClient } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
@@ -55,6 +55,7 @@ export interface ProductPipelineResult {
 
 /** Inputs after Config URLs have been resolved into HTTP clients. */
 export interface ProductSetRun {
+  readonly parameters?: ProductParameters
   readonly range?: ProductPipelineRange
   readonly sourceFolder: string
   readonly relativePath: string
@@ -215,7 +216,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
           const template = await loadProductTemplate(templateRoot)
           if (template.version !== manifest.version) throw new Error('product-pipeline: template.json version does not match manifest')
-          const pages = templateSlots(template)
+          const pages = activeTemplateSlots(template, run.parameters)
           if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model')))) {
             throw new Error('product-pipeline: retry contains an unsupported template page')
           }
@@ -227,6 +228,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           ])]
           const fingerprint = createHash('sha256')
             .update(await readFile(path.join(templateRoot, 'manifest.json')))
+            .update(template.detail?.slots.some(slot => slot[3] === 'parameters') ? JSON.stringify(run.parameters ?? null) : '')
             .update(JSON.stringify([...prepared.article, ...prepared.namedDetails].map(source => [source.name, source.hash])))
             .digest('hex')
           const publication = template.detail === undefined || run.detailFolder === undefined ? undefined
@@ -244,6 +246,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             namedDetails: prepared.namedDetails,
             template,
             templateRoot,
+            ...(run.parameters === undefined ? {} : { parameters: run.parameters }),
             baseName: path.basename(run.sourceFolder),
             stagingRoot: publication?.root ?? run.stagingRoot,
             imageGeneration,

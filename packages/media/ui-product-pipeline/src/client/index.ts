@@ -76,6 +76,18 @@ export async function apply(ctx: Context): Promise<void> {
   }
 
   const listing: ProductPipelineCandidateListing = {
+    parameterHistory: async (relativePath) => {
+      const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+      const response = await remote.parameterHistory(relativePath === undefined ? {} : { relativePath })
+      if (!response.ok) throw new Error(response.error.message)
+      return response.value
+    },
+    saveParameters: async (request) => {
+      const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+      const response = await remote.saveParameters(request)
+      if (!response.ok) throw new Error(response.error.message)
+      return response.value
+    },
     listTemplates: async (force = false): Promise<readonly ProductTemplateChoice[]> => {
       if (!force && templates !== null) return templates
       if (templatePending !== null) return templatePending

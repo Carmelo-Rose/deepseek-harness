@@ -1,0 +1,21 @@
+{
+  "version": "hat-heart-u-v2",
+  "files": {
+    "fixed-09.jpg": {
+      "sha256": "9fbdf3c9b3f4fca388f139ed8d17cd48a04787db1cea2633fd2710140e6e46bb",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "b070ea37a3a1e3985819764b166020fa8a3201051eddad408b62c59ab936542d",
+      "kind": "asset"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "96ca91d09f8dc987747467408e2003e5e8b74bacae7c5aa953859e68cd895b9f",
+      "kind": "template"
+    }
+  }
+}

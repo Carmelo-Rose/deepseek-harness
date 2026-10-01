@@ -8,6 +8,8 @@ English | [中文](media.zh.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
+Product sets carry user-confirmed facts in `ProductParameters`: five strings for code, brand, name, material, and size. Run requests and `productPipeline/job-*` records carry the selected snapshot. The product-pipeline storage domain owns confirmation history, read and saved through its Remote methods; generation never implicitly consumes the latest revision. Blank strings omit image rows, and an entirely blank snapshot omits the hat V2 parameter page.
+
 ## Public types
 
 ```ts type-equiv
@@ -314,6 +316,20 @@ Source: [`packages/media/media-upload/src/index.ts`](../../packages/media/media-
 Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.
 
 ```ts cordis-catalog
+/**
+ * Read confirmed revisions for one product or all products in this source root.
+ * @param request - optional source-relative product folder.
+ * @returns newest-first revisions; rejects unavailable storage or escaping paths.
+ */
+@Remote('parameterHistory') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>
+
+/**
+ * Durably save changed operator facts before the composer draft is confirmed.
+ * @param request - source-relative product folder and complete parameter snapshot.
+ * @returns the new revision, or the latest revision when its facts are identical.
+ */
+@Remote('saveParameters') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>
+
 /**
  * Start one background product-set run and return after the job is admitted.
  * @param request - live Session and product folder/template inputs.

@@ -52,8 +52,8 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:model/selection` | event | `35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc` | [`{ type: "model/selection" }`](#persistence-type-sha256-35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc) |
 | `event:permission/preset` | event | `5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b` | [`{ type: "permission/preset" }`](#persistence-type-sha256-5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b) |
 | `event:plan/mode` | event | `a7cf43ce7c2a4c038feed1885cd7a00d5c6ee2d90a7e0d56b46f78a3e1ca327f` | [`{ type: "plan/mode" }`](#persistence-type-sha256-a7cf43ce7c2a4c038feed1885cd7a00d5c6ee2d90a7e0d56b46f78a3e1ca327f) |
-| `event:productPipeline/job-end` | event | `8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e` | [`{ type: "productPipeline/job-end" }`](#persistence-type-sha256-8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e) |
-| `event:productPipeline/job-start` | event | `4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c` | [`{ type: "productPipeline/job-start" }`](#persistence-type-sha256-4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c) |
+| `event:productPipeline/job-end` | event | `2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86` | [`{ type: "productPipeline/job-end" }`](#persistence-type-sha256-2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86) |
+| `event:productPipeline/job-start` | event | `76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d` | [`{ type: "productPipeline/job-start" }`](#persistence-type-sha256-76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d) |
 | `event:request/context` | event | `37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf` | [`{ type: "request/context" }`](#persistence-type-sha256-37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf) |
 | `event:request/header` | event | `4208123b50df5006b181481ab45fcf1cde807b88d3fd4d340090bc2e202fac41` | [`{ type: "request/header" }`](#persistence-type-sha256-4208123b50df5006b181481ab45fcf1cde807b88d3fd4d340090bc2e202fac41) |
 | `event:sandbox/mode` | event | `516da4cdd6d2f1e5ce488e648578ca51f40e458f707b803e5b24de870e799415` | [`{ type: "sandbox/mode" }`](#persistence-type-sha256-516da4cdd6d2f1e5ce488e648578ca51f40e458f707b803e5b24de870e799415) |
@@ -793,7 +793,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/s
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:191`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:233`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -804,7 +804,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:191`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:189`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:231`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -4891,7 +4891,27 @@ SHA-256: `1d9cb3caa96100b18b1911fa3ff8c751ef6992971a03c5f4d9aefc1a0004a345`
 
 Array of [`PresentedFile`](#persistence-type-sha256-b8fc636a2121df9d8423c242e03c9d23b7ab7c6fdce00e45746932c60b730f97).
 
-<a id="persistence-type-sha256-ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59"></a>
+<a id="persistence-type-sha256-f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7"></a>
+
+<a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductparameters"></a>
+
+<a id="persistence-type-productparameters"></a>
+
+### `ProductParameters`
+
+SHA-256: `f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7`
+
+Sources: [`packages/media/product-pipeline/src/types.ts:18`](../packages/media/product-pipeline/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `brand` | required | `string` |
+| `code` | required | `string` |
+| `material` | required | `string` |
+| `name` | required | `string` |
+| `size` | required | `string` |
+
+<a id="persistence-type-sha256-c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinejobendeventdata"></a>
 
@@ -4899,22 +4919,23 @@ Array of [`PresentedFile`](#persistence-type-sha256-b8fc636a2121df9d8423c242e03c
 
 ### `ProductPipelineJobEndEventData`
 
-SHA-256: `ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59`
+SHA-256: `c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:175`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:217`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `error` | optional | `string` |
 | `failedSlotCount` | required | `number` |
 | `jobId` | required | `string` |
+| `parameters` | optional | [`ProductParameters`](#persistence-type-sha256-f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7) |
 | `publishedRoot` | optional | `string` |
 | `range` | optional | [`union (3 variants)`](#persistence-type-sha256-fb6564675485029ccb05f716bcaf4529d7b52a98b21de9816ef142aeac4ffbe0) |
 | `relativePath` | required | `string` |
 | `status` | required | [`ProductPipelineJobStatus`](#persistence-type-sha256-0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612) |
 | `workflowId` | required | `string` |
 
-<a id="persistence-type-sha256-57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4"></a>
+<a id="persistence-type-sha256-4a4ba1b20aef4d25ca3949f75c131480de90c79aecc806270d33d6eff2e0e35c"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinejobstarteventdata"></a>
 
@@ -4922,13 +4943,14 @@ Sources: [`packages/media/product-pipeline/src/types.ts:175`](../packages/media/
 
 ### `ProductPipelineJobStartEventData`
 
-SHA-256: `57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4`
+SHA-256: `4a4ba1b20aef4d25ca3949f75c131480de90c79aecc806270d33d6eff2e0e35c`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:160`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:200`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `jobId` | required | `string` |
+| `parameters` | optional | [`ProductParameters`](#persistence-type-sha256-f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7) |
 | `range` | optional | [`union (3 variants)`](#persistence-type-sha256-fb6564675485029ccb05f716bcaf4529d7b52a98b21de9816ef142aeac4ffbe0) |
 | `relativePath` | required | `string` |
 | `workflowId` | required | `string` |
@@ -4943,7 +4965,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:160`](../packages/media/
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:172`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:214`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -9049,33 +9071,33 @@ SHA-256: `a7cf43ce7c2a4c038feed1885cd7a00d5c6ee2d90a7e0d56b46f78a3e1ca327f`
 | `time` | required | `number` |
 | `type` | required | `"plan/mode"` |
 
-<a id="persistence-type-sha256-8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e"></a>
+<a id="persistence-type-sha256-2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86"></a>
 
 <a id="persistence-type-eventproductpipelinejob-end"></a>
 
 ### `{ type: "productPipeline/job-end" }`
 
-SHA-256: `8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e`
+SHA-256: `2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineJobEndEventData`](#persistence-type-sha256-ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59) |
+| `data` | required | [`ProductPipelineJobEndEventData`](#persistence-type-sha256-c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"productPipeline/job-end"` |
 
-<a id="persistence-type-sha256-4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c"></a>
+<a id="persistence-type-sha256-76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d"></a>
 
 <a id="persistence-type-eventproductpipelinejob-start"></a>
 
 ### `{ type: "productPipeline/job-start" }`
 
-SHA-256: `4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c`
+SHA-256: `76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineJobStartEventData`](#persistence-type-sha256-57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4) |
+| `data` | required | [`ProductPipelineJobStartEventData`](#persistence-type-sha256-4a4ba1b20aef4d25ca3949f75c131480de90c79aecc806270d33d6eff2e0e35c) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

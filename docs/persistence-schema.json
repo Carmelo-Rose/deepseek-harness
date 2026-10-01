@@ -12947,7 +12947,7 @@
       "kind": "event",
       "event": "productPipeline/job-end",
       "surface": false,
-      "digest": "8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e",
+      "digest": "2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12961,7 +12961,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 12,
+                "type": 13,
                 "optional": true
               },
               {
@@ -12976,7 +12976,7 @@
               },
               {
                 "name": "type",
-                "type": 13,
+                "type": 14,
                 "optional": false
               }
             ],
@@ -13001,13 +13001,18 @@
                 "optional": false
               },
               {
+                "name": "parameters",
+                "type": 4,
+                "optional": true
+              },
+              {
                 "name": "publishedRoot",
                 "type": 2,
                 "optional": true
               },
               {
                 "name": "range",
-                "type": 4,
+                "type": 5,
                 "optional": true
               },
               {
@@ -13017,7 +13022,7 @@
               },
               {
                 "name": "status",
-                "type": 8,
+                "type": 9,
                 "optional": false
               },
               {
@@ -13037,11 +13042,42 @@
             "type": "number"
           },
           {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "brand",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "material",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "union",
             "types": [
-              5,
               6,
-              7
+              7,
+              8
             ]
           },
           {
@@ -13059,9 +13095,9 @@
           {
             "kind": "union",
             "types": [
-              9,
               10,
-              11
+              11,
+              12
             ]
           },
           {
@@ -13092,7 +13128,7 @@
       "kind": "event",
       "event": "productPipeline/job-start",
       "surface": false,
-      "digest": "4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c",
+      "digest": "76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d",
       "schema": {
         "root": 0,
         "nodes": [
@@ -13106,22 +13142,22 @@
               },
               {
                 "name": "ignorable",
-                "type": 7,
+                "type": 8,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 8,
+                "type": 9,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 8,
+                "type": 9,
                 "optional": false
               },
               {
                 "name": "type",
-                "type": 9,
+                "type": 10,
                 "optional": false
               }
             ],
@@ -13136,8 +13172,13 @@
                 "optional": false
               },
               {
-                "name": "range",
+                "name": "parameters",
                 "type": 3,
+                "optional": true
+              },
+              {
+                "name": "range",
+                "type": 4,
                 "optional": true
               },
               {
@@ -13158,11 +13199,42 @@
             "type": "string"
           },
           {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "brand",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "material",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "union",
             "types": [
-              4,
               5,
-              6
+              6,
+              7
             ]
           },
           {
@@ -24136,7 +24208,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStatus"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:172"
+        "packages/media/product-pipeline/src/types.ts:214"
       ]
     },
     {
@@ -24768,6 +24840,11 @@
       "sources": []
     },
     {
+      "digest": "2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "2aad1179f957631477b582e57cd8f538cb82618fc3fb816bde1171154235b065",
       "names": [],
       "sources": []
@@ -25243,6 +25320,15 @@
       "sources": []
     },
     {
+      "digest": "4a4ba1b20aef4d25ca3949f75c131480de90c79aecc806270d33d6eff2e0e35c",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:200"
+      ]
+    },
+    {
       "digest": "4a9bef9f27a942520cc2279ca7dd3082556e4bff543f66b5c0333e1bbed1cd86",
       "names": [
         "packages/subagent/subagent/src/continuation-messages.ts#AgentMessageSource"
@@ -25399,11 +25485,6 @@
       "sources": []
     },
     {
-      "digest": "4f10491fa2baa4840767234a0fd24a9b519dcb1292758c083428a1aecd15d55c",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "4f507598cf476214aa7646ce7841a7064a9dcb05d0a1eaaefaf79c2b738f160f",
       "names": [],
       "sources": []
@@ -25542,15 +25623,6 @@
       "digest": "57f3f606ff8b6c84d9c443faace9d1dd10cca0354f37a4f515ef075f7c351b90",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "57ffd4786b50ada436250c765da009671ca04768007de5491ed7923d6112e1e4",
-      "names": [
-        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
-      ],
-      "sources": [
-        "packages/media/product-pipeline/src/types.ts:160"
-      ]
     },
     {
       "digest": "58015da1c1950a66daf66ae24913d6a1fc6d1d9ac441b155f8847f7f8584ba8e",
@@ -26073,6 +26145,11 @@
       "sources": []
     },
     {
+      "digest": "76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "772497036235f6abe58d6eca1eb0e69f04b51f12dcbf21a41793d76e31768f96",
       "names": [],
       "sources": []
@@ -26257,11 +26334,6 @@
     },
     {
       "digest": "831b83c322dcb01fe260137433c73cd7cfcedceb06ba464a8c399fa087629277",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "8326830f28a9becd260d280f70c013b838344141e008df73dd44eff450457f7e",
       "names": [],
       "sources": []
     },
@@ -27324,6 +27396,15 @@
       "sources": []
     },
     {
+      "digest": "c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:217"
+      ]
+    },
+    {
       "digest": "c5228b7a55498d84f529591744a0ab26e0b93ade18a70a26db1377a1ecfa6b49",
       "names": [],
       "sources": []
@@ -27844,15 +27925,6 @@
       "sources": []
     },
     {
-      "digest": "ef6e67a5ae84491cdd34dbc9ee11c33bc468753ec4d5e19e6a8d68e3b6766f59",
-      "names": [
-        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
-      ],
-      "sources": [
-        "packages/media/product-pipeline/src/types.ts:175"
-      ]
-    },
-    {
       "digest": "f05fb85e715af4ab4de0b6ba111166dd0435bd8bb74a0fa0f32b9d174113fc7c",
       "names": [],
       "sources": []
@@ -27981,6 +28053,15 @@
       "digest": "f6afe41e3926f422fe849debe90819fddd739f0f59e20be9c71018b9554a7f09",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductParameters"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:18"
+      ]
     },
     {
       "digest": "f6cb462f808309e315fea634f1ed86268b8346bbcee6774d9097ca6eed7ac1f8",

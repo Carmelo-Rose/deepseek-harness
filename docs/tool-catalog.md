@@ -2747,13 +2747,42 @@ Start one product-set image pipeline for a relative product folder under the Hos
         "all"
       ]
     },
+    "parameters": {
+      "type": "object",
+      "description": "Copy the user-confirmed parameters object exactly. Never guess facts or read parameter history for this run. Empty strings hide fields; all empty or omitted skips the parameter page.",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "brand": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "material": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "brand",
+        "name",
+        "material",
+        "size"
+      ]
+    },
     "relativePath": {
       "type": "string",
       "description": "Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`)."
     },
     "workflowId": {
       "type": "string",
-      "description": "Template bundle id under templatesDir. Defaults to hat-62604171-v1."
+      "description": "Template bundle id under templatesDir. Defaults to hat-62604171-v2."
     },
     "onlyMain": {
       "type": "array",

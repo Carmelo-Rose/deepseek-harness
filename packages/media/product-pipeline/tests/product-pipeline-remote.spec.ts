@@ -134,7 +134,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['start', 'cancel', 'listCandidates', 'listTemplates'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -168,7 +168,7 @@ describe('productPipeline Remote', () => {
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
     const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
-    expect(listed).toContain('hat-heart-u-v1')
+    expect(listed).toContain('hat-heart-u-v2')
     expect(listed).not.toContain('hat-62604171-v1')
   })
 
@@ -254,7 +254,7 @@ describe('productPipeline Remote', () => {
     expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1' }))
       .toEqual({ kind: 'success', text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' })
     expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({
-      relativePath: 'sku-1', workflowId: 'hat-62604171-v1',
+      relativePath: 'sku-1', workflowId: 'hat-62604171-v2',
     }))
     expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1 hat-62604171-v1 extra' }))
       .toEqual({ kind: 'error', text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' })
@@ -386,4 +386,28 @@ describe('productPipeline Remote', () => {
       error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string },
     })
   })
+})
+
+
+it('records the admitted parameter snapshot even when the caller changes its object later', async () => {
+  const sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-parameter-admission-'))
+  let ctx: Context | undefined
+  try {
+    const mounted = await mount({ sourceRoot, detailRoot: join(sourceRoot, 'detail') })
+    ctx = mounted.ctx
+    const current = session()
+    mounted.sessions.add(current.value)
+    const run = vi.spyOn(mounted.ctx.productPipeline, 'run').mockResolvedValue(result())
+    const parameters = { code: '123', brand: '', name: '', material: '棉', size: '' }
+    const started = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v2', parameters })
+    expect(started.ok).toBe(true)
+    parameters.material = '羊毛'
+    expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({ parameters: { code: '123', brand: '', name: '', material: '棉', size: '' } }))
+    await Promise.resolve()
+    expect(current.append).toHaveBeenCalledWith('productPipeline/job-end', expect.objectContaining({ parameters: { code: '123', brand: '', name: '', material: '棉', size: '' } }))
+    run.mockRestore()
+  } finally {
+    await ctx?.fiber.dispose()
+    rmSync(sourceRoot, { recursive: true, force: true })
+  }
 })

@@ -2650,7 +2650,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:106`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:110`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -4214,7 +4214,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-product-pipeline`
 
 - `inject`: `tools` · `productPipeline`
-- `source`: [`packages/media/tool-product-pipeline/src/index.ts:31`](../packages/media/tool-product-pipeline/src/index.ts)
+- `source`: [`packages/media/tool-product-pipeline/src/index.ts:32`](../packages/media/tool-product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `product_set` tool. */

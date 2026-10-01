@@ -1980,6 +1980,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
     methods: [
       {
+        signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
+        description: 'Read confirmed revisions for one product or all products in this source root.',
+        parameters: [{ name: 'request', description: 'optional source-relative product folder.' }],
+        returns: 'newest-first revisions; rejects unavailable storage or escaping paths.',
+      },
+      {
+        signature: '@Remote(\'saveParameters\') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>',
+        description: 'Durably save changed operator facts before the composer draft is confirmed.',
+        parameters: [{ name: 'request', description: 'source-relative product folder and complete parameter snapshot.' }],
+        returns: 'the new revision, or the latest revision when its facts are identical.',
+      },
+      {
         signature: '@Remote(\'start\') start(request: ProductPipelineStartRequest): ProductPipelineStartResult',
         description: 'Start one background product-set run and return after the job is admitted.',
         parameters: [{ name: 'request', description: 'live Session and product folder/template inputs.' }],
@@ -6724,6 +6736,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductEventMap {\n    desktop_app_launch: Record<string, never>;\n    auth_page_view: Record<string, never>;\n    auth_page_click: {\n        button_name: \'sign_in\' | \'api-key\';\n    };\n    api_key_save_click: Record<string, never>;\n    onboarding_page_view: {\n        page_name: OnboardingPage;\n    };\n    onboarding_page_click: {\n        page_name: OnboardingPage;\n        button_name: \'next\' | \'back\' | \'skip\' | \'charge\' | \'later\' | \'continue\';\n        selected_content?: \'office\' | \'code\' | \'code_office\' | \'focus_result\' | \'key_detail\' | \'full_process\';\n    };\n    onboarding_popup_view: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n    };\n    onboarding_popup_click: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n        button_name: \'charge\' | \'know\' | \'enter\' | \'setting\' | \'close\';\n    };\n    desktop_upgrade_click: Record<string, never>;\n    desktop_upgrade_download_result: {\n        is_success: boolean;\n        error_reason?: string;\n    };\n    desktop_upgrade_install_restart_click: Record<string, never>;\n    send_button_click: {\n        session_id?: SessionId;\n        model_name?: string;\n        thinking_effort?: string;\n        run_mode: \'plan\' | \'goal\' | \'default\';\n        msg_type: \'default\' | \'steer\' | \'queue\';\n    };\n    model_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: string;\n    };\n    thinking_level_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: str /* …truncated — full shape in source */',
   },
   {
+    name: 'ProductParameterHistory',
+    declaration: 'export interface ProductParameterHistory {\n    readonly relativePath: string;\n    readonly versions: readonly ProductParameterVersion[];\n}',
+  },
+  {
+    name: 'ProductParameterHistoryRequest',
+    declaration: 'export interface ProductParameterHistoryRequest {\n    readonly relativePath?: string;\n}',
+  },
+  {
+    name: 'ProductParameters',
+    declaration: 'export interface ProductParameters {\n    readonly code: string;\n    readonly brand: string;\n    readonly name: string;\n    readonly material: string;\n    readonly size: string;\n}',
+  },
+  {
+    name: 'ProductParameterSaveRequest',
+    declaration: 'export interface ProductParameterSaveRequest {\n    readonly relativePath: string;\n    readonly parameters: ProductParameters;\n}',
+  },
+  {
+    name: 'ProductParameterVersion',
+    declaration: 'export interface ProductParameterVersion {\n    readonly id: ProductParameterVersionId;\n    readonly confirmedAt: number;\n    readonly parameters: ProductParameters;\n}',
+  },
+  {
+    name: 'ProductParameterVersionId',
+    declaration: 'export type ProductParameterVersionId = Branded<\'ProductParameterVersionId\'>;',
+  },
+  {
     name: 'ProductPipelineCancelRequest',
     declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
   },
@@ -6781,7 +6817,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineRequest',
-    declaration: 'export interface ProductPipelineRequest {\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineResult',
@@ -6793,7 +6829,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineStartRequest',
-    declaration: 'export interface ProductPipelineStartRequest {\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineStartResult',
@@ -6813,7 +6849,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductTemplateChoice',
-    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n}',
+    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n    readonly parameterPage?: {\n        readonly width: number;\n        readonly height: number;\n    };\n}',
   },
   {
     name: 'ProductTemplateTaxon',
