@@ -40,7 +40,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节——点击展开</summary>
 
-客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段只做两件事：接管共享的 composer 工具焦点、打开来源菜单——它刻意不写草稿也不弹任何对话框，这样手上是链接的用户就不会被一个没人要的文件选择器打断。聚焦态是一个 `ModeChip`，它的 target 分段就是该菜单的锚点：文件行在对话框所需的这次点击手势内调用工具行的 `pickAttachments()` owner prop；链接行把菜单行换成粘贴框，粘贴的文本先过 `extractShareUrl()`，再由 `inputActions.setDraft()` 写成请求。选定的来源留在 chip 上，可以不退出模式直接改；不持久化任何状态，也不提交消息。
+客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段只做两件事：接管共享的 composer 工具焦点、打开来源菜单——它刻意不写草稿也不弹任何对话框，这样手上是链接的用户就不会被一个没人要的文件选择器打断。聚焦态是一个 `ModeChip`，它的 target 分段就是该菜单的锚点：文件行在对话框所需的这次点击手势内调用工具行的 `pickAttachments()` owner prop；链接行把菜单行换成粘贴框，粘贴的文本先过 `extractShareUrl()`，再由 `inputActions.setDraft()` 写成请求。选定的来源留在 chip 上，可以不退出模式直接改。取消文件选择器时，模式和已写入的请求保持不变。chip 会记住自己最后写入的那条请求（文件文案或链接文案）。退出时，仅当草稿仍与这条请求完全一致才通过 `inputActions.setDraft('')` 清空，这样被放弃的请求不会残留在持久化的 Conversation 草稿里，用户编辑过的文本则保持原样。除了当前挂载的界面状态，chip 不保存其他状态，也不提交消息。
 
 </details>
 

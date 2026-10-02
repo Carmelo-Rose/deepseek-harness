@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import type { ComposerTool, InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerTool, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -62,6 +62,12 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
   }
 }
 
+/** Input-machine snapshot carrying only the draft, the one field this chip reads. */
+function inputSelector(draft: string) {
+  const state = { draft } as InputState
+  return <S,>(select: (input: InputState) => S): S => select(state)
+}
+
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SessionId('video-to-prompt-chip'),
@@ -70,7 +76,7 @@ const standard = {
   useConversation: unused,
   useChat: unused,
   useTrajectory: unused,
-  useInput: unused,
+  useInput: inputSelector(''),
   inputActions: makeInputActions(() => undefined, () => undefined),
   useSessions: unused,
   useSessionStatus: unused,
@@ -251,6 +257,114 @@ describe('VideoToPromptChip', () => {
     // needs the click itself as its user gesture.
     expect(pickAttachments).not.toHaveBeenCalled()
     expect(setDraft).not.toHaveBeenCalled()
+  })
+})
+
+describe('VideoToPromptChip exit', () => {
+  const SHARE_URL = 'https://v.douyin.com/bNVnPiXfrJg/'
+
+  /**
+   * Render the chip over a live draft: `setDraft` is the composer write that
+   * also feeds the persisted Conversation draft mirror, so `writes` is what a
+   * refresh would restore. The picker never resolves, standing in for a
+   * cancelled file dialog.
+   */
+  function renderWithDraft(initialDraft = '') {
+    const writes: string[] = []
+    const setFocus = vi.fn()
+    let typeDraft: (text: string) => void = () => undefined
+    function Harness() {
+      const [draft, setDraftState] = useState(initialDraft)
+      const [focusedId, setFocusedId] = useState<string | null>(null)
+      typeDraft = setDraftState
+      const props = {
+        ...standard,
+        useInput: inputSelector(draft),
+        inputActions: makeInputActions((text) => {
+          writes.push(text)
+          setDraftState(text)
+        }, () => undefined),
+        pickAttachments: () => undefined,
+        useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
+        useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+        setFocus: (id: string | null) => {
+          setFocus(id)
+          setFocusedId(id)
+        },
+        t,
+      } satisfies VideoToPromptChipProps
+      return <><output data-testid="draft">{draft}</output><VideoToPromptChip {...props} /></>
+    }
+    render(<Harness />)
+    return { writes, setFocus, typeDraft: (text: string) => { act(() => { typeDraft(text) }) } }
+  }
+
+  function chooseFile(): void {
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('选择本地文件'))
+  }
+
+  function chooseLink(): void {
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('粘贴分享链接'))
+    fireEvent.change(screen.getByLabelText('视频分享链接'), { target: { value: SHARE_URL } })
+    fireEvent.click(screen.getByText('用这个链接'))
+  }
+
+  it('keeps the mode and its drafted request when the file picker is cancelled', () => {
+    renderWithDraft()
+
+    chooseFile()
+
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.file'])
+    expect(screen.getByRole('button', { name: '退出视频反推' })).toBeTruthy()
+  })
+
+  it('clears the untouched file request through the persisted draft write on exit', () => {
+    const { writes, setFocus } = renderWithDraft()
+    chooseFile()
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([zh['chip.draft.file'], ''])
+    expect(screen.getByTestId('draft').textContent).toBe('')
+    expect(setFocus).toHaveBeenLastCalledWith(null)
+    expect(screen.getByRole('button', { name: '打开视频反推' })).toBeTruthy()
+  })
+
+  it('clears the untouched link request, URL included, on exit', () => {
+    const { writes } = renderWithDraft()
+    chooseLink()
+    const linkDraft = t('chip.draft.link', { url: SHARE_URL })
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([linkDraft, ''])
+    expect(screen.getByTestId('draft').textContent).toBe('')
+  })
+
+  it('leaves text the user edited in place on exit', () => {
+    const { writes, setFocus, typeDraft } = renderWithDraft()
+    chooseFile()
+    const edited = `${zh['chip.draft.file']} 重点看转场`
+    typeDraft(edited)
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([zh['chip.draft.file']])
+    expect(screen.getByTestId('draft').textContent).toBe(edited)
+    expect(setFocus).toHaveBeenLastCalledWith(null)
+  })
+
+  it('does not touch the draft on exit when no source was chosen', () => {
+    // The user's own text equals no request this chip wrote, so it survives.
+    const { writes } = renderWithDraft(zh['chip.draft.file'])
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([])
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.file'])
   })
 })
 

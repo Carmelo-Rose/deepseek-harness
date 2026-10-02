@@ -29,10 +29,11 @@ const SOURCE_FILE = 'file'
  * row opens the composer's own picker inside that click (the gesture the
  * dialog needs); picking the link row swaps the menu for a paste field, which
  * is what keeps a share link from being interrupted by a file dialog nobody
- * asked for.
+ * asked for. Exiting takes back the request the chip drafted, unless the
+ * user has changed it.
  */
 export function VideoToPromptChip({
-  inputActions, pickAttachments, useToolFocus, setFocus, t,
+  inputActions, useInput, pickAttachments, useToolFocus, setFocus, t,
 }: VideoToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === VIDEO_TO_PROMPT_TOOL_ID
@@ -40,10 +41,21 @@ export function VideoToPromptChip({
   // Non-null while the link field has replaced the two source rows.
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const [source, setSource] = useState<VideoSource | null>(null)
+  // The exact request this chip last wrote (file or link copy, the link one
+  // carrying its URL), so exit can tell it apart from text the user typed.
+  const [prefill, setPrefill] = useState<string | null>(null)
+  // Select the comparison, not the draft, so typing does not re-render the chip.
+  const draftIsPrefill = useInput(state => prefill !== null && state.draft === prefill)
 
   const close = (): void => {
     setOpen(false)
     setLinkDraft(null)
+  }
+
+  /** Replace the draft with this chip's request and remember it for exit. */
+  const writeDraft = (text: string): void => {
+    setPrefill(text)
+    inputActions.setDraft(text)
   }
 
   const chooseFile = (): void => {
@@ -51,7 +63,7 @@ export function VideoToPromptChip({
     // the LLM layer resolves the durable ref to an execution-world path, which
     // is what the model passes as `videoPath`.
     setSource(SOURCE_FILE)
-    inputActions.setDraft(t('chip.draft.file'))
+    writeDraft(t('chip.draft.file'))
     close()
     pickAttachments()
   }
@@ -60,7 +72,7 @@ export function VideoToPromptChip({
     const url = extractShareUrl(linkDraft ?? '')
     if (url === '') return
     setSource(SOURCE_LINK)
-    inputActions.setDraft(t('chip.draft.link', { url }))
+    writeDraft(t('chip.draft.link', { url }))
     close()
   }
 
@@ -158,8 +170,13 @@ export function VideoToPromptChip({
       <ModeChip.Exit
         label={t('chip.close.aria')}
         onClick={() => {
+          // Only an untouched request is taken back: edited text is the
+          // user's. The draft write mirrors into the persisted Conversation
+          // draft, so a refresh does not restore the abandoned request.
+          if (draftIsPrefill) inputActions.setDraft('')
           close()
           setSource(null)
+          setPrefill(null)
           setFocus(null)
         }}
       />
