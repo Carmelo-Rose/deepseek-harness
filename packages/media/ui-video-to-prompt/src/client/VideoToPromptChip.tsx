@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ComposerToolChipInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
 import { extractShareUrl } from './share-link.ts'
@@ -30,7 +30,7 @@ const SOURCE_FILE = 'file'
  * dialog needs); picking the link row swaps the menu for a paste field, which
  * is what keeps a share link from being interrupted by a file dialog nobody
  * asked for. Exiting takes back the request the chip drafted, unless the
- * user has changed it.
+ * user has changed it, and the video(s) this chip's own pick attached.
  */
 export function VideoToPromptChip({
   inputActions, useInput, pickAttachments, useToolFocus, setFocus, t,
@@ -46,6 +46,9 @@ export function VideoToPromptChip({
   const [prefill, setPrefill] = useState<string | null>(null)
   // Select the comparison, not the draft, so typing does not re-render the chip.
   const draftIsPrefill = useInput(state => prefill !== null && state.draft === prefill)
+  // Attachments this chip's own picks added; anything attached another way is
+  // not ours to remove.
+  const picked = useRef<PickedAttachments[]>([])
 
   const close = (): void => {
     setOpen(false)
@@ -65,7 +68,7 @@ export function VideoToPromptChip({
     setSource(SOURCE_FILE)
     writeDraft(t('chip.draft.file'))
     close()
-    pickAttachments()
+    pickAttachments((batch) => { picked.current.push(batch) })
   }
 
   const chooseLink = (): void => {
@@ -77,6 +80,10 @@ export function VideoToPromptChip({
   }
 
   const activate = (): void => {
+    // A fresh entry owns only what it picks from here on: an earlier visit
+    // that ended some other way (another tool took the row) handed its
+    // attachments to the user.
+    picked.current = []
     setFocus(VIDEO_TO_PROMPT_TOOL_ID)
     setOpen(true)
   }
@@ -174,6 +181,10 @@ export function VideoToPromptChip({
           // user's. The draft write mirrors into the persisted Conversation
           // draft, so a refresh does not restore the abandoned request.
           if (draftIsPrefill) inputActions.setDraft('')
+          // The picked video belongs to the abandoned request too: leaving it
+          // would keep Send enabled for a video with no prompt.
+          for (const batch of picked.current) batch.remove()
+          picked.current = []
           close()
           setSource(null)
           setPrefill(null)

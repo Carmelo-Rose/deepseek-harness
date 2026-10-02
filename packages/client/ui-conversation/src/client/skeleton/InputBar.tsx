@@ -29,7 +29,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComposerBarProps } from '../contract/slots.ts'
+import type { ComposerBarProps, PickedAttachments } from '../contract/slots.ts'
 import { DraftEditor } from '../contract/input-editor.ts'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeymap, installDraftWheel,
@@ -243,18 +243,43 @@ export const InputBar = memo(function InputBar({
   const canAcceptDrop = subagent === null && !locked && !machineBusy && addFiles !== undefined
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  // The composer tool that opened the picker, waiting for what its pick adds.
+  // Any other opener (plus menu row, keyboard shortcut) clicks the same input
+  // without arming, which drops the claim, so a later pick is never credited
+  // to a tool whose own dialog was cancelled.
+  const toolPick = useRef<((picked: PickedAttachments) => void) | null>(null)
+  const toolPickArming = useRef(false)
+  const onPickerClick = (): void => {
+    if (!toolPickArming.current) toolPick.current = null
+  }
   const onPickFiles = (e: ChangeEvent<HTMLInputElement>): void => {
     const picked = e.target.files === null ? [] : [...e.target.files]
+    const onPicked = toolPick.current
+    toolPick.current = null
     // Reset so picking the same file again re-fires the change event.
     e.target.value = ''
-    if (picked.length > 0) intakeFiles(picked)
+    if (picked.length === 0) return
+    // Intake publishes synchronously, so the ids that appear across this one
+    // call are exactly the attachments this batch became.
+    const before = new Set(keyboard?.snapshot.attachmentIds ?? [])
+    intakeFiles(picked)
+    if (onPicked === null) return
+    const ids = (keyboard?.snapshot.attachmentIds ?? []).filter(id => !before.has(id))
+    if (ids.length === 0) return
+    onPicked({ ids, remove: () => { for (const id of ids) removeAttachment?.(id) } })
   }
   const attachDisabled = subagent !== null || locked || machineBusy || addFiles === undefined
   // Composer-tool entries open the same intake as the menu row, so a tool that
   // needs an image (reverse-prompt) invites the file straight from its chip.
-  const pickAttachments = useCallback((): void => {
+  const pickAttachments = useCallback((onPicked?: (picked: PickedAttachments) => void): void => {
     if (subagent !== null || locked || machineBusy || addFiles === undefined) return
-    fileInputRef.current?.click()
+    toolPick.current = onPicked ?? null
+    toolPickArming.current = true
+    try {
+      fileInputRef.current?.click()
+    } finally {
+      toolPickArming.current = false
+    }
   }, [subagent, locked, machineBusy, addFiles])
 
   // The keymap handlers read live bar state through this ref so the editor
@@ -493,6 +518,7 @@ export const InputBar = memo(function InputBar({
               multiple
               disabled={subagent !== null}
               hidden
+              onClick={onPickerClick}
               onChange={onPickFiles}
             />
             <div className={css.modes}>

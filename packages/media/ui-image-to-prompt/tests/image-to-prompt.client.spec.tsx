@@ -8,7 +8,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import type { ComposerTool, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ComposerTool, InputActions, InputState, PickedAttachments,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -194,17 +196,25 @@ describe('ImageToPromptChip exit', () => {
   /**
    * Render the chip over a live draft: `setDraft` is the composer write that
    * also feeds the persisted Conversation draft mirror, so `writes` is what a
-   * refresh would restore. The picker never resolves, standing in for a
-   * cancelled file dialog.
+   * refresh would restore. `rail` is the composer's attachment list, holding
+   * one attachment the user added themselves. The picker resolves only when a
+   * test calls `settlePick`; otherwise it stands in for a cancelled dialog.
    */
   function renderWithDraft() {
     const writes: string[] = []
     const setFocus = vi.fn()
     let typeDraft: (text: string) => void = () => undefined
+    let onPicked: ((picked: PickedAttachments) => void) | undefined
+    let setRail: (update: (current: readonly string[]) => readonly string[]) => void = () => undefined
+    let moveFocus: (id: string | null) => void = () => undefined
     function Harness() {
+      // The composer's attachment rail; the user's own attachment is already there.
+      const [rail, setRailState] = useState<readonly string[]>(['user-1'])
+      setRail = setRailState
       const [draft, setDraftState] = useState('')
       const [focusedId, setFocusedId] = useState<string | null>(null)
       typeDraft = setDraftState
+      moveFocus = setFocusedId
       const props = {
         ...standard,
         useInput: inputSelector(draft),
@@ -212,7 +222,7 @@ describe('ImageToPromptChip exit', () => {
           writes.push(text)
           setDraftState(text)
         }, () => undefined),
-        pickAttachments: () => undefined,
+        pickAttachments: (callback?: (picked: PickedAttachments) => void) => { onPicked = callback },
         useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
         useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
         setFocus: (id: string | null) => {
@@ -221,10 +231,24 @@ describe('ImageToPromptChip exit', () => {
         },
         t,
       } satisfies ImageToPromptChipProps
-      return <><output data-testid="draft">{draft}</output><ImageToPromptChip {...props} /></>
+      return <><output data-testid="draft">{draft}</output><output data-testid="rail">{rail.join(',')}</output><ImageToPromptChip {...props} /></>
     }
     render(<Harness />)
-    return { writes, setFocus, typeDraft: (text: string) => { act(() => { typeDraft(text) }) } }
+    const removals: ReturnType<typeof vi.fn>[] = []
+    /** The dialog settles: the composer attaches these ids and reports them to the picking chip. */
+    const settlePick = (...ids: string[]): void => {
+      act(() => { setRail(current => [...current, ...ids]) })
+      const remove = vi.fn(() => { setRail(current => current.filter(id => !ids.includes(id))) })
+      removals.push(remove)
+      onPicked?.({ ids: ids as unknown as PickedAttachments['ids'], remove })
+    }
+    return {
+      writes, setFocus, removals, settlePick,
+      rail: () => screen.getByTestId('rail').textContent,
+      /** Another composer tool takes (or releases) the row without this chip's exit. */
+      moveFocus: (id: string | null) => { act(() => { moveFocus(id) }) },
+      typeDraft: (text: string) => { act(() => { typeDraft(text) }) },
+    }
   }
 
   it('keeps the mode and its drafted request when the file picker is cancelled', () => {
@@ -246,6 +270,45 @@ describe('ImageToPromptChip exit', () => {
     expect(screen.getByTestId('draft').textContent).toBe('')
     expect(setFocus).toHaveBeenLastCalledWith(null)
     expect(screen.getByRole('button', { name: '打开图片反推' })).toBeTruthy()
+  })
+
+  it('takes back the image its own pick attached on exit and keeps the user\'s attachment', () => {
+    const { removals, settlePick, rail } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+    settlePick('picked-1')
+    expect(rail()).toBe('user-1,picked-1')
+
+    fireEvent.click(screen.getByRole('button', { name: '退出图片反推' }))
+
+    expect(removals).toHaveLength(1)
+    expect(removals[0]).toHaveBeenCalledTimes(1)
+    expect(rail()).toBe('user-1')
+    expect(screen.getByTestId('draft').textContent).toBe('')
+  })
+
+  it('removes no attachment on exit when the picker was cancelled', () => {
+    const { removals, rail } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '退出图片反推' }))
+
+    expect(removals).toHaveLength(0)
+    expect(rail()).toBe('user-1')
+  })
+
+  it('forgets an earlier visit\'s pick once the mode is entered again', () => {
+    // Leaving through another tool hands the picked attachment to the user.
+    const { removals, settlePick, rail, moveFocus } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+    settlePick('picked-1')
+    moveFocus('other-tool')
+    moveFocus(null)
+
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+    fireEvent.click(screen.getByRole('button', { name: '退出图片反推' }))
+
+    expect(removals[0]).not.toHaveBeenCalled()
+    expect(rail()).toBe('user-1,picked-1')
   })
 
   it('leaves text the user edited in place on exit', () => {
