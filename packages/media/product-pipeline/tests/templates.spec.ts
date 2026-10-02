@@ -124,6 +124,13 @@ it('refuses to hash a bundle whose template.json is not an object', async () => 
   await expect(computeTemplateManifest(root)).rejects.toThrow('template.json is not an object')
 })
 
+it('refuses to hash a bundle whose template.json holds CRLF line endings', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
+  await writeFile(join(root, 'template.json'), '{\r\n  "version": "hat-crlf-v1"\r\n}\r\n')
+
+  await expect(computeTemplateManifest(root)).rejects.toThrow('template.json is not LF')
+})
+
 it('refuses a catalog that labels one shelf id two different ways', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
   await shelve(root, 'shomarne-cap-v1', SHOMARNE, CAP)

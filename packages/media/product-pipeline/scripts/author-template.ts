@@ -3,7 +3,9 @@
  *
  * `--hash <bundle>` rewrites `manifest.json` from the files on disk and then
  * loads the bundle the way the runtime does, so a hand-edited `template.json`
- * fails here rather than at the operator's first run.
+ * fails here rather than at the operator's first run. It refuses a
+ * `template.json` that holds CRLF: Git commits that file as LF, so a digest of
+ * the CRLF bytes is already stale in the commit that records it.
  *
  * `--from-published <images>` reads a finished detail set — the sets under
  * `<detailRoot>\【备份】\<货号>-<风格>\images` are the reference styles — and

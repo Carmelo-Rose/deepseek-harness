@@ -405,8 +405,13 @@ export function assertTemplateServesRange(
  * The authoring path for a new shelf entry: the bundle is only loadable once
  * `manifest.json` carries a current digest of every file beside it, so the
  * digests are computed here rather than by hand.
+ *
+ * `template.json` must already hold LF bytes. `* text=auto eol=lf` rewrites it
+ * to LF when the bundle is committed, so a digest taken from a CRLF working
+ * copy records the pre-commit bytes and fails validation on every checkout.
  * @param root - template bundle directory; its `template.json` supplies the version.
  * @returns the manifest to write as `manifest.json`.
+ * @throws when `template.json` is not an object or contains a carriage return.
  */
 export async function computeTemplateManifest(root: string): Promise<TemplateManifest> {
   const raw: unknown = JSON.parse(await readFile(path.join(root, 'template.json'), 'utf8'))
@@ -422,8 +427,12 @@ export async function computeTemplateManifest(root: string): Promise<TemplateMan
   const files: Record<string, { sha256: string; kind: string }> = {}
   for (const entry of entries) {
     if (!entry.isFile() || entry.name === 'manifest.json') continue
+    const bytes = await readFile(path.join(root, entry.name))
+    if (entry.name === 'template.json' && bytes.includes(0x0d)) {
+      throw new Error('product-pipeline: template.json is not LF; convert it before hashing')
+    }
     files[entry.name] = {
-      sha256: createHash('sha256').update(await readFile(path.join(root, entry.name))).digest('hex'),
+      sha256: createHash('sha256').update(bytes).digest('hex'),
       kind: previous[entry.name]?.kind ?? (entry.name === 'template.json' ? 'template' : 'asset'),
     }
   }
