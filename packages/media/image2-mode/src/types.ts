@@ -42,9 +42,9 @@ export const IMAGE2_MODEL_CHOICES = [
 /** One model the Image2 UI offers. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
-/** Fixed comparison models offered only through the reference-model entitlement. */
+/** Eligible comparison models; each run selects one GPT model and all three Nano models. */
 export const IMAGE2_REFERENCE_MODEL_CHOICES = [
-  'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
+  'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
 ] as const
 
 /** One hidden reference model the Image2 comparison run may call. */
@@ -365,8 +365,17 @@ export type Image2JobEventSlot = Omit<Image2JobSlot, 'model'> & {
 }
 
 /** Image2 job checkpoint stored in the Session log. */
-export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots'> & {
+export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots' | 'referenceModels'> & {
   readonly slots: readonly Image2JobEventSlot[]
+  /** Original reference choices, retained for older readers. */
+  readonly referenceModels?: readonly Image2ReferenceModelResultV1[]
+  /** Reference results including GPT Image 2.5; absent on original reference runs. */
+  readonly referenceModelsV2?: readonly Image2ReferenceModelResult[]
+}
+
+/** Reference result models accepted by the original persisted field. */
+type Image2ReferenceModelResultV1 = Omit<Image2ReferenceModelResult, 'model'> & {
+  readonly model: Exclude<Image2ReferenceModelChoice, 'gpt-image-2.5'>
 }
 
 /** Independent state and committed image for one hidden reference model. */
@@ -397,7 +406,7 @@ export interface Image2JobEventData {
   readonly model?: Image2JobEventModelV1
   /** Model choices added after the original event vocabulary. */
   readonly modelV2?: Image2ModelSelection
-  /** Whether this run also called all four fixed reference models. */
+  /** Whether this run also called four reference models, with GPT Image 2/2.5 opposite the primary. */
   readonly includeReferenceModels?: boolean
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
@@ -421,6 +430,7 @@ export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 
  */
 export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEventData {
   const { model, snapshot, ...fields } = value
+  const { referenceModels, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const { model: slotModel, ...slotFields } = slot
     return Object.freeze({ ...slotFields, ...jobEventModelFields(slotModel) })
@@ -428,7 +438,11 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
   return Object.freeze({
     ...fields,
     ...jobEventModelFields(model),
-    snapshot: Object.freeze({ ...snapshot, slots: Object.freeze(slots) }),
+    snapshot: Object.freeze({
+      ...snapshotFields,
+      ...jobEventReferenceFields(referenceModels),
+      slots: Object.freeze(slots),
+    }),
   })
 }
 
@@ -439,22 +453,40 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
  */
 export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
   const { model, modelV2, snapshot, ...fields } = data
+  const { referenceModels, referenceModelsV2, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const { model: slotModel, modelV2: slotModelV2, ...slotFields } = slot
     const selection = image2ModelSelectionOf(slotModelV2) ?? image2ModelSelectionOf(slotModel)
     return Object.freeze({ ...slotFields, ...selection === undefined ? {} : { model: selection } })
   })
   const selection = image2ModelSelectionOf(modelV2) ?? image2ModelSelectionOf(model)
+  const references = referenceModelsV2 ?? referenceModels
   return Object.freeze({
     ...fields,
     ...selection === undefined ? {} : { model: selection },
-    snapshot: Object.freeze({ ...snapshot, slots: Object.freeze(slots) }),
+    snapshot: Object.freeze({
+      ...snapshotFields,
+      ...references === undefined ? {} : { referenceModels: references },
+      slots: Object.freeze(slots),
+    }),
   })
 }
 
+/** Preserve the original persisted reference list unless a GPT Image 2.5 result requires the extension. */
+function jobEventReferenceFields(
+  referenceModels: readonly Image2ReferenceModelResult[] | undefined,
+): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2'> {
+  if (referenceModels === undefined) return {}
+  if (referenceModels.every((result): result is Image2ReferenceModelResultV1 => result.model !== 'gpt-image-2.5')) {
+    return { referenceModels }
+  }
+  return { referenceModelsV2: referenceModels }
+}
+
 /** Select the legacy or extended event field for one model choice. */
-function jobEventModelFields(selection: Image2ModelSelection | undefined):
-  { readonly model?: Image2JobEventModelV1; readonly modelV2?: Image2ModelSelection } {
+function jobEventModelFields(
+  selection: Image2ModelSelection | undefined,
+): { readonly model?: Image2JobEventModelV1; readonly modelV2?: Image2ModelSelection } {
   if (selection === undefined) return {}
   return isImage2ModelSelectionV1(selection) ? { model: selection } : { modelV2: selection }
 }
@@ -543,7 +575,7 @@ export interface Image2GenerateRequest {
   readonly aspectRatio: Image2AspectRatio
   /** Parallel result slots. */
   readonly variants: Image2VariantCount
-  /** Also call the four fixed comparison models once each; omitted means off. */
+  /** Also call four comparison models once each; GPT Image 2 uses a 2.5 reference, other primaries use 2. Omitted means off. */
   readonly includeReferenceModels?: boolean
   /**
    * Leading images in `images` / history `references` that are per-slot

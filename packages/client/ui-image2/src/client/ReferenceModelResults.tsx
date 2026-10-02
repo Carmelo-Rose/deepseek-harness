@@ -6,7 +6,7 @@ import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './ReferenceModelResults.module.css'
 
-/** One expandable list of the four fixed reference-model results. */
+/** One expandable list of the four reference-model results recorded by this job. */
 export function ReferenceModelResults({ models, loadImage, onUseAsReference, t }: {
   models: readonly Image2ReferenceModelResult[]
   loadImage: GenerateImageFace['loadImage']

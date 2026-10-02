@@ -3,7 +3,6 @@
 export const name = 'image2-session-fixture'
 
 const jobId = 'c6492638-3d6a-4e5b-96ee-2106eb7e334a'
-const choices = ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']
 const recorded = new WeakSet()
 
 function image(digit) {
@@ -18,19 +17,25 @@ function image(digit) {
 
 const images = [image('a'), image('b'), image('c'), image('d'), image('e'), image('f')]
 
-function data(snapshot) {
+function data(snapshot, primary) {
+  const { referenceModels, ...fields } = snapshot
   return {
-    jobId,
+    jobId: primary === 'gpt-image-2' ? 'c6492638-3d6a-4e5b-96ee-2106eb7e334b' : jobId,
     prompt: '灯塔旁的日落海面',
-    model: { model: 'gpt-image-2.5', quality: 'standard' },
+    ...(primary === 'gpt-image-2'
+      ? { modelV2: { model: primary, quality: 'standard' } }
+      : { model: { model: primary, quality: 'standard' } }),
     includeReferenceModels: true,
     aspectRatio: '16:9',
     variants: 2,
-    snapshot,
+    snapshot: {
+      ...fields,
+      ...(primary === 'gpt-image-2' ? { referenceModelsV2: referenceModels } : { referenceModels }),
+    },
   }
 }
 
-function terminalReferenceModels() {
+function terminalReferenceModels(choices) {
   return choices.map((model, index) => index === 3
     ? { model, status: 'failed', error: 'Reference model quota exhausted', errorSource: 'local' }
     : { model, status: 'succeeded', image: images[index + 2] })
@@ -41,35 +46,39 @@ export function apply(ctx) {
     if (agent === undefined || recorded.has(agent.session)) return next()
     recorded.add(agent.session)
 
-    const base = {
-      succeeded: 0,
-      failed: 0,
-      stopped: false,
-      model: 'gpt-image-2.5',
-      referenceModels: choices.map(model => ({ model, status: 'generating' })),
+    for (const primary of ['gpt-image-2.5', 'gpt-image-2']) {
+      const choices = [primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2',
+        'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']
+      const base = {
+        succeeded: 0,
+        failed: 0,
+        stopped: false,
+        model: primary,
+        referenceModels: choices.map(model => ({ model, status: 'generating' })),
+      }
+      agent.session.append('image2/job-start', data({
+        ...base,
+        slots: [0, 1].map(index => ({ index, status: 'generating', attempt: 0 })),
+      }, primary))
+      agent.session.append('image2/job-progress', data({
+        ...base,
+        succeeded: 1,
+        slots: [
+          { index: 0, status: 'succeeded', attempt: 1, image: images[0] },
+          { index: 1, status: 'generating', attempt: 1 },
+        ],
+        referenceModels: [
+          { model: choices[0], status: 'succeeded', image: images[2] },
+          ...choices.slice(1).map(model => ({ model, status: 'generating' })),
+        ],
+      }, primary))
+      agent.session.append('image2/job-end', data({
+        ...base,
+        succeeded: 2,
+        slots: [0, 1].map((index) => ({ index, status: 'succeeded', attempt: 1, image: images[index] })),
+        referenceModels: terminalReferenceModels(choices),
+      }, primary))
     }
-    agent.session.append('image2/job-start', data({
-      ...base,
-      slots: [0, 1].map(index => ({ index, status: 'generating', attempt: 0 })),
-    }))
-    agent.session.append('image2/job-progress', data({
-      ...base,
-      succeeded: 1,
-      slots: [
-        { index: 0, status: 'succeeded', attempt: 1, image: images[0] },
-        { index: 1, status: 'generating', attempt: 1 },
-      ],
-      referenceModels: [
-        { model: choices[0], status: 'succeeded', image: images[2] },
-        ...choices.slice(1).map(model => ({ model, status: 'generating' })),
-      ],
-    }))
-    agent.session.append('image2/job-end', data({
-      ...base,
-      succeeded: 2,
-      slots: [0, 1].map((index) => ({ index, status: 'succeeded', attempt: 1, image: images[index] })),
-      referenceModels: terminalReferenceModels(),
-    }))
     return next()
   })
 }

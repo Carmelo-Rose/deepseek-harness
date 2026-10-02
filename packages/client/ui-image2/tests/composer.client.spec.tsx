@@ -1251,10 +1251,10 @@ describe('Image2JobNode readings', () => {
     expect(emptyOk.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
-  it('keeps four reference results in one collapsed region beside a multi-slot result', async () => {
+  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('shows %s in four reference results beside a multi-slot result', async (reference) => {
     const useAsReference = vi.fn(async () => undefined)
     const references: readonly Image2ReferenceModelResult[] = (
-      ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
+      [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
     ).map((model, index) => ({
       model,
       status: 'succeeded',
@@ -1280,13 +1280,15 @@ describe('Image2JobNode readings', () => {
     expect(region.open).toBe(false)
     expect(region.querySelector('summary')?.textContent).toBe('参考模型 · 4/4 成功')
     expect(region.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
+    expect(region.querySelector(`[data-image2-reference-model="${reference}"] strong`)?.textContent)
+      .toBe(reference === 'gpt-image-2' ? 'GPT Image 2' : 'GPT Image 2.5')
     fireEvent.click(region.querySelector('summary') as HTMLElement)
     expect(region.querySelector('h3')).toBeNull()
     await waitFor(() => { expect(region.querySelectorAll('img')).toHaveLength(4) })
     const thumbs = region.querySelectorAll('[class*="thumb"]')
     expect(thumbs).toHaveLength(4)
     expect(region.querySelectorAll('[data-image2-reference-model] img')).toHaveLength(4)
-    const continueBtn = region.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement
+    const continueBtn = region.querySelector(`[data-image2-reference-continue="${reference}"]`) as HTMLButtonElement
     expect(continueBtn.disabled).toBe(false)
     fireEvent.click(continueBtn)
     expect(useAsReference).toHaveBeenCalledWith([expect.objectContaining({ attachmentId: 'sha256:reference-0' })])

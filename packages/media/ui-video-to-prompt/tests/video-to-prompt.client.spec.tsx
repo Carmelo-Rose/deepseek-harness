@@ -9,7 +9,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import type {
-  ComposerTool, InputActions, InputState, PickedAttachments,
+  ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -143,7 +143,7 @@ async function loadComposition(): Promise<Context> {
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof context.loader.internal>
+  } as NonNullable<typeof context.loader.internal>
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await context.loader.await()
   return context
@@ -312,7 +312,7 @@ describe('VideoToPromptChip exit', () => {
       act(() => { setRail(current => [...current, ...ids]) })
       const remove = vi.fn(() => { setRail(current => current.filter(id => !ids.includes(id))) })
       removals.push(remove)
-      onPicked?.({ ids: ids as unknown as PickedAttachments['ids'], remove })
+      onPicked?.({ ids: ids.map(id => id as DraftAttachmentId), remove })
     }
     return {
       writes, setFocus, removals, settlePick,

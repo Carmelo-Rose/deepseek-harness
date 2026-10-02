@@ -1451,13 +1451,7 @@
     "063e3ecccec43fb70cf70f0265b19eb2ce3b6faa0efd8701433905a7b275cbc5": 1,
     "6fe9024d30e0d4757a348b83d246925b3f5aeaf2e79a0eff4bf12f3c9fb5826b": 2
   },
-  "packages/media/ui-image-to-prompt/tests/image-to-prompt.client.spec.tsx": {
-    "59c63f734e8bba862325f776e3fcbebd78a84cfb4161f8df41c216950d9bf351": 1
-  },
   "packages/media/ui-product-pipeline/tests/loader-composition.client.spec.tsx": {
-    "59c63f734e8bba862325f776e3fcbebd78a84cfb4161f8df41c216950d9bf351": 1
-  },
-  "packages/media/ui-video-to-prompt/tests/video-to-prompt.client.spec.tsx": {
     "59c63f734e8bba862325f776e3fcbebd78a84cfb4161f8df41c216950d9bf351": 1
   },
   "packages/plan/plan-mode/src/index.ts": {

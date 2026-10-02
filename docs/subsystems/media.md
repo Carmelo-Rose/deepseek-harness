@@ -4,7 +4,7 @@ English | [中文](media.zh.md)
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four fixed, hidden reference models alongside the primary run; each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four hidden reference models alongside the primary run, with GPT Image 2/2.5 interchanged against the primary (Sunburst uses Image 2); each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -317,6 +317,13 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 
 ```ts cordis-catalog
 /**
+ * Read the configured tenant's counters, including unused current templates and retained removed templates.
+ * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
+ * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+ */
+@Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
+
+/**
  * Read confirmed revisions for one product or all products in this source root.
  * @param request - optional source-relative product folder.
  * @returns newest-first revisions; rejects unavailable storage or escaping paths.
@@ -366,6 +373,8 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
  * Incomplete detail pages are attempted three times in this run before they
  * are listed as failed; `images/` is replaced only when the set is complete.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+ * Detail-inclusive production starts commit a tenant/template counter before generation;
+ * unavailable usage storage rejects before generation. Automatic page retries do not add starts.
  * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
  */
 async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>

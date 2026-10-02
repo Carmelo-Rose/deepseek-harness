@@ -18,6 +18,7 @@ import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
+import { image2JobEventValueOf } from '../src/types.ts'
 import Image2ModeService, {
   image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
@@ -1127,7 +1128,7 @@ describe('Image2 regenerate', () => {
       .toEqual([first.value.jobId, again.value.jobId].sort())
   })
 
-  it('repeats the saved reference-model switch when history is regenerated', async () => {
+  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('compares %s with the other GPT model, including history regeneration', async (primary) => {
     const models: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
@@ -1140,20 +1141,33 @@ describe('Image2 regenerate', () => {
       prompt: '夕阳下的房子',
       aspectRatio: '4:3',
       variants: 1,
+      model: { model: primary, quality: 'standard' },
       includeReferenceModels: true,
     })
     expect(first.ok).toBe(true)
     if (!first.ok) return
     expect(models).toHaveLength(5)
+    const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
+    expect(first.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
+      reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2',
+    ])
+    expect(models.filter(model => model === primary)).toHaveLength(1)
+    expect(models.filter(model => model === reference)).toHaveLength(1)
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.snapshot.referenceModels?.[0]?.model).toBe(reference)
     models.length = 0
     const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
     expect(again.ok).toBe(true)
     expect(models).toHaveLength(5)
-    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']) {
+    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']) {
       expect(models.filter(actual => actual === model)).toHaveLength(1)
     }
     const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
     expect(starts).toHaveLength(2)
+    expect(starts.every(event => image2JobEventValueOf(event.data).snapshot.referenceModels?.[0]?.model === reference))
+      .toBe(true)
+    const persistedReferences = primary === 'gpt-image-2' ? 'referenceModelsV2' : 'referenceModels'
+    expect(starts[0]?.data.snapshot[persistedReferences]?.[0]?.model).toBe(reference)
     expect(starts[1]?.type === 'image2/job-start' ? starts[1].data.includeReferenceModels : undefined).toBe(true)
   })
 

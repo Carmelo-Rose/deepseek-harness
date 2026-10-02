@@ -38,6 +38,8 @@ import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
 import { normalizeProductParameters, layoutProductParameters } from './parameters.ts'
+import { productTemplateUsageDomain, recordProductTemplateUsage } from './template-usage.ts'
+import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { ProductParameters, ProductParameterHistoryRequest, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion } from './types.ts'
 import {
@@ -517,8 +519,9 @@ export class ProductPipeline extends Service {
   private readonly jobTails = new Set<Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
   private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
-  private parameterTail: Promise<void> = Promise.resolve()
-  private parameterClosed = false
+  private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
+  private storageTail: Promise<void> = Promise.resolve()
+  private storageClosed = false
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -536,12 +539,46 @@ export class ProductPipeline extends Service {
     this.ctx.effect(() => async () => {
       for (const { controller } of this.liveJobs.values()) controller.abort()
       await Promise.all(this.jobTails)
-    }, 'productPipeline.liveJobs')
-    this.ctx.effect(() => async () => {
-      this.parameterClosed = true
-      await this.parameterTail
+      this.storageClosed = true
+      await this.storageTail
       if (this.parameterDomain !== undefined) await (await this.parameterDomain).close()
-    }, 'productPipeline.parameterHistory')
+      if (this.usageDomain !== undefined) await (await this.usageDomain).close()
+    }, 'productPipeline.jobsAndStorage')
+  }
+
+  /**
+   * Read the configured tenant's counters, including unused current templates and retained removed templates.
+   * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
+   * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+   */
+  @Remote('templateUsage')
+  templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]> {
+    return this.storageOperation(async () => {
+      const workspaceId = this.resolved.gatewayWorkspaceId
+      const catalog = await listProductTemplates(this.resolved.templatesDir)
+      const rows = new Map<string, ProductTemplateUsage>(catalog.map(template => [template.workflowId, {
+        workspaceId, workflowId: template.workflowId, useCount: 0, firstUsedAt: null, lastUsedAt: null, available: true,
+      }]))
+      for (const [, record] of (await this.openUsageDomain()).table('templates').entries()) {
+        if (record.workspaceId !== workspaceId) continue
+        rows.set(record.workflowId, { ...record, available: rows.has(record.workflowId) })
+      }
+      return [...rows.values()].sort((a, b) => b.useCount - a.useCount || a.workflowId.localeCompare(b.workflowId))
+    })
+  }
+
+  private async openUsageDomain(): Promise<Domain<typeof productTemplateUsageDomain>> {
+    if (this.usageDomain !== undefined) return await this.usageDomain
+    const storage = this.ctx.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: template usage requires storageDomain')
+    const pending = storage.open(productTemplateUsageDomain)
+    this.usageDomain = pending
+    try {
+      return await pending
+    } catch (error: unknown) {
+      this.usageDomain = undefined
+      throw error
+    }
   }
 
   /**
@@ -552,7 +589,7 @@ export class ProductPipeline extends Service {
   @Remote('parameterHistory')
   parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
     const snapshot = Object.freeze({ ...request })
-    return this.parameterOperation(() => this.readParameterHistory(snapshot))
+    return this.storageOperation(() => this.readParameterHistory(snapshot))
   }
 
   private async readParameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
@@ -578,7 +615,7 @@ export class ProductPipeline extends Service {
   saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion> {
     const { relativePath } = request
     const parameters = normalizeProductParameters(productParametersSchema.parse(request.parameters))
-    return this.parameterOperation(async () => {
+    return this.storageOperation(async () => {
       const sourceRoot = await this.parameterSourceRoot()
       const identity = await this.parameterIdentity(sourceRoot, relativePath)
       await assertOriginalsDir(identity.folder)
@@ -586,10 +623,10 @@ export class ProductPipeline extends Service {
     })
   }
 
-  private parameterOperation<T>(run: () => Promise<T>): Promise<T> {
-    if (this.parameterClosed) return Promise.reject(new Error('product-pipeline: parameter history is closed'))
-    const pending = this.parameterTail.then(run)
-    this.parameterTail = pending.then(() => {}, () => {})
+  private storageOperation<T>(run: () => Promise<T>): Promise<T> {
+    if (this.storageClosed) return Promise.reject(new Error('product-pipeline: product storage is closed'))
+    const pending = this.storageTail.then(run)
+    this.storageTail = pending.then(() => {}, () => {})
     return pending
   }
 
@@ -731,6 +768,8 @@ export class ProductPipeline extends Service {
    * Incomplete detail pages are attempted three times in this run before they
    * are listed as failed; `images/` is replaced only when the set is complete.
    * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+   * Detail-inclusive production starts commit a tenant/template counter before generation;
+   * unavailable usage storage rejects before generation. Automatic page retries do not add starts.
    * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
@@ -783,6 +822,14 @@ export class ProductPipeline extends Service {
       userId: this.resolved.gatewayUserId,
     })
     return await this.folders.run(outputName, async () => {
+      const hasOnlySlots = (request.onlySlots?.length ?? 0) > 0
+      const hasMainRetry = request.retryMain === true || (request.onlyMain?.length ?? 0) > 0
+      if (this.resolved.paidSlotsEnabled && request.range !== 'main-sku' && (!hasMainRetry || hasOnlySlots)) {
+        await this.storageOperation(async () => {
+          if (signal.aborted) throw callerAbortError(signal)
+          await recordProductTemplateUsage(await this.openUsageDomain(), this.resolved.gatewayWorkspaceId, request.workflowId)
+        })
+      }
       const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
         const prototypeBank = request.range === 'images' ? undefined : await this.loadPrototypeBank()

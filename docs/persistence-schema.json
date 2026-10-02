@@ -10248,7 +10248,7 @@
       "kind": "event",
       "event": "image2/job-end",
       "surface": false,
-      "digest": "c62cfe660c92625a934198eecea556530f55cdd0cfcfe67d03dcd3123537f6f4",
+      "digest": "03d4e2c3d1987553ef7ede89e929a8afa3aa51d435e0f2c4e4295a9074e6670c",
       "schema": {
         "root": 0,
         "nodes": [
@@ -10262,7 +10262,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 66,
+                "type": 69,
                 "optional": true
               },
               {
@@ -10277,7 +10277,7 @@
               },
               {
                 "name": "type",
-                "type": 67,
+                "type": 70,
                 "optional": false
               }
             ],
@@ -10328,7 +10328,7 @@
               },
               {
                 "name": "variants",
-                "type": 60,
+                "type": 63,
                 "optional": false
               }
             ],
@@ -10354,11 +10354,11 @@
           },
           {
             "kind": "literal",
-            "value": "16:9"
+            "value": "1:1"
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "16:9"
           },
           {
             "kind": "literal",
@@ -10477,11 +10477,11 @@
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "object",
@@ -10613,8 +10613,13 @@
                 "optional": true
               },
               {
-                "name": "slots",
+                "name": "referenceModelsV2",
                 "type": 56,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 59,
                 "optional": false
               },
               {
@@ -10825,6 +10830,61 @@
             "kind": "object",
             "properties": [
               {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 38,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 41,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 58,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "taskId",
+                "type": 8,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              32,
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 60
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
                 "name": "attempt",
                 "type": 35,
                 "optional": false
@@ -10866,7 +10926,7 @@
               },
               {
                 "name": "status",
-                "type": 58,
+                "type": 61,
                 "optional": false
               },
               {
@@ -10883,7 +10943,7 @@
               53,
               54,
               55,
-              59
+              62
             ]
           },
           {
@@ -10893,11 +10953,11 @@
           {
             "kind": "union",
             "types": [
-              61,
-              62,
-              63,
               64,
-              65
+              65,
+              66,
+              67,
+              68
             ]
           },
           {
@@ -10936,7 +10996,7 @@
       "kind": "event",
       "event": "image2/job-progress",
       "surface": false,
-      "digest": "3c6d29d8a629e774f062a899f0690ec5e7efed56ef3acddf5ac0ddfb6d79ff68",
+      "digest": "5a1d751ef0d65a6a193ecc5fc898c0362c895a3d7a6d13c771757e2f1543a4f0",
       "schema": {
         "root": 0,
         "nodes": [
@@ -10950,7 +11010,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 66,
+                "type": 69,
                 "optional": true
               },
               {
@@ -10965,7 +11025,7 @@
               },
               {
                 "name": "type",
-                "type": 67,
+                "type": 70,
                 "optional": false
               }
             ],
@@ -11016,7 +11076,7 @@
               },
               {
                 "name": "variants",
-                "type": 60,
+                "type": 63,
                 "optional": false
               }
             ],
@@ -11042,11 +11102,11 @@
           },
           {
             "kind": "literal",
-            "value": "16:9"
+            "value": "1:1"
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "16:9"
           },
           {
             "kind": "literal",
@@ -11165,11 +11225,11 @@
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "object",
@@ -11301,8 +11361,13 @@
                 "optional": true
               },
               {
-                "name": "slots",
+                "name": "referenceModelsV2",
                 "type": 56,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 59,
                 "optional": false
               },
               {
@@ -11513,6 +11578,61 @@
             "kind": "object",
             "properties": [
               {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 38,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 41,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 58,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "taskId",
+                "type": 8,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              32,
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 60
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
                 "name": "attempt",
                 "type": 35,
                 "optional": false
@@ -11554,7 +11674,7 @@
               },
               {
                 "name": "status",
-                "type": 58,
+                "type": 61,
                 "optional": false
               },
               {
@@ -11571,7 +11691,7 @@
               53,
               54,
               55,
-              59
+              62
             ]
           },
           {
@@ -11581,11 +11701,11 @@
           {
             "kind": "union",
             "types": [
-              61,
-              62,
-              63,
               64,
-              65
+              65,
+              66,
+              67,
+              68
             ]
           },
           {
@@ -11624,7 +11744,7 @@
       "kind": "event",
       "event": "image2/job-start",
       "surface": false,
-      "digest": "e01785235885d9990681199fb1a9638d92ca0aed0b8913d9cee9f840269680e5",
+      "digest": "0aeabddf664214baea1c52256ac200d7908553c5b2de34df98ea015c3d6bf750",
       "schema": {
         "root": 0,
         "nodes": [
@@ -11638,7 +11758,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 66,
+                "type": 69,
                 "optional": true
               },
               {
@@ -11653,7 +11773,7 @@
               },
               {
                 "name": "type",
-                "type": 67,
+                "type": 70,
                 "optional": false
               }
             ],
@@ -11704,7 +11824,7 @@
               },
               {
                 "name": "variants",
-                "type": 60,
+                "type": 63,
                 "optional": false
               }
             ],
@@ -11730,11 +11850,11 @@
           },
           {
             "kind": "literal",
-            "value": "16:9"
+            "value": "1:1"
           },
           {
             "kind": "literal",
-            "value": "1:1"
+            "value": "16:9"
           },
           {
             "kind": "literal",
@@ -11853,11 +11973,11 @@
           },
           {
             "kind": "literal",
-            "value": "4K"
+            "value": "2K"
           },
           {
             "kind": "literal",
-            "value": "2K"
+            "value": "4K"
           },
           {
             "kind": "object",
@@ -11989,8 +12109,13 @@
                 "optional": true
               },
               {
-                "name": "slots",
+                "name": "referenceModelsV2",
                 "type": 56,
+                "optional": true
+              },
+              {
+                "name": "slots",
+                "type": 59,
                 "optional": false
               },
               {
@@ -12201,6 +12326,61 @@
             "kind": "object",
             "properties": [
               {
+                "name": "error",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorDetail",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "errorSource",
+                "type": 38,
+                "optional": true
+              },
+              {
+                "name": "image",
+                "type": 41,
+                "optional": true
+              },
+              {
+                "name": "model",
+                "type": 58,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 52,
+                "optional": false
+              },
+              {
+                "name": "taskId",
+                "type": 8,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              32,
+              49,
+              50,
+              51
+            ]
+          },
+          {
+            "kind": "array",
+            "element": 60
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
                 "name": "attempt",
                 "type": 35,
                 "optional": false
@@ -12242,7 +12422,7 @@
               },
               {
                 "name": "status",
-                "type": 58,
+                "type": 61,
                 "optional": false
               },
               {
@@ -12259,7 +12439,7 @@
               53,
               54,
               55,
-              59
+              62
             ]
           },
           {
@@ -12269,11 +12449,11 @@
           {
             "kind": "union",
             "types": [
-              61,
-              62,
-              63,
               64,
-              65
+              65,
+              66,
+              67,
+              68
             ]
           },
           {
@@ -24454,11 +24634,16 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStatus"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:214"
+        "packages/media/product-pipeline/src/types.ts:228"
       ]
     },
     {
       "digest": "0341d4c3dfcd53253cdc1e789d9130d3cd848b6f8b0706bf92f313a68b39ff23",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "03d4e2c3d1987553ef7ede89e929a8afa3aa51d435e0f2c4e4295a9074e6670c",
       "names": [],
       "sources": []
     },
@@ -24550,6 +24735,11 @@
       "sources": [
         "packages/llm/llm/src/types.ts:430"
       ]
+    },
+    {
+      "digest": "0aeabddf664214baea1c52256ac200d7908553c5b2de34df98ea015c3d6bf750",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "0af3ecfb8c60d416fc40a7cc4fb2c4851a8e46608b2b38ab9e510670c971aa1f",
@@ -25370,11 +25560,6 @@
       "sources": []
     },
     {
-      "digest": "3c6d29d8a629e774f062a899f0690ec5e7efed56ef3acddf5ac0ddfb6d79ff68",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "3cfc3a56502da1f8c6153c2c56657bab4b749056968634dd0991d325ec1c919f",
       "names": [
         "packages/core/tools/src/index.ts#ToolRestriction"
@@ -25452,6 +25637,11 @@
       "sources": [
         "packages/schedule/schedule/src/types.ts:161"
       ]
+    },
+    {
+      "digest": "40471c31b5adf32e9aeb6a834132f0cb0cac2f55f6b55045fd3e8a579d6ed780",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "408927267422a7b2beb6df354ff7c1406d929a5646554f48adf85eb8372f811c",
@@ -25577,7 +25767,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:200"
+        "packages/media/product-pipeline/src/types.ts:214"
       ]
     },
     {
@@ -25637,10 +25827,10 @@
     {
       "digest": "4c4757873af2a51de4be015558626e15df730150ee36897a48fea1027a80245b",
       "names": [
-        "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResult"
+        "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResultV1"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:373"
+        "packages/media/image2-mode/src/types.ts:377"
       ]
     },
     {
@@ -25872,6 +26062,15 @@
       "sources": []
     },
     {
+      "digest": "578a813814ccb9554b2dcb6a85573e76cf449bd650de887c5ace75a116eee1f5",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2JobEventData"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:394"
+      ]
+    },
+    {
       "digest": "57f3f606ff8b6c84d9c443faace9d1dd10cca0354f37a4f515ef075f7c351b90",
       "names": [],
       "sources": []
@@ -25902,6 +26101,11 @@
     },
     {
       "digest": "58f94390b982f8a5ac1f4f235ba612557f4a1dc4a995d8b1cec63ce7639decb0",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "5a1d751ef0d65a6a193ecc5fc898c0362c895a3d7a6d13c771757e2f1543a4f0",
       "names": [],
       "sources": []
     },
@@ -26060,6 +26264,15 @@
       "digest": "62ecb62dc0fe1b5e70217f8a80c39256a40ee3a1917be14e5ca899d20c35f7fd",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "64609bf1958fdebb5bc7bc70cde9bc3ad7660e9dee0a78426e8afd3dc1d04c12",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2ReferenceModelChoice"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:51"
+      ]
     },
     {
       "digest": "6487b10ba7542f3c447b1e41a1c6a590b7bfafe0b9b66b49f34028da85bb970f",
@@ -26360,12 +26573,8 @@
     },
     {
       "digest": "7605ff1ff771c6c10d50a5f6408558530fb27ae9b192564a0745c630236b7cf8",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2ReferenceModelChoice"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:51"
-      ]
+      "names": [],
+      "sources": []
     },
     {
       "digest": "7624ca28c61ca0eaa4f015140f3cea6e0c16cce2f2960fab5f531203d253903e",
@@ -26544,15 +26753,6 @@
       "sources": []
     },
     {
-      "digest": "81aa2f6d16c20b6f40a8cd4945e6505839ed97ba1edfa4be0ae7378242652684",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2JobEventData"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:385"
-      ]
-    },
-    {
       "digest": "82186a08abb5e35611de71e68216ac5dcd63b2feeed5976cd5f512b93827121c",
       "names": [],
       "sources": []
@@ -26630,15 +26830,6 @@
       "digest": "854db3efdfb0cd39d30953b28703e519c121f1115cebfffc40369fe86c406dd1",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "857d336651d2f749dc5eb098763b4623eff71d65c780842e1bc9a038e24a2cd3",
-      "names": [
-        "packages/media/image2-mode/src/types.ts#Image2JobEventSnapshot"
-      ],
-      "sources": [
-        "packages/media/image2-mode/src/types.ts:368"
-      ]
     },
     {
       "digest": "85f9b505b7bdff1f61845c4cea8f36fd0fde1b62facbe87d8924d1d27e616f3a",
@@ -27661,7 +27852,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:217"
+        "packages/media/product-pipeline/src/types.ts:231"
       ]
     },
     {
@@ -27687,11 +27878,6 @@
       "sources": [
         "packages/util/values/src/index.ts:4"
       ]
-    },
-    {
-      "digest": "c62cfe660c92625a934198eecea556530f55cdd0cfcfe67d03dcd3123537f6f4",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "c748fb42c80a120038a8c587af80ec39924803c401364db11c8974d5bf6d0262",
@@ -27733,6 +27919,15 @@
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "cba89f76cd1cbfd252a6399efb9ae5676acbbc505f709dcc8de7f13333fdb1d7",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2JobEventSnapshot"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:368"
+      ]
     },
     {
       "digest": "cbca49bde16b656d5b8fbe4a8a507769f7b594c6287782b809c03814941bc5e3",
@@ -27818,6 +28013,15 @@
       "sources": []
     },
     {
+      "digest": "d5307f3ad3c9df19bc27cb21fb15b6a6457a918c1bb7c5ca4d0aca573ace6885",
+      "names": [
+        "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResult"
+      ],
+      "sources": [
+        "packages/media/image2-mode/src/types.ts:382"
+      ]
+    },
+    {
       "digest": "d595ec73b32b016a6055333c67a5d646032b22e672da1d4a09c5b1ae398a093a",
       "names": [],
       "sources": []
@@ -27828,7 +28032,7 @@
         "packages/media/image2-mode/src/types.ts#Image2PanelBox"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:477"
+        "packages/media/image2-mode/src/types.ts:509"
       ]
     },
     {
@@ -27955,7 +28159,7 @@
         "packages/media/image2-mode/src/types.ts#Image2SplitEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:489"
+        "packages/media/image2-mode/src/types.ts:521"
       ]
     },
     {
@@ -27976,11 +28180,6 @@
       "sources": [
         "packages/experimental/agent-team/src/types.ts:44"
       ]
-    },
-    {
-      "digest": "e01785235885d9990681199fb1a9638d92ca0aed0b8913d9cee9f840269680e5",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "e0a787e6ec76c7c94fecbc501b489164ab0293db05bc947914077ad01e674f05",

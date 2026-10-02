@@ -134,7 +134,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {

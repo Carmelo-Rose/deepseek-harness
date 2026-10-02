@@ -294,11 +294,32 @@ describe('retrySlot is not a bypass', () => {
 })
 
 describe('reference-model entitlement and usage', () => {
-  it('charges each saved reference image once and charges Nano Banana 2 as 4K', async () => {
+  it('denies the swapped GPT Image 2.5 reference without substituting the primary model', async () => {
+    const ctx = await mount({
+      allow: { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] },
+    })
+    const session = ctx.sessions.create(SessionId('e-reference-swapped-denied'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '桌上的蓝色花瓶',
+      aspectRatio: '4:3',
+      variants: 1,
+      model: { model: 'gpt-image-2', quality: 'standard' },
+      includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.succeeded).toBe(1)
+    expect(result.value.snapshot.referenceModels?.[0]).toMatchObject({ model: 'gpt-image-2.5', status: 'failed' })
+    expect(result.value.snapshot.referenceModels?.slice(1).map(item => item.status)).toEqual(Array(3).fill('succeeded'))
+  })
+
+  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('charges the opposite GPT reference once when the primary is %s', async (primary) => {
     const ctx = await mount({
       dailyLimits: {
         'image2.referenceModel': {
           'gpt-image-2': 1,
+          'gpt-image-2.5': 1,
           'nano-banana-fast': 1,
           'nano-banana-2-lite': 1,
           'nano-banana-2': 1,
@@ -312,13 +333,16 @@ describe('reference-model entitlement and usage', () => {
       prompt: '桌上的蓝色花瓶',
       aspectRatio: '4:3',
       variants: 2,
+      model: { model: primary, quality: 'standard' },
       includeReferenceModels: true,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
-    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite']) {
+    const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
+    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(0)

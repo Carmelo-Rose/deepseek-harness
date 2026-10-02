@@ -1980,6 +1980,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
     methods: [
       {
+        signature: '@Remote(\'templateUsage\') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>',
+        description: 'Read the configured tenant\'s counters, including unused current templates and retained removed templates.',
+        parameters: [{ name: '_request', description: 'empty usage request; tenant identity comes from gatewayWorkspaceId.' }],
+        returns: 'rows ordered by descending starts, then template id; unavailable storage rejects.',
+      },
+      {
         signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
         description: 'Read confirmed revisions for one product or all products in this source root.',
         parameters: [{ name: 'request', description: 'optional source-relative product folder.' }],
@@ -2018,7 +2024,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
         description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
-        parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort.' }],
+        parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort. Detail-inclusive production starts commit a tenant/template counter before generation; unavailable usage storage rejects before generation. Automatic page retries do not add starts.' }],
         returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
       },
     ],
@@ -6858,6 +6864,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductTemplateText',
     declaration: 'export interface ProductTemplateText {\n    readonly zh: string;\n    readonly en: string;\n}',
+  },
+  {
+    name: 'ProductTemplateUsage',
+    declaration: 'export interface ProductTemplateUsage {\n    readonly workspaceId: string;\n    readonly workflowId: string;\n    readonly useCount: number;\n    readonly firstUsedAt: number | null;\n    readonly lastUsedAt: number | null;\n    readonly available: boolean;\n}',
+  },
+  {
+    name: 'ProductTemplateUsageRequest',
+    declaration: 'export interface ProductTemplateUsageRequest {\n}',
   },
   {
     name: 'ProfilePnpmInvocation',

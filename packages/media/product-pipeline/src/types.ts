@@ -87,6 +87,20 @@ export interface ProductTemplateChoice {
 /** Empty template catalog request. */
 export interface ProductPipelineListTemplatesRequest {}
 
+/** Empty request for the configured tenant's cumulative template usage. */
+export interface ProductTemplateUsageRequest {}
+
+/** One template's starts since collection began; no historical usage is inferred. */
+export interface ProductTemplateUsage {
+  readonly workspaceId: string
+  readonly workflowId: string
+  readonly useCount: number
+  readonly firstUsedAt: number | null
+  readonly lastUsedAt: number | null
+  /** False when a previously used template is absent from the current picker catalog. */
+  readonly available: boolean
+}
+
 /** Template catalog, with inline preview images. */
 export type ProductPipelineListTemplatesResult =
   | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[] }>

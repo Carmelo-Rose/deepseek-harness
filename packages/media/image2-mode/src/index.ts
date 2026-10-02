@@ -843,7 +843,7 @@ export class Image2ModeService extends TypertRemoteService {
     }
   }
 
-  /** Run the primary model and each fixed reference model as one job. */
+  /** Run the primary model and four references, selecting the other GPT model for comparison. */
   private async startJobWithReferenceModels(input: {
     session: Session
     sessionId: SessionId
@@ -857,7 +857,9 @@ export class Image2ModeService extends TypertRemoteService {
   }): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
-    const referenceModels: Image2ReferenceModelResult[] = IMAGE2_REFERENCE_MODEL_CHOICES.map((model): Image2ReferenceModelResult => {
+    const excludedModel = selection.model === 'gpt-image-2' ? 'gpt-image-2' : 'gpt-image-2.5'
+    const referenceChoices = IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== excludedModel)
+    const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
       const denial = this.entitlements?.check(referenceModelCharges(model), 1)
       if (denial === undefined) return { model, status: 'generating' as const }
       // A spent quota is this account's own limit, neither the vendor's nor a
@@ -935,7 +937,7 @@ export class Image2ModeService extends TypertRemoteService {
       progress()
       await consume(image2Charges(selection), terminal.succeeded)
     }
-    const referenceTasks = IMAGE2_REFERENCE_MODEL_CHOICES.map((model, index) => async (): Promise<void> => {
+    const referenceTasks = referenceChoices.map((model, index) => async (): Promise<void> => {
       const initialResult = referenceModels[index]
       if (initialResult === undefined || initialResult.status === 'failed') return
       const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
@@ -1305,7 +1307,7 @@ export class Image2ModeService extends TypertRemoteService {
    * @param jobId - the id minted for this run.
    * @param createdAt - the epoch when the run opened.
    * @param snapshot - the checkpoint to persist.
-   * @param referenceModels - whether this row carries the fixed reference-model run.
+   * @param referenceModels - whether this row carries a four-model reference run.
    * @returns the table write.
    */
   private recordJobRow(input: {

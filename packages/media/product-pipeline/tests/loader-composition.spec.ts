@@ -10,6 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
+import * as Storage from '@deepseek-ai/dsh-storage'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import SessionStore from '@deepseek-ai/dsh-session'
@@ -170,6 +173,13 @@ describe('product-pipeline Loader composition', () => {
       '    pollIntervalMs: 0',
       '    timeoutMs: 60000',
       '- name: \'@deepseek-ai/dsh-session\'',
+      '- name: \'@deepseek-ai/dsh-storage\'',
+      '- name: \'@deepseek-ai/dsh-storage-json\'',
+      '  config:',
+      `    root: ${JSON.stringify(join(root, 'storage'))}`,
+      '- name: \'@deepseek-ai/dsh-storage-domain\'',
+      '  config:',
+      '    backend: json',
       '- name: \'@deepseek-ai/dsh-product-pipeline\'',
       '  config:',
       `    sourceRoot: ${JSON.stringify(sourceRoot)}`,
@@ -187,6 +197,9 @@ describe('product-pipeline Loader composition', () => {
       ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
       ['@deepseek-ai/dsh-image-generation', ImageGenerationService],
       ['@deepseek-ai/dsh-session', SessionStore],
+      ['@deepseek-ai/dsh-storage', Storage],
+      ['@deepseek-ai/dsh-storage-json', StorageJson],
+      ['@deepseek-ai/dsh-storage-domain', StorageDomain],
       ['@deepseek-ai/dsh-product-pipeline', ProductPipeline],
     ])
     // A composition test has no Node internal loader to install as `loader.internal`,

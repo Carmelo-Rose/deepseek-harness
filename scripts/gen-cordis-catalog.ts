@@ -933,6 +933,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ProductParameterHistoryRequest: 'product parameter history is owned by packages/media/product-pipeline/README.md',
   ProductParameterSaveRequest: 'product parameter history is owned by packages/media/product-pipeline/README.md',
   ProductParameterVersion: 'product parameter history is owned by packages/media/product-pipeline/README.md',
+  ProductTemplateUsage: 'product template usage is owned by packages/media/product-pipeline/README.md',
+  ProductTemplateUsageRequest: 'product template usage is owned by packages/media/product-pipeline/README.md',
   ProductPipelineResult: 'product-pipeline service result is owned by packages/media/product-pipeline/README.md',
   ProductPipelineStartRequest: 'product-pipeline Remote request is owned by packages/media/product-pipeline/README.md',
   ProductPipelineStartResult: 'product-pipeline Remote result is owned by packages/media/product-pipeline/README.md',

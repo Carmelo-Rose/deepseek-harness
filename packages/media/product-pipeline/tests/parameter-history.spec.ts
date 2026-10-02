@@ -1,18 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { bootProductStorage } from './fixtures/storage-composition.ts'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import Include from '@deepseek-ai/cordis-plugin-include'
-import * as Storage from '@deepseek-ai/dsh-storage'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
-import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionStore from '@deepseek-ai/dsh-session'
 import { afterEach, expect, it, vi } from 'vitest'
-import ProductPipeline from '../src/index.ts'
 import { EMPTY_PRODUCT_PARAMETERS } from '../src/parameters.ts'
 
 const contexts: Context[] = []
@@ -30,38 +21,9 @@ async function workspace(): Promise<string> {
   return root
 }
 
-/** Real Loader composition, with the same durable storage used by product profiles. */
 async function boot(root: string): Promise<Context> {
-  const ctx = new Context()
+  const ctx = await bootProductStorage(root)
   contexts.push(ctx)
-  ctx.baseUrl = pathToFileURL(root).href + '/'
-  await ctx.plugin(Loader)
-  const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-storage', Storage], ['@deepseek-ai/dsh-storage-json', StorageJson],
-    ['@deepseek-ai/dsh-storage-domain', StorageDomain], ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
-    ['@deepseek-ai/dsh-image-generation', ImageGenerationService], ['@deepseek-ai/dsh-session', SessionStore],
-    ['@deepseek-ai/dsh-product-pipeline', ProductPipeline],
-  ])
-  ctx.loader.builtins.include = class extends Include {
-    override import(name: string): unknown {
-      if (name.startsWith('cordis:')) return super.import(name)
-      const plugin = modules.get(name)
-      if (plugin === undefined) throw new Error(`unexpected Loader import ${name}`)
-      return plugin
-    }
-  }
-  const config = join(root, 'cordis.yml')
-  await writeFile(config, [
-    "- name: '@deepseek-ai/dsh-storage'",
-    "- name: '@deepseek-ai/dsh-storage-json'", '  config:', `    root: ${JSON.stringify(join(root, 'storage'))}`,
-    "- name: '@deepseek-ai/dsh-storage-domain'", '  config:', '    backend: json',
-    "- name: '@deepseek-ai/dsh-attachment-local'", '  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`,
-    "- name: '@deepseek-ai/dsh-image-generation'", "- name: '@deepseek-ai/dsh-session'",
-    "- name: '@deepseek-ai/dsh-product-pipeline'", '  config:', `    sourceRoot: ${JSON.stringify(join(root, 'source'))}`,
-    '',
-  ].join('\n'))
-  await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
-  await ctx.loader.await()
   return ctx
 }
 
