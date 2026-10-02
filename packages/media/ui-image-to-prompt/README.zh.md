@@ -39,7 +39,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-客户端入口注册 locale 字典与一个 `conversation.input.left` 列表项。闲置 segment 通过 `inputActions.setDraft()` 写入本地化的反推请求，设置共享的 composer tool focus，并调用工具行的 `pickAttachments()` owner prop，让输入框自己的文件选择器在这次点击手势内打开。聚焦后的展示使用共享的 `ModeChip` 切换与退出控件；不持久化状态，也不提交消息。
+客户端入口注册 locale 字典与一个 `conversation.input.left` 列表项。闲置 segment 通过 `inputActions.setDraft()` 写入本地化的反推请求，设置共享的 composer tool focus，并调用工具行的 `pickAttachments()` owner prop，让输入框自己的文件选择器在这次点击手势内打开。聚焦后的展示使用共享的 `ModeChip` 切换与退出控件。取消文件选择器时，模式和已写入的请求保持不变。退出时，仅当草稿仍与该请求完全一致才通过 `inputActions.setDraft('')` 清空，这样被放弃的请求不会残留在持久化的 Conversation 草稿里，用户编辑过的文本则保持原样。chip 自身不保存状态，也不提交消息。
 
 </details>
 
