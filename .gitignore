@@ -81,6 +81,7 @@ gateway/*.log
 packages/**/src/**/*.js
 packages/**/src/**/*.js.map
 packages/**/src/**/*.d.ts
+!packages/**/src/css-modules.d.ts
 packages/**/src/**/*.d.ts.map
 
 # Local llama-swap / gateway operation scripts and logs
