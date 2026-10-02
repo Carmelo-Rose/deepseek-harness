@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import type { ComposerTool, InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerTool, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -55,6 +55,12 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
   }
 }
 
+/** Input-machine snapshot carrying only the draft, the one field this chip reads. */
+function inputSelector(draft: string) {
+  const state = { draft } as InputState
+  return <S,>(select: (input: InputState) => S): S => select(state)
+}
+
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SessionId('image-to-prompt-chip'),
@@ -63,7 +69,7 @@ const standard = {
   useConversation: unused,
   useChat: unused,
   useTrajectory: unused,
-  useInput: unused,
+  useInput: inputSelector(''),
   inputActions: makeInputActions(() => undefined, () => undefined),
   useSessions: unused,
   useSessionStatus: unused,
@@ -181,6 +187,78 @@ describe('ImageToPromptChip', () => {
     expect(pickAttachments).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '退出图片反推' })).toBeTruthy()
+  })
+})
+
+describe('ImageToPromptChip exit', () => {
+  /**
+   * Render the chip over a live draft: `setDraft` is the composer write that
+   * also feeds the persisted Conversation draft mirror, so `writes` is what a
+   * refresh would restore. The picker never resolves, standing in for a
+   * cancelled file dialog.
+   */
+  function renderWithDraft() {
+    const writes: string[] = []
+    const setFocus = vi.fn()
+    let typeDraft: (text: string) => void = () => undefined
+    function Harness() {
+      const [draft, setDraftState] = useState('')
+      const [focusedId, setFocusedId] = useState<string | null>(null)
+      typeDraft = setDraftState
+      const props = {
+        ...standard,
+        useInput: inputSelector(draft),
+        inputActions: makeInputActions((text) => {
+          writes.push(text)
+          setDraftState(text)
+        }, () => undefined),
+        pickAttachments: () => undefined,
+        useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
+        useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+        setFocus: (id: string | null) => {
+          setFocus(id)
+          setFocusedId(id)
+        },
+        t,
+      } satisfies ImageToPromptChipProps
+      return <><output data-testid="draft">{draft}</output><ImageToPromptChip {...props} /></>
+    }
+    render(<Harness />)
+    return { writes, setFocus, typeDraft: (text: string) => { act(() => { typeDraft(text) }) } }
+  }
+
+  it('keeps the mode and its drafted request when the file picker is cancelled', () => {
+    renderWithDraft()
+
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft'])
+    expect(screen.getByRole('button', { name: '退出图片反推' })).toBeTruthy()
+  })
+
+  it('clears the untouched drafted request through the persisted draft write on exit', () => {
+    const { writes, setFocus } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '退出图片反推' }))
+
+    expect(writes).toEqual([zh['chip.draft'], ''])
+    expect(screen.getByTestId('draft').textContent).toBe('')
+    expect(setFocus).toHaveBeenLastCalledWith(null)
+    expect(screen.getByRole('button', { name: '打开图片反推' })).toBeTruthy()
+  })
+
+  it('leaves text the user edited in place on exit', () => {
+    const { writes, setFocus, typeDraft } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+    const edited = `${zh['chip.draft']} 保留背景细节`
+    typeDraft(edited)
+
+    fireEvent.click(screen.getByRole('button', { name: '退出图片反推' }))
+
+    expect(writes).toEqual([zh['chip.draft']])
+    expect(screen.getByTestId('draft').textContent).toBe(edited)
+    expect(setFocus).toHaveBeenLastCalledWith(null)
   })
 })
 

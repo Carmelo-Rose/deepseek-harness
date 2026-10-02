@@ -39,7 +39,7 @@ Choose this package when a Web composition exposes `image_to_prompt` and should 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The client entry registers locale dictionaries and one `conversation.input.left` list item. The idle segment writes its localized reverse-prompt request through `inputActions.setDraft()`, sets the shared composer tool focus, and calls the tool row's `pickAttachments()` owner prop so the composer's own file picker opens inside the click gesture. Focused presentation uses the shared `ModeChip` switch and exit controls; no state is persisted and no message is submitted.
+The client entry registers locale dictionaries and one `conversation.input.left` list item. The idle segment writes its localized reverse-prompt request through `inputActions.setDraft()`, sets the shared composer tool focus, and calls the tool row's `pickAttachments()` owner prop so the composer's own file picker opens inside the click gesture. Focused presentation uses the shared `ModeChip` switch and exit controls. Cancelling the file picker leaves the mode and its drafted request in place. Exiting clears the draft through `inputActions.setDraft('')` only while it still equals that request exactly, so an abandoned request does not survive in the persisted Conversation draft and edited text is left alone. The chip keeps no state of its own and submits no message.
 
 </details>
 
