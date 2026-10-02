@@ -67,8 +67,8 @@ export type {
   ConversationWidthControlsInputProps, ConversationWidthControlsProps,
   ConversationStore, ConvViewOwnerProps, ConvViewProps, EmptyWorkspaceOwnerProps,
   HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, InputControlOwnerProps, InputZone,
-  MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderMessageImages, UseConversation,
-  UseConversationViews,
+  MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, PickedAttachments, RenderMessageImages,
+  UseConversation, UseConversationViews,
 } from './contract/slots.ts'
 export type {
   AttachmentPresentationRegistry, ComposerAttachmentKind, ComposerAttachmentPresentation,

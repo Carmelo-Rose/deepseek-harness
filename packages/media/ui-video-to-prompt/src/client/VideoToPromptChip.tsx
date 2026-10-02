@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ComposerToolChipInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
 import { extractShareUrl } from './share-link.ts'
@@ -29,10 +29,11 @@ const SOURCE_FILE = 'file'
  * row opens the composer's own picker inside that click (the gesture the
  * dialog needs); picking the link row swaps the menu for a paste field, which
  * is what keeps a share link from being interrupted by a file dialog nobody
- * asked for.
+ * asked for. Exiting takes back the request the chip drafted, unless the
+ * user has changed it, and the video(s) this chip's own pick attached.
  */
 export function VideoToPromptChip({
-  inputActions, pickAttachments, useToolFocus, setFocus, t,
+  inputActions, useInput, pickAttachments, useToolFocus, setFocus, t,
 }: VideoToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === VIDEO_TO_PROMPT_TOOL_ID
@@ -40,10 +41,24 @@ export function VideoToPromptChip({
   // Non-null while the link field has replaced the two source rows.
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const [source, setSource] = useState<VideoSource | null>(null)
+  // The exact request this chip last wrote (file or link copy, the link one
+  // carrying its URL), so exit can tell it apart from text the user typed.
+  const [prefill, setPrefill] = useState<string | null>(null)
+  // Select the comparison, not the draft, so typing does not re-render the chip.
+  const draftIsPrefill = useInput(state => prefill !== null && state.draft === prefill)
+  // Attachments this chip's own picks added; anything attached another way is
+  // not ours to remove.
+  const picked = useRef<PickedAttachments[]>([])
 
   const close = (): void => {
     setOpen(false)
     setLinkDraft(null)
+  }
+
+  /** Replace the draft with this chip's request and remember it for exit. */
+  const writeDraft = (text: string): void => {
+    setPrefill(text)
+    inputActions.setDraft(text)
   }
 
   const chooseFile = (): void => {
@@ -51,20 +66,24 @@ export function VideoToPromptChip({
     // the LLM layer resolves the durable ref to an execution-world path, which
     // is what the model passes as `videoPath`.
     setSource(SOURCE_FILE)
-    inputActions.setDraft(t('chip.draft.file'))
+    writeDraft(t('chip.draft.file'))
     close()
-    pickAttachments()
+    pickAttachments((batch) => { picked.current.push(batch) })
   }
 
   const chooseLink = (): void => {
     const url = extractShareUrl(linkDraft ?? '')
     if (url === '') return
     setSource(SOURCE_LINK)
-    inputActions.setDraft(t('chip.draft.link', { url }))
+    writeDraft(t('chip.draft.link', { url }))
     close()
   }
 
   const activate = (): void => {
+    // A fresh entry owns only what it picks from here on: an earlier visit
+    // that ended some other way (another tool took the row) handed its
+    // attachments to the user.
+    picked.current = []
     setFocus(VIDEO_TO_PROMPT_TOOL_ID)
     setOpen(true)
   }
@@ -158,8 +177,17 @@ export function VideoToPromptChip({
       <ModeChip.Exit
         label={t('chip.close.aria')}
         onClick={() => {
+          // Only an untouched request is taken back: edited text is the
+          // user's. The draft write mirrors into the persisted Conversation
+          // draft, so a refresh does not restore the abandoned request.
+          if (draftIsPrefill) inputActions.setDraft('')
+          // The picked video belongs to the abandoned request too: leaving it
+          // would keep Send enabled for a video with no prompt.
+          for (const batch of picked.current) batch.remove()
+          picked.current = []
           close()
           setSource(null)
+          setPrefill(null)
           setFocus(null)
         }}
       />

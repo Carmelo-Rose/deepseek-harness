@@ -56,14 +56,30 @@ export type DraftFileUpload =
 /** Per-draft upload states keyed by draft attachment id. */
 export type DraftFileUploads = Readonly<Record<string, DraftFileUpload>>
 
+/** What one composer-tool pick added to the draft as attachments. */
+export interface PickedAttachments {
+  /** Draft attachment ids the picked files became, in input order. */
+  readonly ids: readonly DraftAttachmentId[]
+  /**
+   * Take exactly these attachments back out of the draft and release their
+   * uploads. Ids the user already removed are skipped; attachments added any
+   * other way are never touched.
+   */
+  readonly remove: () => void
+}
+
 /** Owner values handed to every composer tool-row entry. */
 export interface ComposerToolOwnerProps {
   /**
    * Open the composer's file picker, the same intake the plus menu's
    * attachment row uses. No-ops while the composer refuses attachments
    * (subagent seat, locked bar, busy admission, or no attachment service).
+   * @param onPicked - called once when this pick adds draft attachments, so
+   * the entry can take them back later (for example when its mode exits).
+   * Not called when the dialog is cancelled, the batch is refused, the files
+   * became `@path` references, or another opener claims the picker first.
    */
-  pickAttachments: () => void
+  pickAttachments: (onPicked?: (picked: PickedAttachments) => void) => void
 }
 
 /** Input state handed to the optional attachment presentation plugin. */

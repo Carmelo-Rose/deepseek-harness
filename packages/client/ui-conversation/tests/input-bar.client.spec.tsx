@@ -31,7 +31,7 @@ import type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, DraftFileUploads, InputActivityOwnerProps,
 } from '../src/client/contract/slots.ts'
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
-import type { ComposerToolOwnerProps } from '../src/client/contract/slots.ts'
+import type { ComposerToolOwnerProps, PickedAttachments } from '../src/client/contract/slots.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
 import { en, zh } from '../src/client/locales.ts'
@@ -114,6 +114,8 @@ interface BenchOptions {
   /** Upload states served for file-kind drafts (absent = every file is ready). */
   fileUploads?: DraftFileUploads
   addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
+  /** Registry lookup override (default: resolve only `attachments`). */
+  resolveDraftAttachments?: InputBarProps['resolveDraftAttachments']
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
@@ -214,10 +216,10 @@ function bench(over?: BenchOptions) {
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(over?.modelSeatHidden ?? false)),
     retryFileUpload: undefined,
     removeAttachment,
-    resolveDraftAttachments: ids => ids.flatMap((id) => {
+    resolveDraftAttachments: over?.resolveDraftAttachments ?? (ids => ids.flatMap((id) => {
       const attachment = over?.attachments?.find(candidate => candidate.id === id)
       return attachment === undefined ? [] : [attachment]
-    }),
+    })),
     toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
     useBusyEnter: bindSnapshotSelector(busyEnter),
     useStopShortcut: bindSnapshotSelector(stopShortcut),
@@ -1741,6 +1743,65 @@ describe('command launcher chrome and control seats', () => {
     locked.view.container.querySelector<HTMLInputElement>('input[type="file"]')!.click = refused
     act(() => { toolRowOwner(locked.slotCalls).pickAttachments() })
     expect(refused).not.toHaveBeenCalled()
+  })
+
+  /** A bench whose intake turns each picked file into one draft attachment id. */
+  function pickBench(existing: readonly DraftAttachmentId[] = []) {
+    let seq = 0
+    // Filled once the bench exists; intake only runs after that.
+    const shellRef: { current?: SessionInputShell } = {}
+    const result = bench({
+      addFiles: (files) => {
+        shellRef.current?.addAttachments(files.map(() => `picked-${String(++seq)}` as DraftAttachmentId))
+        return null
+      },
+      // Every id is a live registry object, so the bar's prune keeps them all.
+      resolveDraftAttachments: ids => ids.map(id => ({ kind: 'file', id, file: new File(['x'], `${id}.mp4`) })),
+    })
+    shellRef.current = result.shell
+    if (existing.length > 0) act(() => { result.shell.addAttachments(existing) })
+    const input = result.view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    /** The browser settling the open dialog with these files. */
+    const choose = (...names: string[]): void => {
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: names.map(name => new File(['x'], name, { type: 'video/mp4' })),
+      })
+      act(() => { fireEvent.change(input) })
+    }
+    return { ...result, input, choose }
+  }
+
+  it('reports what a tool-row pick attached and takes back exactly those ids', () => {
+    const { slotCalls, shell, removeAttachment, choose } = pickBench(['user-1' as DraftAttachmentId])
+    const batches: PickedAttachments[] = []
+
+    act(() => { toolRowOwner(slotCalls).pickAttachments((batch) => { batches.push(batch) }) })
+    choose('clip.mp4')
+
+    expect(batches.map(batch => batch.ids)).toEqual([['picked-1']])
+    expect(shell.snapshot.attachmentIds).toEqual(['user-1', 'picked-1'])
+
+    act(() => { batches[0]!.remove() })
+
+    // Only the picked id leaves, through the bar's releasing removal; the
+    // attachment the user added another way stays.
+    expect(removeAttachment.mock.calls).toEqual([['picked-1']])
+    expect(shell.snapshot.attachmentIds).toEqual(['user-1'])
+  })
+
+  it('credits nothing to a tool whose dialog was cancelled before another opener picked', () => {
+    const { slotCalls, shell, input, choose } = pickBench()
+    const onPicked = vi.fn()
+
+    // The tool's dialog is cancelled: no change event ever fires.
+    act(() => { toolRowOwner(slotCalls).pickAttachments(onPicked) })
+    // The plus menu or the shortcut then opens the same input unarmed.
+    act(() => { input.click() })
+    choose('own.mp4')
+
+    expect(onPicked).not.toHaveBeenCalled()
+    expect(shell.snapshot.attachmentIds).toEqual(['picked-1'])
   })
 
   it('renders the command launcher; the Access chip is absent without a permission entry; the control seats render EMPTY without entries', () => {
