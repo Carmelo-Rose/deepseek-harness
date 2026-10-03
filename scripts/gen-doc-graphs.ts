@@ -903,6 +903,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling.',
   },
   {
+    key: 'videoGeneration',
+    pkg: 'tool-generate-video',
+    title: 'Direct video-generation Host Remote',
+    mode: 'core',
+    consumers: ['client-ui-generate-video'],
+    note: 'Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns.',
+  },
+  {
     key: 'productPipeline',
     pkg: 'product-pipeline',
     title: 'Product-pipeline Host Remote',

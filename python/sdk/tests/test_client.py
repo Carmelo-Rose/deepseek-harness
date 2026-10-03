@@ -13,6 +13,36 @@ from deepseek_harness import DeepSeekHarness, HarnessClient, HarnessConfig, Noti
 from deepseek_harness.errors import JsonRpcError
 
 
+def test_preserves_native_video_checkpoints(tmp_path: Path) -> None:
+    fixture = Path(__file__).resolve().parents[3] / "snapshots/web/video-direct-generation/session.v4.jsonl"
+    expected = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()[1:]]
+    script = tmp_path / "native_video_runtime.py"
+    script.write_text("""
+import json
+import os
+import sys
+events = [json.loads(line) for line in open(os.environ["VIDEO_FIXTURE"], encoding="utf-8").read().splitlines()[1:]]
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "initialize":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"serverInfo": {"name": "video-fixture"}}}), flush=True)
+    elif method == "session/prompt":
+        sid = message["params"]["sessionId"]
+        receipt = {"type": "agent/inbox/spliced", "data": {"target": "next-turn", "start": 0, "inserted": [{"id": "accepted-video"}]}}
+        for event in [receipt, *events]:
+            print(json.dumps({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": event}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"messageId": "accepted-video"}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "method": "session.status", "params": {"sessionId": sid, "status": "idle"}}), flush=True)
+    elif method == "shutdown":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {}}), flush=True)
+        break
+""".strip())
+    with DeepSeekHarness(cwd=str(tmp_path), _launch_args=(sys.executable, str(script)), env={"VIDEO_FIXTURE": str(fixture)}) as harness:
+        result = harness.run("observe the video job", session_id="video-sdk-test")
+    assert [event for event in result.events if event["type"] == "video/generation"] == expected
+
+
 def test_high_level_sdk_runs_turn_and_preserves_auto_review_errors(tmp_path: Path) -> None:
     script = tmp_path / "fake_runtime.py"
     env_dump = tmp_path / "env.json"

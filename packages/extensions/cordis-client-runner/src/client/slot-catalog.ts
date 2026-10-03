@@ -268,7 +268,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useProjection: UseProjection',
       'useTrajectory: UseTrajectory',
     ],
-    keyDomain: 'fixed by the owner\'s key table { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }, already taken: assistant-step, command, command-input, compaction, context, image2-job, image2-split, luopan-report, manual-compaction, model-retry, steering, system-prompt, tool-call, turn-error, turn-max-tokens, turn-process, turn-tail, turn-trigger, unknown, user, workflow-run',
+    keyDomain: 'fixed by the owner\'s key table { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }, already taken: assistant-step, command, command-input, compaction, context, generated-video, image2-job, image2-split, luopan-report, manual-compaction, model-retry, steering, system-prompt, tool-call, turn-error, turn-max-tokens, turn-process, turn-tail, turn-trigger, unknown, user, workflow-run',
     hookContext: 'ChatNodeHookContext',
     slotInject: 'ChatNodeInjected',
     declaredBy: 'an entry in \'conversation.view\' (client-ui-chat), so it exists while that entry is mounted',
@@ -288,6 +288,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-chat TurnProcessNodeView key \'turn-process\'',
       'client-ui-chat TurnTailNodeView key \'turn-tail\'',
       'client-ui-chat UnknownNodeView key \'unknown\'',
+      'client-ui-generate-video VideoChatNode key \'generated-video\'',
       'client-ui-goal GoalCommandInputView key \'command-input\'',
       'client-ui-image2 Image2JobNode key \'image2-job\'',
       'client-ui-image2 Image2SplitNode key \'image2-split\'',
@@ -888,6 +889,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-conversation QueueDock id \'queue\'',
       'client-ui-conversation TodoDock id \'todo\'',
+      'client-ui-generate-video VideoDock',
       'client-ui-goal GoalDock id \'goal\'',
       'client-ui-image2 Image2Dock',
     ],
@@ -949,6 +951,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'conversation.composer.bar\' (client-ui-conversation), so it exists while that entry is mounted',
     occupants: [
+      'client-ui-generate-video VideoChip',
       'client-ui-image2 Image2Chip',
       'experimental-ui-dewu-sourcing DewuSourcingChip',
       'ui-image-to-prompt ImageToPromptChip',
@@ -4141,13 +4144,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useProjection: UseProjection',
       'useTrajectory: UseTrajectory',
     ],
-    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: alibaba_catalog, ask_user_question, bash, cordis_define, cordis_inspect_list, cordis_inspect_query, cordis_inspect_self, cordis_run, cordis_stop, cordis_undefine, create_goal, edit, generate_image, generate_video, get_goal, glob, grep, image_to_prompt, interrupt_agent, job_kill, job_list, job_output, list_agents, list_subagent_models, lsp, luopan_board, luopan_events, present, ralph, read, read_image, schedule_create, schedule_delete, schedule_list, schedule_update, send_message, session_event_read, session_event_search, session_event_trace, session_search, session_trace, skill, spawn_teammate, subagent, team_task_create, team_task_get, team_task_list, team_task_update, terminal_close, terminal_list, terminal_open, terminal_read, terminal_signal, todo_write, update_goal, video_to_prompt, wait_agent, web_fetch, web_search, workflow, write',
+    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: alibaba_catalog, ask_user_question, bash, cordis_define, cordis_inspect_list, cordis_inspect_query, cordis_inspect_self, cordis_run, cordis_stop, cordis_undefine, create_goal, edit, generate_image, get_goal, glob, grep, image_to_prompt, interrupt_agent, job_kill, job_list, job_output, list_agents, list_subagent_models, lsp, luopan_board, luopan_events, present, ralph, read, read_image, schedule_create, schedule_delete, schedule_list, schedule_update, send_message, session_event_read, session_event_search, session_event_trace, session_search, session_trace, skill, spawn_teammate, subagent, team_task_create, team_task_get, team_task_list, team_task_update, terminal_close, terminal_list, terminal_open, terminal_read, terminal_signal, todo_write, update_goal, video_to_prompt, wait_agent, web_fetch, web_search, workflow, write',
     hookContext: 'ToolCallHookContext',
     slotInject: 'ToolCallInjected',
     declaredBy: 'an entry in \'conversation.chat.node\' (client-ui-tool), so it exists while that entry is mounted',
     occupants: [
       'client-ui-deliverables PresentRow key \'present\'',
-      'client-ui-generate-video GenerateVideoRow key \'generate_video\'',
       'client-ui-image2 GenerateImageRow key \'generate_image\'',
       'client-ui-skill SkillRow key \'skill\'',
       'client-ui-tool AskQuestionRow key \'ask_user_question\'',
@@ -4218,7 +4220,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     kind: 'list',
     scope: 'session',
     summary: 'Extra actions on the `video_to_prompt` row\'s reusable generation prompt, past the tool\'s own copy button.',
-    doc: 'Extra actions on the `video_to_prompt` row\'s reusable generation prompt,\npast the tool\'s own copy button. The `video_to_prompt` toolview declares\nthis child and renders it with that prompt; a future video-generation\nmode fills it with a "generate a video from it" handoff, the counterpart\nof Image2\'s entry on the image row. Unfilled renders nothing.',
+    doc: 'Extra actions on the `video_to_prompt` row\'s reusable generation prompt,\npast the tool\'s own copy button. The `video_to_prompt` toolview declares\nthis child and renders it with that prompt; the video composer fills\nit with an editable generation handoff. Unfilled renders nothing.',
     registerOptions: [
       {
         name: 'id',
@@ -4264,10 +4266,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'tool.call.toolview\' (client-ui-tool), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      'client-ui-generate-video VideoUsePrompt',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.videoPrompt.actions\', () => ctx.slots.register(\n      { name: \'tool.call.videoPrompt.actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:59',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:58',
   },
   {
     key: 'tool.view.cordis',

@@ -12,6 +12,8 @@ Product sets carry user-confirmed facts in `ProductParameters`: five strings for
 
 ## Public types
 
+[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.md) provides the MiniMax H3 tool and direct `videoGeneration` Remote over one provider implementation. [`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) identifies the destination Session, output settings, uploaded images, and public audio links. `DirectVideoResult` returns terminal job data or a missing-Session refusal. `CancelVideoRequest` identifies the job and its owning Session; `CancelVideoResult` acknowledges a local stop or an ownership refusal. `VideoJobData` is a complete running or terminal checkpoint, persisted as required-on-read `video/generation` events; successful checkpoints reference durable MP4 attachments. `OpenVideoJobs` projects unfinished job settings for restart recovery. Direct jobs create no model Turn and never enter model messages; ordinary `generate_video` tool results remain model-visible.
+
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
 interface ImageGenerationRequest {
@@ -381,6 +383,30 @@ async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
 Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
+
+<a id="ctxvideogeneration--videogenerationservice"></a>
+
+### `ctx.videoGeneration` — `VideoGenerationService`
+
+Shared direct-video service; jobs remain alive when the browser changes chats.
+
+```ts cordis-catalog
+/**
+ * Generate directly without an LLM turn, logging status and the durable output.
+ * @param request - selected settings, reference uploads, and destination Session.
+ * @returns terminal job data, or a missing-Session refusal.
+ */
+@Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
+
+/**
+ * Stop local waiting and download without cancelling the provider's task.
+ * @param request - job and owning Session identities.
+ * @returns whether the live run accepted the stop, or an ownership refusal.
+ */
+@Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
+```
+
+Source: [`packages/media/tool-generate-video/src/direct.ts`](../../packages/media/tool-generate-video/src/direct.ts)
 
 <a id="ctxvideoresolve--videoresolveruntime"></a>
 

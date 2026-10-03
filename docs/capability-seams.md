@@ -297,6 +297,9 @@ flowchart LR
   svc_imageGeneration["ctx.imageGeneration<br/>Image-generation vendor kernel"]
   pkg_product_pipeline["product-pipeline"]
   svc_image2["ctx.image2<br/>Image2 composer-mode Host Remote"]
+  pkg_tool_generate_video["tool-generate-video"]
+  svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
+  pkg_client_ui_generate_video["client-ui-generate-video"]
   svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
   pkg_tool_product_pipeline["tool-product-pipeline"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
@@ -443,6 +446,7 @@ flowchart LR
   pkg_terminal --> svc_terminals
   pkg_terminal_bash --> svc_terminals
   pkg_token_meter --> svc_tokenMeter
+  pkg_tool_generate_video --> svc_videoGeneration
   pkg_tool_luopan --> svc_luopanReportAccess
   pkg_tool_subagent --> svc_subagentModelSelection
   pkg_tools --> svc_tools
@@ -611,6 +615,7 @@ flowchart LR
   svc_typert --> pkg_api_gateway
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
+  svc_videoGeneration --> pkg_client_ui_generate_video
   svc_videoResolve --> pkg_tool_video_to_prompt
   svc_web --> pkg_tool_web
   svc_webServer --> pkg_client_connection
@@ -724,6 +729,7 @@ flowchart LR
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), [`product-pipeline`](../packages/media/product-pipeline) | - | Owns parallel variant generation over the MONO_IMAGE vendor: admission, polling, retries, soft cancel, and attachment persistence; consumers share the one kernel-configured endpoint. |
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling. |
+| `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns. |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 

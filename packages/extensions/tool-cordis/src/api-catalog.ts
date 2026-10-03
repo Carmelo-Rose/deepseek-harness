@@ -3699,6 +3699,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'videoGeneration',
+    summary: 'Shared direct-video service; jobs remain alive when the browser changes chats.',
+    description: 'Shared direct-video service; jobs remain alive when the browser changes chats.',
+    methods: [
+      {
+        signature: '@Remote(\'generate\') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>',
+        description: 'Generate directly without an LLM turn, logging status and the durable output.',
+        parameters: [{ name: 'request', description: 'selected settings, reference uploads, and destination Session.' }],
+        returns: 'terminal job data, or a missing-Session refusal.',
+      },
+      {
+        signature: '@Remote(\'cancel\') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>',
+        description: 'Stop local waiting and download without cancelling the provider\'s task.',
+        parameters: [{ name: 'request', description: 'job and owning Session identities.' }],
+        returns: 'whether the live run accepted the stop, or an ownership refusal.',
+      },
+    ],
+  },
+  {
     key: 'videoResolve',
     summary: 'Registry and URL-based dispatch for share-page video resolution.',
     description: 'Registry and URL-based dispatch for share-page video resolution.\n\nThe service owns no platform knowledge: it holds providers, asks each whether it claims a URL, and forwards the request to the first that does.',
@@ -5042,6 +5061,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BundleRowInfo {\n    rowId: string;\n    moduleName: string;\n    meta?: PluginLocalizedMeta;\n    entryId?: PluginEntryId;\n}',
   },
   {
+    name: 'CancelVideoRequest',
+    declaration: 'export interface CancelVideoRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: VideoJobId;\n}',
+  },
+  {
+    name: 'CancelVideoResult',
+    declaration: 'export type CancelVideoResult = {\n    readonly ok: true;\n    readonly value: {\n        readonly stopped: boolean;\n    };\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
+  },
+  {
     name: 'ChangeResult',
     declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
@@ -5396,6 +5423,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DirectoryRegistrationHandle',
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
+  },
+  {
+    name: 'DirectVideoFailure',
+    declaration: 'export type DirectVideoFailure = {\n    readonly code: \'session-not-found\' | \'job-not-found\';\n};',
+  },
+  {
+    name: 'DirectVideoRequest',
+    declaration: 'export interface DirectVideoRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly images: readonly EncodedImageAttachment[];\n    readonly referenceAudioUrls: readonly string[];\n}',
+  },
+  {
+    name: 'DirectVideoResult',
+    declaration: 'export type DirectVideoResult = {\n    readonly ok: true;\n    readonly value: VideoJobData;\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
   },
   {
     name: 'Domain',
@@ -8692,6 +8731,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'VideoAspectRatio',
+    declaration: 'export type VideoAspectRatio = typeof VIDEO_ASPECT_RATIOS[number];',
+  },
+  {
+    name: 'VideoJobData',
+    declaration: 'export type VideoJobData = VideoJobSettings & {\n    readonly content: readonly (FileBlock | ImageBlock)[];\n} & ({\n    readonly status: \'running\';\n} | {\n    readonly status: \'succeeded\';\n} | {\n    readonly status: \'failed\';\n    readonly error: string;\n} | {\n    readonly status: \'stopped\';\n    readonly reason: \'user\' | \'restart\' | \'timeout\' | \'dispose\';\n});',
+  },
+  {
+    name: 'VideoJobId',
+    declaration: 'export type VideoJobId = Branded<\'VideoJobId\'>;',
+  },
+  {
+    name: 'VideoJobSettings',
+    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n}',
+  },
+  {
+    name: 'VideoResolution',
+    declaration: 'export type VideoResolution = typeof VIDEO_RESOLUTIONS[number];',
   },
   {
     name: 'VideoResolveProvider',

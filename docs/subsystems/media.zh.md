@@ -12,6 +12,8 @@
 
 ## 公开类型
 
+[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 在同一套服务商实现上提供 MiniMax H3 工具和直接调用的 `videoGeneration` Remote。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、输出参数、上传图片和公开音频链接。`DirectVideoResult` 返回终态任务数据或 Session 缺失的拒绝结果。`CancelVideoRequest` 标明任务及其所属 Session；`CancelVideoResult` 确认本地停止或返回所属关系不符的拒绝结果。`VideoJobData` 保存完整运行或终态检查点，以读取时必须认识的 `video/generation` 事件持久化；成功检查点引用持久 MP4 附件。`OpenVideoJobs` 投影未完成任务的参数，供重启恢复使用。直接任务不创建模型 Turn，也不进入模型消息；普通 `generate_video` 工具结果仍对模型可见。
+
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
 interface ImageGenerationRequest {
@@ -381,6 +383,30 @@ async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
 Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
+
+<a id="ctxvideogeneration--videogenerationservice"></a>
+
+### `ctx.videoGeneration` — `VideoGenerationService`
+
+Shared direct-video service; jobs remain alive when the browser changes chats.
+
+```ts cordis-catalog
+/**
+ * Generate directly without an LLM turn, logging status and the durable output.
+ * @param request - selected settings, reference uploads, and destination Session.
+ * @returns terminal job data, or a missing-Session refusal.
+ */
+@Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
+
+/**
+ * Stop local waiting and download without cancelling the provider's task.
+ * @param request - job and owning Session identities.
+ * @returns whether the live run accepted the stop, or an ownership refusal.
+ */
+@Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
+```
+
+Source: [`packages/media/tool-generate-video/src/direct.ts`](../../packages/media/tool-generate-video/src/direct.ts)
 
 <a id="ctxvideoresolve--videoresolveruntime"></a>
 

@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 // Side-effect type import: the configuration-event SessionEventMap merges Image2 job events.
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import type { VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { createSessionTestRemote, type TestSessionRemote } from './test-remote.ts'
 
 async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; attach: (session: Session) => Promise<void> }> {
@@ -57,6 +58,31 @@ async function listBlank(remote: TestSessionRemote, id: string): Promise<boolean
 }
 
 describe('summary blank = conversation not started', () => {
+  it('keeps a direct-video Session visible and advances activity on completion', async () => {
+    const { ctx, remote, attach } = await harness()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(1_000)
+      const session = ctx.sessions.create()
+      await attach(session)
+      const settings = {
+        jobId: 'list-video-job' as VideoJobId, prompt: 'paper plane', aspectRatio: 'portrait' as const,
+        resolution: '768p' as const, duration: 5, content: [],
+      }
+      vi.setSystemTime(2_000)
+      session.append('video/generation', { ...settings, status: 'running' })
+      expect(await listBlank(remote, session.id)).toBe(false)
+      vi.setSystemTime(3_000)
+      session.append('video/generation', { ...settings, status: 'failed', error: 'provider unavailable' })
+      const response = await remote.list({})
+      if (!response.ok) throw new Error('list failed')
+      expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({ blank: false, updatedAt: 3_000 })
+    } finally {
+      vi.useRealTimers()
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('standalone events (command lifecycle, plan/mode, title) keep the session blank', async () => {
     const { ctx, remote, attach } = await harness()
     const session = ctx.sessions.create()

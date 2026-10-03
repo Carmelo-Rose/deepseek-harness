@@ -3,38 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-generate-video/README.md
 /:
-  en: b31c66bb1f44ca47
-  zh: 00c35530bb12e167
+  en: 317414cace972296
+  zh: 18837906fa73cc7d
 /deepseek-ai-dsh-client-ui-generate-video:
   en: 603ac0511199a28b
   zh: 1e24f58172d44d00
 /deepseek-ai-dsh-client-ui-generate-video/summary:
-  en: cff7061d047b9ce6
-  zh: 92293b04c6879745
+  en: 58af00f67a1f5d7e
+  zh: 7bbb52f29a1479a3
 /deepseek-ai-dsh-client-ui-generate-video/table-of-contents:
   en: d152484eb41ac6b4
   zh: 5b6bd00fce5371c3
 /deepseek-ai-dsh-client-ui-generate-video/use-this-package:
-  en: c666f03db9823e7e
-  zh: 2fc9fee1e0888cec
+  en: 16b1b0c02650c7a4
+  zh: f746c45468ae2909
 /deepseek-ai-dsh-client-ui-generate-video/use-this-package/when-to-choose-it:
-  en: 504e315e293ff72b
-  zh: cbcdbf71ba446856
+  en: 298bd88aefb82d38
+  zh: 367e8d41c6c34993
 /deepseek-ai-dsh-client-ui-generate-video/understand-the-implementation:
-  en: 3fccca34b32c0db1
-  zh: 7855ba6a2ba2d42f
+  en: ed32b0c395aa42b0
+  zh: c8ca8ba7a96e7ce3
 /deepseek-ai-dsh-client-ui-generate-video/further-exploration:
   en: 50e500b81851a6b7
   zh: 09bd4d07bcd3f197
 /deepseek-ai-dsh-client-ui-generate-video/model-experience:
-  en: 924be93e0c4c13e8
-  zh: 96937e035d1143ea
+  en: 6d33d535ebc0e653
+  zh: 9359a60c828b6d7e
 /deepseek-ai-dsh-client-ui-generate-video/model-experience/kv-cache-effect:
-  en: 4f0eadf94828e66e
-  zh: 4f8a6ec170ebbfb6
+  en: 09d8c1cf0c40f52a
+  zh: 632327aee7ada76f
 /deepseek-ai-dsh-client-ui-generate-video/known-limitations-and-deferred-work:
-  en: 56e6dd9133f10201
-  zh: 5c4dc0ba9c7f6a21
+  en: 10230ca93f925b39
+  zh: 1585bb2d60bd69f4
 /deepseek-ai-dsh-client-ui-generate-video/known-limitations-and-deferred-work/dev-note:
   en: 2e1da2c5ef7885e2
   zh: e7b3423604d7ff5e

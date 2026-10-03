@@ -21,10 +21,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @returns playable metadata, or `null` until a complete valid result exists.
  */
 export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
-  if (!('kind' in block) || !isRecord(block.meta)) return null
+  if (!('kind' in block) || block.isError || !isRecord(block.meta)) return null
   const { aspectRatio, resolution, duration, files } = block.meta
   if (aspectRatio !== 'landscape' && aspectRatio !== 'portrait') return null
-  if (typeof resolution !== 'string' || typeof duration !== 'number' || !Number.isFinite(duration)) return null
+  if (resolution !== '480p' && resolution !== '768p' && resolution !== '1080p') return null
+  if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1
+    || duration > (resolution === '1080p' ? 10 : 15)) return null
   if (!Array.isArray(files) || !isRecord(files[0])) return null
   const { attachmentId, name, bytes } = files[0]
   if (typeof attachmentId !== 'string' || attachmentId === '') return null

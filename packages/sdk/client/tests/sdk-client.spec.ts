@@ -26,6 +26,7 @@ import { createProcessHarnessClient } from '../src/client.ts'
 import type { RuntimeProcessOptions } from '../src/launch.ts'
 
 const fakeRuntime = fileURLToPath(new URL('./fake-runtime.ts', import.meta.url))
+const nativeVideoFixture = fileURLToPath(new URL('../../../../snapshots/web/video-direct-generation/session.v4.jsonl', import.meta.url))
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -63,6 +64,15 @@ async function tempDir(prefix: string): Promise<string> {
 }
 
 describe('DeepSeekHarness', () => {
+  it('preserves native video checkpoints and durable file references', async () => {
+    const expected = (await readFile(nativeVideoFixture, 'utf8')).trim().split('\n').slice(1)
+      .map(line => JSON.parse(line) as { type: string; data: object })
+    const harness = harnessWith({ FAKE_VIDEO_FIXTURE: nativeVideoFixture })
+    const result = await harness.run('observe the video job')
+    expect(result.events.filter(event => event.type === 'video/generation').map(event => ({ type: event.type, data: event.data })))
+      .toEqual(expected)
+  })
+
   it('ignores notifications that precede the submitted message receipt', async () => {
     const notifications = [
       { method: 'session.status', params: { sessionId: 'owned', status: 'running' } },

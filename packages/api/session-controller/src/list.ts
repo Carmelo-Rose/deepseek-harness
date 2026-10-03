@@ -41,6 +41,11 @@ function isImage2JobStart(event: SessionEvent): boolean {
   return event.type.startsWith('image2/job-start')
 }
 
+/** Direct video checkpoints publish chat artifacts without model Turns. */
+function isVideoGeneration(event: SessionEvent): boolean {
+  return event.type.startsWith('video/generation')
+}
+
 /**
  * True when one committed event publishes a luopan report card. Report
  * Sessions run without the model, so no `user/message` ever marks them
@@ -63,7 +68,7 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const activity = isImage2JobStart(event) || isLuopanReportPublished(event)
+  const activity = isImage2JobStart(event) || isLuopanReportPublished(event) || isVideoGeneration(event)
   const blank = state.blank && event.type !== 'turn/start' && !activity
   const lastPromptAt = activity || (event.type === 'user/message' && event.data.source.kind === 'user')
     ? event.time

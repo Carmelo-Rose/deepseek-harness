@@ -1,47 +1,57 @@
 import { useState } from 'react'
 import {
-  IconDownloadOutlineRegular, IconInspectOutlineRegular, IconSparkleRegular, StateDot,
+  Button, IconDownloadOutlineRegular, IconInspectOutlineRegular, IconSparkleRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { videoOf } from './meta.ts'
+import { videoDraftOf, type createVideoStore } from './settings.ts'
 import css from './GenerateVideoRow.module.css'
 
 interface GenerateVideoFace {
   sessionId: SessionId
+  activate: () => void
+  cancel?: (() => Promise<void>) | undefined
 }
 
 /** Props for one keyed generate_video tool call. */
-export type GenerateVideoRowProps = ToolCallViewProps
+export type GenerateVideoRowProps = Pick<ToolCallViewProps, 'toolName' | 'block' | 'inspect' | 'inputActions'>
   & InjectFace<GenerateVideoFace>
+  & Pick<PropsStore<ReturnType<typeof createVideoStore>>, 'actions'>
   & PropsLocale<'generateVideo'>
 
 function promptText(argsRaw: string): string {
   try {
-    const parsed = JSON.parse(argsRaw) as { prompt?: unknown }
-    if (typeof parsed.prompt === 'string' && parsed.prompt !== '') return parsed.prompt
-  } catch {
+    const parsed: unknown = JSON.parse(argsRaw)
+    if (typeof parsed === 'object' && parsed !== null && 'prompt' in parsed
+      && typeof parsed.prompt === 'string' && parsed.prompt !== '') return parsed.prompt
+  } catch (error) {
     // A streaming partial remains useful as its raw first line.
+    if (!(error instanceof SyntaxError)) throw error
   }
   return argsRaw.split('\n')[0] ?? ''
 }
 
 /** Render pending, failed, stopped, and playable states for one video call. */
-export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: GenerateVideoRowProps) {
+export function GenerateVideoRow({
+  toolName, block, inspect, sessionId, inputActions, actions, activate, cancel, t,
+}: GenerateVideoRowProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false)
+  const [stopError, setStopError] = useState(false)
   const running = !('kind' in block)
   const stopped = !running && block.error?.code === 'interrupted'
   const video = videoOf(block)
   const failed = !running && !stopped && (block.isError || video === null)
   const argsRaw = running ? block.phase === 'start' ? block.argsRaw : '' : (block.call?.argsRaw ?? '')
   const prompt = promptText(argsRaw)
+  const reusable = videoDraftOf(argsRaw)
   const title = prompt.split('\n')[0] || t('title')
   const state = running ? 'running' : stopped ? 'stopped' : failed ? 'error' : 'ready'
   const status = t(state)
   const source = video === null ? undefined : `/api/session-attachment?sessionId=${encodeURIComponent(sessionId)}&attachmentId=${encodeURIComponent(video.file.attachmentId)}`
   return (
-    <article className={css.card} data-tool={toolName} data-state={state}>
+    <article className={css.card} data-tool={toolName} data-video-card data-state={state} aria-label={t('title')}>
       <header className={css.header}>
         <span className={css.icon}>
           {failed ? <StateDot state="error" /> : stopped ? <StateDot state="warning" /> : <IconSparkleRegular size={14} />}
@@ -49,9 +59,11 @@ export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: Gen
         <span className={css.title} title={title}>{title}</span>
         <span className={css.status} role="status">{status}</span>
         {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label={t('inspect')} onClick={inspect}>
-            <IconInspectOutlineRegular />
-          </button>
+          <Tooltip label={t('inspect')} portal side="top">
+            <button type="button" className={css.inspect} aria-label={t('inspect')} onClick={inspect}>
+              <IconInspectOutlineRegular />
+            </button>
+          </Tooltip>
         )}
       </header>
       {prompt !== '' && (
@@ -66,7 +78,25 @@ export function GenerateVideoRow({ toolName, block, inspect, sessionId, t }: Gen
           <p>{t('waiting')}</p>
         </div>
       )}
+      {running && cancel !== undefined && <Button size="sm" variant="outline" onClick={() => {
+        setStopError(false)
+        void cancel().catch(() => { setStopError(true) })
+      }}>{t('stop')}</Button>}
+      {stopError && <p className={css.feedback} role="alert">{t('stopFailed')}</p>}
       {(failed || stopped) && <p className={css.feedback}>{t(stopped ? 'stoppedHint' : 'errorHint')}</p>}
+      {failed && 'kind' in block && block.error?.reason !== undefined && <details className={css.prompt}>
+        <summary>{t('errorDetails')}</summary><p>{block.error.reason}</p>
+      </details>}
+      {!running && reusable !== null && (
+        <div className={css.actions}>
+          <Button size="sm" variant="outline" onClick={() => {
+            actions.restore(reusable)
+            inputActions.setDraft(reusable.prompt)
+            activate()
+          }}>{t('editAgain')}</Button>
+          <span className={css.meta}>{t('editHint')}</span>
+        </div>
+      )}
       {video !== null && source !== undefined && (
         <div className={css.result}>
           <div className={css.player} data-orientation={video.aspectRatio}>

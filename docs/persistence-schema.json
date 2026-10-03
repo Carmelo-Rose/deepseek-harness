@@ -24322,6 +24322,483 @@
       }
     },
     {
+      "key": "event:video/generation",
+      "kind": "event",
+      "event": "video/generation",
+      "surface": false,
+      "digest": "c7ae247e249016049b46fe889e21079d9e8f11fedf0cd2e177153bb1335d504b",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 18,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 39,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              2,
+              28,
+              35,
+              37
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "content",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "duration",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "resolution",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 27,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "landscape"
+          },
+          {
+            "kind": "literal",
+            "value": "portrait"
+          },
+          {
+            "kind": "array",
+            "element": 7
+          },
+          {
+            "kind": "union",
+            "types": [
+              8,
+              20
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachment",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "offloaded",
+                "type": 18,
+                "optional": true
+              },
+              {
+                "name": "type",
+                "type": 19,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 12,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
+                "type": 17,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 11,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              13,
+              14,
+              15,
+              16
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 11,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "image"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachment",
+                "type": 21,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 22,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "file"
+          },
+          {
+            "kind": "union",
+            "types": [
+              24,
+              25,
+              26
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "1080p"
+          },
+          {
+            "kind": "literal",
+            "value": "480p"
+          },
+          {
+            "kind": "literal",
+            "value": "768p"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "content",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "duration",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 29,
+                "optional": false
+              },
+              {
+                "name": "resolution",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 34,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              30,
+              31,
+              32,
+              33
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "timeout"
+          },
+          {
+            "kind": "literal",
+            "value": "user"
+          },
+          {
+            "kind": "literal",
+            "value": "dispose"
+          },
+          {
+            "kind": "literal",
+            "value": "restart"
+          },
+          {
+            "kind": "literal",
+            "value": "stopped"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "content",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "duration",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "resolution",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 36,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "running"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "aspectRatio",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "content",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "duration",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "resolution",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 38,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "video/generation"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:web/deepseek-search-llm-request",
       "kind": "event",
       "event": "web/deepseek-search-llm-request",
@@ -24803,6 +25280,11 @@
       "sources": []
     },
     {
+      "digest": "0e54f6e2a1eb9c9bb45c8b5de375f0c4c17af65901ca3398dd97d29f346668f1",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "0e7b2a97f54f1afdb8cdfad1635abe9145327db539bfb69b4045c19d8c17755d",
       "names": [],
       "sources": []
@@ -24940,6 +25422,11 @@
     },
     {
       "digest": "15d5dfdd822aa35e115afd74a8982825a493880457774e6850bc1520b50875e4",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "1605e48acf9bcb59d71af3a20e3b9a7649fcb32eebbe7ed6c9170493453d7cb6",
       "names": [],
       "sources": []
     },
@@ -25239,6 +25726,11 @@
       "sources": []
     },
     {
+      "digest": "266b9a6eaa534073889f5c91e1c25232609a474c514b5bf4dabae76cfe7ebbe9",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "26718e15e7e395bce9642dba5bbe09b3b1a4ce2213d20d566cd9207d7fc5fb78",
       "names": [],
       "sources": []
@@ -25325,6 +25817,11 @@
       ]
     },
     {
+      "digest": "2d431b50b572702b7c17e6dfb5c235f9cb1677a264eaccb154be8e80e383018f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "2da725e554cd89301d829ed9dc45a572c3cd1b93b5e91d0d71f007976d8a0863",
       "names": [],
       "sources": []
@@ -25351,6 +25848,11 @@
       "sources": [
         "packages/experimental/agent-team/src/types.ts:128"
       ]
+    },
+    {
+      "digest": "2ee3be44fca6c9ec8552d19686a5ce1420c6330fc6cb74c0e4ffcba339229ab2",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "2f1e6a7ebace43d727ae138ddcd352eb3813960009e5805b8c5ac84300c97716",
@@ -25431,12 +25933,22 @@
       ]
     },
     {
+      "digest": "34cf019a067d38cea80befc06795b0209ed2bef73347cf7692d4cfde9af65f29",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "34d1ab5c5df378186d6054b1a1beea9a41e41965d6f336f0bc0025c441a82e66",
       "names": [],
       "sources": []
     },
     {
       "digest": "35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "3588bf069c8fb04be24e8c9e56a5a2fc33bd5a05dad5e9ef59ba0d39a7635625",
       "names": [],
       "sources": []
     },
@@ -25452,6 +25964,11 @@
     },
     {
       "digest": "37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "373f2dcda4450ca7ef81cc9af346081bab5e80028e960f1aa5d4031b39cb6900",
       "names": [],
       "sources": []
     },
@@ -25496,6 +26013,15 @@
       ],
       "sources": [
         "packages/feedback/message-feedback/src/types.ts:17"
+      ]
+    },
+    {
+      "digest": "3aa9107936688dab4d04a1f21579f7d1ee901f04246a1bfc5724a134ae215031",
+      "names": [
+        "packages/media/tool-generate-video/src/direct-types.ts#VideoJobData"
+      ],
+      "sources": [
+        "packages/media/tool-generate-video/src/direct-types.ts:21"
       ]
     },
     {
@@ -25630,6 +26156,11 @@
       "sources": []
     },
     {
+      "digest": "3f8e036234b1d899d12b4a70085b703e2e68316f95b572339007877bb1d300bf",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "3fdf9582c3b5597df104d32d97dab6c6ee3a93794f3034ec6ada6272404ea27f",
       "names": [
         "packages/schedule/schedule/src/types.ts#LegacyAfterScheduleRecord"
@@ -25642,6 +26173,15 @@
       "digest": "40471c31b5adf32e9aeb6a834132f0cb0cac2f55f6b55045fd3e8a579d6ed780",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "406e5065efcdace15190afa5e5d1d223589f96a6869bf40784c1f344f82ef6bd",
+      "names": [
+        "packages/media/tool-generate-video/src/generation.ts#VideoAspectRatio"
+      ],
+      "sources": [
+        "packages/media/tool-generate-video/src/generation.ts:17"
+      ]
     },
     {
       "digest": "408927267422a7b2beb6df354ff7c1406d929a5646554f48adf85eb8372f811c",
@@ -25706,6 +26246,15 @@
       "names": [],
       "sources": [
         "packages/interaction/user-approval/src/types.ts:44"
+      ]
+    },
+    {
+      "digest": "471de4e3e1ff8bb461e48ae04da58e4cbfe51e121875d762ad568501dff91d66",
+      "names": [
+        "packages/media/tool-generate-video/src/generation.ts#VideoResolution"
+      ],
+      "sources": [
+        "packages/media/tool-generate-video/src/generation.ts:19"
       ]
     },
     {
@@ -25855,6 +26404,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobId",
         "packages/media/image2-mode/src/types.ts#Image2SplitId",
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobId",
+        "packages/media/tool-generate-video/src/direct-types.ts#VideoJobId",
         "packages/schedule/schedule/src/types.ts#ScheduleId",
         "packages/session/session-title/src/index.ts#SessionTitleProviderId",
         "packages/session/session-title/src/types.ts#SessionTitleProviderId",
@@ -25883,6 +26433,7 @@
         "packages/media/image2-mode/src/types.ts:15",
         "packages/media/image2-mode/src/types.ts:18",
         "packages/media/product-pipeline/src/types.ts:12",
+        "packages/media/tool-generate-video/src/direct-types.ts:9",
         "packages/schedule/schedule/src/types.ts:14",
         "packages/session/session-title/src/index.ts:42",
         "packages/session/session-title/src/types.ts:17",
@@ -26451,6 +27002,11 @@
       "sources": []
     },
     {
+      "digest": "6dd878422fed41a2530c66e29bebe67f85dafac74b817a9cdc7f1cbb179d7064",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "6e52dd55a1d48954ed5464ec46fe34d9eb65f709baabc9561e7a279910b0c406",
       "names": [],
       "sources": [
@@ -26540,6 +27096,11 @@
       "sources": [
         "packages/llm/llm/src/assistant-stream.ts:28"
       ]
+    },
+    {
+      "digest": "71d92bb3f006e9f1eafdd57ea0fa7ad61259ef0d8b6b07096cdf5de3933c2465",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "72ec79127a9c0d0241b1106a74cc2b24c81ce467170f1c3c93f7b71a9496d227",
@@ -26944,6 +27505,11 @@
     },
     {
       "digest": "8cdd3fdd295cee53035de16a1b23411716f75e9f994fe9510cac5d7fef605c76",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "8d9a9225448984e6bd8a0e148519edef1214e6b8d5dacfc8543c3c1201011cfd",
       "names": [],
       "sources": []
     },
@@ -27544,6 +28110,11 @@
       "sources": []
     },
     {
+      "digest": "b1c0adb7b8f8e4f1e8333372470948e5faaa5b81194949756ff4f7421fe91d12",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "b1ebd5cda47d90d980bb05bffc3f970c51537b9aff15b3bc3d639811727741b1",
       "names": [],
       "sources": [
@@ -27880,7 +28451,17 @@
       ]
     },
     {
+      "digest": "c6e4fa548c431804f6adebfaed3e343205c813699d2a191f990a7b1133e8c5ba",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "c748fb42c80a120038a8c587af80ec39924803c401364db11c8974d5bf6d0262",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "c7ae247e249016049b46fe889e21079d9e8f11fedf0cd2e177153bb1335d504b",
       "names": [],
       "sources": []
     },
@@ -27977,6 +28558,11 @@
     },
     {
       "digest": "d1555bfdf700636ef40f3ae47ae64b2a466e4f325d548a2ecdc6a160e5ee6d83",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "d1d783d632a5ec1b8af1246ec26b54449105b2dc98bfc033ce09e186cd69411d",
       "names": [],
       "sources": []
     },
@@ -28217,6 +28803,11 @@
       "sources": []
     },
     {
+      "digest": "e3ebb9f7ecaa831069519b8d759c617950ee027e097b5016ba2b24d162156ebd",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "e407a64cf02d4139a3642ee33c251a32cf5c459b1a9e2ad6f69fc4e94d8690af",
       "names": [],
       "sources": []
@@ -28302,6 +28893,11 @@
       "sources": []
     },
     {
+      "digest": "e8586c6aa840452a1deeafe7808035971eecd95bc16821c1de0ee5e4e9ab8c0b",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "e8de0f457fed5b9ff94dc4950b59ef75fd8ba8af665cc7899485924a62653367",
       "names": [],
       "sources": []
@@ -28353,6 +28949,11 @@
     },
     {
       "digest": "edbbfff1128099fda7b792c56330d2cb04debc9790988e66d1c3f4026e813e0e",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "ee10723f74ad2462ee63ea5d5bd8edf964e411609a39c24ad3e35306a5fa1f3e",
       "names": [],
       "sources": []
     },

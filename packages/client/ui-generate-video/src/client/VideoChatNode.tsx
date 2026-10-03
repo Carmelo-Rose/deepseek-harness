@@ -1,0 +1,20 @@
+/** Primary video card renderer outside the chat's folded tool process. */
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { GenerateVideoRow } from './GenerateVideoRow.tsx'
+import type { createVideoStore } from './settings.ts'
+import type {} from './video-definition.ts'
+import type { VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
+
+/** Slot-derived props of the replayable video chat node. */
+export type VideoChatNodeProps = PropsRuntime<'conversation.chat.node', 'generated-video'>
+  & PropsStore<ReturnType<typeof createVideoStore>> & PropsLocale<'generateVideo'>
+  & InjectFace<{ activate: () => void; cancel: (jobId: VideoJobId) => Promise<void> }>
+
+/** Keep waiting, playback, and recovery visible when tool details are folded. */
+export function VideoChatNode({ node, inspectCall, sessionId, inputActions, actions, activate, cancel, t }: VideoChatNodeProps) {
+  const jobId = node.data.directJobId
+  return <GenerateVideoRow block={node.data.block} toolName="generate_video" sessionId={sessionId}
+    inputActions={inputActions} actions={actions} activate={activate} t={t}
+    cancel={jobId === undefined ? undefined : () => cancel(jobId)}
+    inspect={jobId !== undefined || inspectCall === undefined ? undefined : () => { inspectCall(node.data.block.callId) }} />
+}

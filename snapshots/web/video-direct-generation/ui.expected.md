@@ -1,0 +1,27 @@
+- banner:
+  - navigation "Session hierarchy": {{workspace}}
+  - button "Copy session ID"
+  - button "More actions"
+  - button "Open right sidebar"
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+- article "Generate video":
+  - text: 一只纸飞机穿过云层
+  - status: Generated
+  - group: View full prompt
+  - button "Edit again"
+  - text: Review and send to generate again
+  - paragraph: The video cannot be played right now. You can still try downloading the file.
+  - text: {{duration}} · 768p · Portrait
+  - link "Download MP4":
+    - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
+- textbox "Message or run a task, / commands, @ files or sessions"
+- button "Add"
+- 'button "Access mode, current: Workspace Write"': Workspace Write
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
+- button "Send message" [disabled]

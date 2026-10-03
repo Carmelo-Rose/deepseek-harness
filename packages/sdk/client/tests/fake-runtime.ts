@@ -47,9 +47,10 @@
  * - `FAKE_STDERR`: write this line to stderr at boot (diagnostics-tail probe).
  * - `FAKE_STDERR_NO_NEWLINE`: write this to stderr WITHOUT a newline (buffer-flush probe).
  * - `FAKE_RECORD_INIT`: append each `initialize` params JSON to this file (handshake probe).
+ * - `FAKE_VIDEO_FIXTURE`: emit native video checkpoints from an owned JSONL fixture.
  */
 
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import { createInterface } from 'node:readline'
 
@@ -115,6 +116,12 @@ function usageOnlyStream(): object[] {
 
 function runTurn(sessionId: string): void {
   const text = assistantText()
+  if (env.FAKE_VIDEO_FIXTURE !== undefined) {
+    for (const line of readFileSync(env.FAKE_VIDEO_FIXTURE, 'utf8').trim().split('\n').slice(1)) {
+      const checkpoint = JSON.parse(line) as { type: string; data: object }
+      event(sessionId, checkpoint.type, checkpoint.data)
+    }
+  }
   if (env.FAKE_MALFORMED_EVENT !== undefined) {
     notify('session.event', { sessionId, event: 42 })
     return

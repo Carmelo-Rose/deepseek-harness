@@ -1,78 +1,43 @@
 - banner:
-  - navigation "Session hierarchy":
-    - button "生成一个竖屏视频" [disabled]
-  - button "Copy session ID":
-    - img
-  - button "More actions":
-    - img
-  - button "Open right sidebar":
-    - img
+  - navigation "Session hierarchy": 生成一个竖屏视频：一只纸飞
+  - button "Copy session ID"
+  - button "More actions"
+  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- button "System prompt":
-  - img
-  - img
-  - text: System prompt
 - text: 生成一个竖屏视频：一只纸飞机穿过云层，6 秒，768p。 {{date}} {{clock}}
-- button "Copy":
-  - img
-- button "1 tool call" [expanded]:
-  - text: 1 tool call
-  - img
-- button "Context injection @deepseek-ai/dsh-system-prompt":
-  - img
-  - img
-  - text: Context injection @deepseek-ai/dsh-system-prompt
-- article:
-  - img
+- button "Copy"
+- status: Worked
+- button "Took {{duration}}"
+- article "Generate video":
   - text: 一只纸飞机穿过云层
   - status: Generated
   - button "Inspect"
   - group:
     - text: View full prompt
     - paragraph: 一只纸飞机穿过云层
+  - button "Edit again"
+  - text: Review and send to generate again
   - paragraph: The video cannot be played right now. You can still try downloading the file.
   - text: {{duration}} · 768p · Portrait
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
-    - img
-    - text: Download MP4
 - paragraph: 视频已经生成，可以直接预览或下载。
-- button "Copy":
-  - img
-- button "Good response":
-  - img
-- button "Bad response":
-  - img
-- button "Branch into a new conversation":
-  - img
-- button "Ran for {{duration}}":
-  - img
-  - text: Ran for {{duration}}
+- button "Copy"
+- button "Good response"
+- button "Bad response"
+- button "Branch into a new conversation"
 - text: {{date}} {{clock}}
-- button "Back to bottom":
-  - img
+- button "Back to bottom"
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add":
-  - img
+- button "Add"
 - 'button "Access mode, current: Full access"': Full access
-- button "Turn on generate-image mode":
-  - img
-  - text: Generate image
-- button "Open reverse prompt":
-  - img
-  - text: Reverse prompt
-- button "Open reverse video":
-  - img
-  - text: Reverse video
-- button "Select model, current DeepSeek-V4-Flash":
-  - text: DeepSeek-V4-Flash
-  - img
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
-- button "1 turns 2 steps":
-  - img
-  - text: 1 turns 2 steps
-- button "40 tok · Cache hit 0%":
-  - img
-  - text: 40 tokCache hit 0%
+- button "1 turns 2 steps"
+- button "40 tok · Cache hit 0%": 40 tokCache hit 0%

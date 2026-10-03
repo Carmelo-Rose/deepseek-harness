@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-把 `generate_video` 交给模型：一次调用把提示词、画面方向、分辨率、时长与可选图片或音频参考交给 MiniMax H3。工具等待厂商任务，下载结果，校验 MP4 文件头，再通过 `ctx.attachments` 落盘；有时效的厂商 URL 不进入持久 Session 数据。省略图片 URL 时会复用最近最多九张用户附图。这是单一职责独立工具，厂商 HTTP 调用直接位于 `execute()`，不额外建立 capability seam。
+根据提示词、方向、分辨率、时长及可选图片或音频参考生成 MiniMax H3 视频。模型工具 `generate_video` 与 Web 直接请求共用厂商提交、轮询、MP4 校验和持久附件存储；会过期的厂商 URL 不进入 Session 数据。省略工具图片 URL 时，使用最后一条直接用户消息中的最多九张图片；直接请求只使用本次上传的图片。
 
 ## 目录
 
@@ -26,12 +26,14 @@ kind: "package-reference"
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
-| `generate_video` | `prompt`（必填）；`aspectRatio`（`landscape`/`portrait`，默认 `landscape`）；`resolution`（`480p`/`768p`/`1080p`，默认 `768p`）；`duration`（默认 5 秒）；可选整数 `seed`；最多 9 个 `referenceImageUrls`；最多 3 个 `referenceAudioUrls` | 提交 MiniMax H3 生成，轮询异步任务，下载并校验第一份 MP4，返回持久文件附件。`1080p` 最长 10 秒，其他分辨率最长 15 秒。省略图片 URL 时复用最近的用户图片附件。 |
+| `generate_video` | `prompt`（必填）；`aspectRatio`（`landscape`/`portrait`，默认 `landscape`）；`resolution`（`480p`/`768p`/`1080p`，默认 `768p`）；`duration`（默认 5 秒）；可选整数 `seed`；最多 9 个 `referenceImageUrls`；最多 3 个 `referenceAudioUrls` | 提交 MiniMax H3 生成，轮询异步任务，下载并校验第一份 MP4，返回持久文件附件。`1080p` 最长 10 秒，其他分辨率最长 15 秒。省略图片 URL 时仅使用最后一条直接用户消息的附图，显式空数组禁用参考图。 |
 
 -----
 
 <a id="config"></a>
 ## 配置
+
+挂载 Session 与 Session Projection 服务时，此包还为 [Web 输入框](../../client/ui-generate-video/README.zh.md)提供生成的视频 Remote。直接请求使用同一份服务商配置，不创建 LLM Turn。运行与终态检查点保存提示词、输出参数、参考图和持久 MP4，供 Session 回放使用。服务商错误记录为失败检查点，本地取消记录为停止检查点。Host 重启后恢复 Session 时，将遗留任务标记为停止，不再次提交厂商请求。
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -101,6 +103,6 @@ schema 不变时前缀稳定。
 <details>
 <summary>维护者工作上下文——点击展开</summary>
 
-不发布运行时不变式伴生入口。每次调用的轮询状态只存在于工具执行内；附件提供方负责文件持久化与完整性。
+不发布运行时不变式伴生入口。直接任务投影从已提交检查点派生，本地取消状态保留在单次操作内，附件提供方负责文件持久化与完整性。
 
 </details>

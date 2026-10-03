@@ -2,20 +2,21 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateVideoRow } from '../src/client/GenerateVideoRow.tsx'
 import { zh } from '../src/client/locales.ts'
+import { createVideoStore } from '../src/client/settings.ts'
 
 afterEach(cleanup)
 
-const t = (key: keyof typeof zh, values?: Record<string, string | number>) => {
-  let text = zh[key]
-  for (const [name, value] of Object.entries(values ?? {})) text = text.replace(`{${name}}`, String(value))
-  return text
-}
+const t = makeTranslate(zh)
 
 const ARGS = JSON.stringify({ prompt: '一只纸飞机穿过云层' })
-const running = { callId: 'c1', name: 'generate_video', argsRaw: ARGS, turn: 1, step: 1, time: 1, callView: null, subCalls: [] }
+const running: ToolCallBlock = {
+  phase: 'start', callId: 'c1', name: 'generate_video', argsRaw: ARGS, turn: 1, step: 1, time: 1, subCalls: [],
+}
 const settled = (over: Partial<ToolResultNode> = {}): ToolResultNode => ({
   kind: 'tool-result', seq: 2, time: 2, callTime: 1, callId: 'c1',
   call: { name: 'generate_video', argsRaw: ARGS }, content: [], isError: false,
@@ -27,11 +28,16 @@ const settled = (over: Partial<ToolResultNode> = {}): ToolResultNode => ({
   ...over,
 })
 
-function props(block: unknown): Parameters<typeof GenerateVideoRow>[0] {
+function props(block: ToolCallBlock): Parameters<typeof GenerateVideoRow>[0] {
   return {
-    callId: 'c1', toolName: 'generate_video', block, sessionId: 'session/one', t,
-    openFile: vi.fn(), loadImage: vi.fn(),
-  } as Parameters<typeof GenerateVideoRow>[0]
+    toolName: 'generate_video', block, sessionId: SessionId('session/one'), t,
+    inputActions: {
+      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft: vi.fn(),
+      addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
+    },
+    actions: createVideoStore().create().actions,
+    activate: vi.fn(),
+  }
 }
 
 describe('GenerateVideoRow', () => {
@@ -71,5 +77,18 @@ describe('GenerateVideoRow', () => {
     stopped.unmount()
     render(<GenerateVideoRow {...props(settled({ isError: true, meta: undefined }))} />)
     expect(screen.getByRole('status').textContent).toBe('生成失败')
+  })
+
+  it('restores the prompt and settings without starting another generation', () => {
+    const seats = props(settled({ call: { name: 'generate_video', argsRaw: JSON.stringify({
+      prompt: '纸飞机掠过云层', aspectRatio: 'portrait', resolution: '1080p', duration: 8,
+    }) } }))
+    const restore = vi.spyOn(seats.actions, 'restore')
+    const setDraft = vi.fn()
+    render(<GenerateVideoRow {...seats} inputActions={{ ...seats.inputActions, setDraft }} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
+    expect(setDraft).toHaveBeenCalledWith('纸飞机掠过云层')
+    expect(restore).toHaveBeenCalledWith({ prompt: '纸飞机掠过云层', aspectRatio: 'portrait', resolution: '1080p', duration: 8 })
+    expect(seats.activate).toHaveBeenCalledOnce()
   })
 })

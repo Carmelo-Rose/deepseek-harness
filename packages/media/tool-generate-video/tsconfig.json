@@ -8,6 +8,10 @@
     "src"
   ],
   "references": [
+    { "path": "../../util/brand" },
+    { "path": "../../core/session" },
+    { "path": "../../session/session-projection" },
+    { "path": "../../typert/protocol" },
     {
       "path": "../../../vendor/cosmokit"
     },

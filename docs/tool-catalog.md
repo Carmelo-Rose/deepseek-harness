@@ -2933,7 +2933,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
 
 ### `generate_video`
 
-调用 MiniMax H3 生成短视频。prompt 必填；aspectRatio 可选（landscape/portrait，默认 landscape）；resolution 可选（480p/768p/1080p，默认 768p）；duration 可选（默认 5 秒，480p/768p 最多 15 秒，1080p 最多 10 秒）；referenceImageUrls 最多 9 个，可省略并自动复用最近的用户附图；referenceAudioUrls 最多 3 个。生成通常需要数分钟。
+调用 MiniMax H3 生成短视频。prompt 必填；aspectRatio 可选（landscape/portrait，默认 landscape）；resolution 可选（480p/768p/1080p，默认 768p）；duration 可选（默认 5 秒，480p/768p 最多 15 秒，1080p 最多 10 秒）；referenceImageUrls 最多 9 个，可省略并使用本次用户消息的附图，不复用更早消息的图片；referenceAudioUrls 最多 3 个。生成通常需要数分钟。
 
 ```json
 {

@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+/** Video input validation, mode ownership, and reusable prompt handoff. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
+import { VideoDock } from '../src/client/VideoDock.tsx'
+import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
+import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
+import { zh } from '../src/client/locales.ts'
+import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
+
+afterEach(cleanup)
+const t = makeTranslate(zh)
+const sid = SessionId('video-composer-test')
+const unused = (): never => { throw new Error('unused framework seat') }
+const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+const inputActions: InputActions = {
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false,
+  setDraft: vi.fn(), addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
+}
+const standard: StandardPropsOf<'conversation.input.left'> = {
+  sessionId: sid, useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(sid))),
+  useProjection: () => undefined, useConversation: unused, useInput: bindSnapshotSelector(createSnapshotStore(input)),
+  inputActions, useChat: unused, useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused,
+  usePanelInfo: unused, useTrajectory: unused, useWorkspaces: unused, useResource: unused,
+}
+
+function harness() {
+  const store = createVideoStore().create()
+  const focus = createSnapshotStore<string | null>(VIDEO_TOOL_ID)
+  let interceptor: ComposerSubmitInterceptor | undefined
+  const unregister = vi.fn()
+  const send = vi.fn(async (_request: ComposerSubmitRequest, _args: Omit<DirectVideoRequest, 'sessionId' | 'images'>, _images: boolean) => ({ kind: 'success' as const }))
+  const imageCount = vi.fn((request: ComposerSubmitRequest) => request.attachmentIds.length)
+  const setPlaceholder = vi.fn()
+  const seats: VideoChipProps = {
+    ...standard, pickAttachments: vi.fn(), useStore: bindSnapshotSelector(store), actions: store.actions,
+    useToolFocus: bindSnapshotSelector(focus),
+    useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh.title }])),
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, imageCount, send, t,
+    registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
+  }
+  return {
+    store, focus, seats, send, imageCount, setPlaceholder, unregister,
+    submit: (over: Partial<ComposerSubmitRequest> = {}) => {
+      if (interceptor === undefined) throw new Error('input interceptor not mounted')
+      return interceptor({ sessionId: sid, text: '纸飞机掠过云层', draftText: '纸飞机掠过云层', references: [],
+        attachmentIds: [], mode: 'queue', signal: new AbortController().signal, ...over })
+    },
+  }
+}
+
+describe('video composer', () => {
+  it('constrains duration after selecting 1080p and preserves draft when leaving the mode', async () => {
+    const h = harness()
+    h.store.actions.setDuration(15)
+    render(<VideoChip {...h.seats} />)
+    act(() => { h.store.actions.setResolution('1080p') })
+    expect(screen.getByRole('button', { name: zh['composer.duration'] }).textContent).toContain('10 秒')
+    await h.submit()
+    const [, args, images] = h.send.mock.calls[0]!
+    expect(args).toMatchObject({ resolution: '1080p', duration: 10, prompt: '纸飞机掠过云层', referenceAudioUrls: [] })
+    expect(images).toBe(true)
+    const draft = vi.spyOn(h.seats.inputActions, 'setDraft')
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
+    expect(draft).not.toHaveBeenCalled()
+    expect(h.setPlaceholder).toHaveBeenLastCalledWith(null)
+    expect(await h.submit()).toBeNull()
+  })
+
+  it('refuses blank prompts, non-image files, excessive references, and malformed audio', async () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    expect(await h.submit({ text: ' ' })).toMatchObject({ kind: 'error', text: zh['submit.promptRequired'] })
+    h.imageCount.mockReturnValueOnce(0)
+    expect(await h.submit({ attachmentIds: ['file' as ComposerSubmitRequest['attachmentIds'][number]] })).toMatchObject({ kind: 'error', text: zh['submit.imagesOnly'] })
+    expect(await h.submit({ attachmentIds: Array.from({ length: 10 }, (_, i) => String(i) as ComposerSubmitRequest['attachmentIds'][number]) })).toMatchObject({ kind: 'error', text: zh['submit.imageLimit'] })
+    act(() => { h.store.actions.setAudioUrls('not a link') })
+    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['submit.audioInvalid'] })
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('sends only the selected reference policy and removes its interceptor on unmount', async () => {
+    const h = harness()
+    const view = render(<VideoChip {...h.seats} />)
+    act(() => { h.store.actions.setUseImages(false); h.store.actions.setAudioUrls('https://example.com/audio.mp3') })
+    await h.submit()
+    expect(h.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ referenceAudioUrls: ['https://example.com/audio.mp3'] }), false)
+    view.unmount()
+    expect(h.unregister).toHaveBeenCalledOnce()
+  })
+
+  it('validates audio next to the field and stages a reverse prompt without sending', () => {
+    const h = harness()
+    render(<VideoDock {...h.seats} session={sessionSnapshot(sid)} input={input} />)
+    fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
+    expect(screen.getByRole('alert').textContent).toBe(zh['submit.audioInvalid'])
+    const activate = vi.fn()
+    const setDraft = vi.fn()
+    render(<VideoUsePrompt {...standard} inputActions={{ ...inputActions, setDraft }} prompt="一镜到底的商品展示" activate={activate} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: zh.handoff }))
+    expect(setDraft).toHaveBeenCalledWith('一镜到底的商品展示')
+    expect(activate).toHaveBeenCalledOnce()
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('rejects incomplete or unsupported recorded settings', () => {
+    expect(videoDraftOf('{')).toBeNull()
+    expect(videoDraftOf('null')).toBeNull()
+    expect(videoDraftOf('{"prompt":"video","duration":15,"resolution":"1080p"}')).toBeNull()
+    expect(audioReferences('https://example.com/a\n\nhttp://example.com/b')).toEqual(['https://example.com/a', 'http://example.com/b'])
+  })
+})

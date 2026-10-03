@@ -1,5 +1,5 @@
 ---
-description: "Browser generate_video card with honest wait messaging, native video playback, durable download, and distinct stopped and failure states."
+description: "Video generation controls, editable reverse-prompt handoff, and durable playback and download cards."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Show `generate_video` calls as a purpose-built conversation card. Running calls set a realistic wait expectation without inventing progress; successful calls play the durable MP4 inline and keep a direct download action beside the generation settings. Stopped, failed, malformed-result, and browser playback failures remain distinct. The card reads only persisted presentation metadata and a Session-authorized attachment route.
+Select video orientation, resolution, and duration in the chat composer, optionally attach reference images or audio links, then send a generation request. Reverse-video prompts and previous generation settings can be brought back for editing before another submission. Results play inline and remain downloadable from the Session attachment store; waiting, stopped, failed, and playback-error states have separate guidance.
 
 ## Table of Contents
 
@@ -25,11 +25,15 @@ Show `generate_video` calls as a purpose-built conversation card. Running calls 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount it after `ui-tool` in a Web composition; it registers the keyed `tool.call.toolview` entry for `generate_video`.
+Mount it with `ui-tool`, the conversation service, and Session Controller in a Web composition that provides `generate_video`. The default Web bundle includes these entries.
+
+Choose **Generate video** in the composer tool row and describe the subject, action, camera movement, and sound. Select orientation, resolution, and duration; choosing `1080p` clamps the duration to its ten-second maximum. The reference switch controls whether this request's attached images are submitted, and the optional audio field accepts up to three public HTTP(S) links. Invalid prompts, attachments, or links retain the editable draft and show a composer notice.
+
+**Generate video from this prompt** brings the reusable video-reverse prompt into the composer without submitting it. **Edit again** restores a completed, failed, or stopped call's prompt and supported output settings; images must be attached again and audio links reviewed. Leaving the mode preserves the draft. Only Send admits a new generation request.
 
 ### When to choose it
 
-Choose this surface wherever the model-facing video tool is available. Without it, calls remain usable through the generic tool card but lose inline playback, video-specific waiting guidance, and the direct MP4 download.
+Choose this package for direct video generation from the composer and playback of videos generated through ordinary chat. Composer requests need only the video-provider credential and hide the chat-model selector; ordinary chat tool calls also need a configured chat model.
 
 -----
 
@@ -39,9 +43,9 @@ Choose this surface wherever the model-facing video tool is available. Without i
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`GenerateVideoRow` derives its state from the tool call lifecycle. It defensively narrows `tool/result.meta.files[0]`, then builds `/api/session-attachment` from the current Session id and attachment id. The Host route proves that the Session log references the file before streaming it. Native `<video controls preload="metadata">` provides accessible browser playback; portrait and landscape results retain their requested aspect ratio, and download remains available after a playback error. All product copy belongs to the `generateVideo` locale namespace.
+The video Chat node reconstructs direct jobs from logged checkpoints and ordinary `generate_video` calls from tool events. Its card occupies the Session timeline outside folded Turn-process details, preserving playback after refresh or model completion. `GenerateVideoRow` validates the durable file metadata, then builds `/api/session-attachment` from the current Session id and attachment id. The Host route verifies that the Session log references the file before streaming it. Native video controls preserve the requested orientation, and download remains available after playback failure. All product copy belongs to `generateVideo`.
 
-No runtime invariant companion is published. The package renders persisted Session data and owns no independently observable Host state.
+The composer submits selected parameters and images through the video Remote; the Host admits attachments and records job checkpoints without creating a model Turn or chat message. The settings store is Session-scoped and survives entry remounts within the retained Session; it is not saved across page reloads. No runtime invariant companion is published because the UI owns no independently observable Host state.
 
 </details>
 
@@ -59,18 +63,18 @@ No runtime invariant companion is published. The package renders persisted Sessi
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this package only presents an already persisted tool result in the browser.
+None, as direct composer jobs and their result cards do not enter model messages or call the chat model.
 
 #### KV Cache effect
 
-None.
+Direct generation does not modify the model's request prefix.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No live percentage**: the tool lifecycle does not publish vendor progress, so the card shows an indeterminate wait state.
-- **No dedicated composer mode**: generation settings remain model-driven in this slice; the card concentrates on result confidence and recovery.
+- **Provider cancellation**: stopping cancels local waiting and download, but cannot cancel the provider task or guarantee a refund. Browser navigation does not stop a running job; a Host restart marks unfinished jobs stopped when the Session is restored and does not resubmit them. Ordinary chat tool calls keep their model Turn waiting until completion.
 - **No custom timeline**: playback uses the browser's native controls rather than owning codec, caption, or frame-scrubbing behavior.
 
 <a id="dev-note"></a>

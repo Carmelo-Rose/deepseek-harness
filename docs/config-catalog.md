@@ -4056,7 +4056,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-video`
 
 - `inject`: `attachments` · `tools`
-- `source`: [`packages/media/tool-generate-video/src/index.ts:36`](../packages/media/tool-generate-video/src/index.ts)
+- `source`: [`packages/media/tool-generate-video/src/generation.ts:22`](../packages/media/tool-generate-video/src/generation.ts)
 
 ```ts config-catalog
 /** Configuration for the `generate_video` tool. */

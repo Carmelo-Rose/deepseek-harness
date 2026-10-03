@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give the model `generate_video`: one call turns a prompt, orientation, resolution, duration, and optional image or audio references into a MiniMax H3 video. The call waits for the vendor job, downloads the result, validates its MP4 header, and saves it through `ctx.attachments`; expiring vendor URLs never enter durable Session data. Omitted image URLs reuse up to nine recent user-attached images. This is a standalone single-purpose tool, so vendor HTTP calls live directly in `execute()` rather than behind a capability seam.
+Generate a MiniMax H3 video from a prompt, orientation, resolution, duration, and optional image or audio references. The model-facing `generate_video` tool and direct Web requests share vendor submission, polling, MP4 validation, and durable attachment storage; expiring vendor URLs never enter Session data. Omitted tool image URLs use up to nine images from the latest direct user message; direct requests use only their own uploaded images.
 
 ## Table of Contents
 
@@ -26,12 +26,14 @@ Give the model `generate_video`: one call turns a prompt, orientation, resolutio
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `generate_video` | `prompt` (required); `aspectRatio` (`landscape`/`portrait`, default `landscape`); `resolution` (`480p`/`768p`/`1080p`, default `768p`); `duration` (default 5 seconds); optional integer `seed`; up to 9 `referenceImageUrls`; up to 3 `referenceAudioUrls` | Submits MiniMax H3 generation, polls asynchronous jobs, downloads and validates the first MP4, and returns a durable file attachment. `1080p` accepts at most 10 seconds; other resolutions accept at most 15. Omitted image URLs reuse recent user image attachments. |
+| `generate_video` | `prompt` (required); `aspectRatio` (`landscape`/`portrait`, default `landscape`); `resolution` (`480p`/`768p`/`1080p`, default `768p`); `duration` (default 5 seconds); optional integer `seed`; up to 9 `referenceImageUrls`; up to 3 `referenceAudioUrls` | Submits MiniMax H3 generation, polls asynchronous jobs, downloads and validates the first MP4, and returns a durable file attachment. `1080p` accepts at most 10 seconds; other resolutions accept at most 15. Omitted image URLs use only images in the latest direct user message; an explicit empty list disables references. |
 
 -----
 
 <a id="config"></a>
 ## Config
+
+With Session and Session Projection services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -101,6 +103,6 @@ Append-only; the result follows the reusable request prefix.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-No runtime invariant companion is published. Per-call polling state stays inside the tool execution; the attachment provider owns file durability and integrity.
+No runtime invariant companion is published. The direct-job projection is derived from committed checkpoints, live cancellation remains operation-local, and the attachment provider owns file durability and integrity.
 
 </details>

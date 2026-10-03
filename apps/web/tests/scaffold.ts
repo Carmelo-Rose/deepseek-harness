@@ -1461,10 +1461,14 @@ export async function seedSession(
   const decoded = parseSeedFixture(realizeSeedFixture(scaffold, fixtureText, id))
   const events = decoded.events
   if (events.length === 0) throw new Error('seed fixture has no events')
-  const last = events[events.length - 1]!
   // An open final turn would be mutated by resume's crash repair on first
-  // open; a committed seed must be a closed recording.
-  if (last.type !== 'turn/end') throw new Error(`seed fixture must end in turn/end, got ${last.type}`)
+  // open; media-only histories have no model Turn to close.
+  const openTurns = new Set<number>()
+  for (const event of events) {
+    if (event.type === 'turn/start') openTurns.add(event.data.turn)
+    else if (event.type === 'turn/end') openTurns.delete(event.data.turn)
+  }
+  if (openTurns.size > 0) throw new Error('seed fixture contains an open model turn')
   const createdAt = options.createdAt ?? Date.now() - 60_000
   const meta: SessionHeader = {
     version: SESSION_FORMAT_VERSION,

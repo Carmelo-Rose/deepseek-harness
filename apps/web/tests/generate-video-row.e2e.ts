@@ -9,7 +9,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot } from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/session/generate-video-tool-result/session.v3.jsonl', import.meta.url))
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/generate-video-tool-result', import.meta.url))
@@ -48,8 +48,7 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
     const sessionRow = page.locator('[role="treeitem"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
-    const videoRow = page.locator('[data-tool="generate_video"]')
-    await expandOwningTurnProcess(page, videoRow)
+    const videoRow = page.locator('[data-video-card]')
     await videoRow.waitFor({ timeout: 15_000 })
   }, 120_000)
 
@@ -60,7 +59,7 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
 
   it('renders a playable result and keeps a durable download fallback', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-generate-video-row'))
-    const row = page.locator('[data-tool="generate_video"]')
+    const row = page.locator('[data-video-card]')
     await row.getByText('Generated', { exact: true }).waitFor()
     const video = row.locator('video')
     await expect.poll(() => video.getAttribute('controls')).not.toBeNull()
@@ -85,6 +84,24 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 60_000)
+
+  it('brings recorded settings back for editing and clamps duration in the assembled composer', async () => {
+    const row = page.locator('[data-video-card]')
+    await row.getByRole('button', { name: 'Edit again', exact: true }).click()
+    await page.getByRole('region', { name: 'Video generation settings' }).waitFor()
+    expect(await page.getByRole('textbox').last().textContent()).toContain('一只纸飞机穿过云层')
+    await page.getByRole('button', { name: 'Video duration', exact: true }).click()
+    await page.getByRole('menuitem', { name: '15s', exact: true }).click()
+    await page.getByRole('button', { name: 'Video resolution', exact: true }).click()
+    await page.getByRole('menuitem', { name: '1080p', exact: true }).click()
+    expect(await page.getByRole('button', { name: 'Video duration', exact: true }).textContent()).toContain('10s')
+    await page.getByRole('button', { name: 'Video duration', exact: true }).click()
+    expect(await page.getByRole('menuitem', { name: '15s', exact: true }).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Exit video generation', exact: true }).click()
+    expect(await page.getByRole('textbox').last().textContent()).toContain('一只纸飞机穿过云层')
+    expect(tripwire.pageErrors).toEqual([])
+  })
 
   it('keeps its snapshot inventory closed', async () => {
     await assertFixtureInventory(SNAPSHOT_DIR, ['ui.expected.md'])
