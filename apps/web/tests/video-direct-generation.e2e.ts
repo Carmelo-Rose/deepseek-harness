@@ -1,13 +1,12 @@
 /** Recorded native video cards and direct admission through the shipped Web composition. */
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
-import { mkdtemp, readFile, writeFile, unlink, rmdir } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import type { Browser, Page } from 'playwright'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Page } from 'playwright'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, seedSession, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -21,15 +20,14 @@ const SID = SessionId('native-video-web-test')
 
 describe('native video generation', () => {
   let scaffold: WebScaffold | undefined
-  let browser: Browser | undefined
-  let server: Server | undefined
   let page: Page
-  let root: string | undefined
-  let overlay: string | undefined
   let received: Record<string, unknown> | undefined
+  let cleanupActions: Array<() => Promise<void>> = []
 
-  beforeAll(async () => {
-    server = createServer((request, response) => {
+  beforeEach(async () => {
+    cleanupActions = []
+    received = undefined
+    const activeServer = createServer((request, response) => {
       void (async () => {
         if (request.method === 'POST') {
           const chunks: Buffer[] = []
@@ -46,19 +44,45 @@ describe('native video generation', () => {
         }
       })().catch((error: unknown) => { response.destroy(error instanceof Error ? error : new Error(String(error))) })
     })
-    await new Promise<void>((resolve) => { server!.listen(0, '127.0.0.1', resolve) })
-    const address = server.address()
+    cleanupActions.push(async () => {
+      if (!activeServer.listening) return
+      await new Promise<void>((resolve, reject) => {
+        activeServer.close((error) => {
+          if (error === undefined) resolve()
+          else reject(error)
+        })
+      })
+    })
+    await new Promise<void>((resolve, reject) => {
+      const onListening = () => {
+        activeServer.off('error', onError)
+        resolve()
+      }
+      const onError = (error: Error) => {
+        activeServer.off('listening', onListening)
+        reject(error)
+      }
+      activeServer.once('listening', onListening)
+      activeServer.once('error', onError)
+      activeServer.listen(0, '127.0.0.1')
+    })
+    const address = activeServer.address()
     if (address === null || typeof address === 'string') throw new Error('video fixture did not bind a TCP port')
     const port = address.port
-    root = await mkdtemp(join(tmpdir(), 'native-video-web-'))
-    overlay = join(root, 'video.cordis.yml')
-    await writeFile(overlay, `- id: tool-generate-video\n  config:\n    baseUrl: http://127.0.0.1:${port}/generate\n    apiKey: fixture-key\n`)
-    scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
-    await scaffold.ctx.attachments.saveFile({ data: VIDEO, name: 'minimax-h3.mp4' })
-    await seedSession(scaffold, await readFile(FIXTURE, 'utf8'), SID)
-    browser = await chromium.launch()
-    page = await newEnglishPage(browser)
-    await page.goto(scaffold.authenticatedUrl)
+    const tempRoot = await mkdtemp(join(tmpdir(), 'native-video-web-'))
+    cleanupActions.push(() => rmdir(tempRoot))
+    const overlayPath = join(tempRoot, 'video.cordis.yml')
+    cleanupActions.push(() => rm(overlayPath, { force: true }))
+    await writeFile(overlayPath, `- id: tool-generate-video\n  config:\n    baseUrl: http://127.0.0.1:${port}/generate\n    apiKey: fixture-key\n`)
+    const activeScaffold = await launchWebScaffold({ extraOverlayPath: overlayPath })
+    scaffold = activeScaffold
+    cleanupActions.push(() => activeScaffold.close())
+    await activeScaffold.ctx.attachments.saveFile({ data: VIDEO, name: 'minimax-h3.mp4' })
+    await seedSession(activeScaffold, await readFile(FIXTURE, 'utf8'), SID)
+    const activeBrowser = await chromium.launch()
+    cleanupActions.push(() => activeBrowser.close())
+    page = await newEnglishPage(activeBrowser)
+    await page.goto(activeScaffold.authenticatedUrl)
     await page.locator('[role="treeitem"]').first().click()
     await page.locator('[role="treeitem"]').nth(1).click()
     try {
@@ -70,17 +94,17 @@ describe('native video generation', () => {
     }
   })
 
-  afterAll(async () => {
-    await browser?.close()
-    await scaffold?.close()
-    if (server !== undefined) await new Promise<void>((resolve, reject) => {
-      server!.close((error) => {
-        if (error === undefined) resolve()
-        else reject(error)
-      })
-    })
-    if (overlay !== undefined) await unlink(overlay)
-    if (root !== undefined) await rmdir(root)
+  afterEach(async () => {
+    const errors: unknown[] = []
+    for (const cleanup of cleanupActions.reverse()) {
+      try {
+        await cleanup()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    cleanupActions = []
+    if (errors.length > 0) throw new AggregateError(errors, 'video generation e2e cleanup failed')
   })
 
   it('replays a video-only Session with a durable download and no model turns', async () => {
