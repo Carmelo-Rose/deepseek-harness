@@ -20,8 +20,15 @@ describe('generated tsconfig package aliases', () => {
     expect(session).toEqual({
       specifier: '@deepseek-ai/dsh-session',
       source: './packages/core/session/src',
+      preferSourceIndex: false,
       hasInvariant: true,
     })
+    expect(aliases.filter(alias => alias.preferSourceIndex).map(alias => alias.specifier)).toEqual([
+      '@deepseek-ai/dsh-deepseek-llm-api-extensions',
+      '@deepseek-ai/dsh-llm-replay',
+      '@deepseek-ai/dsh-loader-smoke',
+      '@deepseek-ai/dsh-session-snapshot',
+    ])
     // Sorted, so a package added anywhere lands in a stable spot in the diff.
     expect([...aliases].sort((a, b) => a.specifier.localeCompare(b.specifier))).toEqual(aliases)
     // Only packages named after their directory: the rest carry hand-written
@@ -31,8 +38,8 @@ describe('generated tsconfig package aliases', () => {
 
   it('yields to a hand-written alias and closes without a trailing comma', () => {
     const aliases = [
-      { specifier: '@deepseek-ai/dsh-a', source: './packages/g/a/src', hasInvariant: true },
-      { specifier: '@deepseek-ai/dsh-b', source: './packages/g/b/src', hasInvariant: false },
+      { specifier: '@deepseek-ai/dsh-a', source: './packages/g/a/src', preferSourceIndex: false, hasInvariant: true },
+      { specifier: '@deepseek-ai/dsh-b', source: './packages/g/b/src', preferSourceIndex: false, hasInvariant: false },
     ]
     const body = renderAliases(aliases, new Set(['@deepseek-ai/dsh-a']))
 
@@ -42,6 +49,14 @@ describe('generated tsconfig package aliases', () => {
       '      "@deepseek-ai/dsh-b": ["./packages/g/b/src"]',
     ].join(',\n'))
     expect(body.endsWith(',')).toBe(false)
+    expect(renderAliases([
+      {
+        specifier: '@deepseek-ai/dsh-source-entry',
+        source: './packages/g/source-entry/src',
+        preferSourceIndex: true,
+        hasInvariant: false,
+      },
+    ], new Set())).toBe('      "@deepseek-ai/dsh-source-entry": ["./packages/g/source-entry/src/index.ts"]')
   })
 
   it('replaces only the marked region', () => {

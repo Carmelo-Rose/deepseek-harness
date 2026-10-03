@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   decodeSeqRanges,
+  encodeSeqRanges,
   SessionLogOffset,
   type SessionEvent,
 } from '@deepseek-ai/dsh-session'
@@ -74,6 +75,9 @@ function renderFixture(headerLine: string, events: readonly SessionEvent[]): str
       const record: Record<string, unknown> = { ...event }
       delete record.seq
       delete record.time
+      if ('sourceEventSeqs' in event) {
+        record.sourceEventSeqs = encodeSeqRanges(event.sourceEventSeqs)
+      }
       return JSON.stringify(record)
     }),
     '',

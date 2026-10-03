@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "packages/experimental/ui-luopan-report/src/client/report.module.css"
+        ],
+        "createdAt": "2026-10-03T11:26:19.532Z",
+        "reason": "Agent review: pre-existing HEAD progress fill uses a 200ms width transition inside a fixed-height clipped track; it communicates loaded-row progress and does not move neighbouring content."
+      }
+    ]
+  }
+}

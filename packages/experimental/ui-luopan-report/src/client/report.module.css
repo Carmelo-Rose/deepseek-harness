@@ -1,10 +1,26 @@
 .card, .panel { color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
-.card { border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 16px; margin: 12px 0; }
+.card { box-sizing: border-box; width: 100%; max-width: 720px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 16px; margin: 12px 0; container-type: inline-size; }
 .card small, .panel small { display: block; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.card p { margin: 6px 0; }
+.cardHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.cardHeader strong { font-size: 15px; font-weight: 500; }
+.cardHeader small { font-size: 11px; }
+.card .cardSummary { margin: 12px 0; font-size: 15px; font-weight: 500; }
+.cardBody { display: flex; align-items: stretch; gap: 24px; padding-top: 12px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.cardTable { flex: 1; min-width: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.cardTable th, .cardTable td { padding: 4px 0; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.cardTable thead th { color: var(--dsw-alias-label-secondary); font-size: 11px; padding-bottom: 6px; }
+.cardTable td, .cardTable th:last-child { text-align: right; padding-left: 16px; }
+.cardActions { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 16px; margin-left: auto; }
+.cardWarning { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-label) 10%, transparent); border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-label) 40%, transparent); border-radius: 6px; padding: 3px 8px; font-size: 12px; }
 .card button, .panel button, .message button { cursor: pointer; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 5px 8px; color: inherit; background: transparent; font: inherit; }
-.card button { margin-top: 12px; }
-.badge { display: inline-block; margin: 2px 8px 2px 0; color: var(--dsw-alias-label-secondary); }
+.card button { white-space: nowrap; }
+.card button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.card button:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+@container (max-width: 420px) {
+  .cardBody { flex-direction: column; gap: 12px; }
+  .cardActions { flex-direction: row; align-items: center; flex-wrap: wrap; margin-left: 0; }
+  .cardActions button { margin-left: auto; }
+}
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .panel { height: 100%; min-height: 0; overflow: hidden; box-sizing: border-box; padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }

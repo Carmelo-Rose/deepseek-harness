@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, resolveExampleLaunch, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
 
 const configPath = '/tmp/fixture.cordis.yml'
 const tsconfigPath = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))
@@ -27,17 +27,24 @@ describe('runLoaderSmoke', () => {
     const output = JSON.parse(result.stdout) as {
       configPath: string
       args: string[]
-      execArgv: string[]
       cwd: string
       dshHome: string
       agentsHome: string
       marker: string
       input: string
     }
+    const launch = resolveExampleLaunch({
+      srcBin: fixture('success'),
+      configArgs: [configPath],
+      mode: 'src',
+      sourceImport: 'tsx/esm',
+      tsconfigPath,
+      env: { LOADER_SMOKE_MARKER: 'present' },
+    })
+    expect(launch.args.slice(0, 2)).toEqual(['--import', import.meta.resolve('tsx/esm')])
     expect(output).toMatchObject({
       configPath,
       args: [configPath],
-      execArgv: ['--import', import.meta.resolve('tsx/esm')],
       marker: 'present',
       input: '',
     })

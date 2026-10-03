@@ -1,73 +1,4 @@
 {
-  "ui-conversation/src/client/skeleton/ConversationRoot.module.css": [
-    ".copySessionId: border-radius: 28px"
-  ],
-  "ui-gateway-account/src/client/AccountAction.module.css": [
-    ".trigger: border-radius: 12px"
-  ],
-  "ui-generate-video/src/client/GenerateVideoRow.module.css": [
-    ".waiting: border-radius: 12px",
-    ".player: border-radius: 12px",
-    ".download: border-radius: 8px"
-  ],
-  "ui-image2/src/client/GenerateImageRow.module.css": [
-    ".tileButton: border-radius: 12px",
-    ".tileScroll: border-radius: 12px",
-    ".tileChrome: border-radius: 0 0 12px 12px",
-    ".tileSelect: border-radius: 8px",
-    ".tileDimensions: border-radius: 6px",
-    ".tileFrame: border-radius: 12px",
-    ".selectionDock: border-radius: 12px",
-    ".selectionAction, .selectionActionPrimary, .selectionClear: border-radius: 6px",
-    ".tileError: border-radius: 12px",
-    ".tilePending: border-radius: 12px",
-    ".tileFailed: border-radius: 12px",
-    ".failureDetailText: border-radius: 6px",
-    ".downgradeBanner: border-radius: 8px",
-    ".waiting: border-radius: 12px"
-  ],
-  "ui-image2/src/client/Image2Chip.module.css": [
-    ".menuThumb: border-radius: 6px"
-  ],
-  "ui-image2/src/client/Image2History.module.css": [
-    ".row: border-radius: 12px",
-    ".meta: border-radius: 6px",
-    ".thumb: border-radius: 8px",
-    ".promptContainer: border-radius: 8px",
-    ".copyPrompt: border-radius: 6px"
-  ],
-  "ui-image2/src/client/Image2SplitFlow.module.css": [
-    ".dialog: border-radius: 12px",
-    ".picture: border-radius: 8px",
-    ".secondary, .primary: border-radius: 6px"
-  ],
-  "ui-image2/src/client/Image2Templates.module.css": [
-    ".card: border-radius: 8px",
-    ".thumb: border-radius: 8px",
-    ".manageRow: border-radius: 10px",
-    ".manageThumb: border-radius: 8px"
-  ],
-  "ui-image2/src/client/ReferenceModelResults.module.css": [
-    ".model: border-radius: 8px",
-    ".continue: border-radius: 6px"
-  ],
-  "ui-image2/src/client/SaveTemplateDialog.module.css": [
-    ".preview: border-radius: 10px",
-    ".prompt: border-radius: 8px"
-  ],
-  "ui-image2/src/client/StructuredAttachments.module.css": [
-    ".empty, .filled: border-radius: 10px"
-  ],
-  "ui-image2/src/client/SubjectPanel.module.css": [
-    ".nameInput: border-radius: 6px",
-    ".tile, .uploadTile: border-radius: 8px"
-  ],
-  "ui-primitives/src/markdown/CodeBlock.module.css": [
-    ".copyButton: border-radius: 6px"
-  ],
-  "ui-primitives/src/markdown/MarkdownText.module.css": [
-    ".imageFrame: border-radius: 8px"
-  ],
   "ui-schedule/src/client/ClockPicker.module.css": [
     ".option: border-radius: 10px"
   ],
@@ -119,9 +50,6 @@
     ".page .action: border-radius: 12px",
     ".indicator: border-radius: 6px"
   ],
-  "ui-settings-plugin-inventory/src/client/PluginInventorySettingsTab.module.css": [
-    ".guide: border-radius: 8px"
-  ],
   "ui-shortcuts/src/client/Reference.module.css": [
     ".dialog: border-radius: 24px",
     ".close: border-radius: 28px",
@@ -129,11 +57,5 @@
     ".keyBadge: border-radius: 10px",
     ".unbound: border-radius: 10px",
     ".recorder: border-radius: 10px"
-  ],
-  "ui-tool/src/client/tool/components/VideoSummaryBody.module.css": [
-    ".prompt: border-radius: 8px"
-  ],
-  "ui-tool/src/client/tool/toolviews/VideoPromptRow.module.css": [
-    ".module: border-radius: 8px"
   ]
 }

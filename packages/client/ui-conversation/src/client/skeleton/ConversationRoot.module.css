@@ -164,7 +164,8 @@ button.crumb:hover {
   height: 28px;
   padding: 6px;
   border: none;
-  border-radius: 28px;
+  border-radius: 50%;
+  corner-shape: round;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;

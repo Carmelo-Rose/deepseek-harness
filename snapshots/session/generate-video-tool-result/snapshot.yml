@@ -7,4 +7,4 @@ header:
   class: generate-video
   pin: true
   systemPromptSource: text-turn
-  toolSchemasSource: text-turn
+  toolSchemasSource: generate-video-tool-result

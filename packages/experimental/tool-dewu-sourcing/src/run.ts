@@ -513,15 +513,18 @@ export async function runSourcing(
    * (the phones it still needs were stopped). A re-run screens them again.
    */
   const resolveStranded = async (): Promise<void> => {
-    const stranded = queue.filter(task => task.searchedOn.length > 0 && [...live].every(serial => task.searchedOn.includes(serial)))
-    for (const task of stranded) {
-      queue.splice(queue.indexOf(task), 1)
-      await recordOrFail(task.item, failedRow(
-        task.item,
-        `${deviceLabel(task.searchedOn[0])} 无同款，但没有其他在线手机复核；下次重跑会重新筛`,
-      ))
+    for (;;) {
+      const stranded = queue.filter(task => task.searchedOn.length > 0 && [...live].every(serial => task.searchedOn.includes(serial)))
+      if (stranded.length === 0) return
+      for (const task of stranded) queue.splice(queue.indexOf(task), 1)
+      for (const task of stranded) {
+        await recordOrFail(task.item, failedRow(
+          task.item,
+          `${deviceLabel(task.searchedOn[0])} 无同款，但没有其他在线手机复核；下次重跑会重新筛`,
+        ))
+      }
+      notify()
     }
-    if (stranded.length > 0) notify()
   }
 
   const settleInBackground = (task: ScreenTask, serial: string | undefined, judge: () => Promise<SourcingRow>): void => {

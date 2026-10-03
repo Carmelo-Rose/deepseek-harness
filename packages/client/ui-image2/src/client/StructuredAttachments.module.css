@@ -28,7 +28,7 @@
   height: 112px;
   overflow: hidden;
   border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 

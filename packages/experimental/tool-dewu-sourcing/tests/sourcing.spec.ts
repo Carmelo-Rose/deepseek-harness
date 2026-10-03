@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import { Context } from '@deepseek-ai/cordis'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -29,6 +30,13 @@ import {
   sourcingRunSlug,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import type { ResolvedSourcingConfig, SourcingRow } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+
+vi.mock('@deepseek-ai/dsh-experimental-tool-dewu-bridge', async () => {
+  const bridge = await vi.importActual<typeof import('@deepseek-ai/dsh-experimental-tool-dewu-bridge')>(
+    '@deepseek-ai/dsh-experimental-tool-dewu-bridge',
+  )
+  return { ...bridge, warmUpAdbServer: vi.fn(async () => {}) }
+})
 
 const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.meta.url))
 const fakeBridge = fileURLToPath(new URL('./fixtures/fake-bridge.py', import.meta.url))
@@ -89,6 +97,7 @@ beforeEach(async () => {
   setBridgeScenario({ mode: 'success' })
   judgeReplies = []
   judgeCalls = 0
+  vi.mocked(warmUpAdbServer).mockClear()
   stubJudge()
   vi.stubEnv('ARK_API_KEY', 'test-ark-key')
   ctx = new Context()
@@ -421,6 +430,7 @@ describe('runSourcing device pool', () => {
     expect(readFileSync(join(bridgeRoot, 'peak-inflight'), 'utf8').trim()).toBe('2')
     const argv = JSON.parse(readFileSync(join(bridgeRoot, 'last-argv.json'), 'utf8')) as string[]
     expect(argv).toContain('--serial')
+    expect(warmUpAdbServer).toHaveBeenCalledOnce()
   })
 
   it('stops only the blocked serial and lets the other finish remaining offers', async () => {

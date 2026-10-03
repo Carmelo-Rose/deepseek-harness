@@ -25,7 +25,7 @@
   height: 32px;
   padding: 0 10px;
   border: 0.5px solid var(--dsw-alias-border-primary);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-primary);
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -56,7 +56,7 @@
   height: 56px;
   padding: 0;
   border: 0.5px solid var(--dsw-alias-border-primary);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-secondary);
   overflow: hidden;
   cursor: pointer;

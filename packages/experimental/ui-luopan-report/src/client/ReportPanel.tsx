@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { parseReportAddress, webUrl, type Candidate, type ReportApi, type ReportRow } from './api.ts'
 import type { ReportKey } from './locales.ts'
 import css from './report.module.css'
+import { beijingTimestamp } from './report-time.ts'
 
 const PAGE_SIZE = 40
 /** Start the next page once the reader is this many rows from the loaded end. */
@@ -30,11 +31,6 @@ export interface ReportPanelActions {
 }
 type Copy = PropsLocale<'luopanReport'>
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & Copy & ReportPanelActions
-
-/** `HH:mm` of a Beijing-time ISO instant as the collector wrote it. */
-function clockOf(executedAt: string): string {
-  return /T(\d{2}:\d{2})/.exec(executedAt)?.[1] ?? executedAt
-}
 
 /** A round id (UTC ISO, microsecond precision) rendered as Beijing `MM-DD HH:mm`. */
 function roundLabel(runId: string): string {
@@ -129,7 +125,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   if (meta === undefined) return <div className={css.message} role="status">{t(error ? 'failed' : 'loading')}
     {error && <button onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</button>}</div>
 
-  const time = clockOf(meta.executedAt)
+  const time = beijingTimestamp(meta.executedAt)
   const board = (key: string): string => boardLabel(key, meta.scopePrefixes)
   const filters = { runId, scopeKey, eventType, search, sort }
   const showToast = (text: string, tone?: 'success'): void => {
@@ -137,7 +133,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   }
   const insert = (question: string, format: 'format.product' | 'format.list'): void => {
     const text = t('prompt', {
-      reportId, date: meta.date, time, question, format: t(format, { rules: t('format.rules') }),
+      reportId, date: meta.date, time: time.slice(11), question, format: t(format, { rules: t('format.rules') }),
     })
     try {
       if (props.prefill(sessionId, text) === 'occupied') showToast(t('draftOccupied'))
@@ -243,7 +239,8 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <h2>{meta.laneLabel} · {meta.date}</h2>
         <p>{t('summaryShort', { events: meta.eventCount, categories: meta.categoriesCollected })}
           {' · '}<span className={meta.failedCount > 0 ? css.failWarn : css.fail}>{t('failedCategories', { failed: meta.failedCount })}</span></p>
-        <small>{t('executed', { time })}{backlog === undefined ? '' : ` · ${backlog}`}</small>
+        <small><time dateTime={meta.executedAt}>{t('frozen', { time })}</time>{backlog === undefined ? '' : ` · ${backlog}`}</small>
+        {(meta.baselineCount > 0 || meta.noEventCount > 0) && <small>{t('baseline', { baseline: meta.baselineCount, quiet: meta.noEventCount })}</small>}
       </div>
       <button className={css.primary} onClick={askReport}><AskIcon />{t('ask')}</button>
     </header>

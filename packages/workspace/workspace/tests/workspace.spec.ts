@@ -551,6 +551,8 @@ describe('WorkspaceRegistry create and lookup', () => {
       initialized: true,
       workspaceIds: [],
       archivedSessionIds: ['filtered-session'],
+      pinnedSessionIds: [],
+      pendingMutation: undefined,
     })
   })
 

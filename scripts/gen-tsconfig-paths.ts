@@ -37,6 +37,8 @@ interface PackageAlias {
   readonly specifier: string
   /** Repository-relative source directory, e.g. `./packages/session/session/src`. */
   readonly source: string
+  /** Whether the package also has stale emitted JavaScript beside its TypeScript entry. */
+  readonly preferSourceIndex: boolean
   /** Whether the package carries `src/invariant.ts`, which earns a second alias. */
   readonly hasInvariant: boolean
 }
@@ -112,12 +114,16 @@ export function collectPackageAliases(): PackageAlias[] {
     bySpecifier.set(name, {
       specifier: name,
       source: `./packages/${group}/${directory}/src`,
+      preferSourceIndex: existsSync(join(packageDir, 'src', 'index.js'))
+        && existsSync(join(packageDir, 'src', 'index.ts')),
       hasInvariant: existsSync(join(packageDir, 'src', 'invariant.ts')),
       directory: `${group}/${directory}`,
     })
   }
   return [...bySpecifier.values()]
-    .map(({ specifier, source, hasInvariant }) => ({ specifier, source, hasInvariant }))
+    .map(({ specifier, source, preferSourceIndex, hasInvariant }) => ({
+      specifier, source, preferSourceIndex, hasInvariant,
+    }))
     .sort((left, right) => left.specifier.localeCompare(right.specifier))
 }
 
@@ -180,7 +186,8 @@ export function renderAliases(aliases: readonly PackageAlias[], handWritten: Rea
   const lines: string[] = []
   for (const alias of aliases) {
     if (!handWritten.has(alias.specifier)) {
-      lines.push(`      ${JSON.stringify(alias.specifier)}: [${JSON.stringify(alias.source)}]`)
+      const source = alias.preferSourceIndex ? `${alias.source}/index.ts` : alias.source
+      lines.push(`      ${JSON.stringify(alias.specifier)}: [${JSON.stringify(source)}]`)
     }
     const invariant = `${alias.specifier}/invariant`
     if (alias.hasInvariant && !handWritten.has(invariant)) {

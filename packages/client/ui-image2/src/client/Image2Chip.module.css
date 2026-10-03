@@ -4,7 +4,7 @@
 .menuThumb {
   width: 36px;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   object-fit: cover;
 }
 

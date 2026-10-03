@@ -7,12 +7,20 @@
   - tablist:
     - tab "对话" [selected]
     - tab "轨迹"
-- strong: 大盘 · 2026-09-22
-- text: 2026-09-22T{{clock}}+{{clock}}
-- paragraph: 异动 3 · 类目 4 · 失败 1
-- paragraph: 基线 2 · 无异动 0
-- paragraph: 含此前积压
-- text: 配饰 2
+- strong: 大盘异动
+- time: 批次冻结 · 2026-09-22 {{clock}} · 北京时间
+- paragraph: 3 条异动 · 覆盖 4 个二级类目
+- table "一级类目异动分布":
+  - caption: 一级类目异动分布
+  - rowgroup:
+    - row "一级类目 异动数":
+      - columnheader "一级类目"
+      - columnheader "异动数"
+  - rowgroup:
+    - row "配饰 2":
+      - rowheader "配饰"
+      - cell "2"
+- text: 1 个类目采集异常
 - button "查看完整报告"
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
 - button "添加"

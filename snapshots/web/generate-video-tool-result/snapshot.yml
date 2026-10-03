@@ -6,4 +6,4 @@ recording: authored
 header:
   class: web-default
 session:
-  source: ../../session/generate-video-tool-result/session.v3.jsonl
+  source: ../../session/generate-video-tool-result/session.v4.jsonl

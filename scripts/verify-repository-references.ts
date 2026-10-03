@@ -74,19 +74,47 @@ function repositoryCommits(repoRoot: string, sources: Iterable<string>): Set<str
   const candidates = [...new Set([...sources].flatMap(source =>
     [...source.matchAll(commitCandidate)].map(match => match[0].toLowerCase())))]
   if (candidates.length === 0) return new Set()
-  const results = execFileSync('git', ['cat-file', '--batch-check=%(objectname) %(objecttype)'], {
+  // Resolve prefixes against local object names first. Asking cat-file about an absent
+  // prefix can trigger a promisor fetch on older Git versions, even with
+  // GIT_NO_LAZY_FETCH set; cat-file only receives object IDs already present locally.
+  const objectNames = new Set<string>()
+  for (let offset = 0; offset < candidates.length; offset += 1000) {
+    const candidateBatch = candidates.slice(offset, offset + 1000)
+    const resolved = execFileSync('git', [
+      'rev-parse', ...candidateBatch.map(candidate => `--disambiguate=${candidate}`),
+    ], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: gitOutputLimit,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trimEnd().split('\n').filter(object => object.length > 0)
+    for (const object of resolved) objectNames.add(object)
+  }
+  const resolvedObjects = [...objectNames]
+  const matches = new Map(candidates.map(candidate => [
+    candidate,
+    resolvedObjects.filter(object => object.startsWith(candidate)),
+  ]))
+  const uniqueObjects = [...new Set([...matches.values()].flatMap(objects => objects))]
+  if (uniqueObjects.length === 0) return new Set()
+  const results = execFileSync('git', [
+    'cat-file', '--batch-check=%(objectname) %(objecttype)',
+  ], {
     cwd: repoRoot,
-    env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
     encoding: 'utf8',
-    input: `${candidates.join('\n')}\n`,
+    input: `${uniqueObjects.join('\n')}\n`,
     maxBuffer: gitOutputLimit,
     stdio: ['pipe', 'pipe', 'pipe'],
   }).trimEnd().split('\n')
+  const objectTypes = new Map(results.map((result) => {
+    const [object, type] = result.split(' ')
+    return [object, type]
+  }))
   // Git resolves prefixes across all available objects, including unreachable ones.
   // Ambiguous prefixes do not identify one object and cannot establish a commit reference.
-  return new Set(candidates.filter((candidate, index) => {
-    const [object, type] = results[index]?.split(' ') ?? []
-    return type === 'commit' && object?.startsWith(candidate) === true
+  return new Set(candidates.filter((candidate) => {
+    const objects = matches.get(candidate) ?? []
+    return objects.length === 1 && objectTypes.get(objects[0]) === 'commit'
   }))
 }
 

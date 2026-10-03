@@ -1,6 +1,7 @@
 - heading "大盘 · 2026-09-22" [level=2]
 - paragraph: 异动 3 · 类目 4 · 失败 1
-- text: {{clock}} 执行完成 · 含此前积压
+- time: 批次冻结 · 2026-09-22 {{clock}} · 北京时间
+- text: · 含此前积压 基线 2 · 无异动 0
 - button "追问报告"
 - group "罗盘报告":
   - button "异动明细" [pressed]

@@ -1,10 +1,12 @@
 /** Localized copy for report cards, query controls, candidates, and follow-up prompts. */
 export const zh = {
   title: '罗盘报告', open: '查看完整报告', events: '异动明细', board: '榜单快照',
-  summary: '异动 {events} · 类目 {categories} · 失败 {failed}',
+  'card.title': '{lane}异动', 'card.summary': '{events} 条异动 · 覆盖 {categories} 个二级类目',
+  'card.distribution': '一级类目异动分布', 'card.category': '一级类目', 'card.count': '异动数',
+  'card.failed': '{failed} 个类目采集异常', frozen: '批次冻结 · {time} · 北京时间',
   summaryShort: '异动 {events} · 类目 {categories}', failedCategories: '失败 {failed}',
   baseline: '基线 {baseline} · 无异动 {quiet}', backlog: '含此前积压',
-  executed: '{time} 执行完成', rounds: '含 {count} 轮 · {from} 起',
+  rounds: '含 {count} 轮 · {from} 起',
   loading: '正在读取报告…', failed: '无法读取报告，请确认登录账号或稍后重试。', retry: '重试',
   empty: '没有匹配的商品', round: '采集轮次', allRounds: '全部轮次', latestRound: '最新 · {round}',
   scope: '榜单', allBoards: '全部', search: '搜索商品标题', sort: '排序', delta: '升幅', rank: '名次',
@@ -46,10 +48,12 @@ export type ReportKey = keyof typeof zh
 /** English report vocabulary. */
 export const en = {
   title: 'Luopan report', open: 'Open full report', events: 'Rank movements', board: 'Board snapshot',
-  summary: '{events} events · {categories} categories · {failed} failed',
+  'card.title': '{lane} movements', 'card.summary': '{events} movements · {categories} secondary categories collected',
+  'card.distribution': 'Movements by first-level category', 'card.category': 'First-level category', 'card.count': 'Movements',
+  'card.failed': '{failed} categories failed collection', frozen: 'Batch frozen · {time} · Beijing time',
   summaryShort: '{events} events · {categories} categories', failedCategories: '{failed} failed',
   baseline: '{baseline} baselines · {quiet} unchanged', backlog: 'Includes earlier backlog',
-  executed: 'Finished at {time}', rounds: '{count} rounds since {from}',
+  rounds: '{count} rounds since {from}',
   loading: 'Loading report…', failed: 'Could not load this report. Check your account or retry later.', retry: 'Retry',
   empty: 'No matching products', round: 'Collection round', allRounds: 'All rounds', latestRound: 'Latest · {round}',
   scope: 'Board', allBoards: 'All', search: 'Search product titles', sort: 'Sort', delta: 'Climb', rank: 'Rank',

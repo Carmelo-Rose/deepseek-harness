@@ -134,12 +134,33 @@ describe('Luopan report Chat card', () => {
     }
     render(<ReportCard {...props} />)
 
-    expect(screen.getByText('大盘 · 2026-09-22')).toBeTruthy()
-    expect(screen.getByText('异动 3 · 类目 4 · 失败 1')).toBeTruthy()
-    expect(screen.getByText('含此前积压')).toBeTruthy()
-    expect(screen.getByText('配饰 2')).toBeTruthy()
+    expect(screen.getByText('大盘异动')).toBeTruthy()
+    expect(screen.getByText('3 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间')).toBeTruthy()
+    expect(screen.getByText('1 个类目采集异常')).toBeTruthy()
+    expect(screen.queryByText('含此前积压')).toBeNull()
+    expect(screen.queryByText(/基线/)).toBeNull()
+    expect(screen.getByRole('table', { name: '一级类目异动分布' }).textContent).toContain('配饰2')
     fireEvent.click(screen.getByRole('button', { name: '查看完整报告' }))
     expect(openReport).toHaveBeenCalledWith('1')
+
+    cleanup()
+    render(<ReportCard {...props} node={{ ...node, data: {
+      ...report, executedAt: '2026-09-21T17:00:00.150099Z', failedCount: 0,
+      eventCount: 2145, l1Counts: { 服饰内衣: 311, 智能家居: 1118, 玩具乐器: 225, 个护家清: 491 },
+    } }} />)
+    expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间')).toBeTruthy()
+    expect(screen.getByText('2,145 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.queryByText(/采集异常/)).toBeNull()
+    expect(screen.getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([
+      '智能家居1,118', '个护家清491', '服饰内衣311', '玩具乐器225',
+    ])
+
+    cleanup()
+    render(<ReportCard {...props} node={{ ...node, data: { ...report, eventCount: 0, failedCount: 0, l1Counts: {} } }} />)
+    expect(screen.getByText('0 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('button', { name: '查看完整报告' })).toBeTruthy()
   })
 })
 
@@ -205,6 +226,8 @@ describe('Luopan report sidebar', () => {
     render(<ReportPanel {...props} />)
 
     expect(await screen.findByText('大盘 · 2026-09-22')).toBeTruthy()
+    expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间').parentElement?.textContent).toBe('批次冻结 · 2026-09-22 01:00 · 北京时间 · 含此前积压')
+    expect(screen.getByText('基线 2 · 无异动 0')).toBeTruthy()
     await waitFor(() => { expect(api.events).toHaveBeenCalled() })
     fireEvent.click(screen.getByRole('button', { name: '追问报告' }))
 

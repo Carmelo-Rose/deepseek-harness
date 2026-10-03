@@ -10,7 +10,7 @@ import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import WorkspaceFiles, { type WorkspaceFileScope } from '@deepseek-ai/dsh-api-workspace-files'
 import OfficeToPdf from '@deepseek-ai/dsh-office-to-pdf'
 import * as DocumentPreview from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
-import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
+import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
@@ -67,6 +67,13 @@ it('loads the shipped Office rows with separately patched settings and authorize
     recalculate: vi.fn<Converter['recalculate']>().mockRejectedValue(new Error('Unexpected Converter.recalculate call')),
   })
   ctx.baseUrl = pathToFileURL(directory).href + '/'
+  const registeredRoutes: Parameters<WebServer['register']>[0][] = []
+  ctx.provide('webServer', {
+    register(route: Parameters<WebServer['register']>[0]) {
+      registeredRoutes.push(route)
+      return () => { registeredRoutes.splice(registeredRoutes.indexOf(route), 1) }
+    },
+  } as never)
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   // Loader's native imports must share the test's source-plane Service classes.
@@ -96,6 +103,7 @@ it('loads the shipped Office rows with separately patched settings and authorize
   expect(injections).toEqual([
     { kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: clientConfig },
   ])
+  expect(registeredRoutes.map(route => route.path)).toContain('/dsh-documentpreview/pdf-payload.json')
 
   const id = SessionId('office-loader')
   const session = ctx.sessions.create(id, { meta: { cwd: directory } })
