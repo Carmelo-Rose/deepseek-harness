@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { DewuCatalogCardProps } from '../src/client/DewuCatalogCard.tsx'
 import { dewuCatalogCardModel, parseDewuCatalogSelection } from '../src/client/catalog-card-model.ts'
 
 const URL = 'https://sale.1688.com/factory/card.html?memberId=b2b-card'
 
 function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'alibaba_catalog', argsRaw: '{}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'catalog-card',
-    call: { name: 'alibaba_catalog', argsRaw: '{}' },
+    name: call?.name ?? '',
+    args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '品类结果' }],
     isError: false,
@@ -29,7 +33,7 @@ function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
 
 function running(): DewuCatalogCardProps['block'] {
   return {
-    callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
+    callId: 'catalog-card', name: 'alibaba_catalog', args: PartialArguments.fromText('{}'), argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
   }
 }
 

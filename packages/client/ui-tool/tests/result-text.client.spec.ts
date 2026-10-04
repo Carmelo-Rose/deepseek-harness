@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { ToolCallViewProps } from '../src/client/contract/slots.ts'
 import { toolCallResultText } from '../src/client/result-text.ts'
 
@@ -9,6 +10,7 @@ describe('toolCallResultText', () => {
       seq: 1,
       time: 1,
       callId: 'call-1',
+      name: '', args: PartialArguments.EMPTY,
       call: null,
       callTime: null,
       content: [
@@ -28,6 +30,7 @@ describe('toolCallResultText', () => {
       seq: 1,
       time: 1,
       callId: 'call-1',
+      name: '', args: PartialArguments.EMPTY,
       call: null,
       callTime: null,
       content: [],
@@ -41,13 +44,14 @@ describe('toolCallResultText', () => {
 
   it('returns null for running calls and empty results', () => {
     const running = {
-      callId: 'call-1', name: 'tool', phase: 'start', argsRaw: '{}', turn: 1, step: 1, time: 1, subCalls: [],
+      callId: 'call-1', name: 'tool', phase: 'start', args: PartialArguments.fromText('{}'), argsRaw: '{}', turn: 1, step: 1, time: 1, subCalls: [],
     } satisfies ToolCallViewProps['block']
     const empty = {
       kind: 'tool-result',
       seq: 1,
       time: 1,
       callId: 'call-1',
+      name: '', args: PartialArguments.EMPTY,
       call: null,
       callTime: null,
       content: [],

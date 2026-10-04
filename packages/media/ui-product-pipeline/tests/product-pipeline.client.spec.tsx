@@ -67,6 +67,7 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
     captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
     setDraft: onDraft,
+    persistDraft: () => undefined,
     addAttachments: () => false,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,

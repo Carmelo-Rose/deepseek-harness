@@ -77,6 +77,7 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
     captureInsertion: unused,
     insertText: unused,
     setDraft: unused,
+    persistDraft: unused,
     addAttachments: unused,
     removeAttachment: unused,
     pruneAttachments: unused,

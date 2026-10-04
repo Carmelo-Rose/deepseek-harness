@@ -64,6 +64,7 @@
     "@deepseek-ai/dsh-image-generation": "workspace:*",
     "@deepseek-ai/dsh-image2-mode": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@testing-library/react": "^16.1.0",
     "@types/react": "~18.3.1",

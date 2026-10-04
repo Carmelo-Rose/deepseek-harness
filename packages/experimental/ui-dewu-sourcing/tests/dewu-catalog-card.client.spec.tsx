@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { DewuCatalogCard, type DewuCatalogCardProps } from '../src/client/DewuCatalogCard.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -33,6 +34,7 @@ const inputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
   insertText: () => false,
   setDraft: () => undefined,
+  persistDraft: () => undefined,
   addAttachments: () => false,
   removeAttachment: () => undefined,
   pruneAttachments: () => undefined,
@@ -69,18 +71,20 @@ const seat = {
   useSessionRetainInfo: unused,
   useSessionStatus: unused,
   useSessions: unused,
-  useToolCallArgumentsPartial: unused,
   useTrajectory: unused,
   useWorkspaces: unused,
 }
 
 function settled(over: Partial<SettledProps['block']> = {}): SettledProps['block'] {
+  const call = over.call === undefined ? { name: 'alibaba_catalog', argsRaw: '{}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'catalog-card',
-    call: { name: 'alibaba_catalog', argsRaw: '{}' },
+    name: call?.name ?? '',
+    args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '品类结果' }],
     isError: false,
@@ -98,7 +102,7 @@ function settled(over: Partial<SettledProps['block']> = {}): SettledProps['block
 
 function running(): RunningProps['block'] {
   return {
-    callId: 'catalog-card', name: 'alibaba_catalog', argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
+    callId: 'catalog-card', name: 'alibaba_catalog', args: PartialArguments.fromText('{}'), argsRaw: '{}', turn: 1, step: 1, time: 2_000, phase: 'start', subCalls: [],
   }
 }
 

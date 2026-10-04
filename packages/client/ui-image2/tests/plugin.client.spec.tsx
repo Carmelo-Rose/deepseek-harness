@@ -21,6 +21,7 @@ import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { zh } from '../src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
 afterEach(cleanup)
 
@@ -46,6 +47,7 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
     setDraft: () => undefined,
+    persistDraft: () => undefined,
     addAttachments: () => true,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -78,6 +80,7 @@ const meta = {
 
 const block: ToolResultNode = {
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
+  name: 'generate_image', args: PartialArguments.fromText(ARGS),
   call: { name: 'generate_image', argsRaw: ARGS },
   content: [], isError: false, meta, subCalls: [],
 }
@@ -148,7 +151,6 @@ describe('ui-image2 client plugin', () => {
       loadImage: face.loadImage,
       openFile: vi.fn(),
       useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
-      useToolCallArgumentsPartial: () => '',
     }
     render(<GenerateImageRow {...rowProps} />)
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })

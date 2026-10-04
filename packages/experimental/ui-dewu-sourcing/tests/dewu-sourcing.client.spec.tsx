@@ -34,6 +34,7 @@ const inputActions: InputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
   insertText: () => false,
   setDraft: () => undefined,
+  persistDraft: () => undefined,
   addAttachments: () => false,
   removeAttachment: () => undefined,
   pruneAttachments: () => undefined,

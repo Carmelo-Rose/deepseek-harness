@@ -8,6 +8,7 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/cli
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ImagePromptRow } from '../src/client/tool/toolviews/image-prompt-row.tsx'
 
 const t = makeTranslate(zh, commonZh)
@@ -18,12 +19,14 @@ afterEach(() => {
 })
 
 function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'image-prompt-1',
-    call: { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' },
+    name: call?.name ?? '', args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],
     isError: false,
@@ -60,6 +63,7 @@ describe('ImagePromptRow', () => {
       callId: 'image-prompt-1',
       name: 'image_to_prompt',
       argsRaw: '{"focus":"构图"}',
+      args: PartialArguments.fromText('{"focus":"构图"}'),
       turn: 1,
       step: 1,
       time: 1_000,

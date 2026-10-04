@@ -18,6 +18,7 @@
     { "path": "../ui-conversation/tsconfig.client.json" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
-    { "path": "../ui-tool" }
+    { "path": "../ui-tool" },
+    { "path": "../../util/values" }
   ]
 }

@@ -21,6 +21,7 @@ import {
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { galleryFromSnapshot } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
 afterEach(() => {
   cleanup()
@@ -59,6 +60,7 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
     setDraft: () => undefined,
+    persistDraft: () => undefined,
     addAttachments: () => true,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -87,12 +89,13 @@ const image = (id: string, over: Partial<ImageAttachmentRef> = {}): ImageAttachm
 
 const resultNode = (argsRaw: string, meta: unknown, over?: Partial<ToolResultNode>): ToolResultNode => ({
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
+  name: 'generate_image', args: PartialArguments.fromText(argsRaw),
   call: { name: 'generate_image', argsRaw },
   content: [], isError: false, meta, subCalls: [], ...over,
 })
 
 const runningCall = (argsRaw: string): StartedToolCall => (
-  { callId: 'c1', name: 'generate_image', phase: 'start', argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] }
+  { callId: 'c1', name: 'generate_image', phase: 'start', args: PartialArguments.fromText(argsRaw), argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] }
 )
 
 function rowProps(
@@ -104,7 +107,6 @@ function rowProps(
     callId: 'c1', toolName: 'generate_image', t, loadImage,
     openFile: vi.fn(),
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
-    useToolCallArgumentsPartial: () => '',
     ...('kind' in block
       ? { phase: 'result' as const, block }
       : { phase: 'start' as const, block }),

@@ -76,6 +76,7 @@ const imagePromptResult = (seq: number): ToolResultNode => ({
   seq,
   time: seq * 1_000,
   callId: `image-prompt-${seq}`,
+  name: 'image_to_prompt', args: PartialArguments.fromText('{"focus":"构图"}'),
   call: { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' },
   callTime: seq * 1_000 - 500,
   content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],

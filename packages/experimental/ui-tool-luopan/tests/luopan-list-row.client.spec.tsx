@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunningToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { LuopanListRow } from '../src/client/LuopanListRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -41,12 +42,15 @@ const ROW = {
 afterEach(cleanup)
 
 function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'luopan_events', argsRaw: '{}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'call-luopan',
-    call: { name: 'luopan_events', argsRaw: '{}' },
+    name: call?.name ?? '',
+    args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '板' }],
     isError: false,
@@ -67,7 +71,7 @@ function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
 
 function running(): RunningToolCall {
   return {
-    callId: 'call-luopan', name: 'luopan_events', phase: 'start', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
+    callId: 'call-luopan', name: 'luopan_events', phase: 'start', args: PartialArguments.fromText('{}'), argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
   }
 }
 

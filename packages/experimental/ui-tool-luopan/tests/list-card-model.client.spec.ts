@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunningToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { luopanCardModel, parseLuopanList } from '../src/client/list-card-model.ts'
 
 const IMAGE = {
@@ -29,12 +30,15 @@ const ROW = {
 }
 
 function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'luopan_events', argsRaw: '{}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'call-luopan',
-    call: { name: 'luopan_events', argsRaw: '{}' },
+    name: call?.name ?? '',
+    args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '板' }],
     isError: false,
@@ -55,7 +59,7 @@ function settled(over: Partial<ToolResultNode> = {}): ToolResultNode {
 
 function running(): RunningToolCall {
   return {
-    callId: 'call-luopan', name: 'luopan_events', phase: 'start', argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
+    callId: 'call-luopan', name: 'luopan_events', phase: 'start', args: PartialArguments.fromText('{}'), argsRaw: '{}', turn: 1, step: 1, time: 2_000, subCalls: [],
   }
 }
 

@@ -8,6 +8,7 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/cli
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { VideoPromptRow } from '../src/client/tool/toolviews/video-prompt-row.tsx'
 
 const t = makeTranslate(zh, commonZh)
@@ -59,12 +60,14 @@ afterEach(() => {
 })
 
 function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'video_to_prompt', argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'video-prompt-1',
-    call: { name: 'video_to_prompt', argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}' },
+    name: call?.name ?? '', args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: ANALYSIS }],
     isError: false,
@@ -196,6 +199,7 @@ describe('VideoPromptRow output modules', () => {
       callId: 'video-prompt-1',
       name: 'video_to_prompt',
       argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}',
+      args: PartialArguments.fromText('{"videoUrl":"https://cdn.example/clip.mp4"}'),
       turn: 1,
       step: 1,
       time: 1_000,
