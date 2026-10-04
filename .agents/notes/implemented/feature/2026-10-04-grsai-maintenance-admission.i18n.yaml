@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 2026-10-04-grsai-maintenance-admission.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-04-grsai-maintenance-admission.md
+/agent-note-grsai-maintenance-announcements-gate-generation-admission:
+  en: 33fc47dfef4e1978
+  zh: 5d45f91ef3db2606
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/problem:
+  en: d4e1556934c2f209
+  zh: e6ed92fe0b31d903
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/decision:
+  en: a2a3d181dc5aadb9
+  zh: 798c7c61cd10b31b
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/decision/where-refusal-is-enforced:
+  en: b062eb1adecaa9e0
+  zh: 837fa9087bb18068
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/decision/which-routes-and-for-how-long:
+  en: 033961bdf0649af6
+  zh: ce81a68c5c7f4975
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/decision/how-the-observation-reaches-host-and-browser:
+  en: b51c8941f77f49a0
+  zh: 48313e26cd35570e
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/decision/scheduling:
+  en: 2ae4a0646e1e1683
+  zh: 532acd3fd4f3ec18
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/alternatives-considered:
+  en: 8e497a255a4519f6
+  zh: 58b472bbafa663e3
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/verification:
+  en: f068dccc294a5285
+  zh: f6bad905c53a7901
+/agent-note-grsai-maintenance-announcements-gate-generation-admission/consequences:
+  en: 49d58d75040ce0fa
+  zh: 5f0314a93eea3095

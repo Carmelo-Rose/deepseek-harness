@@ -62,17 +62,22 @@ function httpUrl(value: string): string {
 function resolveConfig(config: Config): ResolvedConfig {
   const timeZone = config.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   new Intl.DateTimeFormat('en', { timeZone })
+  /* v8 ignore next 1 -- the Config schema defaults an omitted schedule before this call. */
   const dailyTimes = [...new Set(config.dailyTimes ?? ['09:00', '13:00', '16:00'])].sort()
   if (dailyTimes.length === 0 || dailyTimes.some(time => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) {
     throw new Error('grsai-model-status: dailyTimes must contain local HH:mm times')
   }
+  /* v8 ignore next 1 -- the Config schema defaults an omitted deadline before this call. */
   const timeoutMs = config.timeoutMs ?? 15_000
+  /* v8 ignore next 1 -- the Config schema defaults an omitted age before this call. */
   const staleAfterMs = config.staleAfterMs ?? 24 * 60 * 60 * 1000
   if (![timeoutMs, staleAfterMs].every(value => Number.isSafeInteger(value) && value > 0)
     || timeoutMs > 2_147_483_647) throw new Error('grsai-model-status: timing budgets must be positive safe integers; timeoutMs must fit a Node timer')
   return {
     generationBaseUrl: httpUrl(config.generationBaseUrl),
+    /* v8 ignore next 1 -- the Config schema defaults an omitted catalog URL before this call. */
     catalogUrl: httpUrl(config.catalogUrl ?? 'https://eb.grsaiapi.com/client/serverGrsai/getModelListV2'),
+    /* v8 ignore next 1 -- the Config schema defaults an omitted source URL before this call. */
     sourceUrl: httpUrl(config.sourceUrl ?? 'https://grsai.ai/zh/dashboard/models'),
     timeZone, dailyTimes: Object.freeze(dailyTimes), timeoutMs, staleAfterMs,
   }
@@ -171,6 +176,7 @@ export class GrsaiModelStatusService extends Service {
     if (this.lifetime.signal.aborted) return
     const target = nextGrsaiCheck(Date.now(), this.config.timeZone, this.config.dailyTimes)
     const drive = (): void => {
+      /* v8 ignore next 1 -- disposal clears this timer, and arm() checks the same signal before drive runs. */
       if (this.lifetime.signal.aborted) return
       const delay = target - Date.now()
       if (delay > 0) {

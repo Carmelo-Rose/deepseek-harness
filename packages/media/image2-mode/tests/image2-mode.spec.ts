@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
@@ -17,6 +17,7 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import { image2JobEventValueOf } from '../src/types.ts'
 import Image2ModeService, {
@@ -126,6 +127,31 @@ describe('Image2ModeService', () => {
       { method: 'detectPanels', invocation: { kind: 'direct' } },
       { method: 'splitPanels', invocation: { kind: 'direct' } },
     ])
+  })
+
+  it('reports no vendor observation while the monitor is absent', () => {
+    expect(ctx.image2.modelStatus()).toBeNull()
+  })
+
+  it('returns the mounted monitor observation', async () => {
+    class MaintenanceMonitor extends Service {
+      constructor(context: Context) { super(context, 'grsaiModelStatus') }
+      snapshot(): GrsaiModelStatusSnapshot {
+        return Object.freeze({
+          sourceUrl: 'https://grsai.example/dashboard', timeZone: 'Asia/Shanghai',
+          dailyTimes: Object.freeze(['09:00']), checkedAt: 1_700_000_000_000, unknown: false,
+          nextCheckAt: 1_700_000_000_001,
+          models: Object.freeze([Object.freeze({
+            model: 'gpt-image-2.5-sunburst', status: 'maintenance' as const, message: '维护中，模型正在修复',
+          })]),
+        })
+      }
+    }
+    await ctx.plugin(MaintenanceMonitor)
+    expect(ctx.image2.modelStatus()).toMatchObject({
+      checkedAt: 1_700_000_000_000, unknown: false,
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance', message: '维护中，模型正在修复' }],
+    })
   })
 
   it('returns session-not-found for generate and cancel without a live Session', async () => {

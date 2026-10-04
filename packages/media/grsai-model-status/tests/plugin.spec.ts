@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import GrsaiModelStatusService from '../src/index.ts'
+import GrsaiModelStatusService, { type Config } from '../src/index.ts'
 
 const baseUrl = 'https://generation.example'
 const catalogUrl = 'https://catalog.example/models'
@@ -37,6 +37,11 @@ async function mount() {
 }
 
 const admit = (url = baseUrl) => ctx.waterfall('image-generation/admit', row.name, url, async () => {})
+
+/** Announce maintenance without a vendor explanation. */
+const blankMessage = () => new Response(JSON.stringify({
+  code: 0, data: { list: [{ ...row, maintenance: '' }] },
+}))
 
 describe('scheduled maintenance monitor', () => {
   it('checks at startup and at 09:00, 13:00, 16:00, then next morning', async () => {
@@ -99,4 +104,78 @@ describe('scheduled maintenance monitor', () => {
     await advance
     expect(changed).not.toHaveBeenCalled()
   })
+
+  it('discards a catalog read that completes after unloading', async () => {
+    await mount()
+    const changed = vi.fn()
+    ctx.on('grsai-model-status/changed', changed)
+    let finish: ((value: Response) => void) | undefined
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const advance = vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    await vi.waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
+    const disposing = fiber.dispose()
+    finish?.(response())
+    await disposing
+    await advance
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('refuses a maintenance announcement that carries no explanation', async () => {
+    fetchMock.mockResolvedValueOnce(blankMessage())
+    await mount()
+    await expect(admit()).rejects.toThrow('模型 gpt-image-2.5-sunburst 维护中。请选择其他模型')
+  })
+})
+
+describe('monitor configuration', () => {
+  async function mountWith(config: Config) {
+    const mounted = ctx.plugin(GrsaiModelStatusService, config)
+    await mounted
+    await vi.waitFor(() => { expect(ctx.grsaiModelStatus.snapshot().checkedAt).not.toBeNull() })
+    return mounted
+  }
+
+  it('reads the vendor catalog and announcement defaults', async () => {
+    await mountWith({ generationBaseUrl: baseUrl })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://eb.grsaiapi.com/client/serverGrsai/getModelListV2', expect.objectContaining({ method: 'POST' }),
+    )
+    expect(ctx.grsaiModelStatus.snapshot()).toMatchObject({
+      sourceUrl: 'https://grsai.ai/zh/dashboard/models', dailyTimes: ['09:00', '13:00', '16:00'],
+    })
+  })
+
+  it('trims trailing slashes and collapses duplicate daily times', async () => {
+    await mountWith({
+      generationBaseUrl: `${baseUrl}/`, catalogUrl: `${catalogUrl}/`, sourceUrl: 'https://status.example/dashboard/',
+      dailyTimes: ['16:00', '09:00', '09:00'], timeoutMs: 5_000, staleAfterMs: 3_600_000, timeZone: 'Asia/Shanghai',
+    })
+    expect(fetchMock).toHaveBeenCalledWith(catalogUrl, expect.anything())
+    expect(ctx.grsaiModelStatus.snapshot()).toMatchObject({
+      sourceUrl: 'https://status.example/dashboard', dailyTimes: ['09:00', '16:00'],
+    })
+  })
+
+  it('rejects a time zone that Intl cannot resolve', async () => {
+    await expect(ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, timeZone: 'Mars/Olympus' }))
+      .rejects.toThrow(RangeError)
+  })
+
+  // The loader schema checks numeric bounds; resolveConfig validates URL schemes, time formats, and timer budgets.
+  it.each([
+    ['a non-HTTP generation URL', { generationBaseUrl: 'ftp://generation.example' }, /URLs must use/],
+    ['generation URL credentials', { generationBaseUrl: 'https://user:pass@generation.example' }, /URLs must use/],
+    ['a non-HTTP catalog URL', { generationBaseUrl: baseUrl, catalogUrl: 'javascript:alert(1)' }, /URLs must use/],
+    ['catalog URL credentials', { generationBaseUrl: baseUrl, catalogUrl: 'https://user:pass@catalog.example' }, /URLs must use/],
+    ['an unanchored daily time', { generationBaseUrl: baseUrl, dailyTimes: ['9:00'] }, /dailyTimes must contain/],
+    ['an out-of-range daily time', { generationBaseUrl: baseUrl, dailyTimes: ['24:00'] }, /dailyTimes must contain/],
+    ['no daily time', { generationBaseUrl: baseUrl, dailyTimes: [] }, /dailyTimes must contain/],
+    ['a zero request deadline', { generationBaseUrl: baseUrl, timeoutMs: 0 }, /expected number >= 1/],
+    ['a fractional observation age', { generationBaseUrl: baseUrl, staleAfterMs: 1.5 }, /positive safe integers/],
+    ['a deadline beyond a Node timer', { generationBaseUrl: baseUrl, timeoutMs: 2_147_483_648 }, /must fit a Node timer/],
+  ] satisfies [string, Config, RegExp][])(
+    'refuses %s', async (_label, config, message) => {
+      await expect(ctx.plugin(GrsaiModelStatusService, config)).rejects.toThrow(message)
+    },
+  )
 })
