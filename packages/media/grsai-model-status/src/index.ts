@@ -59,6 +59,7 @@ function httpUrl(value: string): string {
   return url.href.replace(/\/$/, '')
 }
 
+/** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
   const timeZone = config.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   new Intl.DateTimeFormat('en', { timeZone })
