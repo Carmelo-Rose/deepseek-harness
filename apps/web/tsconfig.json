@@ -33,6 +33,7 @@
     "tests/diff-context.e2e.ts",
     "tests/generate-video-row.e2e.ts",
     "tests/video-direct-generation.e2e.ts",
+    "tests/product-pipeline-parameters.e2e.ts",
     "tests/luopan-report.e2e.ts",
     "tests/code-card-layout.e2e.ts",
     "tests/code-language.snapshot.ts",
