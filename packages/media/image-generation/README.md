@@ -38,6 +38,8 @@ Per slot: up to `maxAttempts` vendor attempts; each attempt polls the result end
 
 The `./slot-result` subpath exports `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)` to project a slot's error fields after the caller decides that the slot failed. It omits absent vendor detail fields and carries no mutable state.
 
+New generation passes the resolved model and base URL through the `image-generation/admit` waterfall before reference loading or vendor submission. An admission rejection rejects the run result without sending a generate request; each listener delegates with `next()`. [`grsai-model-status`](../grsai-model-status/README.md) optionally uses this hook to block announced maintenance routes. `resume` collects existing vendor tasks without new-generation admission.
+
 For `async` vendor replies, `ImageGenerationSlot.taskId` is the vendor task id that consumers can checkpoint. After a process restart, `ImageGenerationService.resume({ taskId, model })` collects that task without billing a second generate request; a missing or expired task settles as a failure.
 
 <a id="config"></a>

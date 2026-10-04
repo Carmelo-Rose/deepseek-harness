@@ -27,6 +27,8 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 <a id="use-this-package"></a>
 ## 使用本包
 
+当 Host 挂载 [`grsai-model-status`](../../media/grsai-model-status/README.zh.md) 时，模型选择器在模型名同一行以扳手 emoji 标注有效的维护，并禁用该清晰度线路。正常模型只显示名称。检查失败或结果过期时显示状态未知，允许选择。打开选择器或收到转发的目录变更时会更新状态。
+
 在 Web 组合中挂载客户端插件。`generate_image` 工具卡无条件注册；组图工具 chip 与 dock 需要 Host 挂载 `image2` 以及共享的 locale 基础设施。
 
 ### 何时选用

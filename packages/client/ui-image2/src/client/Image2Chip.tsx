@@ -7,6 +7,8 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
+import { resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
   DraftAttachmentId,
@@ -30,6 +32,11 @@ import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
 export interface Image2ChipInjected {
+  /** Optional vendor observation seat; compositions without monitoring return null. */
+  modelStatus?: {
+    read: () => Promise<GrsaiModelStatusSnapshot | null>
+    subscribe: (listener: () => void) => () => void
+  }
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   releaseDraftAttachment: (id: DraftAttachmentId) => void
@@ -105,7 +112,7 @@ export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates,
-  loadImage, t,
+  loadImage, modelStatus, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -113,6 +120,7 @@ export function Image2Chip({
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
+  const [vendorStatus, setVendorStatus] = useState<GrsaiModelStatusSnapshot | null>(null)
   const includeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
@@ -146,6 +154,30 @@ export function Image2Chip({
     [saved.items, saved.order, t],
   )
   const [open, setOpen] = useState<OpenMenu>(null)
+  useEffect(() => {
+    if (!active || modelStatus === undefined) return
+    let disposed = false
+    let revision = 0
+    const refresh = (): void => {
+      const requestRevision = ++revision
+      void modelStatus.read().then((snapshot) => {
+        if (!disposed && requestRevision === revision) setVendorStatus(snapshot)
+      }).catch(() => {
+        if (!disposed && requestRevision === revision) {
+          setVendorStatus(previous => previous === null ? null : { ...previous, unknown: true })
+        }
+      })
+    }
+    const unsubscribe = modelStatus.subscribe(refresh)
+    refresh()
+    return () => { disposed = true; unsubscribe() }
+  }, [active, modelStatus, open])
+  const statusOf = (selection: Image2ModeState['model']) => {
+    if (vendorStatus === null) return undefined
+    if (vendorStatus.unknown) return 'unknown'
+    return vendorStatus.models.find(row => row.model === resolveImage2Model(selection).model)?.status ?? 'unknown'
+  }
+  const selectedStatus = statusOf(model)
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
@@ -328,18 +360,29 @@ export function Image2Chip({
           portal
           side="top"
           compact
+          listClassName={css.modelMenu}
           selectedIds={[
             ...(model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]),
             ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
           ]}
           items={entitlements.models.map(choice => ({
             id: choice,
-            label: t(`model.${choice}`),
+            label: (
+              <span className={css.modelLabel}>
+                {t(`model.${choice}`)}
+                {statusOf(image2SelectModel(model, choice)) === 'maintenance' ? (
+                  <span className={css.maintenanceTag}>{t('status.maintenance')}</span>
+                ) : statusOf(image2SelectModel(model, choice)) === 'unknown' ? (
+                  <span className={css.menuDesc}>{t('status.unknown')}</span>
+                ) : null}
+              </span>
+            ),
+            disabled: statusOf(image2SelectModel(model, choice)) === 'maintenance',
             // A plain click always selects the model on its own (carrying the
             // current effort across when the target's own tier list still takes
             // it, per `image2SelectModel`/`axesFor`) — hovering a model with
             // tiers of its own additionally opens a flyout to set one explicitly.
-            ...(IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
+            ...(statusOf(image2SelectModel(model, choice)) !== 'maintenance' && IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
               selectableWithSubmenu: true,
               submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
                 id: `${choice}:${tier}`,
@@ -378,6 +421,7 @@ export function Image2Chip({
               onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
             >
               {t(`model.${model.model}`)}
+              {selectedStatus === 'maintenance' || selectedStatus === 'unknown' ? ` · ${t(`status.${selectedStatus}`)}` : ''}
             </ModeChip.Segment>
           )}
         />

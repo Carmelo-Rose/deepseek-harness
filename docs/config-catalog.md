@@ -1531,6 +1531,35 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-goal -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-grsai-model-status -->
+<a id="deepseek-aidsh-grsai-model-status"></a>
+
+## `@deepseek-ai/dsh-grsai-model-status`
+
+- `inject`: `imageGeneration`
+- `source`: [`packages/media/grsai-model-status/src/index.ts:16`](../packages/media/grsai-model-status/src/index.ts)
+
+```ts config-catalog
+/** Schedule and vendor routes for one image-generation deployment. */
+export interface Config {
+  /** Exact image-generation base URL this monitor may block. Required to avoid affecting other vendors. */
+  generationBaseUrl: string
+  /** Anonymous model-catalog endpoint used by the vendor dashboard. */
+  catalogUrl?: string
+  /** Public page linked alongside the announcement. */
+  sourceUrl?: string
+  /** IANA timezone; omitted uses the Host's timezone. */
+  timeZone?: string
+  /** Daily local checks, defaulting to 09:00, 13:00, and 16:00. */
+  dailyTimes?: string[]
+  /** Deadline for a catalog check, in milliseconds. */
+  timeoutMs?: number
+  /** Maximum age of a successful observation, in milliseconds. */
+  staleAfterMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-grsai-model-status -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-headless -->
 <a id="deepseek-aidsh-headless"></a>
 

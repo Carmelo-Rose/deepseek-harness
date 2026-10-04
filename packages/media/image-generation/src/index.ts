@@ -329,6 +329,17 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     imageGeneration: ImageGenerationService
   }
+  interface Events {
+    /**
+     * Admit a new generation before reference-image loading or vendor submission.
+     * A rejected admission sends no generation request; resume is unaffected.
+     * @mode waterfall
+     * @param model - resolved vendor model name.
+     * @param baseUrl - configured vendor base URL.
+     * @param next - delegates admission to remaining listeners.
+     */
+    'image-generation/admit': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>
+  }
 }
 
 /** A slot whose fields the run mutates before freezing each snapshot copy. */
@@ -651,6 +662,7 @@ export class ImageGenerationService extends Service {
    * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
    * @param options - hard cancellation and progress observation.
    * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+   * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
    */
   generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
     let cancelRequested = false
@@ -731,6 +743,7 @@ export class ImageGenerationService extends Service {
     const baseUrl = this.requireBaseUrl()
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
+    await this.ctx.waterfall('image-generation/admit', model, baseUrl, async () => {})
     const imageSize = request.imageSize
     const quality = request.quality
     const background = request.background

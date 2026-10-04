@@ -33,6 +33,7 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`video-resolve/`](video-resolve/README.md) | Video-resolution seam: platform providers turning a share-page URL into downloadable video bytes | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.md) | Douyin provider for `ctx.videoResolve`: drives a real browser to the share page and downloads its watermark-free source | (registers on `ctx.videoResolve`) |
 | [`image-generation/`](image-generation/README.md) | Image-generation kernel over the MONO_IMAGE vendor: parallel variants, polling, retries, soft cancel, attachment persistence | `ctx.imageGeneration` |
+| [`grsai-model-status/`](grsai-model-status/README.md) | Optional scheduled vendor maintenance announcements and new-generation admission | `ctx.grsaiModelStatus` |
 | [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/regenerate, ignorable `image2/job` events, workspace-level history and saved templates | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |
 | [`tool-generate-video/`](tool-generate-video/README.md) | `generate_video`: generates MiniMax H3 videos and persists the MP4 | (registers on `ctx.tools`) |

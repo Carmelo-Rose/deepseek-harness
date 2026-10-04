@@ -298,6 +298,8 @@ flowchart LR
   svc_imageGeneration["ctx.imageGeneration<br/>Image-generation vendor kernel"]
   pkg_product_pipeline["product-pipeline"]
   svc_image2["ctx.image2<br/>Image2 composer-mode Host Remote"]
+  pkg_grsai_model_status["grsai-model-status"]
+  svc_grsaiModelStatus["ctx.grsaiModelStatus<br/>Grsai model maintenance"]
   pkg_tool_generate_video["tool-generate-video"]
   svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
   pkg_client_ui_generate_video["client-ui-generate-video"]
@@ -365,6 +367,7 @@ flowchart LR
   pkg_fs_sandbox --> svc_fs
   pkg_fs_ssh --> svc_fs
   pkg_goal --> svc_goals
+  pkg_grsai_model_status --> svc_grsaiModelStatus
   pkg_hmr --> svc_hmr
   pkg_host_directory_picker --> svc_directoryPicker
   pkg_host_directory_picker_browse --> svc_directoryPicker
@@ -507,6 +510,7 @@ flowchart LR
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
   svc_fs --> pkg_tool_fs
+  svc_grsaiModelStatus --> pkg_image2_mode
   svc_hmr --> pkg_app_boot
   svc_imageGeneration --> pkg_image2_mode
   svc_imageGeneration --> pkg_product_pipeline
@@ -725,6 +729,7 @@ flowchart LR
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |
 | `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), [`product-pipeline`](../packages/media/product-pipeline) | - | 拥有基于 MONO_IMAGE 厂商的并行多变体生成：准入、轮询、重试、软取消与附件持久化；消费者共享同一个内核配置的端点。 |
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | 拥有 generate/cancel 准入、可忽略的 image2/job 会话事件与工作区级历史；进度即会话事件流，生成等待内核结果而非 HTTP 轮询。 |
+| `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | 定时同步供应商图片模型维护公告；Image2 读取观察结果，监控通过准入拒绝匹配线路的生成请求。 |
 | `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | 直接生成与模型工具共用服务商实现，记录持久 Session 检查点，结束本地取消和遗留任务，不创建模型 Turn。 |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | 拥有基于 image-generation 的产品集编排：模板预设、逐角度阴影与抠图任务，以及作为终端 Remote 快照返回的持久化管线结果。 |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 注册 Host inspect 提供方、镜像 Client 提供方 manifest，并通过动态 Cordis 传输路由 Client 查询。 |

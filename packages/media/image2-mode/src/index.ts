@@ -13,6 +13,8 @@ import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/ds
 import type { EntitlementCharge, EntitlementDenial, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import type {} from '@deepseek-ai/dsh-grsai-model-status'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session'
@@ -599,6 +601,15 @@ interface LiveJob {
  */
 export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
+
+  /**
+   * Read vendor maintenance announcements when the deployment mounts its monitor.
+   * @returns the latest observation, or null when monitoring is not configured.
+   */
+  @Remote('modelStatus')
+  modelStatus(): GrsaiModelStatusSnapshot | null {
+    return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
+  }
 
   private table?: KvTable<Image2JobId, Image2HistoryItem>
   private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>

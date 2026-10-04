@@ -1,0 +1,8 @@
+version: 1
+scenario: grsai-model-maintenance
+profile: headless
+composition: grsai-model-maintenance
+recording: authored
+header:
+  class: grsai-model-maintenance
+  pin: true

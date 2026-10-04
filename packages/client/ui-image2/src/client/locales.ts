@@ -2,6 +2,8 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'status.maintenance': '🔧 维护中',
+  'status.unknown': '状态未知',
   'row.title': '生成图片',
   'row.summary': '已生成 {succeeded}/{variants} 张 · {ratio}',
   'row.running': '生成中',
@@ -223,6 +225,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'status.maintenance': '🔧 Under maintenance',
+  'status.unknown': 'Status unknown',
   'row.title': 'Generate image',
   'row.summary': '{succeeded}/{variants} generated · {ratio}',
   'row.running': 'Generating',

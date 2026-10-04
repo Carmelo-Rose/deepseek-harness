@@ -1,0 +1,23 @@
+- id: sandbox
+  config:
+    runnerCommand: [bash, -c, 'while [ "$1" != "--" ]; do shift; done; shift; exec "$@"', passthrough-runner]
+    runnerFailureSignatures: ['passthrough-runner: profile rejected']
+- insert:
+    - id: grsai-catalog-fixture
+      name: './catalog-fixture.mjs'
+    - id: image-generation
+      name: '@deepseek-ai/dsh-image-generation'
+      inject: [grsaiCatalogFixture]
+      config:
+        baseUrl: !!js ctx.grsaiCatalogFixture.baseURL
+        apiKey: fixture-key
+    - id: grsai-model-status
+      name: '@deepseek-ai/dsh-grsai-model-status'
+      inject: [grsaiCatalogFixture]
+      config:
+        generationBaseUrl: !!js ctx.grsaiCatalogFixture.baseURL
+        catalogUrl: !!js ctx.grsaiCatalogFixture.baseURL + '/catalog'
+        timeZone: Asia/Shanghai
+        dailyTimes: ['09:00', '13:00', '16:00']
+    - id: tool-generate-image
+      name: '@deepseek-ai/dsh-tool-generate-image'
