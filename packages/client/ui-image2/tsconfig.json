@@ -8,7 +8,9 @@
     "src"
   ],
   "references": [
-    { "path": "../../interaction/entitlement-policy" },
+    {
+      "path": "../../interaction/entitlement-policy"
+    },
     {
       "path": "../../../vendor/cordis"
     },
@@ -56,6 +58,9 @@
     },
     {
       "path": "../ui-tool"
+    },
+    {
+      "path": "../../media/grsai-model-status"
     }
   ]
 }

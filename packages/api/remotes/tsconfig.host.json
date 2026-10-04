@@ -88,6 +88,9 @@
     },
     {
       "path": "../../credentials/deepseek-account"
+    },
+    {
+      "path": "../../media/grsai-model-status"
     }
   ]
 }

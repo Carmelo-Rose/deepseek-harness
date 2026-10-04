@@ -110,6 +110,7 @@ describe('Image2ModeService', () => {
   it('publishes the Gateway namespace and Remote method names', () => {
     expect(ctx.image2.typertRemote).toMatchObject({ serviceKey: 'image2', namespace: 'image2' })
     expect(remoteMethods(ctx.image2)).toEqual([
+      { method: 'modelStatus', invocation: { kind: 'direct' } },
       { method: 'generate', invocation: { kind: 'direct' } },
       { method: 'regenerate', invocation: { kind: 'direct' } },
       { method: 'retrySlot', invocation: { kind: 'direct' } },

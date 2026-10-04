@@ -12,6 +12,8 @@ Product sets carry user-confirmed facts in `ProductParameters`: five strings for
 
 ## Public types
 
+[`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) describes the optional Host-wide vendor maintenance observation, its freshness, and daily schedule; [`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) describes one exact image-model route. Image2's `modelStatus()` returns this observation or `null` when the monitor is absent. The [monitor package](../../packages/media/grsai-model-status/README.md) owns scheduling and generation admission.
+
 [`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.md) provides the MiniMax H3 tool and direct `videoGeneration` Remote over one provider implementation. [`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) identifies the destination Session, output settings, uploaded images, and public audio links. `DirectVideoResult` returns terminal job data or a missing-Session refusal. `CancelVideoRequest` identifies the job and its owning Session; `CancelVideoResult` acknowledges a local stop or an ownership refusal. `VideoJobData` is a complete running or terminal checkpoint, persisted as required-on-read `video/generation` events; successful checkpoints reference durable MP4 attachments. `OpenVideoJobs` projects unfinished job settings for restart recovery. Direct jobs create no model Turn and never enter model messages; ordinary `generate_video` tool results remain model-visible.
 
 ```ts type-equiv
@@ -117,6 +119,23 @@ Result bytes download with `redirect: 'error'` and commit through `ctx.attachmen
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxgrsaimodelstatus--grsaimodelstatusservice"></a>
+
+### `ctx.grsaiModelStatus` — `GrsaiModelStatusService`
+
+Host-wide scheduled catalog observations; unloading aborts and drains the current check.
+
+```ts cordis-catalog
+/**
+ * Read the current observation without contacting the vendor. Failed or expired
+ * observations become unknown and do not block generation.
+ * @returns immutable model statuses and the daily schedule.
+ */
+snapshot(): GrsaiModelStatusSnapshot
+```
+
+Source: [`packages/media/grsai-model-status/src/index.ts`](../../packages/media/grsai-model-status/src/index.ts)
+
 <a id="ctximage2--image2modeservice"></a>
 
 ### `ctx.image2` — `Image2ModeService`
@@ -124,6 +143,12 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
 
 ```ts cordis-catalog
+/**
+ * Read vendor maintenance announcements when the deployment mounts its monitor.
+ * @returns the latest observation, or null when monitoring is not configured.
+ */
+@Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
+
 /**
  * Start one generation: admit references, append start, drive the kernel,
  * append progress/end, persist history, and return the terminal snapshot.
@@ -265,6 +290,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
  * @param options - hard cancellation and progress observation.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+ * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 
@@ -442,4 +468,48 @@ async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>
 ```
 
 Source: [`packages/media/video-resolve/src/index.ts`](../../packages/media/video-resolve/src/index.ts)
+
+<a id="grsai-model-status-events"></a>
+
+### `grsai-model-status/*` events
+
+<a id="grsai-model-statuschanged--emit"></a>
+
+#### `grsai-model-status/changed` — emit
+
+The observed vendor catalog changed or its scheduled check failed.
+
+```ts cordis-catalog
+/**
+ * The observed vendor catalog changed or its scheduled check failed.
+ * @mode emit
+ */
+'grsai-model-status/changed': () => void
+```
+
+Source: [`packages/media/grsai-model-status/src/types.ts`](../../packages/media/grsai-model-status/src/types.ts)
+
+<a id="image-generation-events"></a>
+
+### `image-generation/*` events
+
+<a id="image-generationadmit--waterfall"></a>
+
+#### `image-generation/admit` — waterfall
+
+Admit a new generation before reference-image loading or vendor submission. A rejected admission sends no generation request; resume is unaffected.
+
+```ts cordis-catalog
+/**
+ * Admit a new generation before reference-image loading or vendor submission.
+ * A rejected admission sends no generation request; resume is unaffected.
+ * @mode waterfall
+ * @param model - resolved vendor model name.
+ * @param baseUrl - configured vendor base URL.
+ * @param next - delegates admission to remaining listeners.
+ */
+'image-generation/admit': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>
+```
+
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 <!-- END GENERATED cordis-surface -->

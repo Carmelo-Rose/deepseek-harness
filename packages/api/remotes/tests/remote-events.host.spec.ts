@@ -133,6 +133,10 @@ describe('Remote event Host source', () => {
       value: { event: 'schedule/changed', args: [] },
     })
 
+    emitRaw(ctx, 'grsai-model-status/changed', [])
+    await expect(first.next()).resolves.toEqual({ done: false, value: { event: 'grsai-model-status/changed', args: [] } })
+    await expect(second.next()).resolves.toEqual({ done: false, value: { event: 'grsai-model-status/changed', args: [] } })
+
     const firstDone = first.next()
     firstAbort.abort(new Error('first Client disconnected'))
     emitRaw(ctx, 'commands/change', [])

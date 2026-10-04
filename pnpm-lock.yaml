@@ -1252,6 +1252,9 @@ importers:
       '@deepseek-ai/dsh-goal':
         specifier: workspace:*
         version: link:../../goal/goal
+      '@deepseek-ai/dsh-grsai-model-status':
+        specifier: workspace:*
+        version: link:../../media/grsai-model-status
       '@deepseek-ai/dsh-host-plugin-inventory':
         specifier: workspace:*
         version: link:../../host/plugin-inventory
@@ -4079,6 +4082,9 @@ importers:
       '@deepseek-ai/dsh-entitlement-policy':
         specifier: workspace:*
         version: link:../../interaction/entitlement-policy
+      '@deepseek-ai/dsh-grsai-model-status':
+        specifier: workspace:*
+        version: link:../../media/grsai-model-status
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:*
         version: link:../../media/image-generation
@@ -10701,6 +10707,43 @@ importers:
         specifier: workspace:*
         version: link:../../core/tools
 
+  packages/media/grsai-model-status:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      '@js-temporal/polyfill':
+        specifier: 0.5.1
+        version: 0.5.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      '@deepseek-ai/cordis-plugin-loader':
+        specifier: workspace:~
+        version: link:../../../vendor/loader
+      '@deepseek-ai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
+      '@deepseek-ai/dsh-image-generation':
+        specifier: workspace:*
+        version: link:../image-generation
+      '@deepseek-ai/dsh-llm-mock-server':
+        specifier: workspace:*
+        version: link:../../test-support/llm-mock-server
+      '@deepseek-ai/dsh-loader-smoke':
+        specifier: workspace:*
+        version: link:../../test-support/loader-smoke
+      '@deepseek-ai/dsh-tool-generate-image':
+        specifier: workspace:*
+        version: link:../tool-generate-image
+
   packages/media/image-generation:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -10747,6 +10790,9 @@ importers:
       '@deepseek-ai/dsh-entitlement-policy':
         specifier: workspace:*
         version: link:../../interaction/entitlement-policy
+      '@deepseek-ai/dsh-grsai-model-status':
+        specifier: workspace:*
+        version: link:../grsai-model-status
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:*
         version: link:../image-generation

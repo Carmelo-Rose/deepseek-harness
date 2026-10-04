@@ -4,7 +4,7 @@
  * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
  */
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
@@ -938,6 +938,45 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
+  it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
+    const store = makeStore('maintenance-announcement')
+    store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    let listener: (() => void) | undefined
+    const snapshot = {
+      sourceUrl: 'https://grsai.ai/zh/dashboard/models', timeZone: 'Asia/Shanghai',
+      dailyTimes: ['09:00', '13:00', '16:00'], checkedAt: Date.parse('2026-10-04T09:00:00+08:00'),
+      unknown: false, nextCheckAt: Date.parse('2026-10-04T13:00:00+08:00'),
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance' as const, message: '维护中，模型正在修复' }],
+    }
+    const read = vi.fn(async () => snapshot)
+    const unsubscribe = vi.fn()
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), registerSubmitInterceptor: () => () => {},
+      releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      modelStatus: { read, subscribe: callback => { listener = callback; return unsubscribe } },
+    })} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('维护中'))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const row = screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*维护中/ })
+    expect((row as HTMLButtonElement).disabled).toBe(true)
+    expect(row.getAttribute('aria-haspopup')).toBeNull()
+    expect(row.textContent).toBe('GPT Image 2.5 Sunburst🔧 维护中')
+    expect(screen.queryByText(/最后同步：/)).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '查看供应商模型公告' })).toBeNull()
+    expect(screen.queryByText('供应商未标维护')).toBeNull()
+    let finishLate: ((value: typeof snapshot) => void) | undefined
+    read.mockImplementationOnce(() => new Promise((resolve) => { finishLate = resolve }))
+    read.mockResolvedValueOnce({ ...snapshot, unknown: true })
+    listener?.()
+    listener?.()
+    await waitFor(() => expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('状态未知'))
+    await act(async () => { finishLate?.(snapshot) })
+    expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('状态未知')
+    expect((screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*状态未知/ }) as HTMLButtonElement).disabled).toBe(false)
+    view.unmount()
+    expect(unsubscribe).toHaveBeenCalled()
+  })
+
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
     const store = makeStore('chip-errors')
     let interceptor: ComposerSubmitInterceptor | undefined

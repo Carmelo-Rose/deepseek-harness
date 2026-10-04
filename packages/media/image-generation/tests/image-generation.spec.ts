@@ -92,6 +92,18 @@ afterEach(async () => {
 })
 
 describe('imageGeneration request validation', () => {
+  it('rejects admission before any vendor request and removes the guard on unload', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const guard = ctx.plugin({ apply: (scope: Context) => {
+      scope.on('image-generation/admit', async () => { throw new Error('model under maintenance') })
+    } })
+    await guard
+    await expect(ctx.imageGeneration.generate(REQUEST).result).rejects.toThrow('model under maintenance')
+    expect(fetchMock).not.toHaveBeenCalled()
+    await guard.dispose()
+    await expect(ctx.waterfall('image-generation/admit', 'model', BASE_URL, async () => {})).resolves.toBeUndefined()
+  })
   it('rejects a blank prompt without any fetch', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

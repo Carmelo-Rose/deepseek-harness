@@ -27,6 +27,8 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 <a id="remote"></a>
 ## Remote
 
+`modelStatus()` 返回最新的 [`grsai-model-status`](../grsai-model-status/README.zh.md) 观察，不访问供应商；未挂载此可选监控时返回 `null`。观察覆盖实际供应商线路，包括不同清晰度对应的变体；数据属于 Host，不持久化到 Session 事件。
+
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |

@@ -1,0 +1,35 @@
+- id: llm-deepseek
+  config:
+    baseURL: !!js process.env.GRSAI_TEST_LLM_URL
+    apiKeyEnv: DEEPSEEK_API_KEY
+    thinking: enabled
+    reasoningEffort: max
+    models:
+      - id: deepseek-v4-pro
+- id: agent-default-model
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-pro
+- id: session-persistence-jsonl
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+- insert:
+    - id: image-generation
+      name: '@deepseek-ai/dsh-image-generation'
+      config:
+        baseUrl: !!js process.env.GRSAI_TEST_BASE_URL
+        apiKey: fixture-key
+    - id: grsai-model-status
+      name: '@deepseek-ai/dsh-grsai-model-status'
+      config:
+        generationBaseUrl: !!js process.env.GRSAI_TEST_BASE_URL
+        catalogUrl: !!js process.env.GRSAI_TEST_CATALOG_URL
+        timeZone: Asia/Shanghai
+        dailyTimes: ['09:00', '13:00', '16:00']
+    - id: grsai-status-observer
+      name: './observer.mjs'
+      config:
+        report: !!js process.env.GRSAI_TEST_REPORT
+    - id: tool-generate-image
+      name: '@deepseek-ai/dsh-tool-generate-image'

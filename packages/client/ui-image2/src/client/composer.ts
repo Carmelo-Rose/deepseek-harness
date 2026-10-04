@@ -520,6 +520,14 @@ export function apply(ctx: Context): void {
     label: () => t('chip.label'),
     store: image2Store,
     inject: (sessionId: SessionId) => ({
+      modelStatus: {
+        read: async () => {
+          const result = await ctx.remote.image2.modelStatus()
+          if (!result.ok) throw new Error(result.error.code)
+          return result.value
+        },
+        subscribe: (listener: () => void) => ctx.remote.$on('grsai-model-status/changed', listener),
+      },
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         toolRoster,

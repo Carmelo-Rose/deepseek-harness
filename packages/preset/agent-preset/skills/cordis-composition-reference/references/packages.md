@@ -319,6 +319,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-grsai-model-status` | yes | Scheduled Grsai image-model maintenance announcements and generation admission |
 | `@deepseek-ai/dsh-image-generation` | yes | Image-generation kernel over the MONO_IMAGE HTTP vendor: parallel variants, polling, retries, soft cancel, and attachment persistence |
 | `@deepseek-ai/dsh-image2-mode` | no | Image2 composer-mode Host Remote: generate/regenerate over the shared kernel, collage panel splitting, ignorable session job events, workspace-level history, and saved inspiration templates |
 | `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |

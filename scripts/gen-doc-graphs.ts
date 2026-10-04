@@ -903,6 +903,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling.',
   },
   {
+    key: 'grsaiModelStatus',
+    pkg: 'grsai-model-status',
+    title: 'Grsai model maintenance',
+    mode: 'core',
+    implementations: [],
+    consumers: ['image2-mode'],
+    note: 'Scheduled vendor image-model maintenance announcements; Image2 reads observations, and the monitor rejects matching generation routes through admission.',
+  },
+  {
     key: 'videoGeneration',
     pkg: 'tool-generate-video',
     title: 'Direct video-generation Host Remote',

@@ -1254,6 +1254,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'grsaiModelStatus',
+    summary: 'Host-wide scheduled catalog observations; unloading aborts and drains the current check.',
+    description: 'Host-wide scheduled catalog observations; unloading aborts and drains the current check.',
+    methods: [
+      {
+        signature: 'snapshot(): GrsaiModelStatusSnapshot',
+        description: 'Read the current observation without contacting the vendor. Failed or expired observations become unknown and do not block generation.',
+        parameters: [],
+        returns: 'immutable model statuses and the daily schedule.',
+      },
+    ],
+  },
+  {
     key: 'hmr',
     summary: 'Hot reload service with Cordis-compatible module configuration and events.',
     description: 'Hot reload service with Cordis-compatible module configuration and events.',
@@ -1294,6 +1307,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Image2 Host Remote.',
     description: 'Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.',
     methods: [
+      {
+        signature: '@Remote(\'modelStatus\') modelStatus(): GrsaiModelStatusSnapshot | null',
+        description: 'Read vendor maintenance announcements when the deployment mounts its monitor.',
+        parameters: [],
+        returns: 'the latest observation, or null when monitoring is not configured.',
+      },
       {
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
@@ -1390,6 +1409,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Start one generation run.',
         parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
         returns: 'a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.',
+        throws: ['the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.'],
       },
       {
         signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
@@ -4437,6 +4457,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
   },
   {
+    name: 'grsai-model-status/changed',
+    mode: 'emit',
+    signature: '\'grsai-model-status/changed\': () => void',
+    summary: 'The observed vendor catalog changed or its scheduled check failed.',
+    description: 'The observed vendor catalog changed or its scheduled check failed.',
+    parameters: [],
+  },
+  {
     name: 'hmr/change',
     mode: 'emit',
     signature: '\'hmr/change\'(url: string): void',
@@ -4451,6 +4479,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Module replacements have finished loading.',
     description: 'Module replacements have finished loading.',
     parameters: [{ name: 'reloads', description: 'Replaced plugins and their module locations.' }],
+  },
+  {
+    name: 'image-generation/admit',
+    mode: 'waterfall',
+    signature: '\'image-generation/admit\': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>',
+    summary: 'Admit a new generation before reference-image loading or vendor submission.',
+    description: 'Admit a new generation before reference-image loading or vendor submission. A rejected admission sends no generation request; resume is unaffected.',
+    parameters: [{ name: 'model', description: 'resolved vendor model name.' }, { name: 'baseUrl', description: 'configured vendor base URL.' }, { name: 'next', description: 'delegates admission to remaining listeners.' }],
   },
   {
     name: 'llm/adapters-updated',
@@ -5711,6 +5747,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GrantRecord',
     declaration: 'export interface GrantRecord {\n    readonly kind: \'grant\';\n    readonly payload: unknown;\n}',
+  },
+  {
+    name: 'GrsaiModelStatus',
+    declaration: 'export interface GrsaiModelStatus {\n    readonly model: string;\n    readonly status: \'available\' | \'maintenance\' | \'unknown\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'GrsaiModelStatusSnapshot',
+    declaration: 'export interface GrsaiModelStatusSnapshot {\n    readonly sourceUrl: string;\n    readonly timeZone: string;\n    readonly dailyTimes: readonly string[];\n    readonly checkedAt: number | null;\n    readonly unknown: boolean;\n    readonly nextCheckAt: number;\n    readonly models: readonly GrsaiModelStatus[];\n}',
   },
   {
     name: 'HostConnectionFetch',

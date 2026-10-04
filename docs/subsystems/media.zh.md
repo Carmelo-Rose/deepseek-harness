@@ -12,6 +12,8 @@
 
 ## 公开类型
 
+[`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) 描述可选的 Host 级供应商维护观察、有效性和每日计划；[`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) 描述一条实际图片模型线路。Image2 的 `modelStatus()` 返回此观察，未挂载监控时返回 `null`。[监控包](../../packages/media/grsai-model-status/README.zh.md)拥有调度与生成准入。
+
 [`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 在同一套服务商实现上提供 MiniMax H3 工具和直接调用的 `videoGeneration` Remote。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、输出参数、上传图片和公开音频链接。`DirectVideoResult` 返回终态任务数据或 Session 缺失的拒绝结果。`CancelVideoRequest` 标明任务及其所属 Session；`CancelVideoResult` 确认本地停止或返回所属关系不符的拒绝结果。`VideoJobData` 保存完整运行或终态检查点，以读取时必须认识的 `video/generation` 事件持久化；成功检查点引用持久 MP4 附件。`OpenVideoJobs` 投影未完成任务的参数，供重启恢复使用。直接任务不创建模型 Turn，也不进入模型消息；普通 `generate_video` 工具结果仍对模型可见。
 
 ```ts type-equiv
@@ -117,6 +119,23 @@ interface ImageGenerationRun {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxgrsaimodelstatus--grsaimodelstatusservice"></a>
+
+### `ctx.grsaiModelStatus` — `GrsaiModelStatusService`
+
+Host-wide scheduled catalog observations; unloading aborts and drains the current check.
+
+```ts cordis-catalog
+/**
+ * Read the current observation without contacting the vendor. Failed or expired
+ * observations become unknown and do not block generation.
+ * @returns immutable model statuses and the daily schedule.
+ */
+snapshot(): GrsaiModelStatusSnapshot
+```
+
+Source: [`packages/media/grsai-model-status/src/index.ts`](../../packages/media/grsai-model-status/src/index.ts)
+
 <a id="ctximage2--image2modeservice"></a>
 
 ### `ctx.image2` — `Image2ModeService`
@@ -124,6 +143,12 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
 
 ```ts cordis-catalog
+/**
+ * Read vendor maintenance announcements when the deployment mounts its monitor.
+ * @returns the latest observation, or null when monitoring is not configured.
+ */
+@Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
+
 /**
  * Start one generation: admit references, append start, drive the kernel,
  * append progress/end, persist history, and return the terminal snapshot.
@@ -265,6 +290,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
  * @param options - hard cancellation and progress observation.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+ * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 
@@ -442,4 +468,48 @@ async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>
 ```
 
 Source: [`packages/media/video-resolve/src/index.ts`](../../packages/media/video-resolve/src/index.ts)
+
+<a id="grsai-model-status-events"></a>
+
+### `grsai-model-status/*` events
+
+<a id="grsai-model-statuschanged--emit"></a>
+
+#### `grsai-model-status/changed` — emit
+
+The observed vendor catalog changed or its scheduled check failed.
+
+```ts cordis-catalog
+/**
+ * The observed vendor catalog changed or its scheduled check failed.
+ * @mode emit
+ */
+'grsai-model-status/changed': () => void
+```
+
+Source: [`packages/media/grsai-model-status/src/types.ts`](../../packages/media/grsai-model-status/src/types.ts)
+
+<a id="image-generation-events"></a>
+
+### `image-generation/*` events
+
+<a id="image-generationadmit--waterfall"></a>
+
+#### `image-generation/admit` — waterfall
+
+Admit a new generation before reference-image loading or vendor submission. A rejected admission sends no generation request; resume is unaffected.
+
+```ts cordis-catalog
+/**
+ * Admit a new generation before reference-image loading or vendor submission.
+ * A rejected admission sends no generation request; resume is unaffected.
+ * @mode waterfall
+ * @param model - resolved vendor model name.
+ * @param baseUrl - configured vendor base URL.
+ * @param next - delegates admission to remaining listeners.
+ */
+'image-generation/admit': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>
+```
+
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 <!-- END GENERATED cordis-surface -->

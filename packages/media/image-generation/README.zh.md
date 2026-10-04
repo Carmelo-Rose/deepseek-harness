@@ -38,6 +38,8 @@ kind: "package-reference"
 
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
 
+新生成在加载参考图或提交供应商之前，将解析后的模型和基础 URL 传入 `image-generation/admit` waterfall。准入拒绝会使运行结果拒绝兑现，不发送生成请求；每个监听器通过 `next()` 委托。[`grsai-model-status`](../grsai-model-status/README.zh.md)可选地使用此钩子阻止公告维护的线路。`resume` 收集已有供应商任务，不经过新生成准入。
+
 对于 `async` 厂商响应，`ImageGenerationSlot.taskId` 是消费者可以检查点保存的厂商任务 ID。进程重启后，`ImageGenerationService.resume({ taskId, model })` 会在不重复计费 generate 请求的情况下收集任务；缺失或过期的任务会结算为失败。
 
 <a id="config"></a>

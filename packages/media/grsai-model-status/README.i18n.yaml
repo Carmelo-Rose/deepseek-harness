@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/grsai-model-status/README.md
+/:
+  en: cbd3c834dfa2901f
+  zh: b2dd4317acc83a2d
+/deepseek-ai-dsh-grsai-model-status:
+  en: 246593b4ab768860
+  zh: ee1dd26a598498a5
+/deepseek-ai-dsh-grsai-model-status/summary:
+  en: bbb3ed10e9bed8ef
+  zh: 555ab4d68417ead5
+/deepseek-ai-dsh-grsai-model-status/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
+/deepseek-ai-dsh-grsai-model-status/use-this-package:
+  en: a9149f1180b1ade1
+  zh: 1bbaeb1782029f9d
+/deepseek-ai-dsh-grsai-model-status/understand-the-implementation:
+  en: b89847dfb8e4f799
+  zh: 20a94d8313f1b6be
+/deepseek-ai-dsh-grsai-model-status/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-grsai-model-status/model-experience/generation-admission:
+  en: e13233a40d481059
+  zh: d37217cdd76569f7
+/deepseek-ai-dsh-grsai-model-status/model-experience/generation-admission/what-the-model-sees:
+  en: 2f79abd40ae849bc
+  zh: 4ea05e5d0a24cf8c
+/deepseek-ai-dsh-grsai-model-status/model-experience/generation-admission/token-effect:
+  en: 7ff91298963c995f
+  zh: e1de8ad0b007e5dd
+/deepseek-ai-dsh-grsai-model-status/model-experience/generation-admission/kv-cache-effect:
+  en: 9760bc957ba9f4e1
+  zh: 6ba6ebabe04d37a7
+/deepseek-ai-dsh-grsai-model-status/known-limitations-and-deferred-work:
+  en: f9af0876cb110684
+  zh: a3c9dbdbd58a3c12
+/deepseek-ai-dsh-grsai-model-status/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

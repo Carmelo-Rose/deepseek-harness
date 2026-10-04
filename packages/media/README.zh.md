@@ -33,6 +33,7 @@ kind: "package-group"
 | [`video-resolve/`](video-resolve/README.zh.md) | 视频解析 seam：由平台 provider 把分享页 URL 变成可下载的视频字节 | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.zh.md) | `ctx.videoResolve` 的抖音 provider：用真实浏览器打开分享页并下载无水印源 | （注册到 `ctx.videoResolve`） |
 | [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
+| [`grsai-model-status/`](grsai-model-status/README.zh.md) | 可选的定时供应商维护公告与新生成准入 | `ctx.grsaiModelStatus` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/regenerate、可忽略的 `image2/job` 事件、工作区级历史与收藏的灵感模板 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
 | [`tool-generate-video/`](tool-generate-video/README.zh.md) | `generate_video`：通过 MiniMax H3 生成视频并持久化 MP4 | （注册到 `ctx.tools`） |

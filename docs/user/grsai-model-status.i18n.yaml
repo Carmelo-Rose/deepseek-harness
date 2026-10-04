@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for grsai-model-status.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/grsai-model-status.md
+/show-grsai-model-maintenance:
+  en: b01f1728ac1e95bc
+  zh: c2252a5f6bf49c4a

@@ -27,6 +27,8 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 <a id="remote"></a>
 ## Remote
 
+`modelStatus()` returns the latest [`grsai-model-status`](../grsai-model-status/README.md) observation without contacting the vendor, or `null` when that optional monitor is absent. The observation covers exact vendor routes, including quality-specific variants; it is Host-wide and is not persisted in Session events.
+
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |

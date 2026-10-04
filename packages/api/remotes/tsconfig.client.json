@@ -11,7 +11,9 @@
     "src/types.ts"
   ],
   "references": [
-    { "path": "../../client/product-analytics/tsconfig.client.json" },
+    {
+      "path": "../../client/product-analytics/tsconfig.client.json"
+    },
     {
       "path": "../../../vendor/cordis"
     },
@@ -42,7 +44,9 @@
     {
       "path": "../../media/image2-mode"
     },
-    { "path": "../../media/tool-generate-video" },
+    {
+      "path": "../../media/tool-generate-video"
+    },
     {
       "path": "../../schedule/schedule"
     },
@@ -111,6 +115,9 @@
     },
     {
       "path": "../../credentials/deepseek-account"
+    },
+    {
+      "path": "../../media/grsai-model-status"
     }
   ]
 }
