@@ -29,6 +29,8 @@ Mount it with `ui-tool`, the conversation service, and Session Controller in a W
 
 Choose **Generate video** in the composer tool row and describe the subject, action, camera movement, and sound. Orientation icons distinguish landscape and portrait. Set duration with the slider or a five-, ten-, or fifteen-second preset; choosing `1080p` clamps the duration to its ten-second maximum and hides the fifteen-second preset. Attached images are used as references by default. Open **References** to disable them or enter up to three public HTTP(S) audio links. Invalid prompts, attachments, or links retain the editable draft and show a composer notice.
 
+Choose **Hat video remake** from **Generation template** to create a short product preview from one hat product image and one source video of at least ten seconds. The template fixes output at 480p for ten seconds and follows the source orientation automatically. It changes the hat worn by the model while keeping handheld products unchanged, and retains the source audio when present. Optional notes can refine the request. The result is a preview: check the worn hat against the product image, confirm the held item stayed unchanged, and review lip sync.
+
 **Generate video from this prompt** brings the reusable video-reverse prompt into the composer without submitting it. **Edit again** restores a completed, failed, or stopped call's prompt and supported output settings; images must be attached again and audio links reviewed. Leaving the mode preserves the draft. Only Send admits a new generation request.
 
 ### When to choose it

@@ -5,7 +5,8 @@ import {
 import type { InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { videoOf } from './meta.ts'
+import type { HatRemakeCheckpoint } from '@deepseek-ai/dsh-tool-generate-video/types'
+import { isHatRemake, videoOf } from './meta.ts'
 import { videoDraftOf, type createVideoStore } from './settings.ts'
 import css from './GenerateVideoRow.module.css'
 
@@ -13,6 +14,7 @@ interface GenerateVideoFace {
   sessionId: SessionId
   activate: () => void
   cancel?: (() => Promise<void>) | undefined
+  remake?: HatRemakeCheckpoint | undefined
 }
 
 /** Props for one keyed generate_video tool call. */
@@ -25,7 +27,7 @@ function promptText(argsRaw: string): string {
   try {
     const parsed: unknown = JSON.parse(argsRaw)
     if (typeof parsed === 'object' && parsed !== null && 'prompt' in parsed
-      && typeof parsed.prompt === 'string' && parsed.prompt !== '') return parsed.prompt
+      && typeof parsed.prompt === 'string') return parsed.prompt
   } catch (error) {
     // A streaming partial remains useful as its raw first line.
     if (!(error instanceof SyntaxError)) throw error
@@ -35,13 +37,14 @@ function promptText(argsRaw: string): string {
 
 /** Render pending, failed, stopped, and playable states for one video call. */
 export function GenerateVideoRow({
-  toolName, block, inspect, sessionId, inputActions, actions, activate, cancel, t,
+  toolName, block, inspect, sessionId, inputActions, actions, activate, cancel, remake, t,
 }: GenerateVideoRowProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false)
   const [stopError, setStopError] = useState(false)
   const running = !('kind' in block)
   const stopped = !running && block.error?.code === 'interrupted'
   const video = videoOf(block)
+  const hatRemake = remake !== undefined || isHatRemake(block)
   const failed = !running && !stopped && (block.isError || video === null)
   const argsRaw = running ? block.phase === 'start' ? block.argsRaw : '' : (block.call?.argsRaw ?? '')
   const prompt = promptText(argsRaw)
@@ -66,6 +69,7 @@ export function GenerateVideoRow({
           </Tooltip>
         )}
       </header>
+      {hatRemake && <p className={css.remakeNotice} role="note">{t('remake.notice')}</p>}
       {prompt !== '' && (
         <details className={css.prompt}>
           <summary>{t('details')}</summary>
@@ -87,7 +91,7 @@ export function GenerateVideoRow({
       {failed && 'kind' in block && block.error?.reason !== undefined && <details className={css.prompt}>
         <summary>{t('errorDetails')}</summary><p>{block.error.reason}</p>
       </details>}
-      {!running && reusable !== null && (
+      {!running && !hatRemake && reusable !== null && (
         <div className={css.actions}>
           <Button size="sm" variant="outline" onClick={() => {
             actions.restore(reusable)

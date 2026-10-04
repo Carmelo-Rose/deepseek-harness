@@ -6,14 +6,14 @@
   en: c43a2adce27666e1
   zh: a0bee621f66fc94b
 /deepseek-ai-dsh-tool-video-to-prompt:
-  en: 118673d86a0a1ba3
-  zh: 790db0bb9f29b0b8
+  en: 1a2600e02738e391
+  zh: 77aa4ed2473707db
 /deepseek-ai-dsh-tool-video-to-prompt/summary:
   en: 0db96dd019228c68
   zh: f29a19869eb5dea0
 /deepseek-ai-dsh-tool-video-to-prompt/table-of-contents:
-  en: a9d804a689bfc2e1
-  zh: 79ae8f182594f189
+  en: 77af66f313e7b4c2
+  zh: 83202b29dee020ed
 /deepseek-ai-dsh-tool-video-to-prompt/tool:
   en: 1c4c63c4c0a40974
   zh: 154bc2403d621f25
@@ -24,8 +24,11 @@
   en: 7346a0fdcf9a801f
   zh: 4f15e307a61983b6
 /deepseek-ai-dsh-tool-video-to-prompt/config:
-  en: cc7221e22344ec6a
-  zh: 7d4ce90663db7db8
+  en: 88c1dbef26d61d05
+  zh: b47059e75e352215
+/deepseek-ai-dsh-tool-video-to-prompt/config/shared-analysis:
+  en: 41d68e4583afa7cf
+  zh: 7a001202e76f3bf7
 /deepseek-ai-dsh-tool-video-to-prompt/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -57,5 +60,5 @@
   en: e24fe5a4a887cac8
   zh: 9dab846682edb2a8
 /deepseek-ai-dsh-tool-video-to-prompt/known-limitations-and-deferred-work/dev-note:
-  en: 993c8c275ed95519
-  zh: 8805c2894b9f8067
+  en: b38f83ea6dce2883
+  zh: b4301dafc2bd0f82

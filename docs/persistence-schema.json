@@ -24451,7 +24451,7 @@
       "kind": "event",
       "event": "video/generation",
       "surface": false,
-      "digest": "c7ae247e249016049b46fe889e21079d9e8f11fedf0cd2e177153bb1335d504b",
+      "digest": "c682affd5b031fafd2ff9526109a32edc9d2cd3e12b7f9d58bb41ea2124e9998",
       "schema": {
         "root": 0,
         "nodes": [
@@ -24480,7 +24480,7 @@
               },
               {
                 "name": "type",
-                "type": 39,
+                "type": 52,
                 "optional": false
               }
             ],
@@ -24490,9 +24490,9 @@
             "kind": "union",
             "types": [
               2,
-              28,
-              35,
-              37
+              41,
+              48,
+              50
             ]
           },
           {
@@ -24529,13 +24529,18 @@
                 "optional": false
               },
               {
-                "name": "resolution",
+                "name": "remake",
                 "type": 23,
+                "optional": true
+              },
+              {
+                "name": "resolution",
+                "type": 36,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 27,
+                "type": 40,
                 "optional": false
               }
             ],
@@ -24550,11 +24555,11 @@
           },
           {
             "kind": "literal",
-            "value": "landscape"
+            "value": "portrait"
           },
           {
             "kind": "literal",
-            "value": "portrait"
+            "value": "landscape"
           },
           {
             "kind": "array",
@@ -24648,19 +24653,19 @@
           },
           {
             "kind": "literal",
-            "value": "image/png"
-          },
-          {
-            "kind": "literal",
-            "value": "image/webp"
-          },
-          {
-            "kind": "literal",
             "value": "image/gif"
           },
           {
             "kind": "literal",
             "value": "image/jpeg"
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
           },
           {
             "kind": "object",
@@ -24728,11 +24733,115 @@
             "value": "file"
           },
           {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "analysis",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "audio",
+                "type": 24,
+                "optional": false
+              },
+              {
+                "name": "lipSync",
+                "type": 27,
+                "optional": false
+              },
+              {
+                "name": "referencePrompt",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "referenceTaskId",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "sourceStartSeconds",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "stage",
+                "type": 28,
+                "optional": false
+              },
+              {
+                "name": "templateId",
+                "type": 35,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "union",
             "types": [
-              24,
               25,
               26
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "original"
+          },
+          {
+            "kind": "literal",
+            "value": "none"
+          },
+          {
+            "kind": "literal",
+            "value": "unreviewed"
+          },
+          {
+            "kind": "union",
+            "types": [
+              29,
+              30,
+              31,
+              32,
+              33,
+              34
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "preparing"
+          },
+          {
+            "kind": "literal",
+            "value": "references"
+          },
+          {
+            "kind": "literal",
+            "value": "review"
+          },
+          {
+            "kind": "literal",
+            "value": "analyzing"
+          },
+          {
+            "kind": "literal",
+            "value": "audio"
+          },
+          {
+            "kind": "literal",
+            "value": "generating"
+          },
+          {
+            "kind": "literal",
+            "value": "hat-reference-v1"
+          },
+          {
+            "kind": "union",
+            "types": [
+              37,
+              38,
+              39
             ]
           },
           {
@@ -24781,17 +24890,22 @@
               },
               {
                 "name": "reason",
-                "type": 29,
+                "type": 42,
                 "optional": false
               },
               {
-                "name": "resolution",
+                "name": "remake",
                 "type": 23,
+                "optional": true
+              },
+              {
+                "name": "resolution",
+                "type": 36,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 34,
+                "type": 47,
                 "optional": false
               }
             ],
@@ -24800,11 +24914,15 @@
           {
             "kind": "union",
             "types": [
-              30,
-              31,
-              32,
-              33
+              43,
+              44,
+              45,
+              46
             ]
+          },
+          {
+            "kind": "literal",
+            "value": "restart"
           },
           {
             "kind": "literal",
@@ -24817,10 +24935,6 @@
           {
             "kind": "literal",
             "value": "dispose"
-          },
-          {
-            "kind": "literal",
-            "value": "restart"
           },
           {
             "kind": "literal",
@@ -24855,13 +24969,18 @@
                 "optional": false
               },
               {
-                "name": "resolution",
+                "name": "remake",
                 "type": 23,
+                "optional": true
+              },
+              {
+                "name": "resolution",
+                "type": 36,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 36,
+                "type": 49,
                 "optional": false
               }
             ],
@@ -24900,13 +25019,18 @@
                 "optional": false
               },
               {
-                "name": "resolution",
+                "name": "remake",
                 "type": 23,
+                "optional": true
+              },
+              {
+                "name": "resolution",
+                "type": 36,
                 "optional": false
               },
               {
                 "name": "status",
-                "type": 38,
+                "type": 51,
                 "optional": false
               }
             ],
@@ -25197,6 +25321,11 @@
   ],
   "types": [
     {
+      "digest": "00e0869f9a2d03485cb956a6c967fe5a761f44e559554e7e3ed03cca5b955729",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "0116b1f89c05221d56b0ba35c83d302bf4857bc7277d247e9bbaf74b27d2c66e",
       "names": [],
       "sources": []
@@ -25400,6 +25529,11 @@
       ]
     },
     {
+      "digest": "0e0c2e4d3cc973c306157134f073eb4b2ccaa96d3abbe722d30ea2fa0410d3f1",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "0e10d7c096b47e61defe372a5fc8bd37d835199410eac44367f95c45082498bd",
       "names": [],
       "sources": []
@@ -25558,11 +25692,6 @@
     },
     {
       "digest": "15d5dfdd822aa35e115afd74a8982825a493880457774e6850bc1520b50875e4",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "1605e48acf9bcb59d71af3a20e3b9a7649fcb32eebbe7ed6c9170493453d7cb6",
       "names": [],
       "sources": []
     },
@@ -25802,6 +25931,16 @@
       "sources": [
         "packages/experimental/agent-team/src/types.ts:137"
       ]
+    },
+    {
+      "digest": "21784018fc9e3d5b7433c85feac427368796a715291e699974ee2f38cae7d343",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "21dbbe7d4980883fb1e0b1ed5163306641b581e04d823a524161cd410e7625af",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "21fb6a90d5068f6a0003b7ab316ed2f56342477146a65c00db0f13c4d8df667d",
@@ -26118,11 +26257,6 @@
       "sources": []
     },
     {
-      "digest": "373f2dcda4450ca7ef81cc9af346081bab5e80028e960f1aa5d4031b39cb6900",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "374fdd68aee5ff844e378c0cbdd961d247a0f22e4ade0bb03d800cd2a46a2b8b",
       "names": [],
       "sources": [
@@ -26163,15 +26297,6 @@
       ],
       "sources": [
         "packages/feedback/message-feedback/src/types.ts:17"
-      ]
-    },
-    {
-      "digest": "3aa9107936688dab4d04a1f21579f7d1ee901f04246a1bfc5724a134ae215031",
-      "names": [
-        "packages/media/tool-generate-video/src/direct-types.ts#VideoJobData"
-      ],
-      "sources": [
-        "packages/media/tool-generate-video/src/direct-types.ts:21"
       ]
     },
     {
@@ -26306,7 +26431,12 @@
       "sources": []
     },
     {
-      "digest": "3f8e036234b1d899d12b4a70085b703e2e68316f95b572339007877bb1d300bf",
+      "digest": "3f9bb293ccd23ae6d7fef5fc334984dc9c7977ca39cf5b45d202e3b556cb5907",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "3f9f6109a95bf02e3e1d9a51e9c56868ef3259500f39d1289efd43adf6b004d9",
       "names": [],
       "sources": []
     },
@@ -26379,6 +26509,11 @@
     },
     {
       "digest": "4513e088d43e6c68425be30451b9f961cc264fe7318ca62681c41d4d78615986",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "45a21d4bf3765219912791897398ef562121397c0631d9ba357f4c007a8aed93",
       "names": [],
       "sources": []
     },
@@ -26574,7 +26709,7 @@
         "packages/media/image2-mode/src/types.ts:15",
         "packages/media/image2-mode/src/types.ts:18",
         "packages/media/product-pipeline/src/types.ts:12",
-        "packages/media/tool-generate-video/src/direct-types.ts:9",
+        "packages/media/tool-generate-video/src/direct-types.ts:10",
         "packages/schedule/schedule/src/types.ts:14",
         "packages/session/session-title/src/index.ts:42",
         "packages/session/session-title/src/types.ts:17",
@@ -27128,11 +27263,6 @@
       "sources": []
     },
     {
-      "digest": "6dd878422fed41a2530c66e29bebe67f85dafac74b817a9cdc7f1cbb179d7064",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "6e52dd55a1d48954ed5464ec46fe34d9eb65f709baabc9561e7a279910b0c406",
       "names": [],
       "sources": [
@@ -27323,6 +27453,15 @@
       "sources": []
     },
     {
+      "digest": "7b1f9e05c7423ff24f9f4558c726278c333cfe59f96e21359140eae98f993106",
+      "names": [
+        "packages/media/tool-generate-video/src/direct-types.ts#VideoJobData"
+      ],
+      "sources": [
+        "packages/media/tool-generate-video/src/direct-types.ts:23"
+      ]
+    },
+    {
       "digest": "7c6129b6961cf4b2a030f36c78d2b0a5be38617651a9b81322e054ee512bee06",
       "names": [
         "packages/feedback/message-feedback/src/types.ts#MessageFeedbackDelete"
@@ -27460,11 +27599,21 @@
       "sources": []
     },
     {
+      "digest": "82e42731bd4740c3aadf53c7509a6557864ae17d8ac853e44ec7cd866ced2de8",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "83079c8a3f733ac3fa603eefa0fbb4737ca4d8b69e7e2e7298b60f9ac4098693",
       "names": [],
       "sources": [
         "packages/skill/tool-skill/src/index.ts:40"
       ]
+    },
+    {
+      "digest": "8311e721535f2e5cd0261cb4d1cdca2a874a235e4088c4d96c4c42eb224f8ebd",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "8338ee303e2bd448e9e6144069942f63e3cfd5868962bddc9347d7009e8919d6",
@@ -27640,6 +27789,11 @@
       "sources": []
     },
     {
+      "digest": "8d3a49c462fab0edc6ff50b81f6df488469a4aa714de2f54e8c5f34e8a5b6dd9",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "8d9a9225448984e6bd8a0e148519edef1214e6b8d5dacfc8543c3c1201011cfd",
       "names": [],
       "sources": []
@@ -27695,6 +27849,15 @@
       "digest": "904bf499d98be4a3a5f836fcac533b6c4899569b018071e6604e1d32657d00fd",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "91525ec8215b3d6d1d3d0b3f47f6631da1b4e43b3e8b7f2b3ae4ed5e3a442613",
+      "names": [
+        "packages/media/tool-generate-video/src/direct-types.ts#HatRemakeCheckpoint"
+      ],
+      "sources": [
+        "packages/media/tool-generate-video/src/direct-types.ts:44"
+      ]
     },
     {
       "digest": "930a6567a10bb62ddd157bd8abdf4b182810c8c3b49d91309b3b009a5fed9731",
@@ -28045,6 +28208,11 @@
       "sources": [
         "packages/interaction/commands/src/types.ts:105"
       ]
+    },
+    {
+      "digest": "a8975f3d5914143b103e08d25be1bf3be8e64a348874641e8a15e46efbc8fc5c",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "a8a06e7eecc67334a3dfbf42b2410de08206388131489e97eb56c9e458ef1373",
@@ -28602,17 +28770,17 @@
       ]
     },
     {
+      "digest": "c682affd5b031fafd2ff9526109a32edc9d2cd3e12b7f9d58bb41ea2124e9998",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "c6e4fa548c431804f6adebfaed3e343205c813699d2a191f990a7b1133e8c5ba",
       "names": [],
       "sources": []
     },
     {
       "digest": "c748fb42c80a120038a8c587af80ec39924803c401364db11c8974d5bf6d0262",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "c7ae247e249016049b46fe889e21079d9e8f11fedf0cd2e177153bb1335d504b",
       "names": [],
       "sources": []
     },
@@ -28825,6 +28993,11 @@
       "sources": []
     },
     {
+      "digest": "da2d19e1ee4eb30c3f92cef1f96cb9e6cb4a227ad80ad0e8ee7795c4ada3de92",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "dacf3d5f3e4ff619c1320e64a48dec5e7ecd7870bece65fbd449a0e63adfa521",
       "names": [],
       "sources": []
@@ -28892,6 +29065,11 @@
       "sources": []
     },
     {
+      "digest": "de572dbb754034ae441278e24c18205d0bb3e03c7f1e1588b08aad12b4690dd1",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "deaae5cd30987d4f49398e8f9d994c125907e7f928300745fb1dbf15f145d0e7",
       "names": [],
       "sources": []
@@ -28926,6 +29104,11 @@
     },
     {
       "digest": "e0a787e6ec76c7c94fecbc501b489164ab0293db05bc947914077ad01e674f05",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "e150472bc3b7fd0d5eca49d76cd4024c8d1771cb08df25da93e60e27e3dd08ca",
       "names": [],
       "sources": []
     },
@@ -29388,6 +29571,11 @@
     },
     {
       "digest": "fd76feed4d7a307fc89fe24260cefa8f0918a558e58d2b589f0041d4d64954e2",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "fdbe9fe61f1a2fe284c6fe74063f5d0871d7a522412c2225b594fcb824d4151c",
       "names": [],
       "sources": []
     },

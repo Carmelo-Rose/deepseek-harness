@@ -72,6 +72,16 @@
   white-space: pre-wrap;
 }
 
+.remakeNotice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .waiting {
   position: relative;
   display: flex;

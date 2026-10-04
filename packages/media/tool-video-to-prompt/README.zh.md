@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-面向模型的 `video_to_prompt` 工具：通过在 OpenAI 兼容的 omni `chat/completions` 端点上发送 `video_url` 内容块，把视频反推为中英双语三段式分析——逐镜头拉片表、画面与音频风格总结，以及一段可直接粘进 Sora、可灵、即梦的可复用提示词。它是一个独立的单一职责工具插件（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态与 [`dsh-tool-image-to-prompt`](../tool-image-to-prompt/README.zh.md) 一致。
+使用 `video_to_prompt` 可将视频转为中英双语逐镜头拉片、画面与音频风格总结，以及可复用的视频生成提示词。本工具与帽子参考工作流共用配置的 `videoPromptAnalysis` 端点、模型、密钥和超时。
 
 ## 概述
 
@@ -18,6 +18,7 @@ kind: "package-reference"
 
 - [工具](#tool)
 - [配置](#config)
+- [共享分析](#shared-analysis)
 - [模型体验](#model-experience)
 - [已知限制与待办事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -68,7 +69,12 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
     apiKeyEnv: DASHSCOPE_API_KEY
 ```
 
-把 `baseUrl` 与 `model` 指向另一个 OpenAI 兼容网关只需改一行，但该端点必须接受 `video_url` 内容块，且模型必须听得到音轨，音频相关的段落才会有真实内容。
+把 `baseUrl` 与 `model` 指向另一个 OpenAI 兼容网关只需改一行，但该端点必须接受 `video_url` 内容块，理解音轨的模型才能分析音频相关段落；仅理解画面的模型须设置 `supportsAudio: false`。
+
+<a id="shared-analysis"></a>
+### 共享分析
+
+`videoPromptAnalysis` 同时服务此工具和[帽子参考工作流](../tool-generate-video/README.zh.md#hat-reference-template)，使用相同部署端点、密钥、模型与超时。`supportsAudio` 默认 true，仅理解画面的模型须设置 false，使普通反推把音频段落标为未分析。Web 配置默认使用 `DASHSCOPE_API_KEY`；要选择其他密钥环境变量，可在 profile 补丁中设置 `apiKeyEnv`。`VIDEO_VISION_BASE_URL`、`VIDEO_VISION_MODEL` 和 `VIDEO_VISION_SUPPORTS_AUDIO=false` 可覆盖端点、模型与音频能力；未覆盖时保留 DashScope 默认配置。帽子分析同时读取原视频片段和产品图，返回经校验的动作与产品计划；音频从原文件回贴，不依靠推断。计划会在提交生图或生视频之前，按 `maxInlineBase64Bytes` 校验内嵌分析片段。
 
 -----
 
@@ -121,9 +127,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 <details>
 <summary>面向维护者的工作上下文——点击展开</summary>
 
-这是一个独立的单一职责工具（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，以 `dsh-tool-image-to-prompt` 为模板。
-
-请求刻意使用裸 `fetch`。`@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 内容块，把这条链路接进共享 LLM 栈就意味着为一个工具扩展那个模型——因此内容块直接走线上协议。
+共享的 `videoPromptAnalysis` 服务负责视频反推和帽子规划共用的端点与请求设置。它委托 `dsh-prompt-reverse` 传输请求，并直接提供 `video_url` 内容块，因为 OpenAI 兼容 SDK 的消息模型不包含这种内容块。
 
 `src/prompt.ts` 里的 `VIDEO_OMNI_PROMPT` 是逐字迁移自 Mono 的、被钉住的模型可见文本。不要改写它；正是这份措辞在生产使用中产出了可用的拉片结果。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走，与那套 UI 的呈现一致。
 

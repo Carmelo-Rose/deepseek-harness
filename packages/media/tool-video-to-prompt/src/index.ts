@@ -16,10 +16,10 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-media-upload'
 import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
-import { instruction } from './prompt.ts'
+import { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
 import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
 
+export { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
 export { VIDEO_OMNI_PROMPT, instruction } from './prompt.ts'
 export {
   MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, parseVideoPrompt,
@@ -54,13 +54,6 @@ export const UPLOAD_URL_GRACE_SECONDS = 300
  * failure the tool could have named itself, with the size and the workaround.
  */
 export const DEFAULT_MAX_INLINE_BASE64_BYTES = 10_000_000
-
-/**
- * Base64 inflates payload bytes by 4/3 plus padding and the `data:` preamble.
- * The ratio is a property of the encoding, not of a deployment, so it stays a
- * module constant while the gateway ceiling it is compared against is Config.
- */
-export const BASE64_OVERHEAD_RATIO = 1.37
 
 /** Container extension to media type for a locally read video. */
 const EXTENSION_MIME: Record<string, string> = {
@@ -99,6 +92,8 @@ export interface Config {
   maxTokens?: number
   /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
   timeoutMs?: number
+  /** False for visual-only models: audio sections must be marked unanalysed. */
+  supportsAudio?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -112,6 +107,7 @@ export const Config: Schema<Config> = z.object({
   maxUploadBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a video handed to the mediaUpload seam.'),
   maxTokens: z.number().default(4096).description('Completion cap (tokens) for the bilingual answer.'),
   timeoutMs: z.number().default(180_000).description('Whole-call budget in milliseconds.'),
+  supportsAudio: z.boolean().default(true).description('Whether the configured model can understand the video audio track.'),
 })
 
 /** Config after schemastery applies field defaults; `apiKey` stays omitted when unset. */
@@ -125,6 +121,7 @@ type ResolvedConfig = {
   maxUploadBytes: number
   maxTokens: number
   timeoutMs: number
+  supportsAudio: boolean
 }
 
 /** `video_to_prompt` tool arguments; exactly one source field is required. */
@@ -380,49 +377,13 @@ async function resolveVideoUrl(
 }
 
 /**
- * Send the reverse-engineering request to the configured omni endpoint and
- * return the trimmed bilingual answer. Non-2xx status, an unprocessable or
- * invalid-JSON body, and an empty completion all throw (the tool registry
- * turns a throw into `isError: true`). An abort is rethrown unchanged so the
- * caller still sees cancellation rather than a vendor outage.
- *
- * The request is a bare `fetch` on purpose: the `video_url` content block is
- * not part of the `@ai-sdk/openai-compatible` message model.
- * @param config - resolved plugin configuration (every field defaulted).
- * @param apiKey - API key from {@link resolveReversePromptApiKey}.
- * @param videoUrl - the URL the vendor fetches or decodes.
- * @param focus - optional emphasis appended to the instruction.
- * @param signal - cooperative cancellation signal from the caller.
- * @returns the complete bilingual analysis text.
- */
-async function callVideoApi(
-  config: ResolvedConfig,
-  apiKey: string,
-  videoUrl: string,
-  focus: string | undefined,
-  signal: AbortSignal,
-): Promise<string> {
-  return requestReversePrompt({
-    baseUrl: config.baseUrl,
-    apiKey,
-    model: config.model,
-    maxTokens: config.maxTokens,
-    toolName: 'video_to_prompt',
-    vendorLabel: 'video',
-    instruction: instruction(focus),
-    mediaUrl: videoUrl,
-    userContent: url => [{ type: 'video_url', video_url: { url } }],
-    signal,
-  })
-}
-
-/**
  * Register `video_to_prompt` into `ctx.tools`.
  * @param ctx - Cordis context carrying the tool registry.
  * @param config - plugin configuration; schemastery has already filled every defaulted field.
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
+  const analysis = new VideoPromptAnalysisService(ctx, resolved)
   ctx.tools.register(defineTool({
     name: 'video_to_prompt',
     description: '把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。'
@@ -488,10 +449,9 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     async execute(args, exec) {
-      const apiKey = resolveReversePromptApiKey(resolved, 'video_to_prompt', 'video-analysis')
       const videoUrl = await resolveVideoUrl(ctx, resolved, args, exec.signal)
-      const analysis = await callVideoApi(resolved, apiKey, videoUrl, args.focus, exec.signal)
-      return { video: compactVideoRef(args), analysis }
+      const text = await analysis.analyze(videoUrl, args.focus, exec.signal)
+      return { video: compactVideoRef(args), analysis: text }
     },
   }))
 }

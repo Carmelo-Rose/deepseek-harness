@@ -7,6 +7,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateVideoRow } from '../src/client/GenerateVideoRow.tsx'
+import { isHatRemake, videoOf } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
 import { createVideoStore } from '../src/client/settings.ts'
 
@@ -66,6 +67,39 @@ describe('GenerateVideoRow', () => {
     fireEvent.error(view.container.querySelector('video') as HTMLVideoElement)
     expect(screen.getByText(zh.playbackError)).toBeTruthy()
     expect(screen.getByRole('link', { name: '下载 MP4' })).toBeTruthy()
+  })
+
+  it('shows the review notice for hat previews and plays only the final file', () => {
+    const hat = settled({
+      call: { name: 'generate_video', argsRaw: JSON.stringify({ prompt: '', templateId: 'hat-reference-v1' }) },
+      meta: {
+        aspectRatio: 'portrait', resolution: '480p', duration: 10,
+        remake: { templateId: 'hat-reference-v1', stage: 'review', audio: 'original', lipSync: 'unreviewed' },
+        files: [
+          { attachmentId: 'source-id', name: 'reference.mp4', bytes: 40 },
+          { attachmentId: 'result-id', name: 'hat-reference-10s-480p.mp4', bytes: 50 },
+        ],
+      },
+    })
+    expect(isHatRemake(hat)).toBe(true)
+    expect(videoOf(hat)?.file.attachmentId).toBe('result-id')
+
+    const view = render(<GenerateVideoRow {...props(hat)} />)
+    expect(screen.getByRole('note').textContent).toBe(zh['remake.notice'])
+    expect(view.container.querySelector('video')?.getAttribute('src')).toContain('attachmentId=result-id')
+    expect(screen.queryByRole('button', { name: zh.editAgain })).toBeNull()
+  })
+
+  it('keeps the hat review notice visible when the provider reports failure', () => {
+    const failed = settled({
+      isError: true,
+      error: { name: 'VideoFailed', code: 'video-failed', reason: 'provider rejected the request' },
+      meta: { remake: { templateId: 'hat-reference-v1' } },
+    })
+    render(<GenerateVideoRow {...props(failed)} />)
+    expect(screen.getByRole('status').textContent).toBe('生成失败')
+    expect(screen.getByRole('note').textContent).toBe(zh['remake.notice'])
+    expect(screen.getByText('provider rejected the request')).toBeTruthy()
   })
 
   it('distinguishes interrupted and failed calls', () => {

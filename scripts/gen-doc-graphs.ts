@@ -919,6 +919,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns.',
   },
   {
+    key: 'videoPromptAnalysis',
+    pkg: 'tool-video-to-prompt',
+    title: 'Shared video-analysis provider',
+    mode: 'core',
+    consumers: ['tool-video-to-prompt', 'tool-generate-video'],
+    note: 'Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning.',
+  },
+  {
     key: 'productPipeline',
     pkg: 'product-pipeline',
     title: 'Product-pipeline Host Remote',

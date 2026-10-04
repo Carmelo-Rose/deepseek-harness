@@ -15,6 +15,7 @@ export function VideoChatNode({ node, inspectCall, sessionId, inputActions, acti
   const jobId = node.data.directJobId
   return <GenerateVideoRow block={node.data.block} toolName="generate_video" sessionId={sessionId}
     inputActions={inputActions} actions={actions} activate={activate} t={t}
+    remake={node.data.remake}
     cancel={jobId === undefined ? undefined : () => cancel(jobId)}
     inspect={jobId !== undefined || inspectCall === undefined ? undefined : () => { inspectCall(node.data.block.callId) }} />
 }

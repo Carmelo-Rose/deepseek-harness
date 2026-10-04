@@ -7,9 +7,15 @@ export const VIDEO_TOOL_ID = 'generate-video'
 export const ASPECT_RATIOS = ['landscape', 'portrait'] as const
 /** Resolutions supported by the configured MiniMax H3 tool. */
 export const RESOLUTIONS = ['480p', '768p', '1080p'] as const
+/** Composer template ids. */
+export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1'] as const
+
+/** One video composer template. */
+export type VideoTemplateId = typeof VIDEO_TEMPLATE_IDS[number]
 
 /** Settings shared by the composer controls and prompt handoffs. */
 export interface VideoSettings {
+  template: VideoTemplateId
   aspectRatio: typeof ASPECT_RATIOS[number]
   resolution: typeof RESOLUTIONS[number]
   duration: number
@@ -18,6 +24,7 @@ export interface VideoSettings {
 }
 
 type VideoActions = {
+  setTemplate: (draft: VideoSettings, value: VideoTemplateId) => void
   setAspectRatio: (draft: VideoSettings, value: VideoSettings['aspectRatio']) => void
   setResolution: (draft: VideoSettings, value: VideoSettings['resolution']) => void
   setDuration: (draft: VideoSettings, value: number) => void
@@ -33,9 +40,16 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      aspectRatio: 'landscape', resolution: '768p', duration: 5, useImages: true, audioUrls: '',
+      template: 'standard', aspectRatio: 'landscape', resolution: '768p', duration: 5, useImages: true, audioUrls: '',
     }),
     actions: {
+      setTemplate: (draft, value) => {
+        draft.template = value
+        if (value === 'hat-reference-v1') {
+          draft.resolution = '480p'
+          draft.duration = 10
+        }
+      },
       setAspectRatio: (draft, value: VideoSettings['aspectRatio']) => { draft.aspectRatio = value },
       setResolution: (draft, value: VideoSettings['resolution']) => {
         draft.resolution = value
@@ -45,7 +59,7 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setUseImages: (draft, value: boolean) => { draft.useImages = value },
       setAudioUrls: (draft, value: string) => { draft.audioUrls = value },
       restore: (draft, value: Pick<VideoSettings, 'aspectRatio' | 'resolution' | 'duration'>) => {
-        Object.assign(draft, value, { useImages: true, audioUrls: '' })
+        Object.assign(draft, value, { template: 'standard', useImages: true, audioUrls: '' })
       },
     },
   })

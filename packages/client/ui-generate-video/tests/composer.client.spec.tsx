@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
@@ -36,17 +36,18 @@ function harness() {
   let interceptor: ComposerSubmitInterceptor | undefined
   const unregister = vi.fn()
   const send = vi.fn(async (_request: ComposerSubmitRequest, _args: Omit<DirectVideoRequest, 'sessionId' | 'images'>, _images: boolean) => ({ kind: 'success' as const }))
+  const remake = vi.fn(async (_request: ComposerSubmitRequest, _notes: string) => ({ kind: 'success' as const }))
   const imageCount = vi.fn((request: ComposerSubmitRequest) => request.attachmentIds.length)
   const setPlaceholder = vi.fn()
   const seats: VideoChipProps = {
     ...standard, pickAttachments: vi.fn(), useStore: bindSnapshotSelector(store), actions: store.actions,
     useToolFocus: bindSnapshotSelector(focus),
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh.title }])),
-    setFocus: (next) => { focus.set(next) }, setPlaceholder, imageCount, send, t,
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, imageCount, send, remake, t,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
-    store, focus, seats, send, imageCount, setPlaceholder, unregister,
+    store, focus, seats, send, remake, imageCount, setPlaceholder, unregister,
     submit: (over: Partial<ComposerSubmitRequest> = {}) => {
       if (interceptor === undefined) throw new Error('input interceptor not mounted')
       return interceptor({ sessionId: sid, text: '纸飞机掠过云层', draftText: '纸飞机掠过云层', references: [],
@@ -93,6 +94,41 @@ describe('video composer', () => {
     expect(h.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ referenceAudioUrls: ['https://example.com/audio.mp3'] }), false)
     view.unmount()
     expect(h.unregister).toHaveBeenCalledOnce()
+  })
+
+  it('selects the fixed hat preview template and accepts an empty optional note', async () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.template'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['template.hat'] }))
+    expect(h.store.getSnapshot().template).toBe('hat-reference-v1')
+    expect(screen.getByText(zh['composer.auto'])).toBeTruthy()
+    expect(screen.getByText('480p')).toBeTruthy()
+    expect(screen.getByText(t('composer.seconds', { n: 10 }))).toBeTruthy()
+    expect(h.setPlaceholder).toHaveBeenLastCalledWith(zh['composer.hatPlaceholder'])
+
+    const request: ComposerSubmitRequest = {
+      sessionId: sid, text: '', draftText: '', references: [],
+      attachmentIds: ['image' as DraftAttachmentId, 'video' as DraftAttachmentId],
+      mode: 'queue', signal: new AbortController().signal,
+    }
+    expect(await h.submit(request)).toEqual({ kind: 'success' })
+    expect(h.remake).toHaveBeenCalledWith(request, '')
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('restores ordinary video submission behavior after leaving the hat template', async () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.template'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['template.hat'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.template'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['template.standard'] }))
+
+    expect(h.store.getSnapshot().template).toBe('standard')
+    expect(await h.submit({ text: '普通视频描述', draftText: '普通视频描述' })).toEqual({ kind: 'success' })
+    expect(h.send).toHaveBeenCalledOnce()
+    expect(h.remake).not.toHaveBeenCalled()
   })
 
   it('validates audio next to the field and stages a reverse prompt without sending', () => {

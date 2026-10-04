@@ -16,6 +16,8 @@ Product sets carry user-confirmed facts in `ProductParameters`: five strings for
 
 [`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.md) provides the MiniMax H3 tool and direct `videoGeneration` Remote over one provider implementation. [`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) identifies the destination Session, output settings, uploaded images, and public audio links. `DirectVideoResult` returns terminal job data or a missing-Session refusal. `CancelVideoRequest` identifies the job and its owning Session; `CancelVideoResult` acknowledges a local stop or an ownership refusal. `VideoJobData` is a complete running or terminal checkpoint, persisted as required-on-read `video/generation` events; successful checkpoints reference durable MP4 attachments. `OpenVideoJobs` projects unfinished job settings for restart recovery. Direct jobs create no model Turn and never enter model messages; ordinary `generate_video` tool results remain model-visible.
 
+`DirectHatRemakeRequest` submits one authoritative product image and a source-video receipt owned by the receiving Agent. The fixed hat template outputs a 10-second 480p preview. `HatRemakeCheckpoint` retains stage, source start, observed analysis, reference-edit prompt, original-audio status, and uncertified lip sync. The shared `videoPromptAnalysis` service uses the configured video-to-prompt provider; visual-only providers must mark audio unanalysed.
+
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
 interface ImageGenerationRequest {
@@ -425,6 +427,15 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 @Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
 
 /**
+ * Run the hat-reference template with an upload owned by the receiving Agent.
+ * The preview preserves original audio; lip sync and visual consistency need human review.
+ * @param agent - ordinary Agent selected by the Remote's Session scope.
+ * @param request - product image, staged source-video receipt, and optional notes.
+ * @returns the terminal durable preview checkpoint; failures never resubmit automatically.
+ */
+@Remote('remake') async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult>
+
+/**
  * Stop local waiting and download without cancelling the provider's task.
  * @param request - job and owning Session identities.
  * @returns whether the live run accepted the stop, or an ownership refusal.
@@ -432,7 +443,38 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 @Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
 ```
 
+Types: [Agent](core.md)
+
 Source: [`packages/media/tool-generate-video/src/direct.ts`](../../packages/media/tool-generate-video/src/direct.ts)
+
+<a id="ctxvideopromptanalysis--videopromptanalysisservice"></a>
+
+### `ctx.videoPromptAnalysis` — `VideoPromptAnalysisService`
+
+Two consumers share the deployment's configured video-analysis endpoint.
+
+```ts cordis-catalog
+/**
+ * Analyze a video using the reverse-prompt tool's instruction and timeout.
+ * @param videoUrl - request-local public or inline video URL.
+ * @param focus - optional user emphasis.
+ * @param signal - caller cancellation.
+ * @returns the vendor's trimmed bilingual analysis, or a provider rejection.
+ */
+analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>
+
+/**
+ * Return a JSON plan grounded in the source clip and authoritative product photo.
+ * @param video - ten-second MP4 clip bytes, checked against the shared inline limit.
+ * @param productUrl - request-local authoritative hat image URL.
+ * @param notes - optional user preferences within the fixed replacement scope.
+ * @param signal - caller cancellation.
+ * @returns vendor JSON text; the workflow validates it before paid generation.
+ */
+planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>
+```
+
+Source: [`packages/media/tool-video-to-prompt/src/analysis-service.ts`](../../packages/media/tool-video-to-prompt/src/analysis-service.ts)
 
 <a id="ctxvideoresolve--videoresolveruntime"></a>
 

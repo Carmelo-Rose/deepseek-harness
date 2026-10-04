@@ -16,6 +16,8 @@
 
 [`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 在同一套服务商实现上提供 MiniMax H3 工具和直接调用的 `videoGeneration` Remote。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、输出参数、上传图片和公开音频链接。`DirectVideoResult` 返回终态任务数据或 Session 缺失的拒绝结果。`CancelVideoRequest` 标明任务及其所属 Session；`CancelVideoResult` 确认本地停止或返回所属关系不符的拒绝结果。`VideoJobData` 保存完整运行或终态检查点，以读取时必须认识的 `video/generation` 事件持久化；成功检查点引用持久 MP4 附件。`OpenVideoJobs` 投影未完成任务的参数，供重启恢复使用。直接任务不创建模型 Turn，也不进入模型消息；普通 `generate_video` 工具结果仍对模型可见。
 
+`DirectHatRemakeRequest` 提交一张作为依据的产品图，以及归接收 Agent 所有的原视频上传凭据。固定帽子模板输出 10 秒 480p 预览。`HatRemakeCheckpoint` 保存阶段、原视频起点、观察分析、参考帧编辑提示词、原声状态及尚未审核的口型状态。共享的 `videoPromptAnalysis` 服务使用视频反推模块配置的服务商；仅理解画面的模型必须把音频标为未分析。
+
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
 interface ImageGenerationRequest {
@@ -425,6 +427,15 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 @Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
 
 /**
+ * Run the hat-reference template with an upload owned by the receiving Agent.
+ * The preview preserves original audio; lip sync and visual consistency need human review.
+ * @param agent - ordinary Agent selected by the Remote's Session scope.
+ * @param request - product image, staged source-video receipt, and optional notes.
+ * @returns the terminal durable preview checkpoint; failures never resubmit automatically.
+ */
+@Remote('remake') async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult>
+
+/**
  * Stop local waiting and download without cancelling the provider's task.
  * @param request - job and owning Session identities.
  * @returns whether the live run accepted the stop, or an ownership refusal.
@@ -432,7 +443,38 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 @Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
 ```
 
+Types: [Agent](core.zh.md)
+
 Source: [`packages/media/tool-generate-video/src/direct.ts`](../../packages/media/tool-generate-video/src/direct.ts)
+
+<a id="ctxvideopromptanalysis--videopromptanalysisservice"></a>
+
+### `ctx.videoPromptAnalysis` — `VideoPromptAnalysisService`
+
+Two consumers share the deployment's configured video-analysis endpoint.
+
+```ts cordis-catalog
+/**
+ * Analyze a video using the reverse-prompt tool's instruction and timeout.
+ * @param videoUrl - request-local public or inline video URL.
+ * @param focus - optional user emphasis.
+ * @param signal - caller cancellation.
+ * @returns the vendor's trimmed bilingual analysis, or a provider rejection.
+ */
+analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>
+
+/**
+ * Return a JSON plan grounded in the source clip and authoritative product photo.
+ * @param video - ten-second MP4 clip bytes, checked against the shared inline limit.
+ * @param productUrl - request-local authoritative hat image URL.
+ * @param notes - optional user preferences within the fixed replacement scope.
+ * @param signal - caller cancellation.
+ * @returns vendor JSON text; the workflow validates it before paid generation.
+ */
+planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>
+```
+
+Source: [`packages/media/tool-video-to-prompt/src/analysis-service.ts`](../../packages/media/tool-video-to-prompt/src/analysis-service.ts)
 
 <a id="ctxvideoresolve--videoresolveruntime"></a>
 

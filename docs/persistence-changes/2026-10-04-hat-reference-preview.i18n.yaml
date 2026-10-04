@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-10-04-hat-reference-preview.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-10-04-hat-reference-preview.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-10-04-hat-reference-preview:
+  en: 637de0be00f48074
+  zh: b7b7983f641fb218
+/2026-10-04-hat-reference-preview/summary:
+  en: 20a282c972a3c498
+  zh: 7e41e0eb4b73269a
+/2026-10-04-hat-reference-preview/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-10-04-hat-reference-preview/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-10-04-hat-reference-preview/compatibility:
+  en: 12ec8f7019bd0833
+  zh: 0a325605cbe1a2b6
+/2026-10-04-hat-reference-preview/verification:
+  en: 485a741e33a60e96
+  zh: 4d6dd58802f1f1e1
+/2026-10-04-hat-reference-preview/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

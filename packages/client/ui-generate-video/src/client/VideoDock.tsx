@@ -10,6 +10,16 @@ export type VideoDockProps = PropsStore<ReturnType<typeof createVideoStore>> & P
 /** Explain the active settings and validate optional audio references in place. */
 export function VideoDock({ useStore, actions, t }: VideoDockProps) {
   const settings = useStore(value => value)
+  if (settings.template === 'hat-reference-v1') {
+    return (
+      <section className={css.dock} aria-label={t('composer.settings')}>
+        <p>{t('template.hat.attachments')}</p>
+        <p>{t('template.hat.scope')}</p>
+        <p>{t('template.hat.audio')}</p>
+        <p>{t('template.hat.output')}</p>
+      </section>
+    )
+  }
   const invalidAudio = audioReferences(settings.audioUrls) === null
   return (
     <section className={css.dock} aria-label={t('composer.settings')}>

@@ -1,6 +1,12 @@
 /** Direct jobs: no LLM dependency, Session ownership, cancellation, and restart recovery. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef, SaveFileAttachment, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
+import FileUploads from '@deepseek-ai/dsh-client-file-upload'
+import { createScope } from '@deepseek-ai/dsh-scope'
 import SessionStore from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
@@ -12,6 +18,29 @@ import { TestAttachments } from './attachments.ts'
 
 const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d)
 const JSON_RESPONSE = () => new Response(JSON.stringify({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] }), { headers: { 'content-type': 'application/json' } })
+const PRODUCT_IMAGE = {
+  data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4+QAAAAASUVORK5CYII=',
+  mediaType: 'image/png' as const, name: 'product.png',
+}
+
+/** Attachment seam that supports real encoded admission while keeping this boundary test offline. */
+class RemoteTestAttachments extends TestAttachments {
+  private next = 0
+
+  override async saveFile(input: SaveFileAttachment): Promise<FileAttachmentRef> {
+    const id = ++this.next
+    return { attachmentId: AttachmentId(`sha256:${String(id).padStart(2, '0').repeat(32)}`), name: input.name ?? 'file', bytes: input.data.byteLength }
+  }
+
+  override async saveImage(input: SaveImageAttachment) {
+    const id = ++this.next
+    return {
+      attachmentId: AttachmentId(`sha256:${String(id).padStart(2, '0').repeat(32)}`),
+      mediaType: input.mediaType, ...input.name === undefined ? {} : { name: input.name },
+      bytes: input.data.byteLength, width: 1, height: 1,
+    }
+  }
+}
 
 describe('direct video jobs', () => {
   let ctx: Context
@@ -22,9 +51,13 @@ describe('direct video jobs', () => {
     ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjections)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-    new TestAttachments(ctx)
+    new RemoteTestAttachments(ctx)
+    ctx.provide('commands', { registerFileReceiptResolver: () => () => undefined } as never)
+    ctx.provide('connection', { fetch: { register: () => () => undefined } } as never)
+    new FileUploads(ctx)
     fiber = await ctx.plugin(ToolVideo, { apiKey: 'test-key', baseUrl: 'https://video.example/generate', pollIntervalMs: 1 })
     await vi.waitFor(() =>{  expect(ctx.get('videoGeneration')).toBeDefined() })
   })
@@ -37,6 +70,42 @@ describe('direct video jobs', () => {
     sessionId: sid, prompt: '纸飞机掠过云层', aspectRatio: 'portrait', resolution: '768p', duration: 5,
     images: [], referenceAudioUrls: [], ...over,
   })
+
+  async function receivingAgent(id: string): Promise<{ agent: Agent; dispose: () => Promise<void> }> {
+    const session = ctx.sessions.create(SessionId(id))
+    const scopeRef: { value?: ReturnType<typeof createScope> } = {}
+    const inbox: Inbox = {
+      nextTurn: [], nextStep: [], clear: () => {}, append: () => {}, prepend: () => {},
+      replace: () => false, remove: () => false, splice: () => [],
+    }
+    const agent: Agent = {
+      id: session.id,
+      options: {},
+      session,
+      inbox,
+      status: 'idle',
+      get ctx() {
+        if (scopeRef.value === undefined) throw new Error('Agent scope is not initialized')
+        return scopeRef.value.ctx
+      },
+      cancel: () => {},
+      whenIdle: () => Promise.resolve(),
+      runMaintenance: task => task(new AbortController().signal),
+      send: () => {},
+      followup: () => {},
+      steer: () => {},
+      inject: () => {},
+    }
+    scopeRef.value = createScope(ctx, agent)
+    const unregister = await ctx.agents.register(agent)
+    return {
+      agent,
+      dispose: async () => {
+        await unregister()
+        await scopeRef.value?.dispose()
+      },
+    }
+  }
 
   it('records a durable MP4 without creating an LLM turn and removes its provider on disposal', async () => {
     const session = ctx.sessions.create(sid)
@@ -132,6 +201,102 @@ describe('direct video jobs', () => {
     const restored = ctx.sessions.create(sid, { seed: original.snapshotEvents() })
     const last = restored.snapshotEvents().at(-1)
     expect(last).toMatchObject({ type: 'video/generation', data: { jobId: 'abandoned-video', status: 'stopped', reason: 'restart' } })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('accepts only the receiving Agent session’s staged FileUploads receipt', async () => {
+    const owner = await receivingAgent('remake-upload-owner')
+    const other = await receivingAgent('remake-upload-other')
+    const uploads = ctx.get('fileUploads')!
+    const staged = await uploads.upload(owner.agent, { data: 'AAAA', name: 'source.mp4' }, new AbortController().signal)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(ctx.get('videoGeneration')!.remake(other.agent, {
+      productImage: PRODUCT_IMAGE,
+      sourceReceiptId: staged.receiptId,
+      notes: '保持帽檐细节',
+      startSeconds: 0,
+    })).rejects.toThrow('hat-remake: source video was not uploaded for this Session')
+
+    expect(uploads.resolve(owner.agent, staged.receiptId)).toEqual(staged.file)
+    expect(other.agent.session.snapshotEvents()).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+    await owner.dispose()
+    await other.dispose()
+  })
+
+  it('durably records legal remake inputs and failure metadata without vendor traffic', async () => {
+    const receiving = await receivingAgent('remake-upload-receiver')
+    const uploads = ctx.get('fileUploads')!
+    const staged = await uploads.upload(receiving.agent, { data: 'AAAA', name: 'source.mp4' }, new AbortController().signal)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+
+    const result = await ctx.get('videoGeneration')!.remake(receiving.agent, {
+      productImage: PRODUCT_IMAGE,
+      sourceReceiptId: staged.receiptId,
+      notes: '保持帽檐细节',
+      startSeconds: 2.5,
+    })
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        prompt: '保持帽檐细节', status: 'failed',
+        error: 'hat-remake: filesystem, subprocess, video-analysis, and image-generation services are required',
+        remake: { templateId: 'hat-reference-v1', stage: 'preparing', sourceStartSeconds: 2.5, lipSync: 'unreviewed' },
+        content: [
+          { type: 'image', attachment: { mediaType: 'image/png', name: 'product.png' } },
+          { type: 'file', attachment: staged.file },
+        ],
+      },
+    })
+    const events = receiving.agent.session.snapshotEvents().filter(event => event.type === 'video/generation')
+    expect(events.map(event => event.type === 'video/generation' ? event.data.status : undefined)).toEqual(['running', 'failed'])
+    expect(events[0]).toMatchObject({ type: 'video/generation', data: { status: 'running', prompt: '保持帽檐细节', remake: { stage: 'preparing', sourceStartSeconds: 2.5 } } })
+    expect(events[1]).toMatchObject({
+      type: 'video/generation',
+      data: {
+        status: 'failed',
+        content: [
+          { type: 'image', attachment: { mediaType: 'image/png', name: 'product.png' } },
+          { type: 'file', attachment: staged.file },
+        ],
+        remake: { stage: 'preparing', sourceStartSeconds: 2.5 },
+      },
+    })
+    expect(ctx.sessionProjections.stateOf(receiving.agent.session, 'openVideoJobs')).toEqual({ jobs: [] })
+    expect(fetch).not.toHaveBeenCalled()
+    await receiving.dispose()
+  })
+
+  it('preserves hat-remake checkpoint metadata when closing an abandoned job after restore', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const original = ctx.sessions.create(SessionId('remake-restart-original'))
+    const metadata = {
+      templateId: 'hat-reference-v1' as const,
+      stage: 'references' as const,
+      analysis: '帽子在后半段出现',
+      referencePrompt: '将白色帽子自然替换为产品图中的黑色帽子',
+      audio: 'original' as const,
+      lipSync: 'unreviewed' as const,
+      sourceStartSeconds: 8,
+    }
+    original.append('video/generation', {
+      jobId: 'abandoned-hat-remake' as VideoJobId, prompt: '保持帽型', aspectRatio: 'portrait', resolution: '480p', duration: 10,
+      content: [{ type: 'image', attachment: { attachmentId: 'product' as never, mediaType: 'image/png', bytes: 3, width: 1, height: 1 } },
+        { type: 'file', attachment: { attachmentId: 'source' as never, name: 'source.mp4', bytes: 12 } }],
+      remake: metadata, status: 'running',
+    })
+
+    const restored = ctx.sessions.create(SessionId('remake-restart-restored'), { seed: original.snapshotEvents() })
+    const last = restored.snapshotEvents().at(-1)
+    expect(last).toMatchObject({
+      type: 'video/generation',
+      data: { jobId: 'abandoned-hat-remake', prompt: '保持帽型', status: 'stopped', reason: 'restart', remake: metadata },
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 })

@@ -6,7 +6,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { DirectVideoRequest, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type {} from '@deepseek-ai/dsh-tool-generate-video/remote'
+import type { DirectHatRemakeRequest, DirectVideoRequest, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChatNode } from './VideoChatNode.tsx'
@@ -14,6 +15,7 @@ import { videoDefinition } from './video-definition.ts'
 import { en, zh } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
+import { hatRemakeAttachments } from './hat-remake.ts'
 import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
 
 /** Services required by the browser plugin. */
@@ -53,6 +55,51 @@ export function apply(ctx: Context): void {
           for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
         }
         return outcome.ok && outcome.value.ok ? { kind: 'success' as const } : { kind: 'error' as const, text: t('submit.failed') }
+      },
+      remake: async (request: ComposerSubmitRequest, notes: string) => {
+        if (ctx.sessions.binding(sessionId) === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
+        if (notes.length > 2000) return { kind: 'error' as const, text: t('submit.hatNotesLimit') }
+        const selected = hatRemakeAttachments(ctx.conversation.resolveDraftAttachments(request.attachmentIds))
+        if (!selected.ok) {
+          return { kind: 'error' as const, text: t(selected.error === 'videoType' ? 'submit.hatVideoType' : 'submit.hatRoles') }
+        }
+        let serialized: Awaited<ReturnType<typeof ctx.conversation.serializeDraftAttachments>>
+        try {
+          serialized = await ctx.conversation.serializeDraftAttachments(request.attachmentIds)
+        } catch {
+          return { kind: 'error' as const, text: t('submit.hatUpload') }
+        }
+        const product = serialized.attachments.find(part => part.type === 'image')
+        const source = serialized.attachments.find(part => part.type === 'file')
+        if (product?.type !== 'image' || source?.type !== 'file') {
+          return { kind: 'error' as const, text: t('submit.hatRoles') }
+        }
+        const input: DirectHatRemakeRequest = {
+          productImage: {
+            mediaType: product.mediaType,
+            data: product.data,
+            ...(product.name === undefined ? {} : { name: product.name }),
+          },
+          sourceReceiptId: source.receiptId as DirectHatRemakeRequest['sourceReceiptId'],
+          notes,
+          startSeconds: 0,
+        }
+        const binding = ctx.sessions.binding(sessionId)
+        if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
+        binding.session.engage()
+        try {
+          const outcome = await ctx.remote.videoGeneration.remake(sessionId, input)
+          if (!outcome.ok) return { kind: 'error' as const, text: outcome.error.message }
+          if (!outcome.value.ok) return { kind: 'error' as const, text: t('submit.unavailable') }
+          const job = outcome.value.value
+          if (job.status !== 'succeeded') {
+            return { kind: 'error' as const, text: job.status === 'failed' ? job.error : t('submit.hatStopped') }
+          }
+          for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
+          return { kind: 'success' as const }
+        } catch (error) {
+          return { kind: 'error' as const, text: error instanceof Error ? error.message : String(error) }
+        }
       },
     }),
   }, VideoChip))

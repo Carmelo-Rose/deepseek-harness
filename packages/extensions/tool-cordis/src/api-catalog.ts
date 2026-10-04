@@ -3775,10 +3775,35 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'terminal job data, or a missing-Session refusal.',
       },
       {
+        signature: '@Remote(\'remake\') async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult>',
+        description: 'Run the hat-reference template with an upload owned by the receiving Agent. The preview preserves original audio; lip sync and visual consistency need human review.',
+        parameters: [{ name: 'agent', description: 'ordinary Agent selected by the Remote\'s Session scope.' }, { name: 'request', description: 'product image, staged source-video receipt, and optional notes.' }],
+        returns: 'the terminal durable preview checkpoint; failures never resubmit automatically.',
+      },
+      {
         signature: '@Remote(\'cancel\') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>',
         description: 'Stop local waiting and download without cancelling the provider\'s task.',
         parameters: [{ name: 'request', description: 'job and owning Session identities.' }],
         returns: 'whether the live run accepted the stop, or an ownership refusal.',
+      },
+    ],
+  },
+  {
+    key: 'videoPromptAnalysis',
+    summary: 'Two consumers share the deployment\'s configured video-analysis endpoint.',
+    description: 'Two consumers share the deployment\'s configured video-analysis endpoint.',
+    methods: [
+      {
+        signature: 'analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>',
+        description: 'Analyze a video using the reverse-prompt tool\'s instruction and timeout.',
+        parameters: [{ name: 'videoUrl', description: 'request-local public or inline video URL.' }, { name: 'focus', description: 'optional user emphasis.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'the vendor\'s trimmed bilingual analysis, or a provider rejection.',
+      },
+      {
+        signature: 'planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>',
+        description: 'Return a JSON plan grounded in the source clip and authoritative product photo.',
+        parameters: [{ name: 'video', description: 'ten-second MP4 clip bytes, checked against the shared inline limit.' }, { name: 'productUrl', description: 'request-local authoritative hat image URL.' }, { name: 'notes', description: 'optional user preferences within the fixed replacement scope.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'vendor JSON text; the workflow validates it before paid generation.',
       },
     ],
   },
@@ -5514,6 +5539,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
   },
   {
+    name: 'DirectHatRemakeRequest',
+    declaration: 'export interface DirectHatRemakeRequest {\n    readonly productImage: EncodedImageAttachment;\n    readonly sourceReceiptId: FileUploadReceiptId;\n    readonly notes: string;\n    readonly startSeconds: number;\n}',
+  },
+  {
     name: 'DirectoryEntry',
     declaration: 'export interface DirectoryEntry {\n    name: string;\n    path: string;\n    hidden: boolean;\n}',
   },
@@ -5836,6 +5865,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GrsaiModelStatusSnapshot',
     declaration: 'export interface GrsaiModelStatusSnapshot {\n    readonly sourceUrl: string;\n    readonly timeZone: string;\n    readonly dailyTimes: readonly string[];\n    readonly checkedAt: number | null;\n    readonly unknown: boolean;\n    readonly nextCheckAt: number;\n    readonly models: readonly GrsaiModelStatus[];\n}',
+  },
+  {
+    name: 'HatRemakeCheckpoint',
+    declaration: 'export interface HatRemakeCheckpoint {\n    readonly templateId: \'hat-reference-v1\';\n    readonly stage: \'preparing\' | \'analyzing\' | \'references\' | \'generating\' | \'audio\' | \'review\';\n    readonly analysis?: string | undefined;\n    readonly audio: \'original\' | \'none\';\n    readonly lipSync: \'unreviewed\';\n    readonly sourceStartSeconds: number;\n    readonly referencePrompt?: string | undefined;\n    readonly referenceTaskId?: string | undefined;\n}',
   },
   {
     name: 'HookBudget',
@@ -9063,7 +9096,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoJobSettings',
-    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n}',
+    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly remake?: HatRemakeCheckpoint | undefined;\n}',
   },
   {
     name: 'VideoResolution',

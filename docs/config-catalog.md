@@ -1803,7 +1803,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:142`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:136`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -4137,6 +4137,12 @@ export interface Config {
   pollIntervalMs?: number
   /** Maximum downloaded MP4 size. */
   maxVideoBytes?: number
+  /** Largest source file admitted by the hat-reference template. */
+  maxSourceBytes?: number
+  /** Executables resolved in the mounted subprocess provider's execution world. */
+  ffmpegCommand?: string
+  /** FFprobe executable resolved in the mounted subprocess execution world. */
+  ffprobeCommand?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-generate-video -->
@@ -4528,7 +4534,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-video-to-prompt`
 
 - `inject`: `tools`
-- `source`: [`packages/media/tool-video-to-prompt/src/index.ts:75`](../packages/media/tool-video-to-prompt/src/index.ts)
+- `source`: [`packages/media/tool-video-to-prompt/src/index.ts:68`](../packages/media/tool-video-to-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `video_to_prompt` tool. */
@@ -4559,6 +4565,8 @@ export interface Config {
   maxTokens?: number
   /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
   timeoutMs?: number
+  /** False for visual-only models: audio sections must be marked unanalysed. */
+  supportsAudio?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-video-to-prompt -->

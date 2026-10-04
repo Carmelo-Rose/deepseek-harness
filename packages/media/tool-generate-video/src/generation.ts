@@ -38,6 +38,12 @@ export interface Config {
   pollIntervalMs?: number
   /** Maximum downloaded MP4 size. */
   maxVideoBytes?: number
+  /** Largest source file admitted by the hat-reference template. */
+  maxSourceBytes?: number
+  /** Executables resolved in the mounted subprocess provider's execution world. */
+  ffmpegCommand?: string
+  /** FFprobe executable resolved in the mounted subprocess execution world. */
+  ffprobeCommand?: string
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -51,11 +57,14 @@ export const Config: Schema<Config> = z.object({
   timeoutMs: z.number().step(1).min(1).default(20 * 60_000).description('Whole tool-call budget in milliseconds.'),
   pollIntervalMs: z.number().step(1).min(1).default(5_000).description('Delay between asynchronous result requests in milliseconds.'),
   maxVideoBytes: z.number().step(1).min(12).default(512 * 1024 * 1024).description('Maximum downloaded MP4 size.'),
+  maxSourceBytes: z.number().step(1).min(12).default(100 * 1024 * 1024).description('Maximum source-video bytes for the hat-reference template.'),
+  ffmpegCommand: z.string().default('ffmpeg').description('FFmpeg executable for reference preparation and original-audio muxing.'),
+  ffprobeCommand: z.string().default('ffprobe').description('FFprobe executable for source and preview inspection.'),
 })
 
 /** Provider configuration after Schemastery has applied every default. */
 export type ResolvedConfig = Required<Pick<Config,
-  'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes'
+  'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes' | 'maxSourceBytes' | 'ffmpegCommand' | 'ffprobeCommand'
 >> & Pick<Config, 'apiKey'>
 
 /** Model arguments for one video generation. */
@@ -116,6 +125,14 @@ function resolveApiKey(config: ResolvedConfig): string {
     throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
   }
   return key
+}
+
+/**
+ * Reject missing video credentials before a consumer submits paid reference edits.
+ * @param config - resolved video-provider settings.
+ */
+export function assertVideoConfigured(config: ResolvedConfig): void {
+  resolveApiKey(config)
 }
 
 /** Convert a durable image into a data URL accepted by the vendor. */

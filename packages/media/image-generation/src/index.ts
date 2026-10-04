@@ -99,12 +99,6 @@ export const MAX_REFERENCE_IMAGES = 6
 /** Maximum prompt length in UTF-16 code units. */
 export const MAX_PROMPT_LENGTH = 8000
 
-/**
- * Polling budget for one vendor attempt, in milliseconds. Fixed by the
- * upstream MONO_IMAGE contract, not deployment-tunable.
- */
-const POLL_BUDGET_MS = 120_000
-
 /** Persist retries per slot; persistence failures never re-bill the vendor. */
 const PERSIST_ATTEMPTS = 3
 
@@ -927,7 +921,7 @@ export class ImageGenerationService extends Service {
   /** Poll the vendor result endpoint until a URL appears or the budget ends. */
   private async pollResult(taskId: string, run: PollRun): Promise<string> {
     const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
-    const pollDeadline = Math.min(Date.now() + POLL_BUDGET_MS, run.deadline)
+    const pollDeadline = run.deadline
     while (Date.now() < pollDeadline) {
       await wait(this.resolved.pollIntervalMs, run.signal)
       if (Date.now() >= pollDeadline) break
@@ -946,6 +940,10 @@ export class ImageGenerationService extends Service {
         continue
       }
       const result = await this.readJson(response)
+      if (result !== null && (result.status === 'failed' || response.status === 401 || response.status === 403)) {
+        const detail = extractVendorErrorMessage(result)
+        throw new VendorFailure(result.status === 'failed' ? detail ?? '图片生成任务失败' : vendorFailureMessage(response.status, detail), detail)
+      }
       if (!response.ok || result === null) continue
       const url = extractImageUrl(result)
       if (url !== undefined) return url

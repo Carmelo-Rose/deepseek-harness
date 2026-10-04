@@ -12,14 +12,17 @@
   en: 798b85ef782b8311
   zh: 6eb8db8aedf91bb2
 /deepseek-ai-dsh-tool-generate-video/table-of-contents:
-  en: a9d804a689bfc2e1
-  zh: 64ee8d056206715f
+  en: 3614d13ff5240775
+  zh: f076aa73bbb34aec
 /deepseek-ai-dsh-tool-generate-video/tool:
   en: 6b73fdc1bcc86213
   zh: aa099cd56ceb8832
 /deepseek-ai-dsh-tool-generate-video/config:
-  en: 2b7825da9d6e0e2f
-  zh: 2f36d4afc02911ba
+  en: 23f7899f72f19cbc
+  zh: 428a46c0ac26981d
+/deepseek-ai-dsh-tool-generate-video/config/hat-reference-template:
+  en: 41eb865e5cfbfbdb
+  zh: ef15eca8837f3879
 /deepseek-ai-dsh-tool-generate-video/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

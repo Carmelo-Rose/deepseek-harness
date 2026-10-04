@@ -1,0 +1,9 @@
+- article "Generate video":
+  - text: Replace only the head-worn cap with the product cap. Keep handheld hats unchanged.
+  - status: Generated
+  - note: Preview only. Check the worn hat against the product image; the held item should remain unchanged. Review lip sync.
+  - group: View full prompt
+  - paragraph: The video cannot be played right now. You can still try downloading the file.
+  - text: {{duration}} · 480p · Portrait
+  - link "Download MP4":
+    - /url: /api/session-attachment?sessionId=hat-reference-remake-web&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35

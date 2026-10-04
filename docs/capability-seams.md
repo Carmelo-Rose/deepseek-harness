@@ -301,6 +301,7 @@ flowchart LR
   pkg_tool_generate_video["tool-generate-video"]
   svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
   pkg_client_ui_generate_video["client-ui-generate-video"]
+  svc_videoPromptAnalysis["ctx.videoPromptAnalysis<br/>Shared video-analysis provider"]
   svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
   pkg_tool_product_pipeline["tool-product-pipeline"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
@@ -451,6 +452,7 @@ flowchart LR
   pkg_tool_generate_video --> svc_videoGeneration
   pkg_tool_luopan --> svc_luopanReportAccess
   pkg_tool_subagent --> svc_subagentModelSelection
+  pkg_tool_video_to_prompt --> svc_videoPromptAnalysis
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
@@ -614,6 +616,8 @@ flowchart LR
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
   svc_videoGeneration --> pkg_client_ui_generate_video
+  svc_videoPromptAnalysis --> pkg_tool_generate_video
+  svc_videoPromptAnalysis --> pkg_tool_video_to_prompt
   svc_videoResolve --> pkg_tool_video_to_prompt
   svc_web --> pkg_tool_web
   svc_webServer --> pkg_client_connection
@@ -729,6 +733,7 @@ flowchart LR
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling. |
 | `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | Scheduled vendor image-model maintenance announcements; Image2 reads observations, and the monitor rejects matching generation routes through admission. |
 | `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns. |
+| `ctx.videoPromptAnalysis` | `core` | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tool-generate-video`](../packages/media/tool-generate-video) | - | Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning. |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 

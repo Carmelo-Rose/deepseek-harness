@@ -2,7 +2,7 @@
 import type { ConversationNodeDefinition, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
-import type { VideoJobData, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { HatRemakeCheckpoint, VideoJobData, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
@@ -10,24 +10,32 @@ import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 export interface VideoChatData {
   block: ToolCallBlock
   directJobId?: VideoJobId
+  remake?: HatRemakeCheckpoint
 }
 
 function directData(data: VideoJobData, seq: SessionSeq, time: number): VideoChatData {
   const argsRaw = JSON.stringify({
     prompt: data.prompt, aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration,
+    ...(data.remake === undefined ? {} : { templateId: data.remake.templateId }),
   })
   const args = PartialArguments.fromText(argsRaw)
   if (data.status === 'running') return {
     directJobId: data.jobId,
+    ...(data.remake === undefined ? {} : { remake: data.remake }),
     block: { phase: 'start', callId: data.jobId, name: 'generate_video', argsRaw, args, turn: 0, step: 0, time, subCalls: [] },
   }
   const files = data.content.flatMap(block => block.type === 'file' ? [block.attachment] : [])
+  // Hat remake checkpoints retain the source upload before the generated MP4.
+  // Only expose the final file as playable result metadata.
+  const resultFiles = data.remake === undefined ? files : files.slice(-1)
   return {
     directJobId: data.jobId,
+    ...(data.remake === undefined ? {} : { remake: data.remake }),
     block: {
       kind: 'tool-result', seq, time, callId: data.jobId, callTime: null,
       name: 'generate_video', args, call: { name: 'generate_video', argsRaw }, content: [], isError: data.status !== 'succeeded',
-      meta: { aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, files },
+      meta: { aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration,
+        ...(data.remake === undefined ? {} : { remake: data.remake }), files: resultFiles },
       ...data.status === 'stopped' ? { error: { name: 'VideoStopped', code: 'interrupted' } }
         : data.status === 'failed' ? { error: { name: 'VideoFailed', code: 'video-failed', reason: data.error } } : {},
       subCalls: [],

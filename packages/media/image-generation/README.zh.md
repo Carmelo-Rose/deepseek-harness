@@ -34,7 +34,7 @@ kind: "package-reference"
 
 标准清晰度的请求直接省略 `imageSize`——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及请求携带的 `imageSize` / `quality` / `background`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
 
-每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
+每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试按 `pollIntervalMs` 轮询 result 端点，直到配置的整轮 `timeoutMs` 截止时间。因此，部署给予更长预算时，已接受的任务可以在两分钟后完成。任务明确失败或鉴权被拒绝时，轮询直接返回厂商错误。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
 
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
 
@@ -88,7 +88,7 @@ kind: "package-reference"
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-厂商契约（generate/result 路径与 120s 单次预算）须与 MONO_IMAGE 服务及 `cordis.yml` 配置默认值保持同步。indirect 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
+厂商 generate/result 路径须与 MONO_IMAGE 服务保持同步，轮询截止时间由 `timeoutMs` 控制。indirect 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
 
 不发布运行时不变式伴生入口；每次运行都把可变状态保留在其返回的句柄内，因此除工具 registry 与附件存储自身的契约外，服务不持有跨调用事件序列或共享可变数据。
 

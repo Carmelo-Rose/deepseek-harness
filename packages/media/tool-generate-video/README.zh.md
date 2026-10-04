@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [工具](#tool)
 - [配置](#config)
+- [帽子参考模板](#hat-reference-template)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -55,6 +56,17 @@ kind: "package-reference"
 ```
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-generate-video)是所有可接受字段的完整来源。
+
+<a id="hat-reference-template"></a>
+### 帽子参考模板
+
+Web 输入框的 `hat-reference-v1` 模板携带一张产品图和归当前 Session 所有的原视频上传凭据，调用 `videoGeneration.remake`。流程读取前十秒，分析动作与产品，通过 `imageGeneration` 修正首帧及最多两张遮挡参考帧，再生成一条 480p H3 视频并在本地回贴原声。调用服务商前，商品参考图编码为最长边 1536 像素的 JPEG，原始上传图继续保存。请求的仿拍只改变头戴帽子，手持帽子继续作为参考对象。输入素材、分析、编辑提示词、修正参考帧及结果保存在 `video/generation` 检查点中。
+
+Grsai 同步生图请求超过连接超时时，可在 Web Host 环境中设置 `MONO_IMAGE_REPLY_TYPE=async`。`MONO_IMAGE_TIMEOUT_MS` 配置共享生图服务的预算（默认 180000）；`MONO_IMAGE_MAX_ATTEMPTS=1` 禁用单次生图运行内的厂商重新提交（默认 3）。分析使用配置的 `VIDEO_VISION_*` 端点，租户只需选择模板并附上两个素材文件。模板不依赖 OpenMontage。
+
+流程需要 `fileUploads`、`fs`、`subprocess`、`videoPromptAnalysis`、`imageGeneration`、FFmpeg/FFprobe，以及与 Host 共享的执行文件系统。`maxSourceBytes` 默认 100 MiB，`ffmpegCommand` 与 `ffprobeCommand` 指定部署使用的可执行程序。不支持的多镜头或多人视频在参考图生成前停止。失败或中断任务不会自动重新提交。最多三次参考图生成和一次视频生成可能产生费用；生图服务商按自身配置决定重试次数。
+
+计划会在付费生图或生视频之前，按共享配置 `maxInlineBase64Bytes` 校验内嵌分析片段。预览属于生成式仿拍。人物、产品文字、遮挡前后一致性和口型都需人工审片；回贴原声只保留录音，不能锁定嘴部动作。原台词不会自动改成新产品文案。
 
 -----
 

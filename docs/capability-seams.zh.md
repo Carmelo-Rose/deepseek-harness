@@ -303,6 +303,7 @@ flowchart LR
   pkg_tool_generate_video["tool-generate-video"]
   svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
   pkg_client_ui_generate_video["client-ui-generate-video"]
+  svc_videoPromptAnalysis["ctx.videoPromptAnalysis<br/>Shared video-analysis provider"]
   svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
   pkg_tool_product_pipeline["tool-product-pipeline"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
@@ -453,6 +454,7 @@ flowchart LR
   pkg_tool_generate_video --> svc_videoGeneration
   pkg_tool_luopan --> svc_luopanReportAccess
   pkg_tool_subagent --> svc_subagentModelSelection
+  pkg_tool_video_to_prompt --> svc_videoPromptAnalysis
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
@@ -616,6 +618,8 @@ flowchart LR
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
   svc_videoGeneration --> pkg_client_ui_generate_video
+  svc_videoPromptAnalysis --> pkg_tool_generate_video
+  svc_videoPromptAnalysis --> pkg_tool_video_to_prompt
   svc_videoResolve --> pkg_tool_video_to_prompt
   svc_web --> pkg_tool_web
   svc_webServer --> pkg_client_connection
@@ -731,6 +735,7 @@ flowchart LR
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | 拥有 generate/cancel 准入、可忽略的 image2/job 会话事件与工作区级历史；进度即会话事件流，生成等待内核结果而非 HTTP 轮询。 |
 | `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | 定时同步供应商图片模型维护公告；Image2 读取观察结果，监控通过准入拒绝匹配线路的生成请求。 |
 | `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | 直接生成与模型工具共用服务商实现，记录持久 Session 检查点，结束本地取消和遗留任务，不创建模型 Turn。 |
+| `ctx.videoPromptAnalysis` | `core` | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tool-generate-video`](../packages/media/tool-generate-video) | - | 复用配置的视频分析端点，供视频反推与帽子参考规划使用。 |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | 拥有基于 image-generation 的产品集编排：模板预设、逐角度阴影与抠图任务，以及作为终端 Remote 快照返回的持久化管线结果。 |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 注册 Host inspect 提供方、镜像 Client 提供方 manifest，并通过动态 Cordis 传输路由 Client 查询。 |
 

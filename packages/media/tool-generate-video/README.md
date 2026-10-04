@@ -15,6 +15,7 @@ Generate a MiniMax H3 video from a prompt, orientation, resolution, duration, an
 
 - [Tool](#tool)
 - [Config](#config)
+- [Hat reference template](#hat-reference-template)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -55,6 +56,17 @@ With Session and Session Projection services mounted, the package also provides 
 ```
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-generate-video) is the exhaustive source for accepted fields.
+
+<a id="hat-reference-template"></a>
+### Hat reference template
+
+The Web composer’s `hat-reference-v1` template calls `videoGeneration.remake` with one product image and a Session-owned source-video receipt. It reads the first ten seconds, analyzes the motion and product, corrects the first frame and up to two occlusion frames through `imageGeneration`, then generates one 480p H3 clip and restores the original audio locally. Product references are encoded as JPEG with a maximum edge of 1536 pixels before provider calls; the original upload remains stored. Only the head-worn hat changes in the requested reconstruction; handheld hats remain reference objects. Inputs, analysis, edit prompts, corrected references and output are retained in `video/generation` checkpoints.
+
+For Grsai deployments where synchronous image requests outlast the connection timeout, set `MONO_IMAGE_REPLY_TYPE=async` in the Web Host environment. `MONO_IMAGE_TIMEOUT_MS` configures the shared image service budget (default 180000); `MONO_IMAGE_MAX_ATTEMPTS=1` disables vendor resubmission inside an image run (default 3). Analysis uses the configured `VIDEO_VISION_*` endpoint; tenants only select the template and attach the two media files. The template is independent of OpenMontage.
+
+The workflow requires `fileUploads`, `fs`, `subprocess`, `videoPromptAnalysis` and `imageGeneration`, FFmpeg/FFprobe, and an execution filesystem shared with the Host. `maxSourceBytes` defaults to 100 MiB; `ffmpegCommand` and `ffprobeCommand` select deployment executables. Unsupported multi-shot or multi-presenter clips stop before reference generation. Failed or interrupted jobs never automatically submit a replacement job. Up to three reference-image runs and one video run may be billable; the image provider owns its configured retry policy.
+
+The plan checks its inlined analysis clip against the shared `maxInlineBase64Bytes` ceiling before paid image or video generation. The preview is a generative remake. Identity, product lettering, occlusion consistency and lip sync need human review; original-audio muxing preserves the recording, not mouth movements. Source dialogue is not rewritten for the new product.
 
 -----
 

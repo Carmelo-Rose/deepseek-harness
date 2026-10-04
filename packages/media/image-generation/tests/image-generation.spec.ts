@@ -381,6 +381,48 @@ describe('imageGeneration vendor flow', () => {
     expect(savedImages).toHaveLength(1)
   })
 
+  it('allows an accepted slow task to finish within the configured budget without resubmission', async () => {
+    await fiber.dispose()
+    fiber = await mount({ timeoutMs: 600_000, maxAttempts: 1 })
+    let clock = Date.now()
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    let polls = 0
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse({ id: 'slow-task' })
+      if (url.pathname === '/v1/api/result') {
+        polls += 1
+        if (polls === 1) {
+          clock += 180_000
+          return jsonResponse({ status: 'running' })
+        }
+        return jsonResponse(directResult('https://cdn.example/slow.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+      expect(snapshot.succeeded).toBe(1)
+      expect(generateBodies(fetchMock)).toHaveLength(1)
+    } finally { now.mockRestore() }
+  })
+
+  it('reports a terminal asynchronous vendor failure instead of waiting until timeout', async () => {
+    await fiber.dispose()
+    fiber = await mount({ maxAttempts: 1 })
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      return url.pathname === '/v1/api/generate'
+        ? jsonResponse({ id: 'rejected-task' })
+        : jsonResponse({ status: 'failed', error: 'reference image invalid' })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorSource: 'vendor', errorDetail: 'reference image invalid' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('reports the accepted task id on the slot while polling and drops it once settled', async () => {
     let pollCount = 0
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {

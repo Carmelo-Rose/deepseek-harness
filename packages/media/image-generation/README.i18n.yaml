@@ -15,8 +15,8 @@
   en: 4be52fdc51695061
   zh: bcb022e9a1e468f0
 /deepseek-ai-dsh-image-generation/service:
-  en: ba21f88e7221b372
-  zh: f180cadbb2e2d23c
+  en: 1127ada879e3c600
+  zh: 137ec3d844244154
 /deepseek-ai-dsh-image-generation/config:
   en: bbdb69a4764e95a9
   zh: 4ed9c38c24599e38
@@ -30,5 +30,5 @@
   en: 8b21189e1040e64f
   zh: 353dd20e8221cace
 /deepseek-ai-dsh-image-generation/known-limitations-and-deferred-work/dev-note:
-  en: 5277611c65dcdcc9
-  zh: 50572bc679477592
+  en: acda0c7231a22f33
+  zh: 2528aa6b3e63ec5c
