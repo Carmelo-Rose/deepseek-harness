@@ -582,9 +582,9 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * Read confirmed revisions for one product or all products in this source root.
-   * @param request - optional source-relative product folder.
-   * @returns newest-first revisions; rejects unavailable storage or escaping paths.
+   * Read confirmed revisions for one product or products within a brand folder.
+   * @param request - optional product path and first-level brand folder under sourceRoot.
+   * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
    */
   @Remote('parameterHistory')
   parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
@@ -594,14 +594,26 @@ export class ProductPipeline extends Service {
 
   private async readParameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
     const sourceRoot = await this.parameterSourceRoot()
+    const brand = request.brandFolder === undefined ? undefined
+      : await this.parameterIdentity(sourceRoot, request.brandFolder)
+    if (brand !== undefined && (brand.relativePath === '' || brand.relativePath.includes('/'))) {
+      throw new Error('product-pipeline: brandFolder must name a first-level sourceRoot folder')
+    }
+    if (brand !== undefined && !(await stat(brand.folder)).isDirectory()) {
+      throw new Error('product-pipeline: brandFolder must be a directory')
+    }
     const domain = await this.openParameterDomain()
     if (request.relativePath !== undefined) {
       const identity = await this.parameterIdentity(sourceRoot, request.relativePath)
+      if (brand !== undefined && !identity.relativePath.startsWith(`${brand.relativePath}/`)) {
+        throw new Error('product-pipeline: product is outside the selected brandFolder')
+      }
       const record = domain.table('products').get(identity.key)
       return record === undefined ? [] : [{ relativePath: record.relativePath, versions: record.versions }]
     }
     return [...domain.table('products').entries()]
-      .filter(([, record]) => record.sourceRoot === sourceRoot)
+      .filter(([, record]) => record.sourceRoot === sourceRoot
+        && (brand === undefined || record.relativePath.startsWith(`${brand.relativePath}/`)))
       .map(([, record]) => ({ relativePath: record.relativePath, versions: record.versions }))
       .sort((a, b) => (b.versions[0]?.confirmedAt ?? 0) - (a.versions[0]?.confirmedAt ?? 0))
   }

@@ -5,7 +5,8 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion,
+  ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory,
+  ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
@@ -17,8 +18,8 @@ import css from './ProductPipelineChip.module.css'
 
 /** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
-  /** Read durable parameter confirmations for one product or all products. */
-  parameterHistory: (relativePath?: string) => Promise<readonly ProductParameterHistory[]>
+  /** Read durable confirmations for one product or the selected brand folder. */
+  parameterHistory: (request: ProductParameterHistoryRequest) => Promise<readonly ProductParameterHistory[]>
   /** Save a changed confirmation before filling the composer. */
   saveParameters: (request: ProductParameterSaveRequest) => Promise<ProductParameterVersion>
   /** Fetch the verified template catalog and its inline previews. */
@@ -84,6 +85,7 @@ export function ProductPipelineChip({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
 
   const [panelOpen, setPanelOpen] = useState(false)
+  const [parameterPageEnabled, setParameterPageEnabled] = useState<boolean | undefined>()
   const [catalog, setCatalog] = useState<ProductPipelineListCandidatesValue | null>(
     () => getCachedCandidates(),
   )
@@ -222,7 +224,7 @@ export function ProductPipelineChip({
     setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
   }, [])
 
-  const readParameterHistory = useCallback((relativePath?: string) => listing.current.parameterHistory(relativePath), [])
+  const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
 
   const confirm = async (selection: ProductPipelineSelection): Promise<void> => {
     const { relativePath } = selection
@@ -239,7 +241,9 @@ export function ProductPipelineChip({
     }
     if (selection.parameters !== undefined) {
       await listing.current.saveParameters({ relativePath, parameters: selection.parameters })
-      parts.push(t('prompt.parameters', { parameters: JSON.stringify(selection.parameters) }))
+      if (selection.parameterPageEnabled !== false) {
+        parts.push(t('prompt.parameters', { parameters: JSON.stringify(selection.parameters) }))
+      }
     }
     const text = productSetUserMessage(relativePath, parts.join('\n'))
     // Confirming is the only place the store moves: everything the panel
@@ -247,6 +251,7 @@ export function ProductPipelineChip({
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
+    setParameterPageEnabled(selection.parameterPageEnabled)
     inputActions.setDraft(text)
     lastFilled.current = text
     dismiss(true)
@@ -316,7 +321,7 @@ export function ProductPipelineChip({
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
           readParameterHistory={readParameterHistory}
-          selection={{ relativePath: selectedPath, range, workflowId }}
+          selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
           candidatesLoading={candidatesLoading}

@@ -1,0 +1,43 @@
+- dialog "Product-set settings":
+  - strong: Product set
+  - button "Close the settings panel"
+  - button "Go up one folder"
+  - searchbox "Filter folders or product codes"
+  - button "Refresh the product-code list"
+  - radiogroup "Product code to generate":
+    - radio "sku-1 Pending" [checked]
+    - text: sku-1 Pending
+    - radio "sku-2 Pending"
+    - text: sku-2 Pending
+  - tablist "Product-set settings views":
+    - tab "Generation settings" [selected]
+    - tab "Product parameters (optional)"
+  - tabpanel "Generation settings":
+    - text: Deliverables
+    - radiogroup "Deliverables":
+      - radio "Main + SKU Main & SKU images only"
+      - strong: Main + SKU
+      - text: Main & SKU images only
+      - radio "Detail pages Detail pages only" [checked]
+      - strong: Detail pages
+      - text: Detail pages only
+      - radio "Complete set Main, SKU & detail"
+      - strong: Complete set
+      - text: Main, SKU & detail
+    - text: Detail template
+    - button "Refresh templates"
+    - radiogroup "Detail template":
+      - paragraph: Template — SHOMARNE IT baseball cap
+      - 'button "Enlarge preview: Young Adults 25–40"':
+        - img "Young Adults 25–40"
+      - radio "Young Adults 25–40" [checked]
+      - strong: Young Adults 25–40
+      - group: Beta templates (7)
+    - region "Product parameters":
+      - text: Product parameters (optional)
+      - button "Edit parameters"
+      - paragraph: sku-1 · Cotton
+      - text: "History folder: Brand A"
+  - status: sku-1 · Detail pages · Young Adults 25–40 Includes parameter page
+  - button "Cancel"
+  - button "Fill the composer"

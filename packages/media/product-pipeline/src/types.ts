@@ -39,9 +39,11 @@ export interface ProductParameterHistory {
   readonly versions: readonly ProductParameterVersion[]
 }
 
-/** Select one product's history, or omit the path to list products with history. */
+/** Select one product's history or list confirmations within a brand folder. */
 export interface ProductParameterHistoryRequest {
   readonly relativePath?: string
+  /** First-level folder under sourceRoot; omitted lists the current source root. */
+  readonly brandFolder?: string
 }
 
 /** Confirm a complete parameter snapshot, including intentional empty fields. */

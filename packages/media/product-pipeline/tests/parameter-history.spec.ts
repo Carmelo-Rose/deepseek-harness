@@ -1,5 +1,5 @@
 import { bootProductStorage } from './fixtures/storage-composition.ts'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -73,4 +73,26 @@ it('retains no confirmation after storage failure and permits retry; rejects an 
   expect((await ctx.productPipeline.parameterHistory({ relativePath: 'sku-1' }))[0]?.versions).toHaveLength(1)
   open.mockRestore()
   await expect(ctx.productPipeline.saveParameters({ relativePath: '../outside', parameters: EMPTY_PRODUCT_PARAMETERS })).rejects.toThrow('escapes')
+})
+
+it('lists only the selected brand, including its business folders, and rejects mismatched product paths', async () => {
+  const root = await workspace()
+  for (const product of ['brand/stock/sku-1', 'brand/review/sku-2', 'brand-other/stock/sku-3']) {
+    await mkdir(join(root, 'source', product, '原图'), { recursive: true })
+  }
+  const ctx = await boot(root)
+  for (const relativePath of ['brand/stock/sku-1', 'brand/review/sku-2', 'brand-other/stock/sku-3']) {
+    await ctx.productPipeline.saveParameters({ relativePath, parameters: { ...EMPTY_PRODUCT_PARAMETERS, code: relativePath } })
+  }
+  expect((await ctx.productPipeline.parameterHistory({ brandFolder: './brand' })).map(row => row.relativePath).sort())
+    .toEqual(['brand/review/sku-2', 'brand/stock/sku-1'])
+  expect(await ctx.productPipeline.parameterHistory({ brandFolder: 'brand-other' })).toHaveLength(1)
+  expect(await ctx.productPipeline.parameterHistory({ brandFolder: 'brand', relativePath: 'brand/stock/sku-1' })).toHaveLength(1)
+  await expect(ctx.productPipeline.parameterHistory({ brandFolder: 'brand', relativePath: 'brand-other/stock/sku-3' }))
+    .rejects.toThrow('outside the selected brandFolder')
+  await expect(ctx.productPipeline.parameterHistory({ brandFolder: 'brand/stock' })).rejects.toThrow('first-level')
+  await expect(ctx.productPipeline.parameterHistory({ brandFolder: '.' })).rejects.toThrow('first-level')
+  await expect(ctx.productPipeline.parameterHistory({ brandFolder: '../outside' })).rejects.toThrow('escapes')
+  await writeFile(join(root, 'source', 'brand-file'), '')
+  await expect(ctx.productPipeline.parameterHistory({ brandFolder: 'brand-file' })).rejects.toThrow('must be a directory')
 })

@@ -1987,9 +1987,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
-        description: 'Read confirmed revisions for one product or all products in this source root.',
-        parameters: [{ name: 'request', description: 'optional source-relative product folder.' }],
-        returns: 'newest-first revisions; rejects unavailable storage or escaping paths.',
+        description: 'Read confirmed revisions for one product or products within a brand folder.',
+        parameters: [{ name: 'request', description: 'optional product path and first-level brand folder under sourceRoot.' }],
+        returns: 'newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.',
       },
       {
         signature: '@Remote(\'saveParameters\') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>',
@@ -6786,7 +6786,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductParameterHistoryRequest',
-    declaration: 'export interface ProductParameterHistoryRequest {\n    readonly relativePath?: string;\n}',
+    declaration: 'export interface ProductParameterHistoryRequest {\n    readonly relativePath?: string;\n    readonly brandFolder?: string;\n}',
   },
   {
     name: 'ProductParameters',

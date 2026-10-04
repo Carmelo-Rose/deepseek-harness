@@ -1,0 +1,36 @@
+- dialog "Product-set settings":
+  - strong: Product set
+  - button "Close the settings panel"
+  - button "Go up one folder"
+  - searchbox "Filter folders or product codes"
+  - button "Refresh the product-code list"
+  - radiogroup "Product code to generate":
+    - radio "sku-1 Pending" [checked]
+    - text: sku-1 Pending
+    - radio "sku-2 Pending"
+    - text: sku-2 Pending
+  - tablist "Product-set settings views":
+    - tab "Generation settings"
+    - tab "Product parameters (optional)" [selected]
+  - tabpanel "Product parameters (optional)":
+    - region "Product parameters":
+      - text: Product parameters
+      - button "Back to generation settings"
+      - checkbox "Include the parameter page in this run" [checked]
+      - text: Include the parameter page in this run
+      - button "Copy from history"
+      - button "View history"
+      - text: Product code
+      - textbox "Product code": sku-1
+      - text: Brand
+      - textbox "Brand"
+      - text: Product name
+      - textbox "Product name": Baseball cap
+      - text: Material
+      - textbox "Material"
+      - text: Size
+      - textbox "Size": 56–60 cm
+      - paragraph: Blank fields are hidden; leave every field blank to omit the parameter page. Confirming saves history.
+  - status: sku-1 · Detail pages · Young Adults 25–40 Includes parameter page
+  - button "Cancel"
+  - button "Fill the composer"

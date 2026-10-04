@@ -326,9 +326,9 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 @Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
 
 /**
- * Read confirmed revisions for one product or all products in this source root.
- * @param request - optional source-relative product folder.
- * @returns newest-first revisions; rejects unavailable storage or escaping paths.
+ * Read confirmed revisions for one product or products within a brand folder.
+ * @param request - optional product path and first-level brand folder under sourceRoot.
+ * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
  */
 @Remote('parameterHistory') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>
 
