@@ -36,7 +36,7 @@ The tenant overlay every gateway backend receives sets `maxEscalation: workspace
 
 Feature gating has to be a patch rather than an agent preset because those rows ride the host tools registry, not a preset realm, so every session's agent sees them regardless of which preset it mounts. Both role files restate every key of any `config` they touch, because a patch replaces the targeted row's whole `config` instead of merging into it.
 
-This decision partially specializes [LAN managed workspaces](../feature/2026-09-01-lan-managed-workspaces.md), which established the one-backend-per-tenant gateway, and extends the escalation choreography from [the subprocess sandbox decision](../feature/2026-07-06-sandbox.md) and [the cross-family file sandbox decision](../feature/2026-07-14-cross-family-fs-sandbox.md). All three remain current for everything they otherwise cover.
+This decision partially specializes [LAN managed workspaces](../feature/2026-09-01-lan-managed-workspaces.md), which established the one-backend-per-tenant gateway, and extends the escalation choreography from [the subprocess sandbox decision](../../archived/feature/2026-07-06-sandbox.md) and [the cross-family file sandbox decision](../../archived/feature/2026-07-14-cross-family-fs-sandbox.md). All three remain current for everything they otherwise cover.
 
 ## Deliberate non-goals
 

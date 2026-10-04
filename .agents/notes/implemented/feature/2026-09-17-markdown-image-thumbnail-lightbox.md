@@ -12,7 +12,7 @@ Assistant Markdown images (remote HTTP(S) and Host-local paths rewritten through
 
 `MarkdownText` shows every allowed image as a bounded thumbnail (long edge capped at 160px) and opens the shared `ImageLightbox` on click with the same source URL. `MarkdownLabels.image` carries the open tooltip/aria and lightbox strings from each owner's locale seat. Images nested inside a markdown link stay plain `<img>` elements so the surrounding anchor is the only hit target.
 
-Remote allowlisting, local-path vocabulary, and failure fallbacks stay with [remote Web Markdown images](2026-07-30-web-remote-markdown-images.md) and [session prose local media](2026-09-07-session-prose-local-media-display.md); this note owns only thumbnail sizing and the preview.
+Remote allowlisting, local-path vocabulary, and failure fallbacks stay with [remote Web Markdown images](../../archived/feature/2026-07-30-web-remote-markdown-images.md) and [session prose local media](../../archived/feature/2026-09-07-session-prose-local-media-display.md); this note owns only thumbnail sizing and the preview.
 
 ## Alternatives considered
 

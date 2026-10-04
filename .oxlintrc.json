@@ -24,6 +24,7 @@
     "website/.generated/**",
     "gateway/**", // LAN multi-tenant gateway: a deployment artifact outside the pnpm workspace and the TypeScript programs.
     "vendor/**", // Vendored source keeps upstream style and idioms.
+    "packages/experimental/claude-code-mods/examples/*/{hooks,tests,types}/**", // Claude Code's published example mods and their tests keep the upstream style; see the headers.
     "native/**", // The imported landlock-run subtree has its own gates; see native/README.md.
     ".agents/templates/**", // Copy-source scaffold — not a workspace package; its tsconfig resolves only after copy to packages/*/*.
     "**/*.js",

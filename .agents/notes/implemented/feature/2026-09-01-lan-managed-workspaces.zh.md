@@ -20,7 +20,7 @@ LAN 租户使用 `ctx.managedWorkspaces`，由 `@deepseek-ai/dsh-managed-workspa
 
 删除受管 Workspace 时，只要任一成员 Session 的 Agent 正在运行就会拒绝。随后操作写入 pending manifest，把目录重命名到 `retired-workspaces/<workspaceId>/workspace`，并调用 `WorkspaceRegistry.retire()` 归档账本内的 Session、移除记录。completed manifest 结束操作。启动会幂等续作 pending manifest；注册表提交前的普通失败会尝试把目录移回。保留的 manifest 是管理员恢复记录。受管模式不提供用户恢复或自动清理。
 
-既有本机删除与原生选择器决策对普通单用户组合仍然有效。本决策只针对 LAN 受管组合，局部特化[删除 Workspace 注册记录](2026-07-27-workspace-registration-deletion.zh.md)与[原生 Workspace 目录选择器](../../archived/feature/2026-07-27-native-workspace-directory-picker.md)。[租户角色权益](../architecture/2026-09-07-tenant-role-entitlements.zh.md)反过来局部特化了本决策：这里确立的网关给每个租户下发同一份组装，而该 Note 在其之上叠加按角色的 overlay。
+既有本机删除与原生选择器决策对普通单用户组合仍然有效。本决策只针对 LAN 受管组合，局部特化[删除 Workspace 注册记录](../../archived/feature/2026-07-27-workspace-registration-deletion.md)与[原生 Workspace 目录选择器](../../archived/feature/2026-07-27-native-workspace-directory-picker.md)。[租户角色权益](../architecture/2026-09-07-tenant-role-entitlements.zh.md)反过来局部特化了本决策：这里确立的网关给每个租户下发同一份组装，而该 Note 在其之上叠加按角色的 overlay。
 
 ## 安全限制
 

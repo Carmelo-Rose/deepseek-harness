@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-image-generation",
   "description": "Image-generation kernel over the MONO_IMAGE HTTP vendor: parallel variants, polling, retries, soft cancel, and attachment persistence",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.1-alpha.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,12 +36,10 @@
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~"
   }
 }

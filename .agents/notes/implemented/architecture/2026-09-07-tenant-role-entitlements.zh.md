@@ -36,7 +36,7 @@ Status: implemented
 
 功能开关必须是 patch 而不是 agent preset，因为这些行挂在宿主工具注册表上而不在 preset realm 里，无论会话挂载哪个 preset，其 agent 都看得见它们。两个角色文件都把所触及 `config` 的每个键写全，因为 patch 是整行替换目标行的 `config`，不是深合并。
 
-本决策局部特化了[局域网托管工作区](../feature/2026-09-01-lan-managed-workspaces.zh.md)——后者确立了一租户一后端的网关——并扩展了[子进程沙箱决策](../feature/2026-07-06-sandbox.zh.md)与[跨家族文件沙箱决策](../feature/2026-07-14-cross-family-fs-sandbox.zh.md)中的提权编排。三者在各自覆盖的其余范围内均仍现行。
+本决策局部特化了[局域网托管工作区](../feature/2026-09-01-lan-managed-workspaces.zh.md)——后者确立了一租户一后端的网关——并扩展了[子进程沙箱决策](../../archived/feature/2026-07-06-sandbox.md)与[跨家族文件沙箱决策](../../archived/feature/2026-07-14-cross-family-fs-sandbox.md)中的提权编排。三者在各自覆盖的其余范围内均仍现行。
 
 ## 明确不做的事
 

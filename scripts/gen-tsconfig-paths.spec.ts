@@ -21,7 +21,6 @@ describe('generated tsconfig package aliases', () => {
       specifier: '@deepseek-ai/dsh-session',
       source: './packages/core/session/src',
       preferSourceIndex: false,
-      hasInvariant: true,
     })
     expect(aliases.filter(alias => alias.preferSourceIndex).map(alias => alias.specifier)).toEqual([
       '@deepseek-ai/dsh-deepseek-llm-api-extensions',
@@ -38,15 +37,15 @@ describe('generated tsconfig package aliases', () => {
 
   it('yields to a hand-written alias and closes without a trailing comma', () => {
     const aliases = [
-      { specifier: '@deepseek-ai/dsh-a', source: './packages/g/a/src', preferSourceIndex: false, hasInvariant: true },
-      { specifier: '@deepseek-ai/dsh-b', source: './packages/g/b/src', preferSourceIndex: false, hasInvariant: false },
+      { specifier: '@deepseek-ai/dsh-a', source: './packages/g/a/src', preferSourceIndex: false },
+      { specifier: '@deepseek-ai/dsh-b', source: './packages/g/b/src', preferSourceIndex: false },
+      { specifier: '@deepseek-ai/dsh-c', source: './packages/g/c/src', preferSourceIndex: false },
     ]
     const body = renderAliases(aliases, new Set(['@deepseek-ai/dsh-a']))
 
-    // The hand-written bare alias is skipped; its /invariant sibling is not.
     expect(body).toBe([
-      '      "@deepseek-ai/dsh-a/invariant": ["./packages/g/a/src/invariant.ts"]',
       '      "@deepseek-ai/dsh-b": ["./packages/g/b/src"]',
+      '      "@deepseek-ai/dsh-c": ["./packages/g/c/src"]',
     ].join(',\n'))
     expect(body.endsWith(',')).toBe(false)
     expect(renderAliases([
@@ -54,7 +53,6 @@ describe('generated tsconfig package aliases', () => {
         specifier: '@deepseek-ai/dsh-source-entry',
         source: './packages/g/source-entry/src',
         preferSourceIndex: true,
-        hasInvariant: false,
       },
     ], new Set())).toBe('      "@deepseek-ai/dsh-source-entry": ["./packages/g/source-entry/src/index.ts"]')
   })
@@ -87,7 +85,7 @@ describe('generated tsconfig package aliases', () => {
     // resolve through the workspace symlink to built lib/types instead.
     expect(uncoveredPackages(
       ['@deepseek-ai/dsh-a', '@deepseek-ai/dsh-b'],
-      new Set(['@deepseek-ai/dsh-a', '@deepseek-ai/dsh-a/invariant']),
+      new Set(['@deepseek-ai/dsh-a']),
     )).toEqual(['@deepseek-ai/dsh-b'])
 
     expect(uncoveredPackages(['@deepseek-ai/dsh-a'], new Set(['@deepseek-ai/dsh-a']))).toEqual([])
@@ -104,10 +102,9 @@ describe('generated tsconfig package aliases', () => {
 
   it('leaves no wildcard that probes every package group', () => {
     const config = readFileSync(resolve(root, 'tsconfig.base.json'), 'utf8')
-    // These two listed one candidate per group, so resolving a package late in
-    // the list cost a filesystem probe — and under tsx a decorated module
+    // A wildcard lists one candidate per group, so resolving a package late in
+    // the list costs a filesystem probe — and under tsx a decorated module
     // error — for every group before it.
     expect(config).not.toContain('"@deepseek-ai/dsh-*":')
-    expect(config).not.toContain('"@deepseek-ai/dsh-*/invariant":')
   })
 })

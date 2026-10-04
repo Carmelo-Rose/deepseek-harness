@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-image-to-prompt",
   "description": "Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.1-alpha.1",
   "publishConfig": {
     "access": "public"
   },
@@ -31,7 +31,6 @@
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-prompt-reverse": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
@@ -39,7 +38,6 @@
   },
   "devDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-prompt-reverse": "workspace:*",
     "@deepseek-ai/dsh-system-prompt": "workspace:*",

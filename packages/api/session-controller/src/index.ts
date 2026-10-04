@@ -92,6 +92,8 @@ export const DEFAULT_DISPLAY_IMAGE_POLICY: ImageDisplayPolicy = {
 export interface Config {
   /** Override platform desktop-opener detection. */
   readonly nativeOpen?: boolean
+  /** Positive integral milliseconds of list work before yielding between complete rows. */
+  readonly listWorkSliceMs?: number
   /** Short-edge pixel target for `session.attachment` display reads. */
   readonly displayImageShortEdge?: number
   /** Total-pixel ceiling for `session.attachment` display reads. */
@@ -99,6 +101,9 @@ export interface Config {
   /** Encoded-byte target for `session.attachment` display reads. */
   readonly displayImageMaxBytes?: number
 }
+
+/** Deployment policy after schema defaults have been applied. */
+type ResolvedConfig = Config & { readonly listWorkSliceMs: number }
 
 /** Host integrations replaceable by direct unit tests. */
 export interface SessionControllerInternals {
@@ -130,8 +135,9 @@ export class SessionController extends TypertRemoteService {
     'workspaceRegistry',
   ]
 
-  static Config: z<Config> = z.object({
+  static Config: z<Config, ResolvedConfig> = z.object({
     nativeOpen: z.boolean(),
+    listWorkSliceMs: z.natural().min(1).default(16),
     displayImageShortEdge: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge),
     displayImageMaxPixels: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.maxPixels),
     displayImageMaxBytes: z.number().step(1).min(1).default(DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes),
@@ -151,11 +157,12 @@ export class SessionController extends TypertRemoteService {
 
   /**
    * @param ctx - Host context containing the Session capability assembly.
-   * @param config - native-opener and display-image deployment policy.
+   * @param config - native-opener, list-scheduling, and display-image deployment policy.
    * @param internals - host integrations replaceable by direct unit tests.
    */
   constructor(ctx: Context, config: Config, internals: SessionControllerInternals = {}) {
     super(ctx, 'sessionController', { namespace: 'session' })
+    const resolved = SessionController.Config(config)
     installModelSelectionProjection(ctx)
     this.agents = new ApiSessionAgentController(ctx)
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd(), {
@@ -175,7 +182,7 @@ export class SessionController extends TypertRemoteService {
       await Promise.allSettled([...this.promotions])
     }, 'session-controller.promotions')
     this.history = new SessionHistoryController(ctx, (observation) => { this.promote(observation) })
-    this.listState = new ApiSessionList(ctx)
+    this.listState = new ApiSessionList(ctx, resolved.listWorkSliceMs)
     this.fileApplications = internals.fileApplications ?? nativeFileApplications
     this.openFileApplication = internals.openFileApplication ?? openNativeFileApplication
     this.openPath = internals.openPath ?? openNativeAssociatedPath
@@ -273,7 +280,7 @@ export class SessionController extends TypertRemoteService {
   /**
    * Read all visible Session rows without resuming an Agent.
    * @param _request - reserved empty list request.
-   * @param signal - cancellation for persistence reads.
+   * @param signal - cancellation for persistence reads and summary generation.
    * @returns visible Session summaries ordered by activity.
    */
   @Remote('list')

@@ -2,10 +2,9 @@
  * Expand the workspace path aliases that a wildcard would otherwise resolve by
  * probing every package group in turn.
  *
- * `tsconfig.base.json` is the resolution facade for the whole repository, and
- * two of its aliases used one key per *group* rather than per package:
- * `@deepseek-ai/dsh-*` listed 49 candidate globs and `@deepseek-ai/dsh-*\/invariant`
- * listed 45. TypeScript and tsx try those candidates in order, so a specifier
+ * `tsconfig.base.json` is the resolution facade for the whole repository. A
+ * `@deepseek-ai/dsh-*` wildcard would list one candidate glob per package
+ * group. TypeScript and tsx try those candidates in order, so a specifier
  * whose package sits late in the list pays for every earlier miss. Under tsx's
  * ESM hook each miss is an `ERR_MODULE_NOT_FOUND` that Node decorates with a
  * full CommonJS resolution walk, which dominated source-launch boot.
@@ -39,8 +38,6 @@ interface PackageAlias {
   readonly source: string
   /** Whether the package also has stale emitted JavaScript beside its TypeScript entry. */
   readonly preferSourceIndex: boolean
-  /** Whether the package carries `src/invariant.ts`, which earns a second alias. */
-  readonly hasInvariant: boolean
 }
 
 /**
@@ -116,14 +113,11 @@ export function collectPackageAliases(): PackageAlias[] {
       source: `./packages/${group}/${directory}/src`,
       preferSourceIndex: existsSync(join(packageDir, 'src', 'index.js'))
         && existsSync(join(packageDir, 'src', 'index.ts')),
-      hasInvariant: existsSync(join(packageDir, 'src', 'invariant.ts')),
       directory: `${group}/${directory}`,
     })
   }
   return [...bySpecifier.values()]
-    .map(({ specifier, source, preferSourceIndex, hasInvariant }) => ({
-      specifier, source, preferSourceIndex, hasInvariant,
-    }))
+    .map(({ specifier, source, preferSourceIndex }) => ({ specifier, source, preferSourceIndex }))
     .sort((left, right) => left.specifier.localeCompare(right.specifier))
 }
 
@@ -188,10 +182,6 @@ export function renderAliases(aliases: readonly PackageAlias[], handWritten: Rea
     if (!handWritten.has(alias.specifier)) {
       const source = alias.preferSourceIndex ? `${alias.source}/index.ts` : alias.source
       lines.push(`      ${JSON.stringify(alias.specifier)}: [${JSON.stringify(source)}]`)
-    }
-    const invariant = `${alias.specifier}/invariant`
-    if (alias.hasInvariant && !handWritten.has(invariant)) {
-      lines.push(`      ${JSON.stringify(invariant)}: [${JSON.stringify(`${alias.source}/invariant.ts`)}]`)
     }
   }
   // The region closes `paths`, so the last member carries no trailing comma.
