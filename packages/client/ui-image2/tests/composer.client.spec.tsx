@@ -123,6 +123,7 @@ const inputActions = {
   captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
   insertText: () => false,
   setDraft: () => undefined,
+  persistDraft: () => undefined,
   addAttachments: () => true,
   removeAttachment: () => undefined,
   pruneAttachments: () => undefined,

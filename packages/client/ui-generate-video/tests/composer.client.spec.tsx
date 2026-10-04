@@ -21,7 +21,7 @@ const unused = (): never => { throw new Error('unused framework seat') }
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
 const inputActions: InputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false,
-  setDraft: vi.fn(), addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
+  setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
 }
 const standard: StandardPropsOf<'conversation.input.left'> = {
   sessionId: sid, useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(sid))),

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateVideoRow } from '../src/client/GenerateVideoRow.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -15,10 +16,10 @@ const t = makeTranslate(zh)
 
 const ARGS = JSON.stringify({ prompt: '一只纸飞机穿过云层' })
 const running: ToolCallBlock = {
-  phase: 'start', callId: 'c1', name: 'generate_video', argsRaw: ARGS, turn: 1, step: 1, time: 1, subCalls: [],
+  phase: 'start', callId: 'c1', name: 'generate_video', argsRaw: ARGS, args: PartialArguments.fromText(ARGS), turn: 1, step: 1, time: 1, subCalls: [],
 }
 const settled = (over: Partial<ToolResultNode> = {}): ToolResultNode => ({
-  kind: 'tool-result', seq: 2, time: 2, callTime: 1, callId: 'c1',
+  kind: 'tool-result', seq: 2, time: 2, callTime: 1, callId: 'c1', name: 'generate_video', args: PartialArguments.fromText(ARGS),
   call: { name: 'generate_video', argsRaw: ARGS }, content: [], isError: false,
   meta: {
     aspectRatio: 'landscape', resolution: '768p', duration: 5,
@@ -32,7 +33,7 @@ function props(block: ToolCallBlock): Parameters<typeof GenerateVideoRow>[0] {
   return {
     toolName: 'generate_video', block, sessionId: SessionId('session/one'), t,
     inputActions: {
-      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft: vi.fn(),
+      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft: vi.fn(), persistDraft: vi.fn(),
       addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
     },
     actions: createVideoStore().create().actions,
