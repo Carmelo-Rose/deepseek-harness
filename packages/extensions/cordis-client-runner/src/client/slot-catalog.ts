@@ -889,7 +889,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-conversation QueueDock id \'queue\'',
       'client-ui-conversation TodoDock id \'todo\'',
-      'client-ui-generate-video VideoDock',
       'client-ui-goal GoalDock id \'goal\'',
       'client-ui-image2 Image2Dock',
     ],

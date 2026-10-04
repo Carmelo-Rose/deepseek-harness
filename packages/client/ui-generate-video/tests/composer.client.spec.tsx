@@ -97,7 +97,7 @@ describe('video composer', () => {
 
   it('validates audio next to the field and stages a reverse prompt without sending', () => {
     const h = harness()
-    render(<VideoDock {...h.seats} session={sessionSnapshot(sid)} input={input} />)
+    render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} />)
     fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
     expect(screen.getByRole('alert').textContent).toBe(zh['submit.audioInvalid'])
     const activate = vi.fn()
@@ -114,5 +114,24 @@ describe('video composer', () => {
     expect(videoDraftOf('null')).toBeNull()
     expect(videoDraftOf('{"prompt":"video","duration":15,"resolution":"1080p"}')).toBeNull()
     expect(audioReferences('https://example.com/a\n\nhttp://example.com/b')).toEqual(['https://example.com/a', 'http://example.com/b'])
+  })
+
+  it('keeps reference settings behind the chip and selects custom or preset durations', () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
+    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true)
+    fireEvent.keyDown(screen.getByRole('checkbox'), { key: 'Escape' })
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '7' } })
+    expect(h.store.getSnapshot().duration).toBe(7)
+    fireEvent.click(screen.getByRole('menuitem', { name: '15 秒' }))
+    expect(h.store.getSnapshot().duration).toBe(15)
+    act(() => { h.store.actions.setResolution('1080p') })
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
+    expect(screen.getByRole('slider').getAttribute('max')).toBe('10')
+    expect(screen.queryByRole('menuitem', { name: '15 秒' })).toBeNull()
   })
 })

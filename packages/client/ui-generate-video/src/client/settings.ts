@@ -28,7 +28,7 @@ type VideoActions = {
 
 /**
  * Create Session-scoped video settings; tool focus remains conversation-owned.
- * @returns a handle shared by the registered input, dock, and result entries.
+ * @returns a handle shared by the composer controls and result entries.
  */
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({

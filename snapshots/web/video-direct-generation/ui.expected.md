@@ -25,3 +25,46 @@
 - button "Open reverse video": Reverse video
 - button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
+- banner:
+  - navigation "Session hierarchy": {{workspace}}
+  - button "Copy session ID"
+  - button "More actions"
+  - button "Open right sidebar"
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+- article "Generate video":
+  - text: 一只纸飞机穿过云层
+  - status: Generated
+  - group: View full prompt
+  - button "Edit again"
+  - text: Review and send to generate again
+  - paragraph: The video cannot be played right now. You can still try downloading the file.
+  - text: {{duration}} · 768p · Portrait
+  - link "Download MP4":
+    - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
+- button "Back to bottom"
+- textbox "Describe the subject, action, scene, camera movement, and sound…":
+  - paragraph: 一只纸飞机穿过云层
+- button "Add"
+- 'button "Access mode, current: Workspace Write"': Workspace Write
+- button "Switch tool"
+- button "Generate video" [disabled]
+- button "Orientation": Portrait
+- button "Video resolution": 768p
+- button "Video duration": {{duration}}
+- button "Video generation settings": References
+- button "Exit video generation"
+- button "Send message"
+- menu:
+  - text: Video duration {{duration}}
+  - slider "Video duration": "6"
+  - text: {{duration}} {{duration}}
+  - menuitem "{{duration}}"
+  - menuitem "{{duration}}"
+  - menuitem "{{duration}}"
+- menu:
+  - region "Video generation settings":
+    - checkbox "Use images attached to this request as references" [checked]
+    - text: Use images attached to this request as references
+    - group: Audio references (optional)

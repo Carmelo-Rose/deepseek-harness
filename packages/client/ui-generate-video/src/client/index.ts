@@ -13,7 +13,6 @@ import { VideoChatNode } from './VideoChatNode.tsx'
 import { videoDefinition } from './video-definition.ts'
 import { en, zh } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
-import { VideoDock } from './VideoDock.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
 
@@ -57,10 +56,6 @@ export function apply(ctx: Context): void {
       },
     }),
   }, VideoChip))
-  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-    name: 'conversation.input.dock', id: VIDEO_TOOL_ID, locale: 'generateVideo', store,
-    inject: (sessionId: SessionId) => ctx.conversation.composerToolChip(sessionId),
-  }, VideoDock))
   ctx.slots.inject('tool.call.videoPrompt.actions', () => ctx.slots.register({
     name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo',
     inject: (sessionId: SessionId) => ({ activate: () => { activate(sessionId) } }),
