@@ -32,11 +32,6 @@ import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
 export interface Image2ChipInjected {
-  /** Optional vendor observation seat; compositions without monitoring return null. */
-  modelStatus?: {
-    read: () => Promise<GrsaiModelStatusSnapshot | null>
-    subscribe: (listener: () => void) => () => void
-  }
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   releaseDraftAttachment: (id: DraftAttachmentId) => void
@@ -87,6 +82,11 @@ export interface Image2ChipInjected {
     toolRoster: ObservableSnapshot<readonly ComposerTool[]>
     /** The Host's saved templates and card arrangement, as this tab last read them. */
     savedTemplates: ObservableSnapshot<Image2SavedTemplatesState>
+    /**
+     * The vendor's maintenance observation for this deployment's routes, or
+     * null while none has been read. Null renders no status.
+     */
+    modelStatus: ObservableSnapshot<GrsaiModelStatusSnapshot | null>
   }
 }
 
@@ -112,7 +112,7 @@ export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates,
-  loadImage, modelStatus, t,
+  loadImage, useModelStatus, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -120,7 +120,7 @@ export function Image2Chip({
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
-  const [vendorStatus, setVendorStatus] = useState<GrsaiModelStatusSnapshot | null>(null)
+  const vendorStatus = useModelStatus(snapshot => snapshot)
   const includeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
@@ -154,24 +154,6 @@ export function Image2Chip({
     [saved.items, saved.order, t],
   )
   const [open, setOpen] = useState<OpenMenu>(null)
-  useEffect(() => {
-    if (!active || modelStatus === undefined) return
-    let disposed = false
-    let revision = 0
-    const refresh = (): void => {
-      const requestRevision = ++revision
-      void modelStatus.read().then((snapshot) => {
-        if (!disposed && requestRevision === revision) setVendorStatus(snapshot)
-      }).catch(() => {
-        if (!disposed && requestRevision === revision) {
-          setVendorStatus(previous => previous === null ? null : { ...previous, unknown: true })
-        }
-      })
-    }
-    const unsubscribe = modelStatus.subscribe(refresh)
-    refresh()
-    return () => { disposed = true; unsubscribe() }
-  }, [active, modelStatus, open])
   const statusOf = (selection: Image2ModeState['model']) => {
     if (vendorStatus === null) return undefined
     if (vendorStatus.unknown) return 'unknown'

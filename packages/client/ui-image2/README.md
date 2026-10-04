@@ -25,7 +25,7 @@ The Image2 browser surface: the keyed `generate_image` toolview — prompt-title
 <a id="use-this-package"></a>
 ## Use this package
 
-When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/README.md), the model picker marks fresh maintenance beside the model name with a wrench emoji and disables that quality route. Normal models show only their names. Failed or expired observations show unknown status and allow selection. Opening the picker and forwarded catalog changes refresh the observation.
+When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/README.md), the model picker marks fresh maintenance beside the model name with a wrench emoji and disables that quality route. Normal models show only their names. Failed or expired observations show unknown status and allow selection. The first mounted chip seat reads the observation, and a forwarded catalog change republishes it.
 
 Mount the client plugin in the Web composition. The `generate_image` toolview registers unconditionally; the composer-mode pill and dock require the Host to mount `image2` and the shared locale infrastructure.
 

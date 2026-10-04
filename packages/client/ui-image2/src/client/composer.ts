@@ -18,12 +18,14 @@ import type {
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   ComposerAttachment, ComposerImageAttachment, ComposerSubmitReference, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
@@ -511,6 +513,34 @@ export function apply(ctx: Context): void {
   })
 
   const toolRoster = ctx.conversation.composerToolRoster()
+  // One Host-cached vendor observation, shared by every chip seat: the first
+  // mounted seat reads it, a catalog notification republishes it, and a failed
+  // read keeps the last observation marked unknown instead of claiming no
+  // maintenance. A read that answers after a newer one started is discarded.
+  const modelStatusStore = createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)
+  let modelStatusSeats = 0
+  let modelStatusReads = 0
+  const readModelStatus = (): void => {
+    const startedAt = ++modelStatusReads
+    void ctx.remote.image2.modelStatus().then((result) => {
+      if (startedAt !== modelStatusReads) return
+      if (!result.ok) throw new Error(result.error.code)
+      modelStatusStore.set(result.value)
+    }).catch(() => {
+      if (startedAt !== modelStatusReads) return
+      const previous = modelStatusStore.getSnapshot()
+      if (previous !== null) modelStatusStore.set({ ...previous, unknown: true })
+    })
+  }
+  const modelStatus: ObservableSnapshot<GrsaiModelStatusSnapshot | null> = {
+    getSnapshot: () => modelStatusStore.getSnapshot(),
+    subscribe: (listener) => {
+      if (modelStatusSeats++ === 0) readModelStatus()
+      const unsubscribe = modelStatusStore.subscribe(listener)
+      return () => { modelStatusSeats -= 1; unsubscribe() }
+    },
+  }
+  ctx.effect(() => ctx.remote.$on('grsai-model-status/changed', () => { readModelStatus() }))
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: IMAGE2_TOOL_ID,
@@ -520,18 +550,11 @@ export function apply(ctx: Context): void {
     label: () => t('chip.label'),
     store: image2Store,
     inject: (sessionId: SessionId) => ({
-      modelStatus: {
-        read: async () => {
-          const result = await ctx.remote.image2.modelStatus()
-          if (!result.ok) throw new Error(result.error.code)
-          return result.value
-        },
-        subscribe: (listener: () => void) => ctx.remote.$on('grsai-model-status/changed', listener),
-      },
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         toolRoster,
         savedTemplates,
+        modelStatus,
       },
       loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, ref, variant),

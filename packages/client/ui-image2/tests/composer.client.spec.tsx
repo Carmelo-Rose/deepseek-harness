@@ -5,12 +5,14 @@
  */
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
   bindSnapshotSelector, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore, type SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import {
+  createSnapshotStore, type ObservableSnapshot, type SnapshotSelectorHook,
+} from '@deepseek-ai/dsh-client-store'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -23,6 +25,7 @@ import type {
   Image2ReferenceModelResult, Image2SavedTemplateId,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2JobEventDataOf } from '@deepseek-ai/dsh-image2-mode/types'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
@@ -307,7 +310,10 @@ describe('composer nested plugin', () => {
       },
       ...fakeRoot(),
       locale: { bind: () => t },
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
     } as never)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
@@ -349,7 +355,10 @@ describe('composer nested plugin', () => {
       },
       ...fakeRoot(),
       locale: { bind: () => t },
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
     } as never)
     const calls = register.mock.calls
@@ -388,7 +397,10 @@ describe('composer nested plugin', () => {
         input: { for: vi.fn() },
       },
       ...fakeRoot(),
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
       locale: { bind: () => t },
     } as never)
@@ -933,6 +945,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
     endSubjectSend: () => undefined,
     imageAttachmentIds: ids => ids,
     useSavedTemplates: makeSavedTemplates(),
+    useModelStatus: bindSnapshotSelector(createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)),
     loadImage: async () => 'blob:card',
     ...over,
   }
@@ -942,20 +955,19 @@ describe('Image2Chip intercept branches', () => {
   it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
     const store = makeStore('maintenance-announcement')
     store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
-    let listener: (() => void) | undefined
-    const snapshot = {
+    const snapshot: GrsaiModelStatusSnapshot = {
       sourceUrl: 'https://grsai.ai/zh/dashboard/models', timeZone: 'Asia/Shanghai',
       dailyTimes: ['09:00', '13:00', '16:00'], checkedAt: Date.parse('2026-10-04T09:00:00+08:00'),
       unknown: false, nextCheckAt: Date.parse('2026-10-04T13:00:00+08:00'),
-      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance' as const, message: '维护中，模型正在修复' }],
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance', message: '维护中，模型正在修复' }],
     }
-    const read = vi.fn(async () => snapshot)
-    const unsubscribe = vi.fn()
+    const statusStore = createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)
     const view = render(<Image2Chip {...chipProps({
       ...store, setPresentation: vi.fn(), registerSubmitInterceptor: () => () => {},
       releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
-      modelStatus: { read, subscribe: (callback) => { listener = callback; return unsubscribe } },
+      useModelStatus: bindSnapshotSelector(statusStore),
     })} />)
+    act(() => { statusStore.set(snapshot) })
     await waitFor(() => { expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('维护中') })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const row = screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*维护中/ })
@@ -965,18 +977,13 @@ describe('Image2Chip intercept branches', () => {
     expect(screen.queryByText(/最后同步：/)).toBeNull()
     expect(screen.queryByRole('menuitem', { name: '查看供应商模型公告' })).toBeNull()
     expect(screen.queryByText('供应商未标维护')).toBeNull()
-    let finishLate: ((value: typeof snapshot) => void) | undefined
-    read.mockImplementationOnce(() => new Promise((resolve) => { finishLate = resolve }))
-    read.mockResolvedValueOnce({ ...snapshot, unknown: true })
-    listener?.()
-    listener?.()
+    // A republished observation that no longer trusts the vendor answer re-enables
+    // the row: the picker must not block a model on a stale announcement.
+    act(() => { statusStore.set({ ...snapshot, unknown: true }) })
     await waitFor(() => { expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('状态未知') })
-    await act(async () => { finishLate?.(snapshot) })
-    expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('状态未知')
     const unknownRow = screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*状态未知/ })
     expect((unknownRow as HTMLButtonElement).disabled).toBe(false)
     view.unmount()
-    expect(unsubscribe).toHaveBeenCalled()
   })
 
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
@@ -2006,6 +2013,7 @@ describe('composer inject closures', () => {
       },
       ...fakeRoot(),
       remote: {
+        $on: () => () => undefined,
         image2: {
           generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
@@ -2168,6 +2176,7 @@ describe('composer inject closures', () => {
       },
       ...fakeRoot(),
       remote: {
+        $on: () => () => undefined,
         image2: {
           generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
@@ -2208,21 +2217,20 @@ describe('composer inject closures', () => {
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
   })
 
-  it('reads the vendor observation and forwards its catalog notification through the chip seat', async () => {
+  /**
+   * Mount the composer with one vendor-read stub and return the chip seat's
+   * observation source plus the catalog-notification trigger.
+   */
+  function mountVendorSeat(modelStatus: Mock): {
+    source: ObservableSnapshot<GrsaiModelStatusSnapshot | null>
+    notify: () => void
+  } {
     const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
-    const snapshot = {
-      sourceUrl: 'https://grsai.example/dashboard', timeZone: 'Asia/Shanghai',
-      dailyTimes: ['09:00'], checkedAt: 1_700_000_000_000, unknown: false, nextCheckAt: 1_700_003_600_000,
-      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance' as const, message: '维护中，模型正在修复' }],
-    }
-    const modelStatus = vi.fn()
-    modelStatus.mockResolvedValue({ ok: true, value: snapshot })
-    const unsubscribe = vi.fn()
     let notify: (() => void) | undefined
     const on = vi.fn((_event: string, listener: () => void) => {
       notify = listener
-      return unsubscribe
+      return () => undefined
     })
     applyComposer({
       slots,
@@ -2243,23 +2251,73 @@ describe('composer inject closures', () => {
     } as never)
     const chip = register.mock.calls.find(([options]) => options.name === 'conversation.input.left')?.[0]
     const seat = chip?.inject?.('s1') as ChipSeat
-    await expect(seat.modelStatus.read()).resolves.toBe(snapshot)
-    expect(modelStatus).toHaveBeenCalledTimes(1)
-    modelStatus.mockResolvedValueOnce({ ok: false, error: { code: 'remote-unavailable' } })
-    await expect(seat.modelStatus.read()).rejects.toThrow('remote-unavailable')
+    return { source: seat.hooks.modelStatus, notify: () => notify?.() }
+  }
+
+  it('reads the vendor observation for the first mounted seat and republishes it', async () => {
+    const snapshot: GrsaiModelStatusSnapshot = {
+      sourceUrl: 'https://grsai.example/dashboard', timeZone: 'Asia/Shanghai',
+      dailyTimes: ['09:00'], checkedAt: 1_700_000_000_000, unknown: false, nextCheckAt: 1_700_003_600_000,
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance', message: '维护中，模型正在修复' }],
+    }
+    const modelStatus = vi.fn()
+    modelStatus.mockResolvedValue({ ok: true, value: snapshot })
+    const { source, notify } = mountVendorSeat(modelStatus)
     const listener = vi.fn()
-    expect(seat.modelStatus.subscribe(listener)).toBe(unsubscribe)
-    expect(on).toHaveBeenCalledWith('grsai-model-status/changed', listener)
-    notify?.()
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(source.getSnapshot()).toBe(null)
+    const disposeFirst = source.subscribe(listener)
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(snapshot) })
+    expect(listener).toHaveBeenCalled()
+    expect(modelStatus).toHaveBeenCalledTimes(1)
+    // A second seat shares one observation instead of reading again.
+    const disposeSecond = source.subscribe(vi.fn())
+    expect(modelStatus).toHaveBeenCalledTimes(1)
+    // A failed read keeps the last observation and marks it unknown.
+    modelStatus.mockResolvedValueOnce({ ok: false, error: { code: 'remote-unavailable' } })
+    notify()
+    await vi.waitFor(() => {
+      expect(source.getSnapshot()).toMatchObject({ unknown: true, models: snapshot.models })
+    })
+    // A read that answers after a newer one started cannot overwrite it.
+    let finishLate: ((value: { ok: true; value: GrsaiModelStatusSnapshot }) => void) | undefined
+    modelStatus.mockImplementationOnce(() => new Promise((resolve) => { finishLate = resolve }))
+    modelStatus.mockResolvedValueOnce({ ok: true, value: { ...snapshot, unknown: true } })
+    notify()
+    notify()
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(4) })
+    const settled = source.getSnapshot()
+    finishLate?.({ ok: true, value: snapshot })
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(settled) })
+    // A read that fails after a newer one started cannot mark the fresh answer unknown.
+    let failLate: ((reason: Error) => void) | undefined
+    modelStatus.mockImplementationOnce(() => new Promise((_resolve, reject) => { failLate = reject }))
+    modelStatus.mockResolvedValueOnce({ ok: true, value: snapshot })
+    notify()
+    notify()
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(6) })
+    failLate?.(new Error('remote-unavailable'))
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(snapshot) })
+    disposeFirst()
+    disposeSecond()
+    // Once no seat is mounted, the next mount reads again.
+    const disposeThird = source.subscribe(vi.fn())
+    expect(modelStatus).toHaveBeenCalledTimes(7)
+    disposeThird()
+  })
+
+  it('leaves the vendor observation absent when the first read fails', async () => {
+    const modelStatus = vi.fn()
+    modelStatus.mockResolvedValue({ ok: false, error: { code: 'remote-unavailable' } })
+    const { source } = mountVendorSeat(modelStatus)
+    const dispose = source.subscribe(vi.fn())
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(1) })
+    expect(source.getSnapshot()).toBe(null)
+    dispose()
   })
 })
 
 interface ChipSeat {
-  modelStatus: {
-    read: () => Promise<unknown>
-    subscribe: (listener: () => void) => () => void
-  }
+  hooks: { modelStatus: ObservableSnapshot<GrsaiModelStatusSnapshot | null> }
 }
 
 describe('stores and templates', () => {

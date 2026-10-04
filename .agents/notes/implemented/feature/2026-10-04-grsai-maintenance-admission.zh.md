@@ -28,7 +28,7 @@ Grsai 在自己的模型页面把图片模型标为关闭。generate 接口在�
 
 ### 观察如何到达 Host 与浏览器
 
-`snapshot()` 读取当前观察，不访问供应商。`image2-mode` 通过 `modelStatus` Remote 发布它，未挂载监控时返回 `null`，读取方式是 `ctx.get('grsaiModelStatus')`。`api-remotes` 转发 `grsai-model-status/changed`；Image2 chip 在工具处于焦点时、菜单打开状态变化时、以及收到该通知时刷新。选择器在已公告的线路名旁标注状态、禁用该条，并收起它的清晰度子菜单；未知显示次要状态文字且仍可选择。两段文字都来自本包的 locale 词典。
+`snapshot()` 读取当前观察，不访问供应商。`image2-mode` 通过 `modelStatus` Remote 发布它，未挂载监控时返回 `null`，读取方式是 `ctx.get('grsaiModelStatus')`。`api-remotes` 转发 `grsai-model-status/changed`；composer 插件在每个浏览器标签持有一份观察，第一个挂载的 chip seat 通过它的 hook seat 读取，收到该通知时重新发布。选择器在已公告的线路名旁标注状态、禁用该条，并收起它的清晰度子菜单；未知显示次要状态文字且仍可选择。两段文字都来自本包的 locale 词典。
 
 ### 调度
 
@@ -52,7 +52,7 @@ Grsai 在自己的模型页面把图片模型标为关闭。generate 接口在�
 
 [`tests/catalog.spec.ts`](../../../../packages/media/grsai-model-status/tests/catalog.spec.ts) 固定可接受的关闭标记、排除文本与视频行、以及被拒绝的含糊响应。[`tests/plugin.spec.ts`](../../../../packages/media/grsai-model-status/tests/plugin.spec.ts) 固定启动检查与 09:00、13:00、16:00 及次日检查、只阻止配置的线路、检查失败与观察过期回落到未知并随后恢复、卸载移除准入与计划检查、中止进行中的检查且没有迟到通知，以及卸载完成后到达的目录读取被丢弃。它还拒绝每项无效配置——非 HTTP 或内嵌凭据的 URL、超出 `HH:mm` 的时间、空日程、`Intl` 无法解析的时区、超出 Node 定时器预算的取值——并拒绝不携带说明的公告。[`tests/loader.spec.ts`](../../../../packages/media/grsai-model-status/tests/loader.spec.ts) 用本地目录和模拟模型服务在交付的 `headless` profile 下启动 `apps/cli`，断言一次目录读取、零次 generate 请求，并由仅用于测试的 observer 插件捕获内核返回的拒绝消息。
 
-在拥有方消费侧，[`image-generation.spec.ts`](../../../../packages/media/image-generation/tests/image-generation.spec.ts) 在任何 fetch 之前拒绝准入，并在监听器卸载后恢复 waterfall；[`image2-mode.spec.ts`](../../../../packages/media/image2-mode/tests/image2-mode.spec.ts) 在发布的 Remote 方法列表中列出 `modelStatus`，未挂载监控时读为 `null`，挂载后返回该观察；[`remote-events.host.spec.ts`](../../../../packages/api/remotes/tests/remote-events.host.spec.ts) 向两个读取方转发 `grsai-model-status/changed`；[`composer.client.spec.tsx`](../../../../packages/client/ui-image2/tests/composer.client.spec.tsx) 渲染 chip 上与被禁用菜单行里的公告，保持未知线路仍可选择，忽略被取代的刷新，并驱动注入的 seat 走一次成功读取、一个被拒绝的 Remote 结果和目录通知。[`snapshots/session/grsai-model-maintenance`](../../../../snapshots/session/grsai-model-maintenance/snapshot.yml) 无密钥回放这份手工编写的组合，[能力 seam 表格](../../../../docs/capability-seams.zh.md) 记录 `ctx.grsaiModelStatus` 的提供方与消费方。
+在拥有方消费侧，[`image-generation.spec.ts`](../../../../packages/media/image-generation/tests/image-generation.spec.ts) 在任何 fetch 之前拒绝准入，并在监听器卸载后恢复 waterfall；[`image2-mode.spec.ts`](../../../../packages/media/image2-mode/tests/image2-mode.spec.ts) 在发布的 Remote 方法列表中列出 `modelStatus`，未挂载监控时读为 `null`，挂载后返回该观察；[`remote-events.host.spec.ts`](../../../../packages/api/remotes/tests/remote-events.host.spec.ts) 向两个读取方转发 `grsai-model-status/changed`；[`composer.client.spec.tsx`](../../../../packages/client/ui-image2/tests/composer.client.spec.tsx) 渲染 chip 上与被禁用菜单行里的公告，并保持未知线路仍可选择；它的 seat 用例驱动发布出去的 source 走完第一次挂载读取、共享这份观察的第二个 seat、被拒绝的 Remote 结果把上一次观察标为未知、首次读取就被拒绝时不留观察，以及一个在更新读取之后才回答的迟到结果。[`snapshots/session/grsai-model-maintenance`](../../../../snapshots/session/grsai-model-maintenance/snapshot.yml) 无密钥回放这份手工编写的组合，[能力 seam 表格](../../../../docs/capability-seams.zh.md) 记录 `ctx.grsaiModelStatus` 的提供方与消费方。
 
 ## 后果
 

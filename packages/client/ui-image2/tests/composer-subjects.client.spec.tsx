@@ -131,7 +131,10 @@ function harness(options: {
         }),
       },
     },
-    remote: { image2: { generate, list, setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn(), retrySlot: vi.fn() } },
+    remote: {
+      $on: () => () => undefined,
+      image2: { generate, list, setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn(), retrySlot: vi.fn() },
+    },
     sessions: {
       scope: () => ({ effect: (start: () => () => void) => { scopeDisposers.push(start()) } }),
     },
