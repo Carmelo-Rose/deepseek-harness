@@ -1848,21 +1848,6 @@ export type ReplyType = (typeof REPLY_TYPES)[number]
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-image-generation -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-image2-mode -->
-<a id="deepseek-aidsh-image2-mode"></a>
-
-## `@deepseek-ai/dsh-image2-mode`
-
-- `inject`: `storageDomain` · `sessions` · `imageGeneration` · `attachments`
-- `refs`: `z` (`zod`)
-- `source`: [`packages/media/image2-mode/src/index.ts:605`](../packages/media/image2-mode/src/index.ts)
-
-```ts config-catalog
-/** {@link Image2ModeService} configuration as written in cordis.yml; every field is optional. */
-export type Image2ModeConfig = z.input<typeof image2ModeConfigSchema>
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-image2-mode -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-jobs-local -->
 <a id="deepseek-aidsh-jobs-local"></a>
 
@@ -5117,6 +5102,7 @@ export interface Config {
 | `@deepseek-ai/dsh-host-directory-picker-auto` | `webServer` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
 | `@deepseek-ai/dsh-host-directory-picker-native` | — | [`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts) |
 | `@deepseek-ai/dsh-host-plugin-inventory` | `loader` | [`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts) |
+| `@deepseek-ai/dsh-image2-mode` | `storageDomain` · `sessions` · `imageGeneration` · `attachments` | [`packages/media/image2-mode/src/index.ts`](../packages/media/image2-mode/src/index.ts) |
 | `@deepseek-ai/dsh-intent-clarification-prompt` | `systemPrompt` | [`packages/guard/intent-clarification-prompt/src/index.ts`](../packages/guard/intent-clarification-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-llm` | — | [`packages/llm/llm/src/index.ts`](../packages/llm/llm/src/index.ts) |
 | `@deepseek-ai/dsh-lsp` | — | [`packages/lsp/lsp/src/index.ts`](../packages/lsp/lsp/src/index.ts) |

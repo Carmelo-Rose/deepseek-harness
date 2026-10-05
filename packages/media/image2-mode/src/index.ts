@@ -5,7 +5,6 @@
  * @module @deepseek-ai/dsh-image2-mode
  */
 
-import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -23,8 +22,6 @@ import type { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-project
 import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
-import { edgeVisionApiKey, edgeVisionConfigSchema, requestEdgeStyle } from './edge-detect.ts'
-import type { EdgeVisionConfig } from './edge-detect.ts'
 import { image2HistoryDomainSpec, image2TemplatesDomainSpec } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
@@ -45,9 +42,6 @@ import type {
   Image2DeleteTemplateRequest,
   Image2DeleteTemplateResult,
   Image2DeleteValue,
-  Image2DetectEdgeRequest,
-  Image2DetectEdgeResult,
-  Image2DetectEdgeValue,
   Image2DetectPanelsRequest,
   Image2DetectPanelsResult,
   Image2DetectPanelsValue,
@@ -596,14 +590,6 @@ function isAttachmentRef(image: Image2GenerateImage): image is ImageAttachmentRe
   return 'attachmentId' in image
 }
 
-/** Plugin configuration: only the vision endpoint `detectEdge` asks. */
-const image2ModeConfigSchema = z.object({
-  edgeVision: edgeVisionConfigSchema.prefault({}),
-}).prefault({})
-
-/** {@link Image2ModeService} configuration as written in cordis.yml; every field is optional. */
-export type Image2ModeConfig = z.input<typeof image2ModeConfigSchema>
-
 /** Live cancel handle for one in-flight generate. */
 interface LiveJob {
   cancel(): void
@@ -615,9 +601,6 @@ interface LiveJob {
  */
 export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
-
-  /** Loader validation for {@link Image2ModeConfig}; every field has a default. */
-  static Config = image2ModeConfigSchema
 
   /**
    * Read vendor maintenance announcements when the deployment mounts its monitor.
@@ -637,13 +620,9 @@ export class Image2ModeService extends TypertRemoteService {
 
   /**
    * @param ctx - Host context carrying the kernel, sessions, attachments, and storage-domain.
-   * @param config - plugin configuration; the loader has already applied defaults.
    */
-  private readonly edgeVision: EdgeVisionConfig
-
-  constructor(ctx: Context, config: Image2ModeConfig = {}) {
+  constructor(ctx: Context) {
     super(ctx, 'image2')
-    this.edgeVision = image2ModeConfigSchema.parse(config).edgeVision
     // Entitlements are optional: a composition without the policy runs every
     // model, size, and slot count, which is what headless and CLI profiles do.
     ctx.inject(['entitlementPolicy'], (scope: Context) => {
@@ -1267,37 +1246,6 @@ export class Image2ModeService extends TypertRemoteService {
     const next = Object.freeze({ ids: checkedOrder(request.ids) })
     await this.requireTemplateOrder().set(next)
     return success<Image2TemplateOrder>(next)
-  }
-
-  /**
-   * Ask the vision model whether a scarf product photo ends in fringe, so the
-   * composer can send the master set whose hem matches the product. Never
-   * fails on the vendor: a missing credential, a vendor error, or an unclear
-   * reply all answer `edge: null` and the caller keeps its default masters.
-   * @param request - live Session and the product photo, uploaded or stored.
-   * @returns the detected finish or null, or `session-not-found`.
-   */
-  @Remote('detectEdge')
-  async detectEdge(request: Image2DetectEdgeRequest): Promise<Image2DetectEdgeResult> {
-    if (this.ctx.sessions.get(request.sessionId) === undefined) {
-      return this.sessionNotFound(request.sessionId)
-    }
-    const answer = (edge: Image2DetectEdgeValue['edge']) => success<Image2DetectEdgeValue>(Object.freeze({ edge }))
-    const apiKey = edgeVisionApiKey(this.edgeVision)
-    if (apiKey === undefined) {
-      this.ctx.logger.warn(`image2: detectEdge has no vision key (set ${this.edgeVision.apiKeyEnv})`)
-      return answer(null)
-    }
-    try {
-      const { image } = request
-      const imageUrl = isAttachmentRef(image)
-        ? `data:${image.mediaType};base64,${Buffer.from((await this.ctx.attachments.readImage(image)).data).toString('base64')}`
-        : `data:${image.mediaType};base64,${image.data}`
-      return answer(await requestEdgeStyle(this.edgeVision, apiKey, imageUrl))
-    } catch (error: unknown) {
-      this.ctx.logger.warn(`image2: detectEdge failed: ${String(error)}`)
-      return answer(null)
-    }
   }
 
   /**

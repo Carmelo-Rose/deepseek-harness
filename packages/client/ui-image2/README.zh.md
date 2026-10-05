@@ -53,7 +53,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 | `conversation.chat.node`（key `image2-split`） | keyed | 一次已提交的分镜拆分：分镜以普通画廊图块呈现，带与生成结果相同的下载、多选与「作为参考图继续生成」操作。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
 
-工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v7` 保存模式运行所需设置，包括参考模型开关与围巾边缘选项；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v8` 保存模式运行所需设置，包括参考模型开关与围巾边缘选项；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
 
 一次结束的任务提供两种「再来一次」。卡片自己的**重新生成**走 Host 的 `regenerate` 重掷整批：它用这次任务记录下来的参数另开一张新卡片，屏幕上已有的图原样留着；每张已落盘图块自己也带一个重跑，走 `retrySlot`，只把这一格原位换掉。进行中的任务不再提供停止：Image2 会一次性把一轮里的所有槽位都打出去，软停止拦不到任何厂商已经开始的请求，而一个只是看起来能取消的按钮比没有更糟。
 

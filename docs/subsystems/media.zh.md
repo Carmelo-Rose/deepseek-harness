@@ -259,16 +259,6 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 @Remote('setTemplateOrder') async setTemplateOrder(request: Image2SetTemplateOrderRequest): Promise<Image2SetTemplateOrderResult>
 
 /**
- * Ask the vision model whether a scarf product photo ends in fringe, so the
- * composer can send the master set whose hem matches the product. Never
- * fails on the vendor: a missing credential, a vendor error, or an unclear
- * reply all answer `edge: null` and the caller keeps its default masters.
- * @param request - live Session and the product photo, uploaded or stored.
- * @returns the detected finish or null, or `session-not-found`.
- */
-@Remote('detectEdge') async detectEdge(request: Image2DetectEdgeRequest): Promise<Image2DetectEdgeResult>
-
-/**
  * Propose the panels of one already-stored image, without committing
  * anything. A collage of several shots is one attachment until a reader asks
  * for the shots themselves; this is the question that asks.

@@ -38,7 +38,6 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `list` | `{}` | `{ items }`（新到旧） | — |
 | `setFavorite` | `{ jobId, favorite }` | 历史行 | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
-| `detectEdge` | `{ sessionId, image }` | `{ edge }`：`fringe`、`plain`，视觉模型给不出答案时为 `null` | `session-not-found` |
 | `detectPanels` | `{ sessionId, image }` | `{ boxes }`（无可拆分时为空） | `session-not-found` |
 | `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
 | `listTemplates` | `{}` | `{ items, order }`（新到旧） | — |
