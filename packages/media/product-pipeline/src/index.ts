@@ -728,8 +728,7 @@ export class ProductPipeline extends Service {
       }
       const candidates: ProductPipelineCandidate[] = []
       const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
-        ? new Set((await readdir(this.resolved.detailRoot, { withFileTypes: true }))
-          .filter(entry => entry.isDirectory()).map(entry => entry.name))
+        ? await listPublishedNames(this.resolved.detailRoot)
         : null
       if (this.resolved.browseFolders.length === 0) {
         candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
@@ -797,9 +796,12 @@ export class ProductPipeline extends Service {
       await this.assertUniqueCandidate(request.relativePath, outputName)
     }
     const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
+    // Serialize on the resolved output folder, not the caller's spelling:
+    // `a/123`, `a\123`, `a/./123` (and `A/123` on Windows) are one folder.
+    const folderKey = process.platform === 'win32' ? detailFolder.toLowerCase() : detailFolder
     if (this.resolved.testMode) {
       return await this.folders.run(
-        outputName,
+        folderKey,
         async () => await runTestProductSet(request, detailFolder, signal),
         signal,
       )
@@ -833,7 +835,7 @@ export class ProductPipeline extends Service {
       workspaceId: this.resolved.gatewayWorkspaceId,
       userId: this.resolved.gatewayUserId,
     })
-    return await this.folders.run(outputName, async () => {
+    return await this.folders.run(folderKey, async () => {
       const hasOnlySlots = (request.onlySlots?.length ?? 0) > 0
       const hasMainRetry = request.retryMain === true || (request.onlyMain?.length ?? 0) > 0
       if (this.resolved.paidSlotsEnabled && request.range !== 'main-sku' && (!hasMainRetry || hasOnlySlots)) {
@@ -1050,6 +1052,21 @@ async function runTestProductSet(
     slots: [],
     failedSlots: [],
     failedBranches: [],
+  }
+}
+
+/**
+ * Directory names already published under a flat `detailRoot`.
+ * @param detailRoot - configured output root; the first publish creates it.
+ * @returns the published names, empty while the root does not exist yet.
+ */
+async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<string>> {
+  try {
+    const entries = await readdir(detailRoot, { withFileTypes: true })
+    return new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return new Set()
+    throw asError(error)
   }
 }
 

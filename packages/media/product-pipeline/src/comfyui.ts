@@ -14,6 +14,8 @@ import { emitPipelineTiming, timeStage } from './timing.ts'
 
 /** Default interval between ComfyUI history polls, matching Workbench. */
 const DEFAULT_POLL_INTERVAL_MS = 2_000
+/** Budget for each best-effort cancellation request to ComfyUI. */
+const CANCEL_REQUEST_TIMEOUT_MS = 10_000
 
 /** One saved file listed in a completed ComfyUI history entry. */
 export interface ComfyOutputFile {
@@ -183,7 +185,37 @@ export async function runComfyWorkflow(
     throw new Error('product-pipeline: ComfyUI job timed out')
   } catch (error: unknown) {
     emitPoll(false, error instanceof Error ? error.message : String(error))
+    // Abandoning the wait does not stop ComfyUI: without this the prompt keeps
+    // the GPU after the exclusive lock is released, and a retry stacks on it.
+    await cancelComfyPrompt(client, promptId)
     throw error
+  }
+}
+
+/**
+ * Best-effort removal of one abandoned prompt: drop it from the pending queue,
+ * and interrupt it only when it is the prompt ComfyUI is executing, so another
+ * caller's running prompt is never interrupted. Never throws.
+ * @param client - resolved ComfyUI HTTP client.
+ * @param promptId - prompt this caller submitted and no longer waits for.
+ */
+export async function cancelComfyPrompt(client: ComfyClient, promptId: string): Promise<void> {
+  const post = (path: string, body: unknown): Promise<Response> => fetch(`${client.baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(CANCEL_REQUEST_TIMEOUT_MS),
+  })
+  try {
+    await post('/queue', { delete: [promptId] })
+    const response = await fetch(`${client.baseUrl}/queue`, { signal: AbortSignal.timeout(CANCEL_REQUEST_TIMEOUT_MS) })
+    if (!response.ok) return
+    const queue = await response.json().catch(() => null) as { queue_running?: unknown[] } | null
+    const running = (queue?.queue_running ?? []).some(entry => Array.isArray(entry) && entry[1] === promptId)
+    if (running) await post('/interrupt', { prompt_id: promptId })
+  } catch {
+    // The prompt may already be gone or ComfyUI unreachable; the caller's own
+    // failure is what it reports.
   }
 }
 

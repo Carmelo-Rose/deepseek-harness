@@ -118,6 +118,33 @@ describe('ComfyUI client', () => {
     await expect(runComfyWorkflow(client, {}, new AbortController().signal)).rejects.toThrow('timed out')
   })
 
+  it('removes and interrupts its own abandoned prompt, never another caller\'s', async () => {
+    const client = resolveComfyClient({ comfyUrl: 'http://comfy.example', timeoutMs: 5, pollIntervalMs: 0 })
+    const posts: Array<{ path: string; body: unknown }> = []
+    let running = 'p1'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
+      if (init?.method === 'POST') {
+        const path = new URL(url).pathname
+        posts.push({ path, body: JSON.parse(typeof init.body === 'string' ? init.body : 'null') })
+        if (path === '/prompt') return Response.json({ prompt_id: 'p1' })
+        return Response.json({})
+      }
+      if (url.endsWith('/queue')) return Response.json({ queue_running: [[0, running, {}]], queue_pending: [] })
+      return Response.json({})
+    }))
+    await expect(runComfyWorkflow(client, {}, new AbortController().signal)).rejects.toThrow('timed out')
+    expect(posts.slice(1)).toEqual([
+      { path: '/queue', body: { delete: ['p1'] } },
+      { path: '/interrupt', body: { prompt_id: 'p1' } },
+    ])
+
+    posts.length = 0
+    running = 'someone-else'
+    await expect(runComfyWorkflow(client, {}, new AbortController().signal)).rejects.toThrow('timed out')
+    expect(posts.map(post => post.path)).toEqual(['/prompt', '/queue'])
+  })
+
   it('rejects an already-aborted signal during poll wait', async () => {
     const client = resolveComfyClient({
       comfyUrl: 'http://comfy.example',

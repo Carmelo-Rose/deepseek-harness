@@ -300,6 +300,25 @@ describe('ProductPipelineChip', () => {
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
   })
 
+  it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }],
+    }
+    const { setDraft } = renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    fireEvent.click(radio('N4K0019'))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    expect(radio('N4K0019')).toHaveProperty('checked', true)
+    expect(document.activeElement).toBe(panel())
+    expect(fill()).toHaveProperty('disabled', false)
+  })
+
   it('keeps configured folders visible when their product-code list is empty', () => {
     const catalog: ProductPipelineListCandidatesValue = {
       browseFolders: ['型麦-得物-品牌/【详情页】-待审', '型麦-得物-品牌/【原图】-待制作'],
@@ -1087,6 +1106,8 @@ it('requests copy history for the selected brand and clears the selected product
   await waitFor(() => { expect(parameterHistory).toHaveBeenCalledWith({ brandFolder: '型麦-得物-品牌' }) })
   expect(screen.queryByRole('textbox', { name: '商品编号' })).toBeNull()
   expect(within(screen.getByRole('tabpanel', { name: '产品参数（可选）' })).getByText('历史范围：型麦-得物-品牌')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+  fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
   fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
   await waitFor(() => { expect(screen.queryByRole('button', { name: '历史版本' })).toBeNull() })
   expect(screen.getByRole('button', { name: '填入输入框' }).hasAttribute('disabled')).toBe(true)

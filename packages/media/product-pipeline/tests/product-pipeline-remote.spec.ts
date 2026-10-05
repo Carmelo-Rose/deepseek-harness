@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -339,7 +339,7 @@ describe('productPipeline Remote', () => {
     })).rejects.toThrow('also belongs to 品牌B/待制作/XM2606011/普通版')
   })
 
-  it('reports an unavailable flat output drive during candidate listing', async () => {
+  it('lists candidates as unpublished while the flat output root does not exist yet', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
     detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
     mkdirSync(join(sourceRoot, '品牌A', '待制作', 'sku-1', '原图'), { recursive: true })
@@ -350,9 +350,26 @@ describe('productPipeline Remote', () => {
     rmSync(detailRoot, { recursive: true })
 
     await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: '品牌A/待制作' })).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'invalid-request' },
+      ok: true,
+      value: { candidates: [{ hasPublishedOutput: false }] },
     })
+  })
+
+  it('serializes runs on the resolved output folder, not the spelling of the source path', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
+    const mounted = await mount({
+      sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat', testMode: true,
+    })
+    fiber = mounted.fiber
+    const gate = (mounted.ctx.productPipeline as unknown as { folders: { run: (key: string) => unknown } }).folders
+    const run = vi.spyOn(gate, 'run')
+    await mounted.ctx.productPipeline.run({ relativePath: '品牌A/待制作/XM2606011/普通版', workflowId: 'hat-62604171-v1' })
+    const published = resolve(detailRoot, 'XM2606011-普通版')
+    expect(run.mock.calls.map(([key]) => key)).toEqual([
+      process.platform === 'win32' ? published.toLowerCase() : published,
+    ])
   })
 
   it('returns navigation without accessing unavailable drives and scans only the selected business folder', async () => {

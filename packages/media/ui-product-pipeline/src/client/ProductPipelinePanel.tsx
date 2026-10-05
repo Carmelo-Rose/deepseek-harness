@@ -127,9 +127,15 @@ export function ProductPipelinePanel({
   const [range, setRange] = useState(selection.range)
   const [workflowId, setWorkflowId] = useState(selection.workflowId)
   const [query, setQuery] = useState('')
-  const [browsePath, setBrowsePath] = useState<string | null>(null)
+  // Reopen inside the confirmed product's business folder: starting at the
+  // brand list would leave that product outside the loaded codes, so the panel
+  // would refuse to confirm it until the operator navigated back to it.
+  const [initialBrowsePath] = useState<string | null>(() => browseFolders.find(folder =>
+    selection.relativePath?.startsWith(`${folder}/`) === true) ?? null)
+  const [browsePath, setBrowsePath] = useState<string | null>(initialBrowsePath)
   const codeListRef = useRef<HTMLDivElement | null>(null)
-  const previousBrowsePath = useRef<string | null>(null)
+  // Seeded with the opening folder so the dialog keeps its own initial focus.
+  const previousBrowsePath = useRef<string | null>(initialBrowsePath)
   const [replaceOpen, setReplaceOpen] = useState(false)
   // A branch change can strand the stored template; the notice explains the
   // emptied picker instead of leaving the operator guessing.
