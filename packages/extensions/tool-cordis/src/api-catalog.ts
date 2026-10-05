@@ -1418,6 +1418,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored arrangement.',
       },
       {
+        signature: '@Remote(\'detectEdge\') async detectEdge(request: Image2DetectEdgeRequest): Promise<Image2DetectEdgeResult>',
+        description: 'Ask the vision model whether a scarf product photo ends in fringe, so the composer can send the master set whose hem matches the product. Never fails on the vendor: a missing credential, a vendor error, or an unclear reply all answer `edge: null` and the caller keeps its default masters.',
+        parameters: [{ name: 'request', description: 'live Session and the product photo, uploaded or stored.' }],
+        returns: 'the detected finish or null, or `session-not-found`.',
+      },
+      {
         signature: '@Remote(\'detectPanels\') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>',
         description: 'Propose the panels of one already-stored image, without committing anything. A collage of several shots is one attachment until a reader asks for the shots themselves; this is the question that asks.',
         parameters: [{ name: 'request', description: 'live Session and the stored image to measure.' }],
@@ -5943,6 +5949,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
   },
   {
+    name: 'Image2DetectEdgeRequest',
+    declaration: 'export interface Image2DetectEdgeRequest {\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n}',
+  },
+  {
+    name: 'Image2DetectEdgeResult',
+    declaration: 'export type Image2DetectEdgeResult = Image2Success<Image2DetectEdgeValue> | Image2Rejected<Image2SessionNotFound>;',
+  },
+  {
+    name: 'Image2DetectEdgeValue',
+    declaration: 'export interface Image2DetectEdgeValue {\n    readonly edge: Image2EdgeStyle | null;\n}',
+  },
+  {
     name: 'Image2DetectPanelsRequest',
     declaration: 'export interface Image2DetectPanelsRequest {\n    readonly sessionId: SessionId;\n    readonly image: ImageAttachmentRef;\n}',
   },
@@ -5953,6 +5971,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2DetectPanelsValue',
     declaration: 'export interface Image2DetectPanelsValue {\n    readonly boxes: readonly Image2PanelBox[];\n}',
+  },
+  {
+    name: 'Image2EdgeStyle',
+    declaration: 'export type Image2EdgeStyle = (typeof IMAGE2_EDGE_STYLES)[number];',
   },
   {
     name: 'Image2Effort',

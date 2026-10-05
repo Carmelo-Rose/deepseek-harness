@@ -156,6 +156,10 @@ export const zh = {
   'submit.error.subjectInactive': 'Image2：@主体 只能在生成图片模式中发送',
   'submit.error.subjectStructured': 'Image2：结构化模板不支持 @主体',
   'control.template': '生成模板',
+  'control.edge': '围巾边缘',
+  'edge.auto': '边缘·自动识别',
+  'edge.fringe': '有流苏',
+  'edge.plain': '无流苏',
   'control.ratio': '画面比例',
   'control.variants': '生成张数',
   'control.variants.value': '{count} 张',
@@ -215,7 +219,7 @@ export const zh = {
   'template.tpl-transparent.title': '透明底图',
   'template.tpl-transparent.description': '抠图/贴纸/商品 PNG，透明背景',
   'template.tpl-scarf-fold.title': '围巾标准摆拍',
-  'template.tpl-scarf-fold.description': '一次四摆法各一：环扣横压、环扣盘绕、卷领垂幅、环扣结',
+  'template.tpl-scarf-fold.description': '一次四摆法各一：环扣横压、环扣盘绕、卷领垂幅、环扣结；流苏随商品自动识别',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -384,6 +388,10 @@ export const en = {
   'submit.error.subjectInactive': 'Image2: @subject can only be sent from generate-image mode',
   'submit.error.subjectStructured': 'Image2: structured templates do not accept @subject',
   'control.template': 'Template',
+  'control.edge': 'Scarf edge',
+  'edge.auto': 'Edge · auto',
+  'edge.fringe': 'Fringe',
+  'edge.plain': 'No fringe',
   'control.ratio': 'Aspect ratio',
   'control.variants': 'Image count',
   'control.variants.value': '{count} images',
@@ -443,5 +451,5 @@ export const en = {
   'template.tpl-transparent.title': 'Transparent background',
   'template.tpl-transparent.description': 'Cutout / sticker / product PNG, alpha background',
   'template.tpl-scarf-fold.title': 'Scarf studio fold',
-  'template.tpl-scarf-fold.description': 'Four fixed poses in one send: loop press, coil band, roll collar, knot',
+  'template.tpl-scarf-fold.description': 'Four fixed poses in one send: loop press, coil band, roll collar, knot; fringe follows the product',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>

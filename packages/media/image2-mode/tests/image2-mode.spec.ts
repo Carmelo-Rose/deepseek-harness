@@ -23,6 +23,7 @@ import { image2JobEventValueOf } from '../src/types.ts'
 import Image2ModeService, {
   image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
+import { edgeVisionApiKey, edgeVisionConfigSchema } from '../src/edge-detect.ts'
 import { image2HistoryItemSchema } from '../src/spec.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
@@ -124,6 +125,7 @@ describe('Image2ModeService', () => {
       { method: 'renameTemplate', invocation: { kind: 'direct' } },
       { method: 'deleteTemplate', invocation: { kind: 'direct' } },
       { method: 'setTemplateOrder', invocation: { kind: 'direct' } },
+      { method: 'detectEdge', invocation: { kind: 'direct' } },
       { method: 'detectPanels', invocation: { kind: 'direct' } },
       { method: 'splitPanels', invocation: { kind: 'direct' } },
     ])
@@ -1587,5 +1589,95 @@ describe('Image2 restart recovery', () => {
     expect(checkpointed).toBe(true)
     const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
     expect(end?.type === 'image2/job-end' ? end.data.snapshot.slots[0] : undefined).not.toHaveProperty('taskId')
+  })
+})
+
+describe('Image2 edge detection', () => {
+  const ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions'
+  const upload = { mediaType: 'image/png' as const, data: 'AQID' }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  /** Answer every vision call with one completion text, recording the request. */
+  function stubVision(text: string) {
+    const fetch = vi.fn(async (_input: string | URL, _init?: { body?: string }) => jsonResponse({
+      choices: [{ message: { content: text } }],
+    }))
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('returns session-not-found without a live Session', async () => {
+    const sessionId = SessionId('image2-edge-missing')
+    await expect(ctx.image2.detectEdge({ sessionId, image: upload }))
+      .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+  })
+
+  it('answers null without a vision key and never calls the vendor', async () => {
+    vi.stubEnv('ARK_API_KEY', '')
+    const fetch = stubVision('{"fringe": true}')
+    const session = ctx.sessions.create(SessionId('image2-edge-no-key'))
+
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: upload }))
+      .resolves.toEqual({ ok: true, value: { edge: null } })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('reads the finish from an upload and from a stored attachment', async () => {
+    vi.stubEnv('ARK_API_KEY', 'ark-test')
+    const session = ctx.sessions.create(SessionId('image2-edge-detect'))
+    const fetch = stubVision('```json\n{"fringe": false}\n```')
+
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: upload }))
+      .resolves.toEqual({ ok: true, value: { edge: 'plain' } })
+    expect(fetch.mock.calls[0]?.[0]).toBe(ARK_URL)
+    const body = JSON.parse(fetch.mock.calls[0]?.[1]?.body ?? '{}') as {
+      model: string
+      messages: [unknown, { content: [{ image_url: { url: string } }] }]
+    }
+    expect(body.model).toBe('doubao-seed-1-6-vision-250815')
+    expect(body.messages[1].content[0].image_url.url).toBe('data:image/png;base64,AQID')
+
+    stubVision('{"fringe": true}')
+    storedBytes = new Uint8Array([4, 5, 6])
+    const stored: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'cd'.repeat(32)}`),
+      mediaType: 'image/jpeg', bytes: 3, width: 64, height: 64,
+    }
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: stored }))
+      .resolves.toEqual({ ok: true, value: { edge: 'fringe' } })
+  })
+
+  it('answers null when the reply names neither finish or the vendor fails', async () => {
+    vi.stubEnv('ARK_API_KEY', 'ark-test')
+    const session = ctx.sessions.create(SessionId('image2-edge-unclear'))
+
+    stubVision('看不清')
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: upload }))
+      .resolves.toEqual({ ok: true, value: { edge: null } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('busy', { status: 503 })))
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: upload }))
+      .resolves.toEqual({ ok: true, value: { edge: null } })
+  })
+
+  it('reads the key from a literal before the environment', () => {
+    vi.stubEnv('ARK_API_KEY', 'env-key')
+    expect(edgeVisionApiKey(edgeVisionConfigSchema.parse({ apiKey: 'literal-key' }))).toBe('literal-key')
+    expect(edgeVisionApiKey(edgeVisionConfigSchema.parse({ apiKey: '' }))).toBe('env-key')
+    vi.stubEnv('ARK_API_KEY', '')
+    expect(edgeVisionApiKey(edgeVisionConfigSchema.parse({}))).toBeUndefined()
+  })
+
+  it('joins a multi-part vision reply', async () => {
+    vi.stubEnv('ARK_API_KEY', 'ark-test')
+    const session = ctx.sessions.create(SessionId('image2-edge-parts'))
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: [{}, { text: '{"fringe": true}' }] } }],
+    })))
+
+    await expect(ctx.image2.detectEdge({ sessionId: session.id, image: upload }))
+      .resolves.toEqual({ ok: true, value: { edge: 'fringe' } })
   })
 })

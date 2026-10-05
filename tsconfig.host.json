@@ -20,7 +20,11 @@
     "packages/client/ui-image2/src/client/scarf-fold-pose.ts",
     "packages/client/ui-image2/src/client/scarf-fold-pose-coil-band.ts",
     "packages/client/ui-image2/src/client/scarf-fold-pose-knot.ts",
-    "packages/client/ui-image2/src/client/scarf-fold-pose-roll-collar.ts"
+    "packages/client/ui-image2/src/client/scarf-fold-pose-roll-collar.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-plain.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-plain-coil-band.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-plain-knot.ts",
+    "packages/client/ui-image2/src/client/scarf-fold-pose-plain-roll-collar.ts"
   ],
   "include": [
     "apps/web/product-isolation.ts",

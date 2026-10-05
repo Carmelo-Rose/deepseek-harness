@@ -3,6 +3,7 @@ import type {
   Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
+import type { Image2EdgeMode } from './templates.ts'
 
 /**
  * Persisted Image2 composer-mode state. Whether the mode is engaged is NOT
@@ -18,6 +19,8 @@ export interface Image2ModeState {
   includeReferenceModels: boolean
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
+  /** Edge finish for templates carrying `edgeMasters`; `auto` asks the Host to look at the product photo. */
+  edgeMode: Image2EdgeMode
   historyOpen: boolean
   /** Whether the template manage dialog is showing. */
   templatesOpen: boolean
@@ -35,6 +38,7 @@ type Image2Actions = {
   setIncludeReferenceModels: (draft: Image2ModeState, include: boolean) => void
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
+  setEdgeMode: (draft: Image2ModeState, edgeMode: Image2EdgeMode) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
   setTemplatesOpen: (draft: Image2ModeState, templatesOpen: boolean) => void
   markGenerated: (draft: Image2ModeState) => void
@@ -56,6 +60,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       includeReferenceModels: false,
       aspectRatio: '9:16',
       variants: 1,
+      edgeMode: 'auto',
       historyOpen: false,
       templatesOpen: false,
       generated: false,
@@ -74,13 +79,15 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // v6 retires v5 so a previously-persisted includeReferenceModels: true
     // (from when the switch defaulted on / was left checked) does not rehydrate
     // as on — fresh sessions start with the switch off.
-    persist: 'dsh.image2.mode.v6',
+    // v7: `edgeMode` joined the shape; a v6 blob would rehydrate without it.
+    persist: 'dsh.image2.mode.v7',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = model },
       setIncludeReferenceModels: (d, include: boolean) => { d.includeReferenceModels = include },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
+      setEdgeMode: (d, edgeMode: Image2EdgeMode) => { d.edgeMode = edgeMode },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },

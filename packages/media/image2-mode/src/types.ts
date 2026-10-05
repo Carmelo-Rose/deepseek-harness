@@ -656,6 +656,30 @@ export interface Image2DetectPanelsValue {
   readonly boxes: readonly Image2PanelBox[]
 }
 
+/** Edge finishes `detectEdge` tells apart: tasselled fringe, or a fringe-free edge. */
+export const IMAGE2_EDGE_STYLES = ['fringe', 'plain'] as const
+
+/** One edge finish a scarf or shawl product photo shows. */
+export type Image2EdgeStyle = (typeof IMAGE2_EDGE_STYLES)[number]
+
+/** Ask the vision model whether one product photo's scarf ends in fringe. */
+export interface Image2DetectEdgeRequest {
+  /** Live Session the send belongs to. */
+  readonly sessionId: SessionId
+  /** The product photo: a wire upload or an already-admitted attachment. */
+  readonly image: Image2GenerateImage
+}
+
+/** The detected edge finish of one product photo. */
+export interface Image2DetectEdgeValue {
+  /**
+   * The finish the vision model saw, or null when no answer is available — no
+   * vision credential is configured, the vendor failed, or the reply named
+   * neither finish. Null is an answer: the caller keeps its default masters.
+   */
+  readonly edge: Image2EdgeStyle | null
+}
+
 /** Cut confirmed panels out of one already-stored image. */
 export interface Image2SplitPanelsRequest {
   /** Live Session that receives the `image2/split` event. */
@@ -909,6 +933,11 @@ export type Image2SetTemplateOrderResult = Image2Success<Image2TemplateOrder>
 /** Result returned by the Image2 `detectPanels` operation. */
 export type Image2DetectPanelsResult =
   | Image2Success<Image2DetectPanelsValue>
+  | Image2Rejected<Image2SessionNotFound>
+
+/** Result returned by the Image2 `detectEdge` operation. */
+export type Image2DetectEdgeResult =
+  | Image2Success<Image2DetectEdgeValue>
   | Image2Rejected<Image2SessionNotFound>
 
 /** Result returned by the Image2 `splitPanels` operation. */

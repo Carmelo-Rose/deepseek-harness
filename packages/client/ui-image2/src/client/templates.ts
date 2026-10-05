@@ -1,12 +1,17 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
+import { IMAGE2_EDGE_STYLES } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2WithDefaultEffort } from './constants.ts'
 import { SCARF_FOLD_BASE_IMAGE } from './scarf-fold-pose.ts'
 import { SCARF_FOLD_POSE_COIL_BAND } from './scarf-fold-pose-coil-band.ts'
 import { SCARF_FOLD_POSE_KNOT } from './scarf-fold-pose-knot.ts'
 import { SCARF_FOLD_POSE_ROLL_COLLAR } from './scarf-fold-pose-roll-collar.ts'
+import { SCARF_FOLD_PLAIN_BASE_IMAGE } from './scarf-fold-pose-plain.ts'
+import { SCARF_FOLD_PLAIN_POSE_COIL_BAND } from './scarf-fold-pose-plain-coil-band.ts'
+import { SCARF_FOLD_PLAIN_POSE_KNOT } from './scarf-fold-pose-plain-knot.ts'
+import { SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR } from './scarf-fold-pose-plain-roll-collar.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
@@ -24,6 +29,12 @@ export const IMAGE2_TEMPLATE_IDS = [
 
 /** One Image2 template id. */
 export type Image2TemplateId = (typeof IMAGE2_TEMPLATE_IDS)[number]
+
+/** The composer's edge choice: a fixed finish, or detect it from the product photo. */
+export type Image2EdgeMode = 'auto' | Image2EdgeStyle
+
+/** Edge choices in the order the chip's edge menu presents them. */
+export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = ['auto', ...IMAGE2_EDGE_STYLES]
 
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
@@ -60,7 +71,21 @@ export interface Image2Template {
    * and lock the run to that many outputs.
    */
   readonly baseImages?: readonly EncodedImageAttachment[]
+  /**
+   * Alternative master sets keyed by edge finish. When present the chip offers
+   * an edge choice and Send replaces `baseImages` with the chosen set, so every
+   * set must list the same poses in the same slot order as `baseImages`.
+   */
+  readonly edgeMasters?: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
 }
+
+/** The fringed scarf masters, in the template's pose order. */
+const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
+  SCARF_FOLD_BASE_IMAGE,
+  SCARF_FOLD_POSE_COIL_BAND,
+  SCARF_FOLD_POSE_ROLL_COLLAR,
+  SCARF_FOLD_POSE_KNOT,
+]
 
 /**
  * Built-in Image2 templates. Array order is the order the chip's template menu
@@ -141,13 +166,17 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     aspectRatio: '3:4',
     variants: 4,
     minImages: 1,
-    baseImages: [
-      SCARF_FOLD_BASE_IMAGE,
-      SCARF_FOLD_POSE_COIL_BAND,
-      SCARF_FOLD_POSE_ROLL_COLLAR,
-      SCARF_FOLD_POSE_KNOT,
-    ],
-    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围、流苏分布、纯白背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。背景保持均匀白色，只保留母版原有的柔和接触阴影，不引入米黄或其他色调。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色、边缘以及流苏的颜色和捻绳质感；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版是无图案的中性素色坯样，其颜色不代表商品外观，母版本身不含任何吊牌或标签。输出不得出现任何吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣盘绕摆、卷领垂幅摆、环扣结摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
+    baseImages: SCARF_FOLD_FRINGE_MASTERS,
+    edgeMasters: {
+      fringe: SCARF_FOLD_FRINGE_MASTERS,
+      plain: [
+        SCARF_FOLD_PLAIN_BASE_IMAGE,
+        SCARF_FOLD_PLAIN_POSE_COIL_BAND,
+        SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR,
+        SCARF_FOLD_PLAIN_POSE_KNOT,
+      ],
+    },
+    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围与下摆末端位置、纯白背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。背景保持均匀白色，只保留母版原有的柔和接触阴影，不引入米黄或其他色调。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色，以及布边工艺（流苏、锁边、包边或毛边）的样式、颜色和质感；母版下摆末端只表示位置：商品有流苏时，在该位置按商品流苏的长度、密度和捻绳质感生成；商品没有流苏时，按商品实拍的布边收口，不得添加流苏；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版是无图案的中性素色坯样，其颜色不代表商品外观，母版本身不含任何吊牌或标签。输出不得出现任何吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣盘绕摆、卷领垂幅摆、环扣结摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
   },
 ]
 

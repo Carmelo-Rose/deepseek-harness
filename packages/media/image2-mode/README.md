@@ -38,6 +38,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 | `list` | `{}` | `{ items }` (newest first) | — |
 | `setFavorite` | `{ jobId, favorite }` | history row | `job-not-found` |
 | `delete` | `{ jobId }` | `{ absent: true }` | — |
+| `detectEdge` | `{ sessionId, image }` | `{ edge }`: `fringe`, `plain`, or `null` when the vision model gives no answer | `session-not-found` |
 | `detectPanels` | `{ sessionId, image }` | `{ boxes }` (empty when nothing to split) | `session-not-found` |
 | `splitPanels` | `{ sessionId, image, boxes }` | `{ splitId, panels }` | `session-not-found` |
 | `listTemplates` | `{}` | `{ items, order }` (newest first) | — |

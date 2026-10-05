@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSparkleRegular, Menu, ModeChip,
+  IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSlidersTwoOutlineRegular,
+  IconSparkleRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -27,7 +28,7 @@ import type { createImage2Store, Image2ModeState } from './stores.ts'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template, image2Template } from './templates.ts'
+import { applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template } from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -66,6 +67,10 @@ export interface Image2ChipInjected {
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
     baseImages?: readonly EncodedImageAttachment[]
+    edge?: {
+      mode: Image2ModeState['edgeMode']
+      masters: NonNullable<Image2Template['edgeMasters']>
+    }
   }) => Promise<{ ok: true } | { ok: false; message: string }>
   /**
    * Release the `@subject` send marks the chip codec set for this attempt and
@@ -97,7 +102,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
@@ -124,6 +129,7 @@ export function Image2Chip({
   const includeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
+  const edgeMode = useStore(s => s.edgeMode)
   const attachmentIds = useInput(state => state.attachmentIds)
   const imageIds = imageAttachmentIds(attachmentIds)
   // Permitted option sets for this account. Absent projection = unrestricted,
@@ -163,13 +169,14 @@ export function Image2Chip({
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
-  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>
+  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
     & { active: boolean; template: Image2TemplateCard | undefined }
-  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, aspectRatio, variants })
-  stateRef.current = { active, template, model, includeReferenceModels, aspectRatio, variants }
+  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode })
+  stateRef.current = { active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode }
   const structured = template?.structuredMode !== undefined
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
+  const hasEdgeChoice = image2Template(templateId)?.edgeMasters !== undefined
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder.generate') : null)
@@ -239,6 +246,7 @@ export function Image2Chip({
         actions.markGenerated()
         const builtin = image2Template(selected?.id)
         const baseImages = builtin?.baseImages
+        const edgeMasters = builtin?.edgeMasters
         const outcome = await submit({
           prompt,
           draftText: fromTemplate ? prompt : request.draftText,
@@ -248,7 +256,9 @@ export function Image2Chip({
           includeReferenceModels: state.includeReferenceModels,
           aspectRatio: state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
-          ...baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
+          ...edgeMasters !== undefined
+            ? { edge: { mode: state.edgeMode, masters: edgeMasters } }
+            : baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of requestImageIds) releaseDraftAttachment(id)
@@ -431,6 +441,21 @@ export function Image2Chip({
           setOpen(null)
         }}
       />
+      {hasEdgeChoice ? (
+        <QuickMenu
+          open={open === 'edge'}
+          label={t('control.edge')}
+          value={t(`edge.${edgeMode}`)}
+          icon={<IconSlidersTwoOutlineRegular />}
+          selectedId={edgeMode}
+          items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
+          onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
+          onSelect={(id) => {
+            actions.setEdgeMode(id as Image2ModeState['edgeMode'])
+            setOpen(null)
+          }}
+        />
+      ) : null}
       <QuickMenu
         open={open === 'ratio'}
         label={t('control.ratio')}

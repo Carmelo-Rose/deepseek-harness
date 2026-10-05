@@ -88,8 +88,14 @@
         timeoutMs: !!js Number(process.env.MONO_IMAGE_TIMEOUT_MS || 180000)
         maxAttempts: !!js Number(process.env.MONO_IMAGE_MAX_ATTEMPTS || 3)
 
+    # The scarf-fold template's edge detection asks the same Ark vision
+    # endpoint as image_to_prompt; without ARK_API_KEY it keeps the fringed
+    # masters, which is what the template sent before the choice existed.
     - id: image2-mode
       name: '@deepseek-ai/dsh-image2-mode'
+      config:
+        edgeVision:
+          apiKeyEnv: ARK_API_KEY
 
     - id: tool-generate-image
       name: '@deepseek-ai/dsh-tool-generate-image'

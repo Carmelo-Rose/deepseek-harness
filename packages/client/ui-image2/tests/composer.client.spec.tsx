@@ -1051,14 +1051,28 @@ describe('Image2Chip intercept branches', () => {
     const submitArg = submit.mock.calls.at(-1)?.[0] as {
       imageIds: readonly string[]
       variants: number
-      baseImages: readonly { mediaType: string }[]
+      baseImages?: readonly { mediaType: string }[]
+      edge: { mode: string; masters: Record<'fringe' | 'plain', readonly { mediaType: string }[]> }
     } | undefined
-    expect(submitArg?.baseImages).toEqual(expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]))
-    expect(submitArg?.baseImages).toHaveLength(4)
+    // The scarf card sends both master sets and the edge choice; the composer
+    // settles which set goes out. It defaults to detecting the finish.
+    expect(submitArg).not.toHaveProperty('baseImages')
+    expect(submitArg?.edge.mode).toBe('auto')
+    expect(submitArg?.edge.masters.fringe).toEqual(image2Template('tpl-scarf-fold')?.baseImages)
+    expect(submitArg?.edge.masters.plain).toHaveLength(4)
+    expect(submitArg?.edge.masters.plain[0]).toEqual(expect.objectContaining({ mediaType: 'image/jpeg' }))
+    // The edge menu shows only on a card carrying edge masters.
+    fireEvent.click(screen.getByRole('button', { name: '围巾边缘' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '无流苏' }))
+    expect(store.getState().edgeMode).toBe('plain')
+    submit.mockResolvedValueOnce({ ok: true })
+    await interceptor?.(send({ text: '围巾', attachmentIds: ['d2' as DraftAttachmentId] }))
+    expect((submit.mock.calls.at(-1)?.[0] as typeof submitArg)?.edge.mode).toBe('plain')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' }).disabled).toBe(true)
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+    expect(screen.queryByRole('button', { name: '围巾边缘' })).toBeNull()
     await expect(interceptor?.(send({ text: '失败', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'session-not-found',
     })
@@ -2006,6 +2020,10 @@ describe('composer inject closures', () => {
     const renameTemplate = vi.fn()
     const deleteTemplate = vi.fn()
     const setTemplateOrder = vi.fn()
+    const detectEdge = vi.fn(async (_request: { sessionId: string; image: unknown }): Promise<{
+      ok: boolean
+      value?: { ok: boolean; value?: { edge: 'fringe' | 'plain' | null } }
+    }> => ({ ok: true, value: { ok: true, value: { edge: 'plain' } } }))
     applyComposer({
       slots,
       uiConversation: { events: { register: vi.fn() } },
@@ -2028,7 +2046,7 @@ describe('composer inject closures', () => {
         $on: () => () => undefined,
         image2: {
           generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
-          listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
+          listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder, detectEdge,
         },
       },
       sessions: { scope: vi.fn(() => ({ effect: vi.fn() })) },
@@ -2126,6 +2144,40 @@ describe('composer inject closures', () => {
       ],
     }))
     expect(generate.mock.calls.at(-1)?.[0]).not.toHaveProperty('slotMasterCount')
+
+    // An edge choice swaps in one master set. A fixed choice never asks the
+    // Host; `auto` asks about the first product photo and keeps the fringed
+    // set whenever no finish comes back.
+    const fringe = [0, 1, 2, 3].map(index => ({ mediaType: 'image/jpeg' as const, data: `F${String(index)}` }))
+    const plain = [0, 1, 2, 3].map(index => ({ mediaType: 'image/jpeg' as const, data: `P${String(index)}` }))
+    const product = { mediaType: 'image/png', data: 'BAUG' }
+    const edgeSend = async (mode: 'auto' | 'fringe' | 'plain') => {
+      serializeDraftAttachments.mockResolvedValueOnce({ attachments: [{ type: 'image', ...product }] } as never)
+      await expect(left.submit({
+        ...request, imageIds: ['d1'], variants: 4, edge: { mode, masters: { fringe, plain } },
+      })).resolves.toEqual({ ok: true })
+      return (generate.mock.calls.at(-1)?.[0] as { images?: readonly unknown[] } | undefined)?.images
+    }
+    detectEdge.mockClear()
+    await expect(edgeSend('plain')).resolves.toEqual([...plain, product])
+    await expect(edgeSend('fringe')).resolves.toEqual([...fringe, product])
+    expect(detectEdge).not.toHaveBeenCalled()
+    await expect(edgeSend('auto')).resolves.toEqual([...plain, product])
+    expect(detectEdge).toHaveBeenLastCalledWith({ sessionId: 's1', image: product })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ slotMasterCount: 4 }))
+    detectEdge.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { edge: null } } })
+    await expect(edgeSend('auto')).resolves.toEqual([...fringe, product])
+    detectEdge.mockResolvedValueOnce({ ok: false })
+    await expect(edgeSend('auto')).resolves.toEqual([...fringe, product])
+    detectEdge.mockRejectedValueOnce(new Error('offline'))
+    await expect(edgeSend('auto')).resolves.toEqual([...fringe, product])
+    detectEdge.mockClear()
+    await expect(left.submit({
+      ...request, variants: 4, edge: { mode: 'auto', masters: { fringe, plain } },
+    })).resolves.toEqual({ ok: true })
+    expect(detectEdge).not.toHaveBeenCalled()
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ images: fringe }))
+
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
     generate.mockResolvedValueOnce({

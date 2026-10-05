@@ -73,6 +73,8 @@ tsx scripts/author-pose-master.ts --images ../../../scratch/chosen --out src/cli
 - Both tables in [locales.ts](../../../packages/client/ui-image2/src/client/locales.ts) — Chinese and English `title` / `description`.
 - [thumbnails.ts](../../../packages/client/ui-image2/src/client/thumbnails.ts).
 
+**Optional — alternative master sets by edge finish.** When the masters show a construction detail some products lack (the scarf masters' fringe), the prompt cannot erase it reliably: the model keeps master 1's geometry. Author a second set for the other finish with the same poses in the same slot order, and list both under `edgeMasters: { fringe, plain }`, keeping `baseImages` equal to the default set. The chip then shows the **围巾边缘** menu (自动识别 / 有流苏 / 无流苏, stored as `edgeMode`). In auto mode the composer asks the Host's `detectEdge` (an Ark vision call configured by `image2-mode`'s `edgeVision`) about the first product photo and falls back to `fringe` whenever there is no answer. Keep the prompt edge-neutral so one text serves both sets. `tpl-scarf-fold` is the reference instance. The plain set was produced by asking Image2 to edit each fringed master: remove the fringe, hem the ends where the fringe began, and keep everything else unchanged.
+
 ### 6. Tests and documentation
 
 - Regenerate `tests/expected/<id>-prompt.expected.txt` from the template rather than hand-editing it.

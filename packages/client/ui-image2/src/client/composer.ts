@@ -28,7 +28,7 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
+  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
   Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
@@ -45,6 +45,7 @@ import {
 import { planImage2Submission } from './prompt.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
+import type { Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
 import type { Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { Image2HistoryPick, Image2SubjectPick } from './SubjectPanel.tsx'
@@ -387,6 +388,31 @@ export function apply(ctx: Context): void {
   }
 
   /**
+   * Settle an edge choice into a finish. A fixed choice is returned as is;
+   * `auto` asks the Host to look at the product photo, and any answer short of
+   * a finish — no photo, no vision credential, a vendor failure — keeps the
+   * fringed masters the template always sent before the choice existed.
+   * @param sessionId - session the send belongs to.
+   * @param mode - the composer's edge choice.
+   * @param product - the first product photo, when the send carries one.
+   * @returns the finish whose master set the send uses.
+   */
+  const resolveEdge = async (
+    sessionId: SessionId,
+    mode: Image2EdgeMode,
+    product: Image2GenerateImage | undefined,
+  ): Promise<Image2EdgeStyle> => {
+    if (mode !== 'auto') return mode
+    if (product === undefined) return 'fringe'
+    try {
+      const result = await ctx.remote.image2.detectEdge({ sessionId, image: product })
+      return result.ok && result.value.ok ? result.value.value.edge ?? 'fringe' : 'fringe'
+    } catch {
+      return 'fringe'
+    }
+  }
+
+  /**
    * Compile and send one Image2 submission. Template base images come first.
    * Rail images keep their composer order; `@subject` pictures follow in the
    * order their chips appear, and a
@@ -396,7 +422,10 @@ export function apply(ctx: Context): void {
    * @param sessionId - session that receives the job events.
    * @param request - the interceptor's view of the attempt plus the mode settings;
    *   optional `baseImages` occupy the first image positions. Several base
-   *   images are per-slot masters and set `slotMasterCount`.
+   *   images are per-slot masters and set `slotMasterCount`. An `edge` choice
+   *   replaces `baseImages` with one of its master sets; `auto` asks the Host
+   *   which finish the first product photo shows and keeps `fringe` when it
+   *   cannot tell.
    * @returns success, or the localized refusal the composer shows.
    */
   const submitImage2 = async (
@@ -411,9 +440,13 @@ export function apply(ctx: Context): void {
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
       baseImages?: readonly EncodedImageAttachment[]
+      edge?: {
+        mode: Image2EdgeMode
+        masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
+      }
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
-    const bases = request.baseImages ?? []
+    const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
     const plan = planImage2Submission({
       draftText: request.draftText,
       references: request.references,
@@ -425,7 +458,7 @@ export function apply(ctx: Context): void {
       subjectOf: ref => resolveSubject(ref)?.subject,
       mention: (index, name) => t('subject.mention', { index, name }),
       note: count => t('subject.note', { count }),
-      ...(bases.length === 0 ? {} : { leadingSlotCount: 1 }),
+      ...(hasBases ? { leadingSlotCount: 1 } : {}),
     })
     if (!plan.ok) {
       return {
@@ -446,18 +479,22 @@ export function apply(ctx: Context): void {
       const { type: _type, ...image } = payload
       byDraft.set(id, image)
     })
-    const images: Image2GenerateImage[] = [...bases]
+    const products: Image2GenerateImage[] = []
     for (const slot of plan.slots) {
       if (slot.kind === 'attachment') {
-        images.push(slot.ref)
+        products.push(slot.ref)
         continue
       }
       const payload = byDraft.get(slot.draftId)
       if (payload === undefined) {
         return { ok: false, message: t('submit.error.subjectMissing') }
       }
-      images.push(payload)
+      products.push(payload)
     }
+    const bases = request.edge === undefined
+      ? request.baseImages ?? []
+      : request.edge.masters[await resolveEdge(sessionId, request.edge.mode, products[0])]
+    const images: Image2GenerateImage[] = [...bases, ...products]
     // Flip list blank before the vendor wait so New Session during a run
     // does not reuse this session. Hub also engages on interceptor success.
     // binding may be absent while the session kit is only partially composed.
