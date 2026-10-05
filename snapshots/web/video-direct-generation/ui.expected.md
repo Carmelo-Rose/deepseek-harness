@@ -40,7 +40,7 @@
   - button "Edit again"
   - text: Review and send to generate again
   - paragraph: The video cannot be played right now. You can still try downloading the file.
-  - text: {{duration}} · 768p · Portrait
+  - text: 5s · 768p · Portrait
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - button "Back to bottom"
@@ -54,16 +54,16 @@
 - button "Choose video template": Shot illustrations
 - button "Orientation": Portrait
 - button "Video resolution": 768p
-- button "Video duration": {{duration}}
+- button "Video duration": 5s
 - button "Reference materials"
 - button "Exit video generation"
 - button "Send message"
 - menu:
   - region "Video duration":
     - text: Video duration
-    - menuitemradio "{{duration}}": {{duration}} Quick showcase
-    - menuitemradio "{{duration}}": {{duration}} Complete action
-    - menuitemradio "{{duration}}": {{duration}} More shots
+    - menuitemradio "5s": 5s Quick showcase
+    - menuitemradio "10s": 10s Complete action
+    - menuitemradio "15s": 15s More shots
     - text: Custom duration
     - spinbutton "Custom duration": "6"
     - text: seconds

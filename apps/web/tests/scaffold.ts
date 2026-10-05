@@ -1574,14 +1574,16 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
 const ARIA_AGE =
   /(?:now|\d+min|\d+h|\d+d|\d+mo|\d+y|刚刚|\d+分钟|\d+小时|\d+天|\d+个月|\d+年)(?=")/g
 
-function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
+function normalizeAria(
+  snapshot: string,
+  workspaceCwd: string,
+  age: boolean,
+  keepDurations: boolean,
+): string {
   // The session heading renders the workspace's basename, not the full
   // path, so both spellings must collapse to the token.
   const base = workspaceCwd.split('/').pop()!
-  return (age ? snapshot.replace(ARIA_AGE, '{{age}}') : snapshot)
-    .split(workspaceCwd).join('{{cwd}}')
-    .split(base).join('{{workspace}}')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '{{uuid}}')
+  const collapseDurations = (text: string): string => keepDurations ? text : text
     // The optional space in `\d+m ?\d+s` covers both minute spellings: the
     // stats line's compact `2m42s` and the message-chrome template's `2m 42s`.
     .replace(
@@ -1593,6 +1595,12 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
       /约\d+(?:年(?:\d+个月)?|个月(?:\d+天)?)|\d+(?:天(?:\d+小时(?:\d+分\d+秒)?)?|小时\d+分\d+秒|分\d+秒|(?:\.\d+)?秒)/g,
       duration => duration.startsWith('约') ? duration : '{{duration}}',
     )
+  return collapseDurations(
+    (age ? snapshot.replace(ARIA_AGE, '{{age}}') : snapshot)
+      .split(workspaceCwd).join('{{cwd}}')
+      .split(base).join('{{workspace}}')
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '{{uuid}}'),
+  )
     .replace(/\d+(?:\.\d+)?(?= tok\/s(?!\w))/g, '{{throughput}}')
     // Seeded compaction prices realized file paths, whose length differs
     // between local worktrees and CI scratch directories.
@@ -1619,6 +1627,8 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
  * @param workspaceCwd - normalization input.
  * @param options - `normalizeAge` collapses relative-time buckets to `{{age}}`
  *   for a region whose rows are dated from live wall-clock state;
+ *   `keepDurations` leaves elapsed-time-shaped text such as `5s` literal, for a
+ *   region that shows a user-chosen duration rather than a measured one;
  *   `replacements` tokenizes scenario-owned values before generic normalization;
  *   `runningJobs` is `'settle'` (default: wait for no running-job control) or `'keep'`.
  * @returns the stable normalized snapshot.
@@ -1629,6 +1639,7 @@ export async function captureStableAria(
   workspaceCwd: string,
   options: {
     normalizeAge?: boolean
+    keepDurations?: boolean
     replacements?: readonly (readonly [value: string, token: string])[]
     runningJobs?: 'settle' | 'keep'
   } = {},
@@ -1643,7 +1654,7 @@ export async function captureStableAria(
     for (const [value, token] of options.replacements ?? []) {
       snapshot = snapshot.split(value).join(token)
     }
-    return normalizeAria(snapshot, workspaceCwd, age)
+    return normalizeAria(snapshot, workspaceCwd, age, options.keepDurations === true)
   }
   let previous = normalize(await region.ariaSnapshot())
   await expect.poll(async () => {
