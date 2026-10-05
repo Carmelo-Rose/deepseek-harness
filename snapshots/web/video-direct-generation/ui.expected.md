@@ -50,21 +50,39 @@
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Switch tool"
 - button "Generate video" [disabled]
+- button "Choose video template": Templates
 - button "Orientation": Portrait
 - button "Video resolution": 768p
 - button "Video duration": {{duration}}
-- button "Video generation settings": References
+- button "Reference materials"
 - button "Exit video generation"
 - button "Send message"
 - menu:
-  - text: Video duration {{duration}}
-  - slider "Video duration": "6"
-  - text: {{duration}} {{duration}}
-  - menuitem "{{duration}}"
-  - menuitem "{{duration}}"
-  - menuitem "{{duration}}"
+  - region "Video duration":
+    - text: Video duration
+    - menuitemradio "{{duration}}": {{duration}} Quick showcase
+    - menuitemradio "{{duration}}": {{duration}} Complete action
+    - menuitemradio "{{duration}}": {{duration}} More shots
+    - text: Custom duration
+    - spinbutton "Custom duration": "6"
+    - text: seconds
+    - paragraph: Enter a whole number from 1 to 15 seconds
 - menu:
-  - region "Video generation settings":
+  - region "Choose video template":
+    - text: Choose video template Shot illustrations
+    - paragraph: Choose a shot sequence, then edit the description for your video
+    - menuitemradio "Product showcase": Product showcase Overview → Detail → Hold
+    - menuitemradio "Lifestyle scene" [checked]: Lifestyle scene Setting → Use → Close-up
+    - menuitemradio "Cinematic shot": Cinematic shot Wide shot → Follow → Finish
+    - text: Lifestyle scene
+    - paragraph: "Show the subject in an everyday setting: establish the surroundings, show it in use, then highlight details in a close-up. Use natural light, smooth motion, and a warm atmosphere. Add the subject, setting, and action."
+    - text: Replaces the current description; keeps references and settings
+    - button "Replace description and use"
+- menu:
+  - region "Reference materials":
+    - text: Image references (optional)
+    - paragraph: Add up to 9 images to guide the subject, setting, or style. Without images, the video uses your description.
+    - button "Add reference images"
     - checkbox "Use images attached to this request as references" [checked]
     - text: Use images attached to this request as references
     - group: Audio references (optional)

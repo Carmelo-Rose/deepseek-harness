@@ -1,12 +1,14 @@
 /** Composer video controls and submission validation. */
 import { useEffect, useRef, useState } from 'react'
-import { IconVideoPromptOutlineRegular, IconFollowsystemOutlineRegular, IconPaperclipOutlineRegular, Menu, MenuItemButton, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconVideoPromptOutlineRegular, IconFollowsystemOutlineRegular, IconPaperclipOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { ASPECT_RATIOS, RESOLUTIONS, VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, type createVideoStore } from './settings.ts'
 import type { VideoTemplateId } from './settings.ts'
 import { VideoDock } from './VideoDock.tsx'
+import { VideoDuration } from './VideoDuration.tsx'
+import { VideoTemplates } from './VideoTemplates.tsx'
 import css from './VideoDock.module.css'
 
 /** Session operations used by the video input entry. */
@@ -24,14 +26,15 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
 
 /** Select generation parameters while preserving the user's editable prompt. */
 export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setFocus, setPlaceholder,
-  registerSubmitInterceptor, imageCount, send, remake, t }: VideoChipProps) {
+  registerSubmitInterceptor, imageCount, send, remake, t, useInput, inputActions, pickAttachments }: VideoChipProps) {
   const focus = useToolFocus(value => value)
   const roster = useToolRoster(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
+  const input = useInput(value => value)
   const current = useRef({ active, settings })
   current.current = { active, settings }
-  const [open, setOpen] = useState<'template' | 'aspectRatio' | 'resolution' | 'duration' | 'references' | null>(null)
+  const [open, setOpen] = useState<'template' | 'templates' | 'aspectRatio' | 'resolution' | 'duration' | 'references' | null>(null)
 
   useEffect(() => {
     if (!active) return
@@ -65,14 +68,13 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
     </ModeChip>
   )
 
-  const maxDuration = settings.resolution === '1080p' ? 10 : 15
   const hatRemake = settings.template === 'hat-reference-v1'
   const templateItems = VIDEO_TEMPLATE_IDS.map(id => ({
-    id,
-    label: t(id === 'hat-reference-v1' ? 'template.hat' : 'template.standard'),
+    id: id as string,
+    label: t(id === 'hat-reference-v1' ? 'template.hat' : id === 'standard' ? 'template.standard' : `template.${id}`),
   }))
   const selectTemplate = (id: string): void => {
-    if (id === 'standard' || id === 'hat-reference-v1') actions.setTemplate(id satisfies VideoTemplateId)
+    if (VIDEO_TEMPLATE_IDS.includes(id as VideoTemplateId)) actions.setTemplate(id as VideoTemplateId)
     setOpen(null)
   }
   const controls = [
@@ -85,7 +87,7 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
       select: (id: string) => { if (id === '480p' || id === '768p' || id === '1080p') actions.setResolution(id) } },
   ]
   return (
-    <ModeChip focused>
+    <ModeChip focused className={css.videoChip ?? ''}>
       <ModeChip.Back label={t('composer.switch')} items={roster.map(tool => ({ id: tool.id, label: tool.label }))}
         selectedId={VIDEO_TOOL_ID} onSelect={setFocus} />
       <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoPromptOutlineRegular size={14} />}><span className={css.compactLabel}>{t('title')}</span></ModeChip.Segment>
@@ -95,6 +97,13 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
           onClick={() => { setOpen(open === 'template' ? null : 'template') }}>
           <span className={css.compactLabel}>{t(hatRemake ? 'template.hatShort' : 'template.standardShort')}</span>
         </ModeChip.Segment>} />
+      <Menu open={open === 'templates'} portal side="top" compact listClassName={css.templateMenu}
+        onClose={() => { setOpen(null) }} anchor={<ModeChip.Segment kind="param" label={t('composer.templates')}
+          expanded={open === 'templates'} onClick={() => { setOpen(open === 'templates' ? null : 'templates') }}>
+          <span className={css.templateLabel}>{t('template.illustration')}</span></ModeChip.Segment>}>
+        <VideoTemplates useStore={useStore} actions={actions} t={t} hasDraft={input.draft.trim() !== ''}
+          setDraft={(text) => { inputActions.setDraft(text) }} close={() => { setOpen(null) }} />
+      </Menu>
       {hatRemake ? (
         <>
           <ModeChip.Segment kind="param" label={t('composer.orientation')}>{t('composer.auto')}</ModeChip.Segment>
@@ -113,24 +122,18 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
         onClose={() => { setOpen(null) }}
         anchor={<ModeChip.Segment kind="param" label={t('composer.duration')} expanded={open === 'duration'}
           onClick={() => { setOpen(open === 'duration' ? null : 'duration') }}>{t('composer.seconds', { n: settings.duration })}</ModeChip.Segment>}>
-        <div className={css.duration}>
-          <div className={css.heading}><span>{t('composer.duration')}</span><span>{t('composer.seconds', { n: settings.duration })}</span></div>
-          <input type="range" min={1} max={maxDuration} step={1} value={settings.duration} aria-label={t('composer.duration')}
-            aria-valuetext={t('composer.seconds', { n: settings.duration })}
-            onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}
-            onChange={(event) => { actions.setDuration(Number(event.target.value)) }} />
-          <div className={css.rangeLabels}><span>{t('composer.seconds', { n: 1 })}</span><span>{t('composer.seconds', { n: maxDuration })}</span></div>
-          <div className={css.presets}>
-            {[5, 10, 15].filter(n => n <= maxDuration).map(n => <MenuItemButton key={n}
-              onSelect={() => { actions.setDuration(n); setOpen(null) }}>{t('composer.seconds', { n })}</MenuItemButton>)}
-          </div>
-        </div>
+        <VideoDuration useStore={useStore} actions={actions} t={t} close={() => { setOpen(null) }} />
       </Menu>}
       <Menu open={open === 'references'} portal side="top" compact listClassName={css.parameterMenu}
         onClose={() => { setOpen(null) }}
-        anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} icon={<IconPaperclipOutlineRegular size={14} />}
-          expanded={open === 'references'} onClick={() => { setOpen(open === 'references' ? null : 'references') }}><span className={css.compactLabel}>{t('composer.references')}</span></ModeChip.Segment>}>
-        <VideoDock useStore={useStore} actions={actions} t={t} />
+        anchor={<ModeChip.Segment kind="param" label={t('composer.references')} icon={<IconPaperclipOutlineRegular size={14} />}
+          expanded={open === 'references'} onClick={() => { setOpen(open === 'references' ? null : 'references') }}>
+          <span className={css.compactLabel}>{t('composer.references')}</span>
+          {input.attachmentIds.length > 0 && <span>{input.attachmentIds.length}</span>}</ModeChip.Segment>}>
+        <VideoDock useStore={useStore} actions={actions} t={t} pickAttachments={() => {
+          setOpen(null)
+          pickAttachments(() => { actions.setUseImages(true) })
+        }} />
       </Menu>
       <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
     </ModeChip>

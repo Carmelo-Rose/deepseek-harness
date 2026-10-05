@@ -8,8 +8,8 @@
     - tab "Trajectory"
 - text: 生成一个竖屏视频：一只纸飞机穿过云层，6 秒，768p。 {{date}} {{clock}}
 - button "Copy"
-- status: Worked
-- button "Took {{duration}}"
+- status: Completed
+- button "Completed in {{duration}}"
 - article "Generate video":
   - text: 一只纸飞机穿过云层
   - status: Generated

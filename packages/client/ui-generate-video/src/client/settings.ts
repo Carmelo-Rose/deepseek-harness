@@ -8,7 +8,9 @@ export const ASPECT_RATIOS = ['landscape', 'portrait'] as const
 /** Resolutions supported by the configured MiniMax H3 tool. */
 export const RESOLUTIONS = ['480p', '768p', '1080p'] as const
 /** Composer template ids. */
-export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1'] as const
+export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
+/** Composer template ids. */
+export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1', ...PROMPT_TEMPLATE_IDS] as const
 
 /** One video composer template. */
 export type VideoTemplateId = typeof VIDEO_TEMPLATE_IDS[number]
