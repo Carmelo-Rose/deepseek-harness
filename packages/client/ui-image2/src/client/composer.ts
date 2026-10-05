@@ -480,7 +480,30 @@ export function apply(ctx: Context): void {
       const detail = typeof result.error.message === 'string' ? result.error.message.trim() : ''
       return { ok: false, message: detail === '' ? result.error.code : detail }
     }
+    // The carrier succeeded but the Host may still refuse the run; treating that
+    // as success would clear the draft and release its images with no job.
+    if (!result.value.ok) return { ok: false, message: t('submit.error.sessionNotFound') }
     return { ok: true }
+  }
+
+  /**
+   * Reader-facing text for a business refusal of an in-place job action.
+   * @param code - the Host's stable failure code.
+   * @returns the localized sentence the job card shows.
+   */
+  const jobFailureText = (code: 'session-not-found' | 'job-not-found' | 'slot-not-found'): string =>
+    t(code === 'job-not-found' ? 'job.error.jobNotFound'
+      : code === 'slot-not-found' ? 'job.error.slotNotFound'
+        : 'job.error.sessionNotFound')
+
+  /**
+   * Reader-facing text for a carrier-level failure of an in-place job action.
+   * @param error - the carrier's error; its message may be absent or blank.
+   * @returns the localized sentence the job card shows.
+   */
+  const transportFailureText = (error: { readonly code: string; readonly message?: unknown }): string => {
+    const detail = typeof error.message === 'string' ? error.message.trim() : ''
+    return t('job.error.failed', { reason: detail === '' ? error.code : detail })
   }
 
   // Image2 generates through its own Remote, not an LLM turn: taking focus
@@ -629,7 +652,8 @@ export function apply(ctx: Context): void {
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
         ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
-          if (!result.ok) throw new Error(result.error.code)
+          if (!result.ok) throw new Error(transportFailureText(result.error))
+          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
         }),
       saveTemplate,
       retrySlot: (
@@ -638,7 +662,8 @@ export function apply(ctx: Context): void {
         model?: Parameters<typeof ctx.remote.image2.retrySlot>[0]['model'],
       ) =>
         ctx.remote.image2.retrySlot({ sessionId, jobId, index, ...model === undefined ? {} : { model } }).then((result) => {
-          if (!result.ok) throw new Error(result.error.code)
+          if (!result.ok) throw new Error(transportFailureText(result.error))
+          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
         }),
       useAsReference: async (images: readonly ImageAttachmentRef[]) => {
         await attachImages(sessionId, images)

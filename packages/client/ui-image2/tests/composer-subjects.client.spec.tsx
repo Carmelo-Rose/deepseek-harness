@@ -84,7 +84,7 @@ function harness(options: {
     generationPrompt?: string
     images?: readonly unknown[]
   }) => Promise<{ ok: boolean; value?: unknown; error?: { code: string } }>>(
-    async () => ({ ok: true, value: { jobId: 'job-1' } }))
+    async () => ({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } }))
   const list = vi.fn(async () => ({
     ok: true,
     value: { ok: true, value: { items: options.history ?? [] } },
@@ -327,7 +327,7 @@ describe('composer subject wiring', () => {
       railImages.push(attachment('d1', 'hat.png')) // the failed send restores the rail
       bench.chip.endSubjectSend(['image2-subject-1'], false) // interceptor settles: not committed
       expect(bench.removeReferences).not.toHaveBeenCalled()
-      bench.generate.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-2' } })
+      bench.generate.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-2' } } })
       await bench.source().codec!.serialize('image2-subject-1', signal)
       await expect(bench.chip.submit(base)).resolves.toEqual({ ok: true })
       bench.chip.endSubjectSend(['image2-subject-1'], true)

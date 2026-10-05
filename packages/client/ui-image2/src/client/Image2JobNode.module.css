@@ -42,3 +42,10 @@
 .job[data-single] {
   max-width: 560px;
 }
+
+.error {
+  margin: 8px 0 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 1.6;
+}

@@ -61,6 +61,17 @@ export function Image2JobNode({
   const revealed = useRef(false)
   const [rerolling, setRerolling] = useState(false)
   const [saving, setSaving] = useState(false)
+  // The last in-place action refusal (a deleted history row, an expired
+  // Session); without it a retry or re-roll that the Host refused does nothing.
+  const [actionError, setActionError] = useState<string | null>(null)
+  const runAction = (action: Promise<void>): Promise<void> => {
+    setActionError(null)
+    return action.catch((error: unknown) => {
+      setActionError(error instanceof Error ? error.message : String(error))
+    })
+  }
+  const retry = (index: number, selection?: Image2ModelSelection): Promise<void> =>
+    runAction(selection === undefined ? retrySlot(jobId, index) : retrySlot(jobId, index, selection))
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
   const reading = status === 'running' ? 'running'
     : snapshot.stopped ? 'stopped'
@@ -96,7 +107,7 @@ export function Image2JobNode({
   // appearing.
   const reroll = (): void => {
     setRerolling(true)
-    void regenerate(jobId).finally(() => { setRerolling(false) })
+    void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
   }
 
   // A run the reader just started must be watchable. The Chat scrollport reads
@@ -164,10 +175,10 @@ export function Image2JobNode({
           // First settle unlocks slot actions; they stay through an in-place
           // retry so a sibling failure remains actionable while one slot runs.
           onRetry={slotActionsReady
-            ? (index: number) => { void retrySlot(jobId, index) }
+            ? (index: number) => { void retry(index) }
             : undefined}
           onRegenerate={slotActionsReady
-            ? (index: number) => { void retrySlot(jobId, index) }
+            ? (index: number) => { void retry(index) }
             : undefined}
           onUseAsReference={(images) => { void useAsReference(images) }}
           split={split}
@@ -175,12 +186,13 @@ export function Image2JobNode({
           jobModel={jobModel}
           onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
-              void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
+              void Promise.all(indices.map(async index => retry(index, selection)))
             }
             : undefined}
           t={t}
         />
       )}
+      {actionError !== null && <p className={jobCss.error} role="alert">{actionError}</p>}
       {snapshot.referenceModels !== undefined && (
         <ReferenceModelResults
           models={snapshot.referenceModels}

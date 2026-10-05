@@ -857,6 +857,18 @@ describe('Image2JobNode', () => {
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
   })
 
+  it('shows a refused in-place action and clears it on the next attempt', async () => {
+    const retrySlot = vi.fn<(jobId: string, index: number) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('这组图的记录已被删除，无法重试或重新生成'))
+      .mockResolvedValueOnce(undefined)
+    render(<Image2JobNode {...jobNode({ retrySlot }, 'completed')} />)
+    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('这组图的记录已被删除，无法重试或重新生成')
+    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+  })
+
   it('saves this run as an inspiration template, carrying its model and ratio', async () => {
     const saveTemplate = vi.fn(async () => undefined)
     render(<Image2JobNode {...jobNode({ saveTemplate }, 'completed')} />)
@@ -1981,7 +1993,7 @@ describe('composer inject closures', () => {
       ok: boolean
       value?: object
       error?: { code: string; message?: string }
-    }> => ({ ok: true, value: {} }))
+    }> => ({ ok: true, value: { ok: true, value: {} } }))
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
@@ -2204,14 +2216,26 @@ describe('composer inject closures', () => {
     expect(regenerate).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1' })
     retrySlot.mockResolvedValueOnce({ ok: false, error: { code: 'slot-not-found' } })
     await expect(face.retrySlot('job-1', 1)).rejects.toThrow('slot-not-found')
-    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } })
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
     // A downgrade retry forwards its model override; an ordinary retry omits it.
-    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } })
     await face.retrySlot('job-1', 1, { model: 'gpt-image-2.5', quality: 'standard' })
     expect(retrySlot).toHaveBeenLastCalledWith({
       sessionId: 's1', jobId: 'job-1', index: 1, model: { model: 'gpt-image-2.5', quality: 'standard' },
+    })
+    // A Host refusal inside a successful carrier reply reaches the card as a sentence.
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'slot-not-found' } } })
+    await expect(face.retrySlot('job-1', 1)).rejects.toThrow('这张图已不在记录中，无法重试')
+    regenerate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'job-not-found' } } })
+    await expect(face.regenerate('job-1')).rejects.toThrow('这组图的记录已被删除，无法重试或重新生成')
+    regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'transport', message: 'boom' } })
+    await expect(face.regenerate('job-1')).rejects.toThrow('操作失败：boom')
+    // The same refusal on Send keeps the draft instead of reporting success.
+    generate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'session-not-found' } } })
+    await expect(left.submit(request)).resolves.toEqual({
+      ok: false, message: 'Image2：会话已失效，请刷新页面后重新发送',
     })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
