@@ -309,6 +309,7 @@ export function ProductPipelineChip({
             kind="identity"
             label={t('chip.open.aria')}
             icon={<IconFolderOpenOutlineRegular />}
+            tag={t('chip.beta')}
             onClick={() => {
               setPanelOpen(true)
               setFocus(PRODUCT_PIPELINE_TOOL_ID)

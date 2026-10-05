@@ -39,6 +39,7 @@ export const zh = {
   // that reopens it. The visible text is the confirmed selection, never a
   // pending edit.
   'chip.label': '商品套图',
+  'chip.beta': '实验',
   'chip.open.aria': '打开商品套图设置',
   'chip.edit.aria': '编辑商品套图设置',
   'chip.close.aria': '退出商品套图',
@@ -166,6 +167,7 @@ export const en = {
   'prompt.parameters': 'Product parameters (parameters): {parameters}',
 
   'chip.label': 'Product set',
+  'chip.beta': 'Beta',
   'chip.open.aria': 'Open product-set settings',
   'chip.edit.aria': 'Edit product-set settings',
   'chip.close.aria': 'Exit product set',

@@ -31,6 +31,12 @@ export interface ModeChipSegmentProps {
   /** Act on the segment; omit for a segment that is only a label. */
   onClick?: () => void
   disabled?: boolean
+  /**
+   * Localized label of a small status tag after the text (for example the
+   * owning plugin's "Experimental"). It hides together with the text on a
+   * narrow row, so the glyph-only chip stays the same size.
+   */
+  tag?: string
 }
 
 /** Container props for the composer mode chip. */
@@ -67,7 +73,7 @@ export interface ModeChipExitProps {
   onClick: () => void
 }
 
-function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disabled }: ModeChipSegmentProps) {
+function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disabled, tag }: ModeChipSegmentProps) {
   const menu = expanded !== undefined
   return (
     <button
@@ -81,6 +87,7 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
     >
       {icon !== undefined && <span className={css.icon}>{icon}</span>}
       {children !== undefined && <span className={css.text}>{children}</span>}
+      {tag !== undefined && <span className={css.tag}>{tag}</span>}
       {menu && <IconChevronDownOutlineRegular className={clsx(css.chevron, expanded && css.chevronOpen)} />}
     </button>
   )

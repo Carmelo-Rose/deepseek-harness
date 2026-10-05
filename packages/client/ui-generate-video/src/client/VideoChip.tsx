@@ -64,7 +64,7 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
   if (!active) return (
     <ModeChip>
       <ModeChip.Segment kind="identity" label={t('composer.open')} icon={<IconVideoPromptOutlineRegular size={14} />}
-        onClick={() => { setFocus(VIDEO_TOOL_ID) }}>{t('title')}</ModeChip.Segment>
+        tag={t('composer.beta')} onClick={() => { setFocus(VIDEO_TOOL_ID) }}>{t('title')}</ModeChip.Segment>
     </ModeChip>
   )
 

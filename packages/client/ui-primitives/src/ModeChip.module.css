@@ -100,6 +100,19 @@
   white-space: nowrap;
 }
 
+/* Status tag beside the label: smaller than `Tag` so it fits the 24px segment,
+   same info tint so it reads as the plugin manager's beta tag does. */
+.tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 10px;
+  line-height: 14px;
+}
+
 .chevron {
   display: inline-flex;
   flex: none;
@@ -169,7 +182,9 @@
 
 @container (max-width: 380px) {
   .segment.identity:has(.icon) .text,
-  .segment.target:has(.icon) .text {
+  .segment.target:has(.icon) .text,
+  .segment.identity:has(.icon) .tag,
+  .segment.target:has(.icon) .tag {
     display: none;
   }
 }

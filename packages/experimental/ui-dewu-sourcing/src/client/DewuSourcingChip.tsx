@@ -80,6 +80,7 @@ export function DewuSourcingChip({
           kind="identity"
           label={t('chip.open.aria')}
           icon={<IconFunnelOutlineRegular size={14} />}
+          tag={t('chip.beta')}
           onClick={() => { setFocus(DEWU_SOURCING_TOOL_ID) }}
         >
           {t('chip.label')}

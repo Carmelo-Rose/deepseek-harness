@@ -1,6 +1,7 @@
 /** Simplified Chinese dictionary (key-set source of truth). */
 export const zh = {
   'title': '生成视频',
+  'composer.beta': '实验',
   'running': '生成中',
   'waiting': '视频生成通常需要几分钟。你可以切换到其他会话，完成后回到这里播放或下载。',
   'ready': '已生成',
@@ -100,6 +101,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English dictionary, checked against the Chinese key set. */
 export const en: Record<GenerateVideoKey, string> = {
   'title': 'Generate video',
+  'composer.beta': 'Beta',
   'running': 'Generating',
   'waiting': 'Video generation usually takes a few minutes. You can switch to another chat and return here to play or download the result.',
   'ready': 'Generated',

@@ -3,6 +3,7 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'chip.label': '1688 筛款',
+  'chip.beta': '实验',
   'chip.open.aria': '打开 1688 筛款',
   'chip.close.aria': '退出 1688 筛款',
   'placeholder': '粘贴 1688 店铺、目录或商品链接，每行一条',
@@ -66,6 +67,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'chip.label': '1688 sourcing',
+  'chip.beta': 'Beta',
   'chip.open.aria': 'Open 1688 sourcing',
   'chip.close.aria': 'Exit 1688 sourcing',
   'placeholder': 'Paste 1688 shop, catalog, or product URLs, one per line',
