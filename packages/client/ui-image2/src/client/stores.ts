@@ -19,7 +19,7 @@ export interface Image2ModeState {
   includeReferenceModels: boolean
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
-  /** Edge finish for templates carrying `edgeMasters`; `auto` asks the Host to look at the product photo. */
+  /** Edge finish for templates carrying `edgeMasters`; the user picks it, there is no auto detection. */
   edgeMode: Image2EdgeMode
   historyOpen: boolean
   /** Whether the template manage dialog is showing. */
@@ -60,7 +60,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       includeReferenceModels: false,
       aspectRatio: '9:16',
       variants: 1,
-      edgeMode: 'auto',
+      edgeMode: 'fringe',
       historyOpen: false,
       templatesOpen: false,
       generated: false,
@@ -80,7 +80,8 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // (from when the switch defaulted on / was left checked) does not rehydrate
     // as on — fresh sessions start with the switch off.
     // v7: `edgeMode` joined the shape; a v6 blob would rehydrate without it.
-    persist: 'dsh.image2.mode.v7',
+    // v8: `auto` left `edgeMode`; a v7 blob could rehydrate it.
+    persist: 'dsh.image2.mode.v8',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = model },

@@ -30,11 +30,14 @@ export const IMAGE2_TEMPLATE_IDS = [
 /** One Image2 template id. */
 export type Image2TemplateId = (typeof IMAGE2_TEMPLATE_IDS)[number]
 
-/** The composer's edge choice: a fixed finish, or detect it from the product photo. */
-export type Image2EdgeMode = 'auto' | Image2EdgeStyle
+/**
+ * The composer's edge choice. Always a fixed finish the user picks: detecting
+ * it from the product photo proved unreliable, so the chip offers no auto mode.
+ */
+export type Image2EdgeMode = Image2EdgeStyle
 
 /** Edge choices in the order the chip's edge menu presents them. */
-export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = ['auto', ...IMAGE2_EDGE_STYLES]
+export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = IMAGE2_EDGE_STYLES
 
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
