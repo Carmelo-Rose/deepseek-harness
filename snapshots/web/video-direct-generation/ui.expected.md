@@ -50,7 +50,8 @@
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Switch tool"
 - button "Generate video" [disabled]
-- button "Choose video template": Templates
+- button "Generation template": General
+- button "Choose video template": Shot illustrations
 - button "Orientation": Portrait
 - button "Video resolution": 768p
 - button "Video duration": {{duration}}
