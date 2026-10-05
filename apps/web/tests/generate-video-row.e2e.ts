@@ -76,7 +76,9 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
     expect(response.headers.get('content-type')).toBe('video/mp4')
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(VIDEO)
 
-    const snapshot = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd))
+    // Keep the chosen duration literal; only the measured run time is tokenized.
+    const snapshot = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd, { keepDurations: true }))
+      .replace(/(Completed in )[^"\n]+/g, '$1{{duration}}')
       .replace(/\b\d{1,2}\/\d{1,2}(?= \{\{clock\}\})/g, '{{date}}')
       .replace(/\{\{date\}\} (?=\{\{clock\}\} Ran for)/g, '')
       .split(SEED_ID).join('{{seededId}}')
