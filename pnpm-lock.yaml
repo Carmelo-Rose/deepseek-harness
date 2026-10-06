@@ -15836,6 +15836,9 @@ importers:
       '@deepseek-ai/dsh-llm-retry':
         specifier: workspace:*
         version: link:../../packages/llm/llm-retry
+      '@deepseek-ai/dsh-managed-workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspace/managed-workspaces
       '@deepseek-ai/dsh-mcp-client':
         specifier: workspace:*
         version: link:../../packages/mcp/mcp-client
