@@ -32,7 +32,7 @@ Three bundles fill the first shelf alongside the two existing styles: `hat-rainb
 
 **Group the picker with submenus.** Rejected because the menu primitive disables scrolling once any row carries a submenu, which a growing catalog needs.
 
-**Filter deliverables in the browser only.** Rejected because `product_set` and `/product-set` reach `run` directly; the client filter is the primary guard and the kernel check is the backstop.
+**Filter deliverables in the browser only.** Rejected because `product_set` and Remote `start` reach `run` directly; the client filter is the primary guard and the kernel check is the backstop.
 
 ## Consequences
 
