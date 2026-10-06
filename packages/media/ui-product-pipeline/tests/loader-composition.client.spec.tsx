@@ -97,7 +97,8 @@ const standard = {
 
 /** The chip's inject face as its props declare it, minus the hooks compartment the renderer binds. */
 type ChipInjected = Pick<
-  ProductPipelineChipProps, 'getCachedCandidates' | 'listCandidates' | 'listTemplates' | 'parameterHistory' | 'saveParameters' | 'setFocus'
+  ProductPipelineChipProps, 'getCachedCandidates' | 'listCandidates' | 'listTemplates' | 'parameterHistory' | 'saveParameters'
+  | 'capabilities' | 'uploadOriginals' | 'setFocus'
 >
 
 /**
@@ -108,7 +109,8 @@ type ChipInjected = Pick<
  * @returns the same face, narrowed to the declared member set.
  */
 function isChipInjected(face: Record<string, unknown>): face is ChipInjected {
-  const consumed = ['getCachedCandidates', 'listCandidates', 'listTemplates', 'parameterHistory', 'saveParameters', 'setFocus']
+  const consumed = ['getCachedCandidates', 'listCandidates', 'listTemplates', 'parameterHistory', 'saveParameters',
+    'capabilities', 'uploadOriginals', 'setFocus']
   return consumed.every(name => typeof face[name] === 'function')
 }
 

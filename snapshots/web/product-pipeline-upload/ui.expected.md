@@ -1,0 +1,43 @@
+- dialog "Product-set settings":
+  - strong: Product set
+  - button "Close the settings panel"
+  - button "Go up one folder"
+  - searchbox "Filter folders or product codes"
+  - button "Refresh the product-code list"
+  - radiogroup "Product code to generate":
+    - group "Upload originals":
+      - text: Upload originals
+      - paragraph: Enter the product code and choose originals (JPG/PNG, up to 3). Uploading the same code again replaces its originals.
+      - textbox "Product code":
+        - /placeholder: e.g. 62604171
+      - button "Choose images"
+      - button "Choose a folder"
+      - button "Upload" [disabled]
+      - status: Uploaded 1 originals
+    - radio "existing Has output Download the finished set of existing as a ZIP"
+    - text: existing Has output
+    - link "Download the finished set of existing as a ZIP":
+      - /url: api/product-pipeline/download?relativePath=%E4%B8%8A%E4%BC%A0%2F%E5%95%86%E5%93%81%2Fexisting
+      - text: Download
+    - radio "p9 Pending" [checked]
+    - text: p9 Pending
+  - tablist "Product-set settings views":
+    - tab "Generation settings" [selected]
+    - tab "Product parameters (optional)" [disabled]
+  - tabpanel "Generation settings":
+    - text: Deliverables
+    - radiogroup "Deliverables":
+      - radio "Main + SKU Main & SKU images only" [checked]
+      - strong: Main + SKU
+      - text: Main & SKU images only
+      - radio "Detail pages Detail pages only"
+      - strong: Detail pages
+      - text: Detail pages only
+      - radio "Complete set Main, SKU & detail"
+      - strong: Complete set
+      - text: Main, SKU & detail
+    - text: Detail template
+    - strong: No detail template needed
+  - status: p9 · Main + SKU
+  - button "Cancel"
+  - button "Fill the composer"

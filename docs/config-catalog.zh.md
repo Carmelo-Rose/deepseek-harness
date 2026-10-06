@@ -2689,7 +2689,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:112`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:121`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -2708,6 +2708,16 @@ export interface Config {
   detailRoot?: string
   /** Output directory naming under `detailRoot`; defaults to the source relative path. */
   outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * One of `browseFolders` that receives browser-uploaded originals as
+   * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
+   * omitted keeps originals read-only from `sourceRoot`.
+   */
+  uploadFolder?: string
+  /** Per-file upload ceiling in bytes. Defaults to 52428800 (50 MiB). */
+  maxUploadBytes?: number
+  /** Originals accepted for one uploaded product code. Defaults to 60. */
+  maxUploadFiles?: number
   /**
    * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
    * calls fail loud.

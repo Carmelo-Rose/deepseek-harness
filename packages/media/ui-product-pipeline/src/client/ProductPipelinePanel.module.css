@@ -332,6 +332,23 @@
   background: var(--dsw-alias-state-success-primary);
 }
 
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--dsw-alias-label-secondary);
+  text-decoration: none;
+}
+
+.download:hover,
+.download:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
 /* ---- Right pane: range cards and the template shelf. ---- */
 .cfgPane {
   display: flex;

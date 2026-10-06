@@ -31,6 +31,11 @@ Host kernel for product-set generation: give it one product folder and it valida
 | `listCandidates(request)` | With configured business folders, an empty request returns navigation metadata without filesystem access; `browseFolder` scans only that configured folder to a bounded depth. Without configured folders, an empty request scans `sourceRoot`. Product folders have an immediate `原图/` child and report whether their mapped output exists. Unconfigured selections and unavailable selected folders fail loud. |
 | `listTemplates(request)` | Returns verified, localized template choices, inline JPEG previews, paid/information page counts, the brand and category shelf each bundle declares, and the ranges it serves. Choices come back in authored shelf order, then each bundle's own `order`, then bundle id. Two bundles that label or order one shelf id differently fail the listing. Legacy bundles without a detail design remain callable but are hidden. |
 | `templateUsage({})` | Returns the configured tenant's template starts, first/last use times (Unix milliseconds), and catalog availability, ordered by descending use count. Current unused templates have zero starts and null times; removed templates retain their counters. |
+| `capabilities({})` | Returns the ZIP download route and, when `uploadFolder` is set, the upload route, upload folder, and per-file/per-product limits. The panel shows upload controls only when this reports them. |
+| `commitUpload(request)` | Replaces `<uploadFolder>/<code>/原图/` with one uploaded batch as a unit and returns the product path to select. Rejects an empty, oversized, or duplicate-stem batch, and a product whose set is generating in this Host, without touching the current originals. |
+| `discardUpload(request)` | Deletes an unfinished batch; `原图/` stays as it was. |
+
+On a Host with a Connection, the kernel also mounts two authenticated routes. `GET|HEAD /api/product-pipeline/download?relativePath=` streams the product's published `主图/`, `SKU/`, `images/`, and top-level files as a stored ZIP; recovery records, publish stages, and backups are excluded, and an unpublished product answers 404. With `uploadFolder` set, `POST /api/product-pipeline/upload?code=&uploadId=&name=` streams one JPG/JPEG/PNG into the hidden batch folder `<code>/.upload-<uploadId>/`; oversized files are cut off with 413 and leave nothing behind. Route errors name validation reasons only, never Host paths.
 
 Template usage is stored in the `product_template_usage` domain, keyed by `gatewayWorkspaceId` and `workflowId`; configure a distinct workspace id for each tenant. Every validated production run that includes detail pages records one start after acquiring a folder slot, before generation, even if generation later fails or is cancelled. A manual detail-page retry counts as another start; automatic page retries do not. Previews, main/SKU-only runs, requests rejected or cancelled before admission, and `testMode` do not count. New catalog templates need no statistics configuration. Collection begins with this feature and does not reconstruct older usage. Recording and querying require `storage-domain` and its provider; unavailable storage rejects the operation before generation. Counters share the configured storage instance and do not aggregate separate deployments.
 
@@ -61,6 +66,9 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `browseFolders` | `[]` | Ordered two-segment brand/business paths below `sourceRoot`. Only these folders are scanned and accepted for runs; empty keeps the flat picker. |
 | `detailRoot` | omitted | Absolute root of published 主图/SKU/images trees. First `run` fails loud when unset. |
 | `outputFolderLayout` | `relative` | `relative` publishes below the source-relative path. `flat` requires `browseFolders` and publishes each product directly below `detailRoot` as its code or code plus variant; a second source with the same output name is rejected before generation. |
+| `uploadFolder` | omitted | One of `browseFolders` that receives browser-uploaded originals as `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive; omitted keeps originals read-only from `sourceRoot` and the upload route unmounted. |
+| `maxUploadBytes` | `52428800` | Per-file upload ceiling in bytes (50 MiB). |
+| `maxUploadFiles` | `60` | Originals accepted in one uploaded batch. |
 | `comfyUrl` | omitted | ComfyUI base URL. |
 | `comfyTimeoutMs` | `600000` | Per-job ComfyUI budget (ms). |
 | `workflowsDir` | packaged `workflows/` | Directory of ComfyUI workflow JSON files. Runtime reads this path, never `process.cwd()`. |
@@ -99,7 +107,7 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
-The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml).
+The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml); [product-pipeline-cloud.cordis.yml](../../../examples/web-cordis/product-pipeline-cloud.cordis.yml) is its upload-and-download variant for Hosts without the shared drive, with ComfyUI and the cutout gateway reached through a loopback tunnel.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -116,6 +124,8 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 
 - **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
 - **User-mounted output drives** — a Host process can write to a mounted drive only from a Windows logon session that can access it. If the client unmounts the drive, listing or publishing fails; its cache directory is not a replacement output root.
+- **One shared upload folder** — every operator of an upload Host writes into the same `uploadFolder`, so uploading an existing code replaces its originals for everyone, as on the shared drive. Uploaded originals and published sets are never pruned.
+- **GPU exclusivity is per Host** — the WhiteField lock that drains cutouts first lives in this process. Two Hosts sharing one ComfyUI and cutout gateway (for example a LAN Host and a tunnelled cloud Host) do not see each other's work and can overlap on that GPU.
 - **Background tool is a separate Consumer** — long-running product-set work enters the agent loop only when `tool-product-pipeline` and `jobs` / `tool-jobs` are composed; `/product-set` remains a non-model Remote/slash path.
 - **No subject library** — paid slots omit `modelPairId`. A per-slot person master, or a paid portrait named by `identityFrom`, can supply an identity reference; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.

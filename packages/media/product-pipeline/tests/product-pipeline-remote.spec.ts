@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
+import { ProductFolderGate } from '../src/scheduler.ts'
 
 /** The Session members this suite drives: its identity and the job events it appends. */
 interface SessionStandIn {
@@ -134,7 +135,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities', 'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -363,13 +364,16 @@ describe('productPipeline Remote', () => {
       sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat', testMode: true,
     })
     fiber = mounted.fiber
-    const gate = (mounted.ctx.productPipeline as unknown as { folders: { run: (key: string) => unknown } }).folders
-    const run = vi.spyOn(gate, 'run')
-    await mounted.ctx.productPipeline.run({ relativePath: '品牌A/待制作/XM2606011/普通版', workflowId: 'hat-62604171-v1' })
-    const published = resolve(detailRoot, 'XM2606011-普通版')
-    expect(run.mock.calls.map(([key]) => key)).toEqual([
-      process.platform === 'win32' ? published.toLowerCase() : published,
-    ])
+    const run = vi.spyOn(ProductFolderGate.prototype, 'run')
+    try {
+      await mounted.ctx.productPipeline.run({ relativePath: '品牌A/待制作/XM2606011/普通版', workflowId: 'hat-62604171-v1' })
+      const published = resolve(detailRoot, 'XM2606011-普通版')
+      expect(run.mock.calls.map(([key]) => key)).toEqual([
+        process.platform === 'win32' ? published.toLowerCase() : published,
+      ])
+    } finally {
+      run.mockRestore()
+    }
   })
 
   it('returns navigation without accessing unavailable drives and scans only the selected business folder', async () => {
@@ -427,4 +431,92 @@ it('records the admitted parameter snapshot even when the caller changes its obj
     await ctx?.fiber.dispose()
     rmSync(sourceRoot, { recursive: true, force: true })
   }
+})
+
+describe('productPipeline uploads', () => {
+  const UPLOAD_ID = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  const UPLOAD_FOLDER = '上传/商品'
+  let root: string | undefined
+  let fiber: Awaited<ReturnType<Context['plugin']>> | undefined
+
+  afterEach(async () => {
+    if (fiber !== undefined) await fiber.dispose()
+    fiber = undefined
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+    root = undefined
+  })
+
+  async function uploadHost(): Promise<Awaited<ReturnType<typeof mount>>> {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
+    const mounted = await mount({
+      sourceRoot: join(root, 'source'),
+      detailRoot: join(root, 'detail'),
+      browseFolders: [UPLOAD_FOLDER],
+      uploadFolder: UPLOAD_FOLDER,
+      outputFolderLayout: 'flat',
+      maxUploadFiles: 3,
+    })
+    fiber = mounted.fiber
+    return mounted
+  }
+
+  function stage(name: string): void {
+    if (root === undefined) throw new Error('expected an upload root')
+    const staging = join(root, 'source', ...UPLOAD_FOLDER.split('/'), 'p1', `.upload-${UPLOAD_ID}`)
+    mkdirSync(staging, { recursive: true })
+    writeFileSync(join(staging, name), 'image')
+  }
+
+  it('offers upload controls only on upload Hosts', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
+    const driveOnly = await mount({ sourceRoot: root, detailRoot: root })
+    expect(driveOnly.ctx.productPipeline.capabilities({})).toEqual({ upload: null, downloadRoute: 'api/product-pipeline/download' })
+    expect(driveOnly.ctx.productPipeline.delivery).toBe('path')
+    await driveOnly.fiber.dispose()
+
+    const mounted = await uploadHost()
+    expect(mounted.ctx.productPipeline.capabilities({})).toEqual({
+      upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 52_428_800, maxFiles: 3 },
+      downloadRoute: 'api/product-pipeline/download',
+    })
+    expect(mounted.ctx.productPipeline.delivery).toBe('download')
+    expect(mounted.ctx.productPipeline.downloadHref(`${UPLOAD_FOLDER}/p1`))
+      .toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: `${UPLOAD_FOLDER}/p1` }).toString()}`)
+  })
+
+  it('commits a staged batch into a product the picker lists', async () => {
+    const mounted = await uploadHost()
+    stage('a.jpg')
+    await expect(mounted.ctx.productPipeline.commitUpload({ code: 'p1', uploadId: UPLOAD_ID }))
+      .resolves.toEqual({ ok: true, value: { relativePath: `${UPLOAD_FOLDER}/p1`, files: 1 } })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: UPLOAD_FOLDER })).resolves.toEqual({
+      ok: true,
+      value: { browseFolders: [UPLOAD_FOLDER], candidates: [{ relativePath: `${UPLOAD_FOLDER}/p1`, hasPublishedOutput: false }] },
+    })
+    await expect(mounted.ctx.productPipeline.commitUpload({ code: '../p1', uploadId: UPLOAD_ID }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('product code') as string } })
+  })
+
+  it('refuses to swap originals under a running product set', async () => {
+    const mounted = await uploadHost()
+    stage('a.jpg')
+    let release!: () => void
+    Reflect.set(mounted.ctx.productPipeline, 'runFolders', async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+    })
+    const running = mounted.ctx.productPipeline.run({ relativePath: `${UPLOAD_FOLDER}/p1`, workflowId: 'hat-62604171-v2' })
+    await expect(mounted.ctx.productPipeline.commitUpload({ code: 'p1', uploadId: UPLOAD_ID }))
+      .resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('generating') as string } })
+    release()
+    await running
+    await expect(mounted.ctx.productPipeline.commitUpload({ code: 'p1', uploadId: UPLOAD_ID }))
+      .resolves.toMatchObject({ ok: true })
+  })
+
+  it('rejects an upload folder outside browseFolders', async () => {
+    const uploadRoot = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
+    root = uploadRoot
+    expect(() => new ProductPipeline(new Context(), { sourceRoot: uploadRoot, browseFolders: ['a/b'], uploadFolder: 'c/d' }))
+      .toThrow(/uploadFolder must be one of browseFolders/)
+  })
 })

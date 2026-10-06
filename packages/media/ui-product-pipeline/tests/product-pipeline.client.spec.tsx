@@ -110,6 +110,9 @@ interface ChipOverrides {
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
   getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+  /** Defaults to a Host that never answers, which keeps the drive-only panel. */
+  capabilities?: ProductPipelineChipProps['capabilities']
+  uploadOriginals?: ProductPipelineChipProps['uploadOriginals']
 }
 
 /**
@@ -131,6 +134,8 @@ function renderChip(over: ChipOverrides = {}) {
     getCachedCandidates = () => CATALOG,
     parameterHistory = vi.fn(async () => []),
     saveParameters = vi.fn(),
+    capabilities = vi.fn(() => new Promise<never>(() => undefined)),
+    uploadOriginals = vi.fn(async () => { throw new Error('uploads are not enabled') }),
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -167,6 +172,8 @@ function renderChip(over: ChipOverrides = {}) {
       getCachedCandidates,
       parameterHistory,
       saveParameters,
+      capabilities,
+      uploadOriginals,
       setFocus: (id: string | null) => {
         setFocus(id)
         setFocusedId(id)
@@ -1111,4 +1118,83 @@ it('requests copy history for the selected brand and clears the selected product
   fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
   await waitFor(() => { expect(screen.queryByRole('button', { name: '历史版本' })).toBeNull() })
   expect(screen.getByRole('button', { name: '填入输入框' }).hasAttribute('disabled')).toBe(true)
+})
+
+describe('product-pipeline upload Hosts', () => {
+  afterEach(() => { cleanup() })
+
+  const UPLOAD_FOLDER = '上传/商品'
+  const UPLOAD_HOST = {
+    upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 1024 * 1024, maxFiles: 2 },
+    downloadRoute: 'api/product-pipeline/download',
+  }
+
+  it('uploads originals into the upload folder and selects the new product', async () => {
+    const before: ProductPipelineListCandidatesValue = {
+      browseFolders: [UPLOAD_FOLDER],
+      candidates: [{ relativePath: `${UPLOAD_FOLDER}/old`, hasPublishedOutput: true }],
+    }
+    const after: ProductPipelineListCandidatesValue = {
+      browseFolders: [UPLOAD_FOLDER],
+      candidates: [...before.candidates, { relativePath: `${UPLOAD_FOLDER}/p9`, hasPublishedOutput: false }],
+    }
+    const listCandidates = vi.fn(async (force?: boolean) => force === true ? after : before)
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async (_code, files, onProgress) => {
+      onProgress(files.length, files.length)
+      return `${UPLOAD_FOLDER}/p9`
+    })
+    renderChip({ getCachedCandidates: () => before, listCandidates, capabilities: async () => UPLOAD_HOST, uploadOriginals })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+
+    const box = await screen.findByRole('group', { name: '上传原图' })
+    const submit = within(box).getByRole('button', { name: '上传' })
+    expect(submit).toHaveProperty('disabled', true)
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p9' } })
+    const image = new File(['img'], 'a.jpg', { type: 'image/jpeg' })
+    const ignored = new File(['txt'], 'notes.txt', { type: 'text/plain' })
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [image, ignored] } })
+    expect(within(box).getByText('已选 1 张')).toBeTruthy()
+    fireEvent.click(submit)
+
+    await waitFor(() => { expect(radio('p9')).toHaveProperty('checked', true) })
+    expect(uploadOriginals).toHaveBeenCalledWith('p9', [image], expect.any(Function))
+    expect(listCandidates).toHaveBeenCalledWith(true, UPLOAD_FOLDER)
+    expect(within(box).getByText('已上传 1 张原图')).toBeTruthy()
+  })
+
+  it('names what blocks an upload and reports a failed batch', async () => {
+    const catalog: ProductPipelineListCandidatesValue = { browseFolders: [UPLOAD_FOLDER], candidates: [] }
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async () => { throw new Error('upload batch exceeds 2 files') })
+    renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+      capabilities: async () => UPLOAD_HOST,
+      uploadOriginals,
+    })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+    const box = await screen.findByRole('group', { name: '上传原图' })
+
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['x'.repeat(1024 * 1024 + 1)], 'big.png')] } })
+    expect(within(box).getByText('请先填写货号')).toBeTruthy()
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p1' } })
+    expect(within(box).getByText('「big.png」超过单张 1 MB 上限')).toBeTruthy()
+
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['x'], 'a.png')] } })
+    fireEvent.click(within(box).getByRole('button', { name: '上传' }))
+    expect(await within(box).findByRole('alert')).toHaveProperty('textContent', '上传失败：upload batch exceeds 2 files')
+  })
+
+  it('keeps the upload box off drive Hosts and links each published product to its ZIP', async () => {
+    renderChip({ capabilities: async () => ({ upload: null, downloadRoute: 'api/product-pipeline/download' }) })
+    openPanel()
+    const link = await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
+    expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: 'brand/456' }).toString()}`)
+    expect(link.hasAttribute('download')).toBe(true)
+    expect(screen.queryByRole('link', { name: /123/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: '上传原图' })).toBeNull()
+  })
 })

@@ -2019,6 +2019,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
     methods: [
       {
+        signature: 'downloadHref(relativePath: string): string',
+        description: 'Document-relative ZIP link for one product\'s published set.',
+        parameters: [{ name: 'relativePath', description: 'product path relative to `sourceRoot`.' }],
+        returns: 'the download route with its query.',
+      },
+      {
+        signature: '@Remote(\'capabilities\') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities',
+        description: 'Upload and download features for the browser panel.',
+        parameters: [{ name: '_request', description: 'empty request.' }],
+        returns: 'upload controls when `uploadFolder` is set, and the ZIP route.',
+      },
+      {
+        signature: '@Remote(\'commitUpload\') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>',
+        description: 'Replace one product\'s `原图/` with a finished upload batch.',
+        parameters: [{ name: 'request', description: 'product code and the batch id its files were posted with.' }],
+        returns: 'the product path to select, or a reason without Host paths.',
+      },
+      {
+        signature: '@Remote(\'discardUpload\') async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void>',
+        description: 'Drop an abandoned upload batch; `原图/` is left as it was.',
+        parameters: [{ name: 'request', description: 'product code and batch id.' }],
+      },
+      {
         signature: '@Remote(\'templateUsage\') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>',
         description: 'Read the configured tenant\'s counters, including unused current templates and retained removed templates.',
         parameters: [{ name: '_request', description: 'empty usage request; tenant identity comes from gatewayWorkspaceId.' }],
@@ -7043,6 +7066,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n}',
   },
   {
+    name: 'ProductPipelineCapabilities',
+    declaration: 'export interface ProductPipelineCapabilities {\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
+  },
+  {
+    name: 'ProductPipelineCapabilitiesRequest',
+    declaration: 'export interface ProductPipelineCapabilitiesRequest {\n}',
+  },
+  {
+    name: 'ProductPipelineCommitUploadResult',
+    declaration: 'export type ProductPipelineCommitUploadResult = ProductPipelineSuccess<ProductPipelineCommitUploadValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+  },
+  {
+    name: 'ProductPipelineCommitUploadValue',
+    declaration: 'export interface ProductPipelineCommitUploadValue {\n    readonly relativePath: string;\n    readonly files: number;\n}',
+  },
+  {
     name: 'ProductPipelineFailure',
     declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
   },
@@ -7109,6 +7148,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineSuccess',
     declaration: 'export interface ProductPipelineSuccess<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
+  },
+  {
+    name: 'ProductPipelineUploadBatchRequest',
+    declaration: 'export interface ProductPipelineUploadBatchRequest {\n    readonly code: string;\n    readonly uploadId: string;\n}',
+  },
+  {
+    name: 'ProductPipelineUploadCapability',
+    declaration: 'export interface ProductPipelineUploadCapability {\n    readonly folder: string;\n    readonly route: string;\n    readonly maxFileBytes: number;\n    readonly maxFiles: number;\n}',
   },
   {
     name: 'ProductTelemetryRecord',

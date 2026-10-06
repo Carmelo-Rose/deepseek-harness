@@ -10,7 +10,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
-import type { ProductPipelineListCandidatesValue, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
+import type {
+  ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+} from '@deepseek-ai/dsh-product-pipeline/types'
 import productPipelineRemote from '@deepseek-ai/dsh-product-pipeline/remote'
 import {
   ProductPipelineChip,
@@ -19,6 +21,7 @@ import {
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { en, zh } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
+import { uploadOriginals } from './upload.ts'
 
 export type { ProductPipelineKey } from './locales.ts'
 
@@ -43,6 +46,9 @@ export async function apply(ctx: Context): Promise<void> {
   const inflight = new Map<string, Promise<ProductPipelineListCandidatesValue>>()
   let templates: readonly ProductTemplateChoice[] | null = null
   let templatePending: Promise<readonly ProductTemplateChoice[]> | null = null
+  let capabilities: Promise<ProductPipelineCapabilities> | null = null
+  const remoteOf = (): TypertRemoteNamespace<'productPipeline'> =>
+    ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
 
   const fetchRemote = async (browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
@@ -108,6 +114,36 @@ export async function apply(ctx: Context): Promise<void> {
     },
     listCandidates,
     getCachedCandidates: (browseFolder?: string) => cached.get(browseFolder ?? '') ?? null,
+    capabilities: () => {
+      capabilities ??= Promise.resolve().then(() => remoteOf().capabilities({})).then((response) => {
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      })
+      // A failed read is retried on the next panel open instead of cached.
+      capabilities.catch(() => { capabilities = null })
+      return capabilities
+    },
+    uploadOriginals: async (code, files, onProgress) => {
+      const upload = (await listing.capabilities()).upload
+      if (upload === null) throw new Error('product-pipeline: uploads are not enabled')
+      return await uploadOriginals(upload, code, files, {
+        post: (url, file) => fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/octet-stream' },
+          body: file,
+        }),
+        commit: async (request) => {
+          const response = await remoteOf().commitUpload(request)
+          if (!response.ok) throw new Error(response.error.message)
+          if (!response.value.ok) throw new Error(response.value.error.message)
+          return response.value.value.relativePath
+        },
+        discard: async (request) => {
+          const response = await remoteOf().discardUpload(request)
+          if (!response.ok) throw new Error(response.error.message)
+        },
+      }, onProgress)
+    },
   }
 
   // Configured folder navigation does not scan the shared drive.

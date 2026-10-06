@@ -99,21 +99,45 @@ const OUTPUT_DIRECTORY_LABEL = '成品目录：'
  * @param publishedRoot - published detail tree, absent when nothing landed.
  * @returns the summary, plus the directory block when a tree was published.
  */
-function withOutputDirectory(summary: string, publishedRoot: string | undefined): string {
+function withOutputDirectory(summary: string, publishedRoot: string | undefined, download?: ProductSetDownload): string {
   if (publishedRoot === undefined || publishedRoot.trim() === '') return summary
+  if (download !== undefined) return [summary, withDownloadLink(download)].join('\n')
   return [summary, OUTPUT_DIRECTORY_LABEL, `\`\`\`${OUTPUT_DIRECTORY_FENCE}`, publishedRoot, '```'].join('\n')
+}
+
+/** Browser delivery of a published set on Hosts without a shared output drive. */
+export interface ProductSetDownload {
+  /** Document-relative ZIP route for the product. */
+  readonly href: string
+  /** Archive name shown as the link text, without `.zip`. */
+  readonly name: string
+}
+
+/** Label introducing the download link on upload Hosts. */
+const DOWNLOAD_LABEL = '成品下载：'
+
+/**
+ * The download line replacing the directory block: the published folder lives
+ * on the Host's own disk, which the operator cannot open.
+ * @param download - route and archive name for the product.
+ * @returns one Markdown line with the ZIP link.
+ */
+function withDownloadLink(download: ProductSetDownload): string {
+  return `${DOWNLOAD_LABEL}[${download.name}.zip](${download.href})（也可在商品套图面板对应货号上点「下载成品」）`
 }
 
 /**
  * Render a completed pipeline result for `job_output` and completion notices.
  * One or two short Chinese sentences — success, or what still failed after
  * in-run retries — followed by the published directory as a fenced, copyable
- * block whenever at least one branch published. Omits recovery directories,
- * staging paths, slot dumps, and per-main diagnostics.
+ * block whenever at least one branch published — or, on upload Hosts, by a
+ * ZIP download link instead. Omits recovery directories, staging paths, slot
+ * dumps, and per-main diagnostics.
  * @param result - settled product-pipeline run.
+ * @param download - ZIP link replacing the directory block on upload Hosts.
  * @returns UTF-8 text consumed by the jobs controller.
  */
-export function renderProductSetJobOutput(result: ProductPipelineResult): string {
+export function renderProductSetJobOutput(result: ProductPipelineResult, download?: ProductSetDownload): string {
   const imagesFailed = result.failedSlots.length > 0
     || result.recoveryRoot !== undefined
     || result.failedBranches.some(branch => branch.branch === 'images')
@@ -121,7 +145,7 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
     || result.failedBranches.some(branch => branch.branch === 'main')
   const skuFailed = result.failedBranches.some(branch => branch.branch === 'sku')
   if (!imagesFailed && !mainFailed && !skuFailed) {
-    return withOutputDirectory(`${result.relativePath} 套图已完成。`, result.publishedRoot)
+    return withOutputDirectory(`${result.relativePath} 套图已完成。`, result.publishedRoot, download)
   }
   const parts: string[] = []
   if (!mainFailed && !skuFailed && result.range !== 'images' && (result.mains.length > 0 || result.skus.length > 0)) {
@@ -140,7 +164,7 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
     const reasons = uniqueReasons([...fromSlots, ...fromBranch])
     parts.push(reasons.length === 0 ? '详情图没生成成功' : `详情图没生成成功：${reasons.join('；')}`)
   }
-  return withOutputDirectory(`${result.relativePath} ${parts.join('。')}。`, result.publishedRoot)
+  return withOutputDirectory(`${result.relativePath} ${parts.join('。')}。`, result.publishedRoot, download)
 }
 
 /**
@@ -149,6 +173,17 @@ export function renderProductSetJobOutput(result: ProductPipelineResult): string
  * @param _config - plugin configuration; schemastery has already applied every default.
  */
 export function apply(ctx: Context, _config: Config): void {
+  // Upload Hosts publish onto their own disk, so the operator gets a ZIP link
+  // instead of a directory they could never open.
+  const downloads = ctx.productPipeline.delivery === 'download'
+  const deliveryRule = downloads
+    ? 'When it carries a 成品下载 line, copy that line verbatim into your reply, as the last '
+      + 'thing you say: it is the only way the operator receives the files, so never rewrite the '
+      + 'link, and never replace it with prose. '
+    : 'When it carries a 成品目录 fenced block, copy '
+      + 'that block verbatim into your reply, as the last thing you say: the operator opens the '
+      + 'network drive by copying the path out of it, so never rewrite, shorten, translate, or '
+      + 'reformat the path, and never replace the block with prose. '
   ctx.tools.register(defineTool({
     name: 'product_set',
     description:
@@ -159,10 +194,9 @@ export function apply(ctx: Context, _config: Config): void {
       + 'and stop; a run can take many minutes. Failed detail pages retry up to three times inside '
       + 'the job; do not start another product_set for the same failure unless the user asks. '
       + 'You are notified in-session when the job finishes; then call job_output once and relay '
-      + 'that text in one or two short sentences. When it carries a 成品目录 fenced block, copy '
-      + 'that block verbatim into your reply, as the last thing you say: the operator opens the '
-      + 'network drive by copying the path out of it, so never rewrite, shorten, translate, or '
-      + 'reformat the path, and never replace the block with prose. Do not mention .dsh-images, '
+      + 'that text in one or two short sentences. '
+      + deliveryRule
+      + 'Do not mention .dsh-images, '
       + 'recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll '
       + 'job_output, do not sleep on the job, and do not set wait:true (the default wait is far '
       + 'shorter than a product-set).',
@@ -265,7 +299,9 @@ export function apply(ctx: Context, _config: Config): void {
           }).then(
             result => ({
               status: 'completed' as const,
-              result: renderProductSetJobOutput(result),
+              result: renderProductSetJobOutput(result, downloads
+                ? { href: ctx.productPipeline.downloadHref(relativePath), name: relativePath.split('/').at(-1) ?? relativePath }
+                : undefined),
               ...result.failedBranches.length > 0 || result.failedMain.length > 0 || result.failedSlots.length > 0
                 ? { detail: 'partial-success' }
                 : {},

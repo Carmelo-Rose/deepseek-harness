@@ -330,3 +330,59 @@ it('passes exactly the user-confirmed parameter snapshot to the background run',
   await ctx.jobs.wait(JobId(value.jobId), 10_000)
   run.mockRestore()
 })
+
+describe('product_set on upload Hosts', () => {
+  it('tells the model to relay a ZIP link instead of a Host directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-tool-product-upload-'))
+    const uploadCtx = new Context()
+    try {
+      mkdirSync(join(root, 'source', '上传', '商品', 'p1', '原图'), { recursive: true })
+      await uploadCtx.plugin(SystemPrompt)
+      await uploadCtx.plugin(ToolRuntime)
+      await uploadCtx.plugin(AttachmentStub)
+      await uploadCtx.plugin(ImageGenerationStub)
+      await uploadCtx.plugin(SessionRegistryStub)
+      await uploadCtx.plugin(LocalJobRegistry)
+      await uploadCtx.plugin(ToolJobs)
+      await uploadCtx.plugin(ProductPipeline, {
+        sourceRoot: join(root, 'source'),
+        detailRoot: join(root, 'detail'),
+        browseFolders: ['上传/商品'],
+        uploadFolder: '上传/商品',
+        outputFolderLayout: 'flat',
+        testMode: true,
+      })
+      await uploadCtx.plugin(ToolPlugin)
+
+      const schema = uploadCtx.tools.schemas().find(s => s.name === 'product_set')
+      expect(schema?.description).toContain('成品下载')
+      expect(schema?.description).not.toContain('成品目录')
+
+      const call = await uploadCtx.tools.execute({
+        signal: testToolSignal,
+        callId: ToolCallId(`call-${String(++callCounter)}`),
+        name: 'product_set',
+        arguments: { relativePath: '上传/商品/p1' },
+      })
+      const value = call.value as { jobId: string }
+      await uploadCtx.jobs.wait(JobId(value.jobId), 10_000)
+      const href = `api/product-pipeline/download?${new URLSearchParams({ relativePath: '上传/商品/p1' }).toString()}`
+      expect(uploadCtx.jobs.read(JobId(value.jobId)).result)
+        .toBe(`上传/商品/p1 套图已完成。\n成品下载：[p1.zip](${href})（也可在商品套图面板对应货号上点「下载成品」）`)
+    } finally {
+      await uploadCtx.fiber.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('renders the download line only when something was published', () => {
+    const download = { href: 'api/product-pipeline/download?relativePath=p1', name: 'p1' }
+    const settled = {
+      relativePath: 'p1', workflowId: 'hat-lookbook-v1', stagingRoot: '/tmp/stage',
+      warnings: [], mains: [], failedMain: [], skus: [], slots: [], failedSlots: [], failedBranches: [],
+    }
+    expect(renderProductSetJobOutput({ ...settled, publishedRoot: '/srv/detail/p1' }, download))
+      .toBe('p1 套图已完成。\n成品下载：[p1.zip](api/product-pipeline/download?relativePath=p1)（也可在商品套图面板对应货号上点「下载成品」）')
+    expect(renderProductSetJobOutput(settled, download)).toBe('p1 套图已完成。')
+  })
+})

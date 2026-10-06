@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-10-05-product-pipeline-upload-host.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-05-product-pipeline-upload-host.md
+/agent-note-product-pipeline-upload-hosts:
+  en: ed974e7ab615c89f
+  zh: 0e77ade2e18881c4
+/agent-note-product-pipeline-upload-hosts/problem:
+  en: 5fd398ffa33843c8
+  zh: 457e1b7935d00332
+/agent-note-product-pipeline-upload-hosts/decision:
+  en: 0c965a800f01310c
+  zh: f56c1da472dd00b6
+/agent-note-product-pipeline-upload-hosts/alternatives-considered:
+  en: 7056b4e7dd594562
+  zh: f45efff6ce2b58da
+/agent-note-product-pipeline-upload-hosts/consequences:
+  en: b3ee29641bf0d051
+  zh: 1643e7d31c7535ec
+/agent-note-product-pipeline-upload-hosts/testing:
+  en: 1a90f102e1c276fa
+  zh: 4177273b3483ac1a

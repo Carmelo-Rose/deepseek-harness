@@ -347,6 +347,33 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 
 ```ts cordis-catalog
 /**
+ * Document-relative ZIP link for one product's published set.
+ * @param relativePath - product path relative to `sourceRoot`.
+ * @returns the download route with its query.
+ */
+downloadHref(relativePath: string): string
+
+/**
+ * Upload and download features for the browser panel.
+ * @param _request - empty request.
+ * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+ */
+@Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
+
+/**
+ * Replace one product's `原图/` with a finished upload batch.
+ * @param request - product code and the batch id its files were posted with.
+ * @returns the product path to select, or a reason without Host paths.
+ */
+@Remote('commitUpload') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>
+
+/**
+ * Drop an abandoned upload batch; `原图/` is left as it was.
+ * @param request - product code and batch id.
+ */
+@Remote('discardUpload') async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void>
+
+/**
  * Read the configured tenant's counters, including unused current templates and retained removed templates.
  * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
  * @returns rows ordered by descending starts, then template id; unavailable storage rejects.

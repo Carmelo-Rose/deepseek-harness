@@ -212,6 +212,50 @@ export type ProductPipelineListCandidatesResult =
   | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
   | ProductPipelineRejected<ProductPipelineInvalidRequest>
 
+/** Empty request for the `capabilities` Remote operation. */
+export interface ProductPipelineCapabilitiesRequest {}
+
+/** Browser upload of originals, offered when the Host cannot share a source drive. */
+export interface ProductPipelineUploadCapability {
+  /** Configured browse folder that receives uploaded product codes. */
+  readonly folder: string
+  /** Document-relative route taking one original per POST. */
+  readonly route: string
+  /** Per-file ceiling in bytes. */
+  readonly maxFileBytes: number
+  /** Originals accepted for one product code. */
+  readonly maxFiles: number
+}
+
+/** Delivery features the panel offers for this Host. */
+export interface ProductPipelineCapabilities {
+  /** Upload controls, or null when originals come from the configured source drive. */
+  readonly upload: ProductPipelineUploadCapability | null
+  /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
+  readonly downloadRoute: string
+}
+
+/** One finished or abandoned upload batch. */
+export interface ProductPipelineUploadBatchRequest {
+  /** Product code folder under the upload folder. */
+  readonly code: string
+  /** Browser-chosen UUID shared by every file of the batch. */
+  readonly uploadId: string
+}
+
+/** A committed batch, ready to select in the picker. */
+export interface ProductPipelineCommitUploadValue {
+  /** Path relative to `sourceRoot`, as listed by `listCandidates`. */
+  readonly relativePath: string
+  /** Originals now in `原图/`. */
+  readonly files: number
+}
+
+/** Result returned by the `commitUpload` Remote operation. */
+export type ProductPipelineCommitUploadResult =
+  | ProductPipelineSuccess<ProductPipelineCommitUploadValue>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest>
+
 /** Data emitted when one product-set job begins. */
 export interface ProductPipelineJobStartEventData {
   /** Parameter snapshot supplied at admission; absent in historical events. */

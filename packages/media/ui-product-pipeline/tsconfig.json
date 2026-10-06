@@ -28,6 +28,9 @@
     },
     {
       "path": "../product-pipeline"
+    },
+    {
+      "path": "../../util/crypto"
     }
   ]
 }

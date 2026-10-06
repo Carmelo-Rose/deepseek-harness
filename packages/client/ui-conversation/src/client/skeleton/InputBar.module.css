@@ -284,19 +284,21 @@
    controls without drifting from the + control. */
 .tools {
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .modes {
   gap: 12px;
+  flex-wrap: wrap;
 }
 
-/* Composer tool chips. The inline count is capped in InputBar.tsx
-   (COMPOSER_TOOL_CHIP_LIMIT) so the row folds into an overflow menu instead
-   of wrapping the send button to a second line; a focused tool renders here
-   alone and may grow to the remaining width. */
+/* Composer tool chips stay in registration order and wrap within their group
+   when the left controls do not fit on one row. */
 .toolChips {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }

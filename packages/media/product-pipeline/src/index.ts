@@ -25,6 +25,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { flatProductOutputName, listProductCandidates } from './candidates.ts'
+import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
@@ -34,6 +35,10 @@ import {
   assertTemplateServesRange, listProductTemplates, loadProductTemplate, validateTemplateBundle,
 } from './template.ts'
 import { runProductSet } from './pipeline.ts'
+import {
+  assertProductCode, assertUploadId, commitUploadedOriginals, DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_FILES,
+  discardUploadedOriginals, handleProductUploadHttp, PRODUCT_UPLOAD_PATH, ProductUploadError, type ProductUploadLimits,
+} from './upload.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
@@ -60,6 +65,10 @@ import type {
   ProductPipelineCancelResult,
   ProductPipelineCancelValue,
   ProductPipelineCandidate,
+  ProductPipelineCapabilities,
+  ProductPipelineCapabilitiesRequest,
+  ProductPipelineCommitUploadResult,
+  ProductPipelineUploadBatchRequest,
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
   ProductPipelineJobEndEventData,
@@ -124,6 +133,16 @@ export interface Config {
   detailRoot?: string
   /** Output directory naming under `detailRoot`; defaults to the source relative path. */
   outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * One of `browseFolders` that receives browser-uploaded originals as
+   * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
+   * omitted keeps originals read-only from `sourceRoot`.
+   */
+  uploadFolder?: string
+  /** Per-file upload ceiling in bytes. Defaults to 52428800 (50 MiB). */
+  maxUploadBytes?: number
+  /** Originals accepted for one uploaded product code. Defaults to 60. */
+  maxUploadFiles?: number
   /**
    * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
    * calls fail loud.
@@ -208,6 +227,9 @@ export const Config: Schema<Config> = z.object({
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
+  uploadFolder: z.string().description('One of browseFolders that receives browser-uploaded originals as <code>/原图/. Omitted keeps originals read-only from sourceRoot.'),
+  maxUploadBytes: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_BYTES).description('Per-file upload ceiling in bytes.'),
+  maxUploadFiles: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_FILES).description('Originals accepted for one uploaded product code.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
@@ -242,6 +264,8 @@ export interface ResolvedConfig {
   readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
+  readonly uploadFolder: string | undefined
+  readonly upload: ProductUploadLimits
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
   readonly workflowsDir: string
@@ -310,11 +334,19 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (outputFolderLayout === 'flat' && browseFolders.length === 0) {
     throw new Error('product-pipeline: flat output requires browseFolders')
   }
+  if (config.uploadFolder !== undefined && !browseFolders.includes(config.uploadFolder)) {
+    throw new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
+  }
   return {
     sourceRoot: config.sourceRoot,
     browseFolders,
     detailRoot: config.detailRoot,
     outputFolderLayout,
+    uploadFolder: config.uploadFolder,
+    upload: {
+      maxFileBytes: config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
+      maxFiles: config.maxUploadFiles ?? DEFAULT_MAX_UPLOAD_FILES,
+    },
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
@@ -445,25 +477,36 @@ function candidateOutputName(folder: string, productPath: string, layout: 'relat
  */
 function resolveRunFolders(request: ProductPipelineRequest, config: ResolvedConfig): ProductRunFolders {
   const sourceFolder = validateRequest(request, config.sourceRoot)
+  return { sourceFolder, ...resolveOutputFolder(request.relativePath, config) }
+}
+
+/** Map a source-relative product path to its published folder below `detailRoot`. */
+function resolveOutputFolder(
+  relativePath: string, config: ResolvedConfig,
+): Omit<ProductRunFolders, 'sourceFolder'> {
   if (config.detailRoot === undefined || config.detailRoot.length === 0) {
     throw new Error('product-pipeline: detailRoot is not configured')
   }
-  let outputName = request.relativePath
+  let outputName = relativePath
   if (config.browseFolders.length > 0) {
-    const segments = request.relativePath.split('/')
+    const segments = relativePath.split('/')
     if (segments.some(segment => segment === '' || segment === '.' || segment === '..'
       || segment.includes('\\') || segment.includes(':'))) {
       throw new Error('product-pipeline: relativePath must use safe source folder segments')
     }
-    const folder = config.browseFolders.find(candidate => request.relativePath.startsWith(`${candidate}/`))
+    const folder = config.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
     if (folder === undefined) throw new Error('product-pipeline: relativePath is outside browseFolders')
-    outputName = candidateOutputName(folder, request.relativePath.slice(folder.length + 1), config.outputFolderLayout)
+    outputName = candidateOutputName(folder, relativePath.slice(folder.length + 1), config.outputFolderLayout)
   }
   return {
-    sourceFolder,
     detailFolder: resolveContained(config.detailRoot, outputName, 'detailRoot'),
     outputName,
   }
+}
+
+/** Case-folded on Windows so `A/123` and `a/123` are one folder. */
+function folderKeyOf(folder: string): string {
+  return process.platform === 'win32' ? folder.toLowerCase() : folder
 }
 
 /** Coerce an unknown throw into an Error for Promise rejection. */
@@ -475,6 +518,18 @@ function asError(error: unknown): Error {
 interface LiveJob {
   readonly sessionId: string
   readonly controller: AbortController
+}
+
+/** The Connection Fetch registry this kernel mounts its upload and download routes on. */
+interface ProductPipelineConnection {
+  readonly fetch: {
+    register(route: {
+      readonly path: string
+      readonly methods: readonly ('GET' | 'HEAD' | 'POST')[]
+      readonly requestBody: 'buffered' | 'streaming'
+      readonly fetch: (request: Request) => Promise<Response>
+    }): () => Promise<void>
+  }
 }
 
 /** Request fields shared by Remote and slash-command callers. */
@@ -517,6 +572,8 @@ export class ProductPipeline extends Service {
   private readonly folders: ProductFolderGate
   private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
   private readonly jobTails = new Set<Promise<void>>()
+  /** In-flight runs per source folder; an upload commit must not swap `原图/` under one. */
+  private readonly activeSources = new Map<string, number>()
   private prototypeBank?: Promise<AnglePrototypeBank>
   private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
   private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
@@ -536,6 +593,7 @@ export class ProductPipeline extends Service {
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
     this.registerCommand()
+    this.registerRoutes()
     this.ctx.effect(() => async () => {
       for (const { controller } of this.liveJobs.values()) controller.abort()
       await Promise.all(this.jobTails)
@@ -544,6 +602,106 @@ export class ProductPipeline extends Service {
       if (this.parameterDomain !== undefined) await (await this.parameterDomain).close()
       if (this.usageDomain !== undefined) await (await this.usageDomain).close()
     }, 'productPipeline.jobsAndStorage')
+  }
+
+  /** How finished sets reach the operator: a shared-drive path, or a browser download on upload Hosts. */
+  get delivery(): 'path' | 'download' {
+    return this.resolved.uploadFolder === undefined ? 'path' : 'download'
+  }
+
+  /**
+   * Document-relative ZIP link for one product's published set.
+   * @param relativePath - product path relative to `sourceRoot`.
+   * @returns the download route with its query.
+   */
+  downloadHref(relativePath: string): string {
+    return `${PRODUCT_DOWNLOAD_PATH.slice(1)}?${new URLSearchParams({ relativePath }).toString()}`
+  }
+
+  /**
+   * Upload and download features for the browser panel.
+   * @param _request - empty request.
+   * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+   */
+  @Remote('capabilities')
+  capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities {
+    const folder = this.resolved.uploadFolder
+    return Object.freeze({
+      upload: folder === undefined ? null : Object.freeze({
+        folder,
+        route: PRODUCT_UPLOAD_PATH.slice(1),
+        maxFileBytes: this.resolved.upload.maxFileBytes,
+        maxFiles: this.resolved.upload.maxFiles,
+      }),
+      downloadRoute: PRODUCT_DOWNLOAD_PATH.slice(1),
+    })
+  }
+
+  /**
+   * Replace one product's `原图/` with a finished upload batch.
+   * @param request - product code and the batch id its files were posted with.
+   * @returns the product path to select, or a reason without Host paths.
+   */
+  @Remote('commitUpload')
+  async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult> {
+    try {
+      const target = this.uploadTarget(request.code)
+      const uploadId = assertUploadId(request.uploadId)
+      if (this.activeSources.has(folderKeyOf(target.folder))) {
+        throw new ProductUploadError('product-pipeline: this product set is generating; upload again after it finishes', 409)
+      }
+      const files = await commitUploadedOriginals(target.folder, uploadId, this.resolved.upload.maxFiles)
+      return success(Object.freeze({ relativePath: target.relativePath, files }))
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: error instanceof ProductUploadError ? error.message : 'product-pipeline: upload commit failed on the Host',
+      })
+    }
+  }
+
+  /**
+   * Drop an abandoned upload batch; `原图/` is left as it was.
+   * @param request - product code and batch id.
+   */
+  @Remote('discardUpload')
+  async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void> {
+    const target = this.uploadTarget(request.code)
+    await discardUploadedOriginals(target.folder, assertUploadId(request.uploadId))
+  }
+
+  /** Resolve an uploaded product code to its folder below `uploadFolder`. */
+  private uploadTarget(code: string): { folder: string; relativePath: string } {
+    const { sourceRoot, uploadFolder } = this.resolved
+    if (uploadFolder === undefined) throw new ProductUploadError('product-pipeline: uploads are not enabled')
+    if (sourceRoot === undefined || sourceRoot.length === 0) {
+      throw new ProductUploadError('product-pipeline: sourceRoot is not configured')
+    }
+    const relativePath = `${uploadFolder}/${assertProductCode(code)}`
+    return { folder: resolveContained(sourceRoot, relativePath, 'sourceRoot'), relativePath }
+  }
+
+  /** Mount the ZIP download route, and the upload route on upload Hosts, once a Connection exists. */
+  private registerRoutes(): void {
+    this.ctx.inject(['connection'], (scope) => {
+      const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_DOWNLOAD_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: request => handleProductDownloadHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
+      }), 'productPipeline.downloadRoute')
+      if (this.resolved.uploadFolder === undefined) return
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_UPLOAD_PATH,
+        methods: ['POST'],
+        requestBody: 'streaming',
+        fetch: request => handleProductUploadHttp({
+          productFolder: code => this.uploadTarget(code).folder,
+          limits: this.resolved.upload,
+        }, request),
+      }), 'productPipeline.uploadRoute')
+    })
   }
 
   /**
@@ -790,7 +948,22 @@ export class ProductPipeline extends Service {
         parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
       }),
     })
-    const { sourceFolder, detailFolder, outputName } = resolveRunFolders(request, this.resolved)
+    const folders = resolveRunFolders(request, this.resolved)
+    const sourceKey = folderKeyOf(folders.sourceFolder)
+    this.activeSources.set(sourceKey, (this.activeSources.get(sourceKey) ?? 0) + 1)
+    try {
+      return await this.runFolders(request, folders)
+    } finally {
+      const remaining = (this.activeSources.get(sourceKey) ?? 1) - 1
+      if (remaining === 0) this.activeSources.delete(sourceKey)
+      else this.activeSources.set(sourceKey, remaining)
+    }
+  }
+
+  private async runFolders(
+    request: ProductPipelineRequest,
+    { sourceFolder, detailFolder, outputName }: ProductRunFolders,
+  ): Promise<ProductPipelineResult> {
     this.validatePaidRange(request)
     if (this.resolved.outputFolderLayout === 'flat') {
       await this.assertUniqueCandidate(request.relativePath, outputName)
@@ -798,7 +971,7 @@ export class ProductPipeline extends Service {
     const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
     // Serialize on the resolved output folder, not the caller's spelling:
     // `a/123`, `a\123`, `a/./123` (and `A/123` on Windows) are one folder.
-    const folderKey = process.platform === 'win32' ? detailFolder.toLowerCase() : detailFolder
+    const folderKey = folderKeyOf(detailFolder)
     if (this.resolved.testMode) {
       return await this.folders.run(
         folderKey,

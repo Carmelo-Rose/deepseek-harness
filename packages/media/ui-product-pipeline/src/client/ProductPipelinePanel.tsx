@@ -13,17 +13,18 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
-  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
-  IconCloseOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
+  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineRange, ProductPipelineUploadCapability, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
 import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
+import { ProductUploadForm, type ProductUploadFormProps } from './ProductUploadForm.tsx'
 import css from './ProductPipelinePanel.module.css'
 
 /** The three choices the panel edits and the chip confirms as one. */
@@ -93,6 +94,12 @@ export interface ProductPipelinePanelProps {
   onConfirm: (selection: ProductPipelineSelection) => void | Promise<void>
   /** Read Host-backed revisions within the selected product's brand folder. */
   readParameterHistory: (request: ProductParameterHistoryRequest) => Promise<readonly ProductParameterHistory[]>
+  /** Upload controls on Hosts without the shared source drive; null hides them. */
+  upload: ProductPipelineUploadCapability | null
+  /** Post and commit one upload batch. */
+  onUpload: ProductUploadFormProps['onUpload']
+  /** Document-relative ZIP route for published sets; null hides the download links. */
+  downloadRoute: string | null
   /**
    * Discard the pending edits and leave the panel.
    * @param restoreFocus - true when the keyboard should return to the chip
@@ -116,9 +123,12 @@ export function ProductPipelinePanel({
   selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
-  panelRef, anchorRef, t, readParameterHistory,
+  panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
+  // An upload in flight holds the panel open: dismissing it would hide the
+  // batch's progress and failure while it keeps running.
+  const [uploadBusy, setUploadBusy] = useState(false)
   const [parameterDraft, setParameterDraft] = useState<ProductParametersDraft | null>(null)
   const [view, setView] = useState<'settings' | 'parameters'>('settings')
   const [saving, setSaving] = useState(false)
@@ -209,7 +219,7 @@ export function ProductPipelinePanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || enlarged !== null || saving) return
+      if (event.key !== 'Escape' || enlarged !== null || saving || uploadBusy) return
       if (replaceOpen) {
         setReplaceOpen(false)
         return
@@ -218,13 +228,13 @@ export function ProductPipelinePanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [enlarged, onDismiss, replaceOpen, saving])
+  }, [enlarged, onDismiss, replaceOpen, saving, uploadBusy])
 
   // An outside press dismisses, and a preview opened on top of the panel is
   // not "outside": while the lightbox is up the guard steps aside so clicking
   // the enlarged image does not tear the panel down behind it. The chip counts
   // as inside too — pressing it toggles the panel rather than dismissing it.
-  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving, () => { onDismiss(false) }, anchorRef)
+  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving && !uploadBusy, () => { onDismiss(false) }, anchorRef)
 
   const filtered = useMemo(() => {
     if (candidates === null) return null
@@ -339,6 +349,18 @@ export function ProductPipelinePanel({
           <span className={css.status}>
             <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
             {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
+            {candidate.hasPublishedOutput && downloadRoute !== null && (
+              <a
+                className={css.download}
+                href={`${downloadRoute}?${new URLSearchParams({ relativePath: candidate.relativePath }).toString()}`}
+                download
+                aria-label={t('picker.download.aria', { code: displayPath(candidate.relativePath) })}
+                onClick={(event) => { event.stopPropagation() }}
+              >
+                <IconDownloadOutlineRegular size={14} />
+                {t('picker.download')}
+              </a>
+            )}
           </span>
         </span>
       </label>
@@ -436,7 +458,7 @@ export function ProductPipelinePanel({
           type="button"
           className={css.iconButton}
           aria-label={t('panel.close')}
-          disabled={saving}
+          disabled={saving || uploadBusy}
           onClick={() => { onDismiss(true) }}
         >
           <IconCloseOutlineRegular size={14} />
@@ -480,6 +502,19 @@ export function ProductPipelinePanel({
           <div ref={codeListRef} className={css.codeList} tabIndex={-1}
             role={browseFolders.length > 0 && activeFolder === null ? 'navigation' : 'radiogroup'}
             aria-label={t(browseFolders.length > 0 && activeFolder === null ? 'picker.folders.aria' : 'picker.aria')}>
+            {upload !== null && activeFolder === upload.folder && (
+              <ProductUploadForm
+                capability={upload}
+                onUpload={onUpload}
+                onUploaded={(relativePath) => {
+                  onRefreshCandidates()
+                  setPath(relativePath)
+                }}
+                onBusyChange={setUploadBusy}
+                disabled={saving}
+                t={t}
+              />
+            )}
             {codeRows}
           </div>
         </section>
@@ -597,7 +632,7 @@ export function ProductPipelinePanel({
           </div>
         ) : (
           <>
-            <Button size="sm" variant="ghost" disabled={saving} onClick={() => { onDismiss(true) }}>
+            <Button size="sm" variant="ghost" disabled={saving || uploadBusy} onClick={() => { onDismiss(true) }}>
               {t('panel.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={missing !== null} onClick={fill}>

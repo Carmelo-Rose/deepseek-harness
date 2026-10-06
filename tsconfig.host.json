@@ -55,6 +55,7 @@
     "apps/web/tests/default-model.e2e.ts",
     "apps/web/tests/generate-video-row.e2e.ts",
     "apps/web/tests/product-pipeline-parameters.e2e.ts",
+    "apps/web/tests/product-pipeline-upload.e2e.ts",
     "apps/web/tests/video-direct-generation.e2e.ts",
     "apps/web/tests/model-menu-observer.e2e.ts",
     "apps/web/tests/hat-reference-remake.e2e.ts",

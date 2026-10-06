@@ -5,7 +5,7 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory,
+  ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
@@ -13,6 +13,7 @@ import { productSetUserMessage } from './prompt.ts'
 import {
   ProductPipelinePanel, type ProductPipelineSelection,
 } from './ProductPipelinePanel.tsx'
+import type { ProductUploadFormProps } from './ProductUploadForm.tsx'
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
 
@@ -31,6 +32,10 @@ export interface ProductPipelineCandidateListing {
   listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   /** Last successful listing, or `null` before the first fetch completes. */
   getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+  /** Upload and download features this Host offers; cached after the first read. */
+  capabilities: () => Promise<ProductPipelineCapabilities>
+  /** Post and commit one batch of originals; resolves the product path. */
+  uploadOriginals: ProductUploadFormProps['onUpload']
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -72,7 +77,8 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, setFocus, t,
+  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -100,6 +106,9 @@ export function ProductPipelineChip({
   // re-issue one by bumping the counter.
   const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
+  // Upload and download controls stay hidden until the Host says it offers
+  // them, and a Host that cannot answer simply keeps the drive-only panel.
+  const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -112,8 +121,11 @@ export function ProductPipelineChip({
   // The injected face is recreated by the slot host on its own schedule; the
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
-  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters }
+  const listing = useRef({
+    getCachedCandidates, listCandidates, listTemplates, parameterHistory,
+    saveParameters, capabilities, uploadOriginals,
+  })
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -121,6 +133,16 @@ export function ProductPipelineChip({
     if (!panelOpen) return
     setCodeRequest(current => current.seq === 0 ? { seq: 1, force: false } : current)
   }, [panelOpen])
+
+  useEffect(() => {
+    if (!panelOpen || hostCapabilities !== null) return
+    let cancelled = false
+    void listing.current.capabilities().then(
+      (next) => { if (!cancelled) setHostCapabilities(next) },
+      () => {},
+    )
+    return () => { cancelled = true }
+  }, [panelOpen, hostCapabilities])
 
   useEffect(() => {
     if (codeRequest.seq === 0) return
@@ -225,6 +247,8 @@ export function ProductPipelineChip({
   }, [])
 
   const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
+  const upload = useCallback<ProductUploadFormProps['onUpload']>(
+    (code, files, onProgress) => listing.current.uploadOriginals(code, files, onProgress), [])
 
   const confirm = async (selection: ProductPipelineSelection): Promise<void> => {
     const { relativePath } = selection
@@ -322,6 +346,9 @@ export function ProductPipelineChip({
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
           readParameterHistory={readParameterHistory}
+          upload={hostCapabilities?.upload ?? null}
+          onUpload={upload}
+          downloadRoute={hostCapabilities?.downloadRoute ?? null}
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}

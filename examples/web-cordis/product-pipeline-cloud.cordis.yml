@@ -1,0 +1,45 @@
+# Product-pipeline overlay for a Host that cannot mount the shared product
+# drive (a cloud `dsh web`). Operators upload originals from the panel; the
+# kernel keeps them under PRODUCT_SOURCE_ROOT/上传/商品/<code>/原图 and publishes
+# 主图/SKU/images under PRODUCT_DETAIL_ROOT/<code>, which the panel and the
+# completion message hand back as one ZIP. ComfyUI and the Toolbox cutout
+# gateway stay on the GPU machine and are reached through a loopback tunnel
+# (see product-pipeline-cloud.env.example). The Dewu, 1688 and luopan rows of
+# the LAN overlay need devices on the LAN and are deliberately absent.
+#
+# Web disables host `tool-jobs` so presets opt in. `product_set` starts
+# background work through `ctx.jobs` — re-enable the host row here.
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+  disabled: false
+
+- insert:
+    - id: product-pipeline
+      name: '@deepseek-ai/dsh-product-pipeline'
+      config:
+        sourceRoot: !!js process.env.PRODUCT_SOURCE_ROOT
+        detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
+        browseFolders:
+          - 上传/商品
+        uploadFolder: 上传/商品
+        outputFolderLayout: flat
+        comfyUrl: !!js process.env.COMFYUI_URL
+        gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
+        gatewayTokenEnv: TOOLBOX_TOKEN
+        # A cloud tenant counts template use apart from the LAN Host.
+        gatewayWorkspaceId: !!js process.env.PRODUCT_GATEWAY_WORKSPACE_ID || 'deepseek-harness-cloud'
+        # Defaults to the packaged bundle; point it at a writable copy when the
+        # install directory is read-only (auto-gold rewrites an overlay file there).
+        shadowsDir: !!js process.env.PRODUCT_SHADOWS_DIR || undefined
+        paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
+        testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
+        angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
+        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
+        angleVisionApiKeyEnv: ARK_API_KEY
+        angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
+        angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
+    - id: tool-product-pipeline
+      name: '@deepseek-ai/dsh-tool-product-pipeline'
+    - id: ui-product-pipeline
+      name: '@deepseek-ai/dsh-ui-product-pipeline'
