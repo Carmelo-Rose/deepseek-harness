@@ -308,6 +308,7 @@ export function Image2Chip({
         open={open === 'template'}
         portal
         side="top"
+        listClassName={css.templateMenu}
         selectedId={templateId ?? undefined}
         items={templateItems}
         footer={[
