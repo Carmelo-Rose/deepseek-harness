@@ -1,0 +1,77 @@
+---
+description: "从一条视频和文案制作本地参考剪辑。已发布剪辑和导入素材在重启后保留。Python 负责计时、剪接和自检，模型通过带时间码的画面选择动作。"
+kind: "package-reference"
+---
+# @deepseek-ai/dsh-script-cut
+
+[English](README.md) | 中文
+
+## 概述
+
+从一条视频和文案制作本地参考剪辑。已发布剪辑和导入素材在重启后保留。Python 负责计时、剪接和自检，模型通过带时间码的画面选择动作。
+
+## 目录
+
+- [使用](#use-this-package)
+- [实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用
+
+通过 `dsh web --patch` 加载[本地覆盖配置](../../../apps/cli/config/examples/script-cut/cordis.patch.yml)。将 `SCRIPT_CUT_SOURCE_ROOT` 设置为素材目录，安装 Python [依赖](skill/requirements.txt)、FFmpeg 和 FFprobe。`rootDir` 保存任务，`sourceRoots` 限定导入文件。`python`、`scriptsDir`、`timeoutMs`、`graceMs`、`outputBytes`、`maxSourceBytes`、`recentLimit` 和 `motionOnly` 控制执行。每个任务同时只运行一轮计算。渲染、自检或发布失败时保留已发布版本。恢复只切换当前指针，版本编号继续递增。
+
+-----
+
+<a id="understand-the-implementation"></a>
+## 实现
+
+<details>
+<summary>实现说明</summary>
+
+任务数据由 Host 保存；工具结果保存可重开的任务标识。模型选择与画面复核沿用打包的 skill，计算沿用 Python 脚本。审片界面从持久结果读取媒体和逐句数据。
+
+</details>
+
+-----
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [Media](../README.zh.md)
+- [Tools](../../../docs/cookbook/adding-a-tool.zh.md)
+- [Testing](../../../docs/testing.zh.md)
+
+-----
+
+<a id="model-experience"></a>
+## 模型体验
+
+间接通过 `dsh-tool-skill`、`script_cut` 和 `job_output`，展示阶段、选段、自检、缺口和已发布版本。
+
+#### KV Cache 影响
+
+任务状态本身不替换请求前缀；工具结果按正常会话记录追加。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- 运行时要求本机进程执行和本地文件。Edge TTS 需要联网。最近素材可跨本机用户的会话复用，审片和修改仍限定所属会话，中断的计算需要重试。机器检查通过不能替代画面复核。
+
+-----
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护说明</summary>
+
+无。
+
+</details>

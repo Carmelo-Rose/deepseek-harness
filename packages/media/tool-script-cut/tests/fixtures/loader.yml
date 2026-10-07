@@ -1,0 +1,10 @@
+- name: '@deepseek-ai/dsh-system-prompt'
+- name: '@deepseek-ai/dsh-tools'
+- name: '@deepseek-ai/dsh-skill'
+- name: '@deepseek-ai/dsh-subprocess-local'
+- name: '@deepseek-ai/dsh-jobs-local'
+- name: '@deepseek-ai/dsh-script-cut'
+  config:
+    rootDir: __ROOT__
+    sourceRoots: [__ROOT__]
+- name: '@deepseek-ai/dsh-tool-script-cut'

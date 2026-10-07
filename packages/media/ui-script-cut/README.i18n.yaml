@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/ui-script-cut/README.md
+/:
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-choose-a-video-enter-a-script-and-review-the-resulting-cut-inside-dsh-compare-preview-and-source-ranges-request-a-sentence-change-view-or-restore-prior-versions-and-download-the-reference-cut-kind-package-reference:
+  en: 86ea3967333f2f7f
+  zh: 25e907c589ec0b40
+/deepseek-ai-dsh-ui-script-cut:
+  en: 1e1c7bb1feb2bae3
+  zh: 9a1e40c3285ac7d4
+/deepseek-ai-dsh-ui-script-cut/summary:
+  en: cbc8c959b954b6c1
+  zh: 2519015a2c5f58ad
+/deepseek-ai-dsh-ui-script-cut/table-of-contents:
+  en: eb6ed279e78f8b65
+  zh: 9ff873768c53903d
+/deepseek-ai-dsh-ui-script-cut/use-this-package:
+  en: 98f4f4897a088db1
+  zh: 07e937e43aa3837e
+/deepseek-ai-dsh-ui-script-cut/understand-the-implementation:
+  en: 921d175e635c96bb
+  zh: 643957c229220358
+/deepseek-ai-dsh-ui-script-cut/further-exploration:
+  en: d37bc13354955ce1
+  zh: d9a5a2555d15678d
+/deepseek-ai-dsh-ui-script-cut/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context:
+  en: 0b3cea80a1e28103
+  zh: c1eb7eaebaee9e35
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees:
+  en: aba85eb667845e8e
+  zh: 4973448840fc7f58
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees/english-modification-message:
+  en: cb0de0daf4bd0323
+  zh: d0dbb5099a9e846a
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees/chinese-modification-message:
+  en: 3267e55097e983cd
+  zh: bf665ce0e4eed033
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/token-effect:
+  en: d4c8c5c35e538c27
+  zh: 7a8d735db64c406a
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/kv-cache-effect:
+  en: 235f5f74648627e1
+  zh: ac1a3783c2887a4b
+/deepseek-ai-dsh-ui-script-cut/known-limitations-and-deferred-work:
+  en: b534227201f21b3e
+  zh: 4d39936c7724dca7
+/deepseek-ai-dsh-ui-script-cut/known-limitations-and-deferred-work/dev-note:
+  en: 9fe26bef21dccdce
+  zh: ee04e1763b935eba

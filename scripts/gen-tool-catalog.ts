@@ -82,6 +82,7 @@ import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
+import * as ToolScriptCut from '../packages/media/tool-script-cut/src/index.ts'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import * as ToolLuopan from '@deepseek-ai/dsh-experimental-tool-luopan'
@@ -194,6 +195,13 @@ export interface ToolPackage {
  * guard proves it is exhaustive against the on-disk glob.
  */
 const TOOL_PACKAGES: ToolPackage[] = [
+  {
+    pkg: '@deepseek-ai/dsh-tool-script-cut', dir: 'tool-script-cut',
+    source: 'packages/media/tool-script-cut/src/index.ts',
+    requires: ['ctx.tools', 'ctx.scriptCut'], writes: ['tool/call', 'tool/result'],
+    async mount(ctx) { ctx.provide('scriptCut', {} as never); await ctx.plugin(ToolScriptCut) },
+    note: 'Selects source actions from timestamped images, renders isolated candidates, and publishes after machine checks and visual review.',
+  },
   {
     pkg: '@deepseek-ai/dsh-plugin-manager',
     dir: 'plugin-manager',

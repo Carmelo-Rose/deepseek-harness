@@ -2252,6 +2252,79 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'scriptCut',
+    summary: 'Local task owner; one live calculation or version mutation per task.',
+    description: 'Local task owner; one live calculation or version mutation per task. Completed versions survive restart, while unfinished stages become interrupted.',
+    methods: [
+      {
+        signature: 'async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>',
+        description: 'Create a task and import its video into persistent local storage.',
+        parameters: [{ name: 'request', description: 'video, script and explicit product roles.' }, { name: 'owner', description: 'session owning the task and background stages.' }, { name: 'signal', description: 'cancellation during intake.' }],
+        returns: 'the new task id.',
+      },
+      {
+        signature: 'async prepare(id: ScriptCutTaskId, owner: Agent): Promise<ScriptCutStarted>',
+        description: 'Index the imported source and measure the draft sentences in the background.',
+        parameters: [{ name: 'id', description: 'task to prepare or retry.' }, { name: 'owner', description: 'owning agent.' }],
+        returns: 'background handle and draft directory.',
+      },
+      {
+        signature: 'async render( id: ScriptCutTaskId, baseVersion: number, beatsJson: string, beatId: number | undefined, owner: Agent, observedStates?: Readonly<Record<string, string>>, ): Promise<ScriptCutStarted>',
+        description: 'Render a selected EDL into a fresh candidate without changing the current video.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'baseVersion', description: 'current version fence.' }, { name: 'beatsJson', description: 'sentence selections; task metadata is copied from the base EDL.' }, { name: 'beatId', description: 'required when editing an existing version; other sentences must remain equal.' }, { name: 'owner', description: 'owning agent.' }, { name: 'observedStates', description: 'additional visible states for first-version selection; existing role descriptions remain equal.' }],
+        returns: 'background handle and isolated candidate directory.',
+      },
+      {
+        signature: 'async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>',
+        description: 'Return the task\'s exact draft or candidate documents and timestamped image paths.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'published version or current candidate; omitted selects the draft before first render.' }],
+        returns: 'calculator documents, shot log and inspection images.',
+      },
+      {
+        signature: 'async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId, signal: AbortSignal): Promise<string>',
+        description: 'Generate a timestamped filmstrip through the trusted calculator without a shell command.',
+        parameters: [{ name: 'id', description: 'task whose imported source is inspected.' }, { name: 'start', description: 'source interval start in seconds.' }, { name: 'end', description: 'source interval end in seconds.' }, { name: 'owner', description: 'owning session.' }, { name: 'signal', description: 'cancellation while extracting images.' }],
+        returns: 'the generated image path for read_image.',
+      },
+      {
+        signature: 'async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Promise<string>',
+        description: 'Save model-authored source observations in the imported source\'s index.',
+        parameters: [{ name: 'id', description: 'task whose persistent source owns the shot log.' }, { name: 'markdown', description: 'timestamped actions and explicitly missing material.' }, { name: 'owner', description: 'owning session.' }],
+        returns: 'the saved shot-log path.',
+      },
+      {
+        signature: 'async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>',
+        description: 'Publish a machine-checked candidate after the model reviews both check images.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'candidate version actually inspected by the model.' }, { name: 'review', description: 'concrete visual findings from the sentence and cut-point images.' }, { name: 'owner', description: 'owning session.' }],
+        returns: 'the newly published review data.',
+      },
+      {
+        signature: 'async restore(id: ScriptCutTaskId, version: number, baseVersion: number, owner: SessionId): Promise<ScriptCutView>',
+        description: 'Restore a published version by moving the current pointer; no version files are overwritten.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'published target.' }, { name: 'baseVersion', description: 'current version fence.' }, { name: 'owner', description: 'owning session.' }],
+        returns: 'restored review data.',
+      },
+      {
+        signature: 'async stop(id: ScriptCutTaskId, owner: SessionId): Promise<void>',
+        description: 'Stop a task\'s calculation and wait for managed subprocess cleanup.',
+        parameters: [{ name: 'id', description: 'task to stop.' }, { name: 'owner', description: 'owning session.' }],
+        returns: 'resolves after cleanup; published video is retained.',
+      },
+      {
+        signature: 'async recent(owner: SessionId): Promise<ScriptCutRecent[]>',
+        description: 'List the local operator\'s reusable sources; review access remains session-owned.',
+        parameters: [{ name: 'owner', description: 'session allowed to reopen its own results.' }],
+        returns: 'newest source summaries, capped by recentLimit.',
+      },
+      {
+        signature: 'async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>',
+        description: 'Read published review data and task progress without changing version selection.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'optional published comparison version.' }],
+        returns: 'sentence ranges, checks, media routes and available versions.',
+      },
+    ],
+  },
+  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -7556,6 +7629,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
+  },
+  {
+    name: 'ScriptCutBeat',
+    declaration: 'export interface ScriptCutBeat {\n    readonly id: number;\n    readonly text: string;\n    readonly src: readonly [\n        number,\n        number\n    ];\n    readonly out: readonly [\n        number,\n        number\n    ];\n    readonly core: readonly [\n        number,\n        number\n    ] | null;\n    readonly speed: number;\n    readonly action: string;\n    readonly reason: string;\n    readonly support: string;\n    readonly gap: string;\n    readonly alt: readonly (readonly [\n        number,\n        number,\n        string\n    ])[];\n}',
+  },
+  {
+    name: 'ScriptCutCreateRequest',
+    declaration: 'export interface ScriptCutCreateRequest {\n    readonly sourcePath?: string;\n    readonly recentTask?: ScriptCutTaskId;\n    readonly script: string;\n    readonly states?: Readonly<Record<string, string>>;\n    readonly requirements?: string;\n}',
+  },
+  {
+    name: 'ScriptCutInspection',
+    declaration: 'export interface ScriptCutInspection {\n    readonly directory: string;\n    readonly edlJson: string;\n    readonly timingJson: string;\n    readonly selfcheckJson: string;\n    readonly shotlog: string;\n    readonly catalog: string[];\n    readonly checkImages: string[];\n}',
+  },
+  {
+    name: 'ScriptCutRecent',
+    declaration: 'export interface ScriptCutRecent {\n    readonly id: ScriptCutTaskId;\n    readonly sourceName: string;\n    readonly script: string;\n    readonly currentVersion: number;\n    readonly stage: string;\n    readonly canReview: boolean;\n}',
+  },
+  {
+    name: 'ScriptCutStarted',
+    declaration: 'export interface ScriptCutStarted {\n    readonly taskId: ScriptCutTaskId;\n    readonly jobId: JobId;\n    readonly directory: string;\n    readonly candidateVersion?: number;\n}',
+  },
+  {
+    name: 'ScriptCutTaskId',
+    declaration: 'export type ScriptCutTaskId = Branded<\'ScriptCutTaskId\'>;',
+  },
+  {
+    name: 'ScriptCutView',
+    declaration: 'export interface ScriptCutView {\n    readonly id: ScriptCutTaskId;\n    readonly sourceName: string;\n    readonly source: string;\n    readonly script: string;\n    readonly stage: string;\n    readonly error: string;\n    readonly jobId: string | null;\n    readonly currentVersion: number;\n    readonly selectedVersion: number;\n    readonly versions: readonly {\n        readonly version: number;\n        readonly createdAt: string;\n        readonly review: string;\n    }[];\n    readonly beats: readonly ScriptCutBeat[];\n    readonly checks: readonly {\n        readonly level: string;\n        readonly check: string;\n        readonly detail: string;\n    }[];\n    readonly media: {\n        readonly preview: string;\n        readonly source: string;\n        readonly reference: string;\n        readonly report: string;\n        readonly edl: string;\n    };\n}',
   },
   {
     name: 'SearchFileMatches',

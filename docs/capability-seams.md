@@ -302,6 +302,10 @@ flowchart LR
   svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
   pkg_client_ui_generate_video["client-ui-generate-video"]
   svc_videoPromptAnalysis["ctx.videoPromptAnalysis<br/>Shared video-analysis provider"]
+  pkg_script_cut["script-cut"]
+  svc_scriptCut["ctx.scriptCut<br/>Script-cut task runtime"]
+  pkg_tool_script_cut["tool-script-cut"]
+  pkg_ui_script_cut["ui-script-cut"]
   svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
   pkg_tool_product_pipeline["tool-product-pipeline"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
@@ -407,6 +411,7 @@ flowchart LR
   pkg_sandbox_ssh --> svc_sandbox
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
+  pkg_script_cut --> svc_scriptCut
   pkg_session --> svc_sessions
   pkg_session_log_deepseek --> svc_deepseekLlmApiExtensions
   pkg_session_persistence --> svc_sessionPersistence
@@ -544,6 +549,8 @@ flowchart LR
   svc_sandboxPolicy --> pkg_bash_sandbox
   svc_sandboxPolicy --> pkg_fs_sandbox
   svc_sandboxPolicy --> pkg_terminal_bash
+  svc_scriptCut --> pkg_tool_script_cut
+  svc_scriptCut --> pkg_ui_script_cut
   svc_sessionPersistence --> pkg_agent_loop
   svc_sessionPersistence --> pkg_hooks_claude_code
   svc_sessionPersistence --> pkg_hooks_codex
@@ -734,6 +741,7 @@ flowchart LR
 | `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | Scheduled vendor image-model maintenance announcements; Image2 reads observations, and the monitor rejects matching generation routes through admission. |
 | `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns. |
 | `ctx.videoPromptAnalysis` | `core` | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tool-generate-video`](../packages/media/tool-generate-video) | - | Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning. |
+| `ctx.scriptCut` | `core` | [`script-cut`](../packages/media/script-cut) | - | [`tool-script-cut`](../packages/media/tool-script-cut), [`ui-script-cut`](../packages/media/ui-script-cut) | - | Runs local video calculators and retains reviewed versions for native sentence review. |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 

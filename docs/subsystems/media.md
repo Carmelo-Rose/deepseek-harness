@@ -439,6 +439,120 @@ async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 
 Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
 
+<a id="ctxscriptcut--scriptcutruntime"></a>
+
+### `ctx.scriptCut` — `ScriptCutRuntime`
+
+Local task owner; one live calculation or version mutation per task. Completed versions survive restart, while unfinished stages become interrupted.
+
+```ts cordis-catalog
+/**
+ * Create a task and import its video into persistent local storage.
+ * @param request - video, script and explicit product roles.
+ * @param owner - session owning the task and background stages.
+ * @param signal - cancellation during intake.
+ * @returns the new task id.
+ */
+async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>
+
+/**
+ * Index the imported source and measure the draft sentences in the background.
+ * @param id - task to prepare or retry.
+ * @param owner - owning agent.
+ * @returns background handle and draft directory.
+ */
+async prepare(id: ScriptCutTaskId, owner: Agent): Promise<ScriptCutStarted>
+
+/**
+ * Render a selected EDL into a fresh candidate without changing the current video.
+ * @param id - owning task.
+ * @param baseVersion - current version fence.
+ * @param beatsJson - sentence selections; task metadata is copied from the base EDL.
+ * @param beatId - required when editing an existing version; other sentences must remain equal.
+ * @param owner - owning agent.
+ * @param observedStates - additional visible states for first-version selection; existing role descriptions remain equal.
+ * @returns background handle and isolated candidate directory.
+ */
+async render( id: ScriptCutTaskId, baseVersion: number, beatsJson: string, beatId: number | undefined, owner: Agent, observedStates?: Readonly<Record<string, string>>, ): Promise<ScriptCutStarted>
+
+/**
+ * Return the task's exact draft or candidate documents and timestamped image paths.
+ * @param id - owning task.
+ * @param owner - owning session.
+ * @param version - published version or current candidate; omitted selects the draft before first render.
+ * @returns calculator documents, shot log and inspection images.
+ */
+async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>
+
+/**
+ * Generate a timestamped filmstrip through the trusted calculator without a shell command.
+ * @param id - task whose imported source is inspected.
+ * @param start - source interval start in seconds.
+ * @param end - source interval end in seconds.
+ * @param owner - owning session.
+ * @param signal - cancellation while extracting images.
+ * @returns the generated image path for read_image.
+ */
+async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId, signal: AbortSignal): Promise<string>
+
+/**
+ * Save model-authored source observations in the imported source's index.
+ * @param id - task whose persistent source owns the shot log.
+ * @param markdown - timestamped actions and explicitly missing material.
+ * @param owner - owning session.
+ * @returns the saved shot-log path.
+ */
+async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Promise<string>
+
+/**
+ * Publish a machine-checked candidate after the model reviews both check images.
+ * @param id - owning task.
+ * @param version - candidate version actually inspected by the model.
+ * @param review - concrete visual findings from the sentence and cut-point images.
+ * @param owner - owning session.
+ * @returns the newly published review data.
+ */
+async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>
+
+/**
+ * Restore a published version by moving the current pointer; no version files are overwritten.
+ * @param id - owning task.
+ * @param version - published target.
+ * @param baseVersion - current version fence.
+ * @param owner - owning session.
+ * @returns restored review data.
+ */
+async restore(id: ScriptCutTaskId, version: number, baseVersion: number, owner: SessionId): Promise<ScriptCutView>
+
+/**
+ * Stop a task's calculation and wait for managed subprocess cleanup.
+ * @param id - task to stop.
+ * @param owner - owning session.
+ * @returns resolves after cleanup; published video is retained.
+ */
+async stop(id: ScriptCutTaskId, owner: SessionId): Promise<void>
+
+/**
+ * List the local operator's reusable sources; review access remains session-owned.
+ * @param owner - session allowed to reopen its own results.
+ * @returns newest source summaries, capped by recentLimit.
+ */
+async recent(owner: SessionId): Promise<ScriptCutRecent[]>
+
+/**
+ * Read published review data and task progress without changing version selection.
+ * @param id - owning task.
+ * @param owner - owning session.
+ * @param version - optional published comparison version.
+ * @returns sentence ranges, checks, media routes and available versions.
+ */
+async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>
+```
+
+Types: [Agent](core.md) · [SessionId](core.md)
+
+Source: [`packages/media/script-cut/src/index.ts`](../../packages/media/script-cut/src/index.ts)
+
 <a id="ctxvideogeneration--videogenerationservice"></a>
 
 ### `ctx.videoGeneration` — `VideoGenerationService`

@@ -1,0 +1,52 @@
+/** Localized script-cut intake and review copy. */
+export const zh = {
+  label: '按文案剪辑', close: '关闭', start: '填入输入框', source: '选择新视频', recent: '最近素材', script: '文案', roles: '商品角色（可选）', requirements: '补充要求（可选）',
+  upload: '请先选择一条视频', selected: '已选择视频', review: '审片', open: '打开审片', preview: '样片', original: '原素材', version: '版本', current: '当前版本',
+  compare: '查看旧版', restore: '恢复这个版本', modify: '修改这句', edit: '补充修改要求（可选）', submit: '填入输入框', cancel: '取消',
+  removeVideo: '移除视频', draftHint: '填入后可继续编辑，点击发送才开始剪辑',
+  'draft.occupied': '请先处理主输入框中已有的内容，或等待提交完成', 'draft.unavailable': '暂时无法填入输入框，请重新打开任务后重试',
+  intent: '修改方式', 'intent.replace': '换个动作', 'intent.match': '更贴合文案', 'intent.extend': '延长片段', 'intent.shorten': '缩短片段',
+  useCandidate: '用这个片段', selectedCandidate: '已选择原片 {start}–{end} 秒',
+  'request.replace': '为这句换一个动作，从原素材重新选段。', 'request.match': '重新选段，使动作更贴合这句文案；素材不支持时明确说明缺口。',
+  'request.extend': '适当延长这句片段，保留完整动作并检查文案时长。', 'request.shorten': '适当缩短这句片段，保留动作核心并检查文案时长。',
+  'request.candidate': '使用已展示的候选原片片段：{start}–{end} 秒。',
+  play: '播放这句', clip: '原片选段', core: '动作核心', context: '前后多看', alternatives: '其他候选', reason: '选择理由', action: '动作', gap: '素材缺口',
+  checks: '自检结果', reference: '下载参考剪辑', report: '下载剪辑记录', edl: '下载剪辑表', stop: '停止', retry: '重试', empty: '这里会显示完成的剪辑', failed: '暂时无法读取剪辑结果',
+  range: '{start}–{end} 秒', candidate: '{start}–{end} 秒 · {reason}',
+  failureDetails: '查看本轮问题',
+  'stage.created': '任务已创建', 'stage.indexing': '建档中', 'stage.timing': '计时中', 'stage.selecting': '选段中', 'stage.rendering': '剪接中', 'stage.checking': '自检中', 'stage.reviewing': '画面复核中', 'stage.ready': '可审片', 'stage.failed': '本轮未完成，上一版仍可播放', 'stage.stopped': '已停止，上一版仍可播放', 'stage.interrupted': '上次处理已中断，可重试',
+  'request.create': '使用 script-cut skill 和 script_cut 工具，按文案选动作并完成参考剪辑。正常流程直接出样片，仅关键信息不清楚时补问。文案：{script}\n商品角色：{roles}\n补充要求：{requirements}\n{source}',
+  'request.recent': '复用最近任务的原素材，recentTask={id}',
+  'request.file': '原素材为本条消息附带的视频，只处理一条素材。',
+  'request.modify': '修改文案剪辑：taskId={id}，baseVersion={version}，beatId={beat}。要求：{request}。只改这句，重新自检并看图复核后发布新版。',
+  'request.restore': '用 script_cut 恢复旧版：taskId={id}，baseVersion={base}，version={version}。',
+  'request.stop': '停止文案剪辑任务：用 script_cut stop，taskId={id}。',
+  'request.retry': '重试文案剪辑任务 taskId={id}，保留当前已发布版本。读取任务和上次错误，继续选段、render、自检和看图复核，成功后 publish。',
+} satisfies Record<string, string>
+/** Keys owned by this plugin. */
+export type ScriptCutKey = keyof typeof zh
+/** English copy, checked against the Chinese key set. */
+export const en = {
+  label: 'Cut to script', close: 'Close', start: 'Fill composer', source: 'Choose a new video', recent: 'Recent sources', script: 'Script', roles: 'Product roles (optional)', requirements: 'Requirements (optional)',
+  upload: 'Choose one video first', selected: 'Video selected', review: 'Review cut', open: 'Open review', preview: 'Preview', original: 'Source', version: 'Version', current: 'Current version',
+  compare: 'View earlier version', restore: 'Restore this version', modify: 'Modify sentence', edit: 'Additional changes (optional)', submit: 'Fill composer', cancel: 'Cancel',
+  removeVideo: 'Remove video', draftHint: 'Edit the filled draft, then send it to start cutting',
+  'draft.occupied': 'Resolve the existing composer content or wait for submission to finish', 'draft.unavailable': 'Unable to fill the composer. Reopen the task and try again.',
+  intent: 'Change type', 'intent.replace': 'Choose another action', 'intent.match': 'Match the script better', 'intent.extend': 'Extend the clip', 'intent.shorten': 'Shorten the clip',
+  useCandidate: 'Use this clip', selectedCandidate: 'Selected source interval: {start}–{end} s',
+  'request.replace': 'Choose another action for this sentence from the source.', 'request.match': 'Choose an action that better matches this sentence; describe any missing source material.',
+  'request.extend': 'Extend this sentence’s clip while keeping the complete action and checking script timing.', 'request.shorten': 'Shorten this sentence’s clip while retaining the action core and checking script timing.',
+  'request.candidate': 'Use the displayed candidate source interval: {start}–{end} s.',
+  play: 'Play sentence', clip: 'Source selection', core: 'Action core', context: 'Show context', alternatives: 'Other candidates', reason: 'Selection reason', action: 'Action', gap: 'Missing action',
+  checks: 'Checks', reference: 'Download reference cut', report: 'Download cut record', edl: 'Download EDL', stop: 'Stop', retry: 'Retry', empty: 'Completed cuts will appear here', failed: 'Unable to read the cut',
+  range: '{start}–{end} s', candidate: '{start}–{end} s · {reason}',
+  failureDetails: 'Show this attempt’s issues',
+  'stage.created': 'Created', 'stage.indexing': 'Indexing', 'stage.timing': 'Measuring timing', 'stage.selecting': 'Selecting actions', 'stage.rendering': 'Rendering', 'stage.checking': 'Checking', 'stage.reviewing': 'Reviewing images', 'stage.ready': 'Ready for review', 'stage.failed': 'This attempt failed; the previous video is retained', 'stage.stopped': 'Stopped; the previous video is retained', 'stage.interrupted': 'Previous attempt interrupted; retry available',
+  'request.create': 'Use the script-cut skill and script_cut tool to select actions and finish a reference cut. Deliver the preview directly unless essential facts are unclear. Script: {script}\nProduct roles: {roles}\nRequirements: {requirements}\n{source}',
+  'request.recent': 'Reuse the source from recentTask={id}', 'request.file': 'Use the one video attached to this message.',
+  'request.modify': 'Modify script cut: taskId={id}, baseVersion={version}, beatId={beat}. Request: {request}. Change only this sentence, rerun checks and visually review before publishing.',
+  'request.restore': 'Restore with script_cut: taskId={id}, baseVersion={base}, version={version}.',
+  'request.stop': 'Stop the script cut with script_cut stop: taskId={id}.',
+  'request.retry': 'Retry script cut taskId={id}, preserving published versions. Read the task and previous error, continue selection, render, checks and visual review, then publish.',
+} satisfies Record<ScriptCutKey, string>
+declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }

@@ -37,6 +37,9 @@ kind: "package-group"
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/regenerate、可忽略的 `image2/job` 事件、工作区级历史与收藏的灵感模板 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
 | [`tool-generate-video/`](tool-generate-video/README.zh.md) | `generate_video`：通过 MiniMax H3 生成视频并持久化 MP4 | （注册到 `ctx.tools`） |
+| [`script-cut/`](script-cut/README.zh.md) | 本机文案选段、持久版本与审片媒体 | `ctx.scriptCut` |
+| [`tool-script-cut/`](tool-script-cut/README.zh.md) | 文案选段剪辑工具 | (plugin contribution) |
+| [`ui-script-cut/`](ui-script-cut/README.zh.md) | 文案剪辑入口与双播放器审片面板 | (plugin contribution) |
 | [`product-pipeline/`](product-pipeline/README.zh.md) | 商品套图生成内核：抠图、WhiteField 主图/SKU、付费详情槽、拼版、原子发布。经 overlay 挂载，不在默认 web-app roster 中 | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.zh.md) | `product_set`：以后台 `ctx.jobs` 任务启动一次货号流水线 | （注册到 `ctx.tools`） |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.zh.md) | `product_set` 的 Web 输入框 chip：选商品文件夹并准备请求 | （浏览器 slot 贡献） |

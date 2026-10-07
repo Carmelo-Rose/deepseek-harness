@@ -37,6 +37,9 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/regenerate, ignorable `image2/job` events, workspace-level history and saved templates | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |
 | [`tool-generate-video/`](tool-generate-video/README.md) | `generate_video`: generates MiniMax H3 videos and persists the MP4 | (registers on `ctx.tools`) |
+| [`script-cut/`](script-cut/README.md) | Local script-cut tasks, persistent versions and review media | `ctx.scriptCut` |
+| [`tool-script-cut/`](tool-script-cut/README.md) | Model-facing script_cut operations | (plugin contribution) |
+| [`ui-script-cut/`](ui-script-cut/README.md) | Composer intake and native dual-player review | (plugin contribution) |
 | [`product-pipeline/`](product-pipeline/README.md) | Product-set generation kernel: cutout, WhiteField main/SKU, paid detail slots, layouts, atomic publish. Overlay-mounted, not in the default web-app roster | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.md) | `product_set`: starts one product-folder pipeline as a background `ctx.jobs` task | (registers on `ctx.tools`) |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.md) | Web composer chip for `product_set`: picks a product folder and drafts the request | (browser slot contribution) |

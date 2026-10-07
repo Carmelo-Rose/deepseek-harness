@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for script-cut.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/guide/script-cut.md
+/cut-source-actions-to-a-script:
+  en: d18f654a4bb009f4
+  zh: ba5e594a7bc47865
+/cut-source-actions-to-a-script/summary:
+  en: 9dc23b107353617a
+  zh: 8108e4f9ac29da43
+/cut-source-actions-to-a-script/enable-the-workflow:
+  en: 39c2d642df943a6d
+  zh: 244df7b9273ddf40
+/cut-source-actions-to-a-script/create-and-review-a-cut:
+  en: ceb4d85b3cc2fc08
+  zh: 9fd3b488cbdfb214
+/cut-source-actions-to-a-script/local-execution-limits:
+  en: d6dcfb7f4bb249ca
+  zh: 3a2f1681620874e2

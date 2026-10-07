@@ -927,6 +927,11 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning.',
   },
   {
+    key: 'scriptCut', pkg: 'script-cut', title: 'Script-cut task runtime', mode: 'core',
+    consumers: ['tool-script-cut', 'ui-script-cut'],
+    note: 'Runs local video calculators and retains reviewed versions for native sentence review.',
+  },
+  {
     key: 'productPipeline',
     pkg: 'product-pipeline',
     title: 'Product-pipeline Host Remote',

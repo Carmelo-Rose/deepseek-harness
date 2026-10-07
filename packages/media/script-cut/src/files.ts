@@ -1,0 +1,60 @@
+/** Atomic JSON commits and byte-range media responses for local task files. */
+import { createReadStream } from 'node:fs'
+import { readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
+import { basename } from 'node:path'
+
+/**
+ * Commit a task manifest without exposing partially written JSON.
+ * @param file - destination owned by the task.
+ * @param value - serializable task data.
+ * @returns resolves after replacement.
+ */
+export async function writeJson(file: string, value: object): Promise<void> {
+  const temporary = `${file}.${randomUUID()}.tmp`
+  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+  await rename(temporary, file)
+}
+/**
+ * Read an untrusted durable JSON document for caller validation.
+ * @param file - absolute file path.
+ * @returns parsed JSON.
+ */
+export async function readJson(file: string): Promise<unknown> {
+  return JSON.parse(await readFile(file, 'utf8'))
+}
+/**
+ * Stream a media file with single-range seeking and HEAD support.
+ * @param request - GET or HEAD request from the authenticated Connection.
+ * @param file - task-resolved media path.
+ * @param mime - explicit media type.
+ * @returns a 200, 206 or 416 response.
+ */
+export async function mediaResponse(request: Request, file: string, mime: string): Promise<Response> {
+  const { size } = await stat(file)
+  let start = 0
+  let end = size - 1
+  const raw = request.headers.get('range')
+  if (raw !== null) {
+    const match = /^bytes=(\d*)-(\d*)$/u.exec(raw)
+    if (match === null || (match[1] === '' && match[2] === '')) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
+    if (match[1] === '') start = Math.max(0, size - Number(match[2]))
+    else { start = Number(match[1]); if (match[2] !== '') end = Math.min(end, Number(match[2])) }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
+  }
+  const headers: Record<string, string> = { 'content-type': mime, 'accept-ranges': 'bytes', 'content-length': String(end - start + 1), 'cache-control': 'no-store' }
+  if (raw !== null) headers['content-range'] = `bytes ${start}-${end}/${size}`
+  if (new URL(request.url).searchParams.has('download')) {
+    const name = basename(file)
+    const fallback = name.replace(/[^\w.-]/gu, '_')
+    headers['content-disposition'] = `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`
+  }
+  if (request.method === 'HEAD') return new Response(null, { status: raw === null ? 200 : 206, headers })
+  const stream = createReadStream(file, { start, end })
+  const cancel = (): void => { stream.destroy() }
+  request.signal.addEventListener('abort', cancel, { once: true })
+  stream.once('close', () => { request.signal.removeEventListener('abort', cancel) })
+  if (request.signal.aborted) cancel()
+  return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status: raw === null ? 200 : 206, headers })
+}

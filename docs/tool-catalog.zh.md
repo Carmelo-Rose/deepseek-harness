@@ -19,6 +19,7 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | 通过带时间码的画面选段，渲染独立候选，并在机器与画面复核后发布。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-experimental-browser-use-stagehand-native` | `stagehand_act`、`stagehand_extract`、`stagehand_navigate`、`stagehand_observe`、`stagehand_screenshot`、`stagehand_tabs` | `ctx.browserUse`、`ctx.agents`、`ctx.tools`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | - |
@@ -57,6 +58,100 @@
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`、`dewu_sourcing_run` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`、`luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
+
+<a id="deepseek-aidsh-tool-script-cut"></a>
+
+## `@deepseek-ai/dsh-tool-script-cut`
+
+### `script_cut`
+
+按文案从一条原素材逐句选动作并裁剪拼接。先加载 script-cut skill。create 自动建档和计时；后台任务完成后 inspect 获取精确文档和目录图路径，用 read_image 看图，用 timeline 生成候选胶片条，用 shotlog 保存场记；填写 EDL，再 render。无需 Shell，不运行权限修复。不得猜动作或时间码。render 完成后 inspect(version=candidateVersion) 获取自检图并查看，写具体复核结果再 publish(version=candidateVersion)。正常流程自动交付样片，只有商品角色等关键信息不清楚才补问。修改已有结果时必须携带 taskId、baseVersion、beatId，只改这句。失败保留旧版；停止用 stop。restore 恢复旧版。后台等待会话完成通知，再读 job_output，不轮询。最终参考剪辑不含配音字幕，不调用下游视频生成。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "create",
+        "prepare",
+        "inspect",
+        "timeline",
+        "shotlog",
+        "render",
+        "publish",
+        "view",
+        "restore",
+        "stop"
+      ]
+    },
+    "taskId": {
+      "type": "string",
+      "description": "Task id returned by create; required except for create."
+    },
+    "sourcePath": {
+      "type": "string",
+      "description": "Uploaded or selected local source video; exactly one of sourcePath or recentTask."
+    },
+    "recentTask": {
+      "type": "string",
+      "description": "Reuse an imported source from the local operator’s recent tasks."
+    },
+    "script": {
+      "type": "string",
+      "description": "Complete script, required for create."
+    },
+    "statesJson": {
+      "type": "string",
+      "description": "JSON map of role/state names to visible descriptions. create sets known roles. First render may add observed states; existing role descriptions must remain equal. Published-task edits must preserve states."
+    },
+    "requirements": {
+      "type": "string",
+      "description": "Optional operator requirements."
+    },
+    "shotlog": {
+      "type": "string",
+      "description": "Timestamped source observations and missing actions; required for action=shotlog."
+    },
+    "start": {
+      "type": "number",
+      "description": "Source interval start in seconds for timeline."
+    },
+    "end": {
+      "type": "number",
+      "description": "Source interval end in seconds for timeline."
+    },
+    "beatsJson": {
+      "type": "string",
+      "description": "JSON array of complete sentence selections, required for render. Copy id/text from inspection and fill src/core/state/state_after/action/support/gap/reason/keys/alt. Do not repeat source paths, script, voice or task metadata. Clear support may omit gap; 示意/弱 must describe a gap. First render may merge adjacent clauses; later renders must keep all other sentences identical."
+    },
+    "baseVersion": {
+      "type": "number",
+      "description": "Current version fence, required for render/restore; 0 for first render."
+    },
+    "beatId": {
+      "type": "number",
+      "description": "Only this sentence may change when modifying an existing version."
+    },
+    "review": {
+      "type": "string",
+      "description": "Visual findings from both check images, required for publish."
+    },
+    "version": {
+      "type": "number",
+      "description": "Candidate version inspected for publish, or published version for view/restore."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+源码： [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts)
+
+通过带时间码的画面选择原素材动作，渲染独立候选，并在机器检查和画面复核后发布。
 
 <a id="deepseek-aidsh-plugin-manager"></a>
 

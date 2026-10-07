@@ -328,13 +328,16 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |
 | `@deepseek-ai/dsh-media-upload-tos` | yes | Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL |
 | `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for product-set cutout, WhiteField main/SKU, paid detail slots, layouts, and publish |
+| `@deepseek-ai/dsh-script-cut` | yes | Local script-based action selection, persistent cut versions and review media |
 | `@deepseek-ai/dsh-tool-generate-image` | yes | Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor |
 | `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | yes | Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API |
 | `@deepseek-ai/dsh-tool-product-pipeline` | yes | Model-facing product_set tool over ctx.productPipeline |
+| `@deepseek-ai/dsh-tool-script-cut` | no | Select and render source actions sentence by sentence |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | yes | Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | no | Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool |
 | `@deepseek-ai/dsh-ui-product-pipeline` | no | Web conversation entry for product-set background jobs |
+| `@deepseek-ai/dsh-ui-script-cut` | no | Script-cut intake, progress and native dual-player review |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | no | Web composer chip that prepares a reverse-video request for the video_to_prompt tool |
 | `@deepseek-ai/dsh-video-resolve` | no | Service Definition for the video-resolution capability seam: share-page URLs to downloadable video bytes |
 | `@deepseek-ai/dsh-video-resolve-douyin` | yes | Douyin provider for the video-resolution seam: drives a real browser to the share page and downloads its best video source |

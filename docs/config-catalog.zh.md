@@ -3024,6 +3024,41 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-schedule -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-script-cut -->
+<a id="deepseek-aidsh-script-cut"></a>
+
+## `@deepseek-ai/dsh-script-cut`
+
+- `inject`: `subprocess` · `jobs` · `skills`
+- `source`: [`packages/media/script-cut/src/index.ts:26`](../packages/media/script-cut/src/index.ts)
+
+```ts config-catalog
+/** Local task deployment and subprocess budgets. */
+export interface Config {
+  /** Absolute persistent task root; required. */
+  rootDir: string
+  /** Local source roots accepted for imports, including the upload cache. */
+  sourceRoots: string[]
+  /** Python executable with the skill's requirements installed. */
+  python?: string
+  /** Calculator scripts; omitted uses the packaged current skill. */
+  scriptsDir?: string
+  /** Per-stage timeout in milliseconds. */
+  timeoutMs?: number
+  /** Managed-process termination grace in milliseconds. */
+  graceMs?: number
+  /** Collected diagnostic bytes per subprocess stream. */
+  outputBytes?: number
+  /** Maximum imported video bytes. */
+  maxSourceBytes?: number
+  /** Maximum task summaries in the recent menu. */
+  recentLimit?: number
+  /** Select motion analysis without downloading pose weights. */
+  motionOnly?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-script-cut -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-sdk-app -->
 <a id="deepseek-aidsh-sdk-app"></a>
 
@@ -5133,9 +5168,11 @@ export interface Config {
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
+| `@deepseek-ai/dsh-tool-script-cut` | `tools` · `scriptCut` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-subagent-control` | `tools` · `subagents` | [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts) |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | — | [`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-pipeline` | — | [`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts) |
+| `@deepseek-ai/dsh-ui-script-cut` | — | [`packages/media/ui-script-cut/src/index.ts`](../packages/media/ui-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | — | [`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-video-resolve` | — | [`packages/media/video-resolve/src/index.ts`](../packages/media/video-resolve/src/index.ts) |

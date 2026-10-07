@@ -1,0 +1,14 @@
+# Local script-cut workflow. Set SCRIPT_CUT_SOURCE_ROOT to the video directory.
+- insert:
+    - id: script-cut
+      name: '@deepseek-ai/dsh-script-cut'
+      config:
+        rootDir: !!js ctx.get('profileContext').home + '/script-cut'
+        sourceRoots: !!js >-
+          [process.env.SCRIPT_CUT_SOURCE_ROOT || process.cwd(), ctx.get('profileContext').home + '/attachments']
+        python: !!js process.env.SCRIPT_CUT_PYTHON || 'python'
+        motionOnly: true
+    - id: tool-script-cut
+      name: '@deepseek-ai/dsh-tool-script-cut'
+    - id: ui-script-cut
+      name: '@deepseek-ai/dsh-ui-script-cut'
