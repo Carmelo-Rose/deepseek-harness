@@ -469,16 +469,16 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
     // Reference toggle lives in the model menu footer — not a sibling chip on the row.
-    expect(screen.queryByRole('button', { name: '同时出参考模型（额外 4 个）' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '同时出参考模型（额外 5 个）' })).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
-    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +4')
+    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +5' })
+    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +5')
     fireEvent.click(referenceModelsToggle)
     expect(store.getState().includeReferenceModels).toBe(true)
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     // Toggle stays in the open model menu and shows as selected.
-    expect(screen.getByRole('menuitem', { name: '同时出参考 · +4' }).className).toMatch(/selected/)
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +5' }).className).toMatch(/selected/)
     fireEvent.click(screen.getByRole('button', { name: '模型' })) // close
     expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
@@ -503,10 +503,10 @@ describe('Image2Chip', () => {
       .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
     fireEvent.click(screen.getByRole('menuitem', { name: '8 张' }))
     expect(store.getState().variants).toBe(8)
-    // Three model names, never a vendor variant id.
+    // Four model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', '同时出参考 · +4'])
+      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'Nano Banana 2.1', '同时出参考 · +5'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
@@ -523,6 +523,23 @@ describe('Image2Chip', () => {
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '标准' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 2K' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
@@ -1426,7 +1443,7 @@ describe('Image2JobNode readings', () => {
 })
 
 describe('Image2 mode store defaults', () => {
-  it('starts with includeReferenceModels off (no +4 until the user opts in)', () => {
+  it('starts with includeReferenceModels off until the user opts in', () => {
     const store = makeStore(`defaults-${String(Math.random())}`)
     expect(store.getState().includeReferenceModels).toBe(false)
   })

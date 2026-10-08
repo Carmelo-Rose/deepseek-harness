@@ -8,7 +8,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
-import { resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2ReferenceChoices, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -127,6 +127,7 @@ export function Image2Chip({
   const model = useStore(s => s.model)
   const vendorStatus = useModelStatus(snapshot => snapshot)
   const includeReferenceModels = useStore(s => s.includeReferenceModels)
+  const referenceCount = image2ReferenceChoices(model.model).length
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const edgeMode = useStore(s => s.edgeMode)
@@ -386,7 +387,7 @@ export function Image2Chip({
           footer={[
             {
               id: INCLUDE_REFERENCE_MODELS_ID,
-              label: t('control.referenceModels'),
+              label: t('control.referenceModels', { count: referenceCount }),
             },
           ]}
           onSelect={(id) => {
@@ -419,7 +420,7 @@ export function Image2Chip({
           )}
         />
         {includeReferenceModels ? (
-          <span className={css.referenceBadge} aria-hidden="true">+4</span>
+          <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
         ) : null}
       </span>
       <QuickMenu

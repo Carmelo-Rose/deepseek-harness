@@ -173,7 +173,9 @@ export const image2HistoryDomainSpec = defineDomain({
   // masters, and optional reference-model settings/results) while keeping
   // version 3: every prior v3 row stayed legal and merely lacked the new
   // optional fields. A later in-place widening added the optional per-slot
-  // and per-reference-model vendor `taskId`. Pre-release stance: no
+  // and per-reference-model vendor `taskId`. A later in-place widening
+  // accepts `nano-banana-2.1` on the model and reference-model unions; older
+  // rows stay legal. Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI
