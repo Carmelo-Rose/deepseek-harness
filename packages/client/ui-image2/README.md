@@ -43,7 +43,7 @@ Choose Image2 when a conversation must produce and review generated images with 
 
 | Slot | Kind | Role |
 |---|---|---|
-| `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments, and the failed-slot list. |
+| `tool.call.toolview` (key `generate_image`) | keyed | Replaces the generic tool row for `generate_image` calls: running/ok/partial/failed/error/stopped row states, the gallery of committed attachments with the same selection continue-create and per-tile reference handoff as a job card (attach + Image2 focus), and the failed-slot list. Empty or prompt-less JSON arguments fall back to the localized row title rather than showing raw `{}`. |
 | `conversation.input.left` | list | The generate-image composer tool chip, built on the shared `ModeChip` primitive: idle it is one segment; focused it carries the template target segment, the model and quality segments, the aspect and count segments, and the shared exit control, all in the composer tool row. Absent when this nested plugin is not composed (Host `image2` missing). |
 | `conversation.input.dock` | list | Template card track (UI default aspect `9:16`), the manage-templates and history dialogs, and the subject creation panel, shown while this tool holds the composer focus. |
 | `conversation.input.attachments` | chain | Structured dual slots when `owner.presentation.kind` is `structured`; otherwise the default rail. |

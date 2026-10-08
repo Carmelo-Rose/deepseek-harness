@@ -497,11 +497,13 @@ function useGalleryLightbox(
 
 /**
  * Committed-image tiles plus the failed-slot list.
- * @param props - gallery view model, session-authorized loader, and copy.
+ * @param props - gallery view model, session-authorized loader, continue-create, and copy.
  */
-export function ImageGallery({ gallery, loadImage, t }: {
+export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
   gallery: GenerateImageGallery
   loadImage: GenerateImageFace['loadImage']
+  /** Attach one or more committed images as composer references; enables selection continue. */
+  onUseAsReference: (images: readonly GeneratedImage[]) => void
   t: TranslateNS<'image2'>
 }) {
   const ownerId = useId()
@@ -521,7 +523,12 @@ export function ImageGallery({ gallery, loadImage, t }: {
       index: entry.index,
       loadImage,
     })), [keyed, loadImage, localKeys])
-  const { dock, selectedKeys } = useGallerySelectionHost(ownerId, localSelected, false, undefined, t)
+  const continueWith = useCallback((images: readonly GeneratedImage[]) => {
+    onUseAsReference(images)
+  }, [onUseAsReference])
+  // Same canContinue/continueWith pairing as Image2SlotGallery so a feed that
+  // mixes job cards and tool cards keeps one continue-create semantics.
+  const { dock, selectedKeys } = useGallerySelectionHost(ownerId, localSelected, true, continueWith, t)
 
   // Clear clears the global map; drop local keys that disappeared.
   useEffect(() => {
@@ -554,6 +561,7 @@ export function ImageGallery({ gallery, loadImage, t }: {
                     return copy
                   })
                 }}
+                onUseAsReference={(image) => { onUseAsReference([image]) }}
                 onOpen={openAt}
                 t={t}
               />

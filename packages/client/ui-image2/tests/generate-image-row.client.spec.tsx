@@ -19,12 +19,15 @@ import {
 } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
+import { clearGallerySelection } from '../src/client/gallery-selection.ts'
 import { galleryFromSnapshot } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
 afterEach(() => {
   cleanup()
+  clearGallerySelection()
+  document.getElementById('image2-selection-dock-host')?.remove()
   vi.unstubAllGlobals()
 })
 
@@ -101,10 +104,11 @@ const runningCall = (argsRaw: string): StartedToolCall => (
 function rowProps(
   block: StartedToolCall | ToolResultNode,
   loadImage: ImageLoader = vi.fn(async () => 'blob:image'),
+  useAsReference: GenerateImageRowProps['useAsReference'] = vi.fn(async () => undefined),
 ): GenerateImageRowProps {
   return {
     ...standard,
-    callId: 'c1', toolName: 'generate_image', t, loadImage,
+    callId: 'c1', toolName: 'generate_image', t, loadImage, useAsReference,
     openFile: vi.fn(),
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     ...('kind' in block
@@ -140,6 +144,7 @@ describe('GenerateImageRow', () => {
     expect(view.container.querySelectorAll('[data-image2-tile-chrome]')).toHaveLength(2)
     expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(0)
     expect(screen.getAllByRole('button', { name: '下载：生成图片' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '作为参考图继续生成：生成图片' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
     expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
     expect(screen.queryByText('作品 1')).toBeNull()
@@ -397,7 +402,9 @@ describe('GenerateImageRow', () => {
       ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
       inspect,
     }} />)
-    expect(screen.getByText('{"prompt":""}')).toBeTruthy()
+    // Empty prompt in well-formed JSON falls back to the localized row title.
+    expect(screen.getByText('生成图片')).toBeTruthy()
+    expect(screen.queryByText('{"prompt":""}')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '检查' }))
     expect(inspect).toHaveBeenCalledOnce()
     cleanup()

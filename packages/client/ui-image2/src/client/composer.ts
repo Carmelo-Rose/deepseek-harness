@@ -43,6 +43,7 @@ import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
+import { attachImagesAsReferences, useImagesAsReferences } from './reference-handoff.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
 import type { Image2EdgeMode } from './templates.ts'
@@ -221,29 +222,10 @@ export function apply(ctx: Context): void {
    * @param sessionId - session whose composer receives the drafts.
    * @param refs - durable images to re-attach.
    */
-  const attachImages = async (
+  const attachImages = (
     sessionId: SessionId,
     refs: readonly ImageAttachmentRef[],
-  ): Promise<void> => {
-    const files: File[] = []
-    for (const ref of refs) {
-      // A reference image feeds a new generation, so it must carry the
-      // full-resolution bytes rather than the version tiles display.
-      const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
-      const blob = await (await fetch(url)).blob()
-      // Name extension must follow `ref.mediaType`: a default `.png` on JPEG
-      // bytes can make later intake treat the draft as the wrong raster type.
-      const ext = ref.mediaType === 'image/jpeg' ? 'jpg' : ref.mediaType.slice('image/'.length)
-      files.push(new File([blob], ref.name ?? `image.${ext}`, { type: ref.mediaType }))
-    }
-    const actx = ctx.sessions.scope(sessionId)
-    if (actx === undefined) return
-    if (files.length === 0) return
-    const drafts = ctx.conversation.createDrafts(sessionId, files).filter(isImageDraft)
-    if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
-      ctx.conversation.releaseDraftAttachments(drafts)
-    }
-  }
+  ): Promise<void> => attachImagesAsReferences(ctx, sessionId, refs)
 
   /** Drop the subjects derived from one rail image, and the chips naming them. */
   const dropSubjectsOfImage = (sessionId: SessionId, id: DraftAttachmentId): void => {
@@ -675,12 +657,8 @@ export function apply(ctx: Context): void {
           if (!result.ok) throw new Error(transportFailureText(result.error))
           if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
         }),
-      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
-        await attachImages(sessionId, images)
-        // Continue-from-this-image only reads as one gesture if the composer
-        // comes back in Image2 mode with the reference already staged.
-        focusImage2(sessionId, IMAGE2_TOOL_ID)
-      },
+      useAsReference: (images: readonly ImageAttachmentRef[]) =>
+        useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
     }),
   }, Image2JobNode))
@@ -692,10 +670,8 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
-        await attachImages(sessionId, images)
-        focusImage2(sessionId, IMAGE2_TOOL_ID)
-      },
+      useAsReference: (images: readonly ImageAttachmentRef[]) =>
+        useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
     }),
   }, Image2SplitNode))

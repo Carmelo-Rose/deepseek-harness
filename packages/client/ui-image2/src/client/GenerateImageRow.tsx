@@ -15,13 +15,18 @@ export type GenerateImageRowProps = ToolCallViewProps
   & InjectFace<GenerateImageFace>
   & PropsLocale<'image2'>
 
-/** Prompt text from complete arguments; partial JSON remains inspectable. */
+/**
+ * Prompt text from complete arguments; partial JSON remains inspectable.
+ * Well-formed JSON without a non-empty `prompt` yields `''` so the batch
+ * header falls back to its localized title instead of showing raw `{}`.
+ */
 function promptText(argsRaw: string): string {
   try {
     const parsed = JSON.parse(argsRaw) as { prompt?: unknown }
     if (typeof parsed.prompt === 'string' && parsed.prompt !== '') {
       return parsed.prompt
     }
+    return ''
   } catch {
     // Non-JSON args (mid-stream truncation): fall through to the raw string.
   }
@@ -38,7 +43,9 @@ type RowReading = 'running' | 'ok' | 'partial' | 'failed' | 'error' | 'stopped'
  * @param props - Tool call lifecycle data, the image resolver face, and the image2 locale seat.
  * @returns The generate_image tool row.
  */
-export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: GenerateImageRowProps) {
+export function GenerateImageRow({
+  toolName, block, inspect, loadImage, useAsReference, t,
+}: GenerateImageRowProps) {
   const running = !('kind' in block)
   const gallery = galleryOf(block)
   const stopped = !running && block.error?.code === 'interrupted'
@@ -92,7 +99,14 @@ export function GenerateImageRow({ toolName, block, inspect, loadImage, t }: Gen
       {(reading === 'error' || reading === 'stopped') && (
         <p className={css.feedback}>{t(reading === 'stopped' ? 'row.stoppedHint' : 'row.errorHint')}</p>
       )}
-      {gallery !== null && <ImageGallery gallery={gallery} loadImage={loadImage} t={t} />}
+      {gallery !== null && (
+        <ImageGallery
+          gallery={gallery}
+          loadImage={loadImage}
+          onUseAsReference={(images) => { void useAsReference(images) }}
+          t={t}
+        />
+      )}
     </div>
   )
 }
