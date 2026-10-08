@@ -25,9 +25,21 @@ fi
 if [[ -z "$node_bin" ]]; then
   node_root="$HOME/.local/share/deepseek-harness/node-v${node_version}-${node_platform}-${node_arch}"
   node_bin="$node_root/bin"
-  if [[ ! -f "$node_root/include/node/node_api.h" ]]; then
-    [[ ! -e "$node_root" ]] || { echo "cloud-env-setup: incomplete Node directory: $node_root" >&2; exit 1; }
-    mkdir -p "$(dirname "$node_root")" || { echo 'cloud-env-setup: HOME must be writable during cloud setup' >&2; exit 1; }
+  cache_node="$node_bin/node"
+  cache_valid=false
+  if [[ -d "$node_root" && ! -L "$node_root" && -f "$cache_node" && -x "$cache_node" && ! -L "$cache_node" && -f "$node_root/include/node/node_api.h" ]]; then
+    if [[ "$("$cache_node" -p 'process.versions.node' 2>/dev/null)" == "$node_version" ]]; then cache_valid=true; fi
+  fi
+  if [[ "$cache_valid" == false ]]; then
+    [[ ! -L "$node_root" ]] || { echo "cloud-env-setup: refusing symlink Node cache: $node_root" >&2; exit 1; }
+    [[ ! -e "$node_root" || -d "$node_root" ]] || { echo "cloud-env-setup: refusing non-directory Node cache: $node_root" >&2; exit 1; }
+    node_parent=$(dirname "$node_root")
+    mkdir -p "$node_parent" || { echo 'cloud-env-setup: HOME must be writable during cloud setup' >&2; exit 1; }
+    if [[ -d "$node_root" ]]; then
+      quarantine=$(mktemp -d "$node_parent/.node-cache-incomplete.XXXXXX")
+      mv -T -- "$node_root" "$quarantine/node" || { rmdir "$quarantine"; echo "cloud-env-setup: cannot preserve incomplete Node cache: $node_root" >&2; exit 1; }
+      echo "cloud-env-setup: preserved incomplete Node cache at $quarantine/node"
+    fi
     command -v curl >/dev/null 2>&1 || { echo 'cloud-env-setup: curl is required to install Node 24' >&2; exit 1; }
     command -v sha256sum >/dev/null 2>&1 || { echo 'cloud-env-setup: sha256sum is required to verify Node 24' >&2; exit 1; }
     archive="node-v${node_version}-${node_platform}-${node_arch}.tar.xz"
@@ -43,25 +55,39 @@ if [[ -z "$node_bin" ]]; then
     extracted="$download_dir/node-v${node_version}-${node_platform}-${node_arch}"
     tar -xJf "$download_dir/$archive" -C "$download_dir"
     [[ -f "$extracted/include/node/node_api.h" ]] || { echo 'cloud-env-setup: official Node archive lacks Node-API headers' >&2; exit 1; }
-    mv "$extracted" "$node_root"
+    [[ -x "$extracted/bin/node" && "$("$extracted/bin/node" -p 'process.versions.node')" == "$node_version" ]] || { echo 'cloud-env-setup: official Node archive lacks a usable Node executable' >&2; exit 1; }
+    mv -T -- "$extracted" "$node_root"
   fi
 fi
 
 mkdir -p "$HOME/.local/bin" || { echo 'cloud-env-setup: HOME must be writable for the pnpm shim' >&2; exit 1; }
 path_line="export PATH=\"$node_bin:\$HOME/.local/bin:\$PATH\" # deepseek-harness-cloud-node"
+profile_tmp=
+profile_error() {
+  echo "cloud-env-setup: $1: $profile" >&2
+  if [[ -n "$profile_tmp" ]]; then rm -f -- "$profile_tmp"; fi
+  exit 1
+}
 for profile in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc"; do
   if ! grep -Fxq "$path_line" "$profile" 2>/dev/null; then
-    profile_tmp=$(mktemp)
-    printf '%s\n' "$path_line" > "$profile_tmp"
+    [[ ! -L "$profile" ]] || profile_error 'refusing to replace symlink shell profile'
+    [[ ! -e "$profile" || -f "$profile" ]] || profile_error 'refusing non-file shell profile'
     if [[ -f "$profile" ]]; then
-      [[ -r "$profile" ]] || { echo "cloud-env-setup: cannot read shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
+      [[ -r "$profile" ]] || profile_error 'cannot read shell profile'
+      [[ -w "$profile" ]] || profile_error 'cannot write shell profile'
+      [[ "$(stat -c %u "$profile")" == "$(id -u)" ]] || profile_error 'cannot preserve shell profile owner'
+    fi
+    profile_tmp=$(mktemp "$HOME/.cloud-node-profile.XXXXXX") || profile_error 'cannot create shell profile temporary file'
+    printf '%s\n' "$path_line" > "$profile_tmp" || profile_error 'cannot write shell profile temporary file'
+    if [[ -f "$profile" ]]; then
       while IFS= read -r line || [[ -n "$line" ]]; do
         [[ "$line" == *' # deepseek-harness-cloud-node' ]] && continue
-        printf '%s\n' "$line" >> "$profile_tmp"
-      done < "$profile" || { echo "cloud-env-setup: cannot read shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
+        printf '%s\n' "$line" >> "$profile_tmp" || profile_error 'cannot write shell profile temporary file'
+      done < "$profile" || profile_error 'cannot read shell profile'
+      chmod --reference="$profile" "$profile_tmp" || profile_error 'cannot preserve shell profile mode'
     fi
-    cat "$profile_tmp" > "$profile" || { echo "cloud-env-setup: cannot write shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
-    rm "$profile_tmp"
+    mv -T -- "$profile_tmp" "$profile" || profile_error 'cannot replace shell profile'
+    profile_tmp=
   fi
 done
 export PATH="$node_bin:$HOME/.local/bin:$PATH"

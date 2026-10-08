@@ -65,7 +65,48 @@ STUB
 cat > "$stub_dir/sha256sum" <<'STUB'
 #!/usr/bin/env bash
 printf 'sha256sum %s\n' "$*" >> "$TEST_CALLS"
-exit 1
+[[ "${TEST_SHA_OK:-0}" == 1 ]]
+STUB
+
+cat > "$stub_dir/cat" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${TEST_PARTIAL_CAT:-0}" == 1 ]]; then
+  printf 'PARTIAL\n'
+  exit 73
+fi
+/bin/cat "$@"
+STUB
+
+cat > "$stub_dir/tar" <<'STUB'
+#!/usr/bin/env bash
+while (( $# )); do
+  case "$1" in
+    -C) destination=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+root="$destination/node-v24.19.0-linux-$TEST_NODE_ARCH"
+mkdir -p "$root/bin" "$root/include/node"
+touch "$root/include/node/node_api.h"
+cat > "$root/bin/node" <<'NODE'
+#!/usr/bin/env bash
+case "$1" in
+  -p)
+    case "$2" in
+      *split*) echo 24 ;;
+      *versions.node*) echo 24.19.0 ;;
+      *execPath*) echo "${BASH_SOURCE[0]}" ;;
+    esac ;;
+  --version) echo v24.19.0 ;;
+esac
+NODE
+chmod +x "$root/bin/node"
+STUB
+
+cat > "$stub_dir/mv" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${TEST_FAIL_PROFILE_MOVE:-0}" == 1 && "${*: -1}" == "$HOME/.profile" ]]; then exit 74; fi
+/bin/mv "$@"
 STUB
 chmod +x "$stub_dir"/*
 
@@ -129,4 +170,67 @@ run_setup profile
 grep -Fq 'cannot write shell profile:' "$test_root/profile/output" || fail 'shell profile diagnostic missing'
 [[ ! -e "$test_root/profile/calls" ]] || fail 'read-only profile ran install commands'
 
-echo 'cloud-env-setup.spec: 5 isolated scenarios passed (no real HOME writes or downloads)'
+mkdir -p "$test_root/partial/home"
+printf 'export KEEP=1\n' > "$test_root/partial/home/.profile"
+run_setup partial env TEST_PARTIAL_CAT=1
+if [[ $result == 0 ]]; then
+  grep -Fq 'export KEEP=1' "$test_root/partial/home/.profile" || fail 'successful profile update lost original content'
+else
+  [[ $(<"$test_root/partial/home/.profile") == 'export KEEP=1' ]] || fail 'failed profile update truncated original content'
+fi
+
+for cache_case in empty header_only; do
+  cache="$test_root/$cache_case/home/.local/share/deepseek-harness/node-v24.19.0-linux-x64"
+  mkdir -p "$cache"
+  printf 'user data\n' > "$cache/user-data.txt"
+  if [[ "$cache_case" == header_only ]]; then
+    mkdir -p "$cache/include/node"
+    touch "$cache/include/node/node_api.h"
+  fi
+  run_setup "$cache_case" env TEST_NODE_MAJOR=22 TEST_SHA_OK=1
+  [[ $result == 0 ]] || fail "$cache_case cache did not recover"
+  [[ -x "$cache/bin/node" ]] || fail "$cache_case cache lacks a rebuilt Node executable"
+  [[ -f "$cache/include/node/node_api.h" ]] || fail "$cache_case cache lacks rebuilt headers"
+  find "$(dirname "$cache")" -path '*/node/user-data.txt' -exec grep -Flx 'user data' {} + | grep -q . || fail "$cache_case cache data was not preserved"
+  if [[ "$cache_case" == empty ]]; then
+    curl_count=$(grep -Fc 'curl ' "$test_root/$cache_case/calls")
+    run_setup "$cache_case" env TEST_NODE_MAJOR=22
+    [[ $result == 0 ]] || fail 'rebuilt Node cache was not reusable'
+    [[ $(grep -Fc 'curl ' "$test_root/$cache_case/calls") == "$curl_count" ]] || fail 'valid rebuilt Node cache caused a download'
+  fi
+done
+
+mkdir -p "$test_root/symlink_cache/home/.local/share/deepseek-harness" "$test_root/symlink_cache/elsewhere"
+printf 'user data\n' > "$test_root/symlink_cache/elsewhere/user-data.txt"
+ln -s "$test_root/symlink_cache/elsewhere" "$test_root/symlink_cache/home/.local/share/deepseek-harness/node-v24.19.0-linux-x64"
+run_setup symlink_cache env TEST_NODE_MAJOR=22
+[[ $result != 0 ]] || fail 'symlink cache was accepted'
+[[ -L "$test_root/symlink_cache/home/.local/share/deepseek-harness/node-v24.19.0-linux-x64" ]] || fail 'symlink cache was moved'
+[[ $(<"$test_root/symlink_cache/elsewhere/user-data.txt") == 'user data' ]] || fail 'symlink cache target changed'
+grep -Fq 'refusing symlink Node cache' "$test_root/symlink_cache/output" || fail 'symlink cache diagnostic missing'
+
+mkdir -p "$test_root/move_failure/home"
+printf 'export KEEP=1\n' > "$test_root/move_failure/home/.profile"
+run_setup move_failure env TEST_FAIL_PROFILE_MOVE=1
+[[ $result != 0 ]] || fail 'injected profile rename failure succeeded'
+[[ $(<"$test_root/move_failure/home/.profile") == 'export KEEP=1' ]] || fail 'profile rename failure changed original content'
+[[ $(find "$test_root/move_failure/home" -maxdepth 1 -name '.cloud-node-profile.*' | wc -l) == 0 ]] || fail 'failed profile rename left a temporary file'
+
+mkdir -p "$test_root/symlink_profile/home"
+printf 'export KEEP=1\n' > "$test_root/symlink_profile/home/target"
+ln -s target "$test_root/symlink_profile/home/.profile"
+run_setup symlink_profile
+[[ $result != 0 ]] || fail 'symlink profile was replaced'
+[[ -L "$test_root/symlink_profile/home/.profile" ]] || fail 'symlink profile was lost'
+[[ $(<"$test_root/symlink_profile/home/target") == 'export KEEP=1' ]] || fail 'symlink target changed'
+grep -Fq 'refusing to replace symlink shell profile' "$test_root/symlink_profile/output" || fail 'symlink profile diagnostic missing'
+
+mkdir -p "$test_root/profile_mode/home"
+printf 'export KEEP=1\n' > "$test_root/profile_mode/home/.profile"
+chmod 640 "$test_root/profile_mode/home/.profile"
+run_setup profile_mode
+[[ $result == 0 ]] || fail 'writable profile update failed'
+[[ $(stat -c %a "$test_root/profile_mode/home/.profile") == 640 ]] || fail 'profile mode was not preserved'
+grep -Fq 'export KEEP=1' "$test_root/profile_mode/home/.profile" || fail 'profile content was not preserved'
+
+echo 'cloud-env-setup.spec: isolated scenarios passed (no real HOME writes or downloads)'
