@@ -16,11 +16,11 @@ Users still need a one-click human entry for network-drive product folders, but 
 
 The Host kernel gains Remote `listCandidates`, which returns the configured `browseFolders` and the directories below them (or below `sourceRoot` when none are configured) that contain an immediate `原图/` child, bounded by depth, sorted by relative path, and marked with whether their mapped output folder already exists. Absolute network paths never enter the model surface. The [browse-folder decision](2026-09-29-product-pipeline-browse-folders-and-flat-output.md) owns the folder tree and the output mapping.
 
-`@deepseek-ai/dsh-ui-product-pipeline` keeps the **商品套图** chip. Clicking it opens a dock list backed by `listCandidates`. Choosing a folder writes its relative path, generation range, and selected detail template into the composer draft without submitting — the operator sends when ready. The browser caches the listing for fast reopen and offers an explicit refresh. No SubmitInterceptor and no direct `start` Remote from the chip. The structured filter dock, Job Conversation Node registration, and Chip Remote bypass are removed from the Web entry. `/product-set` and Remote `start`/`cancel` remain for headless and recovery.
+`@deepseek-ai/dsh-ui-product-pipeline` keeps the **商品套图** chip. Clicking it opens a dock list backed by `listCandidates`. Choosing a folder writes its relative path, generation range, and selected detail template into the composer draft without submitting — the operator sends when ready. The browser caches the listing for fast reopen and offers an explicit refresh. No SubmitInterceptor and no direct `start` Remote from the chip. The structured filter dock, Job Conversation Node registration, and Chip Remote bypass are removed from the Web entry. Remote `start`/`cancel` remain for headless and recovery.
 
 [examples/web-cordis/product-pipeline.cordis.yml](../../../../examples/web-cordis/product-pipeline.cordis.yml) and the headless overlay insert both the kernel and the tool Consumer; the Web overlay also re-enables host `tool-jobs` so `product_set` can start background work under Web presets. Official bundles stay independent of the experimental graph.
 
-This note supersedes the conversation-entry decision's rejection of a model tool and its Chip-intercept Web path. Remote job events and slash admission from that note remain valid for non-Web callers.
+This note supersedes the conversation-entry decision's rejection of a model tool and its Chip-intercept Web path. That note's Remote admission and job events remain valid for non-Web callers.
 
 ## Alternatives considered
 

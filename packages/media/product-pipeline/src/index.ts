@@ -108,8 +108,6 @@ const DEFAULT_GLOBAL_CUTOUTS = 12
 const DEFAULT_PAID_SLOT_CONCURRENCY = 8
 /** Environment variable holding the Toolbox gateway token. */
 const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
-/** Built-in template for the currently supported hat product category. */
-const DEFAULT_HAT_WORKFLOW_ID = DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
 /** Packaged ComfyUI JSON (not `process.cwd()`). */
 const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
 /** Packaged template bundles keyed by workflowId. */
@@ -545,14 +543,6 @@ function rejected<E extends ProductPipelineFailure>(error: E): ProductPipelineRe
   return Object.freeze({ ok: false, error: Object.freeze(error) })
 }
 
-/** Parse the product folder and optional template argument without accepting extra fields. */
-function parseProductSetInput(rawInput: string): ProductPipelineJobRequest | undefined {
-  const fields = rawInput.trim().split(/\s+/).filter(field => field !== '')
-  const [relativePath, workflowId] = fields
-  if (fields.length < 1 || fields.length > 2 || relativePath === undefined) return undefined
-  return { relativePath, workflowId: workflowId ?? DEFAULT_HAT_WORKFLOW_ID }
-}
-
 /**
  * Product-set kernel. One instance serves Host callers and owns the in-process
  * cutout scheduler plus folder gate. Each `run` still owns its staging directory.
@@ -592,7 +582,6 @@ export class ProductPipeline extends Service {
       perFolderCutouts: this.resolved.perFolderCutouts,
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
-    this.registerCommand()
     this.registerRoutes()
     this.ctx.effect(() => async () => {
       for (const { controller } of this.liveJobs.values()) controller.abort()
@@ -1091,33 +1080,6 @@ export class ProductPipeline extends Service {
     if (referenceRoot === undefined || referenceRoot.length === 0) return undefined
     this.prototypeBank ??= buildAnglePrototypeBank(referenceRoot)
     return await this.prototypeBank
-  }
-
-  private registerCommand(): void {
-    const commands = this.ctx.get('commands') as Readonly<{
-      register(definition: {
-        name: string
-        description: string
-        input: { hint: string }
-        handler: (invocation: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
-      }): () => void
-    }> | undefined
-    if (commands === undefined) return
-    this.ctx.effect(() => commands.register({
-      name: 'product-set',
-      description: '启动商品套图后台任务',
-      input: { hint: '<relativePath> [workflowId]' },
-      handler: ({ agent, rawInput }: { agent: { session: Session }; rawInput: string }) => {
-        const request = parseProductSetInput(rawInput)
-        if (request === undefined) return { kind: 'error' as const, text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' }
-        const result = this.startJob(agent.session, request)
-        if (result.ok) return { kind: 'success' as const, text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' }
-        return {
-          kind: 'error' as const,
-          text: result.error.code === 'invalid-request' ? result.error.message : '会话不存在',
-        }
-      },
-    }), 'productPipeline.command')
   }
 
   /** Validate, append the start event, and schedule the run without blocking the caller. */

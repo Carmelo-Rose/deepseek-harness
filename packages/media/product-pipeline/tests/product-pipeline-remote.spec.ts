@@ -42,26 +42,6 @@ class SessionRegistryStub extends Service {
   }
 }
 
-interface CommandDefinition {
-  readonly name: string
-  readonly handler: (input: { agent: { session: SessionStandIn }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
-}
-
-class CommandsStub extends Service {
-  definition: CommandDefinition | undefined
-
-  constructor(ctx: Context) {
-    super(ctx, 'commands')
-  }
-
-  register(definition: CommandDefinition): () => void {
-    this.definition = definition
-    return () => {
-      this.definition = undefined
-    }
-  }
-}
-
 /**
  * Load one `Service` stub as a plugin and return the instance it provided, so a
  * test reads its own recording members instead of looking the name up again.
@@ -75,22 +55,17 @@ async function mountService<S>(ctx: Context, Ctor: new (ctx: Context) => S): Pro
   return service
 }
 
-async function mount(config: Config, options: { commands?: boolean } = {}): Promise<{
+async function mount(config: Config): Promise<{
   ctx: Context
   fiber: Awaited<ReturnType<Context['plugin']>>
   sessions: SessionRegistryStub
-  commands?: CommandsStub
 }> {
   const ctx = new Context()
   await ctx.plugin(AttachmentStub)
   await ctx.plugin(ImageGenerationStub)
   const sessions = await mountService(ctx, SessionRegistryStub)
-  let commands: CommandsStub | undefined
-  if (options.commands) {
-    commands = await mountService(ctx, CommandsStub)
-  }
   const fiber = await ctx.plugin(ProductPipeline, config)
-  return commands === undefined ? { ctx, fiber, sessions } : { ctx, fiber, sessions, commands }
+  return { ctx, fiber, sessions }
 }
 
 function session(id = 'session-1'): { value: SessionStandIn; append: ReturnType<typeof vi.fn> } {
@@ -242,23 +217,6 @@ describe('productPipeline Remote', () => {
     expect(current.append).toHaveBeenLastCalledWith('productPipeline/job-end', expect.objectContaining({
       status: 'cancelled',
     }))
-  })
-
-  it('shares slash-command startup, defaults the omitted template, and rejects extra arguments', async () => {
-    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
-    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
-    const mounted = await mount({ sourceRoot, detailRoot }, { commands: true })
-    fiber = mounted.fiber
-    const current = session()
-    mounted.sessions.add(current.value)
-
-    expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1' }))
-      .toEqual({ kind: 'success', text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' })
-    expect(current.append).toHaveBeenCalledWith('productPipeline/job-start', expect.objectContaining({
-      relativePath: 'sku-1', workflowId: 'hat-62604171-v2',
-    }))
-    expect(mounted.commands?.definition?.handler({ agent: { session: current.value }, rawInput: 'sku-1 hat-62604171-v1 extra' }))
-      .toEqual({ kind: 'error', text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' })
   })
 
   it('aborts and waits for live jobs when the service unloads', async () => {
