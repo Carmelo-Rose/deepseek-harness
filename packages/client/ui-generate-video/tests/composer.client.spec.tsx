@@ -43,7 +43,7 @@ function harness() {
   const seats: VideoChipProps = {
     ...standard, pickAttachments: vi.fn(), useStore: bindSnapshotSelector(store), actions: store.actions,
     useToolFocus: bindSnapshotSelector(focus),
-    useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh.title }])),
+    useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
     setFocus: (next) => { focus.set(next) }, setPlaceholder, imageCount, send, remake, t,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
@@ -58,6 +58,20 @@ function harness() {
 }
 
 describe('video composer', () => {
+  it('names the chip 视频生成 while the accessible names keep 生成视频', () => {
+    const h = harness()
+    h.focus.set(null)
+    const view = render(<VideoChip {...h.seats} />)
+    const idle = screen.getByRole('button', { name: zh['composer.open'] })
+    expect(idle.textContent).toContain('视频生成')
+    expect(zh['composer.open']).toBe('打开生成视频模式')
+    act(() => { h.focus.set(VIDEO_TOOL_ID) })
+    const focused = screen.getByRole('button', { name: zh.title })
+    expect(focused.textContent).toBe('视频生成')
+    expect(zh.title).toBe('生成视频')
+    view.unmount()
+  })
+
   it('constrains duration after selecting 1080p and preserves draft when leaving the mode', async () => {
     const h = harness()
     h.store.actions.setDuration(15)

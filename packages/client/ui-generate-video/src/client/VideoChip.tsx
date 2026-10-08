@@ -1,6 +1,6 @@
 /** Composer video controls and submission validation. */
 import { useEffect, useRef, useState } from 'react'
-import { IconVideoPromptOutlineRegular, IconFollowsystemOutlineRegular, IconPaperclipOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconVideoGenerateOutlineRegular, IconFollowsystemOutlineRegular, IconPaperclipOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
@@ -63,8 +63,8 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
   if (focus !== null && !active) return null
   if (!active) return (
     <ModeChip>
-      <ModeChip.Segment kind="identity" label={t('composer.open')} icon={<IconVideoPromptOutlineRegular size={14} />}
-        tag={t('composer.beta')} onClick={() => { setFocus(VIDEO_TOOL_ID) }}>{t('title')}</ModeChip.Segment>
+      <ModeChip.Segment kind="identity" label={t('composer.open')} icon={<IconVideoGenerateOutlineRegular size={14} />}
+        tag={t('composer.beta')} onClick={() => { setFocus(VIDEO_TOOL_ID) }}>{t('chip.label')}</ModeChip.Segment>
     </ModeChip>
   )
 
@@ -90,7 +90,7 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
     <ModeChip focused className={css.videoChip ?? ''}>
       <ModeChip.Back label={t('composer.switch')} items={roster.map(tool => ({ id: tool.id, label: tool.label }))}
         selectedId={VIDEO_TOOL_ID} onSelect={setFocus} />
-      <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoPromptOutlineRegular size={14} />}><span className={css.compactLabel}>{t('title')}</span></ModeChip.Segment>
+      <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}><span className={css.compactLabel}>{t('chip.label')}</span></ModeChip.Segment>
       <Menu open={open === 'template'} portal side="top" compact selectedId={settings.template} items={templateItems}
         onSelect={selectTemplate} onClose={() => { setOpen(null) }}
         anchor={<ModeChip.Segment kind="param" label={t('composer.template')} expanded={open === 'template'}

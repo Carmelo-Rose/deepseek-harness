@@ -1741,6 +1741,43 @@ export const IconVideoPromptOutlineMedium = (props: IconProps) => (
   <IconVideoPromptOutlineArtwork {...props} strokeWidth={ICON_MEDIUM_STROKE} />
 )
 
+const IconVideoGenerateOutlineArtwork = ({ size = 16, className, strokeWidth }: WeightedIconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={strokeWidth}>
+    <rect x="1.4" y="3.6" width="9.2" height="8.8" rx="1.9" stroke="currentColor" />
+    <path d="M10.6 7.2L13.4 5.4Q14.6 4.7 14.6 6V10Q14.6 11.3 13.4 10.6L10.6 8.8" stroke="currentColor" strokeLinejoin="round" />
+    <path d="M6 5.8Q6.3 7.7 8.2 8Q6.3 8.3 6 10.2Q5.7 8.3 3.8 8Q5.7 7.7 6 5.8Z" fill="currentColor" />
+  </svg>
+)
+
+/** Regular one-pixel IconVideoGenerateOutline artwork: a video camera holding the generation sparkle. */
+export const IconVideoGenerateOutlineRegular = (props: IconProps) => (
+  <IconVideoGenerateOutlineArtwork {...props} strokeWidth={ICON_REGULAR_STROKE} />
+)
+
+/** Medium IconVideoGenerateOutline artwork with a 1.3px stroke. */
+export const IconVideoGenerateOutlineMedium = (props: IconProps) => (
+  <IconVideoGenerateOutlineArtwork {...props} strokeWidth={ICON_MEDIUM_STROKE} />
+)
+
+const IconScriptCutOutlineArtwork = ({ size = 16, className, strokeWidth }: WeightedIconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke="currentColor" strokeWidth={strokeWidth}>
+    <circle cx="3.9" cy="4.6" r="1.8" />
+    <circle cx="3.9" cy="11.4" r="1.8" />
+    <path d="M5.4 5.7L14.4 11.6" strokeLinecap="round" />
+    <path d="M5.4 10.3L14.4 4.4" strokeLinecap="round" />
+  </svg>
+)
+
+/** Regular one-pixel IconScriptCutOutline artwork: scissors leading the script-driven cut chip. */
+export const IconScriptCutOutlineRegular = (props: IconProps) => (
+  <IconScriptCutOutlineArtwork {...props} strokeWidth={ICON_REGULAR_STROKE} />
+)
+
+/** Medium IconScriptCutOutline artwork with a 1.3px stroke. */
+export const IconScriptCutOutlineMedium = (props: IconProps) => (
+  <IconScriptCutOutlineArtwork {...props} strokeWidth={ICON_MEDIUM_STROKE} />
+)
+
 const IconFunnelOutlineArtwork = ({ size = 16, className, strokeWidth }: WeightedIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" strokeWidth={strokeWidth}>
     <path d="M2.2 3.5H13.8L9.7 8.4V12.7L6.3 11.1V8.4Z" stroke="currentColor" strokeLinejoin="round" />

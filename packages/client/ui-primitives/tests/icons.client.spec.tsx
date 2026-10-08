@@ -17,17 +17,34 @@ const icons = Object.fromEntries(
 const iconNames = Object.keys(icons)
 
 describe('product icon set', () => {
-  it('exports regular and medium variants for all 99 public glyphs', () => {
-    expect(iconNames.length).toBe(198)
+  it('exports regular and medium variants for all 101 public glyphs', () => {
+    expect(iconNames.length).toBe(202)
     expect(iconNames.some(name => /\d+$/.test(name))).toBe(false)
     const regular = iconNames.filter(name => name.endsWith('Regular')).map(name => name.slice(0, -'Regular'.length))
     const medium = iconNames.filter(name => name.endsWith('Medium')).map(name => name.slice(0, -'Medium'.length))
     expect(medium.sort()).toEqual(regular.sort())
     expect(iconNames).toEqual(expect.arrayContaining([
       'IconMicrophoneOutlineRegular', 'IconTerminalPromptOutlineRegular', 'IconFunnelOutlineRegular',
+      'IconVideoGenerateOutlineRegular', 'IconScriptCutOutlineRegular',
       'IconPlanOutlineRegular', 'IconCompactOutlineRegular', 'IconShieldOutlineRegular', 'IconDeliverDocRegular',
       'IconWarningTriangleOutlineRegular', 'IconCompareSplitOutlineRegular', 'IconCloseCircleFillRegular',
     ]))
+  })
+
+  it('draws a distinct glyph for every composer tool chip', () => {
+    const chipIcons = [
+      primitives.IconImageOutlineRegular, primitives.IconVideoGenerateOutlineRegular,
+      primitives.IconImagePromptOutlineRegular, primitives.IconVideoPromptOutlineRegular,
+      primitives.IconScriptCutOutlineRegular, primitives.IconFolderOpenOutlineRegular,
+      primitives.IconFunnelOutlineRegular,
+    ]
+    const markups = chipIcons.map((Icon) => {
+      const { container, unmount } = render(<Icon />)
+      const markup = container.innerHTML
+      unmount()
+      return markup
+    })
+    expect(new Set(markups).size).toBe(chipIcons.length)
   })
 
   it('draws the circled close as one currentColor knockout path in both weights', () => {
