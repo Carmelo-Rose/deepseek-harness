@@ -25,7 +25,7 @@
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
 - button "添加"
 - button "访问模式，当前：工作区内修改": 工作区内修改
-- button "打开生成图片模式": 生成图片
+- button "打开生成图片模式": 图片生成
 - button "打开图片反推": 图片反推
 - button "打开视频反推": 视频反推
 - button "选择模型，当前 DeepSeek-V4-Flash": DeepSeek-V4-Flash

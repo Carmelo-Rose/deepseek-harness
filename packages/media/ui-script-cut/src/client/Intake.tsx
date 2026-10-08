@@ -1,6 +1,6 @@
 /** Composer entry that gathers one video and script before normal message admission. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconVideoPromptOutlineRegular, Modal, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconScriptCutOutlineRegular, Modal, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Recent } from './wire.ts'
@@ -54,7 +54,7 @@ export function Intake({
   const chosen = sources.find(source => source.id === selected)
   return <>
     <ModeChip focused={focused === 'script-cut'}>
-      <ModeChip.Segment kind="identity" label={t('label')} icon={<IconVideoPromptOutlineRegular size={14} />} onClick={() => { setFocus('script-cut'); setOpen(true) }}>{t('label')}</ModeChip.Segment>
+      <ModeChip.Segment kind="identity" label={t('label')} icon={<IconScriptCutOutlineRegular size={14} />} onClick={() => { setFocus('script-cut'); setOpen(true) }}>{t('label')}</ModeChip.Segment>
       {focused === 'script-cut' && <ModeChip.Exit label={t('close')} onClick={() => { setFocus(null); setOpen(false); for (const batch of picked.current) batch.remove(); picked.current = [] }} />}
     </ModeChip>
     <Modal open={open} title={t('label')} closeLabel={t('close')} onClose={() =>{  setOpen(false) }} className={css.dialog}>

@@ -329,7 +329,7 @@ describe('composer nested plugin', () => {
       'tool.call.imagePrompt.actions',
     ])
     // The tool row projects this label for menus that never mount the entry.
-    expect(calls[0]?.[0].label?.()).toBe('生成图片')
+    expect(calls[0]?.[0].label?.()).toBe('图片生成')
   })
 
   it('resolves dock image reads through the conversation image seam', async () => {

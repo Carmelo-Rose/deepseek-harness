@@ -84,7 +84,7 @@ export const zh = {
   'lightbox.close': '关闭原图预览',
   'lightbox.prev': '上一张',
   'lightbox.next': '下一张',
-  'chip.label': '生成图片',
+  'chip.label': '图片生成',
   'chip.on.aria': '退出生成图片模式',
   'chip.switch.aria': '切换到其他工具',
   'chip.off.aria': '打开生成图片模式',

@@ -230,8 +230,8 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   // ── 媒体生成 ──
   '@deepseek-ai/dsh-image-generation': g('core', '生图服务核心：统一对接生图厂商。', '厂商地址和 Key 在部署配置里。'),
   '@deepseek-ai/dsh-tool-generate-image': g('tool', 'AI 在对话中调用生图（generate_image）。', '直接对 AI 说“帮我画…”。'),
-  '@deepseek-ai/dsh-image2-mode': g('business', '组图模式的服务端：生成、重新生成、拆分镜、历史和收藏模板。', '在输入框工具行点「生成图片」使用。'),
-  '@deepseek-ai/dsh-client-ui-image2': g('business', '生成图片（组图）界面：选模板/模型/清晰度/比例/张数，@主体引用，历史记录。', '输入框工具行点「生成图片」。'),
+  '@deepseek-ai/dsh-image2-mode': g('business', '组图模式的服务端：生成、重新生成、拆分镜、历史和收藏模板。', '在输入框工具行点「图片生成」使用。'),
+  '@deepseek-ai/dsh-client-ui-image2': g('business', '生成图片（组图）界面：选模板/模型/清晰度/比例/张数，@主体引用，历史记录。', '输入框工具行点「图片生成」。'),
   '@deepseek-ai/dsh-tool-generate-video': g('tool', 'AI 生成短视频（MiniMax）。', '直接对 AI 说“生成一段视频…”。'),
   '@deepseek-ai/dsh-client-ui-generate-video': g('ui', '视频生成结果卡片：播放、下载。', LEAVE),
   '@deepseek-ai/dsh-tool-image-to-prompt': g('business', '图片反推提示词：把一张图变成中文生图提示词。', '附上图片后在输入框工具行点「图片反推」。'),
