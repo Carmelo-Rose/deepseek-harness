@@ -68,15 +68,6 @@ printf 'sha256sum %s\n' "$*" >> "$TEST_CALLS"
 [[ "${TEST_SHA_OK:-0}" == 1 ]]
 STUB
 
-cat > "$stub_dir/cat" <<'STUB'
-#!/usr/bin/env bash
-if [[ "${TEST_PARTIAL_CAT:-0}" == 1 ]]; then
-  printf 'PARTIAL\n'
-  exit 73
-fi
-/bin/cat "$@"
-STUB
-
 cat > "$stub_dir/tar" <<'STUB'
 #!/usr/bin/env bash
 while (( $# )); do
@@ -107,6 +98,12 @@ cat > "$stub_dir/mv" <<'STUB'
 #!/usr/bin/env bash
 if [[ "${TEST_FAIL_PROFILE_MOVE:-0}" == 1 && "${*: -1}" == "$HOME/.profile" ]]; then exit 74; fi
 /bin/mv "$@"
+STUB
+
+cat > "$stub_dir/chmod" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${TEST_FAIL_PROFILE_CHMOD:-0}" == 1 && "$1" == --reference=* ]]; then exit 75; fi
+/bin/chmod "$@"
 STUB
 chmod +x "$stub_dir"/*
 
@@ -139,6 +136,15 @@ run_setup reuse
 grep -Fq "$node_root/bin:" "$test_root/reuse/home/.profile" || fail 'stale Node PATH was not replaced'
 [[ $(grep -Fc 'deepseek-harness-cloud-node' "$test_root/reuse/home/.profile") == 1 ]] || fail 'Node PATH was duplicated'
 
+old_bin="$test_root/old-node/bin"
+mkdir -p "$old_bin"
+printf '#!/usr/bin/env bash\necho v22.14.0\n' > "$old_bin/node"
+chmod +x "$old_bin/node"
+nonlogin_node=$(env HOME="$test_root/reuse/home" PATH="$old_bin:$stub_dir:$PATH" bash -c 'node --version')
+[[ "$nonlogin_node" == v22.14.0 ]] || fail 'non-login shell unexpectedly read the profile or lost the inherited PATH'
+profile_node=$(env HOME="$test_root/reuse/home" PATH="$old_bin:$stub_dir:$PATH" bash -c 'source "$HOME/.bash_profile"; node --version')
+[[ "$profile_node" == v24.19.0 ]] || fail 'profile did not put Node 24 before the inherited Node 22'
+
 run_setup unsupported env TEST_ARCH=s390x
 [[ $result != 0 ]] || fail 'unsupported architecture succeeded'
 grep -Fq 'requires Linux x64 or arm64' "$test_root/unsupported/output" || fail 'unsupported architecture diagnostic missing'
@@ -170,14 +176,12 @@ run_setup profile
 grep -Fq 'cannot write shell profile:' "$test_root/profile/output" || fail 'shell profile diagnostic missing'
 [[ ! -e "$test_root/profile/calls" ]] || fail 'read-only profile ran install commands'
 
-mkdir -p "$test_root/partial/home"
-printf 'export KEEP=1\n' > "$test_root/partial/home/.profile"
-run_setup partial env TEST_PARTIAL_CAT=1
-if [[ $result == 0 ]]; then
-  grep -Fq 'export KEEP=1' "$test_root/partial/home/.profile" || fail 'successful profile update lost original content'
-else
-  [[ $(<"$test_root/partial/home/.profile") == 'export KEEP=1' ]] || fail 'failed profile update truncated original content'
-fi
+mkdir -p "$test_root/stage_failure/home"
+printf 'export KEEP=1\n' > "$test_root/stage_failure/home/.profile"
+run_setup stage_failure env TEST_FAIL_PROFILE_CHMOD=1
+[[ $result != 0 ]] || fail 'injected profile staging failure succeeded'
+[[ $(<"$test_root/stage_failure/home/.profile") == 'export KEEP=1' ]] || fail 'failed staging changed original profile content'
+[[ $(find "$test_root/stage_failure/home" -maxdepth 1 -name '.cloud-node-profile.*' | wc -l) == 0 ]] || fail 'failed staging left a temporary profile'
 
 for cache_case in empty header_only; do
   cache="$test_root/$cache_case/home/.local/share/deepseek-harness/node-v24.19.0-linux-x64"
@@ -233,4 +237,5 @@ run_setup profile_mode
 [[ $(stat -c %a "$test_root/profile_mode/home/.profile") == 640 ]] || fail 'profile mode was not preserved'
 grep -Fq 'export KEEP=1' "$test_root/profile_mode/home/.profile" || fail 'profile content was not preserved'
 
+echo "cloud-env-setup.spec: inherited non-login Node=$nonlogin_node; sourced profile Node=$profile_node"
 echo 'cloud-env-setup.spec: isolated scenarios passed (no real HOME writes or downloads)'
