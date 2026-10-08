@@ -1,5 +1,5 @@
 /** Native dual-player review of a task's published sentence ranges and history. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -40,7 +40,12 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
   const [draftNotice, setDraftNotice] = useState<Exclude<PrefillResult, 'filled'> | null>(null)
   const [failed, setFailed] = useState(false)
   const [sending, setSending] = useState(false)
+  const [voiceOn, setVoiceOn] = useState(true)
+  const [captionsOn, setCaptionsOn] = useState(true)
+  const [caption, setCaption] = useState('')
+  const [playing, setPlaying] = useState(false)
   const preview = useRef<HTMLVideoElement>(null)
+  const voice = useRef<HTMLAudioElement>(null)
   const original = useRef<HTMLVideoElement>(null)
   const previewEnd = useRef<number | null>(null)
   const originalEnd = useRef<number | null>(null)
@@ -73,6 +78,30 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
   useEffect(() => {
     if (version !== undefined && view?.currentVersion === version) setVersion(undefined)
   }, [version, view?.currentVersion])
+  // The reference cut has no audio: the review voice follows its clock and captions follow the voice intervals.
+  const follow = useCallback((): void => {
+    const video = preview.current
+    if (video === null || view === null) return
+    const now = video.currentTime
+    setCaption(view.beats.find(beat => now >= beat.vo[0] && now < beat.vo[1])?.text ?? '')
+    const audio = voice.current
+    if (audio !== null && Math.abs(audio.currentTime - now) > 0.15) audio.currentTime = now
+  }, [view])
+  useEffect(() => {
+    if (!playing) return
+    let frame = requestAnimationFrame(function tick() { follow(); frame = requestAnimationFrame(tick) })
+    return () => { cancelAnimationFrame(frame) }
+  }, [playing, follow])
+  const startVoice = (): void => {
+    const video = preview.current
+    const audio = voice.current
+    setPlaying(true)
+    if (video === null || audio === null) return
+    audio.currentTime = video.currentTime; audio.playbackRate = video.playbackRate
+    // A blocked voice leaves the silent reference cut playing; the toggle and player stay usable.
+    void audio.play().catch(() => undefined)
+  }
+  const stopVoice = (): void => { setPlaying(false); voice.current?.pause(); follow() }
   const emit = async (message: string, steer = false): Promise<boolean> => {
     setSending(true)
     try {
@@ -94,9 +123,11 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
   }
   const busy = view !== null && !['ready', 'failed', 'stopped', 'interrupted'].includes(view.stage)
   const chooseEdit = (beatId: number, range: readonly [number, number] | null): void => {
-    setSelected(beatId); setEdit(beatId); setRequest(''); setIntent(null); setCandidate(range); setDraftNotice(null)
+    if (edit !== beatId) setRequest('')
+    setSelected(beatId); setEdit(beatId); setIntent(null); setCandidate(range); setDraftNotice(null)
   }
   if (view === null) return <div className={css.empty} role="status">{failed ? t('failed') : <StateDot state="ongoing" />}</div>
+  const verdict = view.versions.find(v => v.version === view.selectedVersion)?.review ?? ''
   return <section className={css.panel} aria-label={t('review')}>
     <div className={css.header}>
       <div className={css.actions}>
@@ -108,16 +139,31 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
       {view.error !== '' && <details><summary>{t('failureDetails')}</summary><pre className={css.notice}>{view.error}</pre></details>}
       <label className={css.actions}>{t('version')}<select value={version ?? ''} onChange={(event) =>{  setVersion(event.target.value === '' ? undefined : Number(event.target.value)) }}><option value="">{t('current')} · {view.currentVersion}</option>{view.versions.map(v => <option key={v.version} value={v.version}>{v.version} · {v.createdAt}</option>)}</select></label>
       {version !== undefined && version !== view.currentVersion && <Button size="sm" disabled={busy || sending} onClick={() => { void emit(t('request.restore', { id, base: view.currentVersion, version })) }}>{t('restore')}</Button>}
+      {verdict !== '' && <details className={css.verdict} open><summary>{t('verdict')}</summary><p>{verdict}</p></details>}
     </div>
     {view.selectedVersion === 0 ? <p>{t('empty')}</p> : <>
       <div className={css.players}>
-        <figure><figcaption>{t('preview')}</figcaption><video key={`preview-${view.selectedVersion}`} ref={preview} src={view.media.preview} controls preload="metadata" onLoadedMetadata={() => { const beat = view.beats.find(b => b.id === selected); if (preview.current !== null && beat !== undefined) preview.current.currentTime = beat.out[0] }} onTimeUpdate={() => { if (preview.current !== null && previewEnd.current !== null && preview.current.currentTime >= previewEnd.current) { preview.current.pause(); preview.current.currentTime = Math.max(0, previewEnd.current - 0.001); previewEnd.current = null } }} /></figure>
+        <figure><figcaption>{t('preview')}</figcaption>
+          <div className={css.stage}>
+            <video key={`preview-${view.selectedVersion}`} ref={preview} src={view.media.cut} controls preload="metadata" onLoadedMetadata={() => { const beat = view.beats.find(b => b.id === selected); if (preview.current !== null && beat !== undefined) preview.current.currentTime = beat.out[0] }} onPlay={startVoice} onPause={stopVoice} onSeeked={follow} onRateChange={() => { if (voice.current !== null && preview.current !== null) voice.current.playbackRate = preview.current.playbackRate }} onTimeUpdate={() => { follow(); if (preview.current !== null && previewEnd.current !== null && preview.current.currentTime >= previewEnd.current) { preview.current.pause(); preview.current.currentTime = Math.max(0, previewEnd.current - 0.001); previewEnd.current = null } }} />
+            {captionsOn && caption !== '' && <div className={css.caption}>{caption}</div>}
+          </div>
+          <audio key={`voice-${view.selectedVersion}`} ref={voice} src={view.media.voice} preload="auto" muted={!voiceOn} />
+          <div className={css.toggles}>
+            <Button size="sm" variant={voiceOn ? 'primary' : 'outline'} aria-pressed={voiceOn} onClick={() => { setVoiceOn(!voiceOn) }}>{t('voice')}</Button>
+            <Button size="sm" variant={captionsOn ? 'primary' : 'outline'} aria-pressed={captionsOn} onClick={() => { setCaptionsOn(!captionsOn) }}>{t('captions')}</Button>
+          </div>
+          <small>{t('overlayHint')}</small>
+        </figure>
         <figure><figcaption>{t('original')}</figcaption><video key={`source-${view.selectedVersion}`} ref={original} src={view.media.source} controls preload="metadata" onTimeUpdate={() => { if (original.current !== null && originalEnd.current !== null && original.current.currentTime >= originalEnd.current) { original.current.pause(); original.current.currentTime = Math.max(0, originalEnd.current - 0.001); originalEnd.current = null } }} /></figure>
       </div>
-      <div className={css.actions}><a href={view.media.reference}>{t('reference')}</a><a href={view.media.report}>{t('report')}</a><a href={view.media.edl}>{t('edl')}</a></div>
+      <div className={css.actions}><a href={view.media.reference}>{t('reference')}</a><a href={view.media.sample}>{t('sample')}</a><a href={view.media.report}>{t('report')}</a><a href={view.media.edl}>{t('edl')}</a></div>
       <div className={css.sentences}>
         {view.beats.map(beat => <article className={css.beat} data-selected={selected === beat.id} key={beat.id}>
           <h3>{beat.id} · {beat.text}</h3><span>{beat.support} · {t('range', { start: beat.src[0].toFixed(2), end: beat.src[1].toFixed(2) })}</span>
+          {beat.sync.length > 0 && <ul className={css.sync}>{beat.sync.map(item => <li key={item.word} data-must={item.must}>
+            {t(item.delta > 0 ? 'sync.late' : 'sync.early', { word: item.word, delta: Math.abs(item.delta).toFixed(2) })}{item.must && <strong> · {t('sync.must')}</strong>}
+          </li>)}</ul>}
           <dl><dt>{t('action')}</dt><dd>{beat.action}</dd><dt>{t('reason')}</dt><dd>{beat.reason}</dd>{beat.gap !== '' && <><dt>{t('gap')}</dt><dd className={css.notice}>{beat.gap}</dd></>}</dl>
           <div className={css.actions}>
             <Button size="sm" onClick={() => { setSelected(beat.id); play('preview', beat.out) }}>{t('play')}</Button>
@@ -128,7 +174,7 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
           </div>
           {edit === beat.id && <div className={css.form}>
             <div className={css.actions} role="group" aria-label={t('intent')}>
-              {intents.map(value => <Button key={value} size="sm" aria-pressed={intent === value} disabled={busy || sending} onClick={() => { setIntent(value); setCandidate(null); setDraftNotice(null) }}>{t(`intent.${value}`)}</Button>)}
+              {intents.map(value => <Button key={value} size="sm" variant={intent === value ? 'primary' : 'outline'} aria-pressed={intent === value} disabled={busy || sending} onClick={() => { setIntent(value); setCandidate(null); setDraftNotice(null) }}>{t(`intent.${value}`)}</Button>)}
             </div>
             {candidate !== null && <span>{t('selectedCandidate', { start: candidate[0], end: candidate[1] })}</span>}
             <textarea aria-label={t('edit')} placeholder={t('edit')} value={request} onChange={(event) =>{ setRequest(event.target.value) }} />

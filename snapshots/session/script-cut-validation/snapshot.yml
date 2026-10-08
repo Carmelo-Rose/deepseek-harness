@@ -1,3 +1,4 @@
+# A creation draft sent after its video attachment was removed must be rejected.
 version: 1
 scenario: script-cut-validation
 profile: headless

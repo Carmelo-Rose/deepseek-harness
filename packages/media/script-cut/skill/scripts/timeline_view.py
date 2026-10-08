@@ -16,19 +16,31 @@ def grab(video, t, w, h):
     return Image.frombytes("RGB", (w, h), raw) if len(raw) == w * h * 3 else Image.new("RGB", (w, h), (60, 0, 0))
 
 
-def strip(video, times, w=180, title="", marks=(), note="", aspect=16 / 9, curve=None):
+def wrap(text, width, lines):
+    """按字数硬折行（中文没有空格可断），超出行数的部分用 … 截掉"""
+    rows = [text[i:i + width] for i in range(0, len(text), width)] or [""]
+    return rows[:lines - 1] + [rows[lines - 1][:width - 1] + "…"] if len(rows) > lines else rows
+
+
+def strip(video, times, w=180, title="", marks=(), note="", aspect=16 / 9, curve=None, labels=None):
     """一行胶片条：每帧下方标时间；marks 里的时间点（剪切点）在对应两帧之间画红线；
-    curve=(速度数组, fps) 时在下方画动作速度曲线，横轴和帧的时间对齐"""
+    curve=(速度数组, fps) 时在下方画动作速度曲线，横轴和帧的时间对齐；
+    labels=每帧一条说明（和 times 等长），写在时间下面，最多 3 行"""
     h = round(w * aspect)
     top = 26 if title else 0
     band = 64 if curve is not None else 0
-    bottom = 22 + band + (24 if note else 0)
+    per = max(w // 15, 4)
+    cap = [wrap(x or "", per, 3) for x in labels] if labels else []
+    lab = 18 * max((len(c) for c in cap), default=0)
+    bottom = 22 + lab + band + (24 if note else 0)
     img = Image.new("RGB", (len(times) * w, top + h + bottom), (25, 25, 25))
     d = ImageDraw.Draw(img)
     small, big = font(14), font(16)
     for i, t in enumerate(times):
         img.paste(grab(video, t, w, h), (i * w, top))
         d.text((i * w + 4, top + h + 2), f"{t:.2f}s", fill=(200, 200, 200), font=small)
+        for k, row in enumerate(cap[i] if cap else []):
+            d.text((i * w + 4, top + h + 20 + 18 * k), row, fill=(255, 190, 120), font=small)
     for m in marks:
         for i in range(len(times) - 1):
             if times[i] < m <= times[i + 1]:
@@ -37,7 +49,7 @@ def strip(video, times, w=180, title="", marks=(), note="", aspect=16 / 9, curve
     if curve is not None and len(times) > 1:
         sp, fps = curve
         a, b = times[0], times[-1]
-        y_top, y_bot = top + h + 24, top + h + 22 + band - 6
+        y_top, y_bot = top + h + 24 + lab, top + h + 22 + lab + band - 6
         x_of = lambda t: (t - a) / (b - a) * (len(times) - 1) * w + w / 2
         y_of = lambda v: y_bot - min(float(v), 1.0) ** 0.5 * (y_bot - y_top)  # 开根号：小幅度的手部动作也看得出起伏
         d.line([(w / 2, y_of(0.1)), (x_of(b), y_of(0.1))], fill=(70, 70, 70), width=1)  # 低于这条线≈停住
@@ -50,7 +62,7 @@ def strip(video, times, w=180, title="", marks=(), note="", aspect=16 / 9, curve
     if title:
         d.text((4, 4), title, fill=(255, 230, 0), font=big)
     if note:
-        d.text((4, top + h + 22 + band), note, fill=(150, 220, 255), font=small)
+        d.text((4, top + h + 22 + lab + band), note, fill=(150, 220, 255), font=small)
     return img
 
 

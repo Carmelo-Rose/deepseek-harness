@@ -1,9 +1,7 @@
-- insert:
-    - id: grsai-model-status
-      name: '@deepseek-ai/dsh-grsai-model-status'
-      config:
-        generationBaseUrl: !!js process.env.MONO_IMAGE_BASE_URL
-        timeZone: Asia/Shanghai
-        dailyTimes: ['09:00', '13:00', '16:00']
-        timeoutMs: 15000
-        staleAfterMs: 86400000
+- id: grsai-model-status
+  config:
+    generationBaseUrl: !!js process.env.MONO_IMAGE_BASE_URL
+    timeZone: Asia/Shanghai
+    dailyTimes: ['09:00', '13:00', '16:00']
+    timeoutMs: 15000
+    staleAfterMs: 86400000

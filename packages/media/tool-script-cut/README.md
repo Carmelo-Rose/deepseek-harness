@@ -70,7 +70,7 @@ Requests and results append to session history without replacing earlier message
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The tool requires a live owning agent. The model must support image input to select and review actions. Publication records the model’s visual findings; operators review the resulting sample and disclosed gaps.
+- The tool requires a live owning agent. The model must support image input to select and review actions. Publication records the model’s visual findings; operators review the delivered cut with review voice and captions, keyword timing offsets and disclosed gaps.
 
 -----
 

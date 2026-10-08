@@ -470,12 +470,14 @@ export default class ScriptCutRuntime extends Service {
   }
 
   /**
-   * Publish a machine-checked candidate after the model reviews both check images.
+   * Publish a machine-checked candidate after visual review of its available check images.
    * @param id - owning task.
    * @param version - candidate version actually inspected by the model.
-   * @param review - concrete visual findings from the sentence and cut-point images.
+   * @param review - findings from sentence images and, for multiple sentences, cut-point images;
+   *   every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.
    * @param owner - owning session.
    * @returns the newly published review data.
+   * @throws when a must-fix keyword timing has no `#N 不修：<reason>` line; the candidate stays in review.
    */
   async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView> {
     return await this.foregroundOperation(() => this.publishCandidate(id, version, review, owner))
@@ -492,7 +494,15 @@ export default class ScriptCutRuntime extends Service {
       const directory = path.join(this.directory(id), candidate.directory)
       const check = checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
       if (!check.pass) throw new Error('script-cut: candidate has failed checks')
-      for (const file of ['参考剪辑_无字幕.mp4', '样片_配音字幕.mp4', 'cut_report.json', '自检_逐句.jpg', '自检_切点.jpg']) await stat(path.join(directory, 'out', file))
+      const unexplained = check.sync.filter(item => item.must && !new RegExp(`#${item.beat}\\s*不修[:：]\\s*\\S`, 'u').test(review))
+      if (unexplained.length > 0) {
+        const detail = unexplained.map(item => `#${item.beat}「${item.word}」picture ${item.delta > 0 ? 'late' : 'early'} ${Math.abs(item.delta).toFixed(2)}s (move src ${item.shift > 0 ? 'later' : 'earlier'} ${Math.abs(item.shift).toFixed(2)}s)`).join('; ')
+        const lines = [...new Set(unexplained.map(item => `#${item.beat} 不修：<reason>`))].join(' / ')
+        throw new Error(`script-cut: keyword timing must be fixed before publication: ${detail}. Move src or use extend and render again; if the action core or material prevents it, add review lines ${lines}`)
+      }
+      const edl = edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
+      for (const file of ['参考剪辑_无字幕.mp4', '样片_配音字幕.mp4', 'cut_report.json', '自检_逐句.jpg']) await stat(path.join(directory, 'out', file))
+      if (edl.beats.length > 1) await stat(path.join(directory, 'out/自检_切点.jpg'))
       task.versions.push({ version: candidate.version, directory: candidate.directory, review, createdAt: new Date().toISOString() })
       task.currentVersion = candidate.version; task.candidate = null; task.stage = 'ready'; task.error = ''
       await this.save(task)
@@ -544,7 +554,7 @@ export default class ScriptCutRuntime extends Service {
   /**
    * List the local operator's reusable sources; review access remains session-owned.
    * @param owner - session allowed to reopen its own results.
-   * @returns newest source summaries, capped by recentLimit.
+   * @returns newest source summaries with creation time and owning session, capped by recentLimit.
    */
   async recent(owner: SessionId): Promise<ScriptCutRecent[]> {
     await this.ready
@@ -565,6 +575,7 @@ export default class ScriptCutRuntime extends Service {
     }).slice(0, this.config.recentLimit).map(task => ({
       id: task.id as ScriptCutTaskId, sourceName: task.sourceName, script: task.script,
       currentVersion: task.currentVersion, stage: task.stage, canReview: task.sessionId === owner,
+      createdAt: task.createdAt, sessionId: task.sessionId,
     }))
   }
 
@@ -573,7 +584,7 @@ export default class ScriptCutRuntime extends Service {
    * @param id - owning task.
    * @param owner - owning session.
    * @param version - optional published comparison version.
-   * @returns sentence ranges, checks, media routes and available versions.
+   * @returns sentence ranges with voice intervals and keyword timing offsets, checks, media routes and available versions.
    */
   async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView> {
     const task = await this.load(id, owner)
@@ -581,14 +592,18 @@ export default class ScriptCutRuntime extends Service {
     const directory = selected === 0 ? undefined : this.versionDirectory(task, selected)
     const edl = directory === undefined ? undefined : edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
     const report = directory === undefined ? [] : reportSchema.parse(await readJson(path.join(directory, 'out/cut_report.json')))
-    const checks = directory === undefined ? [] : checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json'))).items
+    const check = directory === undefined ? undefined : checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
     const href = (asset: string): string => `api/script-cut?${new URLSearchParams({ task: id, session: owner, version: String(selected), asset })}`
     return {
       id, sourceName: task.sourceName, source: task.source, script: task.script, stage: task.stage, error: task.error,
       jobId: this.live.get(id)?.jobId ?? null, currentVersion: task.currentVersion, selectedVersion: selected,
       versions: task.versions.map(({ version: v, createdAt, review }) => ({ version: v, createdAt, review })),
-      beats: report.map(beat => ({ ...beat, alt: edl?.beats.find(b => b.id === beat.id)?.alt ?? [] })), checks,
-      media: { preview: href('preview'), source: href('source'), reference: `${href('reference')}&download`, report: `${href('report')}&download`, edl: `${href('edl')}&download` },
+      beats: report.map(beat => ({
+        ...beat, alt: edl?.beats.find(b => b.id === beat.id)?.alt ?? [],
+        sync: (check?.sync ?? []).filter(item => item.beat === beat.id).map(({ word, delta, must }) => ({ word, delta, must })),
+      })),
+      checks: check?.items ?? [],
+      media: { cut: href('reference'), voice: href('voice'), sample: `${href('sample')}&download`, source: href('source'), reference: `${href('reference')}&download`, report: `${href('report')}&download`, edl: `${href('edl')}&download` },
     }
   }
 
@@ -605,7 +620,7 @@ export default class ScriptCutRuntime extends Service {
       const task = await this.load(id, session)
       const directory = this.versionDirectory(task, version ?? task.currentVersion)
       const files: Record<string, readonly [string, string]> = {
-        preview: [path.join(directory, 'out/样片_配音字幕.mp4'), 'video/mp4'], source: [path.join(directory, 'out/原片代理.mp4'), 'video/mp4'],
+        sample: [path.join(directory, 'out/样片_配音字幕.mp4'), 'video/mp4'], voice: [path.join(directory, 'out/vo.mp3'), 'audio/mpeg'], source: [path.join(directory, 'out/原片代理.mp4'), 'video/mp4'],
         reference: [path.join(directory, 'out/参考剪辑_无字幕.mp4'), 'video/mp4'], report: [path.join(directory, 'out/cut_report.json'), 'application/json'], edl: [path.join(directory, 'edl.json'), 'application/json'],
       }
       const file = files[asset]

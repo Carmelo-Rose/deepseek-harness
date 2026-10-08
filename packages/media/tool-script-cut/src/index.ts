@@ -31,7 +31,7 @@ const viewSchema = {
       alt: { type: 'array', required: true, items: { type: 'array', items: { oneOf: [{ type: 'number' }, { type: 'string' }] } } },
     } } },
     checks: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: { level: { type: 'string', required: true }, check: { type: 'string', required: true }, detail: { type: 'string', required: true } } } },
-    media: { type: 'object', required: true, additionalProperties: false, properties: { preview: { type: 'string', required: true }, source: { type: 'string', required: true }, reference: { type: 'string', required: true }, report: { type: 'string', required: true }, edl: { type: 'string', required: true } } },
+    media: { type: 'object', required: true, additionalProperties: false, properties: { cut: { type: 'string', required: true }, voice: { type: 'string', required: true }, sample: { type: 'string', required: true }, source: { type: 'string', required: true }, reference: { type: 'string', required: true }, report: { type: 'string', required: true }, edl: { type: 'string', required: true } } },
   },
 } as const
 

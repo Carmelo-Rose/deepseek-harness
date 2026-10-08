@@ -1,18 +1,26 @@
-# 按剪辑表裁剪拼接：每句从原素材截 src 那一段，按这句配音的时长对齐（变速只在 0.8–1.25 倍内），硬切拼接
+# 按剪辑表裁剪拼接：每句从原素材截 src 那一段，按这句配音的时长对齐（变速只在基准倍速 base_speed 的 0.8–1.25 倍内），硬切拼接
 # 只做选段裁剪拼接，不加任何画面处理（不推近、不调色、不加字幕）
 # 切点默认在句子边界；某句写了 extend 时，这句后面的切点往后（正数）或往前（负数）挪，字幕仍跟着配音走
+# 渲染前先跑 align_keys：关键词和配音开口差超过 0.4s 的句子，自动在不切核心、不越界的前提下挪 src/extend（改动写回 edl.json，记录在 out/align.json）
 # 用法：python render_cut.py [任务目录]
 # 产出：out/参考剪辑_无字幕.mp4（交付）、out/cut_report.json（交付：每句成片/原素材起止、倍速、核心、支撑度、理由）
 #       out/样片_配音字幕.mp4 + out/review.ass（只给人审片：配音 + 文案字幕 + 左上角「第几句/原素材时间码/倍速」）
-import json, subprocess, sys
-from common import job_dir, load_edl, source_path, run, display_size, font_family, FPS, SPEED_MIN, SPEED_MAX, EXTEND_MAX
+import json, subprocess, sys, traceback
+from common import job_dir, load_edl, source_path, run, display_size, font_family, FPS, EXTEND_MAX, speed_range
 
 JOB = job_dir()
 OUT = JOB / "out"
 edl = load_edl(JOB)
 if not (OUT / "vo_timing.json").exists():
     sys.exit("缺 out/vo_timing.json：先跑 make_vo.py")
+try:
+    from align_keys import run_job
+    edl = run_job(JOB)
+except Exception:  # 对齐只是优化：出错时按原剪辑表渲染，自检照样会报出偏差
+    print("[对齐] 跳过：\n" + traceback.format_exc(), file=sys.stderr)
+    (OUT / "align.json").unlink(missing_ok=True)
 vo = json.loads((OUT / "vo_timing.json").read_text(encoding="utf-8"))
+SPEED_MIN, SPEED_MAX = speed_range(edl)
 SRC = source_path(JOB, edl)
 W, H = display_size(SRC)
 beats = edl["beats"]

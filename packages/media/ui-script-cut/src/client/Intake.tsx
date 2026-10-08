@@ -17,6 +17,9 @@ export interface IntakeInjected extends ComposerToolChipInjected {
   focusInput: () => void
 }
 type Props = PropsRuntime<'conversation.input.left'> & InjectFace<IntakeInjected> & PropsLocale<'scriptCut'>
+const stamp = new Intl.DateTimeFormat(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+/** Short local creation time that tells repeated imports of one video apart. */
+const created = (iso: string): string => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? iso : stamp.format(date) }
 /**
  * Render the composer chip and script intake dialog.
  * @param props - framework composer capabilities and localized copy.
@@ -48,6 +51,7 @@ export function Intake({
   }, [open, recent])
   if (focused !== null && focused !== 'script-cut') return null
   const hasVideo = attachments.length === 1
+  const chosen = sources.find(source => source.id === selected)
   return <>
     <ModeChip focused={focused === 'script-cut'}>
       <ModeChip.Segment kind="identity" label={t('label')} icon={<IconVideoPromptOutlineRegular size={14} />} onClick={() => { setFocus('script-cut'); setOpen(true) }}>{t('label')}</ModeChip.Segment>
@@ -56,9 +60,10 @@ export function Intake({
     <Modal open={open} title={t('label')} closeLabel={t('close')} onClose={() =>{  setOpen(false) }} className={css.dialog}>
       <div className={css.form}>
         <Button variant="outline" disabled={selected !== '' || attachments.length > 0} onClick={() => { pickAttachments((batch) => { picked.current.push(batch) }) }}>{t('source')}</Button>
-        <span>{hasVideo ? t('selected') : t('upload')}</span>
-        <label>{t('recent')}<select disabled={attachments.length > 0} value={selected} onChange={(event) =>{ setSelected(event.target.value); setNotice(null) }}><option value="">{t('source')}</option>{sources.map(source => <option value={source.id} key={source.id}>{source.sourceName} · {source.script.slice(0, 24)}</option>)}</select></label>
-        {hasVideo && <Button variant="outline" onClick={() => { for (const id of attachments) inputActions.removeAttachment(id); picked.current = [] }}>{t('removeVideo')}</Button>}
+        <span>{attachments.length > 1 ? t('oneVideo') : hasVideo || selected !== '' ? t('selected') : t('upload')}</span>
+        <label>{t('recent')}<select disabled={attachments.length > 0} value={selected} onChange={(event) =>{ setSelected(event.target.value); setNotice(null) }}><option value="">{t('source')}</option>{sources.map(source => <option value={source.id} key={source.id}>{t('recent.option', { time: created(source.createdAt), session: source.sessionTitle, source: source.sourceName, script: source.script.replace(/\s+/gu, ' ').slice(0, 16) })}</option>)}</select></label>
+        {chosen !== undefined && !chosen.canReview && <span role="note">{t('recent.elsewhere', { session: chosen.sessionTitle })}</span>}
+        {attachments.length > 0 && <Button variant="outline" onClick={() => { for (const id of attachments) inputActions.removeAttachment(id); picked.current = [] }}>{t('removeVideo')}</Button>}
         {failed && <span role="status">{t('failed')}</span>}
         <label>{t('script')}<textarea data-modal-autofocus value={script} onChange={(event) =>{  setScript(event.target.value) }} rows={5} /></label>
         <label>{t('roles')}<textarea value={roles} onChange={(event) =>{  setRoles(event.target.value) }} rows={2} /></label>
@@ -66,7 +71,7 @@ export function Intake({
         <span>{t('draftHint')}</span>
         {notice !== null && <span role="alert">{t(`draft.${notice}`)}</span>}
         <div className={css.actions}>
-          {sources.find(source => source.id === selected)?.canReview === true && <Button onClick={() => { openReview(selected); setOpen(false) }}>{t('open')}</Button>}
+          {chosen?.canReview === true && <Button onClick={() => { openReview(selected); setOpen(false) }}>{t('open')}</Button>}
           <Button variant="primary" disabled={script.trim() === '' || (selected === '' && !hasVideo) || (selected !== '' && attachments.length !== 0)} onClick={() => {
             const result = prefill(t('request.create', { script, roles, requirements, source: selected === '' ? t('request.file') : t('request.recent', { id: selected }) }), selected === '')
             if (result !== 'filled') { setNotice(result); return }

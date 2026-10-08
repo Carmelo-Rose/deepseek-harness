@@ -3,11 +3,12 @@ import json, os, re, subprocess, sys
 from pathlib import Path
 
 FPS = 30                       # 参考剪辑统一帧率
-SPEED_MIN, SPEED_MAX = 0.8, 1.25  # 允许的变速范围：只微调，不靠大幅快慢放凑时长
+SPEED_MIN, SPEED_MAX = 0.8, 1.25  # 相对全片基准倍速的微调范围：只微调，不靠大幅快慢放凑时长
 FREE_STATES_DEFAULT = ["手持", "无"]  # 道具不在身上的状态：下一句可以从这里切到任何状态
 SUPPORT_LEVELS = ("清楚", "示意", "弱")  # 画面对文案的支撑程度：清楚=看得见文案说的事；示意=相关部位/手势；弱=只是沾边
 EXTEND_MAX = 0.8               # 切点最多离开句子边界多少秒（extend）
 KEY_TOLERANCE = 0.4            # 动作关键到位和关键词开口最多差多少秒
+KEY_MUST_FIX = 0.7             # 超过这么多秒算「对不上口」：发布前必须修，或在复核结论里逐句写「#N 不修：原因」
 
 if hasattr(sys.stdout, "reconfigure"):  # Windows 控制台默认 GBK，统一成 UTF-8 免得中文乱码
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -27,6 +28,13 @@ def job_dir(argv_index=1):
 
 def load_edl(job):
     return json.loads((job / "edl.json").read_text(encoding="utf-8"))
+
+
+def speed_range(edl):
+    """这条剪辑允许的倍速区间 = 全片基准倍速 base_speed（默认 1）× SPEED_MIN–SPEED_MAX。
+    真人试戴素材常拍得慢，剪辑师会整体提速（如 1.5 倍），每句再在基准附近微调"""
+    base = float(edl.get("base_speed") or 1.0)
+    return round(base * SPEED_MIN, 3), round(base * SPEED_MAX, 3)
 
 
 def save_json(path, data):

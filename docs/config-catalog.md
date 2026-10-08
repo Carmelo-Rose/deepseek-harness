@@ -4139,7 +4139,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-image`
 
 - `inject`: `tools` · `imageGeneration`
-- `source`: [`packages/media/tool-generate-image/src/index.ts:59`](../packages/media/tool-generate-image/src/index.ts)
+- `source`: [`packages/media/tool-generate-image/src/index.ts:57`](../packages/media/tool-generate-image/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `generate_image` tool. */

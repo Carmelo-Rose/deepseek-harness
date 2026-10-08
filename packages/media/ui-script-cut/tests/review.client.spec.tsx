@@ -11,10 +11,13 @@ const t = (key: string, values?: Record<string, string | number>) =>
   (templates[key] ?? key).replace(/\{(\w+)\}/g, (part, key: string) => String(values?.[key] ?? part))
 const view: View = {
   id, sourceName: 'hat.mp4', source: 'source.mp4', script: '帽身加深，', stage: 'ready', error: '', jobId: null, currentVersion: 1, selectedVersion: 1,
-  versions: [{ version: 1, createdAt: '2026-10-06', review: '已看图' }, { version: 2, createdAt: '2026-10-06', review: '旧版' }],
-  beats: [{ id: 7, text: '帽身加深，', src: [80.3, 81.95], out: [14.6, 16.2], core: [80.4, 81.5], speed: 1, action: '扶帽→下拉→放手', reason: '前后高度变化', support: '示意', gap: '不能证明帽身本身更深', alt: [[76.8, 78.2, '高度差不明显']] }],
+  versions: [{ version: 1, createdAt: '2026-10-06', review: '已看图\n#7 不修：往后挪会切掉下拉动作' }, { version: 2, createdAt: '2026-10-06', review: '旧版' }],
+  beats: [{
+    id: 7, text: '帽身加深，', src: [80.3, 81.95], out: [14.6, 16.2], vo: [14.6, 16.2], core: [80.4, 81.5], speed: 1, action: '扶帽→下拉→放手', reason: '前后高度变化', support: '示意', gap: '不能证明帽身本身更深', alt: [[76.8, 78.2, '高度差不明显']],
+    sync: [{ word: '加深', delta: 0.9, must: true }, { word: '帽身', delta: -0.5, must: false }],
+  }],
   checks: [{ level: 'PASS', check: '核心完整', detail: '' }],
-  media: { preview: 'api/script-cut?asset=preview', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=reference&download', report: 'api/script-cut?asset=report&download', edl: 'api/script-cut?asset=edl&download' },
+  media: { cut: 'api/script-cut?asset=reference', voice: 'api/script-cut?asset=voice', sample: 'api/script-cut?asset=sample&download', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=reference&download', report: 'api/script-cut?asset=report&download', edl: 'api/script-cut?asset=edl&download' },
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 function mount(send = vi.fn().mockResolvedValue(undefined), prefill = vi.fn().mockReturnValue('filled'), initial = view) {
@@ -40,6 +43,42 @@ it('plays sentence and source intervals, pauses at the end, and keeps gaps visib
   expect(pause).toHaveBeenCalled()
   expect(videos[1]?.currentTime).toBeCloseTo(81.499, 3)
   expect(screen.getByText('不能证明帽身本身更深')).toBeTruthy()
+})
+it('marks keyword timing offsets on the sentence and shows the selected version review notes', async () => {
+  mount()
+  const late = await screen.findByText('「加深」画面比配音晚 0.90 秒', { exact: false })
+  expect(late.closest('li')?.dataset['must']).toBe('true')
+  expect(late.closest('li')?.textContent).toContain('对不上口')
+  const early = screen.getByText('「帽身」画面比配音早 0.50 秒', { exact: false })
+  expect(early.closest('li')?.dataset['must']).toBe('false')
+  expect(early.closest('li')?.textContent).not.toContain('对不上口')
+  expect(screen.getByText('#7 不修：往后挪会切掉下拉动作', { exact: false })).toBeTruthy()
+})
+it('plays the delivered cut with the review voice and captions, each switchable', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
+  mount()
+  await screen.findByText('帽身加深，', { exact: false })
+  const video = document.querySelector('video')!
+  const audio = document.querySelector('audio')!
+  expect(video.getAttribute('src')).toBe('api/script-cut?asset=reference')
+  expect(audio.getAttribute('src')).toBe('api/script-cut?asset=voice')
+  video.currentTime = 15
+  fireEvent.play(video)
+  expect(audio.currentTime).toBe(15)
+  expect(play.mock.contexts).toContain(audio)
+  fireEvent.timeUpdate(video)
+  expect(document.querySelector('[class*="caption"]')?.textContent).toBe('帽身加深，')
+  fireEvent.pause(video)
+  expect(pause.mock.contexts).toContain(audio)
+  fireEvent.click(screen.getByRole('button', { name: '配音' }))
+  expect(audio.muted).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '字幕' }))
+  expect(document.querySelector('[class*="caption"]')).toBeNull()
+  video.currentTime = 17
+  fireEvent.click(screen.getByRole('button', { name: '字幕' }))
+  fireEvent.timeUpdate(video)
+  expect(document.querySelector('[class*="caption"]')).toBeNull()
 })
 it('fills the seventh sentence request with its task and base version without sending', async () => {
   const { send, prefill, focusInput } = mount()

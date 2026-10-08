@@ -181,6 +181,7 @@
     "@deepseek-ai/dsh-media-upload": "workspace:*",
     "@deepseek-ai/dsh-media-upload-tos": "workspace:*",
     "@deepseek-ai/dsh-image-generation": "workspace:*",
+    "@deepseek-ai/dsh-grsai-model-status": "workspace:*",
     "@deepseek-ai/dsh-image2-mode": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-image": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-video": "workspace:*",

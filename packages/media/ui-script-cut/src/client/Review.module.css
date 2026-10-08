@@ -20,3 +20,11 @@
 .beat dd { margin: 0; }
 .notice { color: var(--dsw-alias-label-primary); margin-bottom: 12px; overflow-wrap: anywhere; }
 .empty { display: grid; place-items: center; height: 100%; }
+.stage { position: relative; }
+.caption { position: absolute; left: 0; right: 0; bottom: 64px; width: fit-content; max-width: calc(100% - 16px); margin: 0 auto; padding: 4px 8px; border-radius: 4px; background: var(--dsw-alias-bg-mask-3); color: var(--dsw-alias-toast-label); font-size: 14px; text-align: center; pointer-events: none; }
+.toggles { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.verdict { margin-bottom: 12px; }
+.verdict p { margin: 6px 0 0; max-height: 7.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sync { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.sync li { color: var(--dsw-alias-state-warn-label); }
+.sync li[data-must='true'] { color: var(--dsw-alias-state-error-primary); }

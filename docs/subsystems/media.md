@@ -505,12 +505,14 @@ async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId
 async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Promise<string>
 
 /**
- * Publish a machine-checked candidate after the model reviews both check images.
+ * Publish a machine-checked candidate after visual review of its available check images.
  * @param id - owning task.
  * @param version - candidate version actually inspected by the model.
- * @param review - concrete visual findings from the sentence and cut-point images.
+ * @param review - findings from sentence images and, for multiple sentences, cut-point images;
+ *   every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.
  * @param owner - owning session.
  * @returns the newly published review data.
+ * @throws when a must-fix keyword timing has no `#N 不修：<reason>` line; the candidate stays in review.
  */
 async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>
 
@@ -535,7 +537,7 @@ async stop(id: ScriptCutTaskId, owner: SessionId): Promise<void>
 /**
  * List the local operator's reusable sources; review access remains session-owned.
  * @param owner - session allowed to reopen its own results.
- * @returns newest source summaries, capped by recentLimit.
+ * @returns newest source summaries with creation time and owning session, capped by recentLimit.
  */
 async recent(owner: SessionId): Promise<ScriptCutRecent[]>
 
@@ -544,7 +546,7 @@ async recent(owner: SessionId): Promise<ScriptCutRecent[]>
  * @param id - owning task.
  * @param owner - owning session.
  * @param version - optional published comparison version.
- * @returns sentence ranges, checks, media routes and available versions.
+ * @returns sentence ranges with voice intervals and keyword timing offsets, checks, media routes and available versions.
  */
 async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>
 ```

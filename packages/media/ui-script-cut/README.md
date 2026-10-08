@@ -1,5 +1,5 @@
 ---
-description: "Choose a video, enter a script and review the resulting cut inside DSH. Compare preview and source ranges, request a sentence change, view or restore prior versions and download the reference cut."
+description: "Choose a video, enter a script and review the resulting cut inside DSH. Play the delivered cut with switchable review voice and captions beside the source, see keyword timing offsets and review notes, request a sentence change, view or restore prior versions and download the reference cut."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-ui-script-cut
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Choose a video, enter a script and review the resulting cut inside DSH. Compare preview and source ranges, request a sentence change, view or restore prior versions and download the reference cut.
+Choose a video, enter a script and review the resulting cut inside DSH. Play the delivered cut with switchable review voice and captions beside the source, see keyword timing offsets and review notes, request a sentence change, view or restore prior versions and download the reference cut.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ Choose a video, enter a script and review the resulting cut inside DSH. Compare 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The composer chip opens a dialog for one video or recent source and a script. **Fill composer** creates an editable request and retains its video attachment; sending starts the cut. Sentence review offers common changes and candidate replacement, with optional additional text. These also fill the composer, including task, base version and sentence. Existing composer content or a submission in progress prevents filling and retains the form. Viewing an older version is read-only; restore, stop and retry send ordinary messages.
+Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The composer chip opens a dialog for one video or recent source and a script. Recent sources show their creation time and owning session; only the owning session can reopen a source's review. A Turn that handled a task ends with an **Open review** button under its closing reply, so the review reopens without expanding the Turn's tool calls. **Fill composer** creates an editable request and retains its video attachment; sending starts the cut. Sentence review offers common changes and candidate replacement, with optional additional text. These also fill the composer, including task, base version and sentence. Existing composer content or a submission in progress prevents filling and retains the form. Viewing an older version is read-only; restore, stop and retry send ordinary messages. The left player plays the delivered reference cut; the review voice follows its clock and captions follow each sentence’s voice interval, and both switch off independently. Sentences list keyword timing offsets from the checks, marking those that block publication, and the selected version shows the model’s review notes. The captioned preview remains a download.
 
 Set `pollIntervalMs` to change the task refresh cadence; its default is 2000 milliseconds.
 

@@ -22,7 +22,7 @@ Show tenants Grsai's published image-model maintenance before they generate. The
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount beside `image-generation`; set `generationBaseUrl` to that kernel's exact configured base URL. The [optional overlay guide](../../../docs/user/grsai-model-status.md) configures daily checks at 09:00, 13:00, and 16:00 in `Asia/Shanghai`, matching a service machine using China Standard Time.
+Mount beside `image-generation`; set `generationBaseUrl` to that kernel's exact configured base URL. The [shipped Web and Desktop profiles](../../../docs/user/grsai-model-status.md) enable monitoring when `MONO_IMAGE_BASE_URL` is configured, with daily checks at 09:00, 13:00, and 16:00 in `Asia/Shanghai`, matching a service machine using China Standard Time.
 
 | Field | Default | Meaning |
 |---|---|---|

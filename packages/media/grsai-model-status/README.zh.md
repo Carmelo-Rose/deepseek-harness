@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-与 `image-generation` 一起挂载；将 `generationBaseUrl` 设为该内核实际配置的供应商基础 URL。[可选 overlay 指南](../../../docs/user/grsai-model-status.zh.md)将每日检查设为 `Asia/Shanghai` 的 09:00、13:00、16:00，与使用中国标准时间的服务机一致。
+与 `image-generation` 一起挂载；将 `generationBaseUrl` 设为该内核实际配置的供应商基础 URL。[内置 Web 和 Desktop profile](../../../docs/user/grsai-model-status.zh.md) 在配置 `MONO_IMAGE_BASE_URL` 后启用监控，将每日检查设为 `Asia/Shanghai` 的 09:00、13:00、16:00，与使用中国标准时间的服务机一致。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|

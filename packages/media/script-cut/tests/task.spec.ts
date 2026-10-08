@@ -58,6 +58,40 @@ it('publishes a reviewed candidate, restores the prior version and keeps version
   expect(await readFile(join(root, id, 'v1/edl.json'), 'utf8')).toBe(old)
   expect(taskSchema.parse(await readJson(join(root, id, 'task.json'))).nextVersion).toBe(3)
 })
+it('publishes a single-sentence candidate without a cut-point image', async () => {
+  const single = { ...edl, script: '甲。', beats: edl.beats.slice(0, 1) }
+  await writeJson(join(root, id, 'v2/edl.json'), single)
+  await writeJson(join(root, id, 'v2/out/cut_report.json'), single.beats.map(b => ({ ...b, out: [0, 1], vo: [0, 1], speed: 1, note: '' })))
+  await rm(join(root, id, 'v2/out/自检_切点.jpg'))
+  expect((await ctx.scriptCut.publish(id, 2, '逐句图已核对，单句没有切点', owner)).currentVersion).toBe(2)
+})
+it('lists recent sources with their creation time and owning session, reviewable only by that session', async () => {
+  expect(await ctx.scriptCut.recent(owner)).toEqual([expect.objectContaining({ id, createdAt: '2026-10-06T00:00:00Z', sessionId: owner, canReview: true })])
+  expect(await ctx.scriptCut.recent(other)).toEqual([expect.objectContaining({ id, sessionId: owner, canReview: false })])
+})
+it.each(['自检_逐句.jpg', '自检_切点.jpg'])('refuses publication when a multi-sentence candidate lacks %s', async (file) => {
+  await rm(join(root, id, 'v2/out', file))
+  await expect(ctx.scriptCut.publish(id, 2, '已核对', owner)).rejects.toThrow('ENOENT')
+  expect((await ctx.scriptCut.view(id, owner)).currentVersion).toBe(1)
+})
+it('refuses a must-fix keyword timing until each sentence is explained, ignoring tolerable offsets', async () => {
+  const sync = [
+    { beat: 1, word: '甲', picture: 1.5, voice: 0.5, delta: 1, shift: 1, must: true },
+    { beat: 2, word: '乙', picture: 1.5, voice: 1, delta: 0.5, shift: 0.5, must: false },
+  ]
+  await writeJson(join(root, id, 'v2/out/selfcheck.json'), { pass: true, items: [], weak: [], review: [], sync })
+  await expect(ctx.scriptCut.publish(id, 2, '逐句和切点图已核对', owner)).rejects.toThrow('#1 不修：<reason>')
+  await expect(ctx.scriptCut.publish(id, 2, '#1 不修：', owner)).rejects.toThrow('keyword timing')
+  expect((await ctx.scriptCut.view(id, owner)).currentVersion).toBe(1)
+  const published = await ctx.scriptCut.publish(id, 2, '逐句和切点图已核对\n#1 不修：往后挪会切掉戴帽动作', owner)
+  expect(published.currentVersion).toBe(2)
+  expect(published.beats.map(beat => beat.sync)).toEqual([[{ word: '甲', delta: 1, must: true }], [{ word: '乙', delta: 0.5, must: false }]])
+  expect(published.beats[0]?.vo).toEqual([0, 1])
+  expect(new URLSearchParams(published.media.cut.split('?')[1]).get('asset')).toBe('reference')
+  expect(new URLSearchParams(published.media.voice.split('?')[1]).get('asset')).toBe('voice')
+  expect(published.media.sample).toContain('download')
+  expect((await ctx.scriptCut.view(id, owner, 1)).beats.every(beat => beat.sync.length === 0)).toBe(true)
+})
 it('refuses a stale review, failed checks, missing visual review and foreign-session access', async () => {
   await expect(ctx.scriptCut.publish(id, 1, '已看图', owner)).rejects.toThrow('candidate changed')
   await expect(ctx.scriptCut.publish(id, 2, '', owner)).rejects.toThrow('visual review')

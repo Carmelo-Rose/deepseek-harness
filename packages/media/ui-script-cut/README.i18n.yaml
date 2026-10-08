@@ -3,29 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-script-cut/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-choose-a-video-enter-a-script-and-review-the-resulting-cut-inside-dsh-compare-preview-and-source-ranges-request-a-sentence-change-view-or-restore-prior-versions-and-download-the-reference-cut-kind-package-reference:
-  en: 86ea3967333f2f7f
-  zh: 25e907c589ec0b40
+  en: 5964598f902e1402
+  zh: aaa71c941d10b379
 /deepseek-ai-dsh-ui-script-cut:
   en: 1e1c7bb1feb2bae3
   zh: 9a1e40c3285ac7d4
 /deepseek-ai-dsh-ui-script-cut/summary:
-  en: cbc8c959b954b6c1
-  zh: 2519015a2c5f58ad
+  en: dd8f7c788342f346
+  zh: 6780614689d3a4a8
 /deepseek-ai-dsh-ui-script-cut/table-of-contents:
-  en: eb6ed279e78f8b65
-  zh: 9ff873768c53903d
+  en: d152484eb41ac6b4
+  zh: 127f33373f068b51
 /deepseek-ai-dsh-ui-script-cut/use-this-package:
-  en: 98f4f4897a088db1
-  zh: 07e937e43aa3837e
+  en: 81db15a08cd430ab
+  zh: 83c5c201e8f2edb8
 /deepseek-ai-dsh-ui-script-cut/understand-the-implementation:
-  en: 921d175e635c96bb
-  zh: 643957c229220358
+  en: 7f4a5491e65663b0
+  zh: 81fd46906e9fea69
 /deepseek-ai-dsh-ui-script-cut/further-exploration:
-  en: d37bc13354955ce1
-  zh: d9a5a2555d15678d
+  en: 12938663d6f5399a
+  zh: 5ca5023b8cce5549
 /deepseek-ai-dsh-ui-script-cut/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -51,5 +48,5 @@
   en: b534227201f21b3e
   zh: 4d39936c7724dca7
 /deepseek-ai-dsh-ui-script-cut/known-limitations-and-deferred-work/dev-note:
-  en: 9fe26bef21dccdce
-  zh: ee04e1763b935eba
+  en: b836f01bd0bceb4a
+  zh: 7aeea62eda52b83b

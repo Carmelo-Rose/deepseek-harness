@@ -29,7 +29,7 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 <a id="use-this-package"></a>
 ## Use this package
 
-Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation.
+Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation. With `MONO_IMAGE_BASE_URL` configured, Web and Desktop automatically enable [Grsai maintenance monitoring](../../../docs/user/grsai-model-status.md).
 
 ### Starting the Web GUI
 

@@ -20,10 +20,25 @@ export const edlSchema = z.object({
   voice: z.object({ engine: z.literal('edge-tts'), name: z.string(), rate: z.string(), gap: z.number().nonnegative() }).strict(),
   beats: z.array(beatSchema).min(1),
 }).strict()
-/** Machine checks emitted by selfcheck.py. */
+/**
+ * Machine checks emitted by selfcheck.py.
+ * `sync` lists keyword timings outside the tolerance; `must` marks offsets that block publication until fixed or explained.
+ * Each entry carries the bounds that stopped automatic alignment (`limits`) and the remaining edits (`options`).
+ * `align` lists the src and extend values render_cut.py changed before rendering to bring keywords onto the voice.
+ * Check files written before these fields existed parse with empty lists.
+ */
 export const checkSchema = z.object({
   pass: z.boolean(), items: z.array(z.object({ level: z.enum(['PASS', 'WARN', 'FAIL']), check: z.string(), detail: z.string() })),
   weak: z.array(z.string()), review: z.array(z.string()),
+  sync: z.array(z.object({
+    beat: z.number().int().positive(), word: z.string(), picture: z.number(), voice: z.number(),
+    delta: z.number(), shift: z.number(), must: z.boolean(),
+    limits: z.array(z.string()).default([]), options: z.array(z.string()).default([]),
+  })).default([]),
+  align: z.array(z.object({
+    beat: z.number().int().positive(), field: z.enum(['src', 'extend']),
+    from: z.union([z.number(), z.array(z.number())]), to: z.union([z.number(), z.array(z.number())]),
+  })).default([]),
 })
 /** Exact rendered sentence ranges emitted by render_cut.py. */
 export const reportSchema = z.array(z.object({

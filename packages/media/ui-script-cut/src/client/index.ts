@@ -1,7 +1,8 @@
-/** Script-cut composer, persistent tool cards and right-sidebar review entry. */
+/** Script-cut composer, persistent tool cards, closing-reply review entry and right-sidebar review. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -12,6 +13,8 @@ import { Intake } from './Intake.tsx'
 import { Review } from './Review.tsx'
 import { Card } from './Card.tsx'
 import { Title } from './Title.tsx'
+import { Tail } from './Tail.tsx'
+import { scriptCutTurnDefinition } from './turn.ts'
 import { recentSchema, viewSchema } from './wire.ts'
 import { en, zh } from './locales.ts'
 import { Config } from '../config.ts'
@@ -19,7 +22,7 @@ import { prefillDraft, type PrefillResult } from './prefill.ts'
 export { Config } from '../config.ts'
 
 /** Required browser capabilities. */
-export const inject = ['slots', 'conversation', 'locale', 'sessions', 'sidebarRight', 'sidebarRightTabs', 'jobs']
+export const inject = ['slots', 'conversation', 'uiConversation', 'locale', 'sessions', 'sidebarRight', 'sidebarRightTabs', 'jobs']
 /**
  * Register native intake and review controls.
  * @param ctx - browser context carrying composer and sidebar services.
@@ -56,7 +59,10 @@ export function apply(ctx: Context, config: Config): void {
     recent: async () => {
       const response = await fetch(`api/script-cut?${new URLSearchParams({ session: sessionId })}`)
       if (!response.ok) throw new Error('script-cut: recent query failed')
-      return recentSchema.parse(await response.json())
+      const sessions = ctx.sessions.list.getSnapshot().byId
+      return recentSchema.parse(await response.json()).map(row => ({
+        ...row, sessionTitle: row.sessionId === sessionId ? t('recent.here') : sessions[row.sessionId as SessionId]?.displayTitle ?? t('recent.other'),
+      }))
     },
     send: async (message: string, steer = false, jobId?: string): Promise<void> => {
       const binding = ctx.sessions.binding(sessionId)
@@ -85,6 +91,10 @@ export function apply(ctx: Context, config: Config): void {
       return { openReview, read, pollIntervalMs }
     },
   }, Card))
+  ctx.uiConversation.events.register(scriptCutTurnDefinition)
+  ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'script-cut', locale: 'scriptCut',
+    inject: (sessionId: SessionId) => ({ openReview: callbacks(sessionId).openReview }),
+  }, Tail))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: previewId, locale: 'scriptCut',
     inject: (sessionId: SessionId) => {
       const { read, send, pollIntervalMs, prefill, focusInput } = callbacks(sessionId)

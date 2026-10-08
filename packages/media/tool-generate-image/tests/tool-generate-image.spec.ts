@@ -71,7 +71,7 @@ const pngResponse = (): Response =>
 
 const directResult = (url: string): Record<string, unknown> => ({ results: [{ url }] })
 
-const generateVendor = (): ReturnType<typeof vi.fn> => vi.fn(async (input: string | URL) => {
+const generateVendor = (): ReturnType<typeof vi.fn> => vi.fn(async (input: string | URL, _init?: RequestInit) => {
   const url = new URL(String(input))
   if (url.pathname === '/v1/api/generate') return jsonResponse(directResult('https://cdn.example/out.png?slot=1'))
   return pngResponse()
@@ -108,7 +108,9 @@ describe('generate_image schema', () => {
       required?: string[]
     }
     expect(parameters.required).toEqual(['prompt'])
-    expect(Object.keys(parameters.properties).sort()).toEqual(['aspectRatio', 'prompt', 'referenceImageUrls', 'variants'])
+    expect(Object.keys(parameters.properties).sort()).toEqual(['aspectRatio', 'imageSize', 'model', 'prompt', 'referenceImageUrls', 'variants'])
+    expect(parameters.properties.model?.enum).toEqual(['nano-banana-2.1'])
+    expect(parameters.properties.imageSize?.enum).toEqual(['2K', '4K'])
     expect(parameters.properties.aspectRatio?.enum).toEqual(['1:1', '3:4', '9:16', '4:3', '16:9'])
     expect(parameters.properties.variants?.enum).toEqual([1, 2, 4, 6, 8])
   })
@@ -125,6 +127,24 @@ describe('generate_image is HMR-safe', () => {
 })
 
 describe('generate_image execute()', () => {
+  it.each(['2K', '4K'])('sends Nano Banana 2.1 at %s to the vendor', async (imageSize) => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('generate_image', { prompt: 'a cat', model: 'nano-banana-2.1', imageSize })
+    expect(out.isError).toBe(false)
+    const request = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+    expect(request).toBeDefined()
+    const init = (request as [string | URL, RequestInit])[1]
+    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'nano-banana-2.1', imageSize })
+  })
+
+  it.each([{ model: 'unsupported' }, { imageSize: '8K' }])('rejects unsupported selections %j', async (selection) => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call('generate_image', { prompt: 'a cat', ...selection })).isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('generates with tool defaults and returns attachment references', async () => {
     const fetchMock = generateVendor()
     vi.stubGlobal('fetch', fetchMock)

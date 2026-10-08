@@ -6,7 +6,7 @@
 #        out/vo_timing.json（每句起止 t0/t1，以及每个字在成片里开口的时间 chars，用来对齐关键词）
 import asyncio, json, subprocess
 import edge_tts
-from common import job_dir, load_edl, norm, duration, FPS, SPEED_MIN, SPEED_MAX
+from common import job_dir, load_edl, norm, duration, FPS, speed_range
 
 JOB = job_dir()
 OUT = JOB / "out"
@@ -64,11 +64,13 @@ async def main():
     dur = duration(OUT / "vo.mp3")
     (OUT / "vo_timing.json").write_text(json.dumps({"duration": dur, "beats": timing, "words": words},
                                                    ensure_ascii=False, indent=1), encoding="utf-8")
-    print("每句时长，以及原素材该截多长（变速限 %.2f–%.2f 倍）：" % (SPEED_MIN, SPEED_MAX))
+    lo, hi = speed_range(edl)
+    base = float(edl.get("base_speed") or 1.0)
+    print("每句时长，以及原素材该截多长（基准 %.2f 倍，变速限 %.2f–%.2f 倍）：" % (base, lo, hi))
     for tm, b in zip(timing, edl["beats"]):
         need = (round(tm["t1"] * FPS) - round(tm["t0"] * FPS)) / FPS
-        print(f"  #{b['id']:>2} {tm['t0']:6.2f}-{tm['t1']:6.2f}s 时长 {need:.2f}s → 截 {need * SPEED_MIN:.2f}–{need * SPEED_MAX:.2f}s"
-              f"（理想 {need:.2f}s）  {b['text']}")
+        print(f"  #{b['id']:>2} {tm['t0']:6.2f}-{tm['t1']:6.2f}s 时长 {need:.2f}s → 截 {need * lo:.2f}–{need * hi:.2f}s"
+              f"（理想 {need * base:.2f}s）  {b['text']}")
     print("total", round(dur, 2), "s")
 
 

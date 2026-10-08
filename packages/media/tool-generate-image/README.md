@@ -29,7 +29,7 @@ Give the model the `generate_image` tool: one call turns its prompt, aspect rati
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `generate_image` | `prompt` (required), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6/8`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Sends one kernel request and returns per-slot outcomes: committed images (`attachmentId`, `mediaType`, `width`, `height`) plus failed slots with their last error. When `referenceImageUrls` is omitted, the latest user-attached session images (at most 6, newest kept) are read through `ctx.attachments` and sent as data URLs. |
+| `generate_image` | `prompt` (required), `model` (optional `nano-banana-2.1`, otherwise the configured kernel default), `imageSize` (optional `2K` / `4K` HD, otherwise the vendor default), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6/8`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Sends one kernel request and returns per-slot outcomes: committed images (`attachmentId`, `mediaType`, `width`, `height`) plus failed slots with their last error. When `referenceImageUrls` is omitted, the latest user-attached session images (at most 6, newest kept) are read through `ctx.attachments` and sent as data URLs. |
 
 -----
 
