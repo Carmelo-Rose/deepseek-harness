@@ -103,4 +103,9 @@ echo "cloud-env-setup: pnpm=$(pnpm --version) path=$(command -v pnpm)"
 echo "cloud-env-setup: node_api.h=$header_path"
 echo "cloud-env-setup: CI=$CI (lefthook postinstall skipped)"
 pnpm install --frozen-lockfile
+node_record_dir="$HOME/.local/share/deepseek-harness"
+mkdir -p "$node_record_dir" || { echo 'cloud-env-setup: HOME must be writable for the Node command record' >&2; exit 1; }
+node_record_tmp=$(mktemp "$node_record_dir/.active-node-bin.XXXXXX")
+printf '%s\n' "$node_bin" > "$node_record_tmp"
+mv -T -- "$node_record_tmp" "$node_record_dir/active-node-bin"
 echo 'cloud-env-setup: frozen dependency install complete'

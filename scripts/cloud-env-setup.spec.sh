@@ -14,6 +14,7 @@ cat > "$stub_dir/node" <<'STUB'
 case "$1" in
   -p)
     case "$2" in
+      *packageManager*) printf '11.7.0\n' ;;
       *versions.node*) printf '%s\n' "${TEST_NODE_MAJOR:-24}" ;;
       *execPath*) printf '%s\n' "$TEST_NODE_PATH" ;;
       *) exit 2 ;;
@@ -40,8 +41,9 @@ STUB
 
 cat > "$stub_dir/pnpm" <<'STUB'
 #!/usr/bin/env bash
-printf 'pnpm %s CI=%s\n' "$*" "${CI:-}" >> "$TEST_CALLS"
-if [[ "$1" == --version ]]; then printf '11.7.0\n'; fi
+printf 'pnpm %s CI=%s node=%s\n' "$*" "${CI:-}" "$(node --version)" >> "$TEST_CALLS"
+if [[ "$1" == install && "${TEST_FAIL_INSTALL:-0}" == 1 ]]; then exit 76; fi
+if [[ "$1" == --version ]]; then printf '%s\n' "${TEST_PNPM_VERSION:-11.7.0}"; fi
 STUB
 
 cat > "$stub_dir/curl" <<'STUB'
@@ -125,6 +127,7 @@ fail() { echo "cloud-env-setup.spec: $*" >&2; exit 1; }
 
 run_setup reuse
 [[ $result == 0 ]] || fail 'existing Node 24 with headers did not complete the stubbed install'
+[[ $(<"$test_root/reuse/home/.local/share/deepseek-harness/active-node-bin") == "$node_root/bin" ]] || fail 'completed setup did not record its Node executable'
 grep -Fq 'pnpm install --frozen-lockfile CI=true' "$test_root/reuse/calls" || fail 'frozen install did not inherit CI=true'
 ! grep -Fq 'curl ' "$test_root/reuse/calls" || fail 'existing Node caused a download'
 for profile in .profile .bash_profile .bashrc; do
@@ -144,6 +147,77 @@ nonlogin_node=$(env HOME="$test_root/reuse/home" PATH="$old_bin:$stub_dir:$PATH"
 [[ "$nonlogin_node" == v22.14.0 ]] || fail 'non-login shell unexpectedly read the profile or lost the inherited PATH'
 profile_node=$(env HOME="$test_root/reuse/home" PATH="$old_bin:$stub_dir:$PATH" bash -c 'source "$HOME/.bash_profile"; node --version')
 [[ "$profile_node" == v24.19.0 ]] || fail 'profile did not put Node 24 before the inherited Node 22'
+
+run_wrapper() {
+  local name=$1
+  shift
+  local case_dir="$test_root/$name"
+  mkdir -p "$case_dir"
+  if env HOME="$test_root/reuse/home" PATH="$old_bin:$stub_dir:$PATH" \
+      TEST_NODE_PATH="$node_root/bin/node" TEST_CALLS="$case_dir/calls" "$@" \
+      bash "$repo_root/scripts/cloud-node24.sh" "${wrapper_args[@]}" > "$case_dir/output" 2>&1; then
+    result=0
+  else
+    result=$?
+  fi
+}
+
+wrapper_args=(node --version)
+run_wrapper old_path env
+[[ $result == 0 && $(<"$test_root/old_path/output") == v24.19.0 ]] || fail 'wrapper did not select Node 24 over inherited Node 22'
+
+wrapper_args=(pnpm run 'test with spaces')
+run_wrapper pnpm_command env
+[[ $result == 0 ]] || fail 'wrapper did not run pnpm with the selected PATH'
+grep -Fq 'pnpm run test with spaces CI=' "$test_root/pnpm_command/calls" || fail 'wrapper did not resolve pnpm'
+grep -Fq 'node=v24.19.0' "$test_root/pnpm_command/calls" || fail 'pnpm did not inherit Node 24'
+
+cat > "$stub_dir/argv-capture" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$#" "$1" "$2" > "$TEST_ARGV_OUTPUT"
+exit "${TEST_COMMAND_EXIT:-0}"
+STUB
+chmod +x "$stub_dir/argv-capture"
+wrapper_args=(argv-capture 'one two' 'three four')
+run_wrapper argv env TEST_ARGV_OUTPUT="$test_root/argv/args" TEST_COMMAND_EXIT=37
+[[ $result == 37 ]] || fail 'wrapper did not preserve command exit code'
+[[ $(<"$test_root/argv/args") == $'2\none two\nthree four' ]] || fail 'wrapper changed command arguments'
+
+wrapper_args=(bash -c 'kill -TERM $$')
+run_wrapper signal env 2>/dev/null
+[[ $result == 143 ]] || fail 'wrapper did not preserve command signal status'
+
+wrapper_args=(node --version)
+run_wrapper pnpm_mismatch env TEST_PNPM_VERSION=10.0.0
+[[ $result != 0 ]] || fail 'wrapper accepted a mismatched pnpm version'
+grep -Fq 'does not match packageManager' "$test_root/pnpm_mismatch/output" || fail 'pnpm mismatch diagnostic missing'
+
+record="$test_root/reuse/home/.local/share/deepseek-harness/active-node-bin"
+mv "$record" "$record.saved"
+run_wrapper no_record env
+[[ $result != 0 ]] || fail 'wrapper accepted missing setup record'
+grep -Fq 'no completed cloud setup' "$test_root/no_record/output" || fail 'missing setup diagnostic missing'
+mv "$record.saved" "$record"
+
+mv "$node_root/bin/node" "$node_root/bin/node.saved"
+run_wrapper no_node env
+[[ $result != 0 ]] || fail 'wrapper accepted missing Node executable'
+grep -Fq 'recorded Node executable is missing' "$test_root/no_node/output" || fail 'missing Node diagnostic missing'
+mv "$node_root/bin/node.saved" "$node_root/bin/node"
+
+mv "$node_root/include/node/node_api.h" "$node_root/include/node/node_api.h.saved"
+run_wrapper no_headers env
+[[ $result != 0 ]] || fail 'wrapper accepted missing Node-API headers'
+grep -Fq 'lacks Node-API headers' "$test_root/no_headers/output" || fail 'missing header diagnostic missing'
+mv "$node_root/include/node/node_api.h.saved" "$node_root/include/node/node_api.h"
+
+run_wrapper wrong_node env TEST_NODE_MAJOR=22
+[[ $result != 0 ]] || fail 'wrapper accepted Node 22'
+grep -Fq 'not Node 24' "$test_root/wrong_node/output" || fail 'wrong Node diagnostic missing'
+
+run_setup install_failure env TEST_FAIL_INSTALL=1
+[[ $result != 0 ]] || fail 'injected dependency install failure succeeded'
+[[ ! -e "$test_root/install_failure/home/.local/share/deepseek-harness/active-node-bin" ]] || fail 'failed install published a Node command record'
 
 run_setup unsupported env TEST_ARCH=s390x
 [[ $result != 0 ]] || fail 'unsupported architecture succeeded'
