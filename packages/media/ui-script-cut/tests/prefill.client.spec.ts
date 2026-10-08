@@ -13,33 +13,28 @@ function input(overrides: Partial<InputState> = {}) {
 
 it('fills an empty composer without invoking message admission', () => {
   const { target, setDraft } = input()
-  expect(prefillDraft(target, null, '修改请求', false, false)).toBe('filled')
+  expect(prefillDraft(target, null, '修改请求')).toBe('filled')
   expect(setDraft).toHaveBeenCalledWith('修改请求')
 })
 it.each(['adjudicating', 'claimed', 'submitting'] as const)('preserves input during %s', (phase) => {
   const { target, setDraft } = input({ phase })
-  expect(prefillDraft(target, null, '请求', false, false)).toBe('occupied')
+  expect(prefillDraft(target, null, '请求')).toBe('occupied')
   expect(setDraft).not.toHaveBeenCalled()
 })
 it('preserves an existing text draft including whitespace', () => {
   const { target, setDraft } = input({ draft: ' ' })
-  expect(prefillDraft(target, null, '请求', false, false)).toBe('occupied')
+  expect(prefillDraft(target, null, '请求')).toBe('occupied')
   expect(setDraft).not.toHaveBeenCalled()
 })
-it('allows the script-cut focus only during creation', () => {
-  const { target } = input()
-  expect(prefillDraft(target, 'script-cut', '创建请求', false, true)).toBe('filled')
-  expect(prefillDraft(target, 'script-cut', '修改请求', false, false)).toBe('occupied')
-  expect(prefillDraft(target, 'another-tool', '创建请求', false, true)).toBe('occupied')
+it('refuses to fill while any composer tool holds focus', () => {
+  const { target, setDraft } = input()
+  expect(prefillDraft(target, 'script-cut', '修改请求')).toBe('occupied')
+  expect(prefillDraft(target, 'another-tool', '修改请求')).toBe('occupied')
+  expect(setDraft).not.toHaveBeenCalled()
 })
-it('retains a creation attachment and refuses attachments for sentence modifications', () => {
+it('refuses to fill while an attachment is present', () => {
   const attachmentIds = ['video' as InputState['attachmentIds'][number]]
   const { target, setDraft } = input({ attachmentIds })
-  expect(prefillDraft(target, 'script-cut', '创建请求', true, true)).toBe('filled')
-  expect(target.state.getSnapshot().attachmentIds).toEqual(attachmentIds)
-  setDraft.mockClear()
-  expect(prefillDraft(target, null, '修改请求', false, false)).toBe('occupied')
+  expect(prefillDraft(target, null, '修改请求')).toBe('occupied')
   expect(setDraft).not.toHaveBeenCalled()
-  const empty = input()
-  expect(prefillDraft(empty.target, null, '创建请求', true, true)).toBe('occupied')
 })

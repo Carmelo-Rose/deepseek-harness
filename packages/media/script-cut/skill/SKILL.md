@@ -1,6 +1,6 @@
 ---
 name: script-cut
-description: 按文案从一条长原素材里逐句挑出对应动作，裁剪拼接成参考视频（不加字幕/配音/推近等任何画面处理），给后续 AI 生成视频用；原素材里演员已经边演边念文案时，改为保留原声、只剪掉停顿/推拉镜头/重拍的「口播去停顿」。当用户给了原素材视频和带货文案，要求按文案挑动作、剪参考视频、文案拼动作、script cut、口播去停顿、剪掉停顿和重拍，或要给新素材建场记时使用。也用于修改已有剪辑任务里某几句的选段。
+description: 按文案从一条长原素材里逐句挑出对应动作，裁剪拼接成参考视频（不加字幕/配音/推近等任何画面处理），给后续 AI 生成视频用；原素材里演员已经边演边念文案时，改为保留原声、只剪掉停顿/推拉镜头/重拍的「口播去停顿」。当用户给了原素材视频和带货文案，要求按文案剪辑、按文案挑动作、剪参考视频、文案拼动作、script cut、口播去停顿、剪掉停顿和重拍，或要给新素材建场记时使用。也用于修改已有剪辑任务里某几句的选段。
 ---
 
 # script-cut：按文案挑动作 → 裁剪 → 拼接
@@ -89,9 +89,9 @@ python $SKILL/scripts/trim_pauses.py <原素材> <任务目录>
 
 ## DSH 原生工具流程
 
-DSH 挂载 `script_cut` 时使用本流程，优先于独立脚本流程中的人工确认点。本流程只有按文案挑动作模式；素材有口播原声时先看上文「先选模式」。聊天和“按文案剪辑”入口使用同一流程，不需要 Shell，不运行任意文件权限修复。
+DSH 挂载 `script_cut` 时使用本流程，优先于独立脚本流程中的人工确认点。本流程只有按文案挑动作模式；素材有口播原声时先看上文「先选模式」。聊天和「按文案剪辑」chip（选视频后在输入框写文案）使用同一流程，不需要 Shell，不运行任意文件权限修复。
 
-1. `create` 传一条视频的 `sourcePath` 或 `recentTask`、完整 `script`、已确认角色 `statesJson` 和补充要求。只有商品角色等关键信息不明确时补问；正常流程自动完成初稿。
+1. `create` 传一条视频的 `sourcePath` 或 `recentTask`、完整 `script`、已确认角色 `statesJson` 和补充要求。只有商品角色等关键信息不明确时补问；正常流程自动完成初稿。想复用旧素材时在聊天里说明即可。
 2. 保存返回的 `taskId`、`jobId` 和 `directory`。等待后台完成通知，再读一次 `job_output`。调用 `inspect(taskId=...)` 获取 EDL、句子计时、场记和精确 `catalog` 图像路径；用 read_image 看图。用 `shotlog(taskId=..., shotlog="带时间码的场记")` 保存模型观察。需要细看候选时用 `timeline(taskId=..., start=..., end=...)`，再 read_image 查看返回的 `image`。
 3. 按全部选段规则相邻短分句描述同一连贯动作时合并，例如“颧骨高，咬肌大，真的不好看。”合为一句。填写逐句选段，首版 `render(taskId=..., baseVersion=0, beatsJson=逐句数组JSON)`。商品角色可在看图后补齐：首版 render 的 statesJson 可增加已观察的状态名称和说明，不能改已有角色说明。工具为每轮创建独立目录，不改已发布目录。
 4. 等待渲染完成，`inspect(taskId=..., version=candidateVersion)` 获取候选文档、`selfcheckJson` 和 `checkImages`。机器通过后必须用 read_image 查看 checkImages 返回的全部自检图，先看 `自检_对画.jpg`：每格下面写的是你在 src、keys、action 里声称的画面（截取首帧=action 第一步 / 「关键词」到位 / 截取尾帧=action 最后一步），逐格判断是否属实，并在 publish 的 review 里写出每句的对画结论。有一格不符说明场记写错或选到了相邻动作，用 timeline 回看原素材重新选段，不要靠挪时间修。单句没有句间切点，不生成切点图；不要寻找或补造该图。机器失败或画面不匹配时重新选段、render，最多 3 轮。render 会先自动对齐关键词：在不切核心、不越界、不多占别句素材的范围内微调 src、相邻切点 extend 和倍速，改动写回候选 edl.json，记在 `selfcheckJson.align`。`selfcheckJson.sync` 里仍有 `must: true` 的句子（画面和配音差超过 0.7 秒）说明这些旋钮已经到头，`limits` 写着卡在哪，`options` 列出拆句、换 alt 备选段；按选项改了再 render。都不行时才保留，并在 review 里逐句写一行 `#N 不修：原因`；publish 会逐句核对，缺少这一行就拒绝发布。复核完成后 `publish(taskId=..., version=candidateVersion, review="具体画面复核结果及剩余缺口")`。没有看图不能声称复核完成或发布。
