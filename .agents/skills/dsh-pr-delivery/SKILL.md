@@ -11,11 +11,13 @@ Coordinate one PR against `main`. Read [AGENTS.md](../../../AGENTS.md), [dsh-che
 
 An external host such as dot supplies an `opened` event for every new PR in this repository, including Draft PRs, regardless of author, labels, or body. It supplies the PR number, event ID, repository, delivery destination, available agent/model routes, and durable task state. The host deduplicates events and resumes in-flight work; this skill promises no polling interval or event latency. A later push does not trigger this workflow automatically: rerun only on an explicit request or to verify an authorized repair. Do not add `labeled` or `synchronize` triggers, `needs-dsh-check`, or `CURSOR_AGENT_PR_BODY_BEGIN`.
 
-At **each stage start**, fetch live PR metadata and `main`, and record the exact PR `HEAD` SHA, base ref and actual `main` SHA. At stage completion, read the live PR `HEAD` again. If it changed, mark that stage's evidence as **not covering the new SHA**; reevaluate only the affected stages before using its result. Record the requested model configuration, the actual model and speed when the host exposes them, the worktree, command or review evidence, elapsed time, and stage status. An unavailable model route or missing evidence is a blocker, never a reason to invent a result.
+At **each stage start**, fetch live PR metadata and `main`, and record the exact PR `HEAD` SHA, base ref and its SHA, and actual `main` SHA. At stage completion, reread all four values. If the head changed, mark that stage's evidence as **not covering the new SHA**; if the base ref or its SHA or `main` SHA changed, reassess the changed scope and evidence before using its result. A changed base or `main` SHA also invalidates earlier merge approval. Record the requested model configuration, the actual model and speed when the host exposes them, the worktree, command or review evidence, elapsed time, and stage status. An unavailable model route or missing evidence is a blocker, never a reason to invent a result.
 
 ## Check the change
 
-For a head branch **without** the `codex/` prefix, ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and invoke `/dsh-check all`. Its **first check-authorization command in that worktree** is:
+Before invoking checks, require the host to pass the user's existing authorization for this PR and check scope. An `opened` event is not that authorization. Without it, mark checks blocked and retain the missing evidence in the acceptance list. This invocation is **report only**: its direction takes precedence over `dsh-check` repair routing. Do not edit files or route repairs without explicit authorization within the task; put findings in the acceptance list.
+
+For a head branch **without** the `codex/` prefix, ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and invoke `/dsh-check all` under the passed authorization and report-only direction. Its **first check-authorization command in that worktree** is:
 
 ```sh
 node .agents/hooks/authorize-check.mjs all
@@ -23,7 +25,7 @@ node .agents/hooks/authorize-check.mjs all
 
 If the skill or hook is missing, report the exact missing path and do not claim checks ran. Follow `dsh-check` selection rules: `all` covers its workflows for the actual diff, not an indiscriminate whole-repository run. Capture selected commands, pass/fail/not-run status, diagnostics, and the SHA they cover. Do not turn this stage into `cp` or change existing hooks.
 
-For a `codex/` head, find the development task's `/dsh-check all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If no same-SHA record exists, say evidence was not obtained and leave checks unresolved; the branch prefix alone proves nothing. Do not launch a duplicate check merely because the PR opened.
+For a `codex/` head, find the development task's `/dsh-check all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If development is terminal but no same-SHA record exists, mark the check stage **blocked**, retain checks as unverified, and proceed to independent read-only review. The branch prefix alone proves nothing. Do not launch a duplicate check merely because the PR opened.
 
 ## Review independently
 
@@ -41,6 +43,6 @@ Report one of three outcomes in Chinese: (1) all selected evidence passes, (2) t
 
 ## Merge and finish
 
-Merge only after the user explicitly approves the **specific PR and commit**. Immediately before merging, reread the head SHA, `main` SHA, review state, and required checks; a changed head or state invalidates old approval. Respect the repository's stack procedure when applicable. A Draft PR is not merge-ready. A delivery report or saved skill never grants merge, Issue closure, branch deletion, security-setting changes, or deployment permission.
+Merge only after the user explicitly approves the **specific PR and commit**. Immediately before merging, reread the head SHA, base ref and its SHA, `main` SHA, review state, and required checks; a changed head, base, `main` SHA, or state invalidates old approval. Reassess scope and evidence after any base or `main` change. Respect the repository's stack procedure when applicable. A Draft PR is not merge-ready. A delivery report or saved skill never grants merge, Issue closure, branch deletion, security-setting changes, or deployment permission.
 
 After a confirmed merge, verify the merged PR and associated Issue state, then reconcile only this task's delivery record and branch under the user's explicit authorization and recoverability limits. Never delete another branch. Obtain separate confirmation for deployment. If any step is blocked, preserve its owner, exact blocker, and next action in the acceptance list.
