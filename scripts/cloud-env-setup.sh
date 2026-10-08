@@ -47,14 +47,20 @@ if [[ -z "$node_bin" ]]; then
   fi
 fi
 
-mkdir -p "$HOME/.local/bin"
+mkdir -p "$HOME/.local/bin" || { echo 'cloud-env-setup: HOME must be writable for the pnpm shim' >&2; exit 1; }
 path_line="export PATH=\"$node_bin:\$HOME/.local/bin:\$PATH\" # deepseek-harness-cloud-node"
 for profile in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc"; do
-  if ! grep -Fq 'deepseek-harness-cloud-node' "$profile" 2>/dev/null; then
+  if ! grep -Fxq "$path_line" "$profile" 2>/dev/null; then
     profile_tmp=$(mktemp)
     printf '%s\n' "$path_line" > "$profile_tmp"
-    if [[ -f "$profile" ]]; then cat "$profile" >> "$profile_tmp"; fi
-    cat "$profile_tmp" > "$profile"
+    if [[ -f "$profile" ]]; then
+      [[ -r "$profile" ]] || { echo "cloud-env-setup: cannot read shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" == *' # deepseek-harness-cloud-node' ]] && continue
+        printf '%s\n' "$line" >> "$profile_tmp"
+      done < "$profile" || { echo "cloud-env-setup: cannot read shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
+    fi
+    cat "$profile_tmp" > "$profile" || { echo "cloud-env-setup: cannot write shell profile: $profile" >&2; rm "$profile_tmp"; exit 1; }
     rm "$profile_tmp"
   fi
 done

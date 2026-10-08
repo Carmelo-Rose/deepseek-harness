@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+test_root=$(mktemp -d)
+trap 'chmod -R u+w "$test_root"; rm -rf "$test_root"' EXIT
+stub_dir="$test_root/stubs"
+node_root="$test_root/node"
+mkdir -p "$stub_dir" "$node_root/bin" "$node_root/include/node"
+touch "$node_root/include/node/node_api.h"
+
+cat > "$stub_dir/node" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  -p)
+    case "$2" in
+      *versions.node*) printf '%s\n' "${TEST_NODE_MAJOR:-24}" ;;
+      *execPath*) printf '%s\n' "$TEST_NODE_PATH" ;;
+      *) exit 2 ;;
+    esac ;;
+  --version) printf 'v%s.19.0\n' "${TEST_NODE_MAJOR:-24}" ;;
+  *) exit 2 ;;
+esac
+STUB
+ln -s "$stub_dir/node" "$node_root/bin/node"
+
+cat > "$stub_dir/uname" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  -s) printf '%s\n' "${TEST_OS:-Linux}" ;;
+  -m) printf '%s\n' "${TEST_ARCH:-x86_64}" ;;
+  *) exit 2 ;;
+esac
+STUB
+
+cat > "$stub_dir/corepack" <<'STUB'
+#!/usr/bin/env bash
+printf 'corepack %s\n' "$*" >> "$TEST_CALLS"
+STUB
+
+cat > "$stub_dir/pnpm" <<'STUB'
+#!/usr/bin/env bash
+printf 'pnpm %s CI=%s\n' "$*" "${CI:-}" >> "$TEST_CALLS"
+if [[ "$1" == --version ]]; then printf '11.7.0\n'; fi
+STUB
+
+cat > "$stub_dir/curl" <<'STUB'
+#!/usr/bin/env bash
+output=
+url=
+while (( $# )); do
+  case "$1" in
+    -o) output=$2; shift 2 ;;
+    https://*) url=$1; shift ;;
+    *) shift ;;
+  esac
+done
+printf 'curl %s\n' "$url" >> "$TEST_CALLS"
+case "$url" in
+  */SHASUMS256.txt) printf 'badchecksum  node-v24.19.0-linux-%s.tar.xz\n' "$TEST_NODE_ARCH" > "$output" ;;
+  *) printf 'offline archive stub\n' > "$output" ;;
+esac
+STUB
+
+cat > "$stub_dir/sha256sum" <<'STUB'
+#!/usr/bin/env bash
+printf 'sha256sum %s\n' "$*" >> "$TEST_CALLS"
+exit 1
+STUB
+chmod +x "$stub_dir"/*
+
+run_setup() {
+  local name=$1
+  shift
+  local case_dir="$test_root/$name"
+  mkdir -p "$case_dir/home"
+  if env HOME="$case_dir/home" PATH="$stub_dir:$PATH" TEST_NODE_PATH="$node_root/bin/node" \
+      TEST_CALLS="$case_dir/calls" TEST_NODE_ARCH="${TEST_NODE_ARCH:-x64}" "$@" \
+      bash "$repo_root/scripts/cloud-env-setup.sh" > "$case_dir/output" 2>&1; then
+    result=0
+  else
+    result=$?
+  fi
+}
+
+fail() { echo "cloud-env-setup.spec: $*" >&2; exit 1; }
+
+run_setup reuse
+[[ $result == 0 ]] || fail 'existing Node 24 with headers did not complete the stubbed install'
+grep -Fq 'pnpm install --frozen-lockfile CI=true' "$test_root/reuse/calls" || fail 'frozen install did not inherit CI=true'
+! grep -Fq 'curl ' "$test_root/reuse/calls" || fail 'existing Node caused a download'
+for profile in .profile .bash_profile .bashrc; do
+  grep -Fq "$node_root/bin:" "$test_root/reuse/home/$profile" || fail "$profile lacks the Node PATH"
+done
+printf 'export PATH="/old/node/bin:$PATH" # deepseek-harness-cloud-node\n' > "$test_root/reuse/home/.profile"
+run_setup reuse
+[[ $result == 0 ]] || fail 'repeated setup did not complete'
+grep -Fq "$node_root/bin:" "$test_root/reuse/home/.profile" || fail 'stale Node PATH was not replaced'
+[[ $(grep -Fc 'deepseek-harness-cloud-node' "$test_root/reuse/home/.profile") == 1 ]] || fail 'Node PATH was duplicated'
+
+run_setup unsupported env TEST_ARCH=s390x
+[[ $result != 0 ]] || fail 'unsupported architecture succeeded'
+grep -Fq 'requires Linux x64 or arm64' "$test_root/unsupported/output" || fail 'unsupported architecture diagnostic missing'
+[[ ! -e "$test_root/unsupported/calls" ]] || fail 'unsupported architecture ran install commands'
+
+for arch_case in 'x86_64:x64' 'aarch64:arm64'; do
+  machine=${arch_case%%:*}
+  archive_arch=${arch_case#*:}
+  TEST_NODE_ARCH=$archive_arch run_setup "checksum-$archive_arch" env TEST_NODE_MAJOR=22 TEST_ARCH="$machine"
+  case_dir="$test_root/checksum-$archive_arch"
+  [[ $result != 0 ]] || fail "$machine accepted an invalid checksum"
+  grep -Fq "node-v24.19.0-linux-$archive_arch.tar.xz" "$case_dir/calls" || fail "$machine archive mapping is wrong"
+  grep -Fq 'sha256sum --check --status' "$case_dir/calls" || fail "$machine skipped checksum verification"
+  ! grep -Fq 'pnpm install' "$case_dir/calls" || fail "$machine installed dependencies after checksum failure"
+done
+
+mkdir -p "$test_root/readonly/home"
+chmod 555 "$test_root/readonly/home"
+run_setup readonly
+[[ $result != 0 ]] || fail 'read-only HOME succeeded with existing Node'
+grep -Fq 'HOME must be writable for the pnpm shim' "$test_root/readonly/output" || fail 'read-only HOME diagnostic missing'
+[[ ! -e "$test_root/readonly/calls" ]] || fail 'read-only HOME ran install commands'
+
+mkdir -p "$test_root/profile/home/.local/bin"
+printf 'existing profile\n' > "$test_root/profile/home/.profile"
+chmod 444 "$test_root/profile/home/.profile"
+run_setup profile
+[[ $result != 0 ]] || fail 'read-only shell profile succeeded'
+grep -Fq 'cannot write shell profile:' "$test_root/profile/output" || fail 'shell profile diagnostic missing'
+[[ ! -e "$test_root/profile/calls" ]] || fail 'read-only profile ran install commands'
+
+echo 'cloud-env-setup.spec: 5 isolated scenarios passed (no real HOME writes or downloads)'
