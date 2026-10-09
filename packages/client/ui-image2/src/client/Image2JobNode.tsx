@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -109,6 +109,11 @@ export function Image2JobNode({
     setRerolling(true)
     void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
   }
+  // Stable continue-create callback so the gallery selection host does not
+  // re-register on every render beside a tool-card gallery.
+  const continueAsReference = useCallback((images: readonly ImageAttachmentRef[]) => {
+    void useAsReference(images)
+  }, [useAsReference])
 
   // A run the reader just started must be watchable. The Chat scrollport reads
   // an unrecorded scroll as reader input, so landing at the floor hands follow
@@ -180,7 +185,7 @@ export function Image2JobNode({
           onRegenerate={slotActionsReady
             ? (index: number) => { void retry(index) }
             : undefined}
-          onUseAsReference={(images) => { void useAsReference(images) }}
+          onUseAsReference={continueAsReference}
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}
@@ -197,7 +202,7 @@ export function Image2JobNode({
         <ReferenceModelResults
           models={snapshot.referenceModels}
           loadImage={loadImage}
-          onUseAsReference={(images) => { void useAsReference(images) }}
+          onUseAsReference={continueAsReference}
           t={t}
         />
       )}

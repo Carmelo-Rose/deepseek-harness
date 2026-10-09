@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useMemo, useState,
+  useCallback, useEffect, useId, useMemo, useRef, useState,
   type CSSProperties, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -28,14 +28,20 @@ import { image2ModelLabel, image2SelectModel } from './models.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
+/**
+ * Drop local keys that the global map used to carry and no longer does (clear /
+ * unregister). Keep keys that were never published yet so a sibling gallery's
+ * selection notify cannot wipe an in-flight local click before its effect runs.
+ */
 function retainAvailableSelectionKeys(
   current: ReadonlySet<string>,
   available: ReadonlySet<string>,
+  previouslyAvailable: ReadonlySet<string>,
 ): ReadonlySet<string> {
   let changed = false
   const next = new Set<string>()
   for (const key of current) {
-    if (available.has(key)) next.add(key)
+    if (available.has(key) || !previouslyAvailable.has(key)) next.add(key)
     else changed = true
   }
   return changed ? next : current
@@ -497,11 +503,13 @@ function useGalleryLightbox(
 
 /**
  * Committed-image tiles plus the failed-slot list.
- * @param props - gallery view model, session-authorized loader, and copy.
+ * @param props - gallery view model, session-authorized loader, continue-create, and copy.
  */
-export function ImageGallery({ gallery, loadImage, t }: {
+export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
   gallery: GenerateImageGallery
   loadImage: GenerateImageFace['loadImage']
+  /** Attach one or more committed images as composer references; enables selection continue. */
+  onUseAsReference: (images: readonly GeneratedImage[]) => void
   t: TranslateNS<'image2'>
 }) {
   const ownerId = useId()
@@ -521,11 +529,20 @@ export function ImageGallery({ gallery, loadImage, t }: {
       index: entry.index,
       loadImage,
     })), [keyed, loadImage, localKeys])
-  const { dock, selectedKeys } = useGallerySelectionHost(ownerId, localSelected, false, undefined, t)
+  const continueWith = useCallback((images: readonly GeneratedImage[]) => {
+    onUseAsReference(images)
+  }, [onUseAsReference])
+  // Same canContinue/continueWith pairing as Image2SlotGallery so a feed that
+  // mixes job cards and tool cards keeps one continue-create semantics.
+  const { dock, selectedKeys } = useGallerySelectionHost(ownerId, localSelected, true, continueWith, t)
+  const previousSelectedKeys = useRef(selectedKeys)
 
-  // Clear clears the global map; drop local keys that disappeared.
+  // Clear / unregister drop keys the global map used to carry; do not drop a
+  // click that has not been published to the map yet (mixed-gallery race).
   useEffect(() => {
-    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys))
+    const previouslyAvailable = previousSelectedKeys.current
+    previousSelectedKeys.current = selectedKeys
+    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys, previouslyAvailable))
   }, [selectedKeys])
 
   return (
@@ -554,6 +571,7 @@ export function ImageGallery({ gallery, loadImage, t }: {
                     return copy
                   })
                 }}
+                onUseAsReference={(image) => { onUseAsReference([image]) }}
                 onOpen={openAt}
                 t={t}
               />
@@ -775,9 +793,12 @@ export function Image2SlotGallery({
     continueWith,
     t,
   )
+  const previousSelectedKeys = useRef(selectedKeys)
 
   useEffect(() => {
-    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys))
+    const previouslyAvailable = previousSelectedKeys.current
+    previousSelectedKeys.current = selectedKeys
+    setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys, previouslyAvailable))
   }, [selectedKeys])
 
   // A slot's own override wins; otherwise the job's model, when this gallery

@@ -90,8 +90,8 @@ describe('ui-image2 client plugin', () => {
     expect(() => { nodeApply() }).not.toThrow()
   })
 
-  it('declares the slot, conversation, and locale service injections', () => {
-    expect(inject).toEqual(['slots', 'conversation', 'locale'])
+  it('declares the slot, conversation, locale, and sessions service injections', () => {
+    expect(inject).toEqual(['slots', 'conversation', 'locale', 'sessions'])
   })
 
   it('registers the generate_image toolview and resolves images through the conversation service', async () => {
@@ -104,7 +104,14 @@ describe('ui-image2 client plugin', () => {
     }
     const effects: Array<() => void> = []
     const ctx = {
-      conversation: { resolveImage },
+      conversation: {
+        resolveImage,
+        toolFocus: { set: vi.fn() },
+        createDrafts: vi.fn(() => []),
+        releaseDraftAttachments: vi.fn(),
+        input: { for: () => ({ addAttachments: () => true }) },
+      },
+      sessions: { scope: () => ({}) },
       locale,
       slots,
       plugin: vi.fn(),
@@ -122,7 +129,10 @@ describe('ui-image2 client plugin', () => {
       name: string
       key: string
       locale: string
-      inject: (sessionId: string) => { loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string> }
+      inject: (sessionId: string) => {
+        loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+        useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+      }
     }
     const options = register.mock.calls[0]?.[0] as RegisterOptions
     const component = register.mock.calls[0]?.[1] as typeof GenerateImageRow
@@ -142,6 +152,7 @@ describe('ui-image2 client plugin', () => {
     }
     await expect(face.loadImage(attachment, 'display')).resolves.toBe('blob:resolved')
     expect(resolveImage).toHaveBeenCalledWith('s1', attachment, 'display')
+    expect(typeof face.useAsReference).toBe('function')
 
     // The registered component renders a settled gallery through the face.
     const t = makeTranslate(zh)
@@ -149,6 +160,7 @@ describe('ui-image2 client plugin', () => {
       ...standard,
       callId: 'c1', toolName: 'generate_image', block, t, phase: 'result',
       loadImage: face.loadImage,
+      useAsReference: face.useAsReference,
       openFile: vi.fn(),
       useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     }
