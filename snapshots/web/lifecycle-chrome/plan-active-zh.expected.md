@@ -19,7 +19,7 @@
 - button "选择工作区": workspace
 - button "标准模式"
 - textbox "上传商品图，说说想要什么图或视频"
-- button "添加文件或调用指令"
+- button "添加"
 - button "访问模式，当前：工作区内修改": 工作区内修改
 - button "计划模式已开启，按下关闭": 计划
 - button "选择模型，当前 DeepSeek-V4-Flash": DeepSeek-V4-Flash

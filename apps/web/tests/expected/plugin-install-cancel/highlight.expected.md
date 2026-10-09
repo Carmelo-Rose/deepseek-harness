@@ -6,7 +6,7 @@
   {
     "colorScheme": "light",
     "reducedMotion": "no-preference",
-    "boxShadow": "oklab(0.54615 -0.0266711 -0.213549 / 0.4) 0px 0px 0px 2px",
+    "boxShadow": "oklab(0.54613 -0.0266538 -0.213537 / 0.4) 0px 0px 0px 2px",
     "animated": true
   },
   {
@@ -18,7 +18,7 @@
   {
     "colorScheme": "dark",
     "reducedMotion": "no-preference",
-    "boxShadow": "oklab(0.71374 -0.0380176 -0.138248 / 0.4) 0px 0px 0px 2px",
+    "boxShadow": "oklab(0.713726 -0.0379879 -0.138233 / 0.4) 0px 0px 0px 2px",
     "animated": true
   },
   {

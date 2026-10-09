@@ -161,7 +161,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
           await page.getByRole('button', { name: /^选择模型/ }).click()
           await page.getByRole('menuitem', { name: /^模型/ }).click()
         } else {
-          await page.getByRole('button', { name: '添加文件或调用指令', exact: true }).click()
+          await page.getByRole('button', { name: '添加', exact: true }).click()
+          await page.getByRole('menuitem', { name: '指令', exact: true }).click()
           await page.getByRole('option', { name: /^模型/ }).click()
         }
         await expect.poll(() => readGroups(viewport)).toEqual(EXPECTED_GROUPS)

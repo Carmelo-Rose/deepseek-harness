@@ -1,5 +1,9 @@
 - textbox "上传商品图，说说想要什么图或视频"
-- button "添加文件或调用指令"
+- button "添加"
 - button "访问模式，当前：工作区内修改": 工作区内修改
+- button "打开生成图片模式": 图片生成
+- button "打开生成视频模式": 视频生成 实验
+- button "打开图片反推": 图片反推
+- button "打开视频反推": 视频反推
 - button "选择模型，当前 Acme Large": Acme Large
 - button "发送消息" [disabled]
