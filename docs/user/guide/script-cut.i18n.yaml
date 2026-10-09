@@ -2,18 +2,18 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/script-cut.md
-/cut-source-actions-to-a-script:
-  en: d18f654a4bb009f4
-  zh: ba5e594a7bc47865
-/cut-source-actions-to-a-script/summary:
+/spoken-pause-trimming-and-script-based-source-selection:
+  en: 54ceda98600a7fbb
+  zh: ee02d2102bdc6c2e
+/spoken-pause-trimming-and-script-based-source-selection/summary:
   en: 359d13a53ecc64ef
   zh: 357fbfd4c75fdfd7
-/cut-source-actions-to-a-script/enable-the-workflow:
+/spoken-pause-trimming-and-script-based-source-selection/enable-the-workflow:
   en: 39c2d642df943a6d
   zh: 244df7b9273ddf40
-/cut-source-actions-to-a-script/create-and-review-a-cut:
-  en: 928d4b7e0b1f168d
-  zh: 9e6ce4db53fd2b1d
-/cut-source-actions-to-a-script/local-execution-limits:
+/spoken-pause-trimming-and-script-based-source-selection/create-and-review-a-cut:
+  en: 5b39bceda06aea87
+  zh: 783df7e6acf8be5d
+/spoken-pause-trimming-and-script-based-source-selection/local-execution-limits:
   en: 2d7de3a3a4b30e54
   zh: a905e595582f2188

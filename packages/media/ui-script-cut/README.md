@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Choose a video, enter a script and review either a sentence cut or spoken footage trimmed for pauses. Compare each result with its source, review cut-point images and notes, request changes, restore prior versions and download outputs.
+Start spoken-pause trimming from the composer with one video and no script, then review the original-audio cut. The package also reviews existing script-selected cuts, compares results with their source, shows cut-point images and notes, and supports changes, restoration and downloads.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ Choose a video, enter a script and review either a sentence cut or spoken footag
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The composer chip writes a plain-language draft, opens the attachment picker for one video, and focuses the input; the operator pastes the script after the draft and sends. Exiting the chip reclaims an untouched draft and attachments this chip picked. A Turn that handled a task ends with an **Open review** button under its closing reply, so the review reopens without expanding the Turn's tool calls. Sentence review offers common changes and candidate replacement, with optional additional text. These fill the composer, including task, base version and sentence. Existing composer content or a submission in progress prevents filling and retains the form. Viewing an older version is read-only; restore, stop and retry send ordinary messages. Pick mode plays the delivered cut beside the source; the review voice follows its clock and captions follow each sentence’s voice interval, and both switch off independently. Sentences list keyword timing offsets from the checks, marking those that block publication, and the selected version shows the model’s review notes. Trim mode plays the original audio and lets the reader switch between same-version retake variants. It shows the source and rendered durations, each removed interval with its reason, and the variant's cut-point image and download. Manual interval changes go through chat with new `keep` or `drop` values; the panel does not edit intervals. The captioned pick preview remains a download.
+Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The **Trim spoken pauses** composer chip writes a request for the packaged pause-trim workflow, opens the attachment picker for one video, and focuses the input; no script is needed. Sending the request starts the workflow. Exiting the chip reclaims an untouched draft and attachments this chip picked. A Turn that handled a task ends with an **Open review** button under its closing reply, so the review reopens without expanding the Turn's tool calls. Sentence review for existing pick tasks offers common changes and candidate replacement, with optional additional text. These fill the composer, including task, base version and sentence. Existing composer content or a submission in progress prevents filling and retains the form. Viewing an older version is read-only; restore, stop and retry send ordinary messages. Pick mode plays the delivered cut beside the source; the review voice follows its clock and captions follow each sentence’s voice interval, and both switch off independently. Sentences list keyword timing offsets from the checks, marking those that block publication, and the selected version shows the model’s review notes. Trim mode plays the original audio and lets the reader switch between same-version retake variants. It shows the source and rendered durations, each removed interval with its reason, and the variant's cut-point image and download. Manual interval changes go through chat with new `keep` or `drop` values; the panel does not edit intervals. The captioned pick preview remains a download.
 
 Set `pollIntervalMs` to change the task refresh cadence; its default is 2000 milliseconds.
 
@@ -58,7 +58,7 @@ The Host retains task data; tool results retain a reopenable task identifier. Se
 
 #### What the model sees
 
-After the operator sends the chip draft plus script with one video attachment, the model receives that user message and the attached video. Probe results provide speech intervals, optional rough transcription, script overlap and a workflow recommendation. Sentence changes include task, base version, sentence and requested action. Trim corrections include source intervals in `keep` or `drop`. Restore and stop requests include their task identifiers. Player selection and comparison do not reach the model.
+After the operator sends the chip draft with one video attachment, the model receives an explicit trim-only request and the attached video; no script is included. It invokes the packaged pause-trim workflow and reviews its cut-point images before publishing. The request does not ask the model to match script words to visual actions. Existing pick-task sentence changes include task, base version, sentence and requested action; trim corrections include source intervals in `keep` or `drop`. Restore and stop requests include their task identifiers. Player selection and comparison do not reach the model.
 
 ##### English modification message
 

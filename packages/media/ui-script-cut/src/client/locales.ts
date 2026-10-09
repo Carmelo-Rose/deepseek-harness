@@ -1,8 +1,8 @@
 /** Localized script-cut intake and review copy. */
 export const zh = {
-  label: '按文案剪辑', 'label.trim': '口播去停顿', close: '关闭',
+  label: '按文案挑动作', 'label.trim': '口播去停顿', close: '关闭',
   'mode.pick': '按文案挑动作', 'mode.trim': '口播去停顿',
-  'chip.draft': '帮我按下面的文案剪辑这条视频：',
+  'chip.draft.trim': '请只剪这条视频的口播停顿，保留原声。',
   upload: '请先选择一条视频', oneVideo: '请只保留一条视频',
   review: '审片', open: '打开审片', 'open.trim': '打开口播去停顿审片', preview: '参考剪辑（交付版）', original: '原素材', version: '版本', current: '当前版本',
   compare: '查看旧版', restore: '恢复这个版本', modify: '修改这句', edit: '补充修改要求（可选）', submit: '填入输入框', cancel: '取消',
@@ -38,9 +38,9 @@ export const zh = {
 export type ScriptCutKey = keyof typeof zh
 /** English copy, checked against the Chinese key set. */
 export const en = {
-  label: 'Cut to script', 'label.trim': 'Trim spoken pauses', close: 'Close',
+  label: 'Choose actions from script', 'label.trim': 'Trim spoken pauses', close: 'Close',
   'mode.pick': 'Choose actions to match script', 'mode.trim': 'Trim spoken pauses',
-  'chip.draft': 'Help me cut this video to the script below:',
+  'chip.draft.trim': 'Please remove only the spoken pauses from this video and keep the original audio.',
   upload: 'Choose one video first', oneVideo: 'Keep only one video',
   review: 'Review cut', open: 'Open review', 'open.trim': 'Open pause trim review', preview: 'Reference cut (deliverable)', original: 'Source', version: 'Version', current: 'Current version',
   compare: 'View earlier version', restore: 'Restore this version', modify: 'Modify sentence', edit: 'Additional changes (optional)', submit: 'Fill composer', cancel: 'Cancel',

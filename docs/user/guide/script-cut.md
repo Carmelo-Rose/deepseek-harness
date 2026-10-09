@@ -1,4 +1,4 @@
-# Cut source actions to a script
+# Spoken-pause trimming and script-based source selection
 
 English | [中文](script-cut.zh.md)
 
@@ -19,7 +19,7 @@ Use a model that supports image input. The plugin supplies the current script-cu
 
 ## Create and review a cut
 
-Click the **Cut to script** chip in the composer, choose one video, write or paste the script after the draft, then send. The model checks for spoken copy and selects a workflow from the transcript and script match; when speech is present without a transcript or does not match, it asks what to do. If you want only pauses removed, say to skip the spoken copy; the workflow then needs no script. Ordinary chat can start either workflow with a video path; reuse an earlier source by saying so in chat.
+Click the **Trim spoken pauses** chip in the composer, choose one video and send the prefilled request. No script is needed: this entry uses the packaged pause-trim workflow and does not ask the model to match script words to visual actions. The cut retains the original audio and follows the skill's pause and retake handling. The model still invokes the tool and reviews cut-point images before publication. Ordinary chat can request the separate script-action workflow with a video and full script; reuse an earlier source by saying so in chat.
 
 The task reports indexing, timing, selection, rendering and review stages. A direct pause-trimming request skips indexing and timing. The result keeps the original audio. When a retake is detected, the default later-take cut and first-take alternative appear in the same version. The review shows source and rendered durations, removed intervals and reasons, and each variant's cut-point image. The model reads every cut-point image before publication. Request a correction in chat with source-time `keep` or `drop` intervals.
 
