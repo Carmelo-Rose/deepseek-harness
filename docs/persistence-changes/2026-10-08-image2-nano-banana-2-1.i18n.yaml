@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-10-08-image2-nano-banana-2-1.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-10-08-image2-nano-banana-2-1.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-10-08-image2-nano-banana-2-1:
+  en: 3a5109febc079feb
+  zh: 79c6c0298a80a0da
+/2026-10-08-image2-nano-banana-2-1/summary:
+  en: 6f1a792befdb1a15
+  zh: 6ec8ab28e40dc62f
+/2026-10-08-image2-nano-banana-2-1/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-10-08-image2-nano-banana-2-1/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-10-08-image2-nano-banana-2-1/compatibility:
+  en: 85d7ff9dc36bbd1a
+  zh: 2d0fa6f9829cd2e7
+/2026-10-08-image2-nano-banana-2-1/verification:
+  en: c86c729f89eb98f7
+  zh: cac126ba317972fc
+/2026-10-08-image2-nano-banana-2-1/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

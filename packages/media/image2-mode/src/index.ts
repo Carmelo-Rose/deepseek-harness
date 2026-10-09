@@ -27,7 +27,7 @@ import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_REFERENCE_MODEL_CHOICES,
+  IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
   image2SlotReferences, isImage2ModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
@@ -95,7 +95,7 @@ export type * from './types.ts'
 export {
   IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
   IMAGE2_EDGE_STYLES, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_TEMPLATE_TITLE_MAX,
-  IMAGE2_VARIANT_COUNTS, image2SlotReferences, image2SupportsBackground, image2SupportsEffort,
+  IMAGE2_VARIANT_COUNTS, image2ReferenceChoices, image2SlotReferences, image2SupportsBackground, image2SupportsEffort,
   isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
 export {
@@ -854,7 +854,7 @@ export class Image2ModeService extends TypertRemoteService {
     }
   }
 
-  /** Run the primary model and four references, selecting the other GPT model for comparison. */
+  /** Run the primary model and the reference list for that primary. */
   private async startJobWithReferenceModels(input: {
     session: Session
     sessionId: SessionId
@@ -868,8 +868,7 @@ export class Image2ModeService extends TypertRemoteService {
   }): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
-    const excludedModel = selection.model === 'gpt-image-2' ? 'gpt-image-2' : 'gpt-image-2.5'
-    const referenceChoices = IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== excludedModel)
+    const referenceChoices = image2ReferenceChoices(selection.model)
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
       const denial = this.entitlements?.check(referenceModelCharges(model), 1)
       if (denial === undefined) return { model, status: 'generating' as const }
@@ -1318,7 +1317,7 @@ export class Image2ModeService extends TypertRemoteService {
    * @param jobId - the id minted for this run.
    * @param createdAt - the epoch when the run opened.
    * @param snapshot - the checkpoint to persist.
-   * @param referenceModels - whether this row carries a four-model reference run.
+   * @param referenceModels - whether this row carries a reference-model run.
    * @returns the table write.
    */
   private recordJobRow(input: {

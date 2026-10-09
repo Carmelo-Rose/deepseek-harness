@@ -1,5 +1,5 @@
 /**
- * Image2 model-switch rules. The UI shows three model names and, per model, the
+ * Image2 model-switch rules. The UI shows the model names and, per model, the
  * quality tiers its capability table exposes, plus an optional effort segment
  * for the models that take one; these pure functions own what the selection
  * becomes when the model, quality, or effort changes, clamping to a legal route

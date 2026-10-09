@@ -15,7 +15,7 @@ function image(digit) {
   }
 }
 
-const images = [image('a'), image('b'), image('c'), image('d'), image('e'), image('f')]
+const images = [image('a'), image('b'), image('c'), image('d'), image('e'), image('f'), image('0')]
 
 function data(snapshot, primary) {
   const { referenceModels, ...fields } = snapshot
@@ -30,7 +30,11 @@ function data(snapshot, primary) {
     variants: 2,
     snapshot: {
       ...fields,
-      ...(primary === 'gpt-image-2' ? { referenceModelsV2: referenceModels } : { referenceModels }),
+      ...(referenceModels.some(item => item.model === 'nano-banana-2.1')
+        ? { referenceModelsV3: referenceModels }
+        : primary === 'gpt-image-2'
+          ? { referenceModelsV2: referenceModels }
+          : { referenceModels }),
     },
   }
 }
@@ -48,7 +52,7 @@ export function apply(ctx) {
 
     for (const primary of ['gpt-image-2.5', 'gpt-image-2']) {
       const choices = [primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2',
-        'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2']
+        'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1']
       const base = {
         succeeded: 0,
         failed: 0,

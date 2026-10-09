@@ -47,7 +47,8 @@
       "values": [
         "gpt-image-2",
         "gpt-image-2.5",
-        "gpt-image-2.5-sunburst"
+        "gpt-image-2.5-sunburst",
+        "nano-banana-2.1"
       ]
     },
     {
@@ -66,7 +67,8 @@
         "gpt-image-2.5",
         "nano-banana-fast",
         "nano-banana-2-lite",
-        "nano-banana-2"
+        "nano-banana-2",
+        "nano-banana-2.1"
       ]
     },
     {

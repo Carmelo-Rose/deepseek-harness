@@ -6,7 +6,7 @@ import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './ReferenceModelResults.module.css'
 
-/** One expandable list of the four reference-model results recorded by this job. */
+/** One expandable list of the reference-model results recorded by this job. */
 export function ReferenceModelResults({ models, loadImage, onUseAsReference, t }: {
   models: readonly Image2ReferenceModelResult[]
   loadImage: GenerateImageFace['loadImage']
@@ -80,8 +80,8 @@ function summaryOf(
   }
   const ok = models.filter(model => model.status === 'succeeded').length
   const failed = models.filter(model => model.status === 'failed').length
-  if (failed > 0) return t('referenceModels.summary.withFailed', { ok, failed })
-  return t('referenceModels.summary.done', { ok })
+  if (failed > 0) return t('referenceModels.summary.withFailed', { ok, failed, total: models.length })
+  return t('referenceModels.summary.done', { ok, total: models.length })
 }
 
 /**

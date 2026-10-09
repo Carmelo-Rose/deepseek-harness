@@ -61,7 +61,7 @@ export function image2RatioShape(ratio: string): readonly [number, number] {
 }
 
 /**
- * The three model names the Image2 UI shows, in menu order. Vendor variant ids
+ * The model names the Image2 UI shows, in menu order. Vendor variant ids
  * never appear here: the Host resolves them from the model + quality pair.
  */
 export const IMAGE2_MODEL_CHOICES = MODE_IMAGE2_MODEL_CHOICES

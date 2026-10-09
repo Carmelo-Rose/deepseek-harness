@@ -310,8 +310,13 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(1)
-    expect(result.value.snapshot.referenceModels?.[0]).toMatchObject({ model: 'gpt-image-2.5', status: 'failed' })
-    expect(result.value.snapshot.referenceModels?.slice(1).map(item => item.status)).toEqual(Array(3).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => [item.model, item.status])).toEqual([
+      ['gpt-image-2.5', 'failed'],
+      ['nano-banana-fast', 'succeeded'],
+      ['nano-banana-2-lite', 'succeeded'],
+      ['nano-banana-2', 'succeeded'],
+      ['nano-banana-2.1', 'failed'],
+    ])
   })
 
   it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('charges the opposite GPT reference once when the primary is %s', async (primary) => {
@@ -323,6 +328,7 @@ describe('reference-model entitlement and usage', () => {
           'nano-banana-fast': 1,
           'nano-banana-2-lite': 1,
           'nano-banana-2': 1,
+          'nano-banana-2.1': 1,
         },
         'image2.hdSize': { '4K': 1 },
       },
@@ -339,13 +345,14 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
     for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2.1' })).toBe(0)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
   })
 
@@ -374,13 +381,58 @@ describe('reference-model entitlement and usage', () => {
     if (!result.ok) return
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
-      'succeeded', 'failed', 'succeeded', 'failed',
+      'succeeded', 'failed', 'succeeded', 'failed', 'failed',
     ])
     expect(bodies.map(body => body.model).sort()).toEqual([
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
     ].sort())
     expect(result.value.snapshot.referenceModels?.[1]?.error).toMatch(/not available/u)
     expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/今日额度/u)
+    expect(result.value.snapshot.referenceModels?.[4]).toMatchObject({
+      model: 'nano-banana-2.1', status: 'failed',
+    })
+    expect(result.value.snapshot.referenceModels?.[4]?.error).toMatch(/not available/u)
+  })
+
+  it('charges Nano Banana 2.1 standard without HD quota and HD at the selected size', async () => {
+    const ctx = await mount({
+      dailyLimits: {
+        'image2.model': { 'nano-banana-2.1': 3 },
+        'image2.hdSize': { '2K': 1, '4K': 1 },
+      },
+    })
+    const session = ctx.sessions.create(SessionId('e-nano-banana-21-charges'))
+    const standard = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '窗边的白瓷杯',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'nano-banana-2.1', quality: 'standard' },
+    })
+    expect(standard.ok).toBe(true)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'nano-banana-2.1' })).toBe(2)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(1)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(1)
+    const hd2k = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '窗边的白瓷杯',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'nano-banana-2.1', quality: 'hd', size: '2K' },
+    })
+    expect(hd2k.ok).toBe(true)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'nano-banana-2.1' })).toBe(1)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
+    const hd4k = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '窗边的白瓷杯',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'nano-banana-2.1', quality: 'hd', size: '4K' },
+    })
+    expect(hd4k.ok).toBe(true)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'nano-banana-2.1' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
   })
 })
 
