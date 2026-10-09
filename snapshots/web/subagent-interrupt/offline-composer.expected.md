@@ -3,6 +3,7 @@
     - button "Ask a research subagent to"
     - text: /
     - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -21,7 +22,11 @@
     - button "Remove queued message"
     - button "Steer queued message"
 - textbox "Parent session offline; sending is unavailable but you can still stop the run" [disabled]
-- button "Add files or run commands" [disabled]
+- button "Add" [disabled]
 - 'button "Access mode, current: Custom" [disabled]': Custom
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
 - button "Stop generating"
 - button "Send message" [disabled]

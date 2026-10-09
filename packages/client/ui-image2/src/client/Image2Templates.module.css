@@ -49,6 +49,8 @@
   width: 28px;
   height: 28px;
   padding: 0;
+  /* The elevation token already draws the 0.5px hairline; a neutral border here
+     would double-draw the outline and consume layout width. */
   border: 0;
   border-radius: 999px;
   corner-shape: round;

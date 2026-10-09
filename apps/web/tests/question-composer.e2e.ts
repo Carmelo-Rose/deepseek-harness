@@ -21,7 +21,7 @@ import {
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
-  connectFreshWorkspace, expandTurnProcesses, newEnglishPage, saveFailureShot,
+  connectFreshWorkspace, expandOwningTurnProcess, expandTurnProcesses, newEnglishPage, saveFailureShot,
 } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/question-composer', import.meta.url))
@@ -649,10 +649,13 @@ describe.skipIf(MODE === 'record')('web e2e: late-answered question transcript',
     expect(await reply.isVisible()).toBe(false)
     // Whether the answer beat the timeout is the agent's pacing, not something
     // a reader of the row has to reason about.
-    await expandTurnProcesses(latePage)
+    await expandOwningTurnProcess(latePage, reply)
     await reply.waitFor({ state: 'visible', timeout: 15_000 })
     const row = latePage.locator('[data-tool="ask_user_question"]')
-    await row.waitFor({ timeout: 15_000 })
+    await row.waitFor({ state: 'attached', timeout: 15_000 })
+    await expandOwningTurnProcess(latePage, row)
+    await row.waitFor({ state: 'visible', timeout: 15_000 })
+    await expandTurnProcesses(latePage)
     await row.getByRole('button', { name: 'Ask question', exact: true }).click()
     await latePage.getByText('Which color do you prefer?', { exact: true }).waitFor({ timeout: 10_000 })
     expect(await latePage.getByText('Green', { exact: true }).count()).toBeGreaterThanOrEqual(1)

@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Use the ask_user_question tool to
+  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -20,13 +21,13 @@
 - term: Which color do you prefer?
 - definition: Green Answered after the timeout
 - button "Inspect"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
 - button "Analysis completed" [expanded]
 - group "Reply to earlier pending questions":
   - button "Reply to earlier pending questions · Open question details": Reply to earlier pending questions Green, Answered after the timeout
   - text: {{clock}}
   - button "Copy"
+- status: Completed
+- button "Completed in {{duration}}" [expanded]
 - region "Which color do you prefer?":
   - text: Pick one
   - heading "Which color do you prefer?" [level=2]

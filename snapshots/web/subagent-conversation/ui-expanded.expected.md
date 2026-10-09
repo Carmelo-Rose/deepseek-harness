@@ -4,6 +4,7 @@
     - text: /
     - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
     - button "1 subagent"
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -37,8 +38,12 @@
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Custom"': Custom
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
 - button "Send message" [disabled]
 - button "2 turns 2 steps · {{throughput}} tok/s": 2 turns 2 steps{{throughput}} tok/s
 - button "15.7K tok · Cache hit 99%": 15.7K tokCache hit 99%

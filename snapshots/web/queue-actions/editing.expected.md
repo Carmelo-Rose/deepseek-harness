@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Reply with a one-sentence description
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -23,7 +24,11 @@
     - button "Save queued message"
     - button "Cancel editing"
 - textbox "Cmd/Ctrl+Enter steers all queued messages"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Stop generating"

@@ -2,6 +2,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -17,11 +18,15 @@
 - text: Failed
 - 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"'
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Auto review EXP"':
   - text: Auto review
   - superscript: EXP
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
 - button "1 turns 2 steps"
 
@@ -29,6 +34,7 @@
 
 - banner:
   - navigation "Session hierarchy": {{workspace}}
+  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -48,10 +54,14 @@
 - text: "IN { \"target\": \"notes.txt\" } OUT Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"
 - button "Inspect"
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Auto review EXP"':
   - text: Auto review
   - superscript: EXP
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
 - button "1 turns 2 steps"

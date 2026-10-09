@@ -158,7 +158,19 @@ describe('web e2e: generic file upload through the real assembly', () => {
       await opener.press('Enter')
       const dialog = page.getByRole('dialog', { name: 'Original image preview', exact: true })
       await dialog.waitFor()
-      expect(await dialog.getByRole('img', { name: imageName }).getAttribute('src')).toBe(chatImageUrl)
+      const originalImageUrl = await dialog.getByRole('img', { name: imageName }).getAttribute('src')
+      expect(originalImageUrl).toMatch(/^blob:/)
+      const chatUrl = chatImageUrl
+      if (chatUrl == null || originalImageUrl == null) throw new Error('Expected both image previews to have URLs')
+      const previewUrls: [string, string] = [chatUrl, originalImageUrl]
+      expect(await page.evaluate(async ([chatUrl, originalUrl]: [string, string]) => {
+        const [chatBuffer, originalBuffer] = await Promise.all([
+          fetch(chatUrl).then(response => response.arrayBuffer()),
+          fetch(originalUrl).then(response => response.arrayBuffer()),
+        ])
+        const [chat, original] = [new Uint8Array(chatBuffer), new Uint8Array(originalBuffer)]
+        return chat.length === original.length && chat.every((byte, index) => byte === original[index])
+      }, previewUrls)).toBe(true)
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
       expect(await opener.evaluate(element => element === document.activeElement)).toBe(true)
