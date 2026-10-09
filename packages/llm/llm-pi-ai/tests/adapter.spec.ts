@@ -441,13 +441,22 @@ describe('PiAiAdapter provider routing', () => {
   it('stops the SDK request when provider response headers exceed the first-chunk deadline', async () => {
     const server = await mockServer([{ events: textEvents, headerDelayMs: 500 }])
     const ctx = await harness(server.url, { firstChunkTimeoutMs: 40 })
+    // The frozen clock leaves the whole 40ms budget for the header wait, and the
+    // server's 500ms header timer never fires before the deadline aborts the request.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-    const result = await assemble(ctx, { model: 'deepseek-v4-flash', messages: [] })
+    const pending = assemble(ctx, { model: 'deepseek-flash', messages: [] })
+    await server.requestReceived
+    expect(server.closedResponses).toBe(0)
+    await vi.advanceTimersByTimeAsync(40)
+    vi.useRealTimers()
 
+    const result = await pending
     expect(result.finish).toMatchObject({
       kind: 'error', failure: { code: 'TIMEOUT', message: 'pi-ai provider did not answer within 40ms' },
     })
     await server.responseClosed
+
     expect(server.paths).toEqual(['/chat/completions'])
     expect(server.closedResponses).toBe(1)
   })

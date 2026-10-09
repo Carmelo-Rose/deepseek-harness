@@ -176,10 +176,14 @@ describe('plugin registration', () => {
 
   it('fails at load when the bucket is missing', async () => {
     const ctx = new Context()
-    ctx.plugin(MediaUploadRuntime, {})
+    // Publish the seam first: while `mediaUpload` is still pending the TOS
+    // fiber never reaches `apply`, and `ctx.plugin()` resolves instead of
+    // rejecting, so the load-time failure would go unobserved.
+    await ctx.plugin(MediaUploadRuntime, {})
     try {
       await expect(ctx.plugin(TosPlugin, { accessKeyEnv: 'TOS_TEST_AK', secretKeyEnv: 'TOS_TEST_SK' }))
-        .rejects.toThrow('bucket is required')
+        .rejects.toThrow('media-upload-tos: bucket is required')
+      expect(ctx.mediaUpload.available).toBe(false)
     } finally {
       await ctx.fiber.dispose()
     }
