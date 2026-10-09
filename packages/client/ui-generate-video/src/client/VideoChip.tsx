@@ -25,10 +25,9 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & PropsStore<ReturnType<typeof createVideoStore>> & InjectFace<VideoChipInjected> & PropsLocale<'generateVideo'>
 
 /** Select generation parameters while preserving the user's editable prompt. */
-export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setFocus, setPlaceholder,
+export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder,
   registerSubmitInterceptor, imageCount, send, remake, t, useInput, inputActions, pickAttachments }: VideoChipProps) {
   const focus = useToolFocus(value => value)
-  const roster = useToolRoster(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
   const input = useInput(value => value)
@@ -88,8 +87,6 @@ export function VideoChip({ useToolFocus, useToolRoster, useStore, actions, setF
   ]
   return (
     <ModeChip focused className={css.videoChip ?? ''}>
-      <ModeChip.Back label={t('composer.switch')} items={roster.map(tool => ({ id: tool.id, label: tool.label }))}
-        selectedId={VIDEO_TOOL_ID} onSelect={setFocus} />
       <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}><span className={css.compactLabel}>{t('chip.label')}</span></ModeChip.Segment>
       <Menu open={open === 'template'} portal side="top" compact selectedId={settings.template} items={templateItems}
         onSelect={selectTemplate} onClose={() => { setOpen(null) }}
