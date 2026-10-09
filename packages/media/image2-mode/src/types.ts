@@ -556,14 +556,34 @@ function jobEventReferenceFields(
   return { referenceModelsV3: referenceModels }
 }
 
-/** Select the event field whose literal set holds this selection. */
+/** True when this selection is stored in `modelV3`. */
+function isJobEventModelV3(selection: Image2ModelSelection): selection is Image2JobEventModelV3 {
+  return selection.model === 'nano-banana-2.1'
+}
+
+/** True when this selection is the GPT Image 2 value stored in `modelV2`. */
+function isJobEventModelGptImage2(selection: Image2ModelSelection): selection is Image2JobEventModelV2 {
+  return selection.model === 'gpt-image-2'
+}
+
+/** True when this selection still fits the original `model` field. */
+function isJobEventModelV1(selection: Image2ModelSelection): selection is Image2JobEventModelV1 {
+  return selection.model === 'gpt-image-2.5' || selection.model === 'gpt-image-2.5-sunburst'
+}
+
+/**
+ * Select the event field whose literal set holds this selection.
+ * GPT Image 2 uses `modelV2`. Nano Banana 2.1 uses `modelV3`. GPT Image 2.5 and
+ * Sunburst keep using `model`.
+ */
 function jobEventModelFields(
   selection: Image2ModelSelection | undefined,
 ): { readonly model?: Image2JobEventModelV1; readonly modelV2?: Image2JobEventModelV2; readonly modelV3?: Image2JobEventModelV3 } {
   if (selection === undefined) return {}
-  if (selection.model === 'nano-banana-2.1') return { modelV3: selection }
-  if (selection.model === 'gpt-image-2') return { modelV2: selection }
-  return { model: selection }
+  if (isJobEventModelV3(selection)) return { modelV3: selection }
+  if (isJobEventModelGptImage2(selection)) return { modelV2: selection }
+  if (isJobEventModelV1(selection)) return { model: selection }
+  throw new Error(`image2: model ${selection.model} has no session-event field`)
 }
 
 /** Keep model selections only when a durable Session field carries a current value. */
