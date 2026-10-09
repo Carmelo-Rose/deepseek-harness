@@ -143,7 +143,7 @@ export function apply(ctx: ClientContext): void {
     const controller = new AbortController()
     let disposed = false
     let disposeEntry = (): void => {}
-    void canShowPluginPanel(controller.signal).then(allowed => {
+    void canShowPluginPanel(controller.signal).then((allowed) => {
       if (allowed && !disposed) {
         disposeEntry = ctx.slots.register({
           name: 'sidebar.panellist',
