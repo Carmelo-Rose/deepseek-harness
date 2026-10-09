@@ -81,6 +81,41 @@ describe('Image2TemplateTrack', () => {
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', kind: 'saved' }))
   })
 
+  it('exposes end-fade arrow controls and scrolls the track when overflow exists', async () => {
+    const onApply = vi.fn()
+    render(
+      <Image2TemplateTrack
+        cards={cards}
+        activeId={null}
+        onApply={onApply}
+        onReorder={vi.fn()}
+        loadImage={verbsOf().loadImage}
+        label="生成模板"
+        t={t}
+      />,
+    )
+    const track = screen.getByRole('group', { name: '生成模板' }) as HTMLDivElement
+    const prev = screen.getByRole('button', { name: '向左查看更多模板' })
+    const next = screen.getByRole('button', { name: '向右查看更多模板' })
+    expect(prev).toBeTruthy()
+    expect(next).toBeTruthy()
+    // jsdom has no layout: force an overflow reading the arrow path still drives.
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 200 })
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 800 })
+    Object.defineProperty(track, 'scrollLeft', { configurable: true, writable: true, value: 0 })
+    const scrollBy = vi.fn()
+    track.scrollBy = scrollBy as typeof track.scrollBy
+    fireEvent.scroll(track)
+    await waitFor(() => { expect(track.parentElement?.getAttribute('data-can-next')).toBe('true') })
+    fireEvent.click(next)
+    expect(scrollBy).toHaveBeenCalledWith({ left: 176, behavior: 'smooth' })
+    track.scrollLeft = 400
+    fireEvent.scroll(track)
+    await waitFor(() => { expect(track.parentElement?.getAttribute('data-can-prev')).toBe('true') })
+    fireEvent.click(prev)
+    expect(scrollBy).toHaveBeenCalledWith({ left: -176, behavior: 'smooth' })
+  })
+
   it('applies the card from Enter or Space, and ignores a click left over from a drag', () => {
     const onApply = vi.fn()
     render(

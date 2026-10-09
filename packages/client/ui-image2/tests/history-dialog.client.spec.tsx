@@ -179,6 +179,29 @@ describe('Image2HistoryDialog', () => {
     cleanup()
     show(verbsOf())
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+    expect(screen.getByText('生成过的图会出现在这里')).toBeTruthy()
+    expect(screen.queryByPlaceholderText('搜索提示词')).toBeNull()
+    expect(screen.queryByRole('button', { name: '仅看收藏' })).toBeNull()
+    expect(screen.getByRole('button', { name: '去生成第一张' })).toBeTruthy()
+  })
+
+  it('closes through the empty-state create action and calls the owner callback', async () => {
+    const onCreateFirst = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <Image2HistoryDialog
+        open
+        onClose={onClose}
+        onRestore={vi.fn()}
+        onCreateFirst={onCreateFirst}
+        verbs={verbsOf()}
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '去生成第一张' }))
+    expect(onCreateFirst).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('walks the pictures of one run in the lightbox', async () => {

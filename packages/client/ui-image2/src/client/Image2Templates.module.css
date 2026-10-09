@@ -1,16 +1,78 @@
 /* Horizontal card track: the thumbnails are what make templates pickable at a
    glance, so the first pick of a session happens here rather than in the
-   chip's text-only menu, which takes over once the track retires. */
+   chip's text-only menu, which takes over once the track retires. The shell
+   owns the end fade and the arrow buttons; the track itself hides its
+   scrollbar so the arrows are the only scroll cue. */
+.trackShell {
+  position: relative;
+  min-width: 0;
+}
+
 .track {
   display: flex;
   gap: 8px;
   padding: 4px 2px 8px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
-  /* Elevated surface: the thumb takes the l2 elevation tokens (see ui-theme
-     styles/scrollbar.css for the rebinding contract). */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.trackShell[data-can-next] .track {
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 40px), transparent);
+}
+
+.trackShell[data-can-prev] .track {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 100%);
+}
+
+.trackShell[data-can-prev][data-can-next] .track {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+
+.trackArrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.trackArrow[data-side='prev'] {
+  left: 0;
+}
+
+.trackArrow[data-side='next'] {
+  right: 0;
+}
+
+.trackArrow:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
+.trackArrow:disabled {
+  display: none;
+}
+
+.trackArrow:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 .card {

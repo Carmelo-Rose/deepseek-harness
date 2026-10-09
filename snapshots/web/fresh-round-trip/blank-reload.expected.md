@@ -1,9 +1,9 @@
 - banner:
   - button "Open right sidebar"
-- text: Into the Unknown Preview
+- text: Create product images and short videos that sell Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions"
+- textbox "Upload a product photo, then describe the image or video you want"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
