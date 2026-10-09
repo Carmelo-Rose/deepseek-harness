@@ -20,7 +20,11 @@
 - button "Standard mode"
 - textbox "Upload a product photo, then describe the image or video you want":
   - paragraph
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
