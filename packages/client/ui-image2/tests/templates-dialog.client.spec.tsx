@@ -139,7 +139,7 @@ describe('Image2TemplateTrack', () => {
       expect(track.parentElement?.getAttribute('data-can-prev')).toBeNull()
       expect(track.parentElement?.getAttribute('data-can-next')).toBe('true')
     })
-    expect(prev).toBeDisabled()
+    expect((prev as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('applies the card from Enter or Space, and ignores a click left over from a drag', () => {
