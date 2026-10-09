@@ -3,10 +3,10 @@
 # 用法：python make_vo.py [任务目录]
 #   edl.voice.gap = 句间默认停顿秒数；beat.pause_after 可单独加长某句后的停顿
 #   产出 out/vo_raw.mp3（整段原声）、out/vo.mp3（插了停顿）、
-#        out/vo_timing.json（每句起止 t0/t1，以及每个字在成片里开口的时间 chars，用来对齐关键词）
+#        out/vo_timing.json（每句起止 t0/t1、帧对齐的 duration，以及每个字在成片里开口的时间 chars，用来对齐关键词）
 import asyncio, json, subprocess
 import edge_tts
-from common import job_dir, load_edl, norm, duration, FPS, speed_range
+from common import job_dir, load_edl, norm, duration, speed_range, frame_seconds
 
 JOB = job_dir()
 OUT = JOB / "out"
@@ -61,14 +61,15 @@ async def main():
     fc.append("".join(labels) + f"concat=n={len(parts)}:v=0:a=1[out]")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(OUT / "vo_raw.mp3"), "-filter_complex", ";".join(fc),
                     "-map", "[out]", "-c:a", "libmp3lame", "-b:a", "192k", str(OUT / "vo.mp3")], check=True)
-    dur = duration(OUT / "vo.mp3")
+    # vo.mp3 容器时长常因 mp3 编码填充偏长；成片按帧取整，自检以帧网格为准（与 render_cut 一致）
+    dur = frame_seconds(timing[-1]["t1"])
     (OUT / "vo_timing.json").write_text(json.dumps({"duration": dur, "beats": timing, "words": words},
                                                    ensure_ascii=False, indent=1), encoding="utf-8")
     lo, hi = speed_range(edl)
     base = float(edl.get("base_speed") or 1.0)
     print("每句时长，以及原素材该截多长（基准 %.2f 倍，变速限 %.2f–%.2f 倍）：" % (base, lo, hi))
     for tm, b in zip(timing, edl["beats"]):
-        need = (round(tm["t1"] * FPS) - round(tm["t0"] * FPS)) / FPS
+        need = frame_seconds(tm["t1"]) - frame_seconds(tm["t0"])
         print(f"  #{b['id']:>2} {tm['t0']:6.2f}-{tm['t1']:6.2f}s 时长 {need:.2f}s → 截 {need * lo:.2f}–{need * hi:.2f}s"
               f"（理想 {need * base:.2f}s）  {b['text']}")
     print("total", round(dur, 2), "s")

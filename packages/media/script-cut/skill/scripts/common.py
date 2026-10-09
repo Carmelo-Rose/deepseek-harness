@@ -17,6 +17,11 @@ if hasattr(sys.stdout, "reconfigure"):  # Windows 控制台默认 GBK，统一�
 norm = lambda s: re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", s)
 
 
+def frame_seconds(t):
+    """把秒数取整到 FPS 帧网格；与 render_cut 成片起止同一套算法。"""
+    return round(t * FPS) / FPS
+
+
 def job_dir(argv_index=1):
     """任务目录：命令行第 N 个参数，省略时用当前目录；里面放 edl.json 和 out/"""
     d = Path(sys.argv[argv_index] if len(sys.argv) > argv_index else ".").resolve()
