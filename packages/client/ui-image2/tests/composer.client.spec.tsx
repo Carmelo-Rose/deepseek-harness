@@ -1232,6 +1232,25 @@ describe('Image2Dock controls and history actions', () => {
     render(<Image2Dock {...dockProps(store)} />)
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
+
+  it('closes the empty history and hands focus back to the composer input', async () => {
+    const store = makeStore('dock-create-first')
+    const stub = document.createElement('input')
+    stub.setAttribute('data-composer-input', '')
+    document.body.appendChild(stub)
+    try {
+      render(<Image2Dock {...dockProps(store)} />)
+      store.actions.setHistoryOpen(true)
+      await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+      fireEvent.click(screen.getByRole('button', { name: '去生成第一张' }))
+      expect(store.getState().historyOpen).toBe(false)
+      expect(screen.queryByText('暂无历史')).toBeNull()
+      // The dock hands focus back in a microtask after the dialog unmounts.
+      await waitFor(() => { expect(document.activeElement).toBe(stub) })
+    } finally {
+      stub.remove()
+    }
+  })
 })
 
 describe('StructuredAttachments filling', () => {

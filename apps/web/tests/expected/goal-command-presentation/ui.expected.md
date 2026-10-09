@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": workspace
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -9,7 +10,11 @@
 - group "Command input": /goal
 - 'button "goal No goal is currently set. Usage: /goal [<objective>|clear|edit <objective>|pause|resume]"'
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]

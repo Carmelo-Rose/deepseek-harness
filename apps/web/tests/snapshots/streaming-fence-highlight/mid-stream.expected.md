@@ -1,5 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Stream one TypeScript fence for
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -15,9 +16,13 @@
 - status: Deep diving
 - text: Deep diving for {{duration}} ···
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current streaming-fence-highlight-test/streaming-fence": streaming-fence-highlight-test/streaming-fence
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current streaming-fence-highlight-test/streaming-fence"
 - button "Stop generating"
 
 ---

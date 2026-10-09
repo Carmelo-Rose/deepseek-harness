@@ -162,7 +162,7 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   }
   await mic.hover()
   await page.getByRole('tooltip', { name: 'Dictate', exact: true }).waitFor()
-  const controlBackground = await page.getByRole('button', { name: 'Add files or run commands', exact: true })
+  const controlBackground = await page.getByRole('button', { name: 'Add', exact: true })
     .evaluate(element => getComputedStyle(element).backgroundColor)
   await mic.click()
   const stop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })

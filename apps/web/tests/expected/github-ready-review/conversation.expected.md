@@ -10,6 +10,7 @@
 
 - banner:
   - navigation "Session hierarchy": Review deepseek-ai/deepseek-harness#314
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
@@ -28,8 +29,12 @@
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
+- button "Add"
 - 'button "Access mode, current: Read Only"': Read Only
-- button "Select model, current github-webhook-review-test/reply": github-webhook-review-test/reply
+- button "Turn on generate-image mode": Generate image
+- button "Open video generation": Generate video Beta
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "Select model, current github-webhook-review-test/reply"
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

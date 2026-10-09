@@ -129,6 +129,14 @@ export function Image2Dock({
 
   const closeHistory = (): void => { actions.setHistoryOpen(false) }
 
+  const createFirstFromHistory = (): void => {
+    closeHistory()
+    // The history Modal held focus; hand it back to the composer after unmount.
+    queueMicrotask(() => {
+      document.querySelector<HTMLElement>('[data-composer-input]')?.focus()
+    })
+  }
+
   const restore = (item: Image2HistoryItem): void => {
     actions.restore({
       templateId: null,
@@ -188,6 +196,7 @@ export function Image2Dock({
         open={historyOpen}
         onClose={closeHistory}
         onRestore={restore}
+        onCreateFirst={createFirstFromHistory}
         verbs={historyVerbs}
         t={t}
       />

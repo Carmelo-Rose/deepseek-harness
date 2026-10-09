@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
-  IconRefreshOutlineRegular, IconSearchOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
+  IconImageOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
+  IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
@@ -279,11 +280,16 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
  * @param props - open state, the Host verbs, and the reuse handler.
  * @returns the dialog; the Modal renders nothing while closed.
  */
-export function Image2HistoryDialog({ open, onClose, onRestore, verbs, t }: {
+export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, verbs, t }: {
   open: boolean
   onClose: () => void
   /** Put one row's settings and prompt back into the composer. */
   onRestore: (item: Image2HistoryItem) => void
+  /**
+   * Empty-state CTA: close the dialog and return the keyboard to the composer
+   * so the reader can describe their first image.
+   */
+  onCreateFirst?: () => void
   verbs: Image2HistoryVerbs
   t: TranslateNS<'image2'>
 }) {
@@ -365,38 +371,54 @@ export function Image2HistoryDialog({ open, onClose, onRestore, verbs, t }: {
         className={css.dialog}
         contentClassName={css.content}
       >
-        <div className={css.toolbar}>
-          <Input
-            className={css.search}
-            value={query}
-            icon={<IconSearchOutlineRegular size={14} />}
-            placeholder={t('history.search')}
-            aria-label={t('history.search')}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setVisible(IMAGE2_HISTORY_PAGE)
-            }}
-          />
-          <button
-            type="button"
-            className={css.filter}
-            data-active={favoritesOnly || undefined}
-            aria-pressed={favoritesOnly}
-            onClick={() => {
-              setFavoritesOnly(current => !current)
-              setVisible(IMAGE2_HISTORY_PAGE)
-            }}
-          >
-            <StarGlyph filled={favoritesOnly} />
-            {t('history.favoritesOnly')}
-          </button>
-          <span className={css.count}>{t('history.total', { count: matched.length })}</span>
-        </div>
+        {items.length > 0 && (
+          <div className={css.toolbar}>
+            <Input
+              className={css.search}
+              value={query}
+              icon={<IconSearchOutlineRegular size={14} />}
+              placeholder={t('history.search')}
+              aria-label={t('history.search')}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setVisible(IMAGE2_HISTORY_PAGE)
+              }}
+            />
+            <button
+              type="button"
+              className={css.filter}
+              data-active={favoritesOnly || undefined}
+              aria-pressed={favoritesOnly}
+              onClick={() => {
+                setFavoritesOnly(current => !current)
+                setVisible(IMAGE2_HISTORY_PAGE)
+              }}
+            >
+              <StarGlyph filled={favoritesOnly} />
+              {t('history.favoritesOnly')}
+            </button>
+            <span className={css.count}>{t('history.total', { count: matched.length })}</span>
+          </div>
+        )}
         {error !== null && <p className={css.error} role="alert">{error}</p>}
-        {error === null && matched.length === 0 && (
-          <p className={css.empty}>
-            {items.length === 0 ? t('history.empty') : t('history.noMatch')}
-          </p>
+        {error === null && matched.length === 0 && items.length === 0 && (
+          <div className={css.emptyState} data-image2-history-empty>
+            <span className={css.emptyIcon} aria-hidden>
+              <IconImageOutlineRegular size={28} />
+            </span>
+            <strong className={css.emptyTitle}>{t('history.empty')}</strong>
+            <p className={css.emptyHint}>{t('history.empty.hint')}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => { (onCreateFirst ?? onClose)() }}
+            >
+              {t('history.empty.action')}
+            </Button>
+          </div>
+        )}
+        {error === null && matched.length === 0 && items.length > 0 && (
+          <p className={css.empty}>{t('history.noMatch')}</p>
         )}
         {groups.map(group => (
           <section key={group.date} className={css.group}>

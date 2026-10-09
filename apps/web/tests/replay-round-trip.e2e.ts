@@ -221,8 +221,8 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     if (system === undefined) throw new Error('the settled Web request has no system prompt')
     const paragraphs = system.split('\n\n')
     expect(paragraphs.slice(0, 2)).toEqual([
-      'You are an AI agent powered by DeepSeek Harness.',
       'You are a coding agent powered by the deepseek-v4-flash model.',
+      'Write every user-visible assistant message in the same language as the user\'s messages. When the user writes in Chinese, use Simplified Chinese for replies, summaries, status updates, and ask_user_question text (questions, headers, and option labels). When the user has sent no text yet, use Simplified Chinese. Keep code, file paths, command output, and tool identifiers in their original form.',
     ])
     const suffix = paragraphs.slice(-3).join('\n\n')
       .split(REPO_ROOT).join('{{sourceRoot}}')

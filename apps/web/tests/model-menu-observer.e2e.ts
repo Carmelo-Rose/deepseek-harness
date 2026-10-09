@@ -161,7 +161,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
           await page.getByRole('button', { name: /^选择模型/ }).click()
           await page.getByRole('menuitem', { name: /^模型/ }).click()
         } else {
-          await page.getByRole('button', { name: '添加文件或调用指令', exact: true }).click()
+          await page.getByRole('button', { name: '添加', exact: true }).click()
+          await page.getByRole('menuitem', { name: '指令', exact: true }).click()
           await page.getByRole('option', { name: /^模型/ }).click()
         }
         await expect.poll(() => readGroups(viewport)).toEqual(EXPECTED_GROUPS)
@@ -189,7 +190,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await scrollToGroup(viewport, 0)
         await assertPinned(page, viewport, 0)
         const material = await headingMaterial(viewport)
-        expect(material.map(style => style.fill)).toEqual(['rgba(248, 249, 250, 0.94)', 'rgba(48, 49, 54, 0.94)'])
+        expect(material.map(style => style.fill)).toEqual(['rgb(248, 249, 250)', 'rgb(48, 49, 54)'])
         for (const style of material) {
           expect(style).toMatchObject({ position: 'sticky', font: '11px', weight: '500', padding: '4px 7px 2px' })
         }

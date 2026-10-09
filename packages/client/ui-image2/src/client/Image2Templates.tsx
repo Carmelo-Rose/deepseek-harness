@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
-import { Button, IconTrashOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import {
+  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
+  IconTrashOutlineRegular, Input, Modal,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
@@ -7,6 +10,16 @@ import { IMAGE2_TEMPLATE_TITLE_MAX } from './constants.ts'
 import { Image2DeleteConfirmation } from './Image2DeleteConfirmation.tsx'
 import { moveImage2TemplateCard, type Image2TemplateCard } from './template-cards.ts'
 import css from './Image2Templates.module.css'
+
+/** How far one arrow click advances the inspiration-template track. */
+const TRACK_SCROLL_STEP = 176
+/**
+ * Ignore the track's own horizontal padding / snap resting inset when deciding
+ * whether either end still has more cards. The track pads 2px inline; browsers
+ * can settle `scrollLeft` at that inset on first paint, which must not look like
+ * "already scrolled left".
+ */
+const TRACK_EDGE_SLOP = 4
 
 /** Host verbs behind the saved half of the template track. */
 export interface Image2TemplateVerbs {
@@ -169,6 +182,7 @@ export function TemplateCardThumb({ card, loadImage, className }: {
  * The inspiration-template track: this build's templates and the reader's saved
  * ones, in the arrangement they dragged them into. Picking one fills the
  * composer; dragging one stores a new arrangement for every later session.
+ * Overflow hides the native scrollbar and exposes end fades plus arrow buttons.
  * @param props - the cards, the applied card, and the apply/reorder verbs.
  * @returns the horizontal card track.
  */
@@ -182,41 +196,98 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, onReorder)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [canPrev, setCanPrev] = useState(false)
+  const [canNext, setCanNext] = useState(false)
+
+  const updateEdges = useCallback(() => {
+    const el = trackRef.current
+    if (el === null) return
+    const { scrollLeft, scrollWidth, clientWidth } = el
+    setCanPrev(scrollLeft > TRACK_EDGE_SLOP)
+    setCanNext(scrollLeft + clientWidth < scrollWidth - TRACK_EDGE_SLOP)
+  }, [])
+
+  useEffect(() => {
+    const el = trackRef.current
+    if (el === null) return
+    updateEdges()
+    el.addEventListener('scroll', updateEdges, { passive: true })
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateEdges)
+    ro?.observe(el)
+    return () => {
+      el.removeEventListener('scroll', updateEdges)
+      ro?.disconnect()
+    }
+  }, [cards, updateEdges])
+
+  const scrollBy = (direction: -1 | 1): void => {
+    trackRef.current?.scrollBy({ left: direction * TRACK_SCROLL_STEP, behavior: 'smooth' })
+  }
+
   return (
-    <div className={css.track} role="group" aria-label={label}>
-      {cards.map((card) => {
-        const bind = drag.bind(card.id)
-        return (
-          <div
-            key={card.id}
-            role="button"
-            tabIndex={0}
-            className={css.card}
-            data-active={activeId === card.id || undefined}
-            data-image2-template-card={card.id}
-            aria-label={card.title}
-            title={card.description ?? card.prompt}
-            onClick={() => {
-              if (drag.takeClick()) return
-              onApply(card)
-            }}
-            {...bind}
-            onKeyDown={(event) => {
-              bind.onKeyDown(event)
-              if (event.defaultPrevented) return
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              onApply(card)
-            }}
-          >
-            <TemplateCardThumb card={card} loadImage={loadImage} className={css.thumb} />
-            <span className={css.copy}>
-              <strong className={css.title}>{card.title}</strong>
-              <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
-            </span>
-          </div>
-        )
-      })}
+    <div
+      className={css.trackShell}
+      data-can-prev={canPrev || undefined}
+      data-can-next={canNext || undefined}
+    >
+      <button
+        type="button"
+        className={css.trackArrow}
+        data-side="prev"
+        data-image2-track-arrow="prev"
+        aria-label={t('dock.scrollPrev')}
+        disabled={!canPrev}
+        onClick={() => { scrollBy(-1) }}
+      >
+        <IconChevronLeftOutlineRegular size={14} />
+      </button>
+      <div ref={trackRef} className={css.track} role="group" aria-label={label} data-image2-template-track>
+        {cards.map((card) => {
+          const bind = drag.bind(card.id)
+          return (
+            <div
+              key={card.id}
+              role="button"
+              tabIndex={0}
+              className={css.card}
+              data-active={activeId === card.id || undefined}
+              data-image2-template-card={card.id}
+              aria-label={card.title}
+              title={card.description ?? card.prompt}
+              onClick={() => {
+                if (drag.takeClick()) return
+                onApply(card)
+              }}
+              {...bind}
+              onKeyDown={(event) => {
+                bind.onKeyDown(event)
+                if (event.defaultPrevented) return
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onApply(card)
+              }}
+            >
+              <TemplateCardThumb card={card} loadImage={loadImage} className={css.thumb} />
+              <span className={css.copy}>
+                <strong className={css.title}>{card.title}</strong>
+                <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button"
+        className={css.trackArrow}
+        data-side="next"
+        data-image2-track-arrow="next"
+        aria-label={t('dock.scrollNext')}
+        disabled={!canNext}
+        onClick={() => { scrollBy(1) }}
+      >
+        <IconChevronRightOutlineRegular size={14} />
+      </button>
     </div>
   )
 }

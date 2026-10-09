@@ -4,9 +4,13 @@
 /* The shared Menu clamps its icon slot to 14px; a thumbnail overflowed it and
  * sat on top of the label. Widen the slot that holds a thumbnail, give the rows
  * room, and fix the card width so descriptions are not cut to a few glyphs. */
+/* Cap the card so template rows scroll inside Menu's viewport while the
+   manage/history footer stays pinned; the shared --dsh-menu-max-height is
+   what Menu.scrollable reads. */
 .templateMenu {
   width: 340px;
   max-width: calc(100vw - 24px);
+  --dsh-menu-max-height: min(420px, calc(100vh - 96px));
 }
 
 /* Only rows that carry a thumbnail; the pinned footer rows keep Menu's defaults. */
