@@ -18,6 +18,7 @@
  * @module scripts/gen-tsconfig-paths
  */
 
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,7 +37,11 @@ interface PackageAlias {
   readonly specifier: string
   /** Repository-relative source directory, e.g. `./packages/session/session/src`. */
   readonly source: string
-  /** Whether the package also has stale emitted JavaScript beside its TypeScript entry. */
+  /**
+   * Whether a git-tracked `src/index.js` sits beside `src/index.ts`, so the alias
+   * must name `index.ts` explicitly. Ignored local emit under `src/` must not
+   * flip this — otherwise a dirty worktree rewrites the committed catalog.
+   */
   readonly preferSourceIndex: boolean
 }
 
@@ -86,6 +91,49 @@ function workspacePackages(): WorkspacePackage[] {
 }
 
 /**
+ * Decide whether an alias must point at `src/index.ts` instead of the directory.
+ *
+ * Only a git-tracked sibling `index.js` counts. A gitignored local emit beside
+ * `index.ts` is ordinary developer residue and must not change the committed
+ * `tsconfig.base.json` catalog.
+ *
+ * @param packagePath - repository-relative package directory, e.g. `packages/core/session`.
+ * @param trackedIndexJs - repository-relative paths of tracked `src/index.js` files.
+ * @returns True when the package carries a tracked `src/index.js`.
+ */
+export function preferSourceIndexFor(
+  packagePath: string,
+  trackedIndexJs: ReadonlySet<string>,
+): boolean {
+  return trackedIndexJs.has(`${packagePath}/src/index.js`)
+}
+
+/**
+ * List every git-tracked `packages/<group>/<pkg>/src/index.js`.
+ *
+ * A missing or unusable git index yields an empty set so a dirty worktree of
+ * ignored emit cannot rewrite the catalog; the generator still walks the tree
+ * for packages that need aliases.
+ *
+ * @param root - repository root used as `git -C` cwd.
+ * @returns Repository-relative tracked paths.
+ */
+export function trackedSourceIndexJs(root: string = ROOT): Set<string> {
+  try {
+    const stdout = execFileSync(
+      'git',
+      ['-C', root, 'ls-files', '-z', '--', 'packages'],
+      { encoding: 'utf8', maxBuffer: 1 << 26 },
+    )
+    return new Set(
+      stdout.split('\0').filter(path => /\/src\/index\.js$/.test(path)),
+    )
+  } catch (_gitUnavailable) {
+    return new Set()
+  }
+}
+
+/**
  * Collect every package the removed wildcards could resolve.
  *
  * A wildcard substituted the specifier's suffix into `packages/<group>/<suffix>/src`,
@@ -98,8 +146,9 @@ function workspacePackages(): WorkspacePackage[] {
  * wildcards resolved by group order and an explicit map cannot express.
  */
 export function collectPackageAliases(): PackageAlias[] {
+  const trackedIndexJs = trackedSourceIndexJs()
   const bySpecifier = new Map<string, PackageAlias & { directory: string }>()
-  for (const { group, directory, packageDir, name } of workspacePackages()) {
+  for (const { group, directory, name } of workspacePackages()) {
     if (name !== `${PREFIX}${directory}`) continue
     const previous = bySpecifier.get(name)
     if (previous !== undefined) {
@@ -108,11 +157,11 @@ export function collectPackageAliases(): PackageAlias[] {
         + 'an explicit alias cannot express the group-order tiebreak the wildcard used.',
       )
     }
+    const packagePath = `packages/${group}/${directory}`
     bySpecifier.set(name, {
       specifier: name,
-      source: `./packages/${group}/${directory}/src`,
-      preferSourceIndex: existsSync(join(packageDir, 'src', 'index.js'))
-        && existsSync(join(packageDir, 'src', 'index.ts')),
+      source: `./${packagePath}/src`,
+      preferSourceIndex: preferSourceIndexFor(packagePath, trackedIndexJs),
       directory: `${group}/${directory}`,
     })
   }
