@@ -343,13 +343,16 @@ flowchart TD
     pkg_media_upload_tos["media-upload-tos"]
     pkg_product_pipeline["product-pipeline"]
     pkg_prompt_reverse["prompt-reverse"]
+    pkg_script_cut["script-cut"]
     pkg_tool_generate_image["tool-generate-image"]
     pkg_tool_generate_video["tool-generate-video"]
     pkg_tool_image_to_prompt["tool-image-to-prompt"]
     pkg_tool_product_pipeline["tool-product-pipeline"]
+    pkg_tool_script_cut["tool-script-cut"]
     pkg_tool_video_to_prompt["tool-video-to-prompt"]
     pkg_ui_image_to_prompt["ui-image-to-prompt"]
     pkg_ui_product_pipeline["ui-product-pipeline"]
+    pkg_ui_script_cut["ui-script-cut"]
     pkg_ui_video_to_prompt["ui-video-to-prompt"]
     pkg_video_resolve["video-resolve"]
     pkg_video_resolve_douyin["video-resolve-douyin"]
@@ -805,6 +808,12 @@ flowchart TD
   pkg_image2_mode --> pkg_session_title
   pkg_image2_mode --> pkg_storage_domain
   pkg_image2_mode --> pkg_typert_protocol
+  pkg_script_cut --> pkg_agent
+  pkg_script_cut --> pkg_brand
+  pkg_script_cut --> pkg_jobs
+  pkg_script_cut --> pkg_session
+  pkg_script_cut --> pkg_skill
+  pkg_script_cut --> pkg_subprocess
   pkg_ptc_runtime_node --> pkg_fs
   pkg_ptc_runtime_node --> pkg_ptc_runtime
   pkg_ptc_runtime_node --> pkg_sandbox
@@ -994,6 +1003,8 @@ flowchart TD
   pkg_tool_product_pipeline --> pkg_llm
   pkg_tool_product_pipeline --> pkg_product_pipeline
   pkg_tool_product_pipeline --> pkg_tools
+  pkg_tool_script_cut --> pkg_script_cut
+  pkg_tool_script_cut --> pkg_tools
   pkg_tool_video_to_prompt --> pkg_fs
   pkg_tool_video_to_prompt --> pkg_media_upload
   pkg_tool_video_to_prompt --> pkg_prompt_reverse
@@ -1607,6 +1618,7 @@ flowchart TD
 | [`prompt-reverse`](../packages/media/prompt-reverse) | `media` | — |
 | [`ui-image-to-prompt`](../packages/media/ui-image-to-prompt) | `media` | — |
 | [`ui-product-pipeline`](../packages/media/ui-product-pipeline) | `media` | — |
+| [`ui-script-cut`](../packages/media/ui-script-cut) | `media` | — |
 | [`ui-video-to-prompt`](../packages/media/ui-video-to-prompt) | `media` | — |
 | [`video-resolve`](../packages/media/video-resolve) | `media` | — |
 | [`session-format`](../packages/session/session-format) | `session` | — |
@@ -1734,6 +1746,7 @@ flowchart TD
 | [`permission-presets`](../packages/interaction/permission-presets) | `interaction` | [`commands`](../packages/interaction/commands), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`shell`](../packages/shell/shell), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval) |
 | [`jobs-local`](../packages/jobs/jobs-local) | `jobs` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`scope`](../packages/core/scope), [`timeout`](../packages/util/timeout) |
 | [`image2-mode`](../packages/media/image2-mode) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`grsai-model-status`](../packages/media/grsai-model-status), [`image-generation`](../packages/media/image-generation), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-title`](../packages/session/session-title), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
+| [`script-cut`](../packages/media/script-cut) | `media` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`jobs`](../packages/jobs/jobs), [`session`](../packages/core/session), [`skill`](../packages/skill/skill), [`subprocess`](../packages/subprocess/subprocess) |
 | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node) | `ptc-runtime` | [`fs`](../packages/fs/fs), [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`timeout`](../packages/util/timeout) |
 | [`session-title-llm`](../packages/session/session-title-llm) | `session` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-title`](../packages/session/session-title), [`timeout`](../packages/util/timeout) |
 | [`bash-sandbox`](../packages/shell/bash-sandbox) | `shell` | [`bash-local`](../packages/shell/bash-local), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`shell`](../packages/shell/shell) |
@@ -1774,6 +1787,7 @@ flowchart TD
 | [`tool-generate-image`](../packages/media/tool-generate-image) | `media` | [`attachment`](../packages/attachment/attachment), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`image-generation`](../packages/media/image-generation), [`llm`](../packages/llm/llm), [`tools`](../packages/core/tools) |
 | [`tool-image-to-prompt`](../packages/media/tool-image-to-prompt) | `media` | [`attachment`](../packages/attachment/attachment), [`llm`](../packages/llm/llm), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools) |
 | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | `media` | [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`product-pipeline`](../packages/media/product-pipeline), [`tools`](../packages/core/tools) |
+| [`tool-script-cut`](../packages/media/tool-script-cut) | `media` | [`script-cut`](../packages/media/script-cut), [`tools`](../packages/core/tools) |
 | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | `media` | [`fs`](../packages/fs/fs), [`media-upload`](../packages/media/media-upload), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools), [`video-resolve`](../packages/media/video-resolve) |
 | [`agent-preset-registry`](../packages/preset/agent-preset-registry) | `preset` | [`agent`](../packages/core/agent), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`settings`](../packages/settings/settings), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
 | [`session-checkpoint-policy`](../packages/session/session-checkpoint-policy) | `session` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`tools`](../packages/core/tools) |
