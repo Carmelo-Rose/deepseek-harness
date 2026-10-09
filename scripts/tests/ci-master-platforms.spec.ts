@@ -61,6 +61,7 @@ describe('master-only platform scheduling', () => {
       expect(evaluateCondition(condition, false, results)).toBe(true)
       expect(evaluateCondition(condition, true, results)).toBe(false)
       expect(evaluateCondition(condition, false, results, 'push')).toBe(false)
+      expect(evaluateCondition(condition, false, results, 'workflow_dispatch')).toBe(true)
       const failureStep = aggregate.steps!.find(step => step.name === 'Fail if any needed job did not succeed')!
       expect(evaluateCondition(failureStep.if!, false, results)).toBe(result !== 'success')
       expect(failureStep.run).toContain('exit 1')
@@ -72,21 +73,23 @@ describe('master-only platform scheduling', () => {
     expect(evaluateCondition(workflow('ci.yml').jobs['all-checks-passed']!.if as string, true, ['success'])).toBe(false)
   })
 
-  it('keeps only Linux and Windows x64 runtimes in required PR CI', () => {
+  it('requires the Windows x64 runtime on pull requests and both x64 targets on manual dispatch', () => {
     const pr = workflow('ci.yml')
-    expect(Object.keys(pr.on)).toEqual(['pull_request'])
+    expect(Object.keys(pr.on).sort()).toEqual(['pull_request', 'workflow_dispatch'])
+    expect(pr.jobs['python-runtime']!.if).toBeUndefined()
     expect(pr.jobs['python-runtime']).toMatchObject({
-      if: "github.event_name == 'pull_request'",
       uses: runtimeBuilder,
-      with: { ci: true, targets: 'node24-linux-x64,node24-win-x64' },
+      with: {
+        ci: true,
+        targets: "${{ github.event_name == 'pull_request' && 'node24-win-x64' || 'node24-linux-x64,node24-win-x64' }}",
+      },
     })
     expect(pr.jobs.windows).toBeUndefined()
     expect(JSON.stringify(pr.jobs)).not.toMatch(/wine-windows-gates|check:windows-wine/)
     const aggregate = pr.jobs['all-checks-passed']!
-    expect(aggregate.needs).toContain('python-runtime')
-    expect(aggregate.needs).not.toContain('windows')
+    expect(aggregate.needs).toEqual(['python-runtime'])
     expect(aggregate.needs!.every(id => id in pr.jobs)).toBe(true)
-    expect(aggregate.if).toBe("${{ !cancelled() && github.event_name == 'pull_request' }}")
+    expect(aggregate.if).toBe("${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}")
     expect(aggregate.steps).toContainEqual(expect.objectContaining({
       if: "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')",
     }))
