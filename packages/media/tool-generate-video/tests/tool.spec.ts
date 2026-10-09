@@ -60,6 +60,17 @@ describe('generate_video', () => {
     fiber = await ctx.plugin(ToolGenerateVideo, { apiKey: 'test-key' })
   })
 
+  it('keeps the videoGeneration Remote without registering the model tool when registerTool is false', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolGenerateVideo, {
+      apiKey: 'test-key',
+      baseUrl: GENERATE_URL,
+      resultUrl: RESULT_URL,
+      registerTool: false,
+    })
+    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('generate_video')
+  })
+
   it('submits defaults, persists the returned MP4, and exposes durable presentation metadata', async () => {
     const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
       ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] })

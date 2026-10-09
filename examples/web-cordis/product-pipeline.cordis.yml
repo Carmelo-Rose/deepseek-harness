@@ -4,31 +4,39 @@
 # Web disables host `tool-jobs` so presets opt in. `product_set` starts background
 # work through `ctx.jobs` and needs a controller for the owning agent — re-enable
 # the host row here so every session on this overlay can start product-set jobs.
+#
+# Model-facing media tools are not on the shared web-app host plane. This
+# overlay inserts the reverse-prompt tools (with product-tuned endpoints) and
+# generate_image; apply media-tools.cordis.yml as well when the model also
+# needs generate_video.
 - id: tool-jobs
   name: '@deepseek-ai/dsh-tool-jobs'
   disabled: false
 
-# Reverse-prompting wants the strongest reasoning model and tolerates its
-# latency. Angle classification is a six-way label under a per-frame budget, so
-# it reads its own variable below; the two must not share one override.
-- id: tool-image-to-prompt
-  name: '@deepseek-ai/dsh-tool-image-to-prompt'
-  config:
-    apiKeyEnv: ARK_API_KEY
-    baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-    model: !!js process.env.PRODUCT_PROMPT_VISION_MODEL || 'doubao-seed-evolving'
-
-# 视频反推复用 agent-plan 端点与 ARK_API_KEY；模型用 agent-plan 套餐内的
-# doubao-seed-2.0-lite（全模态视频理解）。套餐只开放 text/image 输入，
-# video_url 是否放行以实测为准；若要换 mini 改下面 model 即可。
-- id: tool-video-to-prompt
-  name: '@deepseek-ai/dsh-tool-video-to-prompt'
-  config:
-    apiKeyEnv: ARK_API_KEY
-    baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-    model: doubao-seed-2.0-lite
-
 - insert:
+    - id: tool-generate-image
+      name: '@deepseek-ai/dsh-tool-generate-image'
+
+    # Reverse-prompting wants the strongest reasoning model and tolerates its
+    # latency. Angle classification is a six-way label under a per-frame budget,
+    # so it reads its own variable below; the two must not share one override.
+    - id: tool-image-to-prompt
+      name: '@deepseek-ai/dsh-tool-image-to-prompt'
+      config:
+        apiKeyEnv: ARK_API_KEY
+        baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        model: !!js process.env.PRODUCT_PROMPT_VISION_MODEL || 'doubao-seed-evolving'
+
+    # 视频反推复用 agent-plan 端点与 ARK_API_KEY；模型用 agent-plan 套餐内的
+    # doubao-seed-2.0-lite（全模态视频理解）。套餐只开放 text/image 输入，
+    # video_url 是否放行以实测为准；若要换 mini 改下面 model 即可。
+    - id: tool-video-to-prompt
+      name: '@deepseek-ai/dsh-tool-video-to-prompt'
+      config:
+        apiKeyEnv: ARK_API_KEY
+        baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
+        model: doubao-seed-2.0-lite
+
     - id: product-pipeline
       name: '@deepseek-ai/dsh-product-pipeline'
       config:

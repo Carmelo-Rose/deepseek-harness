@@ -47,6 +47,7 @@ kind: "package-reference"
 | `timeoutMs` | `1200000` | 整次调用预算。 |
 | `pollIntervalMs` | `5000` | 两次结果读取之间的等待时间。 |
 | `maxVideoBytes` | `536870912` | MP4 下载字节上限。 |
+| `registerTool` | `true` | 是否注册面向模型的 `generate_video` 工具。`false` 时只保留 `videoGeneration` Remote（共享 web-app 宿主面用此值，使全局工具目录保持为空）。 |
 
 ```yaml
 - id: tool-generate-video

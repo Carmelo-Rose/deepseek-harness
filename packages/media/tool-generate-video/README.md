@@ -47,6 +47,7 @@ With Session and Session Projection services mounted, the package also provides 
 | `timeoutMs` | `1200000` | Whole call budget. |
 | `pollIntervalMs` | `5000` | Delay between result reads. |
 | `maxVideoBytes` | `536870912` | Maximum MP4 download size. |
+| `registerTool` | `true` | Register the model-facing `generate_video` tool. `false` keeps only the `videoGeneration` Remote (the shared web-app host plane uses this so the global tool catalog stays empty). |
 
 ```yaml
 - id: tool-generate-video

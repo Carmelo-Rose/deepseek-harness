@@ -5,6 +5,7 @@ import {
   collectPackageAliases,
   collectPackageNames,
   mappedSpecifiers,
+  preferSourceIndexFor,
   renderAliases,
   uncoveredPackages,
   writeRegion,
@@ -22,17 +23,23 @@ describe('generated tsconfig package aliases', () => {
       source: './packages/core/session/src',
       preferSourceIndex: false,
     })
-    expect(aliases.filter(alias => alias.preferSourceIndex).map(alias => alias.specifier)).toEqual([
-      '@deepseek-ai/dsh-deepseek-llm-api-extensions',
-      '@deepseek-ai/dsh-llm-replay',
-      '@deepseek-ai/dsh-loader-smoke',
-      '@deepseek-ai/dsh-session-snapshot',
-    ])
+    // preferSourceIndex follows git-tracked `src/index.js` only. The packages
+    // group gitignores emit under `src/`, so a clean (or dirty-with-ignored-js)
+    // tree keeps every generated alias on the directory form.
+    expect(aliases.filter(alias => alias.preferSourceIndex)).toEqual([])
     // Sorted, so a package added anywhere lands in a stable spot in the diff.
     expect([...aliases].sort((a, b) => a.specifier.localeCompare(b.specifier))).toEqual(aliases)
     // Only packages named after their directory: the rest carry hand-written
     // aliases, because the removed wildcards could never have resolved them.
     expect(aliases.some(alias => alias.specifier === '@deepseek-ai/dsh-typert-protocol')).toBe(false)
+  })
+
+  it('pins preferSourceIndex to git-tracked index.js paths only', () => {
+    const tracked = new Set(['packages/g/source-entry/src/index.js'])
+    expect(preferSourceIndexFor('packages/g/source-entry', tracked)).toBe(true)
+    expect(preferSourceIndexFor('packages/g/clean', tracked)).toBe(false)
+    // An untracked/ignored sibling on disk is invisible to the tracked set.
+    expect(preferSourceIndexFor('packages/test-support/llm-replay', new Set())).toBe(false)
   })
 
   it('yields to a hand-written alias and closes without a trailing comma', () => {

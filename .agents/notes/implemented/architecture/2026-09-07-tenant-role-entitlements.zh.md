@@ -34,7 +34,7 @@ Status: implemented
 
 每个网关后端都会收到的租户 overlay 设置 `maxEscalation: workspace-write`，因此收紧是共享默认，只有 `admin` 需要重写那一行。`gateway/roles/admin.cordis.patch.yml` 把上限抬回 `danger-full-access`，并把常驻的 `danger-full-access` 预设放回选择器。`gateway/roles/member.cordis.patch.yml` 禁用 `tool-generate-image`、`image2-mode` 与 `ui-image2`。
 
-功能开关必须是 patch 而不是 agent preset，因为这些行挂在宿主工具注册表上而不在 preset realm 里，无论会话挂载哪个 preset，其 agent 都看得见它们。两个角色文件都把所触及 `config` 的每个键写全，因为 patch 是整行替换目标行的 `config`，不是深合并。
+功能开关必须是 patch 而不是 agent preset，因为产品部署把这些面向模型的媒体工具插在宿主工具注册表上（经由 Baoluo 共享租户 patch / [`media-tools` overlay](../../../../examples/web-cordis/media-tools.cordis.yml)），而不在 preset realm 里，因此该部署上无论会话挂载哪个 preset，其 agent 都看得见它们。两个角色文件都把所触及 `config` 的每个键写全，因为 patch 是整行替换目标行的 `config`，不是深合并。
 
 本决策局部特化了[局域网托管工作区](../feature/2026-09-01-lan-managed-workspaces.zh.md)——后者确立了一租户一后端的网关——并扩展了[子进程沙箱决策](../../archived/feature/2026-07-06-sandbox.md)与[跨家族文件沙箱决策](../../archived/feature/2026-07-14-cross-family-fs-sandbox.md)中的提权编排。三者在各自覆盖的其余范围内均仍现行。
 

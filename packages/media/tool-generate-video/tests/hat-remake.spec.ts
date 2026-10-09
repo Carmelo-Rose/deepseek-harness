@@ -289,6 +289,7 @@ function resolvedConfig(fixture: Fixture): ResolvedConfig {
     maxSourceBytes: 8_000_000,
     ffmpegCommand: fixture.ffmpeg,
     ffprobeCommand: fixture.ffprobe,
+    registerTool: true,
   }
 }
 

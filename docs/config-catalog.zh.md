@@ -4190,6 +4190,13 @@ export interface Config {
   ffmpegCommand?: string
   /** FFprobe executable resolved in the mounted subprocess execution world. */
   ffprobeCommand?: string
+  /**
+   * When false, mount only the `videoGeneration` Remote (composer / direct jobs)
+   * and leave the model-facing `generate_video` tool unregistered. Defaults to
+   * true. The shared web-app host plane sets false so the global tool catalog
+   * stays empty; product overlays that want the model tool set true.
+   */
+  registerTool?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-generate-video -->

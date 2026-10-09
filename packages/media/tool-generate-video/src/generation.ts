@@ -44,6 +44,13 @@ export interface Config {
   ffmpegCommand?: string
   /** FFprobe executable resolved in the mounted subprocess execution world. */
   ffprobeCommand?: string
+  /**
+   * When false, mount only the `videoGeneration` Remote (composer / direct jobs)
+   * and leave the model-facing `generate_video` tool unregistered. Defaults to
+   * true. The shared web-app host plane sets false so the global tool catalog
+   * stays empty; product overlays that want the model tool set true.
+   */
+  registerTool?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -60,11 +67,12 @@ export const Config: Schema<Config> = z.object({
   maxSourceBytes: z.number().step(1).min(12).default(100 * 1024 * 1024).description('Maximum source-video bytes for the hat-reference template.'),
   ffmpegCommand: z.string().default('ffmpeg').description('FFmpeg executable for reference preparation and original-audio muxing.'),
   ffprobeCommand: z.string().default('ffprobe').description('FFprobe executable for source and preview inspection.'),
+  registerTool: z.boolean().default(true).description('Register the model-facing generate_video tool; false keeps only the videoGeneration Remote.'),
 })
 
 /** Provider configuration after Schemastery has applied every default. */
 export type ResolvedConfig = Required<Pick<Config,
-  'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes' | 'maxSourceBytes' | 'ffmpegCommand' | 'ffprobeCommand'
+  'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes' | 'maxSourceBytes' | 'ffmpegCommand' | 'ffprobeCommand' | 'registerTool'
 >> & Pick<Config, 'apiKey'>
 
 /** Model arguments for one video generation. */
