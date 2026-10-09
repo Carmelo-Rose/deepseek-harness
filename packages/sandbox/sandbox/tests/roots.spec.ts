@@ -8,7 +8,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canonicalPath, writableRoots } from '@deepseek-ai/dsh-sandbox'
+import { canonicalPath, isPathInsideProgram, programRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 
 /** Every temp root created by this file, removed after each test. */
 const roots: string[] = []
@@ -42,5 +42,14 @@ describe('writableRoots', () => {
     expect(writable).toContain(realpathSync.native(tmpdir()))
     // Deduplicated after canonicalization (/tmp and os.tmpdir() may coincide).
     expect(new Set(writable).size).toBe(writable.length)
+    for (const program of programRoots()) expect(writable).not.toContain(program)
+  })
+
+  it('omits a workspace root that is the program directory and keeps temp roots outside it', () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const writable = writableRoots({ mode: 'workspace-write', workspaceRoot: program })
+    expect(writable).not.toContain(program)
+    if (!isPathInsideProgram(canonicalPath('/tmp'))) expect(writable).toContain(canonicalPath('/tmp'))
   })
 })

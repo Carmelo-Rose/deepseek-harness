@@ -21,11 +21,11 @@
   en: 4ddc504d2626fe3e
   zh: ceb3dd93fb3835db
 /deepseek-ai-dsh-sandbox/use-this-package/confining-a-command:
-  en: c5540889017b6a7f
-  zh: 679bfbd5254bf92d
+  en: 76c3d0ad478a0ef9
+  zh: bf3ecb39b3e55c0b
 /deepseek-ai-dsh-sandbox/use-this-package/modes-and-enforcement:
-  en: ab093e9042b86b99
-  zh: d173df7cb3649446
+  en: 2560190cfe0d1342
+  zh: 3c1a8269dab34ec3
 /deepseek-ai-dsh-sandbox/use-this-package/denied-calls-and-escalation:
   en: 136baaf9e855e877
   zh: cd07d43e696ff4a9
@@ -39,14 +39,14 @@
   en: 0fc96495c192b513
   zh: 38b51b9b3c208012
 /deepseek-ai-dsh-sandbox/understand-the-implementation/source-map:
-  en: f58b67217cbc147a
-  zh: b2cbde0342f3f8aa
+  en: e173d12c7108f42d
+  zh: df16ebf543a73f0d
 /deepseek-ai-dsh-sandbox/understand-the-implementation/escalation-choreography:
   en: 1b418d41f571ab3d
   zh: 62b289cdd6f4d272
 /deepseek-ai-dsh-sandbox/understand-the-implementation/writable-roots:
-  en: 956d3195cf7a35f8
-  zh: f83d8342e22bb7cd
+  en: 8d2ed046f9e57277
+  zh: baeee5645087f3ce
 /deepseek-ai-dsh-sandbox/further-exploration:
   en: 33d09277fb15d59f
   zh: 920ffe66671b56f3
@@ -81,8 +81,8 @@
   en: ea21ed3a768ed4b8
   zh: 8e2f396a6875420e
 /deepseek-ai-dsh-sandbox/known-limitations-and-deferred-work:
-  en: 63ff67b6fd13b4b0
-  zh: 6c8efa9ee99ea9bf
+  en: d2f02296e0bc787d
+  zh: f416e5d4ebee6cb7
 /deepseek-ai-dsh-sandbox/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651

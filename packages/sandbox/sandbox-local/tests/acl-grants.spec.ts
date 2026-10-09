@@ -11,6 +11,7 @@ import { basename, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
+import { programRoots } from '@deepseek-ai/dsh-sandbox'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { LocalSandboxProvider } from '@deepseek-ai/dsh-sandbox-local'
 
@@ -113,6 +114,20 @@ describe('windows-acl write grants (LocalSandboxProvider)', () => {
         mode: 'workspace-write', workspaceRoot: ws, sessionId: SessionId('cancelled'),
       }, AbortSignal.abort(reason))).rejects.toBe(reason)
       expect(mockState.grants).toEqual([])
+    } finally { await fiber.dispose(); cleanup() }
+  })
+
+  it('does not grant a workspace that is the program directory', async () => {
+    const { sandbox, fiber } = await setup()
+    try {
+      const program = programRoots()[0]
+      if (program === undefined) throw new Error('program directory was not discovered')
+      await sandbox.confine(['true'], {
+        mode: 'workspace-write', workspaceRoot: program, sessionId: SessionId('program-dir'),
+      })
+      const standing = mockState.grants.flatMap(grant => grant.added.filter(added => added.standing).map(added => added.path))
+      expect(standing).not.toContain(program)
+      expect(mockState.grants.some(grant => grant.added.some(added => !added.standing))).toBe(true)
     } finally { await fiber.dispose(); cleanup() }
   })
 

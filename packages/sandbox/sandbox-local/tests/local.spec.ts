@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { LAUNCHER_FAILURE_EXIT } from '@deepseek-ai/node-addon-system/landlock-run'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
+import { SANDBOX_UNAVAILABLE, SandboxUnavailableError, programRoots, programRootsStrictlyInside } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import {
   LocalSandboxProvider,
@@ -115,7 +115,51 @@ describe('profile dialects', () => {
     expect(profile).toContain(grant)
     expect(profile.split(grant)).toHaveLength(2)
   })
+
+  it('refuses the program directory in every workspace-write profile', () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const inside = bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: program })
+    expect(inside).toContain('--tmpfs')
+    expect(inside).not.toContain('--bind')
+
+    const ancestor = '/'
+    const widened = bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor })
+    expect(hasRun(widened, ['--bind', ancestor, ancestor])).toBe(true)
+    for (const root of programRootsStrictlyInside(ancestor)) {
+      expect(hasRun(widened, ['--ro-bind', root, root])).toBe(true)
+    }
+
+    const landlockInside = rwTargets(landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: program }))
+    expect(landlockInside).not.toContain(program)
+    const landlockAncestor = rwTargets(landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor }))
+    expect(landlockAncestor).not.toContain(ancestor)
+    for (const root of programRoots()) expect(landlockAncestor).not.toContain(root)
+
+    const seatbelt = seatbeltProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor })[1] as string
+    expect(seatbelt).toContain('(deny file-write*')
+    for (const root of programRootsStrictlyInside(ancestor)) {
+      expect(seatbelt).toContain(`(subpath "${root}")`)
+    }
+  })
+
+  it('landlock grants a repeated root once', () => {
+    const grants = landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: '/dev/null' })
+    expect(grants.filter(arg => arg === '/dev/null')).toHaveLength(1)
+  })
 })
+
+function hasRun(args: readonly string[], expected: readonly string[]): boolean {
+  return args.some((_, index) => expected.every((part, offset) => args[index + offset] === part))
+}
+
+function rwTargets(args: readonly string[]): string[] {
+  const targets: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--rw') targets.push(args[index + 1] ?? '')
+  }
+  return targets
+}
 
 describe('runnerCommand config', () => {
   it('a non-empty runnerCommand skips the chain: runner argv + bwrap-shaped profile + -- + caller argv, asserted full', async () => {

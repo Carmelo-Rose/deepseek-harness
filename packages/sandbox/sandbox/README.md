@@ -47,7 +47,7 @@ Mount the service with a backend and a confined executor; the [base bundle](../.
   name: '@deepseek-ai/dsh-bash-sandbox'      # the confined executor behind ctx.shell
 ```
 
-With this composition, a bash call runs confined under `workspace-write`: writes inside the workspace succeed, writes outside it are denied, and the model can recover through the escalation flow below.
+With this composition, a bash call runs confined under `workspace-write`: writes inside the workspace succeed, except inside this process's dsh program directory; writes outside the workspace are denied, and the model can recover through the escalation flow below.
 
 ### Modes and enforcement
 
@@ -56,7 +56,7 @@ The mode names the file effects a command may perform; enforcement completeness 
 | Mode | Effect |
 |---|---|
 | `read-only` | Denies writes except required sinks such as `/dev/null` |
-| `workspace-write` | Allows writes under the workspace root plus a backend-defined temp area |
+| `workspace-write` | Allows writes under the workspace root plus a backend-defined temp area, except this process's dsh program directory |
 | `danger-full-access` | Bypasses confinement; the consumer spawns its original argv |
 
 Enforcement is reported per call: `full` means the backend governs every promised file effect, while `partial` means an active backend or older kernel ABI governs only a subset — the Windows ACL rung and older Landlock ABIs are the current partial cases, so a consumer that requires the absolute boundary can reject or surface them.
@@ -92,6 +92,8 @@ This section explains the design decisions behind the contract and points at the
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: `SandboxProvider` service, mode/enforcement/policy types, fail-closed error |
 | [`src/escalation.ts`](src/escalation.ts) | Escalation vocabulary: wider-mode ladder, argument validation, denial and hint markers, approval choreography |
+| [`src/canonical.ts`](src/canonical.ts) | Canonical path identity shared by writable roots and program-directory discovery |
+| [`src/program-roots.ts`](src/program-roots.ts) | Discovery of this process's dsh program directories |
 | [`src/roots.ts`](src/roots.ts) | Writable-root derivation shared by the Seatbelt profile and the in-process fs fence |
 
 ### Escalation choreography
@@ -100,7 +102,7 @@ The ladder is a closed table — `read-only` may escalate to `workspace-write` o
 
 ### Writable roots
 
-`workspace-write` means "the workspace root plus the host temp areas": `writableRoots` derives that allow-list canonically, resolving symlinks and deduplicating, so the Seatbelt profile and the in-process fs fence grant exactly the same roots.
+`workspace-write` means "the workspace root plus the host temp areas, except this process's dsh program directory": `writableRoots` derives that allow-list canonically, resolving symlinks and deduplicating, and drops a root that lies inside the program directory. The Seatbelt profile and the in-process fs fence grant exactly the same roots. A program directory nested inside a remaining root is excluded by those backends rather than by deleting the parent root; [sandbox-local](../sandbox-local/README.md) records which runners can exclude a subdirectory and which omit the whole overlapping workspace grant.
 
 </details>
 
@@ -168,6 +170,7 @@ These limits define when the seam is a poor fit or needs special operational car
 - **Denial reporting is a stderr dialect** — the seam returns backend signatures instead of a typed runtime denial channel, so consumers that need classification infer it from the child process's output.
 - **Runner diagnostics are in-band** — exit status plus stderr evidence cannot prove which process wrote a matching line, so a confined child that deliberately mimics its runner can cause a false availability or diagnostic attribution; this cannot bypass confinement, and an out-of-band runner-status channel is deferred.
 - **One provider per context** — composing different sandbox mechanisms simultaneously requires a provider-level ladder or separate Cordis contexts; callers choose policy per call, not backend identity.
+- **The running installation is not a workspace-write target** — the program directory is the nearest ancestor package named `@deepseek-ai/dsh-root` when this process is a source checkout, and the walk stops at `node_modules`. An install is each `node_modules/@deepseek-ai` scope on the module path, plus the real path of every `dsh` and `dsh-*` child; a symlink spelling is kept for that walk because its real path may leave `node_modules`. A session whose cwd is that directory, or a subdirectory of it, cannot modify the program directory under `workspace-write`. A workspace outside it stays writable, and `danger-full-access` is unchanged. Landlock omits a workspace grant that contains the program directory or lies inside it. The session-backed Windows ACL grant does the same. bwrap remounts only the program directory read-only, and Seatbelt denies only that directory. Platform temp directories outside the program directory stay writable. File tools on every platform refuse the program directory even when the workspace contains it.
 
 <a id="dev-note"></a>
 ### Dev Note

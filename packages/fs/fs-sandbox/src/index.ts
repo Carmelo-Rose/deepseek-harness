@@ -19,7 +19,8 @@
  *
  * Per-call policy: `read-only` denies every mutation; `workspace-write` allows
  * a mutation only when the target canonicalizes under the policy's workspace
- * root or a platform temp area from the shared `writableRoots` policy;
+ * root or a platform temp area from the shared `writableRoots` policy and the
+ * target is outside this process's dsh program directory;
  * `danger-full-access` delegates unfenced. A denial throws the structured
  * `FS_SANDBOX_DENIED`.
  *
@@ -31,7 +32,7 @@ import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import type { Config as LocalConfig } from '@deepseek-ai/dsh-fs-local'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import type { FsEditOutcome, FsEditRequest, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@deepseek-ai/dsh-fs'
-import { writableRoots } from '@deepseek-ai/dsh-sandbox'
+import { programRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { isPathUnder } from './containment.ts'
@@ -117,7 +118,8 @@ export class SandboxedFileSystem extends LocalFileSystem {
    * writable root, and returns THAT fresh target; `danger-full-access` returns
    * the caller's target unfenced. Throws the structured `FS_SANDBOX_DENIED` on
    * refusal — the tool layer maps it to the model-facing `[sandbox: …]` marker
-   * and the escalation hint.
+   * and the escalation hint. A target inside this process's dsh program
+   * directory is refused even when a writable root contains it.
    */
   private async checkedTarget(target: FsTarget, sandboxPolicy?: SandboxExecutionPolicy): Promise<FsTarget> {
     const policy = sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
@@ -137,10 +139,19 @@ export class SandboxedFileSystem extends LocalFileSystem {
         break
       }
     }
-    if (!contained) {
+    const insideProgram = await this.targetInsideProgram(fresh.targetKey)
+    if (!contained || insideProgram) {
       throw new FsError(`cannot write "${target.displayPath}": file access denied under workspace-write mode`, 'FS_SANDBOX_DENIED')
     }
     return fresh
+  }
+
+  /** Whether `targetKey` is this process's program directory or a file inside it. */
+  private async targetInsideProgram(targetKey: string): Promise<boolean> {
+    for (const root of programRoots()) {
+      if (await isPathUnder(targetKey, root)) return true
+    }
+    return false
   }
 }
 

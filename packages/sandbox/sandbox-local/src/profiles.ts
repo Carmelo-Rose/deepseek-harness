@@ -5,7 +5,7 @@
  */
 
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
-import { writableRoots } from '@deepseek-ai/dsh-sandbox'
+import { isPathInsideProgram, programRootsStrictlyInside, workspaceOverlapsProgram, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 
 /**
@@ -17,7 +17,15 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent']
   if (policy.mode === 'workspace-write') {
     args.push('--tmpfs', '/tmp')
-    args.push('--bind', policy.workspaceRoot, policy.workspaceRoot)
+    // A workspace that is the program directory stays on the initial read-only
+    // bind. A program directory nested inside the workspace is remounted
+    // read-only after the writable bind, which is the mount that wins.
+    if (!isPathInsideProgram(policy.workspaceRoot)) {
+      args.push('--bind', policy.workspaceRoot, policy.workspaceRoot)
+      for (const program of programRootsStrictlyInside(policy.workspaceRoot)) {
+        args.push('--ro-bind', program, program)
+      }
+    }
   }
   return args
 }
@@ -30,7 +38,13 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
 export function landlockProfileArgs(policy: SandboxPolicy): string[] {
   const readWrite = ['/dev/null']
   if (policy.mode === 'workspace-write') {
-    readWrite.push('/tmp', policy.workspaceRoot)
+    // Landlock rules cover a directory and every descendant, so a program
+    // directory inside a grant cannot be subtracted. Omit the overlapping
+    // root instead of granting it.
+    for (const root of ['/tmp', policy.workspaceRoot]) {
+      if (workspaceOverlapsProgram(root) || readWrite.includes(root)) continue
+      readWrite.push(root)
+    }
   }
   return landlockGrantArgs({ readOnly: ['/'], readWrite })
 }
@@ -53,6 +67,12 @@ export function seatbeltProfileArgs(policy: SandboxPolicy): string[] {
   const roots = writableRoots(policy)
   if (roots.length > 0) {
     forms.push(`(allow file-write* ${roots.map(root => `(subpath ${sbplString(root)})`).join(' ')})`)
+  }
+  // SBPL uses the last matching rule. A program directory inside an allowed
+  // root is denied after that allow, so the rest of the root stays writable.
+  const denied = roots.flatMap(root => programRootsStrictlyInside(root))
+  if (denied.length > 0) {
+    forms.push(`(deny file-write* ${[...new Set(denied)].map(root => `(subpath ${sbplString(root)})`).join(' ')})`)
   }
   return ['-p', forms.join(' ')]
 }

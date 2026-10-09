@@ -18,7 +18,7 @@ import { FsError, FsTargetKey } from '@deepseek-ai/dsh-fs'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
+import { programRoots, type SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { SandboxedFileSystem } from '@deepseek-ai/dsh-fs-sandbox'
 import { assertWorkspaceOutsideTemp, outsideTempWorkspaceParent } from '../../../../scripts/snapshot-workspace-parent.ts'
 
@@ -218,6 +218,65 @@ describe('the per-call policy override (escalation)', () => {
     const path = join(outside, 'granted-full.txt')
     await fs.writeText(await target(path), 'full', undefined, undefined, { mode: 'danger-full-access', workspaceRoot: workspace })
     expect(await readFile(path, 'utf8')).toBe('full')
+  })
+})
+
+describe('the program directory', () => {
+  beforeEach(() => boot('workspace-write'))
+
+  it('denies a write when the workspace root is the program directory', async () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const path = join(program, '.dsh-program-dir-write-probe')
+    try {
+      await expect(fs.writeText(await target(path), 'x', undefined, undefined, { mode: 'workspace-write', workspaceRoot: program }))
+        .rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+      expect(existsSync(path)).toBe(false)
+    } finally {
+      await rm(path, { force: true })
+    }
+  })
+
+  it('denies a write inside the program directory when the workspace is an ancestor, and allows a sibling', async () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const denied = join(program, '.dsh-program-dir-ancestor-probe')
+    const siblingParent = outsideTempWorkspaceParent()
+    const sibling = await mkdtemp(join(siblingParent, '.dsh-fssbx-sibling-'))
+    try {
+      await expect(fs.writeText(await target(denied), 'x', undefined, undefined, {
+        mode: 'workspace-write',
+        workspaceRoot: parse(program).root,
+      })).rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+      expect(existsSync(denied)).toBe(false)
+      const allowed = join(sibling, 'ok.txt')
+      await fs.writeText(await target(allowed), 'sibling', undefined, undefined, {
+        mode: 'workspace-write',
+        workspaceRoot: parse(program).root,
+      })
+      expect(await readFile(allowed, 'utf8')).toBe('sibling')
+    } finally {
+      await rm(denied, { force: true })
+      await rm(sibling, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a write in an ordinary workspace outside the program directory', async () => {
+    const path = join(workspace, 'ordinary.txt')
+    await fs.writeText(await target(path), 'ordinary')
+    expect(await readFile(path, 'utf8')).toBe('ordinary')
+  })
+
+  it('still allows danger-full-access to write the program directory', async () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const path = join(program, '.dsh-program-dir-full-access-probe')
+    try {
+      await fs.writeText(await target(path), 'full', undefined, undefined, { mode: 'danger-full-access', workspaceRoot: program })
+      expect(await readFile(path, 'utf8')).toBe('full')
+    } finally {
+      await rm(path, { force: true })
+    }
   })
 })
 
