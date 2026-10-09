@@ -1,13 +1,12 @@
 name: Build PR preview
 
-# Every push to a pull request publishes that pull request's preview to
-# Cloudflare Pages under its own branch alias, behind Cloudflare Access. The
-# upload carries build products only: the workflow never grants the deployment
-# platform access to this repository's sources.
+# This workflow is reusable and has no caller in this repository, so pull
+# requests do not run it. The job reads github.event.pull_request and publishes
+# build products only. It does not grant the deployment platform access to
+# repository sources.
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  workflow_call:
 
 # Within one pull request the newest build wins. Across pull requests there is
 # nothing to serialize: each uploads to its own branch alias, so two deployments
