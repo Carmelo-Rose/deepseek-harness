@@ -104,6 +104,10 @@ export function streamProductDeliverablesZip(
   let zip: Zip | undefined
   return new ReadableStream<Uint8Array>({
     start(controller) {
+      // The session-log export archive opens its fflate callback the same way, but its
+      // compression level, cancellation, and queue backpressure are caller-specific; a
+      // shared seam here would cost more to maintain than these fourteen matched lines.
+      /* jscpd:ignore-start */
       const archive = new Zip((error, data, final) => {
         if (error) {
           controller.error(error)
@@ -112,6 +116,7 @@ export function streamProductDeliverablesZip(
         if (data.byteLength > 0) controller.enqueue(data)
         if (final) controller.close()
       })
+      /* jscpd:ignore-end */
       zip = archive
       void (async () => {
         try {

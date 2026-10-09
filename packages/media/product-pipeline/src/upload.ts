@@ -242,6 +242,10 @@ function uploadJson(result: ProductUploadHttpResult, status: number): Response {
   })
 }
 
+// A `ReadableStream` body drained as byte chunks is the standard adapter shape, and
+// `client/file-upload` keeps its copy package-private. A shared util package would
+// cost more to maintain than these ten lines save.
+/* jscpd:ignore-start */
 async function* requestBodyChunks(body: ReadableStream<Uint8Array> | null): AsyncIterable<Uint8Array> {
   if (body === null) return
   const reader = body.getReader()
@@ -255,3 +259,4 @@ async function* requestBodyChunks(body: ReadableStream<Uint8Array> | null): Asyn
     reader.releaseLock()
   }
 }
+/* jscpd:ignore-end */
