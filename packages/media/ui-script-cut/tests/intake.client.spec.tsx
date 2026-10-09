@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
-  ComposerTool, InputActions, InputState, PickedAttachments,
+  ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -43,7 +43,7 @@ function makeInputActions(onDraft: (text: string) => void): InputActions {
   }
 }
 
-/** Framework seats of a session-scope slot component. */
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SessionId('script-cut-intake'),
   useSession: unused,
@@ -54,9 +54,21 @@ const standard = {
   useSessions: unused,
   useSessionStatus: unused,
   useSessionRetainInfo: unused,
-  useSessionInfo: unused,
+  usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+}
+
+/** Composer snapshot this chip reads: draft text and attachment ids. */
+function inputState(draft: string, attachmentIds: readonly string[] = []): InputState {
+  return {
+    draft,
+    attachmentIds: attachmentIds.map(id => id as DraftAttachmentId),
+    occurrences: [],
+    phase: 'plain',
+    draftRev: 0,
+    queue: [],
+  }
 }
 
 /** Render the chip with mocked composer wiring and report the spies. */
@@ -75,9 +87,7 @@ function mountChip(attachmentIds: string[] = []): {
     const props = {
       ...standard,
       inputActions: makeInputActions(setDraft),
-      useInput: <S,>(select: (input: InputState) => S): S => select({
-        draft: '', attachmentIds, occurrences: [], phase: 'plain', draftRev: 0, queue: [],
-      } as InputState),
+      useInput: <S,>(select: (input: InputState) => S): S => select(inputState('', attachmentIds)),
       pickAttachments,
       focusInput,
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
@@ -150,9 +160,7 @@ describe('Intake exit', () => {
           writes.push(text)
           setDraft(text)
         }),
-        useInput: <S,>(select: (input: InputState) => S): S => select({
-          draft, attachmentIds: [], occurrences: [], phase: 'plain', draftRev: 0, queue: [],
-        } as InputState),
+        useInput: <S,>(select: (input: InputState) => S): S => select(inputState(draft)),
         pickAttachments: (callback?: (picked: PickedAttachments) => void) => { onPicked = callback },
         focusInput: () => undefined,
         useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
