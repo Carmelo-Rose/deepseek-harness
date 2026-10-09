@@ -1125,14 +1125,17 @@ export class ProductPipeline extends Service {
     request: ProductPipelineJobRequest,
     controller: AbortController,
   ): Promise<void> {
+    const identity = {
+      jobId,
+      relativePath: request.relativePath,
+      workflowId: request.workflowId,
+      ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
+      ...(request.range === undefined ? {} : { range: request.range }),
+    }
     try {
       const result = await this.run({ ...request, signal: controller.signal })
       session.append('productPipeline/job-end', Object.freeze({
-        jobId,
-        relativePath: request.relativePath,
-        workflowId: request.workflowId,
-        ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
-        ...(request.range === undefined ? {} : { range: request.range }),
+        ...identity,
         status: 'succeeded',
         ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
         failedSlotCount: result.failedSlots.length,
@@ -1140,11 +1143,7 @@ export class ProductPipeline extends Service {
     } catch (error: unknown) {
       const failure = asError(error)
       session.append('productPipeline/job-end', Object.freeze({
-        jobId,
-        relativePath: request.relativePath,
-        workflowId: request.workflowId,
-        ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
-        ...(request.range === undefined ? {} : { range: request.range }),
+        ...identity,
         status: controller.signal.aborted ? 'cancelled' : 'failed',
         failedSlotCount: 0,
         error: failure.message,
