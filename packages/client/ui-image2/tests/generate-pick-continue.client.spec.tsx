@@ -67,7 +67,7 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
   useSessions: unused,
   useSessionStatus: unused,
   useSessionRetainInfo: unused,
-  useWorkspaceInfo: unused,
+  useSessionInfo: unused,
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
@@ -204,8 +204,8 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
   })
 
   it('G4: mixed job and tool-card selections continue through one capable owner', async () => {
-    const toolContinue = vi.fn(async () => undefined)
-    const jobContinue = vi.fn(async () => undefined)
+    const toolContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>()
+    const jobContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>()
     render(
       <>
         <GenerateImageRow {...rowProps(resultNode(
@@ -227,10 +227,12 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
     fireEvent.click(screen.getByRole('button', { name: '用已选继续创作' }))
     // First capable owner receives the whole selection; both owners are capable
     // after the tool-card wiring, so either handoff may run — never a silent no-op.
-    const ran = toolContinue.mock.calls.length + jobContinue.mock.calls.length
-    expect(ran).toBe(1)
-    const payload = (toolContinue.mock.calls[0] ?? jobContinue.mock.calls[0])?.[0] as ImageAttachmentRef[]
-    expect(payload.map(item => item.attachmentId).sort()).toEqual(['sha256:job', 'sha256:tool'])
+    const continuer = toolContinue.mock.calls.length > 0 ? toolContinue : jobContinue
+    expect(toolContinue.mock.calls.length + jobContinue.mock.calls.length).toBe(1)
+    expect(continuer).toHaveBeenCalledWith([
+      expect.objectContaining({ attachmentId: 'sha256:tool' }),
+      expect.objectContaining({ attachmentId: 'sha256:job' }),
+    ])
     expect(continueGallerySelection()).toBe(false)
   })
 })
