@@ -6,3 +6,4 @@ recording: authored
 header:
   class: grsai-model-maintenance
   pin: true
+platform: pwsh
