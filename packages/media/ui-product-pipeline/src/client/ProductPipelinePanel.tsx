@@ -155,9 +155,11 @@ export function ProductPipelinePanel({
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
   const parameterPage = needsTemplate ? chosen?.parameterPage : undefined
+  const alwaysPresent = parameterPage?.alwaysPresent === true
   const parameterLayout = parameterPage !== undefined && parameterDraft?.relativePath === path
-    && parameterDraft.ready && parameterDraft.enabled
-    ? layoutProductParameters(normalizeProductParameters(parameterDraft.parameters), parameterPage.width, parameterPage.height) : null
+    && parameterDraft.ready && (alwaysPresent || parameterDraft.enabled)
+    ? layoutProductParameters(normalizeProductParameters(parameterDraft.parameters),
+      parameterPage.width, parameterPage.height, alwaysPresent) : null
   const overflowField = parameterLayout !== null && !parameterLayout.ok ? parameterLayout.field : null
   const activeFolder = browsePath?.includes('/') ? browsePath : null
   useEffect(() => {
@@ -169,8 +171,9 @@ export function ProductPipelinePanel({
   const canEditParameters = parameterPage !== undefined && path !== null
   const currentParameters = parameterDraft?.relativePath === path ? parameterDraft.parameters : undefined
   const parameterValues = currentParameters === undefined ? [] : PRODUCT_PARAMETER_FIELDS.map(field => currentParameters[field])
-  const includesParameters = canEditParameters && parameterDraft?.relativePath === path && parameterDraft.enabled
-    && parameterValues.some(value => value.trim() !== '')
+  const hasParameterValues = parameterValues.some(value => value.trim() !== '')
+  const includesParameters = canEditParameters && (alwaysPresent
+    || parameterDraft?.relativePath === path && parameterDraft.enabled && hasParameterValues)
 
   useEffect(() => {
     if (!canEditParameters) setView('settings')
@@ -271,7 +274,7 @@ export function ProductPipelinePanel({
     const selection: ProductPipelineSelection = { relativePath: path, range, workflowId,
       ...(parameterPage === undefined || parameterDraft === null ? {} : {
         parameters: normalizeProductParameters(parameterDraft.parameters),
-        parameterPageEnabled: parameterDraft.enabled,
+        parameterPageEnabled: alwaysPresent || parameterDraft.enabled,
       }),
     }
     if (selection.parameters === undefined) {
@@ -523,7 +526,7 @@ export function ProductPipelinePanel({
             <SegmentedControl id={`${groupName}-view`} value={view} onChange={setView} disabled={saving}
               label={t('panel.views')} options={[
                 { value: 'settings', label: t('panel.settings') },
-                { value: 'parameters', label: t('parameters.optional'), disabled: !canEditParameters,
+                { value: 'parameters', label: t(alwaysPresent ? 'parameters.title' : 'parameters.optional'), disabled: !canEditParameters,
                   ...(!canEditParameters ? { title: t(path === null ? 'panel.missing.code' : 'parameters.template.required') } : {}) },
               ]} />
           </div>
@@ -588,12 +591,13 @@ export function ProductPipelinePanel({
               </section>
               {canEditParameters && <section className={css.parameterSummary} aria-label={t('parameters.title')}>
                 <div className={css.sectionHead}>
-                  <span className={css.parameterTitle}>{t('parameters.optional')}</span>
+                  <span className={css.parameterTitle}>{t(alwaysPresent ? 'parameters.title' : 'parameters.optional')}</span>
                   <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setView('parameters') }}>{t('parameters.edit')}</Button>
                 </div>
                 <p className={css.parameterSummaryText}>{parameterDraft?.relativePath !== path || !parameterDraft.ready
                   ? t('parameters.pending') : includesParameters
-                    ? parameterValues.filter(value => value.trim() !== '').join(' · ')
+                    ? hasParameterValues ? parameterValues.filter(value => value.trim() !== '').join(' · ')
+                      : alwaysPresent ? t('parameters.included.empty') : t('parameters.excluded')
                     : t('parameters.excluded')}</p>
                 <span className={css.sectionTitle}>{t('parameters.scope', { folder: brandFolder ?? t('parameters.scope.root') })}</span>
               </section>}
@@ -602,6 +606,7 @@ export function ProductPipelinePanel({
               hidden={view !== 'parameters'}>
               {chosen?.parameterPage !== undefined && <ProductParametersForm
                 relativePath={path} brandFolder={brandFolder}
+                alwaysPresent={chosen.parameterPage.alwaysPresent}
                 initialEnabled={path === selection.relativePath ? selection.parameterPageEnabled : undefined}
                 visible={view === 'parameters'} onBack={() => { setView('settings') }}
                 readHistory={readParameterHistory} onChange={setParameterDraft}

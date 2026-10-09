@@ -30,10 +30,13 @@ async function valueImage(line: string, scale: number): Promise<Buffer> {
  * @param width - output pixel width.
  * @param height - output pixel height.
  * @param output - destination JPEG.
+ * @param keepEmptyRows - show all five labels with blank values left empty.
  * @returns completion after the image is atomically written; rejects overflowing text.
  */
-export async function renderParameterPage(parameters: ProductParameters, width: number, height: number, output: string): Promise<void> {
-  const layout = layoutProductParameters(parameters, width, height)
+export async function renderParameterPage(
+  parameters: ProductParameters, width: number, height: number, output: string, keepEmptyRows = false,
+): Promise<void> {
+  const layout = layoutProductParameters(parameters, width, height, keepEmptyRows)
   if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   const h = height * 790 / width
   const scale = width / 790

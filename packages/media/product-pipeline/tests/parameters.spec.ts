@@ -36,6 +36,13 @@ it('writes a JPEG for escaped text and refuses oversized text without truncation
   expect([...clearMargin].every(channel => channel >= 235)).toBe(true)
   const text = await sharp(output).extract({ left: 420, top: 132, width: 300, height: 48 }).raw().toBuffer()
   expect([...text].some(channel => channel < 100)).toBe(true)
+  await renderParameterPage(EMPTY_PRODUCT_PARAMETERS, 790, 730, output, true)
+  for (const top of [132, 176, 220, 264, 308]) {
+    const label = await sharp(output).extract({ left: 105, top, width: 250, height: 34 }).raw().toBuffer()
+    expect([...label].some(channel => channel < 100)).toBe(true)
+  }
+  const blankValues = await sharp(output).extract({ left: 420, top: 132, width: 300, height: 220 }).raw().toBuffer()
+  expect([...blankValues].every(channel => channel >= 235)).toBe(true)
   await expect(renderParameterPage({ ...EMPTY_PRODUCT_PARAMETERS, size: '大'.repeat(1000) }, 790, 681, output)).rejects.toThrow('size exceeds page capacity')
 })
 
@@ -44,4 +51,15 @@ it('keeps the parameter slot only when confirmed facts exist', async () => {
   expect(activeTemplateSlots(template, undefined).some(slot => slot[0] === '02')).toBe(false)
   expect(activeTemplateSlots(template, EMPTY_PRODUCT_PARAMETERS).some(slot => slot[0] === '02')).toBe(false)
   expect(activeTemplateSlots(template, { ...EMPTY_PRODUCT_PARAMETERS, size: '55-60cm' }).find(slot => slot[0] === '02')?.[3]).toBe('parameters')
+})
+
+it('reserves all five parameter rows for a retained card, including missing values', () => {
+  const blank = layoutProductParameters(EMPTY_PRODUCT_PARAMETERS, 790, 730, true)
+  expect(blank.ok && blank.rows.map(row => [row.field, row.lines])).toEqual([
+    ['code', ['']], ['brand', ['']], ['name', ['']], ['material', ['']], ['size', ['']],
+  ])
+  const partial = layoutProductParameters({ ...EMPTY_PRODUCT_PARAMETERS, size: '180cm × 38cm' }, 790, 730, true)
+  expect(partial.ok && partial.rows.map(row => row.baseline)).toEqual([162, 206, 250, 294, 338])
+  expect(layoutProductParameters({ ...EMPTY_PRODUCT_PARAMETERS, material: '棉'.repeat(1000) }, 790, 730, true))
+    .toEqual({ ok: false, field: 'material' })
 })

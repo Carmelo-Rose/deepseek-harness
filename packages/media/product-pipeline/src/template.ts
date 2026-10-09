@@ -55,6 +55,8 @@ const detailSchema = z.object({
   /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
   order: z.number().int().nonnegative(),
   preview: fileName,
+  /** Retain the parameter card and its five rows even when product facts are blank. */
+  parameterPage: z.object({ alwaysPresent: z.boolean() }).optional(),
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
     z.enum(['model', 'fixed', 'parameters', 'tiled', 'care-tiled', 'detail']),
@@ -152,6 +154,9 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   const detail = data.detail === undefined ? undefined : detailSchema.parse(data.detail)
   if (detail !== undefined && new Set(detail.slots.map(slot => slot[0])).size !== detail.slots.length) {
     throw new Error('product-pipeline: duplicate detail slot id')
+  }
+  if (detail?.parameterPage !== undefined && detail.slots.filter(slot => slot[3] === 'parameters').length !== 1) {
+    throw new Error('product-pipeline: parameter page policy requires exactly one parameter slot')
   }
   const looksRaw = data.looks
   if (!Array.isArray(looksRaw) || looksRaw.length === 0) {
@@ -503,7 +508,9 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
         ...(() => {
           const page = design.slots.find(slot => slot[3] === 'parameters')
-          return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2] } }
+          return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2],
+            ...(design.parameterPage === undefined ? {} : { alwaysPresent: design.parameterPage.alwaysPresent }),
+          } }
         })(),
         paidCount: design.slots.filter(slot => slot[3] === 'model').length,
         informationCount: design.slots.filter(slot => slot[3] !== 'model').length,

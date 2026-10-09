@@ -27,15 +27,16 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
     'scarf-sweet-model-v1': [12, 1],
+    'scarf-universal-v1': [9, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
-    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽']])
+    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v2' ? 'it-cap' : 'cap'])
+    expect([choice.brand.id, choice.category.id]).toEqual([choice.workflowId === 'scarf-universal-v1' ? 'universal' : 'shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v2' ? 'it-cap' : 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
@@ -157,6 +158,19 @@ it('refuses corrupted bundles before generation', async () => {
   await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
   await writeFile(join(root, 'preview.jpg'), 'broken')
   await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('corrupted')
+})
+
+it('requires exactly one parameter slot when a bundle declares its page inclusion policy', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-parameters-'))
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  const template = await loadProductTemplate(root)
+  for (const slots of [[], [['02', 790, 730, 'parameters'], ['09', 790, 730, 'parameters']]]) {
+    await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
+      detail: { ...template.detail, parameterPage: { alwaysPresent: true },
+        slots: [['01', 790, 1243, 'model'], ...slots] },
+    }))
+    await expect(loadProductTemplate(root)).rejects.toThrow('requires exactly one parameter slot')
+  }
 })
 
 it('requires hashes for every referenced preview and fixed image', async () => {

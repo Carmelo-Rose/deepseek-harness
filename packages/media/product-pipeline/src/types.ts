@@ -83,7 +83,12 @@ export interface ProductTemplateChoice {
   readonly paidCount: number
   readonly informationCount: number
   /** Geometry of the user-filled parameter page; absent for fixed-page templates. */
-  readonly parameterPage?: { readonly width: number; readonly height: number }
+  readonly parameterPage?: {
+    readonly width: number
+    readonly height: number
+    /** True retains all five rows and the page even with no supplied facts. */
+    readonly alwaysPresent?: boolean
+  }
 }
 
 /** Empty template catalog request. */

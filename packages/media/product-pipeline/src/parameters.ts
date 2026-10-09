@@ -44,9 +44,10 @@ export interface ProductParameterRow {
  * @param value - operator facts.
  * @param width - template page width.
  * @param height - template page height.
+ * @param keepEmptyRows - reserve all five rows, including blank values.
  * @returns rows, or the first field that cannot fit; no text is truncated.
  */
-export function layoutProductParameters(value: ProductParameters, width: number, height: number):
+export function layoutProductParameters(value: ProductParameters, width: number, height: number, keepEmptyRows = false):
   { readonly ok: true; readonly rows: readonly ProductParameterRow[] }
   | { readonly ok: false; readonly field: typeof PRODUCT_PARAMETER_FIELDS[number] } {
   const rows: ProductParameterRow[] = []
@@ -54,7 +55,7 @@ export function layoutProductParameters(value: ProductParameters, width: number,
   const bottom = height * 790 / width - 138
   for (const field of PRODUCT_PARAMETER_FIELDS) {
     const text = value[field].trim()
-    if (text === '') continue
+    if (text === '' && !keepEmptyRows) continue
     const lines: string[] = []
     for (const paragraph of text.split('\n')) {
       let line = ''
