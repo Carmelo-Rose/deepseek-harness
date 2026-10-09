@@ -11,6 +11,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   InputActions, InputState, TokenSpan, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   bindSnapshotSelector, makeTranslate, sessionSnapshot,
@@ -41,41 +42,58 @@ const t = makeTranslate(zh)
 const SID = 's1' as SessionId
 
 const INPUT_STATE: InputState = {
-  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+  draft: '', attachmentIds: [], draftRev: 0, frame: 'plain', occurrences: [], queue: [],
 }
 
+/** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
 const unused = (): never => {
   throw new Error('framework seat unused by the generate_image row')
 }
 
-const inputActions: InputActions = {
-  captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
-  insertText: () => false,
-  setDraft: () => undefined,
-  persistDraft: () => undefined,
-  addAttachments: () => true,
-  removeAttachment: () => undefined,
-  pruneAttachments: () => undefined,
-  submit: () => undefined,
-}
-
 /**
- * Framework seats every merged client program may require. Left unannotated so
- * aggregate-specific GlobalStandardProps members (e.g. useSessionInfo from
- * ui-layout) are not rejected as excess on a narrower StandardPropsOf view.
+ * Framework seats of a session-scope toolview — same kit as
+ * `generate-image-row.client.spec.tsx` (`usePanelInfo` from ui-layout's
+ * GlobalStandardProps merge, not `useSessionInfo`).
  */
-const frameworkSeats = {
+const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
-  inputActions,
+  inputActions: {
+    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: () => undefined,
+    persistDraft: () => undefined,
+    addAttachments: () => true,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+  } satisfies InputActions,
   useChat: unused,
   useSessions: unused,
   useSessionStatus: unused,
   useSessionRetainInfo: unused,
-  useSessionInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+}
+
+/** Framework seats of a conversation chat node — same kit as `split-flow.client.spec.tsx`. */
+const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions: toolStandard.inputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
@@ -110,7 +128,7 @@ function rowProps(
   useAsReference: GenerateImageRowProps['useAsReference'] = vi.fn(async () => undefined),
 ): GenerateImageRowProps {
   return {
-    ...frameworkSeats,
+    ...toolStandard,
     callId: 'c1',
     toolName: 'generate_image',
     phase: 'result',
@@ -128,7 +146,7 @@ function jobProps(
   useAsReference: Image2JobNodeProps['useAsReference'] = vi.fn(async () => undefined),
 ): Image2JobNodeProps {
   return {
-    ...frameworkSeats,
+    ...jobStandard,
     openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
@@ -212,8 +230,12 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
   })
 
   it('G4: mixed job and tool-card selections continue through one capable owner', async () => {
-    const toolContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>()
-    const jobContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>()
+    const toolContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>(
+      async () => undefined,
+    )
+    const jobContinue = vi.fn<(images: readonly ImageAttachmentRef[]) => Promise<void>>(
+      async () => undefined,
+    )
     render(
       <>
         <GenerateImageRow {...rowProps(resultNode(
@@ -225,13 +247,10 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
     )
     await screen.findByAltText('sha256:tool.png')
     await screen.findByAltText('sha256:job.png')
-    // Match the established two-job dock test: wait for the dock after the
-    // first selection before adding a second owner's tile.
+    // Rapid cross-gallery clicks: local keys must survive until each gallery's
+    // setGallerySelection effect publishes them (retain must not treat
+    // unpublished locals as cleared).
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:tool.png' }))
-    await waitFor(() => {
-      expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
-      expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
-    })
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:job.png' }))
     await waitFor(() => {
       expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
