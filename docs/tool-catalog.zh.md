@@ -19,7 +19,7 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
-| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | 通过带时间码的画面选段，渲染独立候选，并在机器与画面复核后发布。 |
+| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | 按文案挑动作，或剪掉口播停顿和重拍；机器检查并看图复核后发布。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-experimental-browser-use-stagehand-native` | `stagehand_act`、`stagehand_extract`、`stagehand_navigate`、`stagehand_observe`、`stagehand_screenshot`、`stagehand_tabs` | `ctx.browserUse`、`ctx.agents`、`ctx.tools`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | - |
@@ -65,7 +65,7 @@
 
 ### `script_cut`
 
-按文案从一条原素材逐句选动作并裁剪拼接。先加载 script-cut skill。create 自动建档和计时；后台任务完成后 inspect 获取精确文档和目录图路径，用 read_image 看图，用 timeline 生成候选胶片条，用 shotlog 保存场记；填写 EDL，再 render。无需 Shell，不运行权限修复。不得猜动作或时间码。render 完成后 inspect(version=candidateVersion) 获取自检图并查看，写具体复核结果再 publish(version=candidateVersion)。正常流程自动交付样片，只有商品角色等关键信息不清楚才补问。修改已有结果时必须携带 taskId、baseVersion、beatId，只改这句。失败保留旧版；停止用 stop。restore 恢复旧版。后台等待会话完成通知，再读 job_output，不轮询。最终参考剪辑不含配音字幕，不调用下游视频生成。
+根据原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill。create 默认 mode=pick，必须带文案并启动建档计时；mode=trim 可不带文案，只导入素材。随后调用 probe 获取有声占比、说话段、可用粗转写、与文案重合度以及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写或与文案不符时先问用户。若用户明确要求跳过口播文案、只剪停顿，直接选择 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时选择 pick。pick 模式按 skill 看带时间码的画面、填写 EDL 并 render；完成后 inspect(version=candidateVersion) 查看全部自检图，再记录具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿／重拍候选；同一版本可包含留后一遍主版和留第一遍变体。等待后台完成通知，再读取 job_output；inspect 返回 segmentsJson 和每个变体的切点图。必须用 read_image 查看全部切点图后再 publish，并说明剪掉区间及原因。trim 不含 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔、非负且递增的原素材秒数区间；noiseDb 必须是有限且不大于 0 的数，pauseSeconds 必须是有限正数。无需 Shell，不运行权限修复，也不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，并且只修改指定句；已发布的 pick 任务不能切换到 trim。失败会保留旧版；stop 用于停止计算，restore 用于恢复已发布版本。不要轮询 job。最终参考剪辑不调用下游视频生成。
 
 ```json
 {
@@ -76,6 +76,8 @@
       "enum": [
         "create",
         "prepare",
+        "probe",
+        "trim",
         "inspect",
         "timeline",
         "shotlog",
@@ -100,7 +102,15 @@
     },
     "script": {
       "type": "string",
-      "description": "Complete script, required for create."
+      "description": "Complete script, required for create mode=pick; omitted for explicit mode=trim."
+    },
+    "mode": {
+      "type": "string",
+      "description": "Initial task mode; defaults to pick. Unpublished tasks can switch to trim.",
+      "enum": [
+        "pick",
+        "trim"
+      ]
     },
     "statesJson": {
       "type": "string",
@@ -128,15 +138,41 @@
     },
     "baseVersion": {
       "type": "number",
-      "description": "Current version fence, required for render/restore; 0 for first render."
+      "description": "Current version fence, required for render/trim/restore; 0 for the first candidate."
     },
     "beatId": {
       "type": "number",
       "description": "Only this sentence may change when modifying an existing version."
     },
+    "retake": {
+      "type": "string",
+      "description": "trim only. both keeps the later take in the main result and creates a same-version first-take variant when a retake is detected; later/earlier create one variant; off skips retake detection.",
+      "enum": [
+        "both",
+        "later",
+        "earlier",
+        "off"
+      ]
+    },
+    "keep": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 13.3-13.6,40-41.5."
+    },
+    "drop": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 22.7-38.2,40-41.5."
+    },
+    "noiseDb": {
+      "type": "number",
+      "description": "trim only. Finite silence threshold in dB, must be <= 0; omitted uses the script default."
+    },
+    "pauseSeconds": {
+      "type": "number",
+      "description": "trim only. Finite positive minimum silence duration; omitted uses the script default."
+    },
     "review": {
       "type": "string",
-      "description": "Visual findings from both check images, required for publish."
+      "description": "Visual findings from every checkImages path returned by inspect, required for publish."
     },
     "version": {
       "type": "number",
@@ -151,7 +187,7 @@
 
 源码： [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts)
 
-通过带时间码的画面选择原素材动作，渲染独立候选，并在机器检查和画面复核后发布。
+通过带时间码的画面选择原素材动作，或从口播素材中剪掉停顿与重拍；候选需经过机器检查和画面复核后才能发布。
 
 <a id="deepseek-aidsh-plugin-manager"></a>
 

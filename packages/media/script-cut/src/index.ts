@@ -15,9 +15,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { BUNDLED_SKILL_RANK, type SkillCandidate, type SkillProvider } from '@deepseek-ai/dsh-skill'
 import { parse as parseYaml } from 'yaml'
 import { z as json } from 'zod'
-import { beatSchema, checkSchema, edlSchema, reportSchema, taskSchema, type Edl, type Task } from './data.ts'
+import { beatSchema, checkSchema, edlSchema, reportSchema, taskSchema, probeSchema, segmentsSchema, trimRequestSchema, type Edl, type Task } from './data.ts'
 import { mediaResponse, readJson, writeJson } from './files.ts'
-import type { ScriptCutInspection, ScriptCutRecent, ScriptCutTaskId, ScriptCutView } from './types.ts'
+import type { ScriptCutInspection, ScriptCutMode, ScriptCutProbe, ScriptCutRecent, ScriptCutTaskId, ScriptCutTrimRequest, ScriptCutView } from './types.ts'
 
 declare module '@deepseek-ai/cordis' { interface Context { scriptCut: ScriptCutRuntime } }
 declare module '@deepseek-ai/dsh-jobs' { interface JobKindMap { 'script-cut': 'script-cut' } }
@@ -59,9 +59,10 @@ interface ConnectionRoutes {
 }
 /** Intake facts used to create a task; recentTask reuses its persistent source. */
 export interface ScriptCutCreateRequest {
+  readonly mode?: ScriptCutMode
   readonly sourcePath?: string
   readonly recentTask?: ScriptCutTaskId
-  readonly script: string
+  readonly script?: string
   readonly states?: Readonly<Record<string, string>>
   readonly requirements?: string
 }
@@ -170,7 +171,7 @@ export default class ScriptCutRuntime extends Service {
       }
     }
   }
-  private async python(script: string, args: readonly string[], signal: AbortSignal, cwd: string): Promise<void> {
+  private async python(script: string, args: readonly string[], signal: AbortSignal, cwd: string): Promise<string> {
     signal.throwIfAborted()
     const deadline = AbortSignal.timeout(this.config.timeoutMs)
     const child = this.ctx.subprocess.spawn({
@@ -184,12 +185,13 @@ export default class ScriptCutRuntime extends Service {
       signal.throwIfAborted()
       if (deadline.aborted) throw new Error(`script-cut: ${script} exceeded the stage timeout`)
       if (outcome.exitCode !== 0) throw new Error(`script-cut: ${script} failed (${outcome.exitCode}, ${outcome.signal}): ${child.collected.stderr?.readFrom(0).text ?? ''}\n${child.collected.stdout?.readFrom(0).text ?? ''}`)
+      return child.collected.stdout?.readFrom(0).text ?? ''
     } finally { child.terminate(); await child.waitForExit() }
   }
 
   /**
    * Create a task and import its video into persistent local storage.
-   * @param request - video, script and explicit product roles.
+   * @param request - video, optional workflow, and script and product roles required by pick mode.
    * @param owner - session owning the task and background stages.
    * @param signal - cancellation during intake.
    * @returns the new task id.
@@ -202,7 +204,13 @@ export default class ScriptCutRuntime extends Service {
     await this.ready
     signal.throwIfAborted()
     if (this.lifecycle.signal.aborted) throw new Error('script-cut: runtime is stopping')
-    if (request.script.trim() === '' || (request.sourcePath === undefined) === (request.recentTask === undefined)) throw new Error('script-cut: provide a script and exactly one sourcePath or recentTask')
+    const mode = request.mode ?? 'pick'
+    const script = request.script?.trim() ?? ''
+    if ((mode === 'pick' && script === '') || (request.sourcePath === undefined) === (request.recentTask === undefined)) {
+      throw new Error(mode === 'pick'
+        ? 'script-cut: provide a script and exactly one sourcePath or recentTask'
+        : 'script-cut: provide exactly one sourcePath or recentTask')
+    }
     const id = randomUUID() as ScriptCutTaskId
     const directory = this.directory(id)
     let source: string
@@ -238,12 +246,93 @@ export default class ScriptCutRuntime extends Service {
       }
     }
     await mkdir(path.join(directory, 'draft'), { recursive: true })
-    const args = [path.join(directory, 'draft'), '--source', source, '--script', request.script]
-    for (const [key, value] of Object.entries(request.states ?? {})) args.push('--state', `${key}=${value}`)
-    await this.python('init_job.py', args, signal, directory)
-    const task: Task = { id, sessionId: owner.session.id, source, sourceName, script: request.script.trim(), requirements: request.requirements ?? '', createdAt: new Date().toISOString(), currentVersion: 0, nextVersion: 1, versions: [], stage: 'created', error: '', candidate: null }
+    if (mode === 'pick') {
+      const args = [path.join(directory, 'draft'), '--source', source, '--script', request.script ?? '']
+      for (const [key, value] of Object.entries(request.states ?? {})) args.push('--state', `${key}=${value}`)
+      await this.python('init_job.py', args, signal, directory)
+    }
+    const task: Task = { id, mode, sessionId: owner.session.id, source, sourceName, script, requirements: request.requirements ?? '', createdAt: new Date().toISOString(), currentVersion: 0, nextVersion: 1, versions: [], stage: 'created', error: '', candidate: null }
     await this.save(task)
     return id
+  }
+
+  /**
+   * Detect source speech and compare rough transcription with the task's script.
+   * @param id - imported task whose source is analyzed.
+   * @param owner - owning session.
+   * @param signal - cancellation while probing.
+   * @returns speech intervals and a workflow recommendation; unavailable transcription with speech recommends asking.
+   */
+  async probe(id: ScriptCutTaskId, owner: SessionId, signal: AbortSignal): Promise<ScriptCutProbe> {
+    return await this.foregroundOperation(async () => {
+      this.claim(id)
+      try {
+        const task = await this.load(id, owner)
+        const stdout = await this.python('trim_pauses.py', [task.source, '--probe', '--json', `--script=${task.script}`], AbortSignal.any([signal, this.lifecycle.signal]), this.directory(id))
+        return probeSchema.parse(JSON.parse(stdout))
+      } finally { this.busy.delete(id) }
+    })
+  }
+
+  /**
+   * Trim source pauses and retakes into a fresh immutable candidate with original audio.
+   * @param id - imported task or an existing trim task.
+   * @param baseVersion - current published version fence.
+   * @param request - optional calculator overrides; omitted values retain its defaults.
+   * @param owner - owning agent and background job owner.
+   * @returns background handle and the new candidate directory.
+   */
+  async trim(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted> {
+    return await this.foregroundOperation(() => this.trimTask(id, baseVersion, request, owner))
+  }
+
+  private async trimTask(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted> {
+    const options = trimRequestSchema.parse(request)
+    this.claim(id)
+    let allocated: Task | undefined
+    try {
+      const task = await this.load(id, owner.session.id)
+      if (baseVersion !== task.currentVersion) throw new Error('script-cut: the current version changed; reload before modifying')
+      if (task.mode !== 'trim' && (task.currentVersion !== 0 || task.versions.length > 0)) throw new Error('script-cut: published pick tasks cannot switch to trim; create a new task')
+      const version = task.nextVersion++
+      const directory = path.join(this.directory(id), `v${version}`)
+      task.mode = 'trim'; task.candidate = { version, directory: `v${version}`, baseVersion }; task.stage = 'rendering'; task.error = ''
+      await this.save(task)
+      allocated = task
+      await mkdir(path.join(directory, 'out'), { recursive: true })
+      const args = [task.source, directory]
+      if (options.retake !== undefined) args.push(`--retake=${options.retake}`)
+      if (options.keep !== undefined) args.push(`--keep=${options.keep}`)
+      if (options.drop !== undefined) args.push(`--drop=${options.drop}`)
+      if (options.noiseDb !== undefined) args.push(`--noise=${options.noiseDb}`)
+      if (options.pauseSeconds !== undefined) args.push(`--pause=${options.pauseSeconds}`)
+      return this.launch(task, owner, directory, async (signal, progress) => {
+        await progress('rendering')
+        await this.python('trim_pauses.py', args, signal, directory)
+        await progress('checking')
+        await this.trimOutputs(task, directory)
+        await progress('reviewing')
+      })
+    } catch (error: unknown) {
+      this.busy.delete(id)
+      if (allocated !== undefined) {
+        allocated.stage = 'failed'; allocated.error = error instanceof Error ? error.message : String(error)
+        await this.save(allocated)
+      }
+      throw error
+    }
+  }
+
+  private async trimOutputs(task: Task, directory: string): Promise<json.infer<typeof segmentsSchema>> {
+    const result = segmentsSchema.parse(await readJson(path.join(directory, 'out/segments.json')))
+    if (result.source !== task.source) throw new Error('script-cut: trim output belongs to another source')
+    for (const variant of Object.values(result.variants)) {
+      for (const file of [variant.file, variant.sheet]) {
+        const info = await lstat(path.join(directory, 'out', file))
+        if (!info.isFile() || info.size === 0) throw new Error('script-cut: trim output must contain nonempty video and cut-point images')
+      }
+    }
+    return result
   }
 
   private launch(task: Task, owner: Agent, directory: string, work: (signal: AbortSignal, progress: (stage: Task['stage']) => Promise<void>) => Promise<void>): ScriptCutStarted {
@@ -288,6 +377,7 @@ export default class ScriptCutRuntime extends Service {
     this.claim(id)
     try {
       const task = await this.load(id, owner.session.id)
+      if (task.mode !== 'pick') throw new Error('script-cut: trim tasks use trim rather than prepare')
       const directory = path.join(this.directory(id), 'draft')
       return this.launch(task, owner, directory, async (signal, progress) => {
         await progress('indexing')
@@ -324,6 +414,7 @@ export default class ScriptCutRuntime extends Service {
     let allocated: Task | undefined
     try {
       const task = await this.load(id, owner.session.id)
+      if (task.mode !== 'pick') throw new Error('script-cut: trim tasks use trim rather than render')
       if (baseVersion !== task.currentVersion) throw new Error('script-cut: the current version changed; reload before modifying')
       const baseDir = baseVersion === 0 ? path.join(this.directory(id), 'draft') : this.versionDirectory(task, baseVersion)
       const base = edlSchema.parse(await readJson(path.join(baseDir, 'edl.json')))
@@ -392,12 +483,17 @@ export default class ScriptCutRuntime extends Service {
    * Return the task's exact draft or candidate documents and timestamped image paths.
    * @param id - owning task.
    * @param owner - owning session.
-   * @param version - published version or current candidate; omitted selects the draft before first render.
-   * @returns calculator documents, shot log and inspection images.
+   * @param version - published version or candidate; omitted selects the pick draft or the latest trim candidate/result.
+   * @returns pick documents and source observations, or trim segments and cut-point images; unrelated fields are empty.
    */
   async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection> {
     const task = await this.load(id, owner)
-    const directory = version === undefined ? path.join(this.directory(id), 'draft') : task.candidate?.version === version ? path.join(this.directory(id), `v${version}`) : this.versionDirectory(task, version)
+    const inspected = version ?? (task.mode === 'trim' ? (task.candidate?.version ?? task.currentVersion) || undefined : undefined)
+    const directory = inspected === undefined ? path.join(this.directory(id), 'draft') : task.candidate?.version === inspected ? path.join(this.directory(id), `v${inspected}`) : this.versionDirectory(task, inspected)
+    if (task.mode === 'trim') {
+      const result = await this.trimOutputs(task, directory)
+      return { mode: 'trim', directory, segmentsJson: JSON.stringify(result), edlJson: '', timingJson: '', selfcheckJson: '', shotlog: '', catalog: [], checkImages: Object.values(result.variants).map(variant => path.join(directory, 'out', variant.sheet)) }
+    }
     const index = path.join(path.dirname(task.source), `${path.parse(task.source).name}.index`)
     const catalog = (await readdir(index)).filter(name => /^动作目录_.*\.jpg$/u.test(name)).sort().map(name => path.join(index, name))
     const outputs = await readdir(path.join(directory, 'out'))
@@ -408,7 +504,7 @@ export default class ScriptCutRuntime extends Service {
     }
     const edl = edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
     const selfcheckJson = outputs.includes('selfcheck.json') ? JSON.stringify(checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))) : ''
-    return { directory, edlJson: JSON.stringify(edl), timingJson: await readFile(path.join(directory, 'out/vo_timing.json'), 'utf8'), selfcheckJson, shotlog, catalog, checkImages: outputs.filter(name => /^自检_.*\.jpg$/u.test(name)).map(name => path.join(directory, 'out', name)) }
+    return { mode: 'pick', segmentsJson: '', directory, edlJson: JSON.stringify(edl), timingJson: await readFile(path.join(directory, 'out/vo_timing.json'), 'utf8'), selfcheckJson, shotlog, catalog, checkImages: outputs.filter(name => /^自检_.*\.jpg$/u.test(name)).map(name => path.join(directory, 'out', name)) }
   }
 
   /**
@@ -473,11 +569,11 @@ export default class ScriptCutRuntime extends Service {
    * Publish a machine-checked candidate after visual review of its available check images.
    * @param id - owning task.
    * @param version - candidate version actually inspected by the model.
-   * @param review - findings from sentence images and, for multiple sentences, cut-point images;
+   * @param review - findings from trim cut-point images, or pick sentence images and multi-sentence cut-point images;
    *   every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.
    * @param owner - owning session.
    * @returns the newly published review data.
-   * @throws when a must-fix keyword timing has no `#N 不修：<reason>` line; the candidate stays in review.
+   * @throws when output files or visual review are missing, or a pick must-fix timing lacks its explanation; the candidate stays in review.
    */
   async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView> {
     return await this.foregroundOperation(() => this.publishCandidate(id, version, review, owner))
@@ -492,17 +588,21 @@ export default class ScriptCutRuntime extends Service {
       if (candidate.version !== version || candidate.directory !== `v${version}`) throw new Error('script-cut: the reviewed candidate changed; inspect the latest candidate before publication')
       if (task.currentVersion !== candidate.baseVersion) throw new Error('script-cut: current version changed during review')
       const directory = path.join(this.directory(id), candidate.directory)
-      const check = checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
-      if (!check.pass) throw new Error('script-cut: candidate has failed checks')
-      const unexplained = check.sync.filter(item => item.must && !new RegExp(`#${item.beat}\\s*不修[:：]\\s*\\S`, 'u').test(review))
-      if (unexplained.length > 0) {
-        const detail = unexplained.map(item => `#${item.beat}「${item.word}」picture ${item.delta > 0 ? 'late' : 'early'} ${Math.abs(item.delta).toFixed(2)}s (move src ${item.shift > 0 ? 'later' : 'earlier'} ${Math.abs(item.shift).toFixed(2)}s)`).join('; ')
-        const lines = [...new Set(unexplained.map(item => `#${item.beat} 不修：<reason>`))].join(' / ')
-        throw new Error(`script-cut: keyword timing must be fixed before publication: ${detail}. Move src or use extend and render again; if the action core or material prevents it, add review lines ${lines}`)
+      if (task.mode === 'trim') {
+        await this.trimOutputs(task, directory)
+      } else {
+        const check = checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
+        if (!check.pass) throw new Error('script-cut: candidate has failed checks')
+        const unexplained = check.sync.filter(item => item.must && !new RegExp(`#${item.beat}\\s*不修[:：]\\s*\\S`, 'u').test(review))
+        if (unexplained.length > 0) {
+          const detail = unexplained.map(item => `#${item.beat}「${item.word}」picture ${item.delta > 0 ? 'late' : 'early'} ${Math.abs(item.delta).toFixed(2)}s (move src ${item.shift > 0 ? 'later' : 'earlier'} ${Math.abs(item.shift).toFixed(2)}s)`).join('; ')
+          const lines = [...new Set(unexplained.map(item => `#${item.beat} 不修：<reason>`))].join(' / ')
+          throw new Error(`script-cut: keyword timing must be fixed before publication: ${detail}. Move src or use extend and render again; if the action core or material prevents it, add review lines ${lines}`)
+        }
+        const edl = edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
+        for (const file of ['参考剪辑_无字幕.mp4', '样片_配音字幕.mp4', 'cut_report.json', '自检_逐句.jpg']) await stat(path.join(directory, 'out', file))
+        if (edl.beats.length > 1) await stat(path.join(directory, 'out/自检_切点.jpg'))
       }
-      const edl = edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
-      for (const file of ['参考剪辑_无字幕.mp4', '样片_配音字幕.mp4', 'cut_report.json', '自检_逐句.jpg']) await stat(path.join(directory, 'out', file))
-      if (edl.beats.length > 1) await stat(path.join(directory, 'out/自检_切点.jpg'))
       task.versions.push({ version: candidate.version, directory: candidate.directory, review, createdAt: new Date().toISOString() })
       task.currentVersion = candidate.version; task.candidate = null; task.stage = 'ready'; task.error = ''
       await this.save(task)
@@ -584,18 +684,27 @@ export default class ScriptCutRuntime extends Service {
    * @param id - owning task.
    * @param owner - owning session.
    * @param version - optional published comparison version.
-   * @returns sentence ranges with voice intervals and keyword timing offsets, checks, media routes and available versions.
+   * @returns progress, available versions and media routes with pick sentences or trim variants and removed intervals.
    */
   async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView> {
     const task = await this.load(id, owner)
     const selected = version ?? task.currentVersion
     const directory = selected === 0 ? undefined : this.versionDirectory(task, selected)
-    const edl = directory === undefined ? undefined : edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
-    const report = directory === undefined ? [] : reportSchema.parse(await readJson(path.join(directory, 'out/cut_report.json')))
-    const check = directory === undefined ? undefined : checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
+    const pickDirectory = task.mode === 'pick' ? directory : undefined
+    const edl = pickDirectory === undefined ? undefined : edlSchema.parse(await readJson(path.join(pickDirectory, 'edl.json')))
+    const report = pickDirectory === undefined ? [] : reportSchema.parse(await readJson(path.join(pickDirectory, 'out/cut_report.json')))
+    const check = pickDirectory === undefined ? undefined : checkSchema.parse(await readJson(path.join(pickDirectory, 'out/selfcheck.json')))
     const href = (asset: string): string => `api/script-cut?${new URLSearchParams({ task: id, session: owner, version: String(selected), asset })}`
+    const trimmed = task.mode === 'trim' && directory !== undefined ? await this.trimOutputs(task, directory) : undefined
+    const trim = trimmed === undefined ? null : {
+      duration: trimmed.duration, transcriptionAvailable: trimmed.transcript !== null, retake: trimmed.params.retake, retakes: trimmed.retakes,
+      variants: Object.entries(trimmed.variants).map(([name, variant]) => {
+        const video = `${href('trim-video')}&${new URLSearchParams({ variant: name })}`
+        return { id: name, label: name, keep: variant.keep, video, download: `${video}&download`, checkImage: `${href('trim-sheet')}&${new URLSearchParams({ variant: name })}`, segments: variant.segments, cuts: variant.cuts, length: variant.length, rendered: variant.rendered }
+      }),
+    }
     return {
-      id, sourceName: task.sourceName, source: task.source, script: task.script, stage: task.stage, error: task.error,
+      id, mode: task.mode, trim, sourceName: task.sourceName, source: task.source, script: task.script, stage: task.stage, error: task.error,
       jobId: this.live.get(id)?.jobId ?? null, currentVersion: task.currentVersion, selectedVersion: selected,
       versions: task.versions.map(({ version: v, createdAt, review }) => ({ version: v, createdAt, review })),
       beats: report.map(beat => ({
@@ -603,7 +712,9 @@ export default class ScriptCutRuntime extends Service {
         sync: (check?.sync ?? []).filter(item => item.beat === beat.id).map(({ word, delta, must }) => ({ word, delta, must })),
       })),
       checks: check?.items ?? [],
-      media: { cut: href('reference'), voice: href('voice'), sample: `${href('sample')}&download`, source: href('source'), reference: `${href('reference')}&download`, report: `${href('report')}&download`, edl: `${href('edl')}&download` },
+      media: task.mode === 'trim'
+        ? { cut: trim?.variants[0]?.video ?? '', voice: '', sample: '', source: href('source'), reference: trim?.variants[0]?.download ?? '', report: `${href('report')}&download`, edl: '' }
+        : { cut: href('reference'), voice: href('voice'), sample: `${href('sample')}&download`, source: href('source'), reference: `${href('reference')}&download`, report: `${href('report')}&download`, edl: `${href('edl')}&download` },
     }
   }
 
@@ -619,6 +730,16 @@ export default class ScriptCutRuntime extends Service {
       if (asset === null) return Response.json(await this.view(id, session, version))
       const task = await this.load(id, session)
       const directory = this.versionDirectory(task, version ?? task.currentVersion)
+      if (task.mode === 'trim') {
+        const result = await this.trimOutputs(task, directory)
+        if (asset === 'source') return await mediaResponse(request, task.source, path.extname(task.source).toLowerCase() === '.mov' ? 'video/quicktime' : 'video/mp4')
+        if (asset === 'report') return await mediaResponse(request, path.join(directory, 'out/segments.json'), 'application/json')
+        const name = query.get('variant') ?? '去停顿'
+        if (name !== '去停顿' && name !== '去停顿_留第一遍') throw new Error('script-cut: unsupported trim variant')
+        const variant = result.variants[name]
+        if (variant === undefined || !['trim-video', 'trim-sheet'].includes(asset)) throw new Error('script-cut: unsupported trim asset')
+        return await mediaResponse(request, path.join(directory, 'out', asset === 'trim-video' ? variant.file : variant.sheet), asset === 'trim-video' ? 'video/mp4' : 'image/jpeg')
+      }
       const files: Record<string, readonly [string, string]> = {
         sample: [path.join(directory, 'out/样片_配音字幕.mp4'), 'video/mp4'], voice: [path.join(directory, 'out/vo.mp3'), 'audio/mpeg'], source: [path.join(directory, 'out/原片代理.mp4'), 'video/mp4'],
         reference: [path.join(directory, 'out/参考剪辑_无字幕.mp4'), 'video/mp4'], report: [path.join(directory, 'out/cut_report.json'), 'application/json'], edl: [path.join(directory, 'edl.json'), 'application/json'],

@@ -1,4 +1,4 @@
-/** Native dual-player review of a task's published sentence ranges and history. */
+/** Review published script selections or original-audio pause-trim variants. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -32,6 +32,7 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
   const id = new URL(tab.tab.navigation.address).pathname.slice(1)
   const [view, setView] = useState<View | null>(null)
   const [version, setVersion] = useState<number | undefined>()
+  const [variantId, setVariantId] = useState<string | null>(null)
   const [selected, setSelected] = useState(1)
   const [edit, setEdit] = useState<number | null>(null)
   const [request, setRequest] = useState('')
@@ -73,7 +74,7 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
     if (lastVersion.current === revision) return
     lastVersion.current = revision
     previewEnd.current = null; originalEnd.current = null
-    setEdit(null); setRequest(''); setIntent(null); setCandidate(null); setDraftNotice(null)
+    setEdit(null); setRequest(''); setIntent(null); setCandidate(null); setDraftNotice(null); setVariantId(null)
   }, [view])
   useEffect(() => {
     if (version !== undefined && view?.currentVersion === version) setVersion(undefined)
@@ -128,12 +129,25 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
   }
   if (view === null) return <div className={css.empty} role="status">{failed ? t('failed') : <StateDot state="ongoing" />}</div>
   const verdict = view.versions.find(v => v.version === view.selectedVersion)?.review ?? ''
+  const trim = view.trim
+  const variant = trim?.variants.find(item => item.id === variantId) ?? trim?.variants[0]
+  const variantLabel = (keep: 'later' | 'earlier' | 'off'): string => {
+    if (!trim?.retakes.some(retake => retake.auto)) return t('trim.variant.default')
+    return t(keep === 'earlier' ? 'trim.variant.earlier' : keep === 'later' ? 'trim.variant.later' : 'trim.variant.default')
+  }
+  const cutReason = (reason: string): string => reason.split('；').map(part => {
+    if (part === '手动 --drop') return t('trim.cut.manual')
+    if (part === '停顿') return t('trim.cut.pause')
+    if (part === '重拍，留后一遍') return t('trim.cut.later')
+    if (part === '重拍，留第一遍') return t('trim.cut.earlier')
+    return part
+  }).join(' · ')
   return <section className={css.panel} aria-label={t('review')}>
     <div className={css.header}>
       <div className={css.actions}>
-        <span>{view.sourceName}</span><span role="status">{stages.has(view.stage) ? t(`stage.${view.stage}` as ScriptCutKey) : view.stage}</span>
-        {busy && <Button size="sm" disabled={sending} onClick={() => { void emit(t('request.stop', { id }), true) }}>{t('stop')}</Button>}
-        {['failed', 'stopped', 'interrupted'].includes(view.stage) && <Button size="sm" disabled={sending} onClick={() => { void emit(t('request.retry', { id })) }}>{t('retry')}</Button>}
+        <span>{view.sourceName}</span><span>{t(view.mode === 'trim' ? 'mode.trim' : 'mode.pick')}</span><span role="status">{stages.has(view.stage) ? t(`stage.${view.stage}` as ScriptCutKey) : view.stage}</span>
+        {busy && <Button size="sm" disabled={sending} onClick={() => { void emit(t(view.mode === 'trim' ? 'request.stop.trim' : 'request.stop', { id }), true) }}>{t('stop')}</Button>}
+        {['failed', 'stopped', 'interrupted'].includes(view.stage) && <Button size="sm" disabled={sending} onClick={() => { void emit(t(view.mode === 'trim' ? 'request.retry.trim' : 'request.retry', { id })) }}>{t('retry')}</Button>}
       </div>
       {failed && <div className={css.notice} role="alert">{t('failed')}</div>}
       {view.error !== '' && <details><summary>{t('failureDetails')}</summary><pre className={css.notice}>{view.error}</pre></details>}
@@ -141,7 +155,39 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
       {version !== undefined && version !== view.currentVersion && <Button size="sm" disabled={busy || sending} onClick={() => { void emit(t('request.restore', { id, base: view.currentVersion, version })) }}>{t('restore')}</Button>}
       {verdict !== '' && <details className={css.verdict} open><summary>{t('verdict')}</summary><p>{verdict}</p></details>}
     </div>
-    {view.selectedVersion === 0 ? <p>{t('empty')}</p> : <>
+    {view.selectedVersion === 0 ? <p>{t('empty')}</p> : view.mode === 'trim' ? trim === null || variant === undefined ? <p>{t('empty')}</p> : <div className={css.trimContent}>
+      {trim.variants.length > 1 && <div className={css.actions} role="group" aria-label={t('trim.variants')}>
+        {trim.variants.map(item => <Button key={item.id} size="sm" variant={variant.id === item.id ? 'primary' : 'outline'} aria-pressed={variant.id === item.id} onClick={() => { setVariantId(item.id) }}>
+          {variantLabel(item.keep)}
+        </Button>)}
+      </div>}
+      <p className={css.trimDuration}>{t('trim.duration', { source: trim.duration.toFixed(2), output: variant.rendered.toFixed(2) })}</p>
+      <figure className={css.trimPlayer}>
+        <figcaption>{t('trim.preview', { label: variantLabel(variant.keep) })}</figcaption>
+        <video key={`trim-${view.selectedVersion}-${variant.id}`} src={variant.video} controls preload="metadata" />
+        <a href={variant.download} download>{t('trim.download')}</a>
+      </figure>
+      {trim.transcriptionAvailable === false && trim.retake !== 'off' && <p className={css.notice}>{t('trim.noTranscription')}</p>}
+      {trim.transcriptionAvailable && trim.retakes.length === 0 && trim.retake !== 'off' && <p className={css.notice}>{t('trim.noRetakes')}</p>}
+      {trim.retakes.length > 0 && <section className={css.trimDetails} aria-label={t('trim.retakes')}>
+        <h3>{t('trim.retakes')}</h3>
+        {trim.retakes.map((retake, index) => <p key={index}>{t(retake.auto ? 'trim.retake.auto' : 'trim.retake.manual', {
+          earlierStart: retake.earlier[0].toFixed(2), earlierEnd: retake.earlier[1].toFixed(2),
+          laterStart: retake.later[0].toFixed(2), laterEnd: retake.later[1].toFixed(2), similarity: (retake.similarity * 100).toFixed(0),
+        })}</p>)}
+      </section>}
+      {variant.checkImage !== '' && <figure className={css.trimDetails}>
+        <figcaption>{t('trim.checkImage')}</figcaption>
+        <img className={css.trimImage} src={variant.checkImage} alt={t('trim.checkImageAlt')} loading="lazy" />
+      </figure>}
+      <section className={css.trimDetails} aria-label={t('trim.cuts')}>
+        <h3>{t('trim.cuts')}</h3>
+        {variant.cuts.length === 0 ? <p>{t('trim.noCuts')}</p> : <ol className={css.cutList}>{variant.cuts.map((cut, index) => <li key={`${cut.from}-${cut.to}-${index}`}>
+          <span>{t('trim.cut.range', { start: cut.from.toFixed(2), end: cut.to.toFixed(2), duration: (cut.to - cut.from).toFixed(2) })}</span>
+          <p>{cutReason(cut.reason)}</p>
+        </li>)}</ol>}
+      </section>
+    </div> : <>
       <div className={css.players}>
         <figure><figcaption>{t('preview')}</figcaption>
           <div className={css.stage}>

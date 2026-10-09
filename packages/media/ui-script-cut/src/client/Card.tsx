@@ -17,7 +17,7 @@ type Props = ToolCallViewProps & InjectFace<CardInjected> & PropsLocale<'scriptC
  */
 export function Card(props: Props) {
   const { openReview, read, pollIntervalMs, t } = props
-  const parsed = z.object({ taskId: z.uuid(), action: z.string() }).safeParse(props.phase === 'result' ? props.block.meta : undefined)
+  const parsed = z.object({ taskId: z.uuid(), action: z.string(), mode: z.enum(['pick', 'trim']).optional() }).safeParse(props.phase === 'result' ? props.block.meta : undefined)
   const meta = parsed.success ? parsed.data : undefined
   const taskId = meta?.taskId
   const [view, setView] = useState<View | null>(null)
@@ -47,11 +47,12 @@ export function Card(props: Props) {
     return () => { disposed = true; if (timer !== undefined) clearTimeout(timer) }
   }, [taskId, read, pollIntervalMs])
   const text = props.phase === 'result' ? props.block.content.map(item => item.type === 'text' ? item.text : '').join('\n') : ''
-  return <div data-tool="script_cut">
-    <DisclosureRow title={t('label')} icon={<IconVideoPromptOutlineRegular size={14} />} running={props.phase !== 'result'} open={expanded} expandable={text !== ''} onToggle={() =>{  setExpanded(!expanded) }}>
+  const mode = view?.mode ?? meta?.mode ?? (meta?.action === 'trim' ? 'trim' : undefined)
+  return <div data-tool="script_cut" data-mode={mode}>
+    <DisclosureRow title={t(mode === 'trim' ? 'label.trim' : 'label')} icon={<IconVideoPromptOutlineRegular size={14} />} running={props.phase !== 'result'} open={expanded} expandable={text !== ''} onToggle={() =>{  setExpanded(!expanded) }}>
       <pre>{text}</pre>
     </DisclosureRow>
     {view !== null && <span role="status">{t(`stage.${view.stage}` as ScriptCutKey)}</span>}
-    {taskId !== undefined && <Button size="sm" onClick={() =>{  openReview(taskId) }}>{t('open')}</Button>}
+    {taskId !== undefined && <Button size="sm" onClick={() =>{  openReview(taskId) }}>{t(mode === 'trim' ? 'open.trim' : 'open')}</Button>}
   </div>
 }

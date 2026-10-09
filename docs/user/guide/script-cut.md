@@ -4,7 +4,7 @@ English | [中文](script-cut.zh.md)
 
 ## Summary
 
-Create a reference cut from one local video and a script, review each sentence against the source, and request a change in plain language. The final reference cut contains no captions or voice-over; the preview uses temporary captions and speech for review.
+Create a reference cut from one local video and a script, or remove pauses and retakes from spoken footage. Review the result against its source and request changes in plain language. Reference cuts contain no temporary captions or review voice; pause-trimmed cuts retain the original audio.
 
 ## Enable the workflow
 
@@ -19,11 +19,11 @@ Use a model that supports image input. The plugin supplies the current script-cu
 
 ## Create and review a cut
 
-Click the **Cut to script** chip in the composer, choose one video, write or paste the script after the draft, then send. Ordinary chat can start the same workflow with a video path and script; reuse an earlier source by saying so in chat.
+Click the **Cut to script** chip in the composer, choose one video, write or paste the script after the draft, then send. The model checks for spoken copy and selects a workflow from the transcript and script match; when speech is present without a transcript or does not match, it asks what to do. If you want only pauses removed, say to skip the spoken copy; the workflow then needs no script. Ordinary chat can start either workflow with a video path; reuse an earlier source by saying so in chat.
 
-The task reports indexing, timing, selection, rendering and review stages. Essential missing facts require a question; the normal flow produces a preview directly. The model reads timestamped images, selects actions and checks both the sentence and cut-point images before publishing.
+The task reports indexing, timing, selection, rendering and review stages. A direct pause-trimming request skips indexing and timing. The result keeps the original audio. When a retake is detected, the default later-take cut and first-take alternative appear in the same version. The review shows source and rendered durations, removed intervals and reasons, and each variant's cut-point image. The model reads every cut-point image before publication. Request a correction in chat with source-time `keep` or `drop` intervals.
 
-Open the right-sidebar review with **Open review** under the reply that handled the task, or from its tool card. Each sentence shows the selected action, reason and missing material. Rendering first aligns keywords that land more than 0.4 seconds from the voice by adjusting the selection, neighbouring cut points and speed within their limits. Remaining keyword timing offsets appear under the sentence; offsets over 0.7 seconds are marked because they block publication until recut or explained in the review notes, which appear under the version selector. The left player plays the delivered reference cut with a switchable review voice and captions. Play the sentence there, or the selected interval, action core and surrounding context in the source player. Other candidates expand on demand.
+For pick mode, open the right-sidebar review with **Open review** under the reply that handled the task, or from its tool card. Each sentence shows the selected action, reason and missing material. Rendering first aligns keywords that land more than 0.4 seconds from the voice by adjusting the selection, neighbouring cut points and speed within their limits. Remaining keyword timing offsets appear under the sentence; offsets over 0.7 seconds are marked because they block publication until recut or explained in the review notes, which appear under the version selector. The left player plays the delivered reference cut with a switchable review voice and captions. Play the sentence there, or the selected interval, action core and surrounding context in the source player. Other candidates expand on demand.
 
 Choose **Modify sentence**, then choose another action, a better script match, a longer clip or a shorter clip. Alternatively, choose **Use this clip** beside a candidate. Additional text is optional. Choose **Fill composer**, review the request and send it; task, base version and sentence are filled automatically. Resolve existing composer content before filling. The current video remains playable while the replacement is built. A failed or stopped attempt retains the current version and permits retry.
 
@@ -31,4 +31,4 @@ Choose an earlier version to compare it; **Restore this version** changes the cu
 
 ## Local execution limits
 
-One Host process owns each configured task root. Each task processes one modification at a time. Recent sources can be reused across the local operator’s sessions; review and modification remain session-owned. Refresh can reopen published results; restart interrupts unfinished calculations, which can be retried. [Runtime configuration](../../../packages/media/script-cut/README.md) owns source access and process budgets.
+One Host process owns each configured task root. Each task processes one modification at a time. Recent sources can be reused across the local operator’s sessions; review and modification remain session-owned. Refresh can reopen published results; restart interrupts unfinished calculations, which can be retried. Speech transcription uses Windows System.Speech; when speech has no transcript, the model asks before choosing a workflow. [Runtime configuration](../../../packages/media/script-cut/README.md) owns source access and process budgets.

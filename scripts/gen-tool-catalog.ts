@@ -200,7 +200,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     source: 'packages/media/tool-script-cut/src/index.ts',
     requires: ['ctx.tools', 'ctx.scriptCut'], writes: ['tool/call', 'tool/result'],
     async mount(ctx) { ctx.provide('scriptCut', {} as never); await ctx.plugin(ToolScriptCut) },
-    note: 'Selects source actions from timestamped images, renders isolated candidates, and publishes after machine checks and visual review.',
+    note: 'Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review.',
   },
   {
     pkg: '@deepseek-ai/dsh-plugin-manager',

@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Ask for a reference cut in ordinary chat or modify one sentence of a previous cut. The tool creates tasks, starts calculations, publishes reviewed candidates and restores earlier versions.
+Use one source video to select actions against a script or remove pauses and retakes from spoken footage. Review candidates and publish versioned results in DSH; trim variants share one version and retain the original audio.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ Ask for a reference cut in ordinary chat or modify one sentence of a previous cu
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the tool beside [script-cut](../script-cut/README.md) and background job controls. Use `create`, wait for its job, inspect timestamped images, then call `render`. Inspect both check images before `publish`, passing the returned `candidateVersion` as `version`. Existing cuts require `taskId`, `baseVersion` and `beatId` for rendering. `view` reads results, `restore` changes the current version, and `stop` cancels calculations.
+Mount the tool beside [script-cut](../script-cut/README.md) and background job controls. `create` defaults to `mode: 'pick'`, requires a script and starts indexing and timing; after its job completes, `probe` reports speech, optional rough transcription, script overlap and a `pick`, `trim` or `ask` recommendation. Ask the user when speech has no transcript or does not match the script. When the user explicitly requests pause trimming and says to skip the spoken copy, `create(mode: 'trim')` accepts no script and skips preparation. Call `trim` with `baseVersion` and optional retake, keep/drop interval, silence threshold or pause duration settings. The default retake result keeps the later take and places a first-take alternative in the same version. After the job completes, `inspect` returns `segmentsJson` and each cut-point image; use `read_image` on every image before publishing visual findings with `publish`. `keep` and `drop` require comma-separated, nonnegative source intervals whose end exceeds their start. `noiseDb` must be finite and at most 0; `pauseSeconds` must be finite and greater than 0. For pick mode, inspect timestamped source images and use `render`; review every returned check image before `publish`. Existing pick cuts require `taskId`, `baseVersion` and `beatId` for rendering. `view` reads results, `restore` changes the current version, and `stop` cancels calculations.
 
 -----
 
@@ -56,11 +56,11 @@ The Host retains task data; tool results retain a reopenable task identifier. Se
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-script-cut) owns the schema and instructions. Results carry task ids, job handles, candidate directories and versions, or structured published review data.
+The [tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-script-cut) owns the schema and instructions. Probe results carry speech intervals, optional transcript and overlap, and the workflow recommendation. Trim results carry a job handle or published variant metadata, retained intervals, removed intervals and reasons, cut-point image paths and download routes. Pick results carry task ids, candidate directories, EDL and review data.
 
 #### Token effect
 
-Context grows with script length, sentence count, review findings and requested changes.
+Context grows with script length, probe speech and transcript data, trim interval counts, review findings and requested changes.
 
 #### KV Cache effect
 
@@ -70,7 +70,7 @@ Requests and results append to session history without replacing earlier message
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The tool requires a live owning agent. The model must support image input to select and review actions. Publication records the model’s visual findings; operators review the delivered cut with review voice and captions, keyword timing offsets and disclosed gaps.
+- The tool requires a live owning agent. Pick mode requires image input for action selection and visual review; trim mode requires image input to inspect every cut-point sheet before publication. Windows uses System.Speech for rough transcription; other platforms report no transcript, so speech with unavailable transcription recommends asking the user. Pick output includes a separate review voice and captions; trim output keeps original audio and has no sentence-level edits or keyword-sync checks.
 
 -----
 

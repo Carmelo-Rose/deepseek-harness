@@ -8,7 +8,7 @@ kind: "package-reference"
 
 ## 概述
 
-在普通聊天中要求制作参考剪辑，或修改已有剪辑的一句。工具可创建任务、启动计算、发布已复核候选及恢复旧版。
+同一条素材可按文案选择动作，也可保留原声、剪掉口播中的停顿和重拍。你可以在 DSH 内复核候选并发布版本；去停顿变体共用一个版本且保留原声。
 
 ## 目录
 
@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用
 
-在 [script-cut](../script-cut/README.zh.md) 和后台任务控制旁挂载工具。先 `create`，等待任务完成，查看带时间码画面，再 `render`。发布前查看两张核对图，调用 `publish` 时将返回的 `candidateVersion` 传入 `version`。修改已有剪辑需带 `taskId`、`baseVersion`、`beatId`。`view` 读取结果，`restore` 恢复版本，`stop` 停止计算。
+在 [script-cut](../script-cut/README.zh.md) 和后台任务控制旁挂载工具。`create` 默认 `mode: 'pick'`，必须有文案并启动建档计时；等待 job 完成后，`probe` 返回说话区间、可选粗转写、文案重合度及 `pick`、`trim` 或 `ask` 建议。有人声但没有转写或与文案不符时先问用户。若用户明确说跳过口播文案、只剪停顿，`create(mode: 'trim')` 可不传文案，也不会启动预处理。调用 `trim` 时传入 `baseVersion`，并可选重拍策略、keep/drop 区间、静音阈值或停顿时长。默认保留后一遍，并在同一版本中加入留第一遍的变体。等待 job 完成后，`inspect` 返回 `segmentsJson` 和每个变体的切点图；必须用 `read_image` 查看全部图片，再通过 `publish` 提交画面复核结论。`keep` 和 `drop` 需使用逗号分隔的非负原片区间，且结束值必须大于起始值。`noiseDb` 必须是有限且不大于 0 的数；`pauseSeconds` 必须是有限正数。按文案模式要查看带时间码的素材图后调用 `render`，发布前查看返回的所有核对图。修改已有按文案剪辑需要带 `taskId`、`baseVersion` 和 `beatId`。`view` 读取结果，`restore` 恢复版本，`stop` 停止计算。
 
 -----
 
@@ -56,11 +56,11 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-[工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-script-cut) 定义工具字段和指令。结果包含任务标识、后台句柄、候选目录和版本，或结构化的已发布审片数据。
+[工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-script-cut) 定义工具字段和指令。probe 结果包含说话区间、可选转写与重合度，以及模式建议。去停顿结果包含后台句柄或已发布的变体数据、保留区间、剪掉区间及原因、切点图路径和下载路由。按文案模式结果包含任务标识、候选目录、EDL 和复核数据。
 
 #### Token 影响
 
-内容随文案、句子数量、复核结果与修改要求增长。
+内容随文案、probe 说话段与转写、去停顿区间数量、复核结果和修改要求增长。
 
 #### KV Cache 影响
 
@@ -70,7 +70,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 工具要求一个所属的活动 Agent。模型必须支持图片输入才能选段与复核。发布记录模型的画面复核结果，用户审看交付的参考剪辑（叠加审片配音和字幕）、关键词画面偏差及披露的缺口。
+- 工具要求一个所属的活动 Agent。按文案模式需要图片输入来选段和复核；去停顿模式需要图片输入，以便发布前查看每张切点图。Windows 使用 System.Speech 粗转写；其他平台没有转写，因此检测到人声但无法转写时建议询问用户。按文案产物包含单独的审片配音和字幕；去停顿产物保留原声，不支持逐句修改或关键词画面偏差检查。
 
 -----
 

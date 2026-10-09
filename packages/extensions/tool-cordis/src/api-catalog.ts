@@ -2259,8 +2259,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>',
         description: 'Create a task and import its video into persistent local storage.',
-        parameters: [{ name: 'request', description: 'video, script and explicit product roles.' }, { name: 'owner', description: 'session owning the task and background stages.' }, { name: 'signal', description: 'cancellation during intake.' }],
+        parameters: [{ name: 'request', description: 'video, optional workflow, and script and product roles required by pick mode.' }, { name: 'owner', description: 'session owning the task and background stages.' }, { name: 'signal', description: 'cancellation during intake.' }],
         returns: 'the new task id.',
+      },
+      {
+        signature: 'async probe(id: ScriptCutTaskId, owner: SessionId, signal: AbortSignal): Promise<ScriptCutProbe>',
+        description: 'Detect source speech and compare rough transcription with the task\'s script.',
+        parameters: [{ name: 'id', description: 'imported task whose source is analyzed.' }, { name: 'owner', description: 'owning session.' }, { name: 'signal', description: 'cancellation while probing.' }],
+        returns: 'speech intervals and a workflow recommendation; unavailable transcription with speech recommends asking.',
+      },
+      {
+        signature: 'async trim(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted>',
+        description: 'Trim source pauses and retakes into a fresh immutable candidate with original audio.',
+        parameters: [{ name: 'id', description: 'imported task or an existing trim task.' }, { name: 'baseVersion', description: 'current published version fence.' }, { name: 'request', description: 'optional calculator overrides; omitted values retain its defaults.' }, { name: 'owner', description: 'owning agent and background job owner.' }],
+        returns: 'background handle and the new candidate directory.',
       },
       {
         signature: 'async prepare(id: ScriptCutTaskId, owner: Agent): Promise<ScriptCutStarted>',
@@ -2277,8 +2289,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>',
         description: 'Return the task\'s exact draft or candidate documents and timestamped image paths.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'published version or current candidate; omitted selects the draft before first render.' }],
-        returns: 'calculator documents, shot log and inspection images.',
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'published version or candidate; omitted selects the pick draft or the latest trim candidate/result.' }],
+        returns: 'pick documents and source observations, or trim segments and cut-point images; unrelated fields are empty.',
       },
       {
         signature: 'async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId, signal: AbortSignal): Promise<string>',
@@ -2295,9 +2307,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>',
         description: 'Publish a machine-checked candidate after visual review of its available check images.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'candidate version actually inspected by the model.' }, { name: 'review', description: 'findings from sentence images and, for multiple sentences, cut-point images; every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.' }, { name: 'owner', description: 'owning session.' }],
+        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'candidate version actually inspected by the model.' }, { name: 'review', description: 'findings from trim cut-point images, or pick sentence images and multi-sentence cut-point images; every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.' }, { name: 'owner', description: 'owning session.' }],
         returns: 'the newly published review data.',
-        throws: ['when a must-fix keyword timing has no `#N 不修：<reason>` line; the candidate stays in review.'],
+        throws: ['when output files or visual review are missing, or a pick must-fix timing lacks its explanation; the candidate stays in review.'],
       },
       {
         signature: 'async restore(id: ScriptCutTaskId, version: number, baseVersion: number, owner: SessionId): Promise<ScriptCutView>',
@@ -2321,7 +2333,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>',
         description: 'Read published review data and task progress without changing version selection.',
         parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'optional published comparison version.' }],
-        returns: 'sentence ranges with voice intervals and keyword timing offsets, checks, media routes and available versions.',
+        returns: 'progress, available versions and media routes with pick sentences or trim variants and removed intervals.',
       },
     ],
   },
@@ -7637,15 +7649,31 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScriptCutCreateRequest',
-    declaration: 'export interface ScriptCutCreateRequest {\n    readonly sourcePath?: string;\n    readonly recentTask?: ScriptCutTaskId;\n    readonly script: string;\n    readonly states?: Readonly<Record<string, string>>;\n    readonly requirements?: string;\n}',
+    declaration: 'export interface ScriptCutCreateRequest {\n    readonly mode?: ScriptCutMode;\n    readonly sourcePath?: string;\n    readonly recentTask?: ScriptCutTaskId;\n    readonly script?: string;\n    readonly states?: Readonly<Record<string, string>>;\n    readonly requirements?: string;\n}',
   },
   {
     name: 'ScriptCutInspection',
-    declaration: 'export interface ScriptCutInspection {\n    readonly directory: string;\n    readonly edlJson: string;\n    readonly timingJson: string;\n    readonly selfcheckJson: string;\n    readonly shotlog: string;\n    readonly catalog: string[];\n    readonly checkImages: string[];\n}',
+    declaration: 'export interface ScriptCutInspection {\n    readonly mode: ScriptCutMode;\n    readonly directory: string;\n    readonly segmentsJson: string;\n    readonly edlJson: string;\n    readonly timingJson: string;\n    readonly selfcheckJson: string;\n    readonly shotlog: string;\n    readonly catalog: string[];\n    readonly checkImages: string[];\n}',
+  },
+  {
+    name: 'ScriptCutMode',
+    declaration: 'export type ScriptCutMode = \'pick\' | \'trim\';',
+  },
+  {
+    name: 'ScriptCutProbe',
+    declaration: 'export interface ScriptCutProbe {\n    readonly duration: number;\n    readonly talkRatio: number;\n    readonly speech: readonly (readonly [\n        number,\n        number\n    ])[];\n    readonly transcript: readonly string[] | null;\n    readonly overlap: number | null;\n    readonly recommendation: \'pick\' | \'trim\' | \'ask\';\n    readonly transcriptionAvailable: boolean;\n}',
   },
   {
     name: 'ScriptCutRecent',
     declaration: 'export interface ScriptCutRecent {\n    readonly id: ScriptCutTaskId;\n    readonly sourceName: string;\n    readonly script: string;\n    readonly currentVersion: number;\n    readonly stage: string;\n    readonly canReview: boolean;\n    readonly createdAt: string;\n    readonly sessionId: string;\n}',
+  },
+  {
+    name: 'ScriptCutRemoval',
+    declaration: 'export interface ScriptCutRemoval {\n    readonly from: number;\n    readonly to: number;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'ScriptCutRetake',
+    declaration: 'export type ScriptCutRetake = \'both\' | \'later\' | \'earlier\' | \'off\';',
   },
   {
     name: 'ScriptCutStarted',
@@ -7660,8 +7688,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScriptCutTaskId = Branded<\'ScriptCutTaskId\'>;',
   },
   {
+    name: 'ScriptCutTrimRequest',
+    declaration: 'export interface ScriptCutTrimRequest {\n    readonly retake?: ScriptCutRetake;\n    readonly keep?: string;\n    readonly drop?: string;\n    readonly noiseDb?: number;\n    readonly pauseSeconds?: number;\n}',
+  },
+  {
+    name: 'ScriptCutTrimResult',
+    declaration: 'export interface ScriptCutTrimResult {\n    readonly duration: number;\n    readonly transcriptionAvailable: boolean;\n    readonly retake: ScriptCutRetake;\n    readonly retakes: readonly {\n        readonly earlier: readonly [\n            number,\n            number\n        ];\n        readonly later: readonly [\n            number,\n            number\n        ];\n        readonly similarity: number;\n        readonly auto: boolean;\n    }[];\n    readonly variants: readonly {\n        readonly id: string;\n        readonly label: string;\n        readonly keep: \'later\' | \'earlier\' | \'off\';\n        readonly video: string;\n        readonly download: string;\n        readonly checkImage: string;\n        readonly segments: readonly (readonly [\n            number,\n            number\n        ])[];\n        readonly cuts: readonly ScriptCutRemoval[];\n        readonly length: number;\n        readonly rendered: number;\n    }[];\n}',
+  },
+  {
     name: 'ScriptCutView',
-    declaration: 'export interface ScriptCutView {\n    readonly id: ScriptCutTaskId;\n    readonly sourceName: string;\n    readonly source: string;\n    readonly script: string;\n    readonly stage: string;\n    readonly error: string;\n    readonly jobId: string | null;\n    readonly currentVersion: number;\n    readonly selectedVersion: number;\n    readonly versions: readonly {\n        readonly version: number;\n        readonly createdAt: string;\n        readonly review: string;\n    }[];\n    readonly beats: readonly ScriptCutBeat[];\n    readonly checks: readonly {\n        readonly level: string;\n        readonly check: string;\n        readonly detail: string;\n    }[];\n    readonly media: {\n        readonly cut: string;\n        readonly voice: string;\n        readonly sample: string;\n        readonly source: string;\n        readonly reference: string;\n        readonly report: string;\n        readonly edl: string;\n    };\n}',
+    declaration: 'export interface ScriptCutView {\n    readonly id: ScriptCutTaskId;\n    readonly mode: ScriptCutMode;\n    readonly trim: ScriptCutTrimResult | null;\n    readonly sourceName: string;\n    readonly source: string;\n    readonly script: string;\n    readonly stage: string;\n    readonly error: string;\n    readonly jobId: string | null;\n    readonly currentVersion: number;\n    readonly selectedVersion: number;\n    readonly versions: readonly {\n        readonly version: number;\n        readonly createdAt: string;\n        readonly review: string;\n    }[];\n    readonly beats: readonly ScriptCutBeat[];\n    readonly checks: readonly {\n        readonly level: string;\n        readonly check: string;\n        readonly detail: string;\n    }[];\n    readonly media: {\n        readonly cut: string;\n        readonly voice: string;\n        readonly sample: string;\n        readonly source: string;\n        readonly reference: string;\n        readonly report: string;\n        readonly edl: string;\n    };\n}',
   },
   {
     name: 'SearchFileMatches',

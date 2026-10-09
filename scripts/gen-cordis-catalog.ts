@@ -443,6 +443,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   Image2SplitPanelsValue: 'media.md',
   Image2Success: 'media.md',
   GrsaiModelStatusSnapshot: 'media.md',
+  ScriptCutProbe: 'media.md',
+  ScriptCutTrimRequest: 'media.md',
   UserMessage: 'session.md',
   ApiSessionAgentResult: 'session.md',
   PreStepDecision: 'core.md',
