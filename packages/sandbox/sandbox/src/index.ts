@@ -21,10 +21,13 @@ export {
 export type { EscalationApproval, EscalationApprover, EscalationOutcome, EscalationRequest } from './escalation.ts'
 export { canonicalPath, writableRoots } from './roots.ts'
 export {
+  collapseProgramRoots,
   discoverProgramRoots,
+  isLexicallyInsideProgram,
   isPathInsideProgram,
   programRoots,
   programRootsStrictlyInside,
+  targetInsideProgramRoots,
   workspaceOverlapsProgram,
 } from './program-roots.ts'
 

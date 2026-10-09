@@ -43,7 +43,7 @@ kind: "package-reference"
 
 ### 围栏行为
 
-有效模式来自调用会话的覆盖值或升级授权，两者都未生效时才回退到部署默认值。`read-only` 以结构化 `FS_SANDBOX_DENIED` 拒绝所有变更。`workspace-write` 只允许目标规范化后位于工作区根目录或平台临时区域（`/tmp`、`os.tmpdir()`）之下、且位于本进程 dsh 程序目录之外的变更——与 Seatbelt profile 授权的可写集合相同，并带上这一排除。`danger-full-access` 不加围栏直接委托。
+有效模式来自调用会话的覆盖值或升级授权，两者都未生效时才回退到部署默认值。`read-only` 以结构化 `FS_SANDBOX_DENIED` 拒绝所有变更。`workspace-write` 只允许目标规范化后位于工作区根目录或平台临时区域（`/tmp`、`os.tmpdir()`）之下、且位于本进程 dsh 程序目录之外的变更。程序目录先按路径前缀比较。位于同一个 `.pnpm` store 下的目录按该 store 判断，因此该围栏也会拒绝 store 的其余部分；Seatbelt 仍逐个列出程序目录。`danger-full-access` 不加围栏直接委托。
 
 ### 可观察的成功与失败
 
@@ -72,7 +72,7 @@ kind: "package-reference"
 
 ### 变更如何被围栏
 
-每次变更先解析按调用策略（`danger-full-access` 原样返回调用方目标；`read-only` 抛出 `FS_SANDBOX_DENIED`），`workspace-write` 则立即重新规范化目标，并要求它位于由唯一的 `writableRoots` 函数派生的某个可写根之下，且不在本进程的 dsh 程序目录内——与 Seatbelt profile 授权的集合相同，因此 fs 围栏与 bash runner 不会漂移。被变更的正是这个新目标，因此工具解析后被替换的符号链接祖先也会被发现。
+每次变更先解析按调用策略（`danger-full-access` 原样返回调用方目标；`read-only` 抛出 `FS_SANDBOX_DENIED`），`workspace-write` 则立即重新规范化目标，并要求它位于由唯一的 `writableRoots` 函数派生的某个可写根之下，且不在本进程的 dsh 程序目录内。排除先比较路径前缀，只对合并后的根做文件系统身份比较。位于同一个 `.pnpm` store 下的根共用该 store，仍覆盖每个原来的程序目录；Seatbelt 保持每个目录一条。被变更的正是这个新目标，因此工具解析后被替换的符号链接祖先也会被发现。
 
 ### 威胁模型
 

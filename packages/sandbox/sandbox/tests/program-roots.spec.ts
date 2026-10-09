@@ -9,10 +9,13 @@ import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  collapseProgramRoots,
   discoverProgramRoots,
+  isLexicallyInsideProgram,
   isPathInsideProgram,
   programRoots,
   programRootsStrictlyInside,
+  targetInsideProgramRoots,
   workspaceOverlapsProgram,
 } from '@deepseek-ai/dsh-sandbox'
 
@@ -111,6 +114,7 @@ describe('discoverProgramRoots', () => {
   it('keeps an unreadable scope directory when its children cannot be listed', () => {
     const root = tempDir()
     const scope = join(root, 'node_modules', '@deepseek-ai')
+    mkdirSync(join(root, 'node_modules'), { recursive: true })
     writeFileSync(scope, 'not-a-directory')
     expect(discoverProgramRoots(join(scope, 'dsh-sandbox', 'index.js'))).toEqual([realpathSync.native(scope)])
   })
@@ -165,6 +169,67 @@ describe('program path predicates', () => {
       expect(workspaceOverlapsProgram('/OPT', roots)).toBe(true)
       expect(programRootsStrictlyInside('/OPT/DSH', roots)).toEqual(['/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox'])
       expect(programRootsStrictlyInside('/opt/dsh', ['/OPT/DSH'])).toEqual([])
+    } finally {
+      platform.mockRestore()
+    }
+  })
+})
+
+describe('collapsed program roots', () => {
+  const store = '/proj/node_modules/.pnpm'
+  const packages = [
+    `${store}/a/node_modules/@deepseek-ai/dsh-a`,
+    `${store}/b/node_modules/@deepseek-ai/dsh-b`,
+    `${store}/c/node_modules/@deepseek-ai/dsh-c`,
+  ]
+  const scope = '/proj/node_modules/@deepseek-ai'
+  const external = '/store/dsh-sandbox'
+
+  it('merges one .pnpm store, drops nested roots, and still covers every original package', () => {
+    const realpath = vi.spyOn(realpathSync, 'native')
+    const collapsed = collapseProgramRoots([...packages, `${scope}/dsh-a`, scope, external, `${store}/a/node_modules/@deepseek-ai/dsh-a`])
+    expect(realpath).not.toHaveBeenCalled()
+    realpath.mockRestore()
+    expect(collapsed).toEqual([store, scope, external])
+    for (const root of packages) {
+      expect(isLexicallyInsideProgram(`${root}/src/index.js`, collapsed)).toBe(true)
+    }
+    expect(isLexicallyInsideProgram(`${scope}/dsh-a/src/index.js`, collapsed)).toBe(true)
+    expect(isLexicallyInsideProgram(`${external}/src/index.js`, collapsed)).toBe(true)
+    expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm-extra/file', collapsed)).toBe(false)
+    expect(isLexicallyInsideProgram('/elsewhere/file', collapsed)).toBe(false)
+  })
+
+  it('keeps distinct .pnpm stores and does not stat while comparing prefixes', async () => {
+    const other = '/other/node_modules/.pnpm'
+    const collapsed = collapseProgramRoots([`${store}/a/dsh-a`, `${other}/b/dsh-b`])
+    expect(collapsed).toEqual([store, other])
+    const sameDirectory = vi.fn(async (_targetKey: string, _root: string) => false)
+    await expect(targetInsideProgramRoots(`${packages[0]}/src/index.js`, packages, sameDirectory)).resolves.toBe(true)
+    expect(sameDirectory).not.toHaveBeenCalled()
+    sameDirectory.mockResolvedValue(false)
+    await expect(targetInsideProgramRoots('/elsewhere/file', packages, sameDirectory)).resolves.toBe(false)
+    expect(sameDirectory).toHaveBeenCalledTimes(1)
+    sameDirectory.mockReset()
+    sameDirectory.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await expect(targetInsideProgramRoots('/elsewhere/file', [external, '/opt/other'], sameDirectory)).resolves.toBe(true)
+    expect(sameDirectory).toHaveBeenCalledTimes(2)
+    await expect(targetInsideProgramRoots('/elsewhere/file', [], sameDirectory)).resolves.toBe(false)
+  })
+
+  it('folds a .pnpm store on Windows, including a differently cased copy', () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const upper = '/PROJ/node_modules/.PNPM'
+      const collapsed = collapseProgramRoots([
+        `${upper}/a/node_modules/@deepseek-ai/dsh-a`,
+        '/proj/node_modules/.pnpm/b/dsh-b',
+        '/PROJ/node_modules/@deepseek-ai',
+        '/proj/node_modules/@deepseek-ai/dsh-a',
+      ])
+      expect(collapsed).toEqual([upper, '/PROJ/node_modules/@deepseek-ai'])
+      expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm/a/file', collapsed)).toBe(true)
+      expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm-extra/file', collapsed)).toBe(false)
     } finally {
       platform.mockRestore()
     }

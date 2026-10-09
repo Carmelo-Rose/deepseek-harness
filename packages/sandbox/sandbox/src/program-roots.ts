@@ -87,6 +87,60 @@ export function programRootsStrictlyInside(root: string, roots: readonly string[
   return roots.filter(program => isLexicallyInside(program, canonicalRoot) && !sameLexicalPath(program, canonicalRoot))
 }
 
+/**
+ * Whether `path` is a program directory or a descendant, compared as text.
+ * Does not resolve symlinks or stat the filesystem.
+ * @param path - a canonical path, compared as given.
+ * @param roots - canonical program directories.
+ * @returns true when `path` equals a root or uses it as a directory prefix.
+ */
+export function isLexicallyInsideProgram(path: string, roots: readonly string[]): boolean {
+  return roots.some(root => isLexicallyInside(path, root))
+}
+
+/**
+ * Collapse program directories for a containment check. A directory under a
+ * `.pnpm` store is replaced by that store, and a directory lexically inside
+ * another collapsed root is dropped. Every original root stays covered.
+ * @param roots - canonical program directories.
+ * @returns the collapsed directories, without resolving them.
+ */
+export function collapseProgramRoots(roots: readonly string[]): readonly string[] {
+  const chosen: string[] = []
+  const seen = new Set<string>()
+  for (const root of roots) {
+    const next = pnpmStoreAncestor(root) ?? root
+    const key = pathKey(next)
+    if (seen.has(key)) continue
+    seen.add(key)
+    chosen.push(next)
+  }
+  return chosen.filter(root => !chosen.some(other => isStrictlyLexicallyInside(root, other)))
+}
+
+/**
+ * Whether `targetKey` is inside a program directory. The prefix check handles
+ * the common path. `sameDirectory` runs only after every prefix misses, and
+ * only against {@link collapseProgramRoots}, so an alias of a covered
+ * directory is still refused.
+ * @param targetKey - canonical target path.
+ * @param roots - program directories from {@link programRoots}.
+ * @param sameDirectory - identity comparison for one collapsed root.
+ * @returns true when a prefix matches or `sameDirectory` matches.
+ */
+export async function targetInsideProgramRoots(
+  targetKey: string,
+  roots: readonly string[],
+  sameDirectory: (targetKey: string, root: string) => Promise<boolean>,
+): Promise<boolean> {
+  const collapsed = collapseProgramRoots(roots)
+  if (isLexicallyInsideProgram(targetKey, collapsed)) return true
+  for (const root of collapsed) {
+    if (await sameDirectory(targetKey, root)) return true
+  }
+  return false
+}
+
 function collectInstalledScopes(start: string, roots: Set<string>): void {
   const parts = start.split(sep)
   for (let index = 0; index < parts.length; index += 1) {
@@ -157,6 +211,25 @@ function readPackageName(dir: string): string | undefined {
 
 function absoluteFromParts(parts: string[]): string {
   return parts.join(sep)
+}
+
+function pnpmStoreAncestor(root: string): string | undefined {
+  const parts = root.split(sep)
+  const index = parts.findIndex(part => isPnpmSegment(part))
+  if (index < 0) return undefined
+  return absoluteFromParts(parts.slice(0, index + 1))
+}
+
+function isPnpmSegment(part: string): boolean {
+  return process.platform === 'win32' ? part.toLowerCase() === '.pnpm' : part === '.pnpm'
+}
+
+function pathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
+}
+
+function isStrictlyLexicallyInside(path: string, root: string): boolean {
+  return isLexicallyInside(path, root) && !sameLexicalPath(path, root)
 }
 
 function isLexicallyInside(path: string, root: string): boolean {
