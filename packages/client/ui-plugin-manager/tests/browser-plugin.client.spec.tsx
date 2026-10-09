@@ -20,6 +20,8 @@ usePinnedBrowserLanguages('zh-CN')
 afterEach(cleanup)
 
 async function bench() {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
+  onTestFinished(() => { vi.unstubAllGlobals() })
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(SlotRegistry).await()
@@ -126,6 +128,7 @@ describe('ui-plugin-manager browser plugin', () => {
     declare(b.slots)
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
+    await vi.waitFor(() => { expect(b.slots.entries('sidebar.panellist')).toHaveLength(1) })
 
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
     expect(b.selectPanel).toHaveBeenCalledWith(PANEL_ID)
@@ -200,5 +203,45 @@ describe('ui-plugin-manager browser plugin', () => {
     b.remote.emit('plugin-manager/changed', [{ reason: 'install' }])
     await Promise.resolve()
     expect(b.list).toHaveBeenCalledTimes(3)
+  })
+
+  it('shows the entry only for an authenticated Gateway administrator and fails closed on identity errors', async () => {
+    const b = await bench()
+    declare(b.slots)
+    const fetcher = vi.mocked(fetch)
+    fetcher.mockReset()
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ gateway: true }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }))
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'alice', console: true }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }))
+    const fiber = b.ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    await vi.waitFor(() => { expect(b.slots.entries('sidebar.panellist')).toHaveLength(1) })
+    expect(b.slots.entries('sidebar.panellist')).toHaveLength(1)
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['__gw/status', '__gw/whoami'])
+    await fiber.dispose()
+
+    fetcher.mockReset()
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ gateway: true }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }))
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'bob', console: false }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }))
+    const memberFiber = b.ctx.plugin({ inject: [...inject], apply })
+    await memberFiber.await()
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+    expect(b.slots.entries('sidebar.panellist')).toHaveLength(0)
+    await memberFiber.dispose()
+
+    fetcher.mockReset()
+    fetcher.mockRejectedValueOnce(new Error('Gateway unavailable'))
+    const failedFiber = b.ctx.plugin({ inject: [...inject], apply })
+    await failedFiber.await()
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(1) })
+    expect(b.slots.entries('sidebar.panellist')).toHaveLength(0)
+    await failedFiber.dispose()
   })
 })

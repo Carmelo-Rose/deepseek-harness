@@ -24,6 +24,7 @@ import { PluginManagerPage } from './PluginManagerPage.tsx'
 import { PluginRefreshToast, type PluginRefreshToastFace } from './PluginRefreshToast.tsx'
 import { PluginsPanelIcon } from './PluginsPanelIcon.tsx'
 import { configLedgerSource } from './config-ledger.ts'
+import { canShowPluginPanel } from './gateway-access.ts'
 import { PluginManagerController } from './manager-store.ts'
 import { en, zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore } from './navigation-store.ts'
@@ -138,12 +139,22 @@ export function apply(ctx: ClientContext): void {
     })
     yield () => { void disposeNavigation() }
   })
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist',
-    id: PANEL_ID,
-    order: 0,
-    label: () => t('panel'),
-    locale: NS,
-  }, PluginsPanelIcon))
+  ctx.slots.inject('sidebar.panellist', () => {
+    const controller = new AbortController()
+    let disposed = false
+    let disposeEntry = (): void => {}
+    void canShowPluginPanel(controller.signal).then(allowed => {
+      if (allowed && !disposed) {
+        disposeEntry = ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: 0,
+          label: () => t('panel'),
+          locale: NS,
+        }, PluginsPanelIcon)
+      }
+    })
+    return () => { disposed = true; controller.abort(); disposeEntry() }
+  })
 
 }
