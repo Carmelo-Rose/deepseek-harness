@@ -646,7 +646,7 @@ Source: [`packages/compaction/compaction-image-offload/src/projection.ts:25`](..
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:618`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:638`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -660,7 +660,7 @@ Source: [`packages/media/image2-mode/src/types.ts:618`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:613`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:633`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -674,7 +674,7 @@ Source: [`packages/media/image2-mode/src/types.ts:613`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:608`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:628`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -688,7 +688,7 @@ Source: [`packages/media/image2-mode/src/types.ts:608`](../packages/media/image2
 'image2/split': Image2SplitEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:623`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:643`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 
@@ -4333,7 +4333,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:403`](../packages/media/image
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-Sources: [`packages/media/image2-mode/src/types.ts:579`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:599`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4510,7 +4510,7 @@ Array of [`Image2ReferenceModelResult`](#persistence-type-sha256-e71a76ca82a6783
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-Sources: [`packages/media/image2-mode/src/types.ts:591`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:611`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

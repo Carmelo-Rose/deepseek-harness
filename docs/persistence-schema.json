@@ -29405,7 +29405,7 @@
         "packages/media/image2-mode/src/types.ts#Image2PanelBox"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:579"
+        "packages/media/image2-mode/src/types.ts:599"
       ]
     },
     {
@@ -29535,7 +29535,7 @@
         "packages/media/image2-mode/src/types.ts#Image2SplitEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:591"
+        "packages/media/image2-mode/src/types.ts:611"
       ]
     },
     {
