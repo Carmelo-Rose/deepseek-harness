@@ -182,6 +182,31 @@ it('requires hashes for every referenced preview and fixed image', async () => {
   await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('unverified template asset')
 })
 
+it('refuses unverified parameter artwork, mismatched image sizes, and out-of-page value columns', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-artwork-'))
+  await cp(join(templates, 'scarf-universal-v1'), root, { recursive: true })
+  const template = await loadProductTemplate(root)
+  const artwork = template.detail!.parameterPage!.artwork!
+  for (const [invalid, reason] of [
+    [{ ...artwork, asset: 'preview.jpg' }, 'artwork size differs'],
+    [{ ...artwork, layout: { ...artwork.layout, left: 700 } }, 'value area exceeds'],
+    [{ ...artwork, layout: { ...artwork.layout, top: 600 } }, 'value area exceeds'],
+    [{ ...artwork, layout: { ...artwork.layout, fontSize: 50 } }, 'value area exceeds'],
+  ] as const) {
+    await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
+      detail: { ...template.detail, parameterPage: { alwaysPresent: true, artwork: invalid } },
+    }) + '\n')
+    await writeFile(join(root, 'manifest.json'), JSON.stringify(await computeTemplateManifest(root)))
+    await expect(validateTemplateBundle(root, 'scarf-universal-v1')).rejects.toThrow(reason)
+  }
+  await writeFile(join(root, 'template.json'), JSON.stringify(template) + '\n')
+  const manifest = await computeTemplateManifest(root)
+  const files = { ...manifest.files }
+  delete files['parameter-10.png']
+  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, files }))
+  await expect(validateTemplateBundle(root, 'scarf-universal-v1')).rejects.toThrow('unverified template asset parameter-10.png')
+})
+
 it('keeps successful information pages when a sibling page fails and retries without paid calls', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-layout-'))
   const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))

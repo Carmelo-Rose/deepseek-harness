@@ -171,11 +171,11 @@
   en: ddfbda3fff55f5c3
   zh: ddfbda3fff55f5c3
 /session-persistence-event-catalog/events/productpipeline/productpipeline-job-end-log-only:
-  en: d18f6f21b262c56d
-  zh: 1d07b07a64b8e74c
+  en: 3ddd795158c5fbe7
+  zh: dfe3306d11028613
 /session-persistence-event-catalog/events/productpipeline/productpipeline-job-start-log-only:
-  en: 88a7f9b279aa818a
-  zh: add6223bdd1680ba
+  en: fd5a31045f5b2974
+  zh: 8baebe4240eac84a
 /session-persistence-event-catalog/events/request:
   en: a8df82440ebdf5f8
   zh: a8df82440ebdf5f8
@@ -1392,14 +1392,14 @@
   en: c3eefb59d32b45d3
   zh: 152c395bcc4783e9
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobendeventdata:
-  en: 7250741548319c88
-  zh: 860bb228a003feef
+  en: a94d4ecf4ba85796
+  zh: 99b944f93a8c4521
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobstarteventdata:
-  en: 45694b41ff62bd6a
-  zh: 64e81eca91718dc9
+  en: f973323fe5b55b22
+  zh: a08ea5e805b38437
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobstatus:
-  en: 8b336e2ae1d84722
-  zh: 2f23866d9e86e2c3
+  en: 36bbf58ae02550dd
+  zh: f85aca2505618ec0
 /session-persistence-event-catalog/resolved-persistence-types/ptcdispatcheventdata:
   en: 78e72b973fe1c580
   zh: 9947fbdb2ad284d8

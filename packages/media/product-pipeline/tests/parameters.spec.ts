@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
@@ -62,4 +63,52 @@ it('reserves all five parameter rows for a retained card, including missing valu
   expect(partial.ok && partial.rows.map(row => row.baseline)).toEqual([162, 206, 250, 294, 338])
   expect(layoutProductParameters({ ...EMPTY_PRODUCT_PARAMETERS, material: '棉'.repeat(1000) }, 790, 730, true))
     .toEqual({ ok: false, field: 'material' })
+})
+
+it('changes only the five value regions over the original scarf parameter artwork', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-parameter-artwork-'))
+  roots.push(root)
+  const templateRoot = fileURLToPath(new URL('../templates/scarf-universal-v1/', import.meta.url))
+  const template = await loadProductTemplate(templateRoot)
+  const artwork = template.detail!.parameterPage!.artwork!
+  const background = await readFile(join(templateRoot, artwork.asset))
+  const reference = await sharp(background).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+  const output = join(root, 'page.jpg')
+  const parameters = { code: '123', brand: 'baoluo', name: 'baoluo围巾', material: '商品材质', size: '商品尺寸' }
+  await renderParameterPage(parameters, 790, 730, output, true, { background, layout: artwork.layout })
+  const actual = await sharp(output).removeAlpha().raw().toBuffer()
+  const expected = await sharp(reference).removeAlpha().raw().toBuffer()
+  for (let y = 0; y < 730; y++) {
+    for (let x = 0; x < 790; x++) {
+      if (x >= 464 && x < 712 && y >= 240 && y < 464) continue
+      const pixel = (y * 790 + x) * 3
+      if (!actual.subarray(pixel, pixel + 3).equals(expected.subarray(pixel, pixel + 3))) {
+        throw new Error(`Parameter card changed outside the value area at ${x},${y}`)
+      }
+    }
+  }
+  for (let index = 0; index < 5; index++) {
+    const text = await sharp(output).extract({ left: 470, top: 245 + index * 43, width: 240, height: 43 }).raw().toBuffer()
+    expect([...text].some(channel => channel < 100)).toBe(true)
+  }
+  const regions = { title: { left: 260, top: 120, width: 250, height: 65 },
+    labels: { left: 150, top: 240, width: 140, height: 215 },
+    note: { left: 90, top: 535, width: 615, height: 90 } }
+  const snapshot: Record<string, string> = {}
+  for (const [name, region] of Object.entries(regions)) {
+    const pixels = await sharp(output).extract(region).raw().toBuffer()
+    snapshot[name] = createHash('sha256').update(pixels).digest('hex')
+  }
+  expect(`${JSON.stringify(snapshot, null, 2)}\n`)
+    .toBe(await readFile(new URL('expected/scarf-parameter-artwork.expected.json', import.meta.url), 'utf8'))
+  await renderParameterPage(EMPTY_PRODUCT_PARAMETERS, 790, 730, output, true, { background, layout: artwork.layout })
+  const blank = await sharp(output).extract({ left: 470, top: 245, width: 240, height: 215 }).raw().toBuffer()
+  expect([...blank].every(channel => channel > 235)).toBe(true)
+  expect(layoutProductParameters(parameters, 790, 730, true, artwork.layout).ok).toBe(true)
+  const sample = { code: 'MINISO-62512034', brand: '名创优品', name: '日系氛围围巾', material: '100%聚酯纤维', size: '180cm*38cm' }
+  await renderParameterPage(sample, 790, 730, output, true, { background, layout: artwork.layout })
+  for (const code of ['a\nb', '长'.repeat(20)]) {
+    await expect(renderParameterPage({ ...parameters, code }, 790, 730, output, true, { background, layout: artwork.layout }))
+      .rejects.toThrow('code exceeds page capacity')
+  }
 })

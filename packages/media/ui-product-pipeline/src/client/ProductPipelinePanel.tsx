@@ -159,7 +159,7 @@ export function ProductPipelinePanel({
   const parameterLayout = parameterPage !== undefined && parameterDraft?.relativePath === path
     && parameterDraft.ready && (alwaysPresent || parameterDraft.enabled)
     ? layoutProductParameters(normalizeProductParameters(parameterDraft.parameters),
-      parameterPage.width, parameterPage.height, alwaysPresent) : null
+      parameterPage.width, parameterPage.height, alwaysPresent, parameterPage.layout) : null
   const overflowField = parameterLayout !== null && !parameterLayout.ok ? parameterLayout.field : null
   const activeFolder = browsePath?.includes('/') ? browsePath : null
   useEffect(() => {

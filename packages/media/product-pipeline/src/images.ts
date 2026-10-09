@@ -189,7 +189,7 @@ export async function runImagesBranch(input: {
   const parameterPage = allSlots.find(slot => slot[3] === 'parameters')
   if (parameterPage !== undefined) {
     const layout = layoutProductParameters(input.parameters ?? EMPTY_PRODUCT_PARAMETERS, parameterPage[1], parameterPage[2],
-      input.template.detail?.parameterPage?.alwaysPresent === true)
+      input.template.detail?.parameterPage?.alwaysPresent === true, input.template.detail?.parameterPage?.artwork?.layout)
     if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   }
   const paid = allSlots.filter(slot => slot[3] === 'model')
@@ -428,7 +428,9 @@ async function renderCompositedSlot(
   if (kind === 'parameters') {
     const keepEmptyRows = template.detail?.parameterPage?.alwaysPresent === true
     if (parameters === undefined && !keepEmptyRows) throw new Error('product-pipeline: missing parameter snapshot')
-    await renderParameterPage(parameters ?? EMPTY_PRODUCT_PARAMETERS, width, height, output, keepEmptyRows)
+    const artwork = template.detail?.parameterPage?.artwork
+    await renderParameterPage(parameters ?? EMPTY_PRODUCT_PARAMETERS, width, height, output, keepEmptyRows,
+      artwork === undefined ? undefined : { background: await readFile(path.join(templateRoot, artwork.asset)), layout: artwork.layout })
     return
   }
   if (kind === 'fixed') {

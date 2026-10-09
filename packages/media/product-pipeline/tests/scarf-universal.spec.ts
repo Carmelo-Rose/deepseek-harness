@@ -104,7 +104,7 @@ it('verifies the stable ten-page bundle, source map, assets, roles, catalog, and
   expect(template.detail?.slots.map(([id, width, height, kind]) => [id, width, height, kind]))
     .toEqual(slotHeights.map((height, index) => [String(index + 1).padStart(2, '0'), 790, height,
       index === 9 ? 'parameters' : 'model']))
-  expect(template.detail?.parameterPage).toEqual({ alwaysPresent: true })
+  expect(template.detail?.parameterPage).toMatchObject({ alwaysPresent: true, artwork: { asset: 'parameter-10.png' } })
   expect(template.supportedRanges).toEqual(['images'])
   expect(() => { assertTemplateServesRange(template, templateId, 'main-sku') }).toThrow('does not serve')
   expect(() => { assertTemplateServesRange(template, templateId, 'all') }).toThrow('does not serve')
@@ -201,7 +201,7 @@ it('keeps a blank and a partial parameter page without invoking the image vendor
   expect(blank.failedSlots).toEqual([])
   expect(await sharp(await readFile(join(images, 'blank_10.jpg'))).metadata()).toMatchObject({ width: 790, height: 730, format: 'jpeg' })
   const blankValues = await sharp(await readFile(join(images, 'blank_10.jpg')))
-    .extract({ left: 420, top: 132, width: 300, height: 48 }).raw().toBuffer()
+    .extract({ left: 470, top: 245, width: 240, height: 215 }).raw().toBuffer()
   expect([...blankValues].every(channel => channel > 235)).toBe(true)
   expect(layoutProductParameters(EMPTY_PRODUCT_PARAMETERS, 790, 730, true))
     .toMatchObject({ ok: true, rows: [{ field: 'code' }, { field: 'brand' }, { field: 'name' }, { field: 'material' }, { field: 'size' }] })
@@ -218,7 +218,7 @@ it('keeps a blank and a partial parameter page without invoking the image vendor
   expect(renderedPartial.records.map(record => record.slot)).toContain('10')
   expect(renderedPartial.failedSlots).toEqual([])
   const partialValues = await sharp(await readFile(join(images, 'partial_10.jpg')))
-    .extract({ left: 420, top: 132, width: 300, height: 48 }).raw().toBuffer()
+    .extract({ left: 470, top: 245, width: 240, height: 43 }).raw().toBuffer()
   expect([...partialValues].some(channel => channel < 100)).toBe(true)
   expect(layoutProductParameters(partial, 790, 730, true))
     .toMatchObject({ ok: true, rows: [{ field: 'code', lines: ['SKU-002'] }, { field: 'brand', lines: [''] },

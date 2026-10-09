@@ -2,7 +2,7 @@
  * Browser-safe parameter normalization and conservative text layout shared by the form and renderer.
  * @module @deepseek-ai/dsh-product-pipeline/parameters
  */
-import type { ProductParameters } from './types.ts'
+import type { ProductParameterLayout, ProductParameters } from './types.ts'
 
 /** Parameter row order used by the form and image. */
 export const PRODUCT_PARAMETER_FIELDS = ['code', 'brand', 'name', 'material', 'size'] as const
@@ -45,16 +45,26 @@ export interface ProductParameterRow {
  * @param width - template page width.
  * @param height - template page height.
  * @param keepEmptyRows - reserve all five rows, including blank values.
+ * @param fixed - fixed value column; each field must fit its original single row.
  * @returns rows, or the first field that cannot fit; no text is truncated.
  */
-export function layoutProductParameters(value: ProductParameters, width: number, height: number, keepEmptyRows = false):
+export function layoutProductParameters(
+  value: ProductParameters, width: number, height: number, keepEmptyRows = false, fixed?: ProductParameterLayout,
+):
   { readonly ok: true; readonly rows: readonly ProductParameterRow[] }
   | { readonly ok: false; readonly field: typeof PRODUCT_PARAMETER_FIELDS[number] } {
   const rows: ProductParameterRow[] = []
   let baseline = 162
   const bottom = height * 790 / width - 138
-  for (const field of PRODUCT_PARAMETER_FIELDS) {
+  for (const [index, field] of PRODUCT_PARAMETER_FIELDS.entries()) {
     const text = value[field].trim()
+    if (fixed !== undefined) {
+      let units = 0
+      for (const char of text) units += /[\x20-\x7e]/u.test(char) ? 0.55 : 1
+      if (text.includes('\n') || units * fixed.fontSize > fixed.width) return { ok: false, field }
+      rows.push({ field, lines: [text], baseline: fixed.top + fixed.fontSize + index * fixed.rowHeight })
+      continue
+    }
     if (text === '' && !keepEmptyRows) continue
     const lines: string[] = []
     for (const paragraph of text.split('\n')) {

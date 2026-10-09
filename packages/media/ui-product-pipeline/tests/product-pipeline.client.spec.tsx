@@ -957,7 +957,8 @@ const PARAMETER_TEMPLATES: readonly ProductTemplateChoice[] = [{
 const REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
   ...TEMPLATES[2]!, workflowId: 'scarf-universal-v1',
   name: { zh: '围巾通用模板', en: 'Universal scarf' },
-  parameterPage: { width: 790, height: 681, alwaysPresent: true },
+  parameterPage: { width: 790, height: 730, alwaysPresent: true,
+    layout: { left: 470, top: 245, width: 240, rowHeight: 43, fontSize: 28 } },
 }
 const SMALL_REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
   ...REQUIRED_PARAMETER_TEMPLATE, parameterPage: { width: 790, height: 150, alwaysPresent: true },
@@ -1103,6 +1104,21 @@ it('reserves blank rows when checking a required page against its template capac
 
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「商品编号」内容超出参数页容量，请缩短填写内容')
   expect(fill().hasAttribute('disabled')).toBe(true)
+})
+
+it('keeps entered facts inside the template artwork rows before allowing submission', async () => {
+  renderChip({ seed: { ...parameterSeed, workflowId: REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [REQUIRED_PARAMETER_TEMPLATE] })
+  await openParameterEditor()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() => { expect(material.disabled).toBe(false) })
+  for (const value of ['棉\n聚酯纤维', '棉'.repeat(20)]) {
+    fireEvent.change(material, { target: { value } })
+    await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(true) })
+    expect(screen.getByRole('alert').textContent).toContain('商品材质')
+  }
+  fireEvent.change(material, { target: { value: '100%聚酯纤维' } })
+  await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(false) })
 })
 
 it('keeps an optional page disabled when switching through a required template', async () => {

@@ -117,6 +117,10 @@ it('summarizes product facts, preserves editor values and copies only the curren
   for (const field of ['Product code', 'Brand', 'Product name', 'Material', 'Size']) {
     await page.getByLabel(field, { exact: true }).fill('')
   }
+  await page.getByLabel('Material', { exact: true }).fill('Cotton\nPolyester')
+  await expect.poll(() => page.getByRole('button', { name: 'Fill the composer', exact: true }).isEnabled()).toBe(false)
+  expect(await page.getByRole('alert').textContent()).toContain('Material')
+  await page.getByLabel('Material', { exact: true }).fill('')
   await compareOrRefreshGolden(join(expected, 'scarf-parameters.expected.md'),
     await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode())
   await page.screenshot({ path: join(evidence, 'scarf-parameters.png'), animations: 'disabled' })
