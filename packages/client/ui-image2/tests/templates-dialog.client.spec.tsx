@@ -116,6 +116,32 @@ describe('Image2TemplateTrack', () => {
     expect(scrollBy).toHaveBeenCalledWith({ left: -176, behavior: 'smooth' })
   })
 
+  it('keeps the previous arrow and left fade off at the padding/snap resting inset', async () => {
+    render(
+      <Image2TemplateTrack
+        cards={cards}
+        activeId={null}
+        onApply={vi.fn()}
+        onReorder={vi.fn()}
+        loadImage={verbsOf().loadImage}
+        label="生成模板"
+        t={t}
+      />,
+    )
+    const track = screen.getByRole('group', { name: '生成模板' }) as HTMLDivElement
+    const prev = screen.getByRole('button', { name: '向左查看更多模板' })
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 200 })
+    Object.defineProperty(track, 'scrollWidth', { configurable: true, value: 800 })
+    // First paint with 2px inline padding + snap-start can settle here.
+    Object.defineProperty(track, 'scrollLeft', { configurable: true, writable: true, value: 2 })
+    fireEvent.scroll(track)
+    await waitFor(() => {
+      expect(track.parentElement?.getAttribute('data-can-prev')).toBeNull()
+      expect(track.parentElement?.getAttribute('data-can-next')).toBe('true')
+    })
+    expect(prev).toBeDisabled()
+  })
+
   it('applies the card from Enter or Space, and ignores a click left over from a drag', () => {
     const onApply = vi.fn()
     render(

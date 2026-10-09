@@ -12,6 +12,9 @@
   display: flex;
   gap: 8px;
   padding: 4px 2px 8px;
+  /* Keep snap targets aligned with the inline padding so the first paint does
+     not leave a phantom left-scroll inset that would show the prev fade. */
+  scroll-padding-inline: 2px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: none;

@@ -13,6 +13,13 @@ import css from './Image2Templates.module.css'
 
 /** How far one arrow click advances the inspiration-template track. */
 const TRACK_SCROLL_STEP = 176
+/**
+ * Ignore the track's own horizontal padding / snap resting inset when deciding
+ * whether either end still has more cards. The track pads 2px inline; browsers
+ * can settle `scrollLeft` at that inset on first paint, which must not look like
+ * "already scrolled left".
+ */
+const TRACK_EDGE_SLOP = 4
 
 /** Host verbs behind the saved half of the template track. */
 export interface Image2TemplateVerbs {
@@ -197,8 +204,8 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
     const el = trackRef.current
     if (el === null) return
     const { scrollLeft, scrollWidth, clientWidth } = el
-    setCanPrev(scrollLeft > 1)
-    setCanNext(scrollLeft + clientWidth < scrollWidth - 1)
+    setCanPrev(scrollLeft > TRACK_EDGE_SLOP)
+    setCanNext(scrollLeft + clientWidth < scrollWidth - TRACK_EDGE_SLOP)
   }, [])
 
   useEffect(() => {
