@@ -42,7 +42,7 @@ const t = makeTranslate(zh)
 const SID = 's1' as SessionId
 
 const INPUT_STATE: InputState = {
-  draft: '', attachmentIds: [], draftRev: 0, frame: 'plain', occurrences: [], queue: [],
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
 }
 
 /** Framework seat this surface never reads; a spec that starts reading it fails loudly. */
