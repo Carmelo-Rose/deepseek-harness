@@ -6,7 +6,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   decodeSeqRanges,
-  encodeSeqRanges,
   SessionLogOffset,
   type SessionEvent,
 } from '@deepseek-ai/dsh-session'
@@ -75,9 +74,8 @@ function renderFixture(headerLine: string, events: readonly SessionEvent[]): str
       const record: Record<string, unknown> = { ...event }
       delete record.seq
       delete record.time
-      if ('sourceEventSeqs' in event) {
-        record.sourceEventSeqs = encodeSeqRanges(event.sourceEventSeqs)
-      }
+      // Committed fixtures keep source references expanded, matching what record and
+      // refresh write; range encoding belongs to the persistence writer alone.
       return JSON.stringify(record)
     }),
     '',
@@ -215,8 +213,9 @@ function withoutEnvelope(events: readonly SessionEvent[]): Array<Omit<SessionEve
  * Canonicalize one JSONL document when its first record is a session header.
  * Historical generations receive strict source-codec validation and remain byte-identical;
  * conversion to the current format is not required. Current body records re-encode
- * one event per row and omit storage sequence/time envelopes; their header is preserved.
- * Non-session JSONL returns undefined.
+ * one event per row, omit storage sequence/time envelopes, and expand stored
+ * `sourceEventSeqs` ranges back to the reference order the writer received;
+ * their header is preserved. Non-session JSONL returns undefined.
  *
  * @param content - JSONL source text.
  * @param label - path-like diagnostic label.
