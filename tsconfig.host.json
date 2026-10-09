@@ -206,6 +206,7 @@
     "apps/web/tests/complex-history.perf.ts",
     "apps/web/tests/pwsh-terminal.e2e.ts",
     "apps/web/tests/workflow-run.e2e.ts",
+    "apps/web/tests/turn-process-opening-reply-order.e2e.ts",
     // Excluded from the Client project but never named here, so no program owned it:
     // `tsc -b` skipped it and Oxlint's type-aware rules degraded to `error` types
     // across the file. `desktop-updates.e2e.ts` is missing from this list for the same

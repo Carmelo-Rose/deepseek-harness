@@ -163,13 +163,14 @@ class TurnGroups {
       const node = readNode(input, key)
       // Both Definitions retain the same message id; only its question presentation renders.
       if (node.kind === 'turn-trigger' && replies.has(node.id)) continue
-      // Product-output Tool rows (reverse-prompt cards, luopan boards) stay outside the fold.
-      if (INDEPENDENT.has(node.kind) || isTurnProcessIndependent(node)) {
-        flush(true)
-        emit(key, { kind: 'node', key })
-      } else if (node.kind === 'turn-process') {
+      // The control is itself process-independent, so its branch must precede the independent check.
+      if (node.kind === 'turn-process') {
         // A coalesced opening reply can sort before the control that folds its group.
         emit(pending[0]?.key ?? key, { kind: 'node', key })
+      } else if (INDEPENDENT.has(node.kind) || isTurnProcessIndependent(node)) {
+        // Product-output Tool rows (reverse-prompt cards, luopan boards) stay outside the fold.
+        flush(true)
+        emit(key, { kind: 'node', key })
       } else if (node.kind === 'assistant-step') {
         if (reasoning(node)) pending.push({ kind: 'node', key, groupPart: 'reasoning' })
         if (reply(node)) {
