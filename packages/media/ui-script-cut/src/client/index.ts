@@ -15,7 +15,7 @@ import { Card } from './Card.tsx'
 import { Title } from './Title.tsx'
 import { Tail } from './Tail.tsx'
 import { scriptCutTurnDefinition } from './turn.ts'
-import { recentSchema, viewSchema } from './wire.ts'
+import { viewSchema } from './wire.ts'
 import { en, zh } from './locales.ts'
 import { Config } from '../config.ts'
 import { prefillDraft, type PrefillResult } from './prefill.ts'
@@ -34,12 +34,12 @@ export function apply(ctx: Context, config: Config): void {
   const t = ctx.locale.bind('scriptCut')
   ctx.effect(() => ctx.sidebarRightTabs.register({ id: previewId, kind: 'script-cut', patterns: ['dsh-resource://script-cut/**'], priority: 'builtin', title: () => t('review') }), 'ui-script-cut: sidebar type')
   const callbacks = (sessionId: SessionId) => ({
-    prefill: (text: string, withVideo = false, creation = false): PrefillResult => {
+    prefill: (text: string): PrefillResult => {
       const scope = ctx.sessions.scope(sessionId)
       if (scope === undefined) return 'unavailable'
       const input = ctx.conversation.input.for(scope)
       const focus = ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()
-      return prefillDraft(input, focus, text, withVideo, creation)
+      return prefillDraft(input, focus, text)
     },
     focusInput: (): void => {
       const scope = ctx.sessions.scope(sessionId)
@@ -56,14 +56,6 @@ export function apply(ctx: Context, config: Config): void {
       if (!response.ok) throw new Error('script-cut: task query failed')
       return viewSchema.parse(await response.json())
     },
-    recent: async () => {
-      const response = await fetch(`api/script-cut?${new URLSearchParams({ session: sessionId })}`)
-      if (!response.ok) throw new Error('script-cut: recent query failed')
-      const sessions = ctx.sessions.list.getSnapshot().byId
-      return recentSchema.parse(await response.json()).map(row => ({
-        ...row, sessionTitle: row.sessionId === sessionId ? t('recent.here') : sessions[row.sessionId as SessionId]?.displayTitle ?? t('recent.other'),
-      }))
-    },
     send: async (message: string, steer = false, jobId?: string): Promise<void> => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error('script-cut: session is unavailable')
@@ -78,11 +70,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left', id: 'script-cut', order: 52, locale: 'scriptCut', label: () => t('label'),
     inject: (sessionId: SessionId) => {
-      const { recent, openReview, prefill, focusInput } = callbacks(sessionId)
-      return {
-        ...ctx.conversation.composerToolChip(sessionId), recent, openReview, focusInput,
-        prefill: (text: string, withVideo: boolean) => prefill(text, withVideo, true),
-      }
+      const { focusInput } = callbacks(sessionId)
+      return { ...ctx.conversation.composerToolChip(sessionId), focusInput }
     },
   }, Intake))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: 'script_cut', locale: 'scriptCut',

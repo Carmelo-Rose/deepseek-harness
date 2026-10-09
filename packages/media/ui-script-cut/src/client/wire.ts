@@ -17,12 +17,5 @@ export const viewSchema = z.object({
   checks: z.array(z.object({ level: z.string(), check: z.string(), detail: z.string() })),
   media: z.object({ cut: media, voice: media, sample: media, source: media, reference: media, report: media, edl: media }),
 })
-/** Recent source menu response validator. */
-export const recentSchema = z.array(z.object({
-  id: z.uuid(), sourceName: z.string(), script: z.string(), currentVersion: z.number(), stage: z.string(), canReview: z.boolean(),
-  createdAt: z.string(), sessionId: z.string(),
-}))
 /** Locally validated review data. */
 export type View = z.infer<typeof viewSchema>
-/** Locally validated recent source data, labelled with the owning session's title. */
-export type Recent = (z.infer<typeof recentSchema>[number] & { sessionTitle: string })[]
