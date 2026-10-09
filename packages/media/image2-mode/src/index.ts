@@ -1317,7 +1317,7 @@ export class Image2ModeService extends TypertRemoteService {
    * @param jobId - the id minted for this run.
    * @param createdAt - the epoch when the run opened.
    * @param snapshot - the checkpoint to persist.
-   * @param referenceModels - whether this row carries a four-model reference run.
+   * @param referenceModels - whether this row carries a reference-model run.
    * @returns the table write.
    */
   private recordJobRow(input: {
