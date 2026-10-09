@@ -8,6 +8,7 @@ import type {
   ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
@@ -259,14 +260,16 @@ export function ProductPipelineChip({
     const template = selection.range === 'main-sku'
       ? undefined
       : templates?.find(item => item.workflowId === selection.workflowId)
+    const alwaysPresent = template?.parameterPage?.alwaysPresent === true
+    const parameters = selection.parameters ?? (alwaysPresent ? EMPTY_PRODUCT_PARAMETERS : undefined)
     const parts = [t('prompt.range', { label: t(`range.${selection.range}`), range: selection.range })]
     if (template !== undefined) {
       parts.push(t('prompt.template', { name: template.name[language], workflowId: template.workflowId }))
     }
-    if (selection.parameters !== undefined) {
-      await listing.current.saveParameters({ relativePath, parameters: selection.parameters })
-      if (selection.parameterPageEnabled !== false) {
-        parts.push(t('prompt.parameters', { parameters: JSON.stringify(selection.parameters) }))
+    if (parameters !== undefined) {
+      await listing.current.saveParameters({ relativePath, parameters })
+      if (alwaysPresent || selection.parameterPageEnabled !== false) {
+        parts.push(t('prompt.parameters', { parameters: JSON.stringify(parameters) }))
       }
     }
     const text = productSetUserMessage(relativePath, parts.join('\n'))
@@ -275,7 +278,7 @@ export function ProductPipelineChip({
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
-    setParameterPageEnabled(selection.parameterPageEnabled)
+    setParameterPageEnabled(alwaysPresent ? true : selection.parameterPageEnabled)
     inputActions.setDraft(text)
     lastFilled.current = text
     dismiss(true)

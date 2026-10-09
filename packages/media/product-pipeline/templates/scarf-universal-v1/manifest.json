@@ -1,0 +1,93 @@
+{
+  "version": "scarf-universal-v1",
+  "files": {
+    "master-01.jpg": {
+      "sha256": "f1105f587666156105135ad7b455a60d44dccd21827ca0a1ebdb6a71d17bceae",
+      "kind": "asset"
+    },
+    "master-02.jpg": {
+      "sha256": "dd766da0a5ea44eb93d956aeefbce2e98623a9881d5e4c711d4122fc76d15198",
+      "kind": "asset"
+    },
+    "master-03.jpg": {
+      "sha256": "3764c127fc2161b17c037c73fe269204ec33d05aaeb462a63519b93fe5ea9c29",
+      "kind": "asset"
+    },
+    "master-04.jpg": {
+      "sha256": "08dcce32c4afee08fb240245184f4718da99ef87ff3a565993fa29ebaf85d465",
+      "kind": "asset"
+    },
+    "master-05.jpg": {
+      "sha256": "1cc55e359c23e1e47749d56c39616bd3bad310f9a4987dda70a9733250d3cffc",
+      "kind": "asset"
+    },
+    "master-06.jpg": {
+      "sha256": "561ef0daf78e8e6b9337bdd5bdccb1433f7658d9e278a39b7e4540203153acc2",
+      "kind": "asset"
+    },
+    "master-07.jpg": {
+      "sha256": "2d554acfcb2ac824c068bc307ad613ee8b67c1e9f66ae956a5f661601c9a0c5a",
+      "kind": "asset"
+    },
+    "master-08.jpg": {
+      "sha256": "27b3d327a98a5ee9fc8a617960cb7108f4218fc1e905b9400ed95535d9f39474",
+      "kind": "asset"
+    },
+    "master-09.jpg": {
+      "sha256": "bc7e98b37c00e78a2627d61fc7716fec3df561d82db16f4c8a82bebaf0a6e59b",
+      "kind": "asset"
+    },
+    "overlay-01.svg": {
+      "sha256": "928226a930f84cb43361c0fc3f8a3d3a731b44654f820da7e414216a24760042",
+      "kind": "asset"
+    },
+    "overlay-02.svg": {
+      "sha256": "ab4702968f977f77b89eca3d7f898c29d4b357195d3579c390e547ec20469306",
+      "kind": "asset"
+    },
+    "overlay-03.svg": {
+      "sha256": "91ac73fdb6c4a5ee8988bbf5255156b54b2f7c0fe70be1172c7b8744a31a0c93",
+      "kind": "asset"
+    },
+    "overlay-04.svg": {
+      "sha256": "cd4f7cdd7aff8e20179f35f7180cb4f3d3bc1c1e5c92033e433a5a0f1312d8e0",
+      "kind": "asset"
+    },
+    "overlay-05.svg": {
+      "sha256": "8acc46c2ceb3dedd49a38421fc241c7ae99a37bf160130a8aada828cd0a0b451",
+      "kind": "asset"
+    },
+    "overlay-06.svg": {
+      "sha256": "e0a3633c5d19a61c4adfcc80869b1e11650e868e6302d34c0937725d10a4844d",
+      "kind": "asset"
+    },
+    "overlay-07.svg": {
+      "sha256": "676ea0dbdc72a8dbea7a17db74d2b09e878ad3739f9f1843a45fd2e8d1dc96da",
+      "kind": "asset"
+    },
+    "overlay-08.svg": {
+      "sha256": "18bc9cc30986fcadd9c1a879cc6b14e9d0f913c1449d6bae4ea6e0a8e62ab805",
+      "kind": "asset"
+    },
+    "overlay-09.svg": {
+      "sha256": "895002d2bc4150df57c426f3b18cda12e1e55caf4f5435a2ddeb48fe413c087e",
+      "kind": "asset"
+    },
+    "parameter-10.png": {
+      "sha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "ecd52a675b3389cf888fd42d383af7d05f15421b2a718c2f661038850358b483",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "a373ee879bf00bc79ab5c495057d96b1736dc2c0b099050d85c88bd48382d851",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "a9c55552f44363c4aa0821e85806affd17557593f6a8e3b64ed2268d1974c007",
+      "kind": "template"
+    }
+  }
+}

@@ -25782,7 +25782,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStatus"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:274"
+        "packages/media/product-pipeline/src/types.ts:290"
       ]
     },
     {
@@ -27009,7 +27009,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:260"
+        "packages/media/product-pipeline/src/types.ts:276"
       ]
     },
     {
@@ -29180,7 +29180,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:277"
+        "packages/media/product-pipeline/src/types.ts:293"
       ]
     },
     {

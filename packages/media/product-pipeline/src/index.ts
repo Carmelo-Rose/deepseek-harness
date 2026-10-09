@@ -976,7 +976,8 @@ export class ProductPipeline extends Service {
     if (request.range !== 'main-sku' && request.parameters !== undefined) {
       const page = template.detail?.slots.find(slot => slot[3] === 'parameters')
       if (page !== undefined) {
-        const layout = layoutProductParameters(request.parameters, page[1], page[2])
+        const layout = layoutProductParameters(request.parameters, page[1], page[2],
+          template.detail?.parameterPage?.alwaysPresent === true, template.detail?.parameterPage?.artwork?.layout)
         if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
       }
     }

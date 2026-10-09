@@ -5,11 +5,24 @@
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { layoutProductParameters } from './parameters.ts'
-import type { ProductParameters } from './types.ts'
+import type { ProductParameterLayout, ProductParameters } from './types.ts'
 
 const labels = { code: '商品编码', brand: '商品品牌', name: '商品名称', material: '商品材质', size: '商品尺寸' }
 const FONT_STACK = 'Microsoft YaHei,Noto Sans CJK SC,WenQuanYi Zen Hei,sans-serif'
 const escapeXml = (value: string): string => value.replace(/[&<>"']/gu, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char] ?? char)
+
+async function fixedValueImage(text: string, field: string, layout: ProductParameterLayout, scale: number): Promise<Buffer> {
+  const width = Math.max(layout.width, text.length * layout.fontSize * 2 + 16)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${layout.rowHeight}">`
+    + `<text x="0" y="${layout.fontSize}" fill="#000" font-family="SimHei,${FONT_STACK}" `
+    + `font-size="${layout.fontSize}" xml:space="preserve">${escapeXml(text)}</text></svg>`
+  const image = await sharp(Buffer.from(svg)).png().toBuffer()
+  const { info } = await sharp(image).trim().png().toBuffer({ resolveWithObject: true })
+  const right = info.width + Math.abs(info.trimOffsetLeft ?? 0)
+  if (right > layout.width) throw new Error(`product-pipeline: parameter ${field} exceeds page capacity`)
+  return await sharp(image).extract({ left: 0, top: 0, width: layout.width, height: layout.rowHeight })
+    .resize(Math.round(layout.width * scale), Math.round(layout.rowHeight * scale)).png().toBuffer()
+}
 
 /** Raster bounds, rather than SVG textLength support, keep wide glyphs inside the value column. */
 async function valueImage(line: string, scale: number): Promise<Buffer> {
@@ -30,13 +43,27 @@ async function valueImage(line: string, scale: number): Promise<Buffer> {
  * @param width - output pixel width.
  * @param height - output pixel height.
  * @param output - destination JPEG.
+ * @param keepEmptyRows - show all five labels with blank values left empty.
+ * @param artwork - original blank card and its fixed value column; only supplied values are overlaid.
  * @returns completion after the image is atomically written; rejects overflowing text.
  */
-export async function renderParameterPage(parameters: ProductParameters, width: number, height: number, output: string): Promise<void> {
-  const layout = layoutProductParameters(parameters, width, height)
+export async function renderParameterPage(
+  parameters: ProductParameters, width: number, height: number, output: string, keepEmptyRows = false,
+  artwork?: { readonly background: Buffer; readonly layout: ProductParameterLayout },
+): Promise<void> {
+  const layout = layoutProductParameters(parameters, width, height, keepEmptyRows, artwork?.layout)
   if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   const h = height * 790 / width
   const scale = width / 790
+  if (artwork !== undefined) {
+    const values = await Promise.all(layout.rows.flatMap(row => row.lines.filter(line => line.trim() !== '').map(async line => ({
+      input: await fixedValueImage(line, row.field, artwork.layout, scale),
+      left: Math.round(artwork.layout.left * scale), top: Math.round((row.baseline - artwork.layout.fontSize) * scale),
+    }))))
+    const bytes = await sharp(artwork.background).composite(values).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+    await writeFileAtomic(output, bytes, { mode: 0o644 })
+    return
+  }
   const text = layout.rows.map(row => `<text x="105" y="${row.baseline}">${labels[row.field]}：</text>`).join('')
   const values = await Promise.all(layout.rows.flatMap(row => row.lines.flatMap((line, index) =>
     line.trim() === '' ? [] : [valueImage(line, scale).then(input => ({

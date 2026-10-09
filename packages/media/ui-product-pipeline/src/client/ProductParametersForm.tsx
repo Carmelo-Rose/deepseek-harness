@@ -21,6 +21,7 @@ export interface ProductParametersDraft {
 export interface ProductParametersFormProps {
   readonly relativePath: string | null
   readonly brandFolder?: string | undefined
+  readonly alwaysPresent?: boolean | undefined
   readonly initialEnabled?: boolean | undefined
   readonly visible: boolean
   readonly onBack: () => void
@@ -45,7 +46,7 @@ interface PendingProduct {
  * @returns an editor retained across product and configuration-view switches.
  */
 export function ProductParametersForm({
-  relativePath, brandFolder, initialEnabled, visible, onBack, readHistory, onChange, overflowField, disabled, t,
+  relativePath, brandFolder, alwaysPresent = false, initialEnabled, visible, onBack, readHistory, onChange, overflowField, disabled, t,
 }: ProductParametersFormProps) {
   const fieldId = useId()
   const cached = useRef(new Map<string, PendingProduct>())
@@ -61,6 +62,7 @@ export function ProductParametersForm({
   const [query, setQuery] = useState('')
   const current = loadedPath === relativePath ? entry : null
   const parameters = current?.parameters ?? EMPTY_PRODUCT_PARAMETERS
+  const effectiveEnabled = alwaysPresent || (current?.enabled ?? true)
   const history = current?.history ?? []
   const locked = disabled || current?.ready !== true
 
@@ -93,8 +95,8 @@ export function ProductParametersForm({
 
   useEffect(() => {
     if (relativePath === null) return
-    onChange({ relativePath, parameters, enabled: current?.enabled ?? true, ready: current?.ready ?? false })
-  }, [relativePath, parameters, current, onChange])
+    onChange({ relativePath, parameters, enabled: alwaysPresent || (current?.enabled ?? true), ready: current?.ready ?? false })
+  }, [relativePath, parameters, current, alwaysPresent, onChange])
 
   useEffect(() => {
     if (mode !== 'copy' || relativePath === null) return
@@ -135,7 +137,7 @@ export function ProductParametersForm({
     </div>
     {mode === null ? <>
       <div className={css.sectionHead}>
-        <Checkbox checked={current?.enabled ?? true} disabled={locked} label={t('parameters.enabled')}
+        <Checkbox checked={effectiveEnabled} disabled={alwaysPresent || locked} label={t('parameters.enabled')}
           onChange={(checked) => { update(parameters, checked) }} />
         <div className={css.parameterActions}>
           <Button size="sm" variant="ghost" disabled={locked} onClick={() => { setMode('copy') }}>{t('parameters.copy')}</Button>
@@ -147,7 +149,7 @@ export function ProductParametersForm({
         <Button size="sm" variant="outline" onClick={() => { setRetry(value => value + 1) }}>{t('parameters.retry')}</Button>
       </div>}
       {current?.ready !== true && !current?.failed && <span className={css.parameterSpinner} role="status" aria-label={t('parameters.loading')}><StateDot state="ongoing" /></span>}
-      <div className={css.parameterFields} hidden={current?.enabled === false}>
+      <div className={css.parameterFields} hidden={!effectiveEnabled}>
         {PRODUCT_PARAMETER_FIELDS.map(field => <div key={field} className={css.parameterField} data-field={field}>
           <label htmlFor={`${fieldId}-${field}`}>{t(`parameters.field.${field}`)}</label>
           {field === 'material' || field === 'size'
@@ -159,7 +161,8 @@ export function ProductParametersForm({
               onChange={(event) => { update({ ...parameters, [field]: event.target.value }) }} />}
         </div>)}
       </div>
-      <p className={css.note}>{t(current?.enabled === false ? 'parameters.disabled.hint' : 'parameters.hint')}</p>
+      <p className={css.note}>{t(alwaysPresent ? 'parameters.required.hint'
+        : current?.enabled === false ? 'parameters.disabled.hint' : 'parameters.hint')}</p>
       {overflowField !== null && <p role="alert" className={css.note}>{t('parameters.overflow', { field: t(`parameters.field.${overflowField}`) })}</p>}
     </> : <>
       <p className={css.note}>{t('parameters.scope', { folder: scope })}</p>

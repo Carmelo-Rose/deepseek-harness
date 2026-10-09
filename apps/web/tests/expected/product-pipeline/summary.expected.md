@@ -32,6 +32,11 @@
         - img "Young Adults 25–40"
       - radio "Young Adults 25–40" [checked]
       - strong: Young Adults 25–40
+      - paragraph: Template — Universal Scarf
+      - 'button "Enlarge preview: Scarf · Universal"':
+        - img "Scarf · Universal"
+      - radio "Scarf · Universal"
+      - strong: Scarf · Universal
       - group: Beta templates (7)
     - region "Product parameters":
       - text: Product parameters (optional)

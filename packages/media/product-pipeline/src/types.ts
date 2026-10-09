@@ -66,6 +66,15 @@ export interface ProductTemplateTaxon extends ProductTemplateText {
   readonly order: number
 }
 
+/** Fixed value-column coordinates in the parameter card's 790-pixel reference layout. */
+export interface ProductParameterLayout {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly rowHeight: number
+  readonly fontSize: number
+}
+
 /** One verified template offered in the picker. */
 export interface ProductTemplateChoice {
   readonly workflowId: string
@@ -83,7 +92,14 @@ export interface ProductTemplateChoice {
   readonly paidCount: number
   readonly informationCount: number
   /** Geometry of the user-filled parameter page; absent for fixed-page templates. */
-  readonly parameterPage?: { readonly width: number; readonly height: number }
+  readonly parameterPage?: {
+    readonly width: number
+    readonly height: number
+    /** True retains all five rows and the page even with no supplied facts. */
+    readonly alwaysPresent?: boolean
+    /** Fixed rows over template artwork; absent uses the flowing parameter card. */
+    readonly layout?: ProductParameterLayout
+  }
 }
 
 /** Empty template catalog request. */

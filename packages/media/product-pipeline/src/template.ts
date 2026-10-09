@@ -55,6 +55,18 @@ const detailSchema = z.object({
   /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
   order: z.number().int().nonnegative(),
   preview: fileName,
+  /** Retain the parameter card and its five rows even when product facts are blank. */
+  parameterPage: z.object({
+    alwaysPresent: z.boolean(),
+    artwork: z.object({
+      asset: fileName,
+      layout: z.object({
+        left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
+        width: z.number().int().positive(), rowHeight: z.number().int().positive(),
+        fontSize: z.number().int().positive(),
+      }),
+    }).optional(),
+  }).optional(),
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
     z.enum(['model', 'fixed', 'parameters', 'tiled', 'care-tiled', 'detail']),
@@ -152,6 +164,9 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   const detail = data.detail === undefined ? undefined : detailSchema.parse(data.detail)
   if (detail !== undefined && new Set(detail.slots.map(slot => slot[0])).size !== detail.slots.length) {
     throw new Error('product-pipeline: duplicate detail slot id')
+  }
+  if (detail?.parameterPage !== undefined && detail.slots.filter(slot => slot[3] === 'parameters').length !== 1) {
+    throw new Error('product-pipeline: parameter page policy requires exactly one parameter slot')
   }
   const looksRaw = data.looks
   if (!Array.isArray(looksRaw) || looksRaw.length === 0) {
@@ -291,6 +306,20 @@ export async function validateTemplateBundle(root: string, workflowId: string): 
   if (template.brandMark?.asset !== undefined) assets.push(template.brandMark.asset)
   if (template.detail !== undefined) {
     assets.push(template.detail.preview)
+    const artwork = template.detail.parameterPage?.artwork
+    if (artwork !== undefined) {
+      assets.push(artwork.asset)
+      const page = template.detail.slots.find(slot => slot[3] === 'parameters')
+      if (page === undefined) throw new Error('product-pipeline: parameter artwork requires a parameter slot')
+      const { left, top, width, rowHeight, fontSize } = artwork.layout
+      if (left + width > 790 || top + rowHeight * 5 > page[2] * 790 / page[1] || fontSize + 4 > rowHeight) {
+        throw new Error('product-pipeline: parameter value area exceeds page capacity')
+      }
+      const meta = await sharp(await readFile(path.join(root, artwork.asset))).metadata()
+      if (meta.width !== page[1] || meta.height !== page[2]) {
+        throw new Error('product-pipeline: parameter artwork size differs from page')
+      }
+    }
     if (template.detail.careAsset !== undefined) assets.push(template.detail.careAsset)
     for (const [id, width, height, kind] of template.detail.slots) {
       if (kind === 'model' && template.modelSlots[id] === undefined) throw new Error(`product-pipeline: missing framing for ${id}`)
@@ -503,7 +532,10 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
         ...(() => {
           const page = design.slots.find(slot => slot[3] === 'parameters')
-          return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2] } }
+          return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2],
+            ...(design.parameterPage === undefined ? {} : { alwaysPresent: design.parameterPage.alwaysPresent }),
+            ...(design.parameterPage?.artwork === undefined ? {} : { layout: design.parameterPage.artwork.layout }),
+          } }
         })(),
         paidCount: design.slots.filter(slot => slot[3] === 'model').length,
         informationCount: design.slots.filter(slot => slot[3] !== 'model').length,

@@ -1,5 +1,5 @@
 /**
- * Paid model slots through `ctx.imageGeneration` plus unpaid 02/09/10/11 pages.
+ * Template-defined photographs through `ctx.imageGeneration` and deterministic detail-page composition.
  * @module @deepseek-ai/dsh-product-pipeline/images
  */
 
@@ -9,7 +9,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { renderParameterPage } from './parameter-page.ts'
-import { hasProductParameters } from './parameters.ts'
+import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
 import type { OverlayOptions } from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
@@ -75,13 +75,14 @@ export function templateSlots(template: ProductTemplate): readonly DetailSlot[] 
 }
 
 /**
- * Select pages for one frozen request, omitting a completely empty parameter page.
+ * Select pages for one frozen request, retaining blank parameter cards when the template requires them.
  * @param template - validated template.
  * @param parameters - the run's confirmed facts.
  * @returns pages in template order.
  */
 export function activeTemplateSlots(template: ProductTemplate, parameters: ProductParameters | undefined): readonly DetailSlot[] {
-  return templateSlots(template).filter(slot => slot[3] !== 'parameters' || hasProductParameters(parameters))
+  return templateSlots(template).filter(slot => slot[3] !== 'parameters'
+    || template.detail?.parameterPage?.alwaysPresent === true || hasProductParameters(parameters))
 }
 
 /** Image-generation kernel as used by paid slots. */
@@ -185,6 +186,12 @@ export async function runImagesBranch(input: {
 }): Promise<ImagesBranchResult> {
   const { classification, signal } = input
   const allSlots = activeTemplateSlots(input.template, input.parameters)
+  const parameterPage = allSlots.find(slot => slot[3] === 'parameters')
+  if (parameterPage !== undefined) {
+    const layout = layoutProductParameters(input.parameters ?? EMPTY_PRODUCT_PARAMETERS, parameterPage[1], parameterPage[2],
+      input.template.detail?.parameterPage?.alwaysPresent === true, input.template.detail?.parameterPage?.artwork?.layout)
+    if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
+  }
   const paid = allSlots.filter(slot => slot[3] === 'model')
   const distributed = paid.filter(slot => input.template.modelSlots[slot[0]]?.color !== 'hero')
   const allocation = allocateModelSlots(classification.colors.length, distributed.length)
@@ -419,8 +426,11 @@ async function renderCompositedSlot(
 ): Promise<void> {
   const [id, width, height, kind] = slot
   if (kind === 'parameters') {
-    if (parameters === undefined) throw new Error('product-pipeline: missing parameter snapshot')
-    await renderParameterPage(parameters, width, height, output)
+    const keepEmptyRows = template.detail?.parameterPage?.alwaysPresent === true
+    if (parameters === undefined && !keepEmptyRows) throw new Error('product-pipeline: missing parameter snapshot')
+    const artwork = template.detail?.parameterPage?.artwork
+    await renderParameterPage(parameters ?? EMPTY_PRODUCT_PARAMETERS, width, height, output, keepEmptyRows,
+      artwork === undefined ? undefined : { background: await readFile(path.join(templateRoot, artwork.asset)), layout: artwork.layout })
     return
   }
   if (kind === 'fixed') {

@@ -954,6 +954,15 @@ describe('product-pipeline client entry', () => {
 const PARAMETER_TEMPLATES: readonly ProductTemplateChoice[] = [{
   ...TEMPLATES[0]!, workflowId: 'hat-closeup-ulzzang-v2', parameterPage: { width: 790, height: 681 },
 }]
+const REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
+  ...TEMPLATES[2]!, workflowId: 'scarf-universal-v1',
+  name: { zh: '围巾通用模板', en: 'Universal scarf' },
+  parameterPage: { width: 790, height: 730, alwaysPresent: true,
+    layout: { left: 470, top: 245, width: 240, rowHeight: 43, fontSize: 28 } },
+}
+const SMALL_REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
+  ...REQUIRED_PARAMETER_TEMPLATE, parameterPage: { width: 790, height: 150, alwaysPresent: true },
+}
 const EMPTY_PARAMETERS: ProductParameters = { code: '', brand: '', name: '', material: '', size: '' }
 const REVISION_ID = '00000000-0000-4000-8000-000000000001' as ProductParameterVersionId
 const parameterSeed = { relativePath: '123', range: 'images' as const, workflowId: 'hat-closeup-ulzzang-v2' }
@@ -1053,6 +1062,108 @@ it('blocks text that cannot fit the parameter page and confirms an empty snapsho
   fireEvent.change(material, { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
   await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters: EMPTY_PARAMETERS }) })
+})
+
+it('includes a required blank page and sends its empty parameter snapshot', async () => {
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS }))
+  const { setDraft } = renderChip({
+    seed: { ...parameterSeed, workflowId: REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [REQUIRED_PARAMETER_TEMPLATE],
+    saveParameters,
+  })
+  openPanel()
+
+  await screen.findByRole('button', { name: '编辑参数' })
+  expect(screen.getByRole('tab', { name: '产品参数' })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: '产品参数（可选）' })).toBeNull()
+  expect(await screen.findByText('空白参数页仍会生成。')).toBeTruthy()
+  expect(screen.getByText('含参数页')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑参数' }))
+  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(toggle.checked).toBe(true) })
+  expect(toggle.disabled).toBe(true)
+  const material = screen.getByLabelText<HTMLTextAreaElement>('商品材质')
+  expect(material.value).toBe('')
+  expect(material.disabled).toBe(false)
+  expect(screen.getByText('五项标签始终保留，未填写的值留空；全部留空也会生成参数页。')).toBeTruthy()
+
+  fireEvent.click(fill())
+  await waitFor(() => { expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters: EMPTY_PARAMETERS }) })
+  await waitFor(() => { expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(EMPTY_PARAMETERS))
+})
+
+it('reserves blank rows when checking a required page against its template capacity', async () => {
+  renderChip({
+    seed: { ...parameterSeed, workflowId: SMALL_REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [SMALL_REQUIRED_PARAMETER_TEMPLATE],
+  })
+  openPanel()
+  await screen.findByRole('button', { name: '编辑参数' })
+
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「商品编号」内容超出参数页容量，请缩短填写内容')
+  expect(fill().hasAttribute('disabled')).toBe(true)
+})
+
+it('keeps entered facts inside the template artwork rows before allowing submission', async () => {
+  renderChip({ seed: { ...parameterSeed, workflowId: REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [REQUIRED_PARAMETER_TEMPLATE] })
+  await openParameterEditor()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() => { expect(material.disabled).toBe(false) })
+  for (const value of ['棉\n聚酯纤维', '棉'.repeat(20)]) {
+    fireEvent.change(material, { target: { value } })
+    await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(true) })
+    expect(screen.getByRole('alert').textContent).toContain('商品材质')
+  }
+  fireEvent.change(material, { target: { value: '100%聚酯纤维' } })
+  await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(false) })
+})
+
+it('keeps an optional page disabled when switching through a required template', async () => {
+  const parameters = { ...EMPTY_PARAMETERS, code: '123', material: '棉' }
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters }))
+  const templates = [PARAMETER_TEMPLATES[0]!, REQUIRED_PARAMETER_TEMPLATE]
+  const { setDraft } = renderChip({
+    seed: parameterSeed,
+    listTemplates: async () => templates,
+    parameterHistory: async ({ relativePath }) => relativePath === undefined ? [] : [{
+      relativePath,
+      versions: [{ id: REVISION_ID, confirmedAt: 1, parameters }],
+    }],
+    saveParameters,
+  })
+  await openParameterEditor()
+  const optionalToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(optionalToggle.disabled).toBe(false) })
+  fireEvent.click(optionalToggle)
+  fireEvent.click(fill())
+  await waitFor(() => { expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  fireEvent.click(radio('围巾通用模板'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  const requiredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(requiredToggle.checked).toBe(true) })
+  expect(requiredToggle.disabled).toBe(true)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('棉')
+
+  fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  fireEvent.click(radio('年轻人群25-40'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  const restoredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  expect(restoredToggle.checked).toBe(false)
+  expect(restoredToggle.disabled).toBe(false)
+  expect(screen.queryByRole('textbox', { name: '商品材质' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  fireEvent.click(radio('围巾通用模板'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  fireEvent.click(fill())
+  await waitFor(() => { expect(setDraft).toHaveBeenCalledTimes(2) })
+  expect(setDraft.mock.calls[1]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(parameters))
 })
 
 it('opens with a parameter summary and retains edits across views and product switches', async () => {

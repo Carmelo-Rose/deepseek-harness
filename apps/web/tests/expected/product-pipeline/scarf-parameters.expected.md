@@ -1,0 +1,36 @@
+- dialog "Product-set settings":
+  - strong: Product set
+  - button "Close the settings panel"
+  - button "Go up one folder"
+  - searchbox "Filter folders or product codes"
+  - button "Refresh the product-code list"
+  - radiogroup "Product code to generate":
+    - radio "sku-1 Pending" [checked]
+    - text: sku-1 Pending
+    - radio "sku-2 Pending"
+    - text: sku-2 Pending
+  - tablist "Product-set settings views":
+    - tab "Generation settings"
+    - tab "Product parameters" [selected]
+  - tabpanel "Product parameters":
+    - region "Product parameters":
+      - text: Product parameters
+      - button "Back to generation settings"
+      - checkbox "Include the parameter page in this run" [checked] [disabled]
+      - text: Include the parameter page in this run
+      - button "Copy from history"
+      - button "View history"
+      - text: Product code
+      - textbox "Product code"
+      - text: Brand
+      - textbox "Brand"
+      - text: Product name
+      - textbox "Product name"
+      - text: Material
+      - textbox "Material"
+      - text: Size
+      - textbox "Size"
+      - paragraph: All five labels stay visible. Missing values stay blank, and the page is included even when every field is blank.
+  - status: sku-1 · Detail pages · Scarf · Universal Includes parameter page
+  - button "Cancel"
+  - button "Fill the composer"

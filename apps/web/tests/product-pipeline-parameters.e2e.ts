@@ -47,6 +47,8 @@ it('summarizes product facts, preserves editor values and copies only the curren
 
   async function pick(brand: string, code: string): Promise<void> {
     await page.getByRole('button', { name: /Open product-set settings|Edit product-set settings/ }).click()
+    const up = page.getByRole('button', { name: 'Go up one folder', exact: true })
+    while (await up.isVisible()) await up.click()
     await page.getByRole('button', { name: brand, exact: true }).click()
     await page.getByRole('button', { name: 'Stock', exact: true }).click()
     await page.getByRole('radio', { name: new RegExp(`^${code} `) }).check()
@@ -104,6 +106,28 @@ it('summarizes product facts, preserves editor values and copies only the curren
       expect(box !== null && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800).toBe(true)
     }
   }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.getByRole('button', { name: 'Back to generation settings', exact: true }).click()
+  await page.getByRole('radio', { name: 'Scarf · Universal', exact: true }).check()
+  await page.getByRole('button', { name: 'Edit parameters', exact: true }).click()
+  const retainedPage = page.getByRole('checkbox', { name: 'Include the parameter page in this run', exact: true })
+  expect(await retainedPage.isChecked()).toBe(true)
+  expect(await retainedPage.isEnabled()).toBe(false)
+  for (const field of ['Product code', 'Brand', 'Product name', 'Material', 'Size']) {
+    await page.getByLabel(field, { exact: true }).fill('')
+  }
+  await page.getByLabel('Material', { exact: true }).fill('Cotton\nPolyester')
+  await expect.poll(() => page.getByRole('button', { name: 'Fill the composer', exact: true }).isEnabled()).toBe(false)
+  expect(await page.getByRole('alert').textContent()).toContain('Material')
+  await page.getByLabel('Material', { exact: true }).fill('')
+  await compareOrRefreshGolden(join(expected, 'scarf-parameters.expected.md'),
+    await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode())
+  await page.screenshot({ path: join(evidence, 'scarf-parameters.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: 'Back to generation settings', exact: true }).click()
+  await compareOrRefreshGolden(join(expected, 'scarf-summary.expected.md'),
+    await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode())
+  await page.screenshot({ path: join(evidence, 'scarf-summary.png'), animations: 'disabled' })
   const zhPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: ZH_BROWSER_LOCALE, timezoneId: 'Asia/Shanghai' })
   await zhPage.emulateMedia({ colorScheme: 'light' })
   await zhPage.goto(scaffold.authenticatedUrl)
