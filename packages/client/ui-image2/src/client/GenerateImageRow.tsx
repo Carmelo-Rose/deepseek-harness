@@ -1,12 +1,13 @@
 // generate_image toolview: a prompt-titled batch row (icon + status) whose
 // settled body is the selectable result gallery.
 
+import { useCallback } from 'react'
 import { IconInspectOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'
-import { galleryOf } from './meta.ts'
+import { galleryOf, type GeneratedImage } from './meta.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
@@ -70,6 +71,12 @@ export function GenerateImageRow({
                 ratio: gallery.aspectRatio,
               })
               : ''
+  // Keep a stable continue-create callback so the gallery selection host does
+  // not re-register on every render (which would fight a sibling job gallery
+  // for the feed-wide dock).
+  const continueAsReference = useCallback((images: readonly GeneratedImage[]) => {
+    void useAsReference(images)
+  }, [useAsReference])
   return (
     <div className={css.card} data-tool={toolName} data-state={reading}>
       <BatchPromptHeader
@@ -103,7 +110,7 @@ export function GenerateImageRow({
         <ImageGallery
           gallery={gallery}
           loadImage={loadImage}
-          onUseAsReference={(images) => { void useAsReference(images) }}
+          onUseAsReference={continueAsReference}
           t={t}
         />
       )}

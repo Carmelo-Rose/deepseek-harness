@@ -11,7 +11,6 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   InputActions, InputState, TokenSpan, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   bindSnapshotSelector, makeTranslate, sessionSnapshot,
@@ -30,6 +29,8 @@ import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 afterEach(() => {
   cleanup()
   clearGallerySelection()
+  // Drop the process-wide store so a prior test's dock owner cannot block the next.
+  delete (globalThis as { __dshImage2GallerySelection__?: unknown }).__dshImage2GallerySelection__
   document.getElementById('image2-selection-dock-host')?.remove()
   vi.unstubAllGlobals()
 })
@@ -47,22 +48,29 @@ const unused = (): never => {
   throw new Error('framework seat unused by the generate_image row')
 }
 
-const standard: StandardPropsOf<'tool.call.toolview'> = {
+const inputActions: InputActions = {
+  captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+  insertText: () => false,
+  setDraft: () => undefined,
+  persistDraft: () => undefined,
+  addAttachments: () => true,
+  removeAttachment: () => undefined,
+  pruneAttachments: () => undefined,
+  submit: () => undefined,
+}
+
+/**
+ * Framework seats every merged client program may require. Left unannotated so
+ * aggregate-specific GlobalStandardProps members (e.g. useSessionInfo from
+ * ui-layout) are not rejected as excess on a narrower StandardPropsOf view.
+ */
+const frameworkSeats = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
-  inputActions: {
-    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
-    insertText: () => false,
-    setDraft: () => undefined,
-    persistDraft: () => undefined,
-    addAttachments: () => true,
-    removeAttachment: () => undefined,
-    pruneAttachments: () => undefined,
-    submit: () => undefined,
-  } satisfies InputActions,
+  inputActions,
   useChat: unused,
   useSessions: unused,
   useSessionStatus: unused,
@@ -102,7 +110,7 @@ function rowProps(
   useAsReference: GenerateImageRowProps['useAsReference'] = vi.fn(async () => undefined),
 ): GenerateImageRowProps {
   return {
-    ...standard,
+    ...frameworkSeats,
     callId: 'c1',
     toolName: 'generate_image',
     phase: 'result',
@@ -120,7 +128,7 @@ function jobProps(
   useAsReference: Image2JobNodeProps['useAsReference'] = vi.fn(async () => undefined),
 ): Image2JobNodeProps {
   return {
-    ...standard,
+    ...frameworkSeats,
     openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
@@ -217,10 +225,17 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
     )
     await screen.findByAltText('sha256:tool.png')
     await screen.findByAltText('sha256:job.png')
+    // Match the established two-job dock test: wait for the dock after the
+    // first selection before adding a second owner's tile.
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:tool.png' }))
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+      expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('1')
+    })
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:job.png' }))
     await waitFor(() => {
-      expect(document.querySelector('[data-image2-selection-dock]')).not.toBeNull()
+      expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
+      expect(document.querySelector('[data-image2-selection-dock]')?.getAttribute('data-image2-selection-count')).toBe('2')
     })
     expect(gallerySelectionCanContinue()).toBe(true)
     expect(screen.getByRole('button', { name: '用已选继续创作' })).toBeTruthy()
