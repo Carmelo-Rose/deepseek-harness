@@ -2,6 +2,14 @@
   config:
     runnerCommand: [bash, -c, 'while [ "$1" != "--" ]; do shift; done; shift; exec "$@"', passthrough-runner]
     runnerFailureSignatures: ['passthrough-runner: profile rejected']
+- id: bash-sandbox
+  disabled: true
+- id: pwsh-sandbox
+  disabled: false
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: false
 - insert:
     - id: grsai-catalog-fixture
       name: './catalog-fixture.mjs'
