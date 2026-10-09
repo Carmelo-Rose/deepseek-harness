@@ -697,15 +697,22 @@ export default class ScriptCutRuntime extends Service {
     const href = (asset: string): string => `api/script-cut?${new URLSearchParams({ task: id, session: owner, version: String(selected), asset })}`
     const trimmed = task.mode === 'trim' && directory !== undefined ? await this.trimOutputs(task, directory) : undefined
     const trim = trimmed === undefined ? null : {
-      duration: trimmed.duration, transcriptionAvailable: trimmed.transcript !== null, retake: trimmed.params.retake, retakes: trimmed.retakes,
+      duration: trimmed.duration, transcriptionAvailable: trimmed.transcript !== null,
+      retake: trimmed.params.retake, retakes: trimmed.retakes,
       variants: Object.entries(trimmed.variants).map(([name, variant]) => {
         const video = `${href('trim-video')}&${new URLSearchParams({ variant: name })}`
-        return { id: name, label: name, keep: variant.keep, video, download: `${video}&download`, checkImage: `${href('trim-sheet')}&${new URLSearchParams({ variant: name })}`, segments: variant.segments, cuts: variant.cuts, length: variant.length, rendered: variant.rendered }
+        return {
+          id: name, label: name, keep: variant.keep, video, download: `${video}&download`,
+          checkImage: `${href('trim-sheet')}&${new URLSearchParams({ variant: name })}`,
+          segments: variant.segments, cuts: variant.cuts, length: variant.length, rendered: variant.rendered,
+        }
       }),
     }
     return {
-      id, mode: task.mode, trim, sourceName: task.sourceName, source: task.source, script: task.script, stage: task.stage, error: task.error,
-      jobId: this.live.get(id)?.jobId ?? null, currentVersion: task.currentVersion, selectedVersion: selected,
+      id, mode: task.mode, trim, sourceName: task.sourceName, source: task.source,
+      script: task.script, stage: task.stage, error: task.error,
+      jobId: this.live.get(id)?.jobId ?? null,
+      currentVersion: task.currentVersion, selectedVersion: selected,
       versions: task.versions.map(({ version: v, createdAt, review }) => ({ version: v, createdAt, review })),
       beats: report.map(beat => ({
         ...beat, alt: edl?.beats.find(b => b.id === beat.id)?.alt ?? [],

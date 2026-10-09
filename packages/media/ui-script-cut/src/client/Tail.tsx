@@ -13,9 +13,10 @@ type Props = PropsRuntime<'conversation.chat.turnTail'> & InjectFace<TailInjecte
  * @returns the Open action, or null when the Turn handled no task.
  */
 export function Tail(props: Props) {
-  const task = taskForClosing(props)
-  if (task === null) return null
+  const taskId = taskForClosing(props)
+  if (taskId === null) return null
+  const mode = props.turn.data.get('scriptCut')?.mode
   return <div data-script-cut-tail>
-    <Button size="sm" variant="outline" icon={<IconVideoPromptOutlineRegular size={16} />} onClick={() => { props.openReview(task.taskId) }}>{props.t(task.mode === 'trim' ? 'open.trim' : 'open')}</Button>
+    <Button size="sm" variant="outline" icon={<IconVideoPromptOutlineRegular size={16} />} onClick={() => { props.openReview(taskId) }}>{props.t(mode === 'trim' ? 'open.trim' : 'open')}</Button>
   </div>
 }

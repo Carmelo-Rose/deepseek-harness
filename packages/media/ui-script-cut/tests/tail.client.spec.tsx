@@ -108,6 +108,7 @@ it('labels the closing-reply entry for a trim task', () => {
 })
 
 it('declines Turns without a task or whose task settled after the closing reply', () => {
+  expect(taskForClosing(owner({ taskId, seq: 2, mode: 'trim' }, 9))).toBe(taskId)
   expect(taskForClosing(owner(undefined, 9))).toBeNull()
   expect(taskForClosing(owner({ taskId, seq: 12 }, 9))).toBeNull()
   const props = { ...standard, ...owner(undefined, 9), openReview: vi.fn(), t }

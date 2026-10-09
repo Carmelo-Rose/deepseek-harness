@@ -1,15 +1,21 @@
 /** Validate review HTTP data before the browser renders or navigates media. */
 import { z } from 'zod'
-const interval = z.tuple([z.number().nonnegative(), z.number().positive()]).refine(([start, end]) => end > start)
+const interval = z.tuple([z.number().nonnegative(), z.number().positive()]).refine(
+  ([start, end]) => end > start,
+)
 const media = z.string().refine(value => value.startsWith('api/script-cut?'))
 const optionalMedia = z.string().refine(value => value === '' || value.startsWith('api/script-cut?'))
-const removal = z.object({ from: z.number().nonnegative(), to: z.number().positive(), reason: z.string() }).refine(value => value.to > value.from)
+const removal = z.object({
+  from: z.number().nonnegative(), to: z.number().positive(), reason: z.string(),
+}).refine(value => value.to > value.from)
 const trim = z.object({
   duration: z.number().nonnegative(), transcriptionAvailable: z.boolean(), retake: z.enum(['both', 'later', 'earlier', 'off']),
   retakes: z.array(z.object({ earlier: interval, later: interval, similarity: z.number(), auto: z.boolean() })),
   variants: z.array(z.object({
-    id: z.string(), label: z.string(), keep: z.enum(['later', 'earlier', 'off']), video: media, download: media,
-    checkImage: optionalMedia, segments: z.array(interval), cuts: z.array(removal), length: z.number().nonnegative(), rendered: z.number().nonnegative(),
+    id: z.string(), label: z.string(), keep: z.enum(['later', 'earlier', 'off']),
+    video: media, download: media, checkImage: optionalMedia,
+    segments: z.array(interval), cuts: z.array(removal),
+    length: z.number().nonnegative(), rendered: z.number().nonnegative(),
   })),
 })
 /** Review response validator. */
@@ -26,7 +32,10 @@ export const viewSchema = z.object({
     sync: z.array(z.object({ word: z.string(), delta: z.number(), must: z.boolean() })),
   })),
   checks: z.array(z.object({ level: z.string(), check: z.string(), detail: z.string() })),
-  media: z.object({ cut: optionalMedia, voice: optionalMedia, sample: optionalMedia, source: media, reference: optionalMedia, report: media, edl: optionalMedia }),
+  media: z.object({
+    cut: optionalMedia, voice: optionalMedia, sample: optionalMedia, source: media,
+    reference: optionalMedia, report: media, edl: optionalMedia,
+  }),
 }).superRefine((view, context) => {
   if (view.mode === 'pick' || view.selectedVersion > 0) {
     for (const field of ['cut', 'reference'] as const) {

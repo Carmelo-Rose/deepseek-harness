@@ -108,7 +108,11 @@ function toolView(view: ScriptCutView) {
 
 /** Materialize the speech intervals and transcript from readonly probe data. */
 function toolProbe(probe: ScriptCutProbe) {
-  return { ...probe, speech: probe.speech.map(interval => [...interval]), transcript: probe.transcript === null ? null : [...probe.transcript] }
+  return {
+    ...probe,
+    speech: probe.speech.map(interval => [...interval]),
+    transcript: probe.transcript === null ? null : [...probe.transcript],
+  }
 }
 
 /**

@@ -34,7 +34,7 @@ beforeEach(async () => {
   spawn.mockReset()
   start.mockReset(); calculation = undefined
   route = undefined
-  start.mockImplementation(spec => {
+  start.mockImplementation((spec) => {
     const job = JobId('script-cut-1')
     calculation = spec.run({ id: job, append: () => {}, updateProgress: () => {} })
     return job

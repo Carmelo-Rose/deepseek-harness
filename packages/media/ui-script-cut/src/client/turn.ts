@@ -64,9 +64,9 @@ export const scriptCutTurnDefinition: ConversationNodeDefinition<ScriptCutTurnSt
 /**
  * Claim the turn tail when the Turn handled a script-cut task before its closing reply.
  * @param owner - closing Turn and sequence.
- * @returns the latest task and workflow, or null for Turns without a settled script-cut result.
+ * @returns the latest task id, or null for Turns without a settled script-cut result.
  */
-export function taskForClosing(owner: TurnTailOwnerProps): ScriptCutTurnData | null {
+export function taskForClosing(owner: TurnTailOwnerProps): string | null {
   const task = owner.turn.data.get('scriptCut')
-  return task !== undefined && task.seq < owner.seq ? task : null
+  return task !== undefined && task.seq < owner.seq ? task.taskId : null
 }

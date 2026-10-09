@@ -4,7 +4,7 @@ import { z } from 'zod'
 const range = z.tuple([z.number().nonnegative(), z.number().positive()]).refine(([a, b]) => b > a)
 const retake = z.enum(['both', 'later', 'earlier', 'off'])
 const rangeString = z.string().regex(/^\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?-\d+(?:\.\d+)?)*$/u)
-  .refine(value => value.split(',').every(part => {
+  .refine(value => value.split(',').every((part) => {
     const [start, end] = part.split('-').map(Number)
     return start !== undefined && end !== undefined && Number.isFinite(start) && Number.isFinite(end) && end > start
   }), 'ranges must contain increasing nonnegative intervals')
@@ -26,13 +26,20 @@ export const probeSchema = z.object({
 /** Persisted pause-trimming output, including safe filenames and each variant's removed intervals. */
 export const segmentsSchema = z.object({
   source: z.string().min(1), duration: z.number().positive(),
-  params: z.object({ noise: z.number().max(0), min_silence: z.number().positive(), pause: z.number().positive(), head: z.number().nonnegative(), tail: z.number().nonnegative(), end_tail: z.number().nonnegative(), retake }).strict(),
+  params: z.object({
+    noise: z.number().max(0), min_silence: z.number().positive(), pause: z.number().positive(),
+    head: z.number().nonnegative(), tail: z.number().nonnegative(), end_tail: z.number().nonnegative(), retake,
+  }).strict(),
   keep: z.array(range), drop: z.array(range), speech: z.array(range), transcript: z.array(z.string()).nullable(),
-  retakes: z.array(z.object({ earlier: range, later: range, similarity: z.number().min(0).max(1), auto: z.boolean() }).strict()),
+  retakes: z.array(z.object({
+    earlier: range, later: range, similarity: z.number().min(0).max(1), auto: z.boolean(),
+  }).strict()),
   variants: z.partialRecord(z.enum(['去停顿', '去停顿_留第一遍']), z.object({
     file: z.enum(['去停顿.mp4', '去停顿_留第一遍.mp4']), sheet: z.enum(['切点.jpg', '切点_留第一遍.jpg']),
     keep: z.enum(['later', 'earlier', 'off']), segments: z.array(range).min(1),
-    cuts: z.array(z.object({ from: z.number().nonnegative(), to: z.number().positive(), reason: z.string().min(1) }).strict().refine(value => value.to > value.from)),
+    cuts: z.array(z.object({
+      from: z.number().nonnegative(), to: z.number().positive(), reason: z.string().min(1),
+    }).strict().refine(value => value.to > value.from)),
     length: z.number().positive(), rendered: z.number().positive(),
   }).strict()),
 }).strict().superRefine((value, ctx) => {

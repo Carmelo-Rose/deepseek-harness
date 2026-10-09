@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolPlugin from '@deepseek-ai/dsh-tool-script-cut'
+import { z } from 'zod'
 
 let ctx: Context
 let fiber: Awaited<ReturnType<Context['plugin']>>
@@ -35,10 +36,21 @@ afterEach(async () => {
 describe('script_cut schema', () => {
   it('registers pick and trim actions with a view schema for both modes', () => {
     const schema = ctx.tools.schemas().find(s => s.name === 'script_cut')
-    expect(schema?.parameters).toMatchObject({ properties: { action: { enum: expect.arrayContaining(['probe', 'trim']) } } })
-    expect(ctx.tools.get('script_cut')?.output.schema).toMatchObject({
-      properties: { view: { properties: { mode: { enum: ['pick', 'trim'] }, trim: { oneOf: expect.any(Array) } } } },
-    })
+    const parameters = z.record(z.string(), z.unknown()).parse(schema?.parameters)
+    const properties = z.record(z.string(), z.unknown()).parse(parameters['properties'])
+    const action = z.record(z.string(), z.unknown()).parse(properties['action'])
+    const actionEnums = z.array(z.string()).parse(action['enum'])
+    expect(actionEnums).toContain('probe')
+    expect(actionEnums).toContain('trim')
+
+    const output = z.record(z.string(), z.unknown()).parse(ctx.tools.get('script_cut')?.output.schema)
+    const outputProperties = z.record(z.string(), z.unknown()).parse(output['properties'])
+    const view = z.record(z.string(), z.unknown()).parse(outputProperties['view'])
+    const viewProperties = z.record(z.string(), z.unknown()).parse(view['properties'])
+    const mode = z.record(z.string(), z.unknown()).parse(viewProperties['mode'])
+    expect(z.array(z.string()).parse(mode['enum'])).toEqual(['pick', 'trim'])
+    const trim = z.record(z.string(), z.unknown()).parse(viewProperties['trim'])
+    expect(z.array(z.unknown()).parse(trim['oneOf'])).not.toHaveLength(0)
   })
 })
 
@@ -79,7 +91,7 @@ describe('script_cut trim mode', () => {
     { drop: '3-2' },
     { noiseDb: 1 },
     { pauseSeconds: 0 },
-  ])('rejects unsafe or invalid trim arguments before runtime dispatch (%o)', async overrides => {
+  ])('rejects unsafe or invalid trim arguments before runtime dispatch (%o)', async (overrides) => {
     const result = await execute({ action: 'trim', taskId: 'trim-task', baseVersion: 0, ...overrides })
     expect(result).toMatchObject({ isError: true })
     expect(scriptCut.trim).not.toHaveBeenCalled()

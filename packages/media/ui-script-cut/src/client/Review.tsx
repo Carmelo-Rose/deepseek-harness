@@ -135,7 +135,7 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
     if (!trim?.retakes.some(retake => retake.auto)) return t('trim.variant.default')
     return t(keep === 'earlier' ? 'trim.variant.earlier' : keep === 'later' ? 'trim.variant.later' : 'trim.variant.default')
   }
-  const cutReason = (reason: string): string => reason.split('；').map(part => {
+  const cutReason = (reason: string): string => reason.split('；').map((part) => {
     if (part === '手动 --drop') return t('trim.cut.manual')
     if (part === '停顿') return t('trim.cut.pause')
     if (part === '重拍，留后一遍') return t('trim.cut.later')
@@ -167,7 +167,7 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
         <video key={`trim-${view.selectedVersion}-${variant.id}`} src={variant.video} controls preload="metadata" />
         <a href={variant.download} download>{t('trim.download')}</a>
       </figure>
-      {trim.transcriptionAvailable === false && trim.retake !== 'off' && <p className={css.notice}>{t('trim.noTranscription')}</p>}
+      {!trim.transcriptionAvailable && trim.retake !== 'off' && <p className={css.notice}>{t('trim.noTranscription')}</p>}
       {trim.transcriptionAvailable && trim.retakes.length === 0 && trim.retake !== 'off' && <p className={css.notice}>{t('trim.noRetakes')}</p>}
       {trim.retakes.length > 0 && <section className={css.trimDetails} aria-label={t('trim.retakes')}>
         <h3>{t('trim.retakes')}</h3>
