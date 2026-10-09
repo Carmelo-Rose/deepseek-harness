@@ -8,10 +8,11 @@ import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { z } from 'zod'
 
-/** The latest task a Turn's `script_cut` results named, with the result sequence. */
+/** The latest task a Turn's `script_cut` results named, with its workflow and result sequence. */
 export interface ScriptCutTurnData {
   readonly taskId: string
   readonly seq: number
+  readonly mode?: 'pick' | 'trim'
 }
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
@@ -27,7 +28,7 @@ interface ScriptCutTurnState {
   readonly task?: ScriptCutTurnData
 }
 
-const metaSchema = z.object({ taskId: z.uuid() })
+const metaSchema = z.object({ taskId: z.uuid(), action: z.string().optional(), mode: z.enum(['pick', 'trim']).optional() })
 
 /** Turn-local accumulator of script-cut results; it publishes no view Node. */
 export const scriptCutTurnDefinition: ConversationNodeDefinition<ScriptCutTurnState> = {
@@ -47,7 +48,10 @@ export const scriptCutTurnDefinition: ConversationNodeDefinition<ScriptCutTurnSt
     if (match.event.type !== 'tool/result' || match.event.data.message.isError === true) return context.state
     if (!context.state.calls.has(String(match.event.data.message.source.callId))) return context.state
     const meta = metaSchema.safeParse(match.event.data.meta)
-    return meta.success ? { ...context.state, task: { taskId: meta.data.taskId, seq: match.event.seq } } : context.state
+    if (!meta.success) return context.state
+    const previousMode = context.state.task?.taskId === meta.data.taskId ? context.state.task.mode : undefined
+    const mode = meta.data.mode ?? (meta.data.action === 'trim' ? 'trim' : previousMode)
+    return { ...context.state, task: { taskId: meta.data.taskId, seq: match.event.seq, ...(mode === undefined ? {} : { mode }) } }
   },
   buildLocationData: (context, scope, previous) => {
     if (scope !== 'turn' || context.state?.task === undefined) return null
@@ -60,7 +64,7 @@ export const scriptCutTurnDefinition: ConversationNodeDefinition<ScriptCutTurnSt
 /**
  * Claim the turn tail when the Turn handled a script-cut task before its closing reply.
  * @param owner - closing Turn and sequence.
- * @returns the task id, or null for Turns without a settled script-cut result.
+ * @returns the latest task id, or null for Turns without a settled script-cut result.
  */
 export function taskForClosing(owner: TurnTailOwnerProps): string | null {
   const task = owner.turn.data.get('scriptCut')

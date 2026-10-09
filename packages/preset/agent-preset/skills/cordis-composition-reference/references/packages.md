@@ -333,7 +333,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | yes | Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API |
 | `@deepseek-ai/dsh-tool-product-pipeline` | yes | Model-facing product_set tool over ctx.productPipeline |
-| `@deepseek-ai/dsh-tool-script-cut` | no | Select and render source actions sentence by sentence |
+| `@deepseek-ai/dsh-tool-script-cut` | no | Select source actions against a script or trim pauses and retakes from spoken video |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | yes | Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | no | Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool |
 | `@deepseek-ai/dsh-ui-product-pipeline` | no | Web conversation entry for product-set background jobs |

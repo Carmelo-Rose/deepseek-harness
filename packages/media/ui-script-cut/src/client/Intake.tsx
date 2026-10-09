@@ -41,7 +41,7 @@ export function Intake({
     // attachments to the user.
     picked.current = []
     setFocus('script-cut')
-    writeDraft(t('chip.draft'))
+    writeDraft(t('chip.draft.trim'))
     pickAttachments((batch) => { picked.current.push(batch) })
     focusInput()
   }
@@ -55,11 +55,11 @@ export function Intake({
       <ModeChip>
         <ModeChip.Segment
           kind="identity"
-          label={t('label')}
+          label={t('label.trim')}
           icon={<IconScriptCutOutlineRegular size={14} />}
           onClick={activate}
         >
-          {t('label')}
+          {t('label.trim')}
         </ModeChip.Segment>
       </ModeChip>
     )
@@ -69,8 +69,8 @@ export function Intake({
 
   return <>
     <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('label')} icon={<IconScriptCutOutlineRegular size={14} />}>
-        {t('label')}
+      <ModeChip.Segment kind="identity" label={t('label.trim')} icon={<IconScriptCutOutlineRegular size={14} />}>
+        {t('label.trim')}
       </ModeChip.Segment>
       <ModeChip.Exit
         label={t('close')}

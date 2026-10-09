@@ -199,29 +199,38 @@ def render(segs, out, tmp):
          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out)])
 
 
-def cut_sheet(segs, reasons, path):
-    """每个剪掉的区间一行：前面保留的 2 帧 | 剪掉的 3 帧 | 后面保留的 2 帧，红线是切点"""
+def removed_ranges(segs, reasons):
+    """切点图和 segments.json 共用剪掉的区间与原因。"""
     gaps, prev = [], 0.0
     for a, b in segs + [[DUR, DUR]]:
         if a - prev > 0.05:
-            gaps.append((prev, a))
+            why = "；".join(r for (p, q), r in reasons if p < a and q > prev) or "停顿"
+            gaps.append({"from": prev, "to": a, "reason": why})
         prev = b
+    return gaps
+
+
+def cut_sheet(segs, reasons, path):
+    """每个剪掉的区间一行：前面保留的 2 帧 | 剪掉的 3 帧 | 后面保留的 2 帧，红线是切点"""
+    gaps = removed_ranges(segs, reasons)
     rows, asp = [], aspect_of(SRC)
-    for x, y in gaps:
+    for gap in gaps:
+        x, y = gap["from"], gap["to"]
         times, labels = [], []
         if x > 0.3:
             times += [x - 0.5, x - 0.04]; labels += ["留", "留"]
         times += [x + (y - x) * k for k in (0.15, 0.5, 0.85)]; labels += ["剪"] * 3
         if y < DUR - 0.3:
             times += [y + 0.04, y + 0.5]; labels += ["留", "留"]
-        why = "；".join(r for (p, q), r in reasons if p < y and q > x) or "停顿"
         rows.append(strip(SRC, [max(t, 0) for t in times], w=150, aspect=asp, marks=[m for m in (x, y) if 0 < m < DUR],
-                          labels=labels, title=f"剪掉 {x:.2f}–{y:.2f}s（{y - x:.1f}s）：{why}"))
-    if rows:
-        stack(rows, path)
+                          labels=labels, title=f"剪掉 {x:.2f}–{y:.2f}s（{y - x:.1f}s）：{gap['reason']}"))
+    if not rows:
+        rows.append(strip(SRC, [DUR * k for k in (0.1, 0.5, 0.9)], w=150, aspect=asp,
+                          labels=["留"] * 3, title="没有剪掉区间：保留原片"))
+    stack(rows, path)
 
 
-def probe_mode(chunks, script):
+def probe_mode(chunks, script, as_json=False):
     """判断素材是不是口播：有多少时间有人声，粗转写和文案重合多少"""
     talk = sum(b - a for a, b in chunks)
     texts = transcribe(chunks) if chunks else None
@@ -229,18 +238,27 @@ def probe_mode(chunks, script):
     if texts is not None and script:
         S, T = bigrams(script), set().union(*(bigrams(t) for t in texts))
         cov = len(S & T) / len(S) if S else 0.0
+    if talk / DUR < 0.2:
+        recommendation = "pick"
+        verdict = "几乎没人声：走按文案挑动作流程"
+    elif cov is None:
+        recommendation = "ask"
+        verdict = "有持续人声：听一下/看转写确认是不是在念文案，是的话走去停顿"
+    elif cov >= 0.15:
+        recommendation = "trim"
+        verdict = f"在念文案（粗转写覆盖文案字对 {cov:.0%}）：默认走去停顿"
+    else:
+        recommendation = "ask"
+        verdict = f"有人声但和文案对不上（覆盖 {cov:.0%}）：可能是现场说话/念的别的稿，问用户"
+    if as_json:
+        print(json.dumps({"duration": DUR, "talkRatio": talk / DUR, "speech": chunks,
+                          "transcript": texts, "overlap": cov, "recommendation": recommendation,
+                          "transcriptionAvailable": texts is not None}, ensure_ascii=False))
+        return
     print(f"时长 {DUR:.1f}s，有声 {talk:.1f}s（{talk / DUR:.0%}），{len(chunks)} 个说话段：" +
           "  ".join(f"{x:.1f}–{y:.1f}" for x, y in chunks))
     for (x, y), t in zip(chunks, texts or []):
         print(f"  {x:6.1f}–{y:6.1f}s  {t}")
-    if talk / DUR < 0.2:
-        verdict = "几乎没人声：走按文案挑动作流程"
-    elif cov is None:
-        verdict = "有持续人声：听一下/看转写确认是不是在念文案，是的话走去停顿"
-    elif cov >= 0.15:
-        verdict = f"在念文案（粗转写覆盖文案字对 {cov:.0%}）：默认走去停顿"
-    else:
-        verdict = f"有人声但和文案对不上（覆盖 {cov:.0%}）：可能是现场说话/念的别的稿，问用户"
     print("判断：" + verdict)
 
 
@@ -258,18 +276,22 @@ ap.add_argument("--drop", action="append", help="强制剪掉的原素材区间�
 ap.add_argument("--retake", choices=["both", "later", "earlier", "off"], default="both",
                 help="检测到重拍时：both=主版留后一遍并另出留第一遍版（默认）；later/earlier 只出一版；off 不检测")
 ap.add_argument("--probe", action="store_true", help="只判断有没有在念文案，不剪")
+ap.add_argument("--json", action="store_true", help="--probe 时只输出机器可读 JSON，默认仍输出文字")
 ap.add_argument("--script", default="", help="文案（--probe 时用来算粗转写和文案的重合度）")
 a = ap.parse_args()
+if a.json and not a.probe:
+    ap.error("--json 只用于 --probe")
 
 SRC = Path(a.source).resolve()
 if not SRC.exists():
     sys.exit(f"找不到原素材：{SRC}")
 DUR = duration(SRC)
 VFPS = src_fps()
-sil = silences(SRC, a.noise, a.min_silence)
-chunks = speech_chunks(sil, a.pause, a.head, a.tail, a.end_tail)
+has_audio = "audio" in probe(SRC, "stream=codec_type").splitlines()
+sil = silences(SRC, a.noise, a.min_silence) if has_audio else []
+chunks = speech_chunks(sil, a.pause, a.head, a.tail, a.end_tail) if has_audio else []
 if a.probe:
-    probe_mode(chunks, a.script)
+    probe_mode(chunks, a.script, a.json)
     sys.exit(0)
 if not chunks:
     sys.exit(f"整条素材在 {a.noise}dB 下都是无声：没有原声口播，走按文案挑动作流程（或把 --noise 调低）")
@@ -323,7 +345,8 @@ with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         sheet = OUT / f"{name.replace('去停顿', '切点')}.jpg"
         cut_sheet(segs, rs, sheet)
         total = sum(b - x for x, b in segs)
-        result["variants"][name] = {"file": out.name, "sheet": sheet.name, "segments": segs,
+        result["variants"][name] = {"file": out.name, "sheet": sheet.name, "keep": "off" if a.retake == "off" else which,
+                                    "segments": segs, "cuts": removed_ranges(segs, rs),
                                     "length": round(total, 3), "rendered": round(duration(out), 3)}
         print(f"{name}: {len(segs)} 段，{DUR:.1f}s → {total:.1f}s  " + "  ".join(f"{x:.2f}–{b:.2f}" for x, b in segs))
 save_json(OUT / "segments.json", result)

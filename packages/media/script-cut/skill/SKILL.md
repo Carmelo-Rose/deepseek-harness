@@ -19,7 +19,7 @@ description: 按文案从一条长原素材里逐句挑出对应动作，裁剪�
 
 ## 先选模式：去停顿还是按文案挑动作
 
-拿到素材先判断演员有没有在原声里念文案。念了的话原声就是成片配音，画面本来就跟着嘴走，重新配 TTS、逐句挑动作反而把对得上口的原片剪乱；这时只需要把拍摄里的空当剪掉。
+拿到素材先判断演员有没有在原声里念文案。念了的话原声就是成片配音，画面本来就跟着嘴走，重新配 TTS、逐句挑动作反而把对得上口的原片剪乱；这时只需要把拍摄里的空当剪掉。独立脚本用下方 `--probe`；DSH 原生工具用 `create` 后的 `probe`。如果用户明确要求跳过口播文案、只剪停顿，直接用 `create(mode="trim")`，不要求文案，也不必先 probe。
 
 ```bash
 python $SKILL/scripts/trim_pauses.py <原素材> --probe --script "<文案>"
@@ -30,7 +30,8 @@ probe 用 silencedetect 量有声时长，Windows 上再用系统自带 System.S
 | probe 结果 | 走哪个模式 |
 |---|---|
 | 有声不到两成 / 没有人声 | **按文案挑动作**（下文 DSH 原生工具流程或独立脚本流程） |
-| 在念文案（重合度 ≥ 15%；非 Windows 没有转写时，自己听一段确认） | **口播去停顿**，默认直接走，不用先问 |
+| 在念文案（粗转写重合度 ≥ 15%） | **口播去停顿**，默认直接走，不用先问 |
+| 有持续人声但没有粗转写（非 Windows 或识别失败） | 问用户；用户明确只剪停顿时直接走口播去停顿 |
 | 有人声但和文案对不上（现场聊天、念的别的稿） | 问用户 |
 
 用户明确说要“按文案重新挑动作”“给 AI 生成做参考”“配音重剪”时，即使素材有口播也走按文案挑动作。
@@ -89,14 +90,17 @@ python $SKILL/scripts/trim_pauses.py <原素材> <任务目录>
 
 ## DSH 原生工具流程
 
-DSH 挂载 `script_cut` 时使用本流程，优先于独立脚本流程中的人工确认点。本流程只有按文案挑动作模式；素材有口播原声时先看上文「先选模式」。聊天和「按文案剪辑」chip（选视频后在输入框写文案）使用同一流程，不需要 Shell，不运行任意文件权限修复。
+DSH 挂载 `script_cut` 时使用本流程，独立脚本仍按各自步骤运行。「口播去停顿」chip 选一条视频后发送预填的去停顿请求，不需要文案；按文案挑动作在普通聊天里带视频和完整文案发起；两者与聊天使用同一 `script_cut` 工具，不需要 Shell，也不运行任意文件权限修复。
 
-1. `create` 传一条视频的 `sourcePath` 或 `recentTask`、完整 `script`、已确认角色 `statesJson` 和补充要求。只有商品角色等关键信息不明确时补问；正常流程自动完成初稿。想复用旧素材时在聊天里说明即可。
-2. 保存返回的 `taskId`、`jobId` 和 `directory`。等待后台完成通知，再读一次 `job_output`。调用 `inspect(taskId=...)` 获取 EDL、句子计时、场记和精确 `catalog` 图像路径；用 read_image 看图。用 `shotlog(taskId=..., shotlog="带时间码的场记")` 保存模型观察。需要细看候选时用 `timeline(taskId=..., start=..., end=...)`，再 read_image 查看返回的 `image`。
-3. 按全部选段规则相邻短分句描述同一连贯动作时合并，例如“颧骨高，咬肌大，真的不好看。”合为一句。填写逐句选段，首版 `render(taskId=..., baseVersion=0, beatsJson=逐句数组JSON)`。商品角色可在看图后补齐：首版 render 的 statesJson 可增加已观察的状态名称和说明，不能改已有角色说明。工具为每轮创建独立目录，不改已发布目录。
-4. 等待渲染完成，`inspect(taskId=..., version=candidateVersion)` 获取候选文档、`selfcheckJson` 和 `checkImages`。机器通过后必须用 read_image 查看 checkImages 返回的全部自检图，先看 `自检_对画.jpg`：每格下面写的是你在 src、keys、action 里声称的画面（截取首帧=action 第一步 / 「关键词」到位 / 截取尾帧=action 最后一步），逐格判断是否属实，并在 publish 的 review 里写出每句的对画结论。有一格不符说明场记写错或选到了相邻动作，用 timeline 回看原素材重新选段，不要靠挪时间修。单句没有句间切点，不生成切点图；不要寻找或补造该图。机器失败或画面不匹配时重新选段、render，最多 3 轮。render 会先自动对齐关键词：在不切核心、不越界、不多占别句素材的范围内微调 src、相邻切点 extend 和倍速，改动写回候选 edl.json，记在 `selfcheckJson.align`。`selfcheckJson.sync` 里仍有 `must: true` 的句子（画面和配音差超过 0.7 秒）说明这些旋钮已经到头，`limits` 写着卡在哪，`options` 列出拆句、换 alt 备选段；按选项改了再 render。都不行时才保留，并在 review 里逐句写一行 `#N 不修：原因`；publish 会逐句核对，缺少这一行就拒绝发布。复核完成后 `publish(taskId=..., version=candidateVersion, review="具体画面复核结果及剩余缺口")`。没有看图不能声称复核完成或发布。
-5. 成功后在原生审片面板交付，明确报告素材缺口、保留下来的画面配音偏差（`sync` 里全部条目，含 0.4–0.7 秒的）和未解决问题。只交付无字幕参考剪辑、cut_report.json 和 EDL；下游生成另行发起。
-6. 修改消息携带 taskId、baseVersion、beatId。先 view 核对当前版本，inspect(version=baseVersion) 获取 EDL，只修改指定句的选段字段，保留其他句与计时。只传完整 beats 数组（beatsJson），不重抄顶层路径、文案和语音字段。render 时携带三个标识；成功后重新看图复核并 publish。版本冲突时读取最新结果，不套用旧请求。恢复旧版用 restore，停止用 stop；停止后等后台结算再重试。
+1. 有明确文案时，`create` 传一条视频的 `sourcePath` 或 `recentTask`、完整 `script`、已确认角色 `statesJson` 和补充要求；默认进入按文案挑动作。只有商品角色等关键信息不明确时补问。`create` 默认启动素材建档和计时；等待后台完成通知，再读一次 `job_output`，然后调用 `probe(taskId=...)` 判断口播模式。想复用旧素材时在聊天里说明即可。若用户明确说跳过口播文案、只剪停顿，则直接 `create(mode="trim", sourcePath=...)`，不传文案；该调用只导入素材，不启动建档和计时。
+2. `probe` 返回有声占比、说话区间、可用粗转写、与文案重合度及 `pick`、`trim` 或 `ask` 建议。建议为 `ask` 时先问用户；有人声但没有粗转写时也问用户。用户明确只要去停顿时直接选 `trim`。用户要求按文案重新挑动作、给 AI 生成做参考或配音重剪时选择 `pick`，即使素材有口播。
+3. 选口播去停顿时调用 `trim(taskId=..., baseVersion=currentVersion, retake=..., keep=..., drop=..., noiseDb=..., pauseSeconds=...)`。首次 `baseVersion` 为 0；可省略未修改的参数。`keep` 和 `drop` 使用原素材秒数的递增区间，例如 `22.7-38.2,40-41.5`。默认 `retake="both"`：同一版本包含主版（留后一遍）和检测到重拍时的留第一遍变体；其他 `retake` 值见上面的独立脚本规则。等待后台完成通知，再读一次 `job_output`。用 `inspect(taskId=..., version=candidateVersion)` 读取 `segmentsJson` 和所有变体的 `checkImages`；必须逐张用 read_image 查看切点图，再 `publish(taskId=..., version=candidateVersion, review="说明各变体的切点画面、剪掉区间与原因")`。失败后用新的 `trim` 和当前版本号重试。已发布的按文案任务不能切换到去停顿模式；此时新建去停顿任务。
+4. 去停顿候选保留原声，不生成 EDL、beats、TTS 配音或字幕，也不做关键词画面偏差检查。用户可在原生审片面板播放、切换同一版本的重拍变体并下载结果；手动修正通过聊天要求新的 `keep` 或 `drop` 区间，不在面板中编辑区间。
+5. 选择按文案挑动作时，等待建档计时 job 完成，`inspect(taskId=...)` 获取 EDL、句子计时、场记和精确 `catalog` 图像路径；用 read_image 看图。用 `shotlog(taskId=..., shotlog="带时间码的场记")` 保存模型观察。需要细看候选时用 `timeline(taskId=..., start=..., end=...)`，再 read_image 查看返回的 `image`。
+6. 按全部选段规则相邻短分句描述同一连贯动作时合并，例如“颧骨高，咬肌大，真的不好看。”合为一句。填写逐句选段，首版 `render(taskId=..., baseVersion=0, beatsJson=逐句数组JSON)`。商品角色可在看图后补齐：首版 render 的 statesJson 可增加已观察的状态名称和说明，不能改已有角色说明。工具为每轮创建独立目录，不改已发布目录。
+7. 等待渲染完成，`inspect(taskId=..., version=candidateVersion)` 获取候选文档、`selfcheckJson` 和 `checkImages`。机器通过后必须用 read_image 查看 checkImages 返回的全部自检图，先看 `自检_对画.jpg`：每格下面写的是你在 src、keys、action 里声称的画面（截取首帧=action 第一步 / 「关键词」到位 / 截取尾帧=action 最后一步），逐格判断是否属实，并在 publish 的 review 里写出每句的对画结论。有一格不符说明场记写错或选到了相邻动作，用 timeline 回看原素材重新选段，不要靠挪时间修。单句没有句间切点，不生成切点图；不要寻找或补造该图。机器失败或画面不匹配时重新选段、render，最多 3 轮。render 会先自动对齐关键词：在不切核心、不越界、不多占别句素材的范围内微调 src、相邻切点 extend 和倍速，改动写回候选 edl.json，记在 `selfcheckJson.align`。`selfcheckJson.sync` 里仍有 `must: true` 的句子（画面和配音差超过 0.7 秒）说明这些旋钮已经到头，`limits` 写着卡在哪，`options` 列出拆句、换 alt 备选段；按选项改了再 render。都不行时才保留，并在 review 里逐句写一行 `#N 不修：原因`；publish 会逐句核对，缺少这一行就拒绝发布。复核完成后 `publish(taskId=..., version=candidateVersion, review="具体画面复核结果及剩余缺口")`。没有看图不能声称复核完成或发布。
+8. 成功后在原生审片面板交付，明确报告素材缺口、保留下来的画面配音偏差（`sync` 里全部条目，含 0.4–0.7 秒的）和未解决问题。只交付无字幕参考剪辑、cut_report.json 和 EDL；下游生成另行发起。
+9. 修改消息携带 taskId、baseVersion、beatId。先 view 核对当前版本，inspect(version=baseVersion) 获取 EDL，只修改指定句的选段字段，保留其他句与计时。只传完整 beats 数组（beatsJson），不重抄顶层路径、文案和语音字段。render 时携带三个标识；成功后重新看图复核并 publish。版本冲突时读取最新结果，不套用旧请求。恢复旧版用 restore，停止用 stop；停止后等后台结算再重试。
 
 ## 独立脚本流程
 

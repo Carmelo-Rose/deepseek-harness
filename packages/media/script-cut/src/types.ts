@@ -3,6 +3,58 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 
 /** Opaque identity of a persisted edit task. */
 export type ScriptCutTaskId = Branded<'ScriptCutTaskId'>
+/** Source workflow selected for a task. */
+export type ScriptCutMode = 'pick' | 'trim'
+/** Retake alternatives requested from the pause trimmer. */
+export type ScriptCutRetake = 'both' | 'later' | 'earlier' | 'off'
+/** Speech detection and rough transcription; unavailable transcription never selects trim automatically. */
+export interface ScriptCutProbe {
+  readonly duration: number
+  readonly talkRatio: number
+  readonly speech: readonly (readonly [number, number])[]
+  readonly transcript: readonly string[] | null
+  readonly overlap: number | null
+  readonly recommendation: 'pick' | 'trim' | 'ask'
+  readonly transcriptionAvailable: boolean
+}
+/** Pause-trimming overrides; omitted values retain the calculator defaults. */
+export interface ScriptCutTrimRequest {
+  readonly retake?: ScriptCutRetake
+  readonly keep?: string
+  readonly drop?: string
+  readonly noiseDb?: number
+  readonly pauseSeconds?: number
+}
+/** A removed source interval and the reason shown in its cut-point image. */
+export interface ScriptCutRemoval {
+  readonly from: number
+  readonly to: number
+  readonly reason: string
+}
+/** Original-audio results sharing one immutable candidate version. */
+export interface ScriptCutTrimResult {
+  readonly duration: number
+  readonly transcriptionAvailable: boolean
+  readonly retake: ScriptCutRetake
+  readonly retakes: readonly {
+    readonly earlier: readonly [number, number]
+    readonly later: readonly [number, number]
+    readonly similarity: number
+    readonly auto: boolean
+  }[]
+  readonly variants: readonly {
+    readonly id: string
+    readonly label: string
+    readonly keep: 'later' | 'earlier' | 'off'
+    readonly video: string
+    readonly download: string
+    readonly checkImage: string
+    readonly segments: readonly (readonly [number, number])[]
+    readonly cuts: readonly ScriptCutRemoval[]
+    readonly length: number
+    readonly rendered: number
+  }[]
+}
 /** A keyword whose picture arrival misses its voice onset by more than the selfcheck tolerance. */
 export interface ScriptCutSync {
   readonly word: string
@@ -31,6 +83,8 @@ export interface ScriptCutBeat {
 /** One task's current progress and published review data. */
 export interface ScriptCutView {
   readonly id: ScriptCutTaskId
+  readonly mode: ScriptCutMode
+  readonly trim: ScriptCutTrimResult | null
   readonly sourceName: string
   readonly source: string
   readonly script: string
@@ -42,9 +96,9 @@ export interface ScriptCutView {
   readonly versions: readonly { readonly version: number; readonly createdAt: string; readonly review: string }[]
   readonly beats: readonly ScriptCutBeat[]
   readonly checks: readonly { readonly level: string; readonly check: string; readonly detail: string }[]
-  /** Routes for one published version; `cut` and `voice` play together as the review preview. */
+  /** Routes for one published version; pick previews pair cut and voice, while trim cuts retain original audio. */
   readonly media: {
-    /** Delivered reference cut without captions or voice, for inline playback. */
+    /** Delivered cut for inline playback; trim cuts retain original audio. */
     readonly cut: string
     /** Review voice track aligned with `cut`. */
     readonly voice: string
@@ -71,7 +125,9 @@ export interface ScriptCutRecent {
 }
 /** Task-owned documents and timestamped images available for model inspection. */
 export interface ScriptCutInspection {
+  readonly mode: ScriptCutMode
   readonly directory: string
+  readonly segmentsJson: string
   readonly edlJson: string
   readonly timingJson: string
   readonly selfcheckJson: string

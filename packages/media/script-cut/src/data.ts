@@ -2,6 +2,56 @@
 import { z } from 'zod'
 
 const range = z.tuple([z.number().nonnegative(), z.number().positive()]).refine(([a, b]) => b > a)
+const retake = z.enum(['both', 'later', 'earlier', 'off'])
+const rangeString = z.string().regex(/^\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?-\d+(?:\.\d+)?)*$/u)
+  .refine(value => value.split(',').every((part) => {
+    const [start, end] = part.split('-').map(Number)
+    return start !== undefined && end !== undefined && Number.isFinite(start) && Number.isFinite(end) && end > start
+  }), 'ranges must contain increasing nonnegative intervals')
+/** Calculator options validated before subprocess admission. */
+export const trimRequestSchema = z.object({
+  retake: retake.optional(), keep: rangeString.optional(), drop: rangeString.optional(),
+  noiseDb: z.number().max(0).optional(), pauseSeconds: z.number().positive().optional(),
+}).strict()
+/** Machine-readable speech probe emitted by trim_pauses.py --probe --json. */
+export const probeSchema = z.object({
+  duration: z.number().positive(), talkRatio: z.number().min(0).max(1), speech: z.array(range),
+  transcript: z.array(z.string()).nullable(), overlap: z.number().min(0).max(1).nullable(),
+  recommendation: z.enum(['pick', 'trim', 'ask']), transcriptionAvailable: z.boolean(),
+}).strict().refine(value => value.transcriptionAvailable === (value.transcript !== null)
+  && (value.transcript === null || value.transcript.length === value.speech.length)
+  && (value.transcript !== null || value.overlap === null)
+  && value.recommendation === (value.talkRatio < 0.2 ? 'pick' : value.overlap === null ? 'ask' : value.overlap >= 0.15 ? 'trim' : 'ask')
+  && value.speech.every(([a, b]) => a < value.duration && b <= value.duration + 0.001), 'probe speech and transcription disagree')
+/** Persisted pause-trimming output, including safe filenames and each variant's removed intervals. */
+export const segmentsSchema = z.object({
+  source: z.string().min(1), duration: z.number().positive(),
+  params: z.object({
+    noise: z.number().max(0), min_silence: z.number().positive(), pause: z.number().positive(),
+    head: z.number().nonnegative(), tail: z.number().nonnegative(), end_tail: z.number().nonnegative(), retake,
+  }).strict(),
+  keep: z.array(range), drop: z.array(range), speech: z.array(range), transcript: z.array(z.string()).nullable(),
+  retakes: z.array(z.object({
+    earlier: range, later: range, similarity: z.number().min(0).max(1), auto: z.boolean(),
+  }).strict()),
+  variants: z.partialRecord(z.enum(['去停顿', '去停顿_留第一遍']), z.object({
+    file: z.enum(['去停顿.mp4', '去停顿_留第一遍.mp4']), sheet: z.enum(['切点.jpg', '切点_留第一遍.jpg']),
+    keep: z.enum(['later', 'earlier', 'off']), segments: z.array(range).min(1),
+    cuts: z.array(z.object({
+      from: z.number().nonnegative(), to: z.number().positive(), reason: z.string().min(1),
+    }).strict().refine(value => value.to > value.from)),
+    length: z.number().positive(), rendered: z.number().positive(),
+  }).strict()),
+}).strict().superRefine((value, ctx) => {
+  const entries = Object.entries(value.variants)
+  if (!entries.some(([name]) => name === '去停顿')) ctx.addIssue({ code: 'custom', message: 'trim output requires its main variant' })
+  for (const [name, variant] of entries) {
+    if (variant.file !== `${name}.mp4` || variant.sheet !== `${name.replace('去停顿', '切点')}.jpg`) ctx.addIssue({ code: 'custom', message: 'trim variant filenames disagree' })
+    if (variant.segments.some(([a, b], i) => b > value.duration + 0.1 || (i > 0 && a < (variant.segments[i - 1]?.[1] ?? 0)))
+      || variant.cuts.some(cut => cut.to > value.duration + 0.1)) ctx.addIssue({ code: 'custom', message: 'trim intervals exceed source duration or overlap' })
+    if (Math.abs(variant.length - variant.segments.reduce((sum, [a, b]) => sum + b - a, 0)) > 0.01) ctx.addIssue({ code: 'custom', message: 'trim length disagrees with kept intervals' })
+  }
+})
 /** One selected action and its visible support for the sentence. */
 export const beatSchema = z.object({
   id: z.number().int().positive(), text: z.string().min(1),
@@ -53,6 +103,7 @@ export const versionSchema = z.object({
 /** Durable task state; running stages are recovered as interrupted after restart. */
 export const taskSchema = z.object({
   id: z.uuid(), sessionId: z.string().min(1), source: z.string(), sourceName: z.string(),
+  mode: z.enum(['pick', 'trim']).default('pick'),
   script: z.string(), requirements: z.string(), createdAt: z.string(),
   currentVersion: z.number().int().nonnegative(), nextVersion: z.number().int().positive(),
   versions: z.array(versionSchema),

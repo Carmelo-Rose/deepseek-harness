@@ -15,7 +15,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
-| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | Selects source actions from timestamped images, renders isolated candidates, and publishes after machine checks and visual review. |
+| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review. |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-mcp-resources` | `list_mcp_resource_templates`, `list_mcp_resources`, `read_mcp_resource` | `ctx.tools`, `ctx.mcpResources` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-experimental-browser-use-stagehand-native` | `stagehand_act`, `stagehand_extract`, `stagehand_navigate`, `stagehand_observe`, `stagehand_screenshot`, `stagehand_tabs` | `ctx.browserUse`, `ctx.agents`, `ctx.tools`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | - |
@@ -61,7 +61,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 ### `script_cut`
 
-按文案从一条原素材逐句选动作并裁剪拼接。先加载 script-cut skill。create 自动建档和计时；后台任务完成后 inspect 获取精确文档和目录图路径，用 read_image 看图，用 timeline 生成候选胶片条，用 shotlog 保存场记；填写 EDL，再 render。无需 Shell，不运行权限修复。不得猜动作或时间码。render 完成后 inspect(version=candidateVersion) 获取自检图并查看，写具体复核结果再 publish(version=candidateVersion)。正常流程自动交付样片，只有商品角色等关键信息不清楚才补问。修改已有结果时必须携带 taskId、baseVersion、beatId，只改这句。失败保留旧版；停止用 stop。restore 恢复旧版。后台等待会话完成通知，再读 job_output，不轮询。最终参考剪辑不含配音字幕，不调用下游视频生成。
+为原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill；create 默认 mode=pick、必须带文案，并启动建档计时；mode=trim 可不带文案，只导入素材。随后 probe 返回有声占比、说话段、可用粗转写、与文案重合度及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写、或有声但与文案对不上时先问用户，用户明确说跳过口播文案、只剪停顿时直接选 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时使用 pick。pick 模式按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿/重拍候选；同一版本可含留后一遍主版和留第一遍变体。等待后台完成通知，再读 job_output；inspect 获取 segmentsJson 和每个变体的切点图，必须 read_image 查看后再 publish，说明剪掉区间和原因。trim 没有 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔的非负递增秒数区间；noiseDb 必须为有限数且 <=0，pauseSeconds 必须为有限正数。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，只改指定句；已发布的 pick 任务不能切到 trim。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。
 
 ```json
 {
@@ -72,6 +72,8 @@ This table connects model-visible tool names to the plugin package and service s
       "enum": [
         "create",
         "prepare",
+        "probe",
+        "trim",
         "inspect",
         "timeline",
         "shotlog",
@@ -96,7 +98,15 @@ This table connects model-visible tool names to the plugin package and service s
     },
     "script": {
       "type": "string",
-      "description": "Complete script, required for create."
+      "description": "Complete script, required for create mode=pick; omitted for explicit mode=trim."
+    },
+    "mode": {
+      "type": "string",
+      "description": "Initial task mode; defaults to pick. Unpublished tasks can switch to trim.",
+      "enum": [
+        "pick",
+        "trim"
+      ]
     },
     "statesJson": {
       "type": "string",
@@ -124,15 +134,41 @@ This table connects model-visible tool names to the plugin package and service s
     },
     "baseVersion": {
       "type": "number",
-      "description": "Current version fence, required for render/restore; 0 for first render."
+      "description": "Current version fence, required for render/trim/restore; 0 for the first candidate."
     },
     "beatId": {
       "type": "number",
       "description": "Only this sentence may change when modifying an existing version."
     },
+    "retake": {
+      "type": "string",
+      "description": "trim only. both keeps the later take in the main result and creates a same-version first-take variant when a retake is detected; later/earlier create one variant; off skips retake detection.",
+      "enum": [
+        "both",
+        "later",
+        "earlier",
+        "off"
+      ]
+    },
+    "keep": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 13.3-13.6,40-41.5."
+    },
+    "drop": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 22.7-38.2,40-41.5."
+    },
+    "noiseDb": {
+      "type": "number",
+      "description": "trim only. Finite silence threshold in dB, must be <= 0; omitted uses the script default."
+    },
+    "pauseSeconds": {
+      "type": "number",
+      "description": "trim only. Finite positive minimum silence duration; omitted uses the script default."
+    },
     "review": {
       "type": "string",
-      "description": "Visual findings from both check images, required for publish."
+      "description": "Visual findings from every checkImages path returned by inspect, required for publish."
     },
     "version": {
       "type": "number",
@@ -147,7 +183,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 Source: [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts)
 
-Selects source actions from timestamped images, renders isolated candidates, and publishes after machine checks and visual review.
+Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review.
 
 <a id="deepseek-aidsh-plugin-manager"></a>
 

@@ -68,7 +68,7 @@ export function apply(ctx: Context, config: Config): void {
     },
   })
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left', id: 'script-cut', order: 52, locale: 'scriptCut', label: () => t('label'),
+    name: 'conversation.input.left', id: 'script-cut', order: 52, locale: 'scriptCut', label: () => t('label.trim'),
     inject: (sessionId: SessionId) => {
       const { focusInput } = callbacks(sessionId)
       return { ...ctx.conversation.composerToolChip(sessionId), focusInput }

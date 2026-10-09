@@ -10,7 +10,7 @@ const templates: Record<string, string> = zh
 const t = (key: string, values?: Record<string, string | number>) =>
   (templates[key] ?? key).replace(/\{(\w+)\}/g, (part, key: string) => String(values?.[key] ?? part))
 const view: View = {
-  id, sourceName: 'hat.mp4', source: 'source.mp4', script: '帽身加深，', stage: 'ready', error: '', jobId: null, currentVersion: 1, selectedVersion: 1,
+  id, sourceName: 'hat.mp4', source: 'source.mp4', script: '帽身加深，', mode: 'pick', trim: null, stage: 'ready', error: '', jobId: null, currentVersion: 1, selectedVersion: 1,
   versions: [{ version: 1, createdAt: '2026-10-06', review: '已看图\n#7 不修：往后挪会切掉下拉动作' }, { version: 2, createdAt: '2026-10-06', review: '旧版' }],
   beats: [{
     id: 7, text: '帽身加深，', src: [80.3, 81.95], out: [14.6, 16.2], vo: [14.6, 16.2], core: [80.4, 81.5], speed: 1, action: '扶帽→下拉→放手', reason: '前后高度变化', support: '示意', gap: '不能证明帽身本身更深', alt: [[76.8, 78.2, '高度差不明显']],
@@ -151,4 +151,75 @@ it('rejects malformed intervals and unrelated media navigation on the wire', () 
   expect(viewSchema.safeParse({ ...view, media: { ...view.media, source: 'https://other.example/video.mp4' } }).success).toBe(false)
   expect(viewSchema.safeParse({ ...view, beats: [{ ...view.beats[0], src: [80.3] }] }).success).toBe(false)
   expect(viewSchema.safeParse({ ...view, beats: [{ ...view.beats[0], src: [82, 81] }] }).success).toBe(false)
+})
+
+const trimView: View = {
+  ...view, mode: 'trim', trim: {
+    duration: 82.3, transcriptionAvailable: true, retake: 'both',
+    retakes: [{ earlier: [24, 28], later: [29, 33], similarity: 0.92, auto: true }],
+    variants: [
+      { id: 'later', label: '去停顿', keep: 'later', video: 'api/script-cut?asset=trim-video&variant=later', download: 'api/script-cut?asset=trim-video&variant=later&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=later', segments: [[0, 24], [33, 58]], cuts: [{ from: 24, to: 29, reason: '重拍，留后一遍' }, { from: 58, to: 62, reason: '停顿' }], length: 49, rendered: 50.4 },
+      { id: 'earlier', label: '去停顿_留第一遍', keep: 'earlier', video: 'api/script-cut?asset=trim-video&variant=earlier', download: 'api/script-cut?asset=trim-video&variant=earlier&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=earlier', segments: [[0, 24], [28, 58]], cuts: [{ from: 24, to: 28, reason: '重拍，留第一遍' }], length: 50, rendered: 50.9 },
+    ],
+  }, beats: [],
+  media: { cut: 'api/script-cut?asset=trim-video&variant=later', voice: '', sample: '', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=trim-video&variant=later&download', report: 'api/script-cut?asset=segments&download', edl: '' },
+}
+
+it('plays original-audio trim variants and shows the cut image, source intervals and duration', async () => {
+  mount(undefined, undefined, trimView)
+  await screen.findByText('原片 82.30 秒 → 成片 50.40 秒')
+  const video = document.querySelector<HTMLVideoElement>('video')!
+  expect(video.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=later')
+  expect(document.querySelector('audio')).toBeNull()
+  expect(screen.getByText('原片 82.30 秒 → 成片 50.40 秒')).toBeTruthy()
+  expect(screen.getByText('原片 24.00–29.00 秒，时长 5.00 秒')).toBeTruthy()
+  expect(screen.getByText('重拍，保留后一遍')).toBeTruthy()
+  expect(screen.getByText('原片 58.00–62.00 秒，时长 4.00 秒')).toBeTruthy()
+  expect(screen.getByText('长停顿')).toBeTruthy()
+  expect(screen.getByText(/相似度 92%/)).toBeTruthy()
+  expect(screen.getByRole('img', { name: '展示保留片段和剪除区间的切点图' }).getAttribute('src')).toBe('api/script-cut?asset=trim-sheet&variant=later')
+  expect(screen.getByRole('link', { name: '下载此版本' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=later&download')
+  expect(screen.queryByRole('button', { name: '修改这句' })).toBeNull()
+  fireEvent.click(screen.getByRole<HTMLButtonElement>('button', { name: '保留第一遍' }))
+  await waitFor(() => { expect(document.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=earlier') })
+})
+
+it('keeps a single trim result simple when no retake variant exists', async () => {
+  const single = { ...trimView, trim: { ...trimView.trim!, retakes: [], variants: [{ ...trimView.trim!.variants[0]!, keep: 'off' as const, cuts: [], checkImage: '' }] } }
+  mount(undefined, undefined, single)
+  await screen.findByText('没有剪除区间')
+  expect(screen.queryByRole('group', { name: '重拍版本' })).toBeNull()
+  expect(screen.getByText('未检测到重拍')).toBeTruthy()
+  expect(screen.getByText('没有剪除区间')).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
+})
+
+it('does not imply a take was removed for a partial retake match', async () => {
+  const partial = { ...trimView, trim: {
+    ...trimView.trim!, retakes: [{ ...trimView.trim!.retakes[0]!, auto: false }],
+    variants: [{ ...trimView.trim!.variants[0]!, cuts: [], checkImage: '' }],
+  } }
+  mount(undefined, undefined, partial)
+  expect(await screen.findByText('原声成片 · 去停顿')).toBeTruthy()
+  expect(screen.getByText(/未自动删除，请播放确认/)).toBeTruthy()
+})
+
+it('validates trim result intervals and local media routes', () => {
+  expect(viewSchema.safeParse(trimView).success).toBe(true)
+  expect(viewSchema.safeParse({ ...trimView, trim: { ...trimView.trim, variants: [{ ...trimView.trim!.variants[0]!, video: 'https://other.example/video.mp4' }] } }).success).toBe(false)
+  expect(viewSchema.safeParse({ ...trimView, trim: { ...trimView.trim, variants: [{ ...trimView.trim!.variants[0]!, cuts: [{ from: 29, to: 24, reason: 'bad' }] }] } }).success).toBe(false)
+})
+
+it('accepts an unpublished trim task without media routes and keeps pick routes required', () => {
+  const pending = { ...trimView, currentVersion: 0, selectedVersion: 0, trim: null, media: { ...trimView.media, cut: '', reference: '' } }
+  expect(viewSchema.safeParse(pending).success).toBe(true)
+  expect(viewSchema.safeParse({ ...pending, mode: 'pick' }).success).toBe(false)
+})
+
+it('retries a failed trim using trim-specific review instructions', async () => {
+  const { send } = mount(undefined, undefined, { ...trimView, stage: 'failed' })
+  fireEvent.click(await screen.findByRole<HTMLButtonElement>('button', { name: '重试' }))
+  await waitFor(() => { expect(send).toHaveBeenCalledWith(expect.stringContaining('重试口播去停顿任务'), false, undefined) })
+  expect(send.mock.calls[0]?.[0]).toContain('按原参数再次 trim')
+  expect(send.mock.calls[0]?.[0]).toContain('inspect 查看切点图')
 })

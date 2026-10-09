@@ -18,6 +18,8 @@ Product sets carry user-confirmed facts in `ProductParameters`: five strings for
 
 `DirectHatRemakeRequest` submits one authoritative product image and a source-video receipt owned by the receiving Agent. The fixed hat template outputs a 10-second 480p preview. `HatRemakeCheckpoint` retains stage, source start, observed analysis, reference-edit prompt, original-audio status, and uncertified lip sync. The shared `videoPromptAnalysis` service uses the configured video-to-prompt provider; visual-only providers must mark audio unanalysed.
 
+Script-cut tasks default to `pick`; `create` can select `trim` without a script. `probe` returns speech intervals, an optional rough transcript, script overlap and a workflow recommendation; speech without a transcript recommends asking. A trim view has no sentence beats and groups retake variants under one version. Each variant reports kept source intervals, removed intervals with reasons, and both summed kept-source duration (`length`) and output-file duration (`rendered`).
+
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
 interface ImageGenerationRequest {
@@ -448,12 +450,31 @@ Local task owner; one live calculation or version mutation per task. Completed v
 ```ts cordis-catalog
 /**
  * Create a task and import its video into persistent local storage.
- * @param request - video, script and explicit product roles.
+ * @param request - video, optional workflow, and script and product roles required by pick mode.
  * @param owner - session owning the task and background stages.
  * @param signal - cancellation during intake.
  * @returns the new task id.
  */
 async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>
+
+/**
+ * Detect source speech and compare rough transcription with the task's script.
+ * @param id - imported task whose source is analyzed.
+ * @param owner - owning session.
+ * @param signal - cancellation while probing.
+ * @returns speech intervals and a workflow recommendation; unavailable transcription with speech recommends asking.
+ */
+async probe(id: ScriptCutTaskId, owner: SessionId, signal: AbortSignal): Promise<ScriptCutProbe>
+
+/**
+ * Trim source pauses and retakes into a fresh immutable candidate with original audio.
+ * @param id - imported task or an existing trim task.
+ * @param baseVersion - current published version fence.
+ * @param request - optional calculator overrides; omitted values retain its defaults.
+ * @param owner - owning agent and background job owner.
+ * @returns background handle and the new candidate directory.
+ */
+async trim(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted>
 
 /**
  * Index the imported source and measure the draft sentences in the background.
@@ -479,8 +500,8 @@ async render( id: ScriptCutTaskId, baseVersion: number, beatsJson: string, beatI
  * Return the task's exact draft or candidate documents and timestamped image paths.
  * @param id - owning task.
  * @param owner - owning session.
- * @param version - published version or current candidate; omitted selects the draft before first render.
- * @returns calculator documents, shot log and inspection images.
+ * @param version - published version or candidate; omitted selects the pick draft or the latest trim candidate/result.
+ * @returns pick documents and source observations, or trim segments and cut-point images; unrelated fields are empty.
  */
 async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>
 
@@ -508,11 +529,11 @@ async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Pro
  * Publish a machine-checked candidate after visual review of its available check images.
  * @param id - owning task.
  * @param version - candidate version actually inspected by the model.
- * @param review - findings from sentence images and, for multiple sentences, cut-point images;
+ * @param review - findings from trim cut-point images, or pick sentence images and multi-sentence cut-point images;
  *   every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.
  * @param owner - owning session.
  * @returns the newly published review data.
- * @throws when a must-fix keyword timing has no `#N 不修：<reason>` line; the candidate stays in review.
+ * @throws when output files or visual review are missing, or a pick must-fix timing lacks its explanation; the candidate stays in review.
  */
 async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>
 
@@ -546,7 +567,7 @@ async recent(owner: SessionId): Promise<ScriptCutRecent[]>
  * @param id - owning task.
  * @param owner - owning session.
  * @param version - optional published comparison version.
- * @returns sentence ranges with voice intervals and keyword timing offsets, checks, media routes and available versions.
+ * @returns progress, available versions and media routes with pick sentences or trim variants and removed intervals.
  */
 async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>
 ```

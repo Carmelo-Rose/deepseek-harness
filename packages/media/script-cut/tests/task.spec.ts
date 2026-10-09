@@ -8,6 +8,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+import { JobId, type JobHooks, type JobSpec } from '@deepseek-ai/dsh-jobs'
 import ScriptCutRuntime from '../src/index.ts'
 import { taskSchema, type Task } from '../src/data.ts'
 import type { ScriptCutTaskId } from '../src/types.ts'
@@ -18,6 +19,9 @@ let root: string
 let id: ScriptCutTaskId
 let runtimeFiber: Awaited<ReturnType<Context['plugin']>>
 const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>()
+const start = vi.fn<(spec: JobSpec) => JobId>()
+let calculation: JobHooks | undefined
+let route: ((request: Request) => Promise<Response>) | undefined
 const owner = SessionId('script-cut-owner')
 const other = SessionId('other-owner')
 const edl = { source: 'source.mp4', shotlog: 'source.index/场记.md', script: '甲。乙。', states: { 主推: '白帽' }, free_states: ['无'], voice: { engine: 'edge-tts', name: 'zh-CN-XiaoxiaoNeural', rate: '+0%', gap: 0.25 }, beats: [1, 2].map(i => ({ id: i, text: i === 1 ? '甲。' : '乙。', state: '主推', state_after: '主推', src: [i, i + 0.8], core: [i + 0.1, i + 0.5], action: '扶帽→放手', support: '示意', gap: '不能证明效果', reason: '动作到位', keys: [], alt: [] })) }
@@ -28,9 +32,20 @@ beforeEach(async () => {
   ctx = new Context()
   // These tests exercise persistence and admission before calculators can run.
   spawn.mockReset()
+  start.mockReset(); calculation = undefined
+  route = undefined
+  start.mockImplementation((spec) => {
+    const job = JobId('script-cut-1')
+    calculation = spec.run({ id: job, append: () => {}, updateProgress: () => {} })
+    return job
+  })
   ctx.provide('subprocess', { spawn } as never)
-  ctx.provide('jobs', {} as never)
-  const task: Task = { id, sessionId: owner, source: edl.source, sourceName: 'source.mp4', script: edl.script, requirements: '', createdAt: '2026-10-06T00:00:00Z', currentVersion: 1, nextVersion: 3, versions: [{ version: 1, directory: 'v1', review: '已核对', createdAt: '2026-10-06T00:00:00Z' }], stage: 'ready', error: '', candidate: null }
+  ctx.provide('jobs', { start } as never)
+  ctx.provide('connection', { fetch: { register: (entry: { fetch: (request: Request) => Promise<Response> }) => {
+    route = entry.fetch
+    return async () => { route = undefined }
+  } } } as never)
+  const task: Task = { id, mode: 'pick', sessionId: owner, source: edl.source, sourceName: 'source.mp4', script: edl.script, requirements: '', createdAt: '2026-10-06T00:00:00Z', currentVersion: 1, nextVersion: 3, versions: [{ version: 1, directory: 'v1', review: '已核对', createdAt: '2026-10-06T00:00:00Z' }], stage: 'ready', error: '', candidate: null }
   await mkdir(join(root, id), { recursive: true })
   await writeJson(join(root, id, 'task.json'), task)
   for (const version of [1, 2]) {
@@ -177,4 +192,117 @@ it('waits for foreground frame extraction cleanup when the runtime unloads', asy
   release?.()
   await disposal
   expect(await settledImage).toBeInstanceOf(Error)
+})
+
+async function trimFixture(directory: string, variants = true): Promise<void> {
+  const names = variants ? ['去停顿', '去停顿_留第一遍'] : ['去停顿']
+  await mkdir(join(directory, 'out'), { recursive: true })
+  await writeJson(join(directory, 'out/segments.json'), {
+    source: edl.source, duration: 10,
+    params: { noise: -30, min_silence: 0.15, pause: 0.8, head: 0.1, tail: 0.15, end_tail: 0.4, retake: 'both' },
+    keep: [], drop: [], speech: [[1, 4], [6, 9]], transcript: ['演员重拍文案', '演员重拍文案'],
+    retakes: [{ earlier: [1, 4], later: [6, 9], similarity: 0.8, auto: true }],
+    variants: Object.fromEntries(names.map((name, i) => [name, {
+      file: `${name}.mp4`, sheet: `${name.replace('去停顿', '切点')}.jpg`, keep: i === 0 ? 'later' : 'earlier',
+      segments: i === 0 ? [[6, 9]] : [[1, 4]], cuts: i === 0
+        ? [{ from: 0, to: 6, reason: '重拍，留后一遍' }, { from: 9, to: 10, reason: '停顿' }]
+        : [{ from: 0, to: 1, reason: '停顿' }, { from: 4, to: 10, reason: '重拍，留第一遍' }], length: 3, rendered: 3.04,
+    }])),
+  })
+  for (const name of names) {
+    await writeFile(join(directory, 'out', `${name}.mp4`), 'trimmed media')
+    await writeFile(join(directory, 'out', `${name.replace('去停顿', '切点')}.jpg`), 'cut-point image')
+  }
+}
+function subprocessResult(done: Promise<void>, stdout = ''): SubprocessHandle {
+  return { stdin: undefined, stdout: undefined, stderr: undefined, control: undefined,
+    collected: { stdout: { readFrom: () => ({ text: stdout }) } } as never,
+    done: done.then(() => ({ exitCode: 0, signal: null })), terminate: () => {}, waitForExit: async () => true }
+}
+async function unpublishedTask(): Promise<void> {
+  const task = taskSchema.parse(await readJson(join(root, id, 'task.json')))
+  await writeJson(join(root, id, 'task.json'), { ...task, currentVersion: 0, versions: [], candidate: null, stage: 'created' })
+}
+it('reads a task without mode as pick and keeps its published review', async () => {
+  const { mode: _mode, ...old } = taskSchema.parse(await readJson(join(root, id, 'task.json')))
+  await writeJson(join(root, id, 'task.json'), old)
+  expect(await ctx.scriptCut.view(id, owner)).toMatchObject({ mode: 'pick', trim: null, currentVersion: 1 })
+})
+it('imports explicit trim tasks without a script or pick calculators', async () => {
+  const sourcePath = join(root, '口播.mp4')
+  await writeFile(sourcePath, 'imported source')
+  const agent = { id: owner, session: { id: owner } } as Agent
+  const created = await ctx.scriptCut.create({ mode: 'trim', sourcePath }, agent, new AbortController().signal)
+  expect(await ctx.scriptCut.view(created, owner)).toMatchObject({ mode: 'trim', script: '', stage: 'created', currentVersion: 0, trim: null })
+  expect(spawn).not.toHaveBeenCalled()
+  expect(start).not.toHaveBeenCalled()
+  await expect(ctx.scriptCut.create({ sourcePath }, agent, new AbortController().signal)).rejects.toThrow('provide a script and exactly one sourcePath or recentTask')
+})
+it('returns a validated speech probe without changing the task workflow', async () => {
+  const probe = { duration: 10, talkRatio: 0.7, speech: [[1, 8]], transcript: null, overlap: null, recommendation: 'ask', transcriptionAvailable: false }
+  spawn.mockReturnValue(subprocessResult(Promise.resolve(), JSON.stringify(probe)))
+  expect(await ctx.scriptCut.probe(id, owner, new AbortController().signal)).toEqual(probe)
+  expect(spawn.mock.calls[0]?.[0].argv.slice(2)).toEqual([edl.source, '--probe', '--json', `--script=${edl.script}`])
+  expect((await ctx.scriptCut.view(id, owner)).mode).toBe('pick')
+  spawn.mockReturnValue(subprocessResult(Promise.resolve(), JSON.stringify({ ...probe, speech: [[8, 1]] })))
+  await expect(ctx.scriptCut.probe(id, owner, new AbortController().signal)).rejects.toThrow()
+})
+it.each([{ keep: '--retake=off' }, { drop: '3-1' }, { keep: '1-1' }, { drop: '-1-2' }, { pauseSeconds: 0 }, { noiseDb: Infinity }, { noiseDb: 1 }])('rejects invalid trim overrides before subprocess admission: %j', async (request) => {
+  await expect(ctx.scriptCut.trim(id, 1, request, { session: { id: owner } } as Agent)).rejects.toThrow()
+  expect(spawn).not.toHaveBeenCalled()
+  expect(start).not.toHaveBeenCalled()
+})
+it('trims into new candidates, inspects both cut-point images and publishes original-audio variants', async () => {
+  await unpublishedTask()
+  spawn.mockImplementation(spec => subprocessResult(trimFixture(spec.argv[3]!)))
+  const agent = { id: owner, session: { id: owner } } as Agent
+  const first = await ctx.scriptCut.trim(id, 0, { retake: 'both', keep: '2-3,4-5', drop: '5-6', noiseDb: -25, pauseSeconds: 1.1 }, agent)
+  expect(first).toMatchObject({ candidateVersion: 3, directory: join(root, id, 'v3') })
+  expect((await calculation?.done)?.status).toBe('completed')
+  expect(spawn.mock.calls[0]?.[0].argv.slice(2)).toEqual([edl.source, first.directory, '--retake=both', '--keep=2-3,4-5', '--drop=5-6', '--noise=-25', '--pause=1.1'])
+  const inspection = await ctx.scriptCut.inspect(id, owner, 3)
+  expect(inspection).toMatchObject({ mode: 'trim', edlJson: '', timingJson: '', selfcheckJson: '', catalog: [] })
+  expect(inspection.checkImages).toEqual([join(first.directory, 'out/切点.jpg'), join(first.directory, 'out/切点_留第一遍.jpg')])
+  expect((await ctx.scriptCut.inspect(id, owner)).directory).toBe(first.directory)
+  await expect(ctx.scriptCut.publish(id, 3, '', owner)).rejects.toThrow('visual review')
+  await rm(join(first.directory, 'out/切点_留第一遍.jpg'))
+  await expect(ctx.scriptCut.publish(id, 3, '已看过两版切点图', owner)).rejects.toThrow('ENOENT')
+  await writeFile(join(first.directory, 'out/切点_留第一遍.jpg'), 'cut-point image')
+  const view = await ctx.scriptCut.publish(id, 3, '已看过两版切点图，原声完整', owner)
+  expect(view).toMatchObject({ mode: 'trim', beats: [], checks: [], media: { voice: '', sample: '', edl: '' } })
+  expect(view.trim?.variants.map(variant => variant.keep)).toEqual(['later', 'earlier'])
+  expect(view.trim?.variants[0]).toMatchObject({ length: 3, rendered: 3.04, cuts: [{ from: 0, to: 6, reason: '重拍，留后一遍' }, { from: 9, to: 10, reason: '停顿' }] })
+  expect((await route?.(new Request(`http://localhost/${view.trim?.variants[0]?.video}`, { method: 'HEAD' })))?.status).toBe(200)
+  expect((await route?.(new Request(`http://localhost/${view.trim?.variants[0]?.checkImage}`)))?.headers.get('content-type')).toBe('image/jpeg')
+  const badRoute = new URL(`http://localhost/${view.trim?.variants[0]?.video}`)
+  badRoute.searchParams.set('variant', 'invalid')
+  expect((await route?.(new Request(badRoute)))?.status).toBe(400)
+  const committed = await readFile(join(first.directory, 'out/segments.json'), 'utf8')
+  spawn.mockImplementation(spec => subprocessResult(trimFixture(spec.argv[3]!, false)))
+  const next = await ctx.scriptCut.trim(id, 3, {}, agent)
+  expect(next.candidateVersion).toBe(4)
+  expect((await calculation?.done)?.status).toBe('completed')
+  expect(spawn.mock.calls[1]?.[0].argv.slice(2)).toEqual([edl.source, next.directory])
+  expect((await ctx.scriptCut.view(id, owner)).currentVersion).toBe(3)
+  await expect(ctx.scriptCut.publish(id, 3, '旧图', owner)).rejects.toThrow('candidate changed')
+  await ctx.scriptCut.publish(id, 4, '已核对切点图', owner)
+  await ctx.scriptCut.restore(id, 3, 4, owner)
+  expect((await ctx.scriptCut.view(id, owner)).trim?.variants).toHaveLength(2)
+  expect(await readFile(join(first.directory, 'out/segments.json'), 'utf8')).toBe(committed)
+})
+it('refuses trimming a published pick task and fails candidates whose output metadata is invalid', async () => {
+  const agent = { id: owner, session: { id: owner } } as Agent
+  await expect(ctx.scriptCut.trim(id, 1, {}, agent)).rejects.toThrow('published pick')
+  await unpublishedTask()
+  spawn.mockImplementation(spec => subprocessResult((async () => {
+    await trimFixture(spec.argv[3]!)
+    const file = join(spec.argv[3]!, 'out/segments.json')
+    const result = await readJson(file)
+    await writeJson(file, { ...(result as Record<string, unknown>), source: 'foreign-source.mp4' })
+  })()))
+  await ctx.scriptCut.trim(id, 0, {}, agent)
+  expect((await calculation?.done)?.status).toBe('failed')
+  expect(await ctx.scriptCut.view(id, owner)).toMatchObject({ currentVersion: 0, stage: 'failed' })
+  await expect(ctx.scriptCut.prepare(id, agent)).rejects.toThrow('trim tasks')
+  await expect(ctx.scriptCut.render(id, 0, JSON.stringify(edl.beats), undefined, agent)).rejects.toThrow('trim tasks')
 })

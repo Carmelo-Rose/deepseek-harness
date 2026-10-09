@@ -83,6 +83,13 @@ it('records the latest task named by a successful script_cut result in the Turn'
   expect(fold(call(1, 'a', 'script_cut'), result(2, 'a', { action: 'create' }))).toBeUndefined()
 })
 
+it('retains a trim task mode in the Turn when later tool results omit it', () => {
+  expect(fold(
+    call(1, 'a', 'script_cut'), result(2, 'a', { taskId, action: 'create', mode: 'trim' }),
+    call(3, 'b', 'script_cut'), result(4, 'b', { taskId, action: 'inspect' }),
+  )).toEqual({ taskId, seq: 4, mode: 'trim' })
+})
+
 it('opens the review from the closing reply of a Turn that handled a task', () => {
   const openReview = vi.fn()
   const props = { ...standard, ...owner({ taskId, seq: 2 }, 9), openReview, t }
@@ -91,7 +98,17 @@ it('opens the review from the closing reply of a Turn that handled a task', () =
   expect(openReview).toHaveBeenCalledWith(taskId)
 })
 
+it('labels the closing-reply entry for a trim task', () => {
+  const task = fold(call(1, 'a', 'script_cut'), result(2, 'a', { taskId, action: 'create', mode: 'trim' }))
+  const openReview = vi.fn()
+  const props = { ...standard, ...owner(task, 3), openReview, t }
+  render(<Tail {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: '打开口播去停顿审片' }))
+  expect(openReview).toHaveBeenCalledWith(taskId)
+})
+
 it('declines Turns without a task or whose task settled after the closing reply', () => {
+  expect(taskForClosing(owner({ taskId, seq: 2, mode: 'trim' }, 9))).toBe(taskId)
   expect(taskForClosing(owner(undefined, 9))).toBeNull()
   expect(taskForClosing(owner({ taskId, seq: 12 }, 9))).toBeNull()
   const props = { ...standard, ...owner(undefined, 9), openReview: vi.fn(), t }

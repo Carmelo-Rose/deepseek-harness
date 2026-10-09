@@ -11,7 +11,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Intake } from '../src/client/Intake.tsx'
 import { zh } from '../src/client/locales.ts'
 
-const TOOLS: readonly ComposerTool[] = [{ id: 'script-cut', label: '按文案剪辑' }]
+const TOOLS: readonly ComposerTool[] = [{ id: 'script-cut', label: '口播去停顿' }]
 const templates: Readonly<Record<string, string>> = zh
 const t: TranslateNS<'scriptCut'> = (key, params) => {
   const template = templates[key] ?? key
@@ -105,13 +105,14 @@ function mountChip(attachmentIds: string[] = []): {
 }
 
 describe('Intake activate', () => {
-  it('writes the plain-language draft, opens the picker and focuses the composer', () => {
+  it('writes a trim-only request, opens the picker and focuses the composer', () => {
     const { setDraft, setFocus, pickAttachments, focusInput } = mountChip()
 
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
 
     expect(setFocus).toHaveBeenCalledWith('script-cut')
-    expect(setDraft).toHaveBeenCalledWith(zh['chip.draft'])
+    expect(setDraft).toHaveBeenCalledWith(zh['chip.draft.trim'])
+    expect(zh['chip.draft.trim']).toBe('请只剪这条视频的口播停顿，保留原声。')
     expect(pickAttachments).toHaveBeenCalledTimes(1)
     expect(focusInput).toHaveBeenCalledOnce()
     expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy()
@@ -120,13 +121,13 @@ describe('Intake activate', () => {
 
   it('asks to keep only one video when more than one attachment is present', () => {
     mountChip(['a', 'b'])
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     expect(screen.getByRole('status').textContent).toBe(zh.oneVideo)
   })
 
   it('hides the tip once exactly one video is attached', () => {
     mountChip(['video-id'])
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     expect(screen.queryByRole('status')).toBeNull()
   })
 
@@ -183,17 +184,17 @@ describe('Intake exit', () => {
 
   it('clears the untouched draft through the persisted draft write on exit', () => {
     const { writes } = renderWithDraft()
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
-    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft'])
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.trim'])
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
-    expect(writes).toEqual([zh['chip.draft'], ''])
+    expect(writes).toEqual([zh['chip.draft.trim'], ''])
     expect(screen.queryByRole('button', { name: '关闭' })).toBeNull()
   })
 
   it('takes back the video its own pick attached on exit', () => {
     const remove = vi.fn()
     const { pick } = renderWithDraft()
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     act(() => { pick({ ids: ['picked' as never], remove }) })
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(remove).toHaveBeenCalledOnce()
@@ -201,18 +202,18 @@ describe('Intake exit', () => {
 
   it('leaves text the user edited in place on exit', () => {
     const { writes, typeDraft } = renderWithDraft()
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
-    const edited = `${zh['chip.draft']}\n帽身加深，显脸小`
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
+    const edited = `${zh['chip.draft.trim']}\n只剪停顿，不删重拍`
     typeDraft(edited)
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
-    expect(writes).toEqual([zh['chip.draft']])
+    expect(writes).toEqual([zh['chip.draft.trim']])
     expect(screen.getByTestId('draft').textContent).toBe(edited)
   })
 
   it('removes no attachment on exit when the picker was cancelled', () => {
     const remove = vi.fn()
     renderWithDraft()
-    fireEvent.click(screen.getByRole('button', { name: '按文案剪辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(remove).not.toHaveBeenCalled()
   })

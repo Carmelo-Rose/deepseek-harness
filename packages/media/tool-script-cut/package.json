@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-tool-script-cut",
-  "description": "Select and render source actions sentence by sentence",
+  "description": "Select source actions against a script or trim pauses and retakes from spoken video",
   "version": "0.2.1-alpha.1",
   "publishConfig": {
     "access": "public"
