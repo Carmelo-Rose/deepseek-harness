@@ -74,11 +74,15 @@
       config:
         maxNoteBytes: 8192
 
-    # Image generation over the MONO_IMAGE vendor: the shared kernel service
-    # plus the model-facing generate_image tool. The tool rides the host tools
-    # registry, so every web session's agent sees it; without
-    # MONO_IMAGE_BASE_URL / MONO_IMAGE_API_KEY the composition still loads and
-    # the first call fails loud.
+    # Image generation over the MONO_IMAGE vendor: shared kernel + Image2 mode.
+    # Model-facing generate_image / generate_video / image_to_prompt /
+    # video_to_prompt stay off the host tools registry (global catalog must stay
+    # empty after presets). Product deployments that need those tools apply
+    # examples/web-cordis/media-tools.cordis.yml (or an equivalent Baoluo
+    # gateway shared patch). Image2 composer jobs use remote.image2; the video
+    # composer uses remote.videoGeneration from the row below with
+    # registerTool: false. Without MONO_IMAGE_BASE_URL / MONO_IMAGE_API_KEY the
+    # composition still loads and the first generation call fails loud.
     - id: image-generation
       name: '@deepseek-ai/dsh-image-generation'
       config:
@@ -101,24 +105,15 @@
     - id: image2-mode
       name: '@deepseek-ai/dsh-image2-mode'
 
-    - id: tool-generate-image
-      name: '@deepseek-ai/dsh-tool-generate-image'
-
-    # MiniMax H3 short-video generation. The API key intentionally reuses the
-    # image-generation deployment secret; temporary result URLs are copied to
-    # the durable attachment store before the tool completes.
+    # MiniMax H3 short-video Remote for the composer UI. registerTool: false
+    # keeps generate_video out of the global catalog; the media-tools overlay
+    # flips it on when a deployment wants the model-facing tool. The API key
+    # intentionally reuses the image-generation deployment secret.
     - id: tool-generate-video
       name: '@deepseek-ai/dsh-tool-generate-video'
       config:
         apiKeyEnv: MONO_IMAGE_API_KEY
-
-    # Reverse prompting uses the latest attached image when the model omits
-    # imageUrl. The deployment owns ARK_API_KEY; calls fail before the vendor
-    # request when it is absent.
-    - id: tool-image-to-prompt
-      name: '@deepseek-ai/dsh-tool-image-to-prompt'
-      config:
-        apiKeyEnv: ARK_API_KEY
+        registerTool: false
 
     # Object storage for a video too large to inline. DashScope caps a base64
     # video at 10MB while accepting 2GB behind a URL, so this seam is what makes
@@ -136,24 +131,14 @@
         region: cn-shanghai
         keyPrefix: dsh/videos
 
-    # Share-page resolution for video_to_prompt. The seam holds no platform
-    # knowledge; the Douyin provider drives an installed browser channel and
-    # needs no credential, so both mount by default.
+    # Share-page resolution for video_to_prompt overlays. The seam holds no
+    # platform knowledge; the Douyin provider drives an installed browser
+    # channel and needs no credential, so both mount by default.
     - id: video-resolve
       name: '@deepseek-ai/dsh-video-resolve'
 
     - id: video-resolve-douyin
       name: '@deepseek-ai/dsh-video-resolve-douyin'
-
-    # Deployment overrides can select a visual-only provider; that provider
-    # must mark audio as unanalysed. Hat remakes restore source audio locally.
-    - id: tool-video-to-prompt
-      name: '@deepseek-ai/dsh-tool-video-to-prompt'
-      config:
-        baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-        model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
-        apiKeyEnv: DASHSCOPE_API_KEY
-        supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
 
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download

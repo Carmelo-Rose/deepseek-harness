@@ -34,12 +34,17 @@ export function summaryText(value: Pick<GenerateVideoValue, 'aspectRatio' | 'res
   return `已生成视频：${String(value.duration)} 秒 · ${value.resolution} · ${orientation} · ${value.video.name}`
 }
 
-/** Register `generate_video` into the model tool registry. */
+/**
+ * Mount the `videoGeneration` Remote and, when configured, the model-facing tool.
+ * @param ctx - host context with the tools registry.
+ * @param config - validated plugin config.
+ */
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
   ctx.inject(['sessions', 'sessionProjections'], async (scope) => {
     await scope.plugin(VideoGenerationService, resolved)
   })
+  if (!resolved.registerTool) return
   ctx.tools.register(defineTool({
     name: 'generate_video',
     description: '调用 MiniMax H3 生成短视频。prompt 必填；aspectRatio 可选（landscape/portrait，默认 landscape）；'

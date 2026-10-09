@@ -178,6 +178,7 @@ function resolvedVideoConfig(ffmpeg: string, ffprobe: string): ResolvedConfig {
     maxVideoBytes: 512 * 1024 * 1024,
     ffmpegCommand: ffmpeg,
     ffprobeCommand: ffprobe,
+    registerTool: true,
   }
 }
 
