@@ -238,6 +238,8 @@
       name: '@deepseek-ai/dsh-sandbox-policy'
       config:
         mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+        # workspace-write still refuses this process's dsh program directory
+        # when this cwd is that directory or contains it.
         workspaceRoot: !!js process.cwd()
 
     - id: bash-sandbox

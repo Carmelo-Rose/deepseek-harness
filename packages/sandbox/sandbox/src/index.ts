@@ -20,11 +20,22 @@ export {
 } from './escalation.ts'
 export type { EscalationApproval, EscalationApprover, EscalationOutcome, EscalationRequest } from './escalation.ts'
 export { canonicalPath, writableRoots } from './roots.ts'
+export {
+  collapseProgramRoots,
+  discoverProgramRoots,
+  isLexicallyInsideProgram,
+  isPathInsideProgram,
+  programRoots,
+  programRootsStrictlyInside,
+  targetInsideProgramRoots,
+  workspaceOverlapsProgram,
+} from './program-roots.ts'
 
 /**
  * File-effect policy for confined processes. `read-only` permits only required
  * sinks such as `/dev/null`; `workspace-write` also permits the workspace and a
- * backend-defined temp area; `danger-full-access` bypasses confinement. Network
+ * backend-defined temp area, excluding this process's dsh program directory;
+ * `danger-full-access` bypasses confinement. Network
  * and process visibility are outside this vocabulary.
  */
 export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'

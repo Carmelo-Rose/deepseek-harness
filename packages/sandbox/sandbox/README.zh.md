@@ -47,7 +47,7 @@ kind: "package-reference"
   name: '@deepseek-ai/dsh-bash-sandbox'      # the confined executor behind ctx.shell
 ```
 
-使用该组合时，bash 调用在 `workspace-write` 下受限运行：工作区内写入成功，工作区外写入被拒绝，模型可以通过下面的升权流程恢复。
+使用该组合时，bash 调用在 `workspace-write` 下受限运行：工作区内写入成功，但本进程的 dsh 程序目录除外；工作区外写入被拒绝，模型可以通过下面的升权流程恢复。
 
 ### 模式与强制执行
 
@@ -56,7 +56,7 @@ kind: "package-reference"
 | 模式 | 效果 |
 |---|---|
 | `read-only` | 拒绝写入，必需 sink（如 `/dev/null`）除外 |
-| `workspace-write` | 允许写入工作区根目录及后端定义的临时区域 |
+| `workspace-write` | 允许写入工作区根目录及后端定义的临时区域，但本进程的 dsh 程序目录除外 |
 | `danger-full-access` | 绕过隔离；消费方直接 spawn 原始 argv |
 
 强制执行逐调用报告：`full` 表示后端管辖模式承诺的每个文件操作，`partial` 表示活动后端或较旧的内核 ABI 只管辖子集——Windows ACL 档与较旧的 Landlock ABI 是当前的部分强制执行情形，需要绝对边界的消费方可以拒绝或向上暴露它们。
@@ -92,6 +92,8 @@ kind: "package-reference"
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`SandboxProvider` 服务、模式/强制执行/策略类型、故障关闭错误 |
 | [`src/escalation.ts`](src/escalation.ts) | 升权词汇：更宽模式阶梯、参数校验、拒绝与提示标记、审批编排 |
+| [`src/canonical.ts`](src/canonical.ts) | 可写根目录与程序目录发现共用的规范化路径 |
+| [`src/program-roots.ts`](src/program-roots.ts) | 发现本进程的 dsh 程序目录 |
 | [`src/roots.ts`](src/roots.ts) | 可写根目录推导，Seatbelt profile 与进程内 fs 栅栏共享 |
 
 ### 升权编排
@@ -100,7 +102,7 @@ kind: "package-reference"
 
 ### 可写根目录
 
-`workspace-write` 意味着「工作区根目录加宿主临时区域」：`writableRoots` 以规范化方式推导该白名单，解析符号链接并去重，使 Seatbelt profile 与进程内 fs 栅栏授予完全相同的根目录。
+`workspace-write` 意味着「工作区根目录加宿主临时区域，但本进程的 dsh 程序目录除外」：`writableRoots` 以规范化方式推导该白名单，解析符号链接并去重，并去掉位于程序目录内的根目录。Seatbelt profile 与进程内 fs 栅栏授予完全相同的根目录。嵌在其余根目录内的程序目录由这些后端排除，而不是删掉父根目录；哪些 runner 能排除子目录、哪些会省去整份重叠的工作区授权，见 [sandbox-local](../sandbox-local/README.zh.md)。
 
 </details>
 
@@ -168,6 +170,7 @@ sandbox mode "<mode>" is requested but no sandbox backend is usable on this host
 - **拒绝报告是一种 stderr 方言**——该 seam 返回后端签名，而非类型化运行时拒绝通道，需要分类的消费方必须从子进程输出推断。
 - **Runner 诊断使用带内通道**——退出状态与 stderr 证据无法证明匹配行由哪个进程写入，因此故意模仿 runner 的受限子进程可能造成错误的可用性或诊断归因；这无法绕过隔离，带外 runner 状态通道暂缓实现。
 - **每个上下文只有一个提供方**——同时组合不同沙箱机制需要提供方级阶梯或独立 Cordis 上下文；调用方逐调用选择策略，而非后端标识。
+- **正在运行的安装目录不是 workspace-write 的写入目标**——本进程来自源码检出时，程序目录是最近的、包名为 `@deepseek-ai/dsh-root` 的祖先，遍历在 `node_modules` 处停止。安装副本则是模块路径上每个 `node_modules/@deepseek-ai` 作用域，加上每个 `dsh` 与 `dsh-*` 子目录的真实路径；符号链接拼写会保留给这次遍历，因为其实路径可能离开 `node_modules`。会话 cwd 落在该目录或其子目录内时，`workspace-write` 不能修改该程序目录。该目录之外的工作区仍可写，`danger-full-access` 保持不变。Landlock 会省去包含程序目录或位于程序目录内的工作区授权。带会话的 Windows ACL 授权同样如此。bwrap 只把程序目录重新挂载为只读，Seatbelt 只拒绝该目录。程序目录之外的平台临时目录仍可写。各平台的文件工具即使在工作区包含程序目录时也会拒绝该目录。
 
 <a id="dev-note"></a>
 ### 开发备注
