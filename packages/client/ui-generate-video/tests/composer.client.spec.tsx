@@ -72,9 +72,9 @@ describe('video composer', () => {
     view.unmount()
   })
 
-  // Sibling media chips dropped ModeChip.Back (4ab5d419); video kept a leftover
-  // per-chip roster switch that could not activate Image2's focusImage2. Exit
-  // restores the idle tool row so the user picks 图片生成 from that shared list.
+  // Sibling media chips dropped ModeChip.Back; video kept a leftover per-chip
+  // roster switch that could not activate Image2's focusImage2. Exit restores
+  // the idle tool row so the user picks 图片生成 from that shared list.
   it('has no per-chip tool switcher and releases focus so the idle tool row can open Image2', () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
