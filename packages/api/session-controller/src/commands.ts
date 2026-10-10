@@ -676,11 +676,23 @@ function toolResultMetaImageIn(event: SessionEvent, match: (ref: ImageAttachment
   return undefined
 }
 
-/** Search Image2 task results for one persisted main or reference-model image. */
+/** Search Image2 task results for one persisted main or reference-model image across snapshot generations. */
 function image2ResultImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
   if (!event.type.startsWith('image2/job-')) return undefined
-  const data = event.data as { snapshot?: { slots?: unknown; referenceModels?: unknown } }
-  for (const results of [data.snapshot?.slots, data.snapshot?.referenceModels]) {
+  const data = event.data as {
+    snapshot?: {
+      slots?: unknown
+      referenceModels?: unknown
+      referenceModelsV2?: unknown
+      referenceModelsV3?: unknown
+    }
+  }
+  for (const results of [
+    data.snapshot?.slots,
+    data.snapshot?.referenceModels,
+    data.snapshot?.referenceModelsV2,
+    data.snapshot?.referenceModelsV3,
+  ]) {
     if (!Array.isArray(results)) continue
     for (const result of results) {
       if (typeof result !== 'object' || result === null || Array.isArray(result)) continue

@@ -40,7 +40,7 @@ function data(snapshot, primary) {
 }
 
 function terminalReferenceModels(choices) {
-  return choices.map((model, index) => index === 3
+  return choices.map((model, index) => model === 'nano-banana-2.1'
     ? { model, status: 'failed', error: 'Reference model quota exhausted', errorSource: 'local' }
     : { model, status: 'succeeded', image: images[index + 2] })
 }
@@ -52,7 +52,7 @@ export function apply(ctx) {
 
     for (const primary of ['gpt-image-2.5', 'gpt-image-2']) {
       const choices = [primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2',
-        'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1']
+        'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']
       const base = {
         succeeded: 0,
         failed: 0,

@@ -314,7 +314,6 @@ describe('reference-model entitlement and usage', () => {
       ['gpt-image-2.5', 'failed'],
       ['nano-banana-fast', 'succeeded'],
       ['nano-banana-2-lite', 'succeeded'],
-      ['nano-banana-2', 'succeeded'],
       ['nano-banana-2.1', 'failed'],
     ])
   })
@@ -345,15 +344,15 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
     for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2.1' })).toBe(0)
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(1)
   })
 
   it('skips only reference models whose model or 4K balance is unavailable', async () => {
@@ -381,17 +380,16 @@ describe('reference-model entitlement and usage', () => {
     if (!result.ok) return
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
-      'succeeded', 'failed', 'succeeded', 'failed', 'failed',
+      'succeeded', 'failed', 'succeeded', 'failed',
     ])
     expect(bodies.map(body => body.model).sort()).toEqual([
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
     ].sort())
     expect(result.value.snapshot.referenceModels?.[1]?.error).toMatch(/not available/u)
-    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/今日额度/u)
-    expect(result.value.snapshot.referenceModels?.[4]).toMatchObject({
+    expect(result.value.snapshot.referenceModels?.[3]).toMatchObject({
       model: 'nano-banana-2.1', status: 'failed',
     })
-    expect(result.value.snapshot.referenceModels?.[4]?.error).toMatch(/not available/u)
+    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/not available/u)
   })
 
   it('charges Nano Banana 2.1 standard without HD quota and HD at the selected size', async () => {

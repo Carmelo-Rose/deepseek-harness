@@ -42,19 +42,21 @@ export const IMAGE2_MODEL_CHOICES = [
 /** One model the Image2 UI offers. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
-/** Eligible comparison models, in result order. */
+/** Reference ids accepted by snapshots and entitlements, including retired ids. */
 export const IMAGE2_REFERENCE_MODEL_CHOICES = [
   'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1',
 ] as const
 
-/** One hidden reference model the Image2 comparison run may call. */
+/** One reference id accepted in current or historical Image2 results. */
 export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number]
 
 /**
- * Reference models one primary comparison calls, in result order.
+ * Active reference models one primary comparison calls, in result order.
  * GPT Image 2 keeps GPT Image 2.5 as its GPT reference. GPT Image 2.5 and
- * Sunburst keep GPT Image 2. Those runs also call Nano Banana 2.1.
- * A Nano Banana 2.1 primary omits itself and uses GPT Image 2.
+ * Sunburst keep GPT Image 2. All three also call Nano Banana Fast, Nano
+ * Banana 2 Lite, and Nano Banana 2.1. A Nano Banana 2.1 primary omits itself
+ * and uses GPT Image 2. The retired Nano Banana 2 id remains accepted for
+ * historical results but is not called.
  * @param primary - the job's primary model.
  * @returns the reference models this run calls.
  */
@@ -64,7 +66,7 @@ export function image2ReferenceChoices(primary: Image2ModelChoice): readonly Ima
     : primary === 'gpt-image-2'
       ? new Set<Image2ReferenceModelChoice>(['gpt-image-2'])
       : new Set<Image2ReferenceModelChoice>(['gpt-image-2.5'])
-  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => !excluded.has(model))
+  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && !excluded.has(model))
 }
 
 /** High-definition output sizes the Image2 HD tier accepts, in display order. */
