@@ -242,6 +242,9 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-video-resolve-douyin': g('core', '解析抖音分享链接，下载无水印视频。', LEAVE),
   '@deepseek-ai/dsh-media-upload': g('core', '把大文件上传成可访问的链接。', LEAVE),
   '@deepseek-ai/dsh-media-upload-tos': g('core', '上传到火山引擎 TOS 存储。', LEAVE),
+  '@deepseek-ai/dsh-script-cut': g('business', '口播去停顿和按文案挑动作：在本机用 Python 剪视频。', '输入框点「口播去停顿」。需要本机 Python、FFmpeg；粗转写只在 Windows 上可用。'),
+  '@deepseek-ai/dsh-tool-script-cut': g('tool', '让 AI 调用口播去停顿和按文案挑动作。', '通过「口播去停顿」或普通聊天使用。'),
+  '@deepseek-ai/dsh-ui-script-cut': g('business', '「口播去停顿」按钮，以及成片播放、下载和详情。', '输入框工具行点击。'),
 
   // ── 业务功能 ──
   '@deepseek-ai/dsh-product-pipeline': g('business', '商品套图生成：抠图、主图、SKU 图、详情图、拼版，一次跑完一个货号。', '输入框工具行点「商品套图」，选货号文件夹后发送。'),

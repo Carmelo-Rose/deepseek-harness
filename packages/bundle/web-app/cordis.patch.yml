@@ -158,6 +158,19 @@
     - id: video-resolve-douyin
       name: '@deepseek-ai/dsh-video-resolve-douyin'
 
+    # Spoken-pause trim and script-action cuts. The model-facing tool stays on
+    # the standard preset so the host tool catalog remains working_directory.
+    # SCRIPT_CUT_SOURCE_ROOT optionally adds a source directory; attachments
+    # are always accepted. Rough transcription still depends on Windows.
+    - id: script-cut
+      name: '@deepseek-ai/dsh-script-cut'
+      config:
+        rootDir: !!js ctx.get('profileContext').home + '/script-cut'
+        sourceRoots: !!js >-
+          [process.env.SCRIPT_CUT_SOURCE_ROOT || process.cwd(), ctx.get('profileContext').home + '/attachments']
+        python: !!js process.env.SCRIPT_CUT_PYTHON || 'python'
+        motionOnly: true
+
     # Browser Session export: `/export` command plus the shared download dialog.
     - id: session-log-download
       name: '@deepseek-ai/dsh-session-log-export'
@@ -438,6 +451,9 @@
 
     - id: ui-video-to-prompt
       name: '@deepseek-ai/dsh-ui-video-to-prompt'
+
+    - id: ui-script-cut
+      name: '@deepseek-ai/dsh-ui-script-cut'
 
     - id: ui-cordis
       name: '@deepseek-ai/dsh-client-ui-cordis'

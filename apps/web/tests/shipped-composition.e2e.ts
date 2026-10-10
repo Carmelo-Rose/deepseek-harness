@@ -491,6 +491,7 @@ const EXPECTED_TOOLS = [
   'schedule_delete',
   'schedule_list',
   'schedule_update',
+  'script_cut',
   'send_message',
   'skill',
   'subagent',

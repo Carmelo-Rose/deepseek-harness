@@ -47,7 +47,7 @@ python $SKILL/scripts/trim_pauses.py <原素材> <任务目录>
 | 文件 | 用途 |
 |---|---|
 | `<任务目录>/out/去停顿.mp4` | 交付：有重拍时留后一遍（演员通常是觉得前一遍不好才重来） |
-| `<任务目录>/out/去停顿_留第一遍.mp4` | 检测到重拍时才有：留前一遍的另一版，给用户二选一 |
+| `<任务目录>/out/去停顿_留第一遍.mp4` | 检测到重拍时才有：留前一遍的另一版，留在详情里；默认成片仍是留后一遍 |
 | `<任务目录>/out/segments.json` | 每一版保留的原素材区间、说话段、粗转写、重拍判定 |
 | `<任务目录>/out/切点.jpg`（及 `切点_留第一遍.jpg`） | 每个剪掉的区间一行：前后各 2 帧“留”、中间 3 帧“剪”，红线是切点 |
 
@@ -57,7 +57,7 @@ python $SKILL/scripts/trim_pauses.py <原素材> <任务目录>
 
 手动修正：`--drop 22.7-38.2` 强制剪掉、`--keep 13.3-13.6` 强制保留（原素材秒数，逗号分隔多段，可多次）；先删重拍再并 keep 最后减 drop。
 
-交付前看切点图：“剪”的帧应该是空站、推拉镜头、走位或重拍的前一遍，“留”的帧在说话做动作；红线两侧动作明显断开（剪到了边说边做的动作）时用 `--keep` 补回来。说话期间的推近拉回不会被剪（有声），在交付时说明。交付时报告原素材 → 成片时长、每一版保留区间和重拍判定。DSH 的 `script_cut` 原生工具还没有去停顿入口：没有 Shell 时告诉用户这条素材适合去停顿、需要用独立脚本跑。
+交付前看切点图：“剪”的帧应该是空站、推拉镜头、走位或重拍的前一遍，“留”的帧在说话做动作；红线两侧动作明显断开（剪到了边说边做的动作）时用 `--keep` 补回来。说话期间的推近拉回不会被剪（有声），写入 publish 的 review。独立脚本交付时报告原素材 → 成片时长、每一版保留区间和重拍判定。
 
 ## 交付物（按文案挑动作模式）
 
@@ -94,8 +94,8 @@ DSH 挂载 `script_cut` 时使用本流程，独立脚本仍按各自步骤运�
 
 1. 有明确文案时，`create` 传一条视频的 `sourcePath` 或 `recentTask`、完整 `script`、已确认角色 `statesJson` 和补充要求；默认进入按文案挑动作。只有商品角色等关键信息不明确时补问。`create` 默认启动素材建档和计时；等待后台完成通知，再读一次 `job_output`，然后调用 `probe(taskId=...)` 判断口播模式。想复用旧素材时在聊天里说明即可。若用户明确说跳过口播文案、只剪停顿，则直接 `create(mode="trim", sourcePath=...)`，不传文案；该调用只导入素材，不启动建档和计时。
 2. `probe` 返回有声占比、说话区间、可用粗转写、与文案重合度及 `pick`、`trim` 或 `ask` 建议。建议为 `ask` 时先问用户；有人声但没有粗转写时也问用户。用户明确只要去停顿时直接选 `trim`。用户要求按文案重新挑动作、给 AI 生成做参考或配音重剪时选择 `pick`，即使素材有口播。
-3. 选口播去停顿时调用 `trim(taskId=..., baseVersion=currentVersion, retake=..., keep=..., drop=..., noiseDb=..., pauseSeconds=...)`。首次 `baseVersion` 为 0；可省略未修改的参数。`keep` 和 `drop` 使用原素材秒数的递增区间，例如 `22.7-38.2,40-41.5`。默认 `retake="both"`：同一版本包含主版（留后一遍）和检测到重拍时的留第一遍变体；其他 `retake` 值见上面的独立脚本规则。等待后台完成通知，再读一次 `job_output`。用 `inspect(taskId=..., version=candidateVersion)` 读取 `segmentsJson` 和所有变体的 `checkImages`；必须逐张用 read_image 查看切点图，再 `publish(taskId=..., version=candidateVersion, review="说明各变体的切点画面、剪掉区间与原因")`。失败后用新的 `trim` 和当前版本号重试。已发布的按文案任务不能切换到去停顿模式；此时新建去停顿任务。
-4. 去停顿候选保留原声，不生成 EDL、beats、TTS 配音或字幕，也不做关键词画面偏差检查。用户可在原生审片面板播放、切换同一版本的重拍变体并下载结果；手动修正通过聊天要求新的 `keep` 或 `drop` 区间，不在面板中编辑区间。
+3. 选口播去停顿时调用 `trim(taskId=..., baseVersion=currentVersion, retake=..., keep=..., drop=..., noiseDb=..., pauseSeconds=...)`。首次 `baseVersion` 为 0；可省略未修改的参数。`keep` 和 `drop` 使用原素材秒数的递增区间，例如 `22.7-38.2,40-41.5`。默认 `retake="both"`：同一版本包含主版（留后一遍）和检测到重拍时的留第一遍变体；其他 `retake` 值见上面的独立脚本规则。等待后台完成通知，再读一次 `job_output`。用 `inspect(taskId=..., version=candidateVersion)` 读取 `segmentsJson` 和所有变体的 `checkImages`；必须逐张用 read_image 查看切点图，再 `publish(taskId=..., version=candidateVersion, review="说明各变体的切点画面、剪掉区间与原因")`。区间、重拍和切点只写在这条 review 里。失败后用新的 `trim` 和当前版本号重试。已发布的按文案任务不能切换到去停顿模式；此时新建去停顿任务。
+4. 去停顿候选保留原声，不生成 EDL、beats、TTS 配音或字幕，也不做关键词画面偏差检查。界面对用户只播放留后一遍主版，并给出下载。其他变体、切点图、重拍说明和版本在默认折叠的详情里。对用户的完成回复只有一两句：成片已好，以及原片时长到成片时长；不要在对话里罗列时间点。手动修正通过聊天要求新的 `keep` 或 `drop` 区间，不在面板中编辑区间。
 5. 选择按文案挑动作时，等待建档计时 job 完成，`inspect(taskId=...)` 获取 EDL、句子计时、场记和精确 `catalog` 图像路径；用 read_image 看图。用 `shotlog(taskId=..., shotlog="带时间码的场记")` 保存模型观察。需要细看候选时用 `timeline(taskId=..., start=..., end=...)`，再 read_image 查看返回的 `image`。
 6. 按全部选段规则相邻短分句描述同一连贯动作时合并，例如“颧骨高，咬肌大，真的不好看。”合为一句。填写逐句选段，首版 `render(taskId=..., baseVersion=0, beatsJson=逐句数组JSON)`。商品角色可在看图后补齐：首版 render 的 statesJson 可增加已观察的状态名称和说明，不能改已有角色说明。工具为每轮创建独立目录，不改已发布目录。
 7. 等待渲染完成，`inspect(taskId=..., version=candidateVersion)` 获取候选文档、`selfcheckJson` 和 `checkImages`。机器通过后必须用 read_image 查看 checkImages 返回的全部自检图，先看 `自检_对画.jpg`：每格下面写的是你在 src、keys、action 里声称的画面（截取首帧=action 第一步 / 「关键词」到位 / 截取尾帧=action 最后一步），逐格判断是否属实，并在 publish 的 review 里写出每句的对画结论。有一格不符说明场记写错或选到了相邻动作，用 timeline 回看原素材重新选段，不要靠挪时间修。单句没有句间切点，不生成切点图；不要寻找或补造该图。机器失败或画面不匹配时重新选段、render，最多 3 轮。render 会先自动对齐关键词：在不切核心、不越界、不多占别句素材的范围内微调 src、相邻切点 extend 和倍速，改动写回候选 edl.json，记在 `selfcheckJson.align`。`selfcheckJson.sync` 里仍有 `must: true` 的句子（画面和配音差超过 0.7 秒）说明这些旋钮已经到头，`limits` 写着卡在哪，`options` 列出拆句、换 alt 备选段；按选项改了再 render。都不行时才保留，并在 review 里逐句写一行 `#N 不修：原因`；publish 会逐句核对，缺少这一行就拒绝发布。复核完成后 `publish(taskId=..., version=candidateVersion, review="具体画面复核结果及剩余缺口")`。没有看图不能声称复核完成或发布。

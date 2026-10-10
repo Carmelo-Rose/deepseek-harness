@@ -35,6 +35,7 @@
 - button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
+- button "Trim spoken pauses"
 - button "Select model, current github-webhook-review-test/reply"
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

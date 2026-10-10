@@ -67,7 +67,7 @@
 
 ### `script_cut`
 
-根据原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill。create 默认 mode=pick，必须带文案并启动建档计时；mode=trim 可不带文案，只导入素材。随后调用 probe 获取有声占比、说话段、可用粗转写、与文案重合度以及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写或与文案不符时先问用户。若用户明确要求跳过口播文案、只剪停顿，直接选择 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时选择 pick。pick 模式按 skill 看带时间码的画面、填写 EDL 并 render；完成后 inspect(version=candidateVersion) 查看全部自检图，再记录具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿／重拍候选；同一版本可包含留后一遍主版和留第一遍变体。等待后台完成通知，再读取 job_output；inspect 返回 segmentsJson 和每个变体的切点图。必须用 read_image 查看全部切点图后再 publish，并说明剪掉区间及原因。trim 不含 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔、非负且递增的原素材秒数区间；noiseDb 必须是有限且不大于 0 的数，pauseSeconds 必须是有限正数。无需 Shell，不运行权限修复，也不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，并且只修改指定句；已发布的 pick 任务不能切换到 trim。失败会保留旧版；stop 用于停止计算，restore 用于恢复已发布版本。不要轮询 job。最终参考剪辑不调用下游视频生成。
+根据原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill。create 默认 mode=pick，必须带文案并启动建档计时；mode=trim 可不带文案，只导入素材。随后调用 probe 获取有声占比、说话段、可用粗转写、与文案重合度以及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写或与文案不符时先问用户。若用户明确要求跳过口播文案、只剪停顿，直接选择 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时选择 pick。pick 模式按 skill 看带时间码的画面、填写 EDL 并 render；完成后 inspect(version=candidateVersion) 查看全部自检图，再记录具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿／重拍候选；同一版本可包含留后一遍主版和留第一遍变体，界面默认只播放留后一遍主版。等待后台完成通知，再读取 job_output；inspect 返回 segmentsJson 和每个变体的切点图。必须用 read_image 查看全部切点图后再 publish。review 写明各变体的切点画面、剪掉区间和原因。对用户的完成回复只有一两句，说明成片已好以及原片时长到成片时长，不要罗列时间点。trim 不含 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔、非负且递增的原素材秒数区间；noiseDb 必须是有限且不大于 0 的数，pauseSeconds 必须是有限正数。无需 Shell，不运行权限修复，也不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，并且只修改指定句；已发布的 pick 任务不能切换到 trim。失败会保留旧版；stop 用于停止计算，restore 用于恢复已发布版本。不要轮询 job。最终参考剪辑不调用下游视频生成。
 
 ```json
 {

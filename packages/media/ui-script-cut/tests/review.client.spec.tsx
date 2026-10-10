@@ -165,32 +165,40 @@ const trimView: View = {
   media: { cut: 'api/script-cut?asset=trim-video&variant=later', voice: '', sample: '', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=trim-video&variant=later&download', report: 'api/script-cut?asset=segments&download', edl: '' },
 }
 
-it('plays original-audio trim variants and shows the cut image, source intervals and duration', async () => {
+it('plays the later take and keeps cut details collapsed', async () => {
   mount(undefined, undefined, trimView)
   await screen.findByText('原片 82.30 秒 → 成片 50.40 秒')
   const video = document.querySelector<HTMLVideoElement>('video')!
   expect(video.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=later')
   expect(document.querySelector('audio')).toBeNull()
-  expect(screen.getByText('原片 82.30 秒 → 成片 50.40 秒')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '下载' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=later&download')
+  expect(screen.queryByRole('button', { name: '修改这句' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '保留第一遍' })).toBeNull()
+  const details = document.querySelector('details')
+  expect(details?.open).toBe(false)
+  fireEvent.click(screen.getByText('详情'))
+  expect(details?.open).toBe(true)
   expect(screen.getByText('原片 24.00–29.00 秒，时长 5.00 秒')).toBeTruthy()
   expect(screen.getByText('重拍，保留后一遍')).toBeTruthy()
   expect(screen.getByText('原片 58.00–62.00 秒，时长 4.00 秒')).toBeTruthy()
   expect(screen.getByText('长停顿')).toBeTruthy()
   expect(screen.getByText(/相似度 92%/)).toBeTruthy()
-  expect(screen.getByRole('img', { name: '展示保留片段和剪除区间的切点图' }).getAttribute('src')).toBe('api/script-cut?asset=trim-sheet&variant=later')
-  expect(screen.getByRole('link', { name: '下载此版本' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=later&download')
-  expect(screen.queryByRole('button', { name: '修改这句' })).toBeNull()
-  fireEvent.click(screen.getByRole<HTMLButtonElement>('button', { name: '保留第一遍' }))
-  await waitFor(() => { expect(document.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=earlier') })
+  expect(screen.getAllByRole('img', { name: '展示保留片段和剪除区间的切点图' })[0]?.getAttribute('src')).toBe('api/script-cut?asset=trim-sheet&variant=later')
+  expect(screen.getByRole('link', { name: '下载此版本' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=earlier&download')
+  expect(screen.getByRole('combobox', { name: '版本' })).toBeTruthy()
+  expect(document.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=later')
 })
 
 it('keeps a single trim result simple when no retake variant exists', async () => {
   const single = { ...trimView, trim: { ...trimView.trim!, retakes: [], variants: [{ ...trimView.trim!.variants[0]!, keep: 'off' as const, cuts: [], checkImage: '' }] } }
   mount(undefined, undefined, single)
-  await screen.findByText('没有剪除区间')
+  await screen.findByText('原片 82.30 秒 → 成片 50.40 秒')
+  const details = document.querySelector('details')
+  expect(details?.open).toBe(false)
+  fireEvent.click(screen.getByText('详情'))
+  expect(screen.getByText('没有剪除区间')).toBeTruthy()
   expect(screen.queryByRole('group', { name: '重拍版本' })).toBeNull()
   expect(screen.getByText('未检测到重拍')).toBeTruthy()
-  expect(screen.getByText('没有剪除区间')).toBeTruthy()
   expect(screen.queryByRole('img')).toBeNull()
 })
 
@@ -200,8 +208,10 @@ it('does not imply a take was removed for a partial retake match', async () => {
     variants: [{ ...trimView.trim!.variants[0]!, cuts: [], checkImage: '' }],
   } }
   mount(undefined, undefined, partial)
-  expect(await screen.findByText('原声成片 · 去停顿')).toBeTruthy()
+  await screen.findByText('原片 82.30 秒 → 成片 50.40 秒')
+  fireEvent.click(screen.getByText('详情'))
   expect(screen.getByText(/未自动删除，请播放确认/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '保留第一遍' })).toBeNull()
 })
 
 it('validates trim result intervals and local media routes', () => {

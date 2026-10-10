@@ -343,7 +343,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-tool-video-to-prompt` | yes | Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | no | Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool |
 | `@deepseek-ai/dsh-ui-product-pipeline` | no | Web conversation entry for product-set background jobs |
-| `@deepseek-ai/dsh-ui-script-cut` | no | Script-cut intake, progress and native dual-player review |
+| `@deepseek-ai/dsh-ui-script-cut` | no | Script-cut intake, trim result card and native review |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | no | Web composer chip that prepares a reverse-video request for the video_to_prompt tool |
 | `@deepseek-ai/dsh-video-resolve` | no | Service Definition for the video-resolution capability seam: share-page URLs to downloadable video bytes |
 | `@deepseek-ai/dsh-video-resolve-douyin` | yes | Douyin provider for the video-resolution seam: drives a real browser to the share page and downloads its best video source |
