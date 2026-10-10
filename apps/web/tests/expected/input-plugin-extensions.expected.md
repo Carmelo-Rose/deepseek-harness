@@ -1,4 +1,4 @@
-- textbox "Upload a product photo, then describe the image or video you want":
+- textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph: Draft
 - button "Cancel activity"
 - button "Insert result"

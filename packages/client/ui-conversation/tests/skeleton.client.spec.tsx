@@ -396,12 +396,20 @@ function mount(
 }
 
 describe('Hero chrome', () => {
-  it('renders the English preview badge through the hero locale seat', () => {
+  it('chooses one localized headline on mount and keeps it through rerenders', () => {
     const renderSlot = vi.fn<HeroShellProps['renderSlot']>(() => null)
-    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)
-    expect(view.getByText('Create product images and short videos that sell')).toBeTruthy()
-    expect(view.getByText('Preview')).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledOnce()
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    try {
+      const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)
+      expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
+      expect(view.getByText('Preview')).toBeTruthy()
+      random.mockReturnValue(0.99)
+      view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)
+      expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
+    } finally {
+      random.mockRestore()
+    }
+    expect(renderSlot).toHaveBeenCalledTimes(2)
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     const brandMarkOwner = renderSlot.mock.calls[0]?.[1]
     if (brandMarkOwner === undefined || !('size' in brandMarkOwner) || !('className' in brandMarkOwner)) {
@@ -410,6 +418,11 @@ describe('Hero chrome', () => {
     expect(brandMarkOwner.size).toBe(34)
     expect(brandMarkOwner.className).toBeTypeOf('string')
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
+  })
+
+  it('restores the original homepage placeholder in both locales', () => {
+    expect(zh['placeholder.hero']).toBe('描述你想要构建的内容, / 调用指令, @ 文件或对话')
+    expect(en['placeholder.hero']).toBe('Describe what you want to build, / commands, @ files or sessions')
   })
 })
 
@@ -590,7 +603,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.queryByRole('tablist')).toBeNull()
     expect(b.slotCalls).not.toContain('conversation.session.header.utilities')
     expect(b.slotCalls).not.toContain('conversation.session.header.actions')
-    expect(b.view.getByText('做出卖得动的商品图和短视频')).toBeTruthy()
+    expect(b.view.container.querySelector('[class*="titleGroup"]')).not.toBeNull()
     expect(b.view.getByText('预览版')).toBeTruthy()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
@@ -624,7 +637,7 @@ describe('ConversationRoot resident composer', () => {
     expect(conversationPhase(failed, EMPTY_CONVERSATION_SNAPSHOT)).toBe('engaging')
     const b = mount(failed, undefined, undefined, { summaryBlank: true })
     expect(b.view.container.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active')
-    expect(b.view.queryByText('做出卖得动的商品图和短视频')).toBeNull()
+    expect(b.view.container.querySelector('[class*="titleGroup"]')).toBeNull()
   })
 
   it('settling phase: a summary that does not prove the session blank hides the composer while it opens', () => {
@@ -656,7 +669,7 @@ describe('ConversationRoot resident composer', () => {
     // blank the column for the history round-trip.
     const root = b.view.container.querySelector('[data-phase]')
     expect(root?.getAttribute('data-phase')).toBe('hero')
-    expect(b.view.getByText('做出卖得动的商品图和短视频')).toBeTruthy()
+    expect(b.view.container.querySelector('[class*="titleGroup"]')).not.toBeNull()
     expect(b.view.getByRole('textbox')).toBeTruthy()
   })
 

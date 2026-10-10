@@ -116,6 +116,26 @@ export async function newEnglishPage(browser: Browser, height = 1000): Promise<P
   return await browser.newPage({ viewport: { width: 1680, height }, locale: 'en-US', timezoneId: 'Asia/Shanghai' })
 }
 
+/** The title span is separate from the preview badge, so tests can address the
+ * per-visit randomized headline without depending on its localized wording.
+ * @param page - page rendering the homepage hero.
+ * @returns the hero headline locator.
+ */
+export function heroHeadline(page: Page): Locator {
+  return page.locator('[class*="titleGroup"] > span').first()
+}
+
+/** Replace the per-visit headline in an aria golden with one stable label.
+ * @param page - page rendering the homepage hero.
+ * @param snapshot - captured aria text.
+ * @returns the snapshot with its random headline normalized.
+ */
+export async function normalizeHeroHeadlineSnapshot(page: Page, snapshot: string): Promise<string> {
+  const headline = (await heroHeadline(page).textContent())?.trim()
+  if (!headline) throw new Error('homepage hero headline is missing')
+  return snapshot.replace(headline, '[homepage headline]')
+}
+
 /**
  * Scroll a locator whose rendered element can be replaced during layout.
  * @param target - locator resolved again when its previous element detached.
@@ -216,7 +236,7 @@ export async function connectFreshWorkspace(page: Page, root: string, name = 'wo
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
   // The pick connected the workspace: the blank session's live composer
   // replaces the locked placeholder and enables.
-  await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Upload a product photo, then describe the image or video you want"]')
+  await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')
     .waitFor({ timeout: 15_000 })
 }
 
@@ -241,7 +261,7 @@ export async function connectFreshWorkspaceZh(page: Page, root: string, name = '
   await pathInput.press('Enter')
   await dialog.getByRole('button', { name: '打开', exact: true }).click()
   const editable = modelAvailable ? '[contenteditable="true"]' : ''
-  await page.locator(`[data-composer-input]${editable}[data-placeholder="上传商品图，说说想要什么图或视频"]`)
+  await page.locator(`[data-composer-input]${editable}[data-placeholder="描述你想要构建的内容, / 调用指令, @ 文件或对话"]`)
     .waitFor({ timeout: 15_000 })
 }
 

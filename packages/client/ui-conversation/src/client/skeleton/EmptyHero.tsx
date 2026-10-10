@@ -1,13 +1,20 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
+import { useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
   IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
+import type { ConversationKey } from '../locales.ts'
 import css from './HeroShell.module.css'
+
+const HERO_HEADLINE_KEYS = [
+  'hero.headline.1', 'hero.headline.2', 'hero.headline.3', 'hero.headline.4',
+  'hero.headline.5', 'hero.headline.6', 'hero.headline.7', 'hero.headline.8',
+] as const satisfies readonly ConversationKey[]
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
 type HeroTranslate = ConversationContentProps['t']
@@ -76,6 +83,8 @@ export interface HeroShellProps {
  * @returns the centered hero element tree.
  */
 export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
+  const [headlineIndex] = useState(() => Math.floor(Math.random() * HERO_HEADLINE_KEYS.length))
+  const headlineKey = HERO_HEADLINE_KEYS[headlineIndex] ?? HERO_HEADLINE_KEYS[0]
   return (
     <div className={css.root}>
       <div className={css.stack}>
@@ -92,7 +101,7 @@ export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
           </span>
           <span className={css.titleGroup}>
             {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{t('hero.headline')}</span>
+            <span>{t(headlineKey)}</span>
             <span className={css.previewBadge}>{t('hero.preview')}</span>
           </span>
         </div>

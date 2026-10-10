@@ -1,9 +1,9 @@
 - banner:
   - button "Open right sidebar"
-- text: Create product images and short videos that sell Preview
+- text: [homepage headline] Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Upload a product photo, then describe the image or video you want"
+- textbox "Describe what you want to build, / commands, @ files or sessions"
 - button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image

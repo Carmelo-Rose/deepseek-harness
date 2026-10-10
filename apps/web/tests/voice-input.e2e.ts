@@ -11,7 +11,7 @@ import {
   captureStableAria, compareOrRefreshGolden, fixtureUserPrompts, launchWebScaffold, webSnapshotMode, watchConsole,
   type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, normalizeHeroHeadlineSnapshot } from './support.ts'
 
 const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
 const expected = fileURLToPath(new URL('../../../snapshots/web/voice-input/ui.expected.md', import.meta.url))
@@ -229,7 +229,8 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await expect.poll(() => input.innerText()).toBe(prompt)
   expect(recognize).toHaveBeenCalledOnce()
   expect(messages).toBe(0)
-  await compareOrRefreshGolden(expected, await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), webSnapshotMode())
+  await compareOrRefreshGolden(expected, await normalizeHeroHeadlineSnapshot(page,
+    await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)), webSnapshotMode())
   const settled = scaffold.whenTurnSettled()
   await input.press('Enter')
   await settled
