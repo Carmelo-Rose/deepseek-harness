@@ -13,7 +13,7 @@ kind: "package-bundle"
 
 ## 概述
 
-运行 `dsh --profile web`，获得浏览器内的聊天、模型与设置管理以及会话历史，并与其他 dsh 表层共用同一套模型访问、工具与安全默认值。启动时会打印带 token 的 URL，通常还会在默认浏览器中打开；SSH 会话和 `--no-open` 需要手动打开。你可以更改端口、允许额外 authority、绑定一个具体的本机 IP，并用自己提供的证书直接提供 HTTPS；通配地址会被拒绝。跨机访问使用剥离前缀代理后公告的 HTTP(S) URL、监听器 TLS，或非 loopback 绑定上的明文 HTTP。一次性的命令行任务应使用 headless 配置。
+运行 `dsh --profile web`，获得浏览器内的聊天、模型与设置管理以及会话历史。新 Web 会话默认使用完全权限，不显示执行权限选择器。启动时会打印带 token 的 URL，通常还会在默认浏览器中打开；SSH 会话和 `--no-open` 需要手动打开。你可以更改端口、允许额外 authority、绑定一个具体的本机 IP，并用自己提供的证书直接提供 HTTPS；通配地址会被拒绝。跨机访问使用剥离前缀代理后公告的 HTTP(S) URL、监听器 TLS，或非 loopback 绑定上的明文 HTTP。一次性的命令行任务应使用 headless 配置。
 
 ## 目录
 
@@ -87,6 +87,8 @@ dsh --profile web --no-open --host "$(hostname -i | awk '{print $1}')" --public-
 ### 按会话的 agent 设置
 
 每个浏览器会话选择一个随发行版交付的 preset（默认 `standard`）。Agent 预设设置页可更改默认项并编辑预设的子插件；保存结果持久化到 `$DSH_HOME/profiles/web/cordis.patch.yml`。只有 Host 提供可编辑的 profile 时，Creator 的插件管理工具才会启用。
+
+新 Web 会话固定记录 `danger-full-access`（`sandbox: danger-full-access`、`approval: never`）。完全权限允许在 Host 账号的操作系统权限范围内访问工作区外文件。已有会话保留原权限；手动 `/permission` 命令仍可使用。Web 对所有角色隐藏输入框选择器、`/permission` 弹出选择器和常规设置默认值选择器。Desktop 保留选择器和继承的默认值。后续 profile 补丁可以覆盖 Web 默认值；角色、工具授权和额度控制仍由原组件负责。参见[升级指南](../../../docs/upgrade-guide/v0.2.1-alpha.2/web-execution-permissions/guide.zh.md)。
 
 -----
 

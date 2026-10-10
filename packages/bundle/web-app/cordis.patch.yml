@@ -41,6 +41,23 @@
     # once the web UI owns the choice per session.
     mode: !!js process.env.DSH_TOOLS_MODE
 
+# Web pins full access into new sessions. Desktop keeps the base inference;
+# existing sessions keep their recorded permissions. Retain every preset for
+# restored sessions and explicit /permission commands.
+- id: permission
+  config:
+    defaultPreset: !!js "ctx.get('profileContext')?.name === 'desktop' ? undefined : 'danger-full-access'"
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into
@@ -489,6 +506,8 @@
 
     - id: ui-permission
       name: '@deepseek-ai/dsh-client-ui-permission-presets'
+      # This plugin owns all three permission selectors; the Host command stays.
+      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
 
     # The agent-preset row in General settings: the default preset for
     # sessions created later. Absent a roster it renders nothing.
