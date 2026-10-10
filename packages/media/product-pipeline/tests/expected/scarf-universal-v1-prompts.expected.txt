@@ -11,6 +11,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：冬日木屋露台封面：成年东亚女性自然微笑看镜头，棕色中长发，米白外套，围巾宽松分层绕颈，两端和真实流苏向下垂落；雪覆原木木屋、暖色窗灯和虚化雪林，柔和冬日侧光。上部保留屋檐场景供标题叠放，下部保留围巾；忽略参考图全部标题、说明和水印。 Output ratio 790:1331. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -77,6 +80,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：冬日木屋半身人像：成年东亚女性自然微笑看镜头，棕色中长发、米白外套；围巾宽松分层绕颈，胸前两端自然垂落，完整保留可见流苏。背景为覆雪原木木屋和暖色窗灯，柔和侧逆光，浅景深。 Output ratio 790:1340. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -98,6 +104,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 
 【Look】
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
+
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
 
 【Framing】
 只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：近景木屋人像：成年东亚女性自然看镜头，棕色短卷发、米白外套，围巾宽松绕颈，前层横向交叠，两端垂在胸前，保留真实流苏。人物和商品占满照片区域，背景为虚化覆雪木屋与暖灯；右侧白边和竖排文字由后续排版添加。 Output ratio 594:974. Preserve the master geometry while following this framing. Product details always come from the product references.
@@ -142,6 +151,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 
 【Look】
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
+
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
 
 【Framing】
 只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：雪景佩戴人像：成年东亚女性黑色长发，米白耳罩、深灰外套和米白高领内搭，微微抬头看向左上，自然微笑；围巾绕颈并垂在胸前。背景是虚化覆雪树林，柔和侧逆光；商品的颜色、结构、厚度、纤维和布边仅按商品实拍。 Output ratio 790:1226. Preserve the master geometry while following this framing. Product details always come from the product references.

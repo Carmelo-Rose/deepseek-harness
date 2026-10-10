@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +15,33 @@ import type { ProductPipelineRange } from '../src/types.ts'
 const templates = fileURLToPath(new URL('../templates', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
+
+it('adds the business skin-texture wording only to packaged person photographs', async () => {
+  const skin = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
+  for (const entry of await readdir(templates, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    await validateTemplateBundle(join(templates, entry.name), entry.name)
+    const template = await loadProductTemplate(join(templates, entry.name))
+    const portraits = entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
+      : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
+        : ['01', '04', '05', '08', '09', '10']
+    for (const [id, slot] of Object.entries(template.modelSlots)) {
+      const person = portraits.includes(id)
+      expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
+      const prompt = buildModelPrompt(template, id, 0, 790, 1243)
+      expect(prompt.split(skin).length - 1, `${entry.name}/${id}`).toBe(person ? 1 : 0)
+    }
+  }
+})
+
+it('leaves unmarked and explicitly non-person photographs without skin-texture wording', async () => {
+  const template = await loadProductTemplate(join(templates, 'scarf-universal-v1'))
+  for (const person of [undefined, false]) {
+    const modelSlots = { ...template.modelSlots, '01': { ...template.modelSlots['01']!, person } }
+    expect(buildModelPrompt({ ...template, modelSlots }, '01', 0, 790, 1243))
+      .not.toContain('可见毛孔、细微雀斑、毛孔质感、肤色不均')
+  }
+})
 
 it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */

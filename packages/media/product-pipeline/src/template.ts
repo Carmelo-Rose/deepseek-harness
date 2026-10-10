@@ -23,6 +23,8 @@ const photoSchema = z.object({
 })
 const modelSlotSchema = z.object({
   framing: z.string().min(1),
+  /** True applies the person skin-texture prompt; omitted or false excludes it. */
+  person: z.boolean().optional(),
   master: z.object({ asset: fileName, role: z.enum(['pose', 'person']) }).optional(),
   /** Generated page supplying person identity only; cannot be combined with a master. */
   identityFrom: z.string().regex(/^\d{2}$/u).optional(),
@@ -136,6 +138,7 @@ export interface TemplateManifest {
 
 const CAMERA_STYLE =
   'Hasselblad X2D 100C, medium-format photography, 80mm f2.8, native colour profile, natural low-saturation commercial portrait / still life'
+const PERSON_SKIN_TEXTURE = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
 
 function requireString(value: unknown, label: string): string {
   if (typeof value !== 'string' || value.length === 0) {
@@ -395,6 +398,8 @@ export function buildModelPrompt(
         : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
     ]),
     `【Look】\n${look.text}`,
+    ...(slot.person === true && !slot.framing.includes(PERSON_SKIN_TEXTURE)
+      ? [`【人物皮肤质感】\n${PERSON_SKIN_TEXTURE}`] : []),
     `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
     `【Do not】\n${template.negative}`,
     `【Photography】\n${template.detail?.photography ?? CAMERA_STYLE}`,

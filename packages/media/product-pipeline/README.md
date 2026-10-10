@@ -111,6 +111,8 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 
 The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml); [product-pipeline-cloud.cordis.yml](../../../examples/web-cordis/product-pipeline-cloud.cordis.yml) is its upload-and-download variant for Hosts without the shared drive, with ComfyUI and the cutout gateway reached through a loopback tunnel.
 
+Paid photograph slots marked `person: true` include the skin-texture instruction “可见毛孔、细微雀斑、毛孔质感、肤色不均” once; omitted or false excludes this addition. Packaged templates mark person photographs explicitly and leave still life and fabric details unmarked.
+
 <a id="model-experience"></a>
 ## Model Experience
 

@@ -11,6 +11,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：封面近景：成年东亚女性，正面略歪头看镜头，棕色毛呢大衣，长黑发。围巾绕颈，宽大前层横斜穿过胸前，两端向下垂落，完整保留画面中可见流苏。 Output ratio 790:1330. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -77,6 +80,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：成年东亚女性穿棕色毛呢大衣，脸朝画面左侧，眼睛看左方；黑色长卷发自然垂落。围巾厚实绕颈，两条前襟垂落到流苏，镜头从头顶到流苏。 Output ratio 790:1340. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -98,6 +104,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
+
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
 
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：成年东亚女性正面略歪头看镜头，白色绞花针织外套，长黑发。围巾较紧地水平分层绕颈，两端平行垂落，完整展示流苏。中景，从头顶到两端流苏。 Output ratio 594:974. Preserve the master geometry while following this framing. Product details always come from the product references.
@@ -143,6 +152,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：成年东亚女性穿白色大衣，头略向画面左侧倾斜、微笑看镜头，黑色长卷发。围巾贴颈绕圈，横向层次清楚，两端垂在胸前；头部到胸前的近景。 Output ratio 790:1226. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -165,6 +177,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
 
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
+
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：成年东亚女性穿白色大衣，侧身向画面左侧、脸回望镜头，黑色长发。围巾宽松斜绕，颈侧隆起，胸前两层长布垂落，保留斜向褶皱，不改成紧密水平领圈。 Output ratio 594:1060. Preserve the master geometry while following this framing. Product details always come from the product references.
 
@@ -186,6 +201,9 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 
 【Look】
 暖白棚景，柔和侧光，低饱和冬日商业摄影。人物页保留该页母版人物身份、头发、服装和表情；纯商品页不添加人物。
+
+【人物皮肤质感】
+可见毛孔、细微雀斑、毛孔质感、肤色不均
 
 【Framing】
 只生成照片，不生成任何页面标题、说明文字、品牌水印、边框或留白。按本页指定的摄影内容取景：成年东亚女性穿米白色毛呢外套，看向画面左方；长黑发、自然微笑。围巾宽松斜绕，下方呈宽弧形，长布垂在胸前。近景，保留围巾左侧褶皱和前后交叠。 Output ratio 790:1229. Preserve the master geometry while following this framing. Product details always come from the product references.

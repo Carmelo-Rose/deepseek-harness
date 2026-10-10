@@ -111,6 +111,8 @@ Host 带 Connection 时，内核还挂载两条鉴权路由。`GET|HEAD /api/pro
 
 该服务 inject `imageGeneration`、`attachments` 和 `sessions`。缺少前两者的组合不会激活它。可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)；[product-pipeline-cloud.cordis.yml](../../../examples/web-cordis/product-pipeline-cloud.cordis.yml) 是它面向无共享盘 Host 的上传／下载版本，ComfyUI 与抠图网关经回环隧道访问。
 
+标记 `person: true` 的付费照片页会包含一次人物皮肤提示词“可见毛孔、细微雀斑、毛孔质感、肤色不均”；省略或设为 false 时不追加。内置模板明确标记人物照片，静物和面料细节页不标记。
+
 <a id="model-experience"></a>
 ## 模型体验
 
