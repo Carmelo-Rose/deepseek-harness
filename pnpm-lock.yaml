@@ -15736,6 +15736,9 @@ importers:
       '@deepseek-ai/dsh-ui-image-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-image-to-prompt
+      '@deepseek-ai/dsh-ui-script-cut':
+        specifier: workspace:*
+        version: link:../../media/ui-script-cut
       '@deepseek-ai/dsh-ui-video-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-video-to-prompt

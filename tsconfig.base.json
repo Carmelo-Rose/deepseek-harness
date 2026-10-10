@@ -347,10 +347,11 @@
       "@deepseek-ai/dsh-tool-product-pipeline": ["./packages/media/tool-product-pipeline/src"],
       "@deepseek-ai/dsh-ui-product-pipeline": ["./packages/media/ui-product-pipeline/src"],
       "@deepseek-ai/dsh-ui-product-pipeline/client": ["./packages/media/ui-product-pipeline/src/client"],
-      // The reverse-prompt browser halves are imported by specifier from the client
-      // roster, so their /client subpaths stay hand-written here: the generator owns
-      // only root and /invariant aliases and would drop them from its region.
+      // Roster browser halves imported by `/client` specifier stay hand-written
+      // here: the generator owns only root and /invariant aliases and would drop
+      // them from its region.
       "@deepseek-ai/dsh-ui-image-to-prompt/client": ["./packages/media/ui-image-to-prompt/src/client"],
+      "@deepseek-ai/dsh-ui-script-cut/client": ["./packages/media/ui-script-cut/src/client"],
       "@deepseek-ai/dsh-ui-video-to-prompt/client": ["./packages/media/ui-video-to-prompt/src/client"],
       "@deepseek-ai/dsh-experimental-worktree": ["./packages/experimental/worktree/src"],
       "@deepseek-ai/dsh-experimental-tool-worktree": ["./packages/experimental/tool-worktree/src"],
