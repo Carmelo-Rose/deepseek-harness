@@ -1,5 +1,5 @@
 ---
-description: "Choose a video, enter a script and review the resulting cut inside DSH. Play the delivered cut with switchable review voice and captions beside the source, see keyword timing offsets and review notes, request a sentence change, view or restore prior versions and download the reference cut."
+description: "Trim spoken pauses from a video and receive the published, playable result in chat. Open review details when needed; existing script-selected cuts retain sentence review and version controls."
 kind: "package-reference"
 ---
 # @deepseek-ai/dsh-ui-script-cut
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Start spoken-pause trimming from the composer with one video and no script, then review the original-audio cut. The package also reviews existing script-selected cuts, compares results with their source, shows cut-point images and notes, and supports changes, restoration and downloads.
+Start spoken-pause trimming from the composer with one video and no script, then get the published original-audio cut in chat with playback and download. Review details keep retake variants, cut-point images and history available. The package also reviews existing script-selected cuts and supports their existing changes, restoration and downloads.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ Start spoken-pause trimming from the composer with one video and no script, then
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The **Trim spoken pauses** composer chip writes a request for the packaged pause-trim workflow, opens the attachment picker for one video, and focuses the input; no script is needed. Sending the request starts the workflow. Exiting the chip reclaims an untouched draft and attachments this chip picked. A Turn that handled a task ends with an **Open review** button under its closing reply, so the review reopens without expanding the Turn's tool calls. Sentence review for existing pick tasks offers common changes and candidate replacement, with optional additional text. These fill the composer, including task, base version and sentence. Existing composer content or a submission in progress prevents filling and retains the form. Viewing an older version is read-only; restore, stop and retry send ordinary messages. Pick mode plays the delivered cut beside the source; the review voice follows its clock and captions follow each sentence’s voice interval, and both switch off independently. Sentences list keyword timing offsets from the checks, marking those that block publication, and the selected version shows the model’s review notes. Trim mode plays the original audio and lets the reader switch between same-version retake variants. It shows the source and rendered durations, each removed interval with its reason, and the variant's cut-point image and download. Manual interval changes go through chat with new `keep` or `drop` values; the panel does not edit intervals. The captioned pick preview remains a download.
+Mount the UI with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml). The **Trim spoken pauses** composer chip writes a request for the packaged pause-trim workflow, opens the attachment picker for one video, and focuses the input; no script is needed. Sending the request starts the workflow. Exiting the chip reclaims an untouched draft and attachments this chip picked. After publication, the closing reply shows the main original-audio video with playback and download; a processing or failure status remains visible while no unpublished candidate is presented as complete. The review link opens the details without expanding tool calls. Details retain prior versions, restoration, retake variants, cut-point images and cut intervals. Sentence review for existing pick tasks keeps its common changes, candidate replacement and version controls. Pick mode still plays the delivered cut beside the source with switchable review voice and captions, keyword timing offsets and review notes. Manual interval changes go through chat with new `keep` or `drop` values; the panel does not edit intervals. The captioned pick preview remains a download.
 
 Set `pollIntervalMs` to change the task refresh cadence; its default is 2000 milliseconds.
 

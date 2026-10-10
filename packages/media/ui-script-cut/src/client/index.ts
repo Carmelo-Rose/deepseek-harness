@@ -82,7 +82,10 @@ export function apply(ctx: Context, config: Config): void {
   }, Card))
   ctx.uiConversation.events.register(scriptCutTurnDefinition)
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'script-cut', locale: 'scriptCut',
-    inject: (sessionId: SessionId) => ({ openReview: callbacks(sessionId).openReview }),
+    inject: (sessionId: SessionId) => {
+      const { openReview, read, pollIntervalMs } = callbacks(sessionId)
+      return { openReview, read, pollIntervalMs }
+    },
   }, Tail))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: previewId, locale: 'scriptCut',
     inject: (sessionId: SessionId) => {

@@ -720,7 +720,7 @@ export default class ScriptCutRuntime extends Service {
       })),
       checks: check?.items ?? [],
       media: task.mode === 'trim'
-        ? { cut: trim?.variants[0]?.video ?? '', voice: '', sample: '', source: href('source'), reference: trim?.variants[0]?.download ?? '', report: `${href('report')}&download`, edl: '' }
+        ? { cut: trim?.variants.find(variant => variant.id === '去停顿')?.video ?? '', voice: '', sample: '', source: href('source'), reference: trim?.variants.find(variant => variant.id === '去停顿')?.download ?? '', report: `${href('report')}&download`, edl: '' }
         : { cut: href('reference'), voice: href('voice'), sample: `${href('sample')}&download`, source: href('source'), reference: `${href('reference')}&download`, report: `${href('report')}&download`, edl: `${href('edl')}&download` },
     }
   }

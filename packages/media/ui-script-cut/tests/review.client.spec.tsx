@@ -158,37 +158,40 @@ const trimView: View = {
     duration: 82.3, transcriptionAvailable: true, retake: 'both',
     retakes: [{ earlier: [24, 28], later: [29, 33], similarity: 0.92, auto: true }],
     variants: [
-      { id: 'later', label: '去停顿', keep: 'later', video: 'api/script-cut?asset=trim-video&variant=later', download: 'api/script-cut?asset=trim-video&variant=later&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=later', segments: [[0, 24], [33, 58]], cuts: [{ from: 24, to: 29, reason: '重拍，留后一遍' }, { from: 58, to: 62, reason: '停顿' }], length: 49, rendered: 50.4 },
-      { id: 'earlier', label: '去停顿_留第一遍', keep: 'earlier', video: 'api/script-cut?asset=trim-video&variant=earlier', download: 'api/script-cut?asset=trim-video&variant=earlier&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=earlier', segments: [[0, 24], [28, 58]], cuts: [{ from: 24, to: 28, reason: '重拍，留第一遍' }], length: 50, rendered: 50.9 },
+      { id: '去停顿', label: '去停顿', keep: 'later', video: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF', download: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF', segments: [[0, 24], [33, 58]], cuts: [{ from: 24, to: 29, reason: '重拍，留后一遍' }, { from: 58, to: 62, reason: '停顿' }], length: 49, rendered: 50.4 },
+      { id: '去停顿_留第一遍', label: '去停顿_留第一遍', keep: 'earlier', video: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF_%E7%95%99%E7%AC%AC%E4%B8%80%E9%81%8D', download: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF_%E7%95%99%E7%AC%AC%E4%B8%80%E9%81%8D&download', checkImage: 'api/script-cut?asset=trim-sheet&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF_%E7%95%99%E7%AC%AC%E4%B8%80%E9%81%8D', segments: [[0, 24], [28, 58]], cuts: [{ from: 24, to: 28, reason: '重拍，留第一遍' }], length: 50, rendered: 50.9 },
     ],
   }, beats: [],
-  media: { cut: 'api/script-cut?asset=trim-video&variant=later', voice: '', sample: '', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=trim-video&variant=later&download', report: 'api/script-cut?asset=segments&download', edl: '' },
+  media: { cut: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF', voice: '', sample: '', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF&download', report: 'api/script-cut?asset=segments&download', edl: '' },
 }
 
-it('plays original-audio trim variants and shows the cut image, source intervals and duration', async () => {
+it('plays the published main trim video and keeps variants and cut details collapsed', async () => {
   mount(undefined, undefined, trimView)
-  await screen.findByText('原片 82.30 秒 → 成片 50.40 秒')
+  await screen.findByText('原声成片 · 去停顿')
   const video = document.querySelector<HTMLVideoElement>('video')!
-  expect(video.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=later')
+  expect(video.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF')
   expect(document.querySelector('audio')).toBeNull()
+  expect(screen.getByText('原片 82.30 秒 → 成片 50.40 秒').closest('details')?.open).toBe(false)
+  fireEvent.click(screen.getByText('更多信息'))
   expect(screen.getByText('原片 82.30 秒 → 成片 50.40 秒')).toBeTruthy()
   expect(screen.getByText('原片 24.00–29.00 秒，时长 5.00 秒')).toBeTruthy()
   expect(screen.getByText('重拍，保留后一遍')).toBeTruthy()
   expect(screen.getByText('原片 58.00–62.00 秒，时长 4.00 秒')).toBeTruthy()
   expect(screen.getByText('长停顿')).toBeTruthy()
   expect(screen.getByText(/相似度 92%/)).toBeTruthy()
-  expect(screen.getByRole('img', { name: '展示保留片段和剪除区间的切点图' }).getAttribute('src')).toBe('api/script-cut?asset=trim-sheet&variant=later')
-  expect(screen.getByRole('link', { name: '下载此版本' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=later&download')
+  expect(screen.getByRole('img', { name: '展示保留片段和剪除区间的切点图' }).getAttribute('src')).toBe('api/script-cut?asset=trim-sheet&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF')
+  expect(screen.getByRole('link', { name: '下载视频' }).getAttribute('href')).toBe('api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF&download')
   expect(screen.queryByRole('button', { name: '修改这句' })).toBeNull()
   fireEvent.click(screen.getByRole<HTMLButtonElement>('button', { name: '保留第一遍' }))
-  await waitFor(() => { expect(document.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=earlier') })
+  await waitFor(() => { expect(document.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF_%E7%95%99%E7%AC%AC%E4%B8%80%E9%81%8D') })
 })
 
 it('keeps a single trim result simple when no retake variant exists', async () => {
   const single = { ...trimView, trim: { ...trimView.trim!, retakes: [], variants: [{ ...trimView.trim!.variants[0]!, keep: 'off' as const, cuts: [], checkImage: '' }] } }
   mount(undefined, undefined, single)
-  await screen.findByText('没有剪除区间')
+  await screen.findByText('原声成片 · 去停顿')
   expect(screen.queryByRole('group', { name: '重拍版本' })).toBeNull()
+  fireEvent.click(screen.getByText('更多信息'))
   expect(screen.getByText('未检测到重拍')).toBeTruthy()
   expect(screen.getByText('没有剪除区间')).toBeTruthy()
   expect(screen.queryByRole('img')).toBeNull()
@@ -201,13 +204,28 @@ it('does not imply a take was removed for a partial retake match', async () => {
   } }
   mount(undefined, undefined, partial)
   expect(await screen.findByText('原声成片 · 去停顿')).toBeTruthy()
+  fireEvent.click(screen.getByText('更多信息'))
   expect(screen.getByText(/未自动删除，请播放确认/)).toBeTruthy()
+})
+
+it('shows the actual trim failure reason immediately', async () => {
+  const failed = { ...trimView, stage: 'failed', error: 'ffmpeg 无法读取输出文件' }
+  mount(undefined, undefined, failed)
+  expect(await screen.findByText('ffmpeg 无法读取输出文件')).toBeTruthy()
+})
+
+it('selects the main trim variant by its identifier even when it is not first', async () => {
+  const reversed = { ...trimView, trim: { ...trimView.trim!, variants: [...trimView.trim!.variants].reverse() } }
+  mount(undefined, undefined, reversed)
+  const video = await screen.findByText('原声成片 · 去停顿')
+  expect(video.parentElement?.querySelector('video')?.getAttribute('src')).toBe('api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF')
 })
 
 it('validates trim result intervals and local media routes', () => {
   expect(viewSchema.safeParse(trimView).success).toBe(true)
   expect(viewSchema.safeParse({ ...trimView, trim: { ...trimView.trim, variants: [{ ...trimView.trim!.variants[0]!, video: 'https://other.example/video.mp4' }] } }).success).toBe(false)
   expect(viewSchema.safeParse({ ...trimView, trim: { ...trimView.trim, variants: [{ ...trimView.trim!.variants[0]!, cuts: [{ from: 29, to: 24, reason: 'bad' }] }] } }).success).toBe(false)
+  expect(viewSchema.safeParse({ ...trimView, trim: { ...trimView.trim, variants: [{ ...trimView.trim!.variants[0]!, id: 'not-main' }] } }).success).toBe(false)
 })
 
 it('accepts an unpublished trim task without media routes and keeps pick routes required', () => {

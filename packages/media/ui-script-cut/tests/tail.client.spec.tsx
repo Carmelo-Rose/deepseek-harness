@@ -11,8 +11,10 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { Tail } from '../src/client/Tail.tsx'
 import { scriptCutTurnDefinition, taskForClosing, type ScriptCutTurnData } from '../src/client/turn.ts'
 import { zh } from '../src/client/locales.ts'
+import type { View } from '../src/client/wire.ts'
 
-const t = (key: string) => (zh as Record<string, string>)[key] ?? key
+const t = (key: string, values?: Record<string, unknown>) =>
+  ((zh as Record<string, string>)[key] ?? key).replace(/\{(\w+)\}/g, (part, name: string) => String(values?.[name] ?? part))
 const taskId = '0870eccc-d864-4fdd-95ef-c0b061e5386b'
 afterEach(cleanup)
 
@@ -75,6 +77,15 @@ function owner(task: ScriptCutTurnData | undefined, seq: number): TurnTailOwnerP
   return { seq, openFile: () => {}, turn: { turn: 1, start: undefined, end: undefined, status: 'closed', steps: [], data } }
 }
 
+const trimView: View = {
+  id: taskId, sourceName: 'clip.mp4', source: 'api/script-cut?asset=source', script: '', mode: 'trim', trim: {
+    duration: 20, transcriptionAvailable: true, retake: 'both', retakes: [], variants: [
+      { id: '去停顿', label: '去停顿', keep: 'later', video: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF', download: 'api/script-cut?asset=trim-video&variant=%E5%8E%BB%E5%81%9C%E9%A1%BF&download', checkImage: '', segments: [[0, 18]], cuts: [], length: 18, rendered: 18 },
+    ],
+  }, stage: 'ready', error: '', jobId: null, currentVersion: 1, selectedVersion: 1, versions: [{ version: 1, createdAt: '', review: '' }], beats: [], checks: [],
+  media: { cut: 'api/script-cut?asset=trim-video', voice: '', sample: '', source: 'api/script-cut?asset=source', reference: 'api/script-cut?asset=trim-video&download', report: 'api/script-cut?asset=report', edl: '' },
+}
+
 it('records the latest task named by a successful script_cut result in the Turn', () => {
   expect(fold(call(1, 'a', 'script_cut'), result(2, 'a', { taskId, action: 'create' }))).toEqual({ taskId, seq: 2 })
   expect(scriptCutTurnDefinition.match(call(3, 'b', 'write').event)).toBeNull()
@@ -92,7 +103,7 @@ it('retains a trim task mode in the Turn when later tool results omit it', () =>
 
 it('opens the review from the closing reply of a Turn that handled a task', () => {
   const openReview = vi.fn()
-  const props = { ...standard, ...owner({ taskId, seq: 2 }, 9), openReview, t }
+  const props = { ...standard, ...owner({ taskId, seq: 2 }, 9), openReview, read: vi.fn(), pollIntervalMs: 100, t }
   render(<Tail {...props} />)
   fireEvent.click(screen.getByRole('button', { name: '打开审片' }))
   expect(openReview).toHaveBeenCalledWith(taskId)
@@ -101,7 +112,7 @@ it('opens the review from the closing reply of a Turn that handled a task', () =
 it('labels the closing-reply entry for a trim task', () => {
   const task = fold(call(1, 'a', 'script_cut'), result(2, 'a', { taskId, action: 'create', mode: 'trim' }))
   const openReview = vi.fn()
-  const props = { ...standard, ...owner(task, 3), openReview, t }
+  const props = { ...standard, ...owner(task, 3), openReview, read: vi.fn().mockResolvedValue(trimView), pollIntervalMs: 100, t }
   render(<Tail {...props} />)
   fireEvent.click(screen.getByRole('button', { name: '打开口播去停顿审片' }))
   expect(openReview).toHaveBeenCalledWith(taskId)
@@ -111,7 +122,40 @@ it('declines Turns without a task or whose task settled after the closing reply'
   expect(taskForClosing(owner({ taskId, seq: 2, mode: 'trim' }, 9))).toBe(taskId)
   expect(taskForClosing(owner(undefined, 9))).toBeNull()
   expect(taskForClosing(owner({ taskId, seq: 12 }, 9))).toBeNull()
-  const props = { ...standard, ...owner(undefined, 9), openReview: vi.fn(), t }
+  const props = { ...standard, ...owner(undefined, 9), openReview: vi.fn(), read: vi.fn(), pollIntervalMs: 100, t }
   const { container } = render(<Tail {...props} />)
   expect(container.innerHTML).toBe('')
+})
+
+it('shows the published main video and download in the trim turn tail', async () => {
+  const openReview = vi.fn()
+  const props = { ...standard, ...owner({ taskId, seq: 2, mode: 'trim' }, 9), openReview, read: vi.fn().mockResolvedValue(trimView), pollIntervalMs: 100, t }
+  render(<Tail {...props} />)
+  const video = await screen.findByLabelText('原声成片 · 去停顿')
+  expect(video.getAttribute('src')).toBe(trimView.trim?.variants[0]?.video)
+  expect(screen.getByRole('link', { name: '下载视频' }).getAttribute('href')).toBe(trimView.trim?.variants[0]?.download)
+})
+
+it('does not show a video until a trim version has been published and keeps failures visible', async () => {
+  const failed = { ...trimView, stage: 'failed', currentVersion: 0, selectedVersion: 0, versions: [], trim: null }
+  const props = { ...standard, ...owner({ taskId, seq: 2, mode: 'trim' }, 9), openReview: vi.fn(), read: vi.fn().mockResolvedValue(failed), pollIntervalMs: 100, t }
+  render(<Tail {...props} />)
+  expect((await screen.findByRole('alert')).textContent).toContain('尚无已发布的视频')
+  expect(document.querySelector('video')).toBeNull()
+})
+
+it('keeps a completed background review pending until the result is published', async () => {
+  const reviewing = { ...trimView, stage: 'reviewing', currentVersion: 0, selectedVersion: 0, versions: [], trim: null }
+  const props = { ...standard, ...owner({ taskId, seq: 2, mode: 'trim' }, 9), openReview: vi.fn(), read: vi.fn().mockResolvedValue(reviewing), pollIntervalMs: 100, t }
+  render(<Tail {...props} />)
+  expect((await screen.findByRole('status')).textContent).toBe('画面复核中')
+  expect(document.querySelector('video')).toBeNull()
+})
+
+it('retains the previous published video while reporting a retry failure', async () => {
+  const failed = { ...trimView, stage: 'failed', error: 'render failed' }
+  const props = { ...standard, ...owner({ taskId, seq: 2, mode: 'trim' }, 9), openReview: vi.fn(), read: vi.fn().mockResolvedValue(failed), pollIntervalMs: 100, t }
+  render(<Tail {...props} />)
+  expect((await screen.findByRole('alert')).textContent).toContain('处理失败')
+  expect(document.querySelector('video')?.getAttribute('src')).toBe(trimView.trim?.variants[0]?.video)
 })

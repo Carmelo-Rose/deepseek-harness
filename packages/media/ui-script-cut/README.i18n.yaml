@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-script-cut/README.md
 /:
-  en: 5964598f902e1402
-  zh: aaa71c941d10b379
+  en: 31ba261b80b90ec0
+  zh: fd7ff4fc80ccfaa0
 /deepseek-ai-dsh-ui-script-cut:
   en: 1e1c7bb1feb2bae3
   zh: 9a1e40c3285ac7d4
 /deepseek-ai-dsh-ui-script-cut/summary:
-  en: 0e5dc670ab705e22
-  zh: 924d750609fffb6e
+  en: fa20774a9f87afb2
+  zh: d68e843050a3ef79
 /deepseek-ai-dsh-ui-script-cut/table-of-contents:
   en: d152484eb41ac6b4
   zh: 127f33373f068b51
 /deepseek-ai-dsh-ui-script-cut/use-this-package:
-  en: a28f9b2377b9a118
-  zh: 7d0a496a27f4b68c
+  en: f6d22fba17ee7636
+  zh: 7cd0a5dc37bae3b1
 /deepseek-ai-dsh-ui-script-cut/understand-the-implementation:
   en: 7f4a5491e65663b0
   zh: 81fd46906e9fea69

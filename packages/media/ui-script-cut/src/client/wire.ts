@@ -37,6 +37,9 @@ export const viewSchema = z.object({
     reference: optionalMedia, report: media, edl: optionalMedia,
   }),
 }).superRefine((view, context) => {
+  if (view.mode === 'trim' && view.selectedVersion > 0 && !view.trim?.variants.some(variant => variant.id === '去停顿')) {
+    context.addIssue({ code: 'custom', path: ['trim', 'variants'], message: 'published trim requires its main variant' })
+  }
   if (view.mode === 'pick' || view.selectedVersion > 0) {
     for (const field of ['cut', 'reference'] as const) {
       if (view.media[field] === '') context.addIssue({ code: 'custom', path: ['media', field], message: 'published media route is required' })

@@ -271,6 +271,8 @@ it('trims into new candidates, inspects both cut-point images and publishes orig
   const view = await ctx.scriptCut.publish(id, 3, '已看过两版切点图，原声完整', owner)
   expect(view).toMatchObject({ mode: 'trim', beats: [], checks: [], media: { voice: '', sample: '', edl: '' } })
   expect(view.trim?.variants.map(variant => variant.keep)).toEqual(['later', 'earlier'])
+  expect(new URLSearchParams(view.media.cut.split('?')[1]).get('variant')).toBe('去停顿')
+  expect(new URLSearchParams(view.media.reference.split('?')[1]).get('variant')).toBe('去停顿')
   expect(view.trim?.variants[0]).toMatchObject({ length: 3, rendered: 3.04, cuts: [{ from: 0, to: 6, reason: '重拍，留后一遍' }, { from: 9, to: 10, reason: '停顿' }] })
   expect((await route?.(new Request(`http://localhost/${view.trim?.variants[0]?.video}`, { method: 'HEAD' })))?.status).toBe(200)
   expect((await route?.(new Request(`http://localhost/${view.trim?.variants[0]?.checkImage}`)))?.headers.get('content-type')).toBe('image/jpeg')
@@ -289,6 +291,12 @@ it('trims into new candidates, inspects both cut-point images and publishes orig
   await ctx.scriptCut.restore(id, 3, 4, owner)
   expect((await ctx.scriptCut.view(id, owner)).trim?.variants).toHaveLength(2)
   expect(await readFile(join(first.directory, 'out/segments.json'), 'utf8')).toBe(committed)
+  const saved = JSON.parse(committed) as { variants: Record<string, unknown> }
+  saved.variants = Object.fromEntries(Object.entries(saved.variants).reverse())
+  await writeJson(join(first.directory, 'out/segments.json'), saved)
+  const reordered = await ctx.scriptCut.view(id, owner)
+  expect(reordered.trim?.variants.map(variant => variant.id)).toEqual(['去停顿_留第一遍', '去停顿'])
+  expect(new URLSearchParams(reordered.media.cut.split('?')[1]).get('variant')).toBe('去停顿')
 })
 it('refuses trimming a published pick task and fails candidates whose output metadata is invalid', async () => {
   const agent = { id: owner, session: { id: owner } } as Agent
