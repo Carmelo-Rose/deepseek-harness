@@ -13,7 +13,7 @@ Desktop analytics schedules partial batches every 30 seconds, with a 15-second e
 
 ## Summary
 
-Run `dsh --profile web` for browser chat, model and settings management, and session history, with the same model access, tools, and safety defaults as other dsh surfaces. Startup prints a tokenized URL and normally opens the default browser; SSH sessions and `--no-open` require manual opening. You can change the port, allow extra authorities, bind one concrete local IP, and serve HTTPS from a certificate you supply; wildcard addresses are rejected. Remote access uses an advertised HTTP(S) URL behind a prefix-stripping proxy, listener TLS, or plain HTTP on a non-loopback bind. Use the headless profile for one-shot command-line tasks.
+Run `dsh --profile web` for browser chat, model and settings management, and session history. New Web sessions default to full access without execution permission selectors. Startup prints a tokenized URL and normally opens the default browser; SSH sessions and `--no-open` require manual opening. You can change the port, allow extra authorities, bind one concrete local IP, and serve HTTPS from a certificate you supply; wildcard addresses are rejected. Remote access uses an advertised HTTP(S) URL behind a prefix-stripping proxy, listener TLS, or plain HTTP on a non-loopback bind. Use the headless profile for one-shot command-line tasks.
 
 ## Table of Contents
 
@@ -87,6 +87,8 @@ When you launch `dsh --profile web` over SSH, the URL line still prints but the 
 ### Per-session agent setup
 
 Each browser session selects a shipped preset (`standard` by default). The Agent presets settings page changes the default and edits preset child plugins; saves persist in `$DSH_HOME/profiles/web/cordis.patch.yml`. Creator's plugin-management tool is enabled only when the Host provides an editable profile.
+
+New Web sessions pin `danger-full-access` (`sandbox: danger-full-access`, `approval: never`). Full access permits file access outside the workspace within the Host account's OS permissions. Existing sessions retain their permissions; manual `/permission` commands remain available. Web omits the composer selector, `/permission` popup selector, and General settings default selector for every role. Desktop retains its selectors and inherited defaults. Later profile patches can override the Web default; role, tool authorization, and quota controls keep their existing owners. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-alpha.2/web-execution-permissions/guide.md).
 
 -----
 
