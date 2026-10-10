@@ -2882,6 +2882,9 @@ importers:
       '@deepseek-ai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule
+      '@deepseek-ai/dsh-script-cut':
+        specifier: workspace:*
+        version: link:../../media/script-cut
       '@deepseek-ai/dsh-session-log-export':
         specifier: workspace:*
         version: link:../../session-query/session-log-export
@@ -2957,6 +2960,9 @@ importers:
       '@deepseek-ai/dsh-tool-schedule':
         specifier: workspace:*
         version: link:../../schedule/tool-schedule
+      '@deepseek-ai/dsh-tool-script-cut':
+        specifier: workspace:*
+        version: link:../../media/tool-script-cut
       '@deepseek-ai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../skill/tool-skill
@@ -2981,6 +2987,9 @@ importers:
       '@deepseek-ai/dsh-ui-image-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-image-to-prompt
+      '@deepseek-ai/dsh-ui-script-cut':
+        specifier: workspace:*
+        version: link:../../media/ui-script-cut
       '@deepseek-ai/dsh-ui-video-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-video-to-prompt
@@ -15727,6 +15736,9 @@ importers:
       '@deepseek-ai/dsh-ui-image-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-image-to-prompt
+      '@deepseek-ai/dsh-ui-script-cut':
+        specifier: workspace:*
+        version: link:../../media/ui-script-cut
       '@deepseek-ai/dsh-ui-video-to-prompt':
         specifier: workspace:*
         version: link:../../media/ui-video-to-prompt

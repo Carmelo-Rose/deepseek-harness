@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用
 
-在 [script-cut](../script-cut/README.zh.md) 和后台任务控制旁挂载工具。`create` 默认 `mode: 'pick'`，必须有文案并启动建档计时；等待 job 完成后，`probe` 返回说话区间、可选粗转写、文案重合度及 `pick`、`trim` 或 `ask` 建议。有人声但没有转写或与文案不符时先问用户。若用户明确说跳过口播文案、只剪停顿，`create(mode: 'trim')` 可不传文案，也不会启动预处理。调用 `trim` 时传入 `baseVersion`，并可选重拍策略、keep/drop 区间、静音阈值或停顿时长。默认保留后一遍，并在同一版本中加入留第一遍的变体。等待 job 完成后，`inspect` 返回 `segmentsJson` 和每个变体的切点图；必须用 `read_image` 查看全部图片，再通过 `publish` 提交画面复核结论。`keep` 和 `drop` 需使用逗号分隔的非负原片区间，且结束值必须大于起始值。`noiseDb` 必须是有限且不大于 0 的数；`pauseSeconds` 必须是有限正数。按文案模式要查看带时间码的素材图后调用 `render`，发布前查看返回的所有核对图。修改已有按文案剪辑需要带 `taskId`、`baseVersion` 和 `beatId`。`view` 读取结果，`restore` 恢复版本，`stop` 停止计算。
+在 [script-cut](../script-cut/README.zh.md) 和后台任务控制旁挂载工具。`create` 默认 `mode: 'pick'`，必须有文案并启动建档计时；等待 job 完成后，`probe` 返回说话区间、可选粗转写、文案重合度及 `pick`、`trim` 或 `ask` 建议。有人声但没有转写或与文案不符时先问用户。若用户明确说跳过口播文案、只剪停顿，`create(mode: 'trim')` 可不传文案，也不会启动预处理。调用 `trim` 时传入 `baseVersion`，并可选重拍策略、keep/drop 区间、静音阈值或停顿时长。默认保留后一遍，并在同一版本中加入留第一遍的变体。等待 job 完成后，`inspect` 返回 `segmentsJson` 和每个变体的切点图；必须用 `read_image` 查看全部图片，再通过 `publish` 提交画面复核结论。`keep` 和 `drop` 需使用逗号分隔的非负原片区间，且结束值必须大于起始值。`noiseDb` 必须是有限且不大于 0 的数；`pauseSeconds` 必须是有限正数。按文案模式要查看带时间码的素材图后调用 `render`，发布前查看返回的所有核对图。修改已有按文案剪辑需要带 `taskId`、`baseVersion` 和 `beatId`。`view` 读取结果，`restore` 恢复版本，`stop` 停止计算。对用户的完成回复只有一两句，说明成片已好以及原片到成片的时长；区间留在 publish 的 review 里。对话默认播放留后一遍。
 
 -----
 

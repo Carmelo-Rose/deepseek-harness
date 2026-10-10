@@ -40,6 +40,7 @@
 - button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
+- button "Trim spoken pauses"
 - button "Send message" [disabled]
 - button "2 turns 2 steps · {{throughput}} tok/s": 2 turns 2 steps{{throughput}} tok/s
 - button "15.7K tok · Cache hit 99%": 15.7K tokCache hit 99%

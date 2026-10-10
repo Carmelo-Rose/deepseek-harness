@@ -8,11 +8,11 @@
 
 ## 启用流程
 
-安装 Python 3.10+、FFmpeg 和 FFprobe。在 `SCRIPT_CUT_PYTHON` 选定的 Python 中安装[计算脚本依赖](../../../packages/media/script-cut/skill/requirements.txt)。选择素材目录，再通过 [script-cut 覆盖配置](../../../apps/cli/config/examples/script-cut/cordis.patch.yml) 启动 Web profile：
+安装 Python 3.10+、FFmpeg 和 FFprobe。在 `SCRIPT_CUT_PYTHON` 选定的 Python 中安装[计算脚本依赖](../../../packages/media/script-cut/skill/requirements.txt)；未设置该变量时使用名为 `python` 的可执行文件。Web profile 已包含此流程。`SCRIPT_CUT_SOURCE_ROOT` 可选，用来增加一个素材目录；不设置时仍接受已上传的附件：
 
 ```powershell
 $env:SCRIPT_CUT_SOURCE_ROOT = 'D:/videos'
-pnpm dsh web --patch apps/cli/config/examples/script-cut/cordis.patch.yml
+pnpm dsh web
 ```
 
 选择支持图片输入的模型。插件提供当前 script-cut skill。已完成版本和导入素材保存在 Harness 主目录的 `script-cut` 中。
@@ -21,7 +21,7 @@ pnpm dsh web --patch apps/cli/config/examples/script-cut/cordis.patch.yml
 
 在输入框点**口播去停顿** chip，选择一条视频并发送预填请求。此入口不需要文案，会走内置去停顿流程，不会让模型根据文案挑选画面动作。成片保留原声，并按 skill 的规则处理停顿和重拍。模型仍会调用工具并查看切点图后发布。需要按文案挑动作时，仍可在普通聊天里附上视频和完整文案；想复用旧素材时也在聊天里说明。
 
-任务显示建档、计时、选段、剪接和复核阶段。直接要求去停顿时会跳过建档和计时。结果保留原声。检测到重拍时，默认留后一遍的剪辑和留第一遍的变体放在同一版本。审片显示素材和成片时长、剪掉的区间及原因，以及每个变体的切点图。模型必须先查看所有切点图再发布。需要修改时，在聊天中用原素材时间发送 `keep` 或 `drop` 区间。
+去停顿请求在处理中显示进度。完成后对话里只有一张结果卡片：可播放的视频、下载，以及原片时长到成片时长的一行说明。详情默认折叠，里面保留复核结论、切点图、重拍说明、其他版本和版本选择。失败时显示一句原因和重试。对话里的文字回复只有一两句。检测到重拍时，交付的成片保留后一遍。模型必须先查看所有切点图再发布。需要修改时，在聊天中用原素材时间发送 `keep` 或 `drop` 区间。
 
 按文案模式可在处理任务的那条回复下方点**打开审片**，或从工具卡打开右侧审片面板。每句显示动作、选择理由和素材缺口。渲染前会先自动对齐和配音差超过 0.4 秒的关键词：在限度内微调选段、相邻切点和倍速。仍然偏早或偏晚的关键词显示在句子下方；超过 0.7 秒的会标出，因为它要先重剪，或在复核结论里说明才能发布，复核结论显示在版本选择下方。左侧播放器播放交付的参考剪辑，审片配音和字幕可分别关闭。可以在这里播放这句，或在原片播放器回看选段、动作核心和前后画面。其他候选按需展开。
 

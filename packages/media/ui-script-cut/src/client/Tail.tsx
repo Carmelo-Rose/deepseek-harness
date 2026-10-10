@@ -10,13 +10,12 @@ type Props = PropsRuntime<'conversation.chat.turnTail'> & InjectFace<TailInjecte
 /**
  * Reopen the review without expanding the Turn's collapsed tool calls.
  * @param props - closing Turn, sidebar navigation and localized copy.
- * @returns the Open action, or null when the Turn handled no task.
+ * @returns the Open action for a pick task, or null for a trim task or a Turn that handled no task.
  */
 export function Tail(props: Props) {
   const taskId = taskForClosing(props)
-  if (taskId === null) return null
-  const mode = props.turn.data.get('scriptCut')?.mode
+  if (taskId === null || props.turn.data.get('scriptCut')?.mode === 'trim') return null
   return <div data-script-cut-tail>
-    <Button size="sm" variant="outline" icon={<IconVideoPromptOutlineRegular size={16} />} onClick={() => { props.openReview(taskId) }}>{props.t(mode === 'trim' ? 'open.trim' : 'open')}</Button>
+    <Button size="sm" variant="outline" icon={<IconVideoPromptOutlineRegular size={16} />} onClick={() => { props.openReview(taskId) }}>{props.t('open')}</Button>
   </div>
 }

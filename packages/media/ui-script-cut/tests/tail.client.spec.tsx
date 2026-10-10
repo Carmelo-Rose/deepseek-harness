@@ -98,13 +98,13 @@ it('opens the review from the closing reply of a Turn that handled a task', () =
   expect(openReview).toHaveBeenCalledWith(taskId)
 })
 
-it('labels the closing-reply entry for a trim task', () => {
+it('omits the closing-reply entry for a trim task', () => {
   const task = fold(call(1, 'a', 'script_cut'), result(2, 'a', { taskId, action: 'create', mode: 'trim' }))
   const openReview = vi.fn()
   const props = { ...standard, ...owner(task, 3), openReview, t }
-  render(<Tail {...props} />)
-  fireEvent.click(screen.getByRole('button', { name: '打开口播去停顿审片' }))
-  expect(openReview).toHaveBeenCalledWith(taskId)
+  const { container } = render(<Tail {...props} />)
+  expect(container.innerHTML).toBe('')
+  expect(openReview).not.toHaveBeenCalled()
 })
 
 it('declines Turns without a task or whose task settled after the closing reply', () => {

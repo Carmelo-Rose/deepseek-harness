@@ -130,6 +130,8 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
+          - id: tool-script-cut
+            name: '@deepseek-ai/dsh-tool-script-cut'
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-plugin-manager

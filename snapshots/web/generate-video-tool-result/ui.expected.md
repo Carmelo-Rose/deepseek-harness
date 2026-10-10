@@ -37,6 +37,7 @@
 - button "Open video generation": Generate video
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
+- button "Trim spoken pauses"
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 2 steps"

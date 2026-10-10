@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-ui-script-cut",
-  "description": "Script-cut intake, progress and native dual-player review",
+  "description": "Script-cut intake, trim result card and native review",
   "version": "0.2.1-alpha.2",
   "publishConfig": {
     "access": "public"

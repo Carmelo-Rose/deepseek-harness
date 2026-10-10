@@ -39,7 +39,7 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`tool-generate-video/`](tool-generate-video/README.md) | `generate_video`: generates MiniMax H3 videos and persists the MP4 | (registers on `ctx.tools`) |
 | [`script-cut/`](script-cut/README.md) | Local script-cut tasks, persistent versions and review media | `ctx.scriptCut` |
 | [`tool-script-cut/`](tool-script-cut/README.md) | Model-facing script_cut operations | (plugin contribution) |
-| [`ui-script-cut/`](ui-script-cut/README.md) | Composer intake and native dual-player review | (plugin contribution) |
+| [`ui-script-cut/`](ui-script-cut/README.md) | Composer chip, trim result card and pick review | (plugin contribution) |
 | [`product-pipeline/`](product-pipeline/README.md) | Product-set generation kernel: cutout, WhiteField main/SKU, paid detail slots, layouts, atomic publish. Overlay-mounted, not in the default web-app roster | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.md) | `product_set`: starts one product-folder pipeline as a background `ctx.jobs` task | (registers on `ctx.tools`) |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.md) | Web composer chip for `product_set`: picks a product folder and drafts the request | (browser slot contribution) |

@@ -8,11 +8,11 @@ Create a reference cut from one local video and a script, or remove pauses and r
 
 ## Enable the workflow
 
-Install Python 3.10+, FFmpeg and FFprobe. Install the [calculator requirements](../../../packages/media/script-cut/skill/requirements.txt) into the Python selected by `SCRIPT_CUT_PYTHON`. Choose a source directory, then launch the Web profile with the [script-cut overlay](../../../apps/cli/config/examples/script-cut/cordis.patch.yml):
+Install Python 3.10+, FFmpeg and FFprobe. Install the [calculator requirements](../../../packages/media/script-cut/skill/requirements.txt) into the Python selected by `SCRIPT_CUT_PYTHON`; when that variable is unset the executable name is `python`. The Web profile includes this workflow. `SCRIPT_CUT_SOURCE_ROOT` optionally adds one source directory, and uploaded attachments are accepted without it:
 
 ```powershell
 $env:SCRIPT_CUT_SOURCE_ROOT = 'D:/videos'
-pnpm dsh web --patch apps/cli/config/examples/script-cut/cordis.patch.yml
+pnpm dsh web
 ```
 
 Use a model that supports image input. The plugin supplies the current script-cut skill. Completed versions and imported sources remain under the Harness home's `script-cut` directory.
@@ -21,7 +21,7 @@ Use a model that supports image input. The plugin supplies the current script-cu
 
 Click the **Trim spoken pauses** chip in the composer, choose one video and send the prefilled request. No script is needed: this entry uses the packaged pause-trim workflow and does not ask the model to match script words to visual actions. The cut retains the original audio and follows the skill's pause and retake handling. The model still invokes the tool and reviews cut-point images before publication. Ordinary chat can request the separate script-action workflow with a video and full script; reuse an earlier source by saying so in chat.
 
-The task reports indexing, timing, selection, rendering and review stages. A direct pause-trimming request skips indexing and timing. The result keeps the original audio. When a retake is detected, the default later-take cut and first-take alternative appear in the same version. The review shows source and rendered durations, removed intervals and reasons, and each variant's cut-point image. The model reads every cut-point image before publication. Request a correction in chat with source-time `keep` or `drop` intervals.
+A trim request shows progress while it runs. The finished conversation shows one result card: a playable video, Download, and one line from the source duration to the cut duration. Details stays collapsed and holds the review notes, cut-point image, retake notes, other versions and the version menu. A failure shows one reason and Retry. The chat reply is one or two sentences. When a retake is detected, the delivered cut keeps the later take. The model reads every cut-point image before publication. Request a correction in chat with source-time `keep` or `drop` intervals.
 
 For pick mode, open the right-sidebar review with **Open review** under the reply that handled the task, or from its tool card. Each sentence shows the selected action, reason and missing material. Rendering first aligns keywords that land more than 0.4 seconds from the voice by adjusting the selection, neighbouring cut points and speed within their limits. Remaining keyword timing offsets appear under the sentence; offsets over 0.7 seconds are marked because they block publication until recut or explained in the review notes, which appear under the version selector. The left player plays the delivered reference cut with a switchable review voice and captions. Play the sentence there, or the selected interval, action core and surrounding context in the source player. Other candidates expand on demand.
 

@@ -76,8 +76,8 @@ export function apply(ctx: Context, config: Config): void {
   }, Intake))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: 'script_cut', locale: 'scriptCut',
     inject: (sessionId: SessionId) => {
-      const { openReview, read, pollIntervalMs } = callbacks(sessionId)
-      return { openReview, read, pollIntervalMs }
+      const { openReview, read, send, pollIntervalMs } = callbacks(sessionId)
+      return { openReview, read, send, pollIntervalMs }
     },
   }, Card))
   ctx.uiConversation.events.register(scriptCutTurnDefinition)
