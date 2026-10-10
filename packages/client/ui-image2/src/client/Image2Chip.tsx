@@ -8,7 +8,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
-import { image2ReferenceChoices, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import { resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -19,7 +19,8 @@ import {
   IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import {
-  image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, isImage2SelectionPermitted,
+  image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
+  isImage2SelectionPermitted,
 } from './entitlements.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
@@ -126,8 +127,7 @@ export function Image2Chip({
   const templateId = useStore(s => s.templateId)
   const model = useStore(s => s.model)
   const vendorStatus = useModelStatus(snapshot => snapshot)
-  const includeReferenceModels = useStore(s => s.includeReferenceModels)
-  const referenceCount = image2ReferenceChoices(model.model).length
+  const storedIncludeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const edgeMode = useStore(s => s.edgeMode)
@@ -136,6 +136,11 @@ export function Image2Chip({
   // Permitted option sets for this account. Absent projection = unrestricted,
   // so a composition without an entitlement policy renders every menu whole.
   const entitlements = image2EntitlementsOf(useProjection('entitlements'))
+  const referenceCount = image2PermittedReferenceChoices(model.model, entitlements).length
+  const includeReferenceModels = storedIncludeReferenceModels && referenceCount > 0
+  useEffect(() => {
+    if (storedIncludeReferenceModels && referenceCount === 0) actions.setIncludeReferenceModels(false)
+  }, [storedIncludeReferenceModels, referenceCount, actions])
   // A stored selection can outlive the entitlement that allowed it — a
   // downgraded account still has last week's model in local storage — so the
   // store is clamped rather than trusted. Clamping here and not in the store
@@ -384,15 +389,15 @@ export function Image2Chip({
               })),
             } : {}),
           }))}
-          footer={[
+          footer={referenceCount > 0 ? [
             {
               id: INCLUDE_REFERENCE_MODELS_ID,
               label: t('control.referenceModels', { count: referenceCount }),
             },
-          ]}
+          ] : []}
           onSelect={(id) => {
             if (id === INCLUDE_REFERENCE_MODELS_ID) {
-              actions.setIncludeReferenceModels(!includeReferenceModels)
+              actions.setIncludeReferenceModels(referenceCount > 0 && !includeReferenceModels)
               return
             }
             const sep = id.indexOf(':')

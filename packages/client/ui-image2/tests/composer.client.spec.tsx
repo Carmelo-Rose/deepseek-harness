@@ -3,7 +3,7 @@
  * Image2 composer-mode: chip toggle and Send interceptor, template dock,
  * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
  */
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -982,6 +982,90 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
+  it('filters reference generation before the revocation effect clears the stored toggle', async () => {
+    const store = makeStore('reference-revocation-send')
+    store.actions.setIncludeReferenceModels(true)
+    let interceptor: ComposerSubmitInterceptor | undefined
+    let pending: ReturnType<ComposerSubmitInterceptor> | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    function Harness({ revoked }: { revoked: boolean }) {
+      useLayoutEffect(() => {
+        if (!revoked) return
+        expect(store.getState().includeReferenceModels).toBe(true)
+        pending = interceptor?.(send({ text: '撤权后立即发送' }))
+      }, [revoked])
+      return <Image2Chip {...chipProps({
+        ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+        registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+        useProjection: () => revoked ? { 'image2.referenceModel': [] } : undefined,
+      })} />
+    }
+    const view = render(<Harness revoked={false} />)
+    view.rerender(<Harness revoked />)
+    await act(async () => { await pending })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+    expect(store.getState().includeReferenceModels).toBe(false)
+  })
+
+  it('clears stale reference selection on revocation or history restore and recovers after reauthorization', async () => {
+    const store = makeStore('reference-entitlements')
+    store.actions.setIncludeReferenceModels(true)
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    let permitted: Readonly<Record<string, readonly string[]>> = { 'image2.referenceModel': [] }
+    const props = chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+      useProjection: () => permitted,
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })
+    const view = render(<Image2Chip {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(view.container.querySelector('[class*="referenceBadge"]')).toBeNull()
+    await act(async () => { await interceptor?.(send({ text: '普通生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+
+    act(() => { store.actions.restore({ ...store.getState(), includeReferenceModels: true }) })
+    expect(store.getState().includeReferenceModels).toBe(false)
+    permitted = { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'] }
+    view.rerender(<Image2Chip {...props} />)
+    expect(store.getState().includeReferenceModels).toBe(false)
+    fireEvent.click(screen.getByRole('menuitem', { name: '同时出参考 · +2' }))
+    expect(store.getState().includeReferenceModels).toBe(true)
+    expect(view.container.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+2')
+    await act(async () => { await interceptor?.(send({ text: '有参考生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
+
+    permitted = { 'image2.referenceModel': [] }
+    view.rerender(<Image2Chip {...props} />)
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(store.getState().includeReferenceModels).toBe(false)
+    await act(async () => { await interceptor?.(send({ text: '撤权后生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+  })
+
+  it('recomputes reference availability when the primary model changes', () => {
+    const store = makeStore('reference-primary-switch')
+    store.actions.setIncludeReferenceModels(true)
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({ 'image2.referenceModel': ['nano-banana-2.1'] }),
+    })} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(view.container.querySelector('[class*="referenceBadge"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
+    expect(store.getState().includeReferenceModels).toBe(false)
+  })
+
   it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
     const store = makeStore('maintenance-announcement')
     store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })

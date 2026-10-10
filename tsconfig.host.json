@@ -45,6 +45,7 @@
     "apps/web/tests/luopan-report.e2e.ts",
     "apps/web/tests/image2-design-to-photo-live.e2e.ts",
     "apps/web/tests/image2-design-to-photo.e2e.ts",
+    "apps/web/tests/image2-reference-entitlements.e2e.ts",
     "apps/web/tests/voice-input.e2e.ts",
     "apps/web/tests/cot-translation.e2e.ts",
     "apps/web/tests/cot-translation-paid.e2e.ts",

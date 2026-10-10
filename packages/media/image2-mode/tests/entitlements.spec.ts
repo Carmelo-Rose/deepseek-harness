@@ -294,6 +294,23 @@ describe('retrySlot is not a bypass', () => {
 })
 
 describe('reference-model entitlement and usage', () => {
+  it('rejects every unauthorized reference call even when a direct caller opts in', async () => {
+    const ctx = await mount({ allow: { 'image2.referenceModel': [] } })
+    const session = ctx.sessions.create(SessionId('e-reference-all-denied'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '普通生图', aspectRatio: '1:1', variants: 1,
+      model: { model: 'gpt-image-2.5', quality: 'standard' }, includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.succeeded).toBe(1)
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('failed'))
+    const vendorRequests = vi.mocked(fetch).mock.calls
+      .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
+    expect(vendorRequests).toHaveLength(1)
+    expect(vendorRequests[0]?.[1]?.body).toEqual(expect.stringContaining('"model":"gpt-image-2.5"'))
+  })
+
   it('denies the swapped GPT Image 2.5 reference without substituting the primary model', async () => {
     const ctx = await mount({
       allow: { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] },
