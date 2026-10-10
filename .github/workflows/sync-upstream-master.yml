@@ -1,0 +1,59 @@
+name: Sync upstream master (fast-forward only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-upstream-master.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-master
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+
+      - name: Verify and fast-forward master only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/deepseek-ai/deepseek-harness.git
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          git fetch --no-tags upstream +refs/heads/master:refs/remotes/upstream/master
+
+          fork_sha="$(git rev-parse refs/remotes/origin/master)"
+          upstream_sha="$(git rev-parse refs/remotes/upstream/master)"
+          echo "fork master: $fork_sha"
+          echo "upstream master: $upstream_sha"
+
+          if [[ "$fork_sha" == "$upstream_sha" ]]; then
+            echo "Already aligned."
+            exit 0
+          fi
+
+          merge_base="$(git merge-base "$fork_sha" "$upstream_sha")"
+          if [[ "$merge_base" != "$fork_sha" ]]; then
+            echo "::error::Fork master diverged from upstream; refusing to update."
+            exit 1
+          fi
+
+          # No force push, no merge commits, and no other branch changes.
+          git push origin "$upstream_sha:refs/heads/master"
+          git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+          actual_sha="$(git rev-parse refs/remotes/origin/master)"
+          if [[ "$actual_sha" != "$upstream_sha" ]]; then
+            echo "::error::Post-push SHA mismatch: $actual_sha != $upstream_sha"
+            exit 1
+          fi
+          echo "Aligned master at $actual_sha"
