@@ -73,7 +73,7 @@ export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitle
 
 /**
  * Reference models available for the current primary and account. Nano Banana
- * 2 requires 4K and 2.1 requires 2K permission, matching the Host's charges.
+ * 2.1 requires 2K permission, matching the Host's charges.
  * @param primary - the selected primary model.
  * @param entitlements - the permitted option sets.
  * @returns the runnable reference models, in result order.
@@ -84,7 +84,6 @@ export function image2PermittedReferenceChoices(
 ): readonly Image2ReferenceModelChoice[] {
   return image2ReferenceChoices(primary).filter(model =>
     entitlements.referenceModels.includes(model)
-    && (model !== 'nano-banana-2' || entitlements.hdSizes.includes('4K'))
     && (model !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')),
   )
 }
