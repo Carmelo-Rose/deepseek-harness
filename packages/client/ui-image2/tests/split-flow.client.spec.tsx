@@ -702,6 +702,7 @@ describe('Image2SplitNode', () => {
     fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+    useGroupAction: () => { throw new Error('unused group action') },
     loadImage: vi.fn(async () => 'blob:panel'),
     useAsReference: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(async () => []), splitPanels: vi.fn(async () => undefined) },

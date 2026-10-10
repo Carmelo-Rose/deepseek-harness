@@ -5,5 +5,5 @@
 - button "打开生成视频模式": 视频生成 实验
 - button "打开图片反推": 图片反推
 - button "打开视频反推": 视频反推
-- button "选择模型，当前 acme-gateway/acme-large": acme-gateway/acme-large
+- button "请选择模型"
 - button "发送消息" [disabled]

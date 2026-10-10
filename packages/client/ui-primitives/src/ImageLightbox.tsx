@@ -84,21 +84,23 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
       aria-modal="true"
       aria-label={labels.dialog}
     >
-      <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
-      {onPrev !== undefined && labels.prev !== undefined && (
-        <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
-          <IconChevronLeftOutlineRegular size={16} />
+      <div className={css.stage}>
+        <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
+        {onPrev !== undefined && labels.prev !== undefined && (
+          <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
+            <IconChevronLeftOutlineRegular size={16} />
+          </button>
+        )}
+        <img className={css.image} src={src} alt={alt} />
+        {onNext !== undefined && labels.next !== undefined && (
+          <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
+            <IconChevronRightOutlineRegular size={16} />
+          </button>
+        )}
+        <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
+          <IconCloseOutlineRegular size={16} />
         </button>
-      )}
-      <img className={css.image} src={src} alt={alt} />
-      {onNext !== undefined && labels.next !== undefined && (
-        <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
-          <IconChevronRightOutlineRegular size={16} />
-        </button>
-      )}
-      <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
-        <IconCloseOutlineRegular size={16} />
-      </button>
+      </div>
     </div>,
     document.body,
   )

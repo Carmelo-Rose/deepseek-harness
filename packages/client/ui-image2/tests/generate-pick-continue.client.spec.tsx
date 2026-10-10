@@ -155,6 +155,7 @@ function jobProps(
     fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+    useGroupAction: () => { throw new Error('unused group action') },
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',

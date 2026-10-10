@@ -132,6 +132,7 @@ describe('Luopan report Chat card', () => {
       fileMentions: () => undefined,
       useTurnData: () => undefined,
       useDisclosure: unused,
+      useGroupAction: () => { throw new Error('unused group action') },
     }
     render(<ReportCard {...props} />)
 

@@ -42,6 +42,7 @@ apps/web/dist/
 # Local-only opt-in overlay for running the experimental dewu-sourcing packages
 # in the Web app; the bundle does not ship experimental packages.
 .dsh-dewu.patch.yml
+.dsh-report/
 .playwright-mcp/
 .orig
 .worktrees/

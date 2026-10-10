@@ -27,7 +27,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     const names = catalog.flatMap(entry => entry.schemas.map(s => s.name)).sort()
     expect(names).toEqual([
       'alibaba_catalog', 'ask_user_question', 'bash', 'bash', 'cordis_inspect_list',
-      'cordis_inspect_query', 'create_goal', 'dewu_image_search', 'dewu_sourcing_run', 'edit',
+      'cordis_inspect_query', 'create_goal', 'create_worktree', 'dewu_image_search', 'dewu_sourcing_run', 'edit',
       'exit_plan_mode', 'generate_image', 'generate_video', 'get_goal', 'glob', 'grep', 'image_to_prompt',
       'interrupt_agent', 'interrupt_agent', 'job_kill', 'job_list', 'job_output',
       'list_agents', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
@@ -40,7 +40,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'str_replace_editor', 'subagent', 'team_task_create',
       'team_task_get', 'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list',
       'terminal_open', 'terminal_read', 'terminal_send', 'terminal_signal', 'todo_write',
-      'update_goal', 'video_to_prompt', 'wait_agent', 'web_fetch', 'web_search', 'workflow', 'write',
+      'update_goal', 'video_to_prompt', 'wait_agent', 'web_fetch', 'web_search', 'workflow', 'working_directory', 'write',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {
@@ -48,6 +48,11 @@ describe('gen-tool-catalog collectToolCatalog', () => {
         expect((schema.parameters as unknown as JsonSchema).type).toBe('object')
       }
     }
+    const directory = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-working-directory')
+    expect(directory?.sources.working_directory).toBe('packages/session/tool-working-directory/src/index.ts')
+    const parameters = directory?.schemas[0]?.parameters
+    expect(parameters).toHaveProperty('properties.cd.type', 'string')
+    expect(parameters?.required ?? []).not.toContain('cd')
   })
 
   it('resolves a runtime-spread enum to its literal members (the payoff over AST)', async () => {

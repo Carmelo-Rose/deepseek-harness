@@ -166,6 +166,7 @@ const nodeSeats: JobNodeSeats = {
   fileMentions: () => undefined,
   useTurnData: () => undefined,
   useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+  useGroupAction: () => { throw new Error('unused group action') },
 }
 
 /** One job Node's data as a case writes it: the job id is a plain string the Node factory brands. */

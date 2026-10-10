@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-generate-image",
   "description": "Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor",
-  "version": "0.2.1-alpha.1",
+  "version": "0.2.1-alpha.2",
   "publishConfig": {
     "access": "public"
   },
