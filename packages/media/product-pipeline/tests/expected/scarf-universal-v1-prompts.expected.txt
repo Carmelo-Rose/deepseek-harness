@@ -3,7 +3,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.
@@ -12,10 +12,10 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：冬日木屋露台封面：成年东亚女性自然微笑看镜头，棕色中长发，米白外套，围巾宽松分层绕颈，两端和真实流苏向下垂落；雪覆原木木屋、暖色窗灯和虚化雪林，柔和冬日侧光。上部保留屋檐场景供标题叠放，下部保留围巾；忽略参考图全部标题、说明和水印。 Output ratio 790:1331. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：冬日木屋露台封面：成年东亚女性自然微笑看镜头，棕色中长发，米白外套，围巾宽松分层绕颈，两端和真实流苏向下垂落；雪覆原木木屋、暖色窗灯和虚化雪林，柔和冬日侧光。上部保留屋檐场景供标题叠放，下部保留围巾；忽略参考图全部标题、说明和水印。 Output ratio 790:1331. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -25,7 +25,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
@@ -34,10 +34,10 @@ Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose 
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：面料横幅微距：只拍当前商品布面自然斜向褶皱与交叠层次，柔和侧光，浅景深；不出现人物、织唛、流苏或额外物件。织纹、纤维和绒感只按当前商品实拍，不复制参考面料。 Output ratio 479:303. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：面料横幅微距：只拍当前商品布面自然斜向褶皱与交叠层次，柔和侧光，浅景深；不出现人物、织唛、流苏或额外物件。织纹、纤维和绒感只按当前商品实拍，不复制参考面料。 Output ratio 479:303. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -47,7 +47,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
@@ -56,10 +56,10 @@ Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose 
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：纵向面料微距：自然布层从上方向下堆叠，左下布边向中部拱起，右下圆弧翻边，后方柔和虚化；展示当前商品真实织纹。不要人物、标签、页内文字或额外流苏，顶部和底部保持可读的图像层次以供细节标签叠放。 Output ratio 651:986. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：纵向面料微距：自然布层从上方向下堆叠，左下布边向中部拱起，右下圆弧翻边，后方柔和虚化；展示当前商品真实织纹。不要人物、标签、页内文字或额外流苏，顶部和底部保持可读的图像层次以供细节标签叠放。 Output ratio 651:986. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -69,7 +69,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.
@@ -78,10 +78,10 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：冬日木屋半身人像：成年东亚女性自然微笑看镜头，棕色中长发、米白外套；围巾宽松分层绕颈，胸前两端自然垂落，完整保留可见流苏。背景为覆雪原木木屋和暖色窗灯，柔和侧逆光，浅景深。 Output ratio 790:1340. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：冬日木屋半身人像：成年东亚女性自然微笑看镜头，棕色中长发、米白外套；围巾宽松分层绕颈，胸前两端自然垂落，完整保留可见流苏。背景为覆雪原木木屋和暖色窗灯，柔和侧逆光，浅景深。 Output ratio 790:1340. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -91,7 +91,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.
@@ -100,10 +100,10 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：近景木屋人像：成年东亚女性自然看镜头，棕色短卷发、米白外套，围巾宽松绕颈，前层横向交叠，两端垂在胸前，保留真实流苏。人物和商品占满照片区域，背景为虚化覆雪木屋与暖灯；右侧白边和竖排文字由后续排版添加。 Output ratio 594:974. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：近景木屋人像：成年东亚女性自然看镜头，棕色短卷发、米白外套，围巾宽松绕颈，前层横向交叠，两端垂在胸前，保留真实流苏。人物和商品占满照片区域，背景为虚化覆雪木屋与暖灯；右侧白边和竖排文字由后续排版添加。 Output ratio 594:974. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -113,7 +113,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
@@ -122,10 +122,10 @@ Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose 
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：静物俯拍：围巾自然盘绕成柔和椭圆领圈，上方开口，前层横穿，两端自然下垂，流苏按商品实拍保留；暖米白台面，左上浅色针织毯，右上少量干燥植物与白色花瓶，柔和侧光。没有人物、文字或标签添加。 Output ratio 790:1229. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：静物俯拍：围巾自然盘绕成柔和椭圆领圈，上方开口，前层横穿，两端自然下垂，流苏按商品实拍保留；暖米白台面，左上浅色针织毯，右上少量干燥植物与白色花瓶，柔和侧光。没有人物或额外页面文字；原商品已有的 logo 与织唛按实拍保留，不添加不存在的标签。 Output ratio 790:1229. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -135,7 +135,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.
@@ -144,10 +144,10 @@ Preserve this person, face, hair, clothing, pose, background and lighting. Retou
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：雪景佩戴人像：成年东亚女性黑色长发，米白耳罩、深灰外套和米白高领内搭，微微抬头看向左上，自然微笑；围巾绕颈并垂在胸前。背景是虚化覆雪树林，柔和侧逆光；商品的颜色、结构、厚度、纤维和布边仅按商品实拍。 Output ratio 790:1226. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：雪景佩戴人像：成年东亚女性黑色长发，米白耳罩、深灰外套和米白高领内搭，微微抬头看向左上，自然微笑；围巾绕颈并垂在胸前。背景是虚化覆雪树林，柔和侧逆光；商品的颜色、结构、厚度、纤维和布边仅按商品实拍。 Output ratio 790:1226. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -157,7 +157,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
@@ -166,10 +166,10 @@ Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose 
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：布面特写：只有当前商品的自然布层褶皱和圆润翻边，以平视微距拍摄真实织纹、纤维和层次；暖色柔和漫射光，没有人物、标签或额外物件。不复制参考图的纹理或材质。 Output ratio 790:762. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：布面特写：只有当前商品的自然布层褶皱和圆润翻边，以平视微距拍摄真实织纹、纤维和层次；暖色柔和漫射光，没有人物、标签或额外物件。不复制参考图的纹理或材质。 Output ratio 790:762. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
@@ -179,7 +179,7 @@ You will receive numbered reference images. Product references start at image 2.
 
 【Product fidelity · highest priority】
 Image 2 and later images are multiple angles of the same article and are the only authority for its appearance.
-商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、织唛内容与位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。看不清的细节不擅自发明；没有流苏或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
+商品参考图是颜色、图案、织纹、厚度、纤维、布边、流苏、logo 与织唛内容和位置的唯一依据。参考图1仅用于构图、人物、场景和光线，其示例商品颜色、纹理、材质与标签必须完全忽略。严格按当前商品实拍替换整个围巾，包括前后交叠层与流苏；不复制示例的酒红色、格纹或织唛。原商品上的 logo、品牌文字与织唛属于商品本体，必须按实拍保留其外形、颜色、内容、比例及相对布边和流苏的位置，不得抹掉、替换或移到另一布端。佩戴和完整静物页应让带织唛的布端自然朝外，清楚展示原有标签；面料微距页按指定部位取景，不把标签移入原本不含标签的布面。看不清的细节不擅自发明；没有流苏、logo 或织唛时不添加。材质与保暖、防起球、掉毛等性能不从照片推断。
 
 【Master reference · image 1】
 Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.
@@ -188,10 +188,10 @@ Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose 
 冬日商业摄影，覆雪木屋与暖灯或柔和暖米白静物背景，自然肤色与真实织物层次，低饱和环境；商品保持准确颜色。人物页按本页人物和场景，纯商品页不添加人物。
 
 【Framing】
-只生成照片，不生成页面标题、说明、品牌、水印、边框或留白；参考中的文字、水印和页内装饰全部忽略，排版由固定叠图完成。按本页摄影内容取景：上下双段微距构图：上半部分为围巾自然盘绕堆叠的布面、柔和弧线和褶皱；下半部分为同一商品布边及真实流苏特写，流苏自然垂落。上下各约一半，在照片高度的48%到52%处留一条横向无内容过渡区域，后续会叠加固定白色分隔带。上下同一商品、同一主色和真实织纹，背景浅米白；商品没有流苏时展示实际包边，不添加流苏。没有人物、文字或虚构织唛。 Output ratio 790:1585. Preserve the master geometry while following this framing. Product details always come from the product references.
+只生成照片，不添加页面标题、说明、额外品牌文字、水印、边框或留白；参考图1中的页面文字、水印和页内装饰全部忽略，排版由固定叠图完成。当前商品本身已有的 logo、品牌文字与织唛必须保留，不属于页面文字或水印。按本页摄影内容取景：上下双段微距构图：上半部分为围巾自然盘绕堆叠的布面、柔和弧线和褶皱；下半部分为同一商品布边及真实流苏特写，流苏自然垂落。上下各约一半，在照片高度的48%到52%处留一条横向无内容过渡区域，后续会叠加固定白色分隔带。上下同一商品、同一主色和真实织纹，背景浅米白；商品没有流苏时展示实际包边，不添加流苏。没有人物、额外页面文字或虚构织唛。 Output ratio 790:1585. Preserve the master geometry while following this framing. Product details always come from the product references.
 
 【Do not】
-禁止改变当前商品颜色、结构、布边和流苏；禁止复制示例商品纹理与标签、生成不存在的织唛、把围巾改为服装、添加其他围巾；不生成任何文字、水印或性能说明。
+禁止改变当前商品颜色、结构、布边和流苏；禁止删除或改写原商品的 logo、品牌文字和织唛；禁止复制示例商品纹理与标签、生成不存在的 logo 或织唛、把围巾改为服装、添加其他围巾；不添加商品本体以外的文字、水印或性能说明。
 
 【Photography】
 Natural low-saturation winter commercial photography, soft side lighting, shallow depth of field, accurate product colour and visible fabric detail. Portraits use snowy wooden cabins with warm lights or snowy woodland; still life and details use warm ivory backgrounds.
