@@ -6,8 +6,10 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, isImage2SelectionPermitted,
+  image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
+  isImage2SelectionPermitted,
 } from '../src/client/entitlements.ts'
+import { IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS } from '../src/client/constants.ts'
 
 describe('reading the projection', () => {
@@ -16,12 +18,14 @@ describe('reading the projection', () => {
     expect(entitlements.models).toEqual([...IMAGE2_MODEL_CHOICES])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
     expect(entitlements.hdSizes).toEqual(['2K', '4K'])
+    expect(entitlements.referenceModels).toEqual(IMAGE2_REFERENCE_MODEL_CHOICES)
   })
 
   it('treats a key the projection omits as unrestricted', () => {
     const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
     expect(entitlements.models).toEqual(['gpt-image-2.5'])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
+    expect(entitlements.referenceModels).toEqual(IMAGE2_REFERENCE_MODEL_CHOICES)
   })
 
   it('narrows in display order, not projection order', () => {
@@ -38,6 +42,46 @@ describe('reading the projection', () => {
 
   it('narrows to nothing when the projection permits nothing', () => {
     expect(image2EntitlementsOf({ 'image2.model': [] }).models).toEqual([])
+  })
+})
+
+describe('available reference models', () => {
+  it.each(IMAGE2_MODEL_CHOICES)('keeps unrestricted references for primary %s', (primary) => {
+    expect(image2PermittedReferenceChoices(primary, image2EntitlementsOf(undefined)))
+      .toEqual(image2ReferenceChoices(primary))
+  })
+
+  it('keeps reference permissions separate from primary-model permissions and preserves result order', () => {
+    const entitlements = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5'],
+      'image2.referenceModel': ['nano-banana-2.1', 'gpt-image-2'],
+    })
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', entitlements))
+      .toEqual(['gpt-image-2', 'nano-banana-2.1'])
+  })
+
+  it('returns no references when the permission list is explicitly empty', () => {
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
+      'image2.referenceModel': [],
+    }))).toEqual([])
+  })
+
+  it('excludes references that the current primary does not call', () => {
+    const entitlements = image2EntitlementsOf({ 'image2.referenceModel': ['gpt-image-2.5', 'nano-banana-2.1'] })
+    expect(image2PermittedReferenceChoices('nano-banana-2.1', entitlements)).toEqual([])
+    expect(image2PermittedReferenceChoices('gpt-image-2', entitlements))
+      .toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
+  })
+
+  it('requires 4K permission only for the Nano Banana 2 reference', () => {
+    const entitlements = image2EntitlementsOf({
+      'image2.referenceModel': ['nano-banana-2', 'nano-banana-2.1'],
+      'image2.hdSize': ['2K'],
+    })
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', entitlements)).toEqual(['nano-banana-2.1'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
+      'image2.referenceModel': ['nano-banana-2'],
+    }))).toEqual(['nano-banana-2'])
   })
 })
 

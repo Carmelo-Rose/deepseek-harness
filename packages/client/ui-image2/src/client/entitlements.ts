@@ -1,6 +1,6 @@
 /**
  * Client-side reading of the `entitlements` session projection for Image2: the
- * permitted model, HD-size, and slot-count sets, plus the clamping a stored
+ * permitted primary/reference model, HD-size, and slot-count sets, plus the clamping a stored
  * selection needs when an account no longer permits what it last chose.
  *
  * The permitted sets are never hardcoded here — every value comes from the
@@ -13,8 +13,9 @@
 // without it `useProjection('entitlements')` is not a known key.
 import type {} from '@deepseek-ai/dsh-entitlement-policy/types'
 import type {
-  Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
+  Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
   image2WithDefaultEffort,
@@ -31,6 +32,8 @@ export type Image2EntitlementView = Readonly<Record<string, readonly string[]>> 
 export interface Image2Entitlements {
   /** Models this account may run, in display order. */
   readonly models: readonly Image2ModelChoice[]
+  /** Reference models this account may run, in result order. */
+  readonly referenceModels: readonly Image2ReferenceModelChoice[]
   /** HD sizes it may ask for, in display order. */
   readonly hdSizes: readonly Image2HdSize[]
   /** Slot counts it may open, in display order. */
@@ -56,14 +59,32 @@ function narrow<T>(view: Image2EntitlementView, key: string, vocabulary: readonl
 /**
  * Resolve every Image2 vocabulary against one projection value.
  * @param view - the entitlements projection's wire value, possibly absent.
- * @returns the permitted models, HD sizes, and slot counts.
+ * @returns the permitted primary/reference models, HD sizes, and slot counts.
  */
 export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitlements {
   return {
     models: narrow(view, 'image2.model', IMAGE2_MODEL_CHOICES),
+    referenceModels: narrow(view, 'image2.referenceModel', IMAGE2_REFERENCE_MODEL_CHOICES),
     hdSizes: narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES),
     variants: narrow(view, 'image2.variants', IMAGE2_VARIANT_COUNTS),
   }
+}
+
+/**
+ * Reference models available for the current primary and account. Nano Banana
+ * 2 also requires 4K permission, matching the Host's reference-image charges.
+ * @param primary - the selected primary model.
+ * @param entitlements - the permitted option sets.
+ * @returns the runnable reference models, in result order.
+ */
+export function image2PermittedReferenceChoices(
+  primary: Image2ModelChoice,
+  entitlements: Image2Entitlements,
+): readonly Image2ReferenceModelChoice[] {
+  return image2ReferenceChoices(primary).filter(model =>
+    entitlements.referenceModels.includes(model)
+    && (model !== 'nano-banana-2' || entitlements.hdSizes.includes('4K')),
+  )
 }
 
 /**
