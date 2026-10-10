@@ -97,8 +97,8 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
   const newText = `HMR UPDATED ${'x'.repeat(80)}`
   const headlinePattern = /'hero\.headline\.\d+': '[^']*'/g
   const headlines = originalSource.toString().match(headlinePattern) ?? []
-  if (headlines.length !== 8) throw new Error(`HMR source has ${headlines.length} hero headlines, expected 8`)
-  const updatedSource = originalSource.toString().replace(headlinePattern, (line) =>
+  if (headlines.length !== 16) throw new Error(`HMR source has ${headlines.length} hero headlines, expected 16`)
+  const updatedSource = originalSource.toString().replace(headlinePattern, line =>
     line.replace(/: '[^']*'$/, `: '${newText}'`))
 
   const subprocessCtx = new Context()
