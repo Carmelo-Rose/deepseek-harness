@@ -546,8 +546,10 @@ export interface Config {
 export interface Config {
   /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
   enabled: boolean
-  /** Fixed project destination, never accepted from a browser. */
-  repository: 'Carmelo-Rose/deepseek-harness'
+  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
+  repository: string
+  /** Existing target-repository label applied to every new Issue. */
+  issueLabel: string
   /** Existing credential reference name; never a token value. */
   credentialRef?: string
   /** Title limit in UTF-16 code units. */
@@ -560,9 +562,9 @@ export interface Config {
   rateWindowMs: number
   /** Maximum new writes per admission window. */
   maxSubmissions: number
-  /** Successful/rejected submissions remain deduplicated for this duration. */
+  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
   dedupeMs: number
-  /** Maximum remembered submissions; uncertain writes never expire during this plugin life. */
+  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
   maxRecords: number
 }
 ```

@@ -15,8 +15,10 @@ export const inject = ['connection', 'credentials']
 export interface Config {
   /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
   enabled: boolean
-  /** Fixed project destination, never accepted from a browser. */
-  repository: 'Carmelo-Rose/deepseek-harness'
+  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
+  repository: string
+  /** Existing target-repository label applied to every new Issue. */
+  issueLabel: string
   /** Existing credential reference name; never a token value. */
   credentialRef?: string
   /** Title limit in UTF-16 code units. */
@@ -29,15 +31,16 @@ export interface Config {
   rateWindowMs: number
   /** Maximum new writes per admission window. */
   maxSubmissions: number
-  /** Successful/rejected submissions remain deduplicated for this duration. */
+  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
   dedupeMs: number
-  /** Maximum remembered submissions; uncertain writes never expire during this plugin life. */
+  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
   maxRecords: number
 }
 
 export const Config: z<Config> = z.object({
   enabled: z.boolean().default(false),
-  repository: z.const('Carmelo-Rose/deepseek-harness').default('Carmelo-Rose/deepseek-harness'),
+  repository: z.string().pattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/).default('Carmelo-Rose/deepseek-harness'),
+  issueLabel: z.string().min(1).max(50).pattern(/^[^\p{Cc}\s](?:[^\p{Cc}]*[^\p{Cc}\s])?$/u).default('用户需求'),
   credentialRef: z.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/),
   titleLimit: z.natural().min(1).max(256).default(200),
   descriptionLimit: z.natural().min(1).max(16384).default(10000),

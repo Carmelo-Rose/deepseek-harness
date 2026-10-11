@@ -32,7 +32,8 @@ function parse(text: string, config: Config): FeatureRequestSubmission | undefin
 }
 
 async function readBody(body: ReadableStream<Uint8Array> | null, signal: AbortSignal): Promise<string | undefined> {
-  if (signal.aborted) return undefined
+  const isAborted = (): boolean => signal.aborted
+  if (isAborted()) return undefined
   const reader = body?.getReader()
   if (reader === undefined) return undefined
   const abort = (): void => { void reader.cancel().catch((_closedReader: unknown) => {}) }
@@ -42,7 +43,7 @@ async function readBody(body: ReadableStream<Uint8Array> | null, signal: AbortSi
   try {
     for (;;) {
       const chunk = await reader.read()
-      if (signal.aborted) return undefined
+      if (isAborted()) return undefined
       if (chunk.done) break
       size += chunk.value.byteLength
       if (size > MAX_BODY_BYTES) { await reader.cancel(); return undefined }
@@ -85,20 +86,22 @@ export class RequestHandler {
     try { return await this.credential() } catch (_credentialUnavailable) { return undefined }
   }
 
+  private accepting(): boolean { return !this.closed && this.config.enabled }
+
   /**
    * Accept only three explicit fields. Never automatically retry a GitHub write.
    * @param request - Request already authenticated and source-checked by Connection.
    * @returns confirmed creation, rejection, or a retained unknown outcome.
    */
   async submit(request: Request): Promise<Response> {
-    if (this.closed || !this.config.enabled) return json({ ok: false, code: 'unavailable' }, 503)
+    if (!this.accepting()) return json({ ok: false, code: 'unavailable' }, 503)
     if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       return json({ ok: false, code: 'invalid' }, 415)
     }
     const body = await readBody(request.body, AbortSignal.any([request.signal, AbortSignal.timeout(this.config.timeoutMs)]))
     const input = body === undefined ? undefined : parse(body, this.config)
     if (input === undefined) return json({ ok: false, code: 'invalid' }, 400)
-    if (this.closed) return json({ ok: false, code: 'unavailable' }, 503)
+    if (!this.accepting()) return json({ ok: false, code: 'unavailable' }, 503)
     const fingerprint = createHash('sha256').update(JSON.stringify([input.title, input.description])).digest('hex')
     this.prune()
     const byId = this.ids.get(input.id)
@@ -142,7 +145,7 @@ export class RequestHandler {
   private prune(): void {
     for (const entry of this.records.values()) {
       if (!entry.uncertain && entry.settledAt !== null && this.now() - entry.settledAt >= this.config.dedupeMs) {
-        this.remove(entry)
+        this.records.delete(entry.fingerprint)
       }
     }
   }
@@ -150,13 +153,13 @@ export class RequestHandler {
   private async create(input: FeatureRequestSubmission, controller: AbortController): Promise<FeatureRequestResult> {
     const token = await this.token()
     if (this.closed || controller.signal.aborted || !token) return { ok: false, code: 'unavailable' }
-    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs)
+    const timer = setTimeout(() => { controller.abort() }, this.config.timeoutMs)
     try {
       const response = await this.fetcher(`https://api.github.com/repos/${this.config.repository}/issues`, {
         method: 'POST', redirect: 'error', signal: controller.signal,
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json',
           'content-type': 'application/json', 'x-github-api-version': '2022-11-28' },
-        body: JSON.stringify({ title: input.title, body: input.description }),
+        body: JSON.stringify({ title: input.title, body: input.description, labels: [this.config.issueLabel] }),
       })
       // 5xx may follow a committed write; do not replay it as a known rejection.
       if (response.status !== 201) {

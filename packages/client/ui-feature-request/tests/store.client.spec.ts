@@ -20,6 +20,30 @@ describe('request drafts', () => {
     expect(store.getSnapshot()).toMatchObject({ title: 'updated', id: null, result: null })
   })
 
+  it.each(['unknown', 'conflict'] as const)('unlocks %s only after explicit reconciliation while retaining the draft', (code) => {
+    const store = createRequestStore().create()
+    store.actions.edit('title', 'original')
+    store.actions.edit('description', 'original description')
+    store.actions.start(id)
+    store.actions.finish({ ok: false, code })
+    store.actions.recover(false)
+    expect(store.getSnapshot()).toMatchObject({ title: 'original', id, result: { ok: false, code } })
+    store.actions.recover(true)
+    expect(store.getSnapshot()).toMatchObject({ title: 'original', description: 'original description', id: null, result: null })
+    store.actions.edit('title', 'new request')
+    expect(store.getSnapshot().title).toBe('new request')
+  })
+
+  it('does not recover an active write or discard network recovery identity', () => {
+    const store = createRequestStore().create()
+    store.actions.start(id)
+    store.actions.recover(true)
+    expect(store.getSnapshot()).toMatchObject({ busy: true, id })
+    store.actions.finish({ ok: false, code: 'network' })
+    store.actions.recover(true)
+    expect(store.getSnapshot()).toMatchObject({ id, result: { ok: false, code: 'network' } })
+  })
+
   it.each(['network', 'unknown', 'conflict'] as const)('keeps original identity/content for %s recovery', (code) => {
     const store = createRequestStore().create()
     store.actions.edit('title', 'original')

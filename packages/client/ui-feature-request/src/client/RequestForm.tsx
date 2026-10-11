@@ -1,5 +1,5 @@
 /** Feature request footer button and body-portaled form using derived slot props. */
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { Button, IconEditOutlineRegular, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -58,7 +58,9 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
   const descriptionId = useId()
   const noticeId = useId()
   const pending = useRef(false)
+  const [reconciled, setReconciled] = useState(false)
   const result = state.result
+  const needsReconciliation = result?.ok === false && (result.code === 'unknown' || result.code === 'conflict')
   const frozen = state.busy || result?.ok === true || result?.code === 'unknown'
     || result?.code === 'network' || result?.code === 'conflict'
   const blocked = state.busy || result?.ok === true || result?.code === 'unknown' || result?.code === 'conflict'
@@ -67,6 +69,7 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
   const onSubmit = async (): Promise<void> => {
     if (pending.current || blocked || !valid) return
     pending.current = true
+    setReconciled(false)
     const id = state.id ?? randomUUID() as FeatureRequestId
     actions.start(id)
     try {
@@ -79,9 +82,12 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
     <Modal open={state.open} title={t('entry')} closeLabel={t('close')} onClose={actions.close}
       className={css.dialog} contentClassName={css.content} footer={result?.ok
         ? <Button variant="primary" onClick={actions.reset}>{t('close')}</Button>
-        : <Button variant="primary" type="submit" form={titleId} disabled={blocked || !valid || limits === null}>
-          {state.busy ? t('submitting') : t('submit')}
-        </Button>}>
+        : needsReconciliation ? <Button disabled={!reconciled} onClick={() => {
+          actions.recover(reconciled); setReconciled(false)
+        }}>{t('recover')}</Button>
+          : <Button variant="primary" type="submit" form={titleId} disabled={blocked || !valid}>
+            {state.busy ? t('submitting') : t('submit')}
+          </Button>}>
       <form id={titleId} className={css.form} onSubmit={(event) => { event.preventDefault(); void onSubmit() }} aria-describedby={noticeId}>
         <p id={noticeId} className={css.disclosure}>{t('disclosure')}</p>
         <label htmlFor={`${titleId}-input`}>{t('title')}</label>
@@ -98,6 +104,10 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
           {result?.ok ? <><span>{t('success')}</span> <a href={result.url} target="_blank" rel="noopener noreferrer">{t('view')}</a></>
             : result ? t(`error.${result.code}`) : null}
         </div>
+        {needsReconciliation && <label className={css.reconcile}>
+          <input type="checkbox" checked={reconciled} onChange={(event) => { setReconciled(event.target.checked) }} />
+          {t('reconcile')}
+        </label>}
       </form>
     </Modal>
   )

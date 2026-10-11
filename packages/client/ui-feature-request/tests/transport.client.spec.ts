@@ -15,6 +15,25 @@ describe('browser feature request carrier', () => {
     }
   })
 
+  it('accepts a configured project repository on the trusted GitHub origin', async () => {
+    const url = 'https://github.com/example-org/requests/issues/42'
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true, number: 42, url }))
+    expect(await submit(input, fetcher, signal)).toEqual({ ok: true, number: 42, url })
+  })
+
+  it.each([
+    'http://github.com/example-org/requests/issues/42',
+    'https://github.com.evil.invalid/example-org/requests/issues/42',
+    'https://user@github.com/example-org/requests/issues/42',
+    'https://github.com:444/example-org/requests/issues/42',
+    'javascript:alert(42)',
+    'https://github.com/example-org/requests/issues/43',
+    'https://github.com/example-org/requests/issues/42?redirect=evil',
+  ])('rejects an unsafe or mismatched Issue link: %s', async (url) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true, number: 42, url }))
+    expect(await submit(input, fetcher, signal)).toEqual({ ok: false, code: 'network' })
+  })
+
   it('sends only entered content and identity to the page-relative route', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true, number: 42,
       url: 'https://github.com/Carmelo-Rose/deepseek-harness/issues/42' }))

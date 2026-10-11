@@ -44,8 +44,14 @@ export async function submit(input: FeatureRequestSubmission, fetcher: Fetcher, 
     if (typeof raw !== 'object' || raw === null) return { ok: false, code: 'network' }
     const data = raw as Record<string, unknown>
     if (response.ok && data.ok === true && typeof data.number === 'number' && Number.isSafeInteger(data.number)
-      && data.number > 0 && data.url === `https://github.com/Carmelo-Rose/deepseek-harness/issues/${String(data.number)}`) {
-      return { ok: true, number: data.number, url: data.url }
+      && data.number > 0 && typeof data.url === 'string') {
+      const link = new URL(data.url)
+      if (link.origin === 'https://github.com' && link.username === '' && link.password === ''
+        && link.search === '' && link.hash === '' && data.url === link.href
+        && /^\/[^/]+\/[^/]+\/issues\/[1-9]\d*$/.test(link.pathname)
+        && link.pathname.endsWith(`/issues/${String(data.number)}`)) {
+        return { ok: true, number: data.number, url: data.url }
+      }
     }
     switch (data.code) {
       case 'invalid': case 'unavailable': case 'limited': case 'conflict': case 'unknown': case 'upstream':

@@ -12,14 +12,34 @@ import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import * as Frontend from '@deepseek-ai/dsh-host-frontend-static'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import * as FeatureRequest from '../src/index.ts'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+
+const network = vi.hoisted(() => {
+  const local: { base: string | undefined } = { base: undefined }
+  const originalFetch = globalThis.fetch
+  const writes = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ number: 123 }, { status: 201 })))
+  // Hoisting prevents imported modules or Loader-created handlers from capturing an unguarded fetch.
+  const guard = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+    const endpoint = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
+    if (endpoint === 'https://api.github.com/repos/Carmelo-Rose/deepseek-harness/issues'
+      && init?.method === 'POST') return writes(url, init)
+    if (local.base === undefined || !endpoint.startsWith(local.base + '/')) {
+      return Promise.reject(new Error('fixture denied undeclared network request'))
+    }
+    return originalFetch(url, { ...init, redirect: init?.redirect === 'manual' ? 'manual' : 'error' })
+  })
+  return { local, writes, guard }
+})
+
+afterAll(() => { network.guard.mockRestore() })
 
 let ctx: Context | undefined
 let directory: string | undefined
 afterEach(async () => {
   await ctx?.fiber.dispose()
   ctx = undefined
-  vi.restoreAllMocks()
+  network.local.base = undefined
+  network.writes.mockClear()
   if (directory !== undefined) await rm(directory, { recursive: true, force: true })
   directory = undefined
 })
@@ -58,21 +78,21 @@ async function boot(enabled: boolean, configured: boolean) {
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await ctx.loader.await()
   const base = `http://127.0.0.1:${String(ctx.webServer.port)}`
-  const originalFetch = globalThis.fetch
-  const writes = vi.fn<typeof fetch>(async () => Response.json({ number: 123 }, { status: 201 }))
-  vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
-    if (String(url) === 'https://api.github.com/repos/Carmelo-Rose/deepseek-harness/issues') return writes(url, init)
-    if (!String(url).startsWith(base + '/')) return Promise.reject(new Error('fixture denied external network'))
-    return originalFetch(url, init)
-  })
+  network.local.base = base
   const exchange = await fetch(ctx.connection.authenticatedUrl(base), { redirect: 'manual' })
   await exchange.text()
   const cookie = exchange.headers.get('set-cookie')?.split(';')[0]
   if (cookie === undefined) throw new Error('fixture authentication failed')
-  return { base, cookie, writes, context: ctx }
+  return { base, cookie, writes: network.writes, context: ctx }
 }
 
 describe('real hosted request composition', () => {
+  it('denies undeclared network requests before Loader or a local fixture exists', async () => {
+    await expect(fetch('https://api.github.com/repos/unconfigured/target/issues', { method: 'POST' }))
+      .rejects.toThrow('fixture denied undeclared network request')
+    await expect(fetch('https://example.invalid/')).rejects.toThrow('fixture denied undeclared network request')
+    expect(network.writes).not.toHaveBeenCalled()
+  })
   it('authenticates and checks the source before any body, capability, or GitHub write', async () => {
     const { base, cookie, writes, context } = await boot(true, true)
     const body = JSON.stringify({ id: randomUUID(), title: 'request', description: 'description' })
@@ -96,6 +116,11 @@ describe('real hosted request composition', () => {
     expect(response.status).toBe(201)
     expect(await response.json()).toMatchObject({ ok: true, number: 123 })
     expect(writes).toHaveBeenCalledTimes(1)
+    const postedBody = writes.mock.calls[0]?.[1]?.body
+    if (typeof postedBody !== 'string') throw new Error('fixture expected a JSON string body')
+    expect(JSON.parse(postedBody)).toEqual({
+      title: 'request', body: 'description', labels: ['用户需求'],
+    })
     const entry = [...context.loader.entries()].find(row => row.options.id === 'feature-request')
     if (entry?.fiber === undefined) throw new Error('feature request fixture did not activate')
     await entry.fiber.dispose()

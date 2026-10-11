@@ -20,11 +20,13 @@ async function bench(enabled = true, language: 'zh' | 'en' = 'zh') {
   const calls: { url: string; body: unknown }[] = []
   let reply: () => Response = () => Response.json({ ok: false, code: 'upstream' }, { status: 502 })
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
-    if (String(url) === 'api/feature-requests/availability') {
+    const endpoint = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url
+    if (endpoint === 'api/feature-requests/availability') {
       return Promise.resolve(Response.json({ enabled, titleLimit: 200, descriptionLimit: 10000, timeoutMs: 15000 }))
     }
-    if (String(url) !== 'api/feature-requests/submit') return Promise.reject(new Error('denied external fixture request'))
-    calls.push({ url: String(url), body: JSON.parse(String(init?.body)) })
+    if (endpoint !== 'api/feature-requests/submit') return Promise.reject(new Error('denied external fixture request'))
+    if (typeof init?.body !== 'string') return Promise.reject(new Error('fixture expected a JSON string body'))
+    calls.push({ url: endpoint, body: JSON.parse(init.body) })
     return Promise.resolve(reply())
   })
   const runtime = await SlotTestRuntime.create()
@@ -86,10 +88,10 @@ describe('feature request form', () => {
     fireEvent.change(screen.getByLabelText(zh.description), { target: { value: 'request description' } })
     fireEvent.click(screen.getByRole('button', { name: zh.submit }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['error.upstream']) })
-    expect((screen.getByLabelText(zh.title) as HTMLInputElement).value).toBe('request title')
+    expect(screen.getByLabelText<HTMLInputElement>(zh.title).value).toBe('request title')
     fireEvent.click(screen.getByRole('button', { name: zh.close }))
     fireEvent.click(screen.getByRole('button', { name: zh.entry }))
-    expect((screen.getByLabelText(zh.description) as HTMLTextAreaElement).value).toBe('request description')
+    expect(screen.getByLabelText<HTMLTextAreaElement>(zh.description).value).toBe('request description')
     fireEvent.change(screen.getByLabelText(zh.title), { target: { value: 'edited title' } })
     b.reply(() => Response.json({ ok: true, number: 42, url: 'https://github.com/Carmelo-Rose/deepseek-harness/issues/42' }))
     fireEvent.click(screen.getByRole('button', { name: zh.submit }))
@@ -100,18 +102,24 @@ describe('feature request form', () => {
     ])
   })
 
-  it('suppresses repeated clicks and preserves original input after an uncertain result', async () => {
+  it.each(['unknown', 'conflict'] as const)('suppresses repeated clicks and requires reconciliation after %s', async (code) => {
     const b = await bench()
-    b.reply(() => Response.json({ ok: false, code: 'unknown' }, { status: 502 }))
+    b.reply(() => Response.json({ ok: false, code }, { status: 502 }))
     fireEvent.click(screen.getByRole('button', { name: zh.entry }))
     fireEvent.change(screen.getByLabelText(zh.title), { target: { value: 'request' } })
     fireEvent.change(screen.getByLabelText(zh.description), { target: { value: 'description' } })
     const button = screen.getByRole('button', { name: zh.submit })
     fireEvent.click(button)
     fireEvent.click(button)
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh['error.unknown']) })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(zh[`error.${code}`]) })
     expect(b.calls).toHaveLength(1)
-    expect(screen.getByRole('button', { name: zh.submit }).hasAttribute('disabled')).toBe(true)
-    expect((screen.getByLabelText(zh.title) as HTMLInputElement).readOnly).toBe(true)
+    expect(screen.getByRole('button', { name: zh.recover }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>(zh.title).readOnly).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: zh.reconcile }))
+    fireEvent.click(screen.getByRole('button', { name: zh.recover }))
+    expect(b.calls).toHaveLength(1)
+    expect(screen.getByLabelText<HTMLInputElement>(zh.title).value).toBe('request')
+    expect(screen.getByLabelText<HTMLInputElement>(zh.title).readOnly).toBe(false)
+    expect(screen.getByRole('button', { name: zh.submit })).toBeTruthy()
   })
 })
