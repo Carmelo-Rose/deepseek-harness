@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/host/feature-request/README.md
+/:
+  en: 026b662827f5c197
+  zh: b5cab0eee3bebe3d
+/deepseek-ai-dsh-host-feature-request:
+  en: b6f496f378de24ee
+  zh: f807379e6db7ef05
+/deepseek-ai-dsh-host-feature-request/summary:
+  en: 60320902e4e5b917
+  zh: 165416505f32240e
+/deepseek-ai-dsh-host-feature-request/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-host-feature-request/use-this-package:
+  en: ff79886cec036519
+  zh: b37e01fb2f468e38
+/deepseek-ai-dsh-host-feature-request/use-this-package/when-to-choose-it:
+  en: 7a1273a2c3ed3051
+  zh: 192f04ea397a2f07
+/deepseek-ai-dsh-host-feature-request/use-this-package/minimal-configuration:
+  en: 45fdfda4580c1729
+  zh: 49ee49e2c481a4e5
+/deepseek-ai-dsh-host-feature-request/understand-the-implementation:
+  en: a8d38ef36a5dd6cc
+  zh: 75f8ace2ac09eace
+/deepseek-ai-dsh-host-feature-request/further-exploration:
+  en: c59fb2283e7d55f1
+  zh: d83955b648854f6c
+/deepseek-ai-dsh-host-feature-request/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-host-feature-request/model-experience/request-route:
+  en: c3f3294b01a4fb78
+  zh: a6adbe9f0d3b43a3
+/deepseek-ai-dsh-host-feature-request/model-experience/request-route/what-the-model-sees:
+  en: e669b60dbb2717c0
+  zh: 700667eaf90714b0
+/deepseek-ai-dsh-host-feature-request/model-experience/request-route/token-effect:
+  en: 474a192b52826eb5
+  zh: f991f49314fa7f27
+/deepseek-ai-dsh-host-feature-request/model-experience/request-route/kv-cache-effect:
+  en: 0c11ca41eb5a7898
+  zh: 7d4891493a2199d1
+/deepseek-ai-dsh-host-feature-request/known-limitations-and-deferred-work:
+  en: 99266552ec491449
+  zh: 63ff25f87313f3f4
+/deepseek-ai-dsh-host-feature-request/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

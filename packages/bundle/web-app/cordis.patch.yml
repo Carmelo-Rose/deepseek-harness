@@ -188,6 +188,18 @@
     - id: ui-open-in-app
       name: '@deepseek-ai/dsh-client-ui-open-in-app'
 
+    # Sidebar "提需求". Hidden until enabled is true and DSH_FEATURE_REQUEST_GITHUB_TOKEN is set.
+    # The token stays in the environment; this file only names the variable.
+    - id: feature-request
+      name: '@deepseek-ai/dsh-host-feature-request'
+      config:
+        enabled: false
+        repository: Carmelo-Rose/deepseek-harness
+        tokenEnv: DSH_FEATURE_REQUEST_GITHUB_TOKEN
+        label: 用户需求
+    - id: ui-feature-request
+      name: '@deepseek-ai/dsh-client-ui-feature-request'
+
     - id: workspace
       name: '@deepseek-ai/dsh-workspace'
 

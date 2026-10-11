@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-feature-request/README.md
+/:
+  en: 25939c8f605be20d
+  zh: a3a0676a51380080
+/deepseek-ai-dsh-client-ui-feature-request:
+  en: 565e30ac8f0972e1
+  zh: a2c0844c1b597327
+/deepseek-ai-dsh-client-ui-feature-request/summary:
+  en: ac56d8124aa8d48d
+  zh: 1eadfb6a3224e79e
+/deepseek-ai-dsh-client-ui-feature-request/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-feature-request/use-this-package:
+  en: 1cdb113ff521cd70
+  zh: 72e61e18f8a2fb09
+/deepseek-ai-dsh-client-ui-feature-request/use-this-package/when-to-choose-it:
+  en: e4dcb8c9a7aedf07
+  zh: 5e7342c0e0241039
+/deepseek-ai-dsh-client-ui-feature-request/use-this-package/minimal-configuration:
+  en: e3b69108a46d1aef
+  zh: 1f2037d8236d255c
+/deepseek-ai-dsh-client-ui-feature-request/understand-the-implementation:
+  en: 38588f88be5067fc
+  zh: 6504fd55b0336142
+/deepseek-ai-dsh-client-ui-feature-request/further-exploration:
+  en: caaf6f8c6b7a2576
+  zh: cc1b7e745954e421
+/deepseek-ai-dsh-client-ui-feature-request/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-feature-request/model-experience/request-entry:
+  en: 65066d6e581457c0
+  zh: 81c8962970e61b86
+/deepseek-ai-dsh-client-ui-feature-request/model-experience/request-entry/what-the-model-sees:
+  en: e07fdb38c7dca195
+  zh: 8185a3c7e8fc51a4
+/deepseek-ai-dsh-client-ui-feature-request/model-experience/request-entry/token-effect:
+  en: 474a192b52826eb5
+  zh: f991f49314fa7f27
+/deepseek-ai-dsh-client-ui-feature-request/model-experience/request-entry/kv-cache-effect:
+  en: 0c11ca41eb5a7898
+  zh: 7d4891493a2199d1
+/deepseek-ai-dsh-client-ui-feature-request/known-limitations-and-deferred-work:
+  en: 8c98011089b8c1b7
+  zh: 1d0f58b49fadbd00
+/deepseek-ai-dsh-client-ui-feature-request/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

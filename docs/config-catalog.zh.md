@@ -1793,6 +1793,33 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-directory-picker-browse -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-host-feature-request -->
+<a id="deepseek-aidsh-host-feature-request"></a>
+
+## `@deepseek-ai/dsh-host-feature-request`
+
+- `inject`: `webServer` · `connection`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/host/feature-request/src/index.ts:22`](../packages/host/feature-request/src/index.ts)
+
+```ts config-catalog
+/** Feature-request host configuration. */
+export interface Config {
+  /** When false, the route reports the entry hidden and refuses submission. */
+  readonly enabled: boolean
+  /** `owner/repo` that receives filed issues. */
+  readonly repository: string
+  /**
+   * Environment variable that holds the GitHub token.
+   * The value of the variable is never written into configuration.
+   */
+  readonly tokenEnv: Volatile<string>
+  /** Label applied to each filed issue. */
+  readonly label: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-feature-request -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-host-frontend-static -->
 <a id="deepseek-aidsh-host-frontend-static"></a>
 
@@ -5243,6 +5270,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-directory-picker-browse` | — | [`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-feature-request` | — | [`packages/client/ui-feature-request/src/index.ts`](../packages/client/ui-feature-request/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-gateway-account` | — | [`packages/client/ui-gateway-account/src/index.ts`](../packages/client/ui-gateway-account/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-generate-video` | — | [`packages/client/ui-generate-video/src/index.ts`](../packages/client/ui-generate-video/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
