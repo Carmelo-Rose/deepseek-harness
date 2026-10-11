@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-feature-request/README.md
+/:
+  en: 7ea328240981ef15
+  zh: 464ea6334b814cf1
+/ui-feature-request:
+  en: 8ea18575ccd2242b
+  zh: a4015c0690ddabd0
+/ui-feature-request/summary:
+  en: c941bc7320bbc939
+  zh: 46d5b0711aa28931
+/ui-feature-request/use-this-package:
+  en: 8409374c3be537ad
+  zh: d318801d6683cd5b
+/ui-feature-request/submission-and-failure-behavior:
+  en: a1c36ac887ac5323
+  zh: df76ac490a015cc5
+/ui-feature-request/model-experience:
+  en: df73a5468d8ed24a
+  zh: 943fb25a907befaf
+/ui-feature-request/model-experience/kv-cache-effect:
+  en: 35c75c624cc060bd
+  zh: 265d9b8ee80e6487
+/ui-feature-request/known-limitations-and-deferred-work:
+  en: ba27d0a32509d60c
+  zh: 9eeb1bf8aeb85842

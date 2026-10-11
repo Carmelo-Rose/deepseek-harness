@@ -533,6 +533,41 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-shortcuts -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
+<a id="deepseek-aidsh-client-ui-feature-request"></a>
+
+## `@deepseek-ai/dsh-client-ui-feature-request`
+
+- `inject`: `connection` · `credentials`
+- `source`: [`packages/client/ui-feature-request/src/index.ts:15`](../packages/client/ui-feature-request/src/index.ts)
+
+```ts config-catalog
+/** Deployment-owned request submission policy. */
+export interface Config {
+  /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
+  enabled: boolean
+  /** Fixed project destination, never accepted from a browser. */
+  repository: 'Carmelo-Rose/deepseek-harness'
+  /** Existing credential reference name; never a token value. */
+  credentialRef?: string
+  /** Title limit in UTF-16 code units. */
+  titleLimit: number
+  /** Description limit in UTF-16 code units. */
+  descriptionLimit: number
+  /** GitHub write and response deadline in milliseconds. */
+  timeoutMs: number
+  /** Global admission window for this deployment's single operator. */
+  rateWindowMs: number
+  /** Maximum new writes per admission window. */
+  maxSubmissions: number
+  /** Successful/rejected submissions remain deduplicated for this duration. */
+  dedupeMs: number
+  /** Maximum remembered submissions; uncertain writes never expire during this plugin life. */
+  maxRecords: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-plugin-manager -->
 <a id="deepseek-aidsh-client-ui-plugin-manager"></a>
 

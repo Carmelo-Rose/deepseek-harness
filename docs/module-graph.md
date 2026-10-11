@@ -161,6 +161,7 @@ flowchart TD
     pkg_client_ui_directory_picker_browse["client-ui-directory-picker-browse"]
     pkg_client_ui_directory_picker_native["client-ui-directory-picker-native"]
     pkg_client_ui_dockkit["client-ui-dockkit"]
+    pkg_client_ui_feature_request["client-ui-feature-request"]
     pkg_client_ui_gateway_account["client-ui-gateway-account"]
     pkg_client_ui_generate_video["client-ui-generate-video"]
     pkg_client_ui_goal["client-ui-goal"]
@@ -1607,6 +1608,7 @@ flowchart TD
 | [`client-ui-directory-picker-browse`](../packages/client/ui-directory-picker-browse) | `client` | — |
 | [`client-ui-directory-picker-native`](../packages/client/ui-directory-picker-native) | `client` | — |
 | [`client-ui-dockkit`](../packages/client/ui-dockkit) | `client` | — |
+| [`client-ui-feature-request`](../packages/client/ui-feature-request) | `client` | — |
 | [`client-ui-gateway-account`](../packages/client/ui-gateway-account) | `client` | — |
 | [`client-ui-generate-video`](../packages/client/ui-generate-video) | `client` | — |
 | [`client-ui-goal`](../packages/client/ui-goal) | `client` | — |
