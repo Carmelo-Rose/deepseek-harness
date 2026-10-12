@@ -9,6 +9,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { renderParameterPage } from './parameter-page.ts'
+import { renderProductSvg } from './product-font.ts'
 import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
 import type { OverlayOptions } from 'sharp'
@@ -380,7 +381,8 @@ async function generateModelSlot(input: {
       .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
     const overlays: OverlayOptions[] = [{ input: photograph, left: photo.left, top: photo.top }]
     if (photo.overlay !== undefined) {
-      const overlay = await readFile(path.join(input.templateRoot, photo.overlay))
+      const overlayFile = await readFile(path.join(input.templateRoot, photo.overlay))
+      const overlay = photo.overlay.toLowerCase().endsWith('.svg') ? await renderProductSvg(overlayFile) : overlayFile
       const metadata = await sharp(overlay).metadata()
       if (metadata.width !== input.slot[1] || metadata.height !== input.slot[2]) {
         throw new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
