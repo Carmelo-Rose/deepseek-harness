@@ -1,0 +1,525 @@
+{
+  "fontFamily": "Source Han Sans CN",
+  "complete": false,
+  "templates": [
+    {
+      "id": "hat-62604171-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-62604171-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-closeup-ulzzang-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-closeup-ulzzang-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-heart-u-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "1b256bc8ac914e60962decef21e2fe8b457bbe7dda97b21cc2198c4f91ca94a8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "9fbdf3c9b3f4fca388f139ed8d17cd48a04787db1cea2633fd2710140e6e46bb",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-heart-u-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "9fbdf3c9b3f4fca388f139ed8d17cd48a04787db1cea2633fd2710140e6e46bb",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-k-street-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-k-street-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-09.jpg",
+          "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-rainbow-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "9880a7447969421ca99db1951a6a51c84c9a622f0677ea8801b51f443c840bc8",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-13.jpg",
+          "sha256": "c7980c0322bdf79aecd96f0639e7daf94bbe517cf2d64978372693aeebb72691",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-rainbow-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-13.jpg",
+          "sha256": "c7980c0322bdf79aecd96f0639e7daf94bbe517cf2d64978372693aeebb72691",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-s-mark-v1",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-02.jpg",
+          "sha256": "e986a534dc56f6fc0a626de1b44e115126b1e824612de8165343feece9641436",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "fixed-13.jpg",
+          "sha256": "a581900aea2821db3d372ef74e78341e485faf1f70e7ee3a8340c5f64c144eab",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "hat-s-mark-v2",
+      "status": "partial",
+      "editableText": [
+        "layout titles and hero captions",
+        "text brand-mark fallback",
+        "parameter labels, notes, title and values"
+      ],
+      "textFreeOverlays": [],
+      "blockedText": [
+        {
+          "asset": "fixed-13.jpg",
+          "sha256": "a581900aea2821db3d372ef74e78341e485faf1f70e7ee3a8340c5f64c144eab",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "shomarne-logo.png",
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "scarf-new-model-v1",
+      "status": "blocked",
+      "editableText": [],
+      "textFreeOverlays": [
+        "overlay-06.png",
+        "overlay-12.png",
+        "overlay-13.png"
+      ],
+      "blockedText": [
+        {
+          "asset": "fixed-07.jpg",
+          "sha256": "a7ecec128deaa870e3d059f280dfadeafca306ce5cd32212a3da87757fd57372",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-01.png",
+          "sha256": "5234763e6affc9fd3b5dbda2acdf9de32813e0cb26a2abd5aae2099391c7e4ab",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-02.png",
+          "sha256": "505fd81ef433585a0d99bfc4afb1e5391c15bee0959bd454086a01ef7576d1c1",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-03.png",
+          "sha256": "0533a95905e1bd3edb53bb95a8fb0d654b36226b00f73ab289b0999add8d5c2e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-04.png",
+          "sha256": "558790e4f39640ebe1bb586d3ee52f2e3985830e85734a5537973ea15902949a",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-05.png",
+          "sha256": "413d6ef87a904e0452d2d19d886b439c5436542d7062f2215eb699870b347bc0",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-08.png",
+          "sha256": "6c5e283f67e42c70a684b024f1a945b5f2c9b39a29d220b13e72477e78a8aa61",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-09.png",
+          "sha256": "93c071ed294c134e0ddcf6955076241c08618d76131ac5aa4fede46cf4a83c9e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-10.png",
+          "sha256": "f121087cbbfe1e814c6c5b650e845cd6ce20f9f0acde44f200abac20c0915845",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-11.png",
+          "sha256": "db58a78b2d0d9fd3a565a9a95f1df1a18a0cec1e1f0361a881abaff0e44cd6c5",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "scarf-original-v1",
+      "status": "blocked",
+      "editableText": [],
+      "textFreeOverlays": [
+        "overlay-06.png",
+        "overlay-12.png",
+        "overlay-13.png"
+      ],
+      "blockedText": [
+        {
+          "asset": "fixed-07.jpg",
+          "sha256": "a7ecec128deaa870e3d059f280dfadeafca306ce5cd32212a3da87757fd57372",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-01.png",
+          "sha256": "5234763e6affc9fd3b5dbda2acdf9de32813e0cb26a2abd5aae2099391c7e4ab",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-02.png",
+          "sha256": "505fd81ef433585a0d99bfc4afb1e5391c15bee0959bd454086a01ef7576d1c1",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-03.png",
+          "sha256": "0533a95905e1bd3edb53bb95a8fb0d654b36226b00f73ab289b0999add8d5c2e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-04.png",
+          "sha256": "558790e4f39640ebe1bb586d3ee52f2e3985830e85734a5537973ea15902949a",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-05.png",
+          "sha256": "413d6ef87a904e0452d2d19d886b439c5436542d7062f2215eb699870b347bc0",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-08.png",
+          "sha256": "6c5e283f67e42c70a684b024f1a945b5f2c9b39a29d220b13e72477e78a8aa61",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-09.png",
+          "sha256": "93c071ed294c134e0ddcf6955076241c08618d76131ac5aa4fede46cf4a83c9e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-10.png",
+          "sha256": "f121087cbbfe1e814c6c5b650e845cd6ce20f9f0acde44f200abac20c0915845",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-11.png",
+          "sha256": "db58a78b2d0d9fd3a565a9a95f1df1a18a0cec1e1f0361a881abaff0e44cd6c5",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "scarf-sweet-model-v1",
+      "status": "blocked",
+      "editableText": [],
+      "textFreeOverlays": [
+        "overlay-06.png",
+        "overlay-12.png",
+        "overlay-13.png"
+      ],
+      "blockedText": [
+        {
+          "asset": "fixed-07.jpg",
+          "sha256": "a7ecec128deaa870e3d059f280dfadeafca306ce5cd32212a3da87757fd57372",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-01.png",
+          "sha256": "5234763e6affc9fd3b5dbda2acdf9de32813e0cb26a2abd5aae2099391c7e4ab",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-02.png",
+          "sha256": "505fd81ef433585a0d99bfc4afb1e5391c15bee0959bd454086a01ef7576d1c1",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-03.png",
+          "sha256": "0533a95905e1bd3edb53bb95a8fb0d654b36226b00f73ab289b0999add8d5c2e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-04.png",
+          "sha256": "558790e4f39640ebe1bb586d3ee52f2e3985830e85734a5537973ea15902949a",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-05.png",
+          "sha256": "413d6ef87a904e0452d2d19d886b439c5436542d7062f2215eb699870b347bc0",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-08.png",
+          "sha256": "6c5e283f67e42c70a684b024f1a945b5f2c9b39a29d220b13e72477e78a8aa61",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-09.png",
+          "sha256": "93c071ed294c134e0ddcf6955076241c08618d76131ac5aa4fede46cf4a83c9e",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-10.png",
+          "sha256": "f121087cbbfe1e814c6c5b650e845cd6ce20f9f0acde44f200abac20c0915845",
+          "reason": "Rasterized text; no editable source found in the repository"
+        },
+        {
+          "asset": "overlay-11.png",
+          "sha256": "db58a78b2d0d9fd3a565a9a95f1df1a18a0cec1e1f0361a881abaff0e44cd6c5",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [],
+      "preservedBrandGraphics": [
+        "preview.jpg"
+      ]
+    },
+    {
+      "id": "scarf-universal-v1",
+      "status": "partial",
+      "editableText": [
+        "overlay-01.svg",
+        "overlay-02.svg",
+        "overlay-03.svg",
+        "overlay-04.svg",
+        "overlay-05.svg",
+        "overlay-07.svg",
+        "overlay-08.svg",
+        "five parameter values"
+      ],
+      "textFreeOverlays": [
+        "overlay-06.svg",
+        "overlay-09.svg"
+      ],
+      "blockedText": [
+        {
+          "asset": "parameter-10.png",
+          "sha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7",
+          "reason": "Rasterized text; no editable source found in the repository"
+        }
+      ],
+      "referenceText": [
+        "master-01.jpg",
+        "master-03.jpg",
+        "master-05.jpg",
+        "master-07.jpg",
+        "preview.jpg"
+      ],
+      "preservedBrandGraphics": []
+    }
+  ]
+}

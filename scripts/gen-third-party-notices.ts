@@ -797,6 +797,10 @@ pnpm applies local patches to the following packages at install time, so shipped
 
 ${patchedLines.join('\n')}
 
+## Product artwork fonts
+
+The product-pipeline package distributes unmodified Adobe [Source Han Sans CN 2.005R](https://github.com/adobe-fonts/source-han-sans/releases/tag/2.005R) Regular, Medium, and Bold fonts under the [SIL Open Font License 1.1](packages/media/product-pipeline/fonts/LICENSE.txt). The package includes their [source URLs and SHA-256 checksums](packages/media/product-pipeline/fonts/manifest.json); these font files retain their own license.
+
 ## Chrome DevTools frontend
 
 The optional experimental Inspector distributes a locally compiled copy of [chrome-devtools-frontend ${DEVTOOLS_NPM_VERSION}](https://www.npmjs.com/package/chrome-devtools-frontend/v/${DEVTOOLS_NPM_VERSION}), from upstream revision [${DEVTOOLS_SOURCE_REVISION}](https://chromium.googlesource.com/devtools/devtools-frontend/+/${DEVTOOLS_SOURCE_REVISION}). The build includes the Chromium [BSD-3-Clause license](packages/experimental/inspector/assets/devtools/LICENSE) and the third-party license and notice files supplied by the npm source. The Chromium root license does not replace those dependencies' licenses.

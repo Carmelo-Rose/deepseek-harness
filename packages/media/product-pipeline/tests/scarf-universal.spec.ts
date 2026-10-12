@@ -130,6 +130,7 @@ it('verifies the stable ten-page bundle, source map, assets, roles, catalog, and
     const overlay = design?.photo?.overlay
     expect(overlay).toBe(`overlay-${id}.svg`)
     const overlayBytes = await readFile(join(templateRoot, overlay!))
+    expect(overlayBytes.toString('utf8')).toContain('font-family="Source Han Sans CN"')
     expect(manifest.files[overlay!]?.sha256).toBe(createHash('sha256').update(overlayBytes).digest('hex'))
     expect(await sharp(overlayBytes).metadata()).toMatchObject({ width: 790, height: slotHeights[Number(id) - 1] })
   }

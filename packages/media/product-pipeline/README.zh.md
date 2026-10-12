@@ -10,7 +10,7 @@ kind: "package-reference"
 ## 概述
 
 
-商品套图生成的 Host 内核：给它一个商品文件夹，它会校验这次运行，产出抠图、WhiteField 主图与 SKU、经 `ctx.imageGeneration` 的付费详情槽，完成拼版并原子发布到 `detailRoot`。只在已配置 ComfyUI、Toolbox 网关与商品文件系统根目录的部署中组合它。release bundle 通过 product-pipeline overlay 而非默认 roster 挂载本内核——[Web 转正 Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.zh.md)记录了原因。
+从一个商品文件夹生成套图：校验输入，产出抠图、WhiteField 主图／SKU 与付费详情页，再完成拼版并原子发布到 `detailRoot`。本地可编辑文字使用随包提供的思源黑体 CN；烘焙文字保留原样。在已配置 ComfyUI、Toolbox 网关与商品文件系统根目录的部署中使用本包。release bundle 通过 product-pipeline overlay 挂载本包；[Web 转正 Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.zh.md)说明了组合方式。
 
 ## 目录
 
@@ -58,6 +58,8 @@ Host 带 Connection 时，内核还挂载两条鉴权路由。`GET|HEAD /api/pro
 `hat-k-street-v2` 的 01、03–08 页使用同一位成年东亚女模特，01 页在暖白棚景中确定清晰的双眼和面部，后六页以其已完成 JPEG 为第一张人物参考，商品实拍始终排在其后。七页按棚拍、都市左侧面、咖啡馆右侧四分之三、近景与街头穿搭分别取景；商品颜色、原有刺绣和结构只以本页商品实拍为准。02、09、10 页沿用现有固定信息、洗护平铺和实拍细节素材。人物相似度、帽色与刺绣仍需目视验收。
 
 实验模板 `scarf-sweet-model-v1`（围巾·甜美同模特（实验））采用甜美亲和的成年东亚女性与暖白棚拍。第 01 页确定人物，04/05/08/09/10 页把其已完成 JPEG 作为第一张参考，保持脸部与发型，变化姿势和协调穿搭。`identityFrom` 指向没有母版或其他人物来源的付费人物页；拒绝自引用、链式引用、缺失页面和主配色商品页。后续人物页等待来源完成，来源失败时不发起付费请求。重试复用保留的人物来源；重做已发布的来源页会同时选择其关联人物页。人物参考不提供商品外观。人物相似度仍需人工验收，预览图展示目标风格，不代表保证生成的结果。
+
+本地标题、说明、品牌文字后备、帽子 V2 参数页及通用围巾 SVG 版式／参数值的中文、英文、数字使用思源黑体 CN（Source Han Sans CN）。包内 `fonts/` 随附未经修改的 Adobe 2.005R Regular（400）、Medium（500）、Bold（700），在 SVG 光栅化前核验 SHA-256 并通过 sharp/Pango 注册。无需安装系统字体或在运行时下载；资源缺失或被修改时拒绝渲染。发布包包含[字体来源与校验值](fonts/manifest.json)和 [SIL 开放字体许可证 1.1](fonts/LICENSE.txt)。字号、字重、位置、颜色及图片几何仍由模板定义。
 
 <a id="config"></a>
 ## 配置
@@ -124,6 +126,8 @@ Host 带 Connection 时，内核还挂载两条鉴权路由。`GET|HEAD /api/pro
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作
+
+- **烘焙文字尚未完成替换** — [16 套模板覆盖清单](fonts/template-coverage.json)逐项列出保留资产。帽子固定信息／洗护页、三套旧围巾各九张含字 PNG 版式及固定参数卡、通用围巾卡片的静态标题／标签／备注，在仓库中均无可编辑文字源，保留原像素和字体。四张通用围巾参考照片还含烘焙装饰文字；提示词禁止生成文字，但模型是否遵守仍需视觉验收。预览图及真实品牌字标、刺绣、织唛保留原样。替换这些文字须先取得可编辑源。
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
 - **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。

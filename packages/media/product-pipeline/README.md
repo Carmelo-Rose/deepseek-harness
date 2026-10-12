@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-Host kernel for product-set generation: give it one product folder and it validates the run, produces cutouts, WhiteField main and SKU images, and paid detail slots through `ctx.imageGeneration`, lays them out, and publishes atomically into `detailRoot`. Compose it only where ComfyUI, the Toolbox gateway, and the product filesystem roots are configured. The release bundle mounts this kernel through the product-pipeline overlay rather than its default roster — the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) records why.
+Generate a product set from one folder: validate inputs, produce cutouts, WhiteField main/SKU images and paid detail pages, then lay out and publish them atomically into `detailRoot`. Local editable copy uses packaged Source Han Sans CN; rasterized copy retains its original appearance. Use this package where ComfyUI, the Toolbox gateway and product filesystem roots are configured. The release bundle mounts it through the product-pipeline overlay; the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) explains the composition.
 
 ## Table of Contents
 
@@ -58,6 +58,8 @@ The Shomarne / Scarf shelf includes `scarf-original-v1` (Scarf · Original model
 `hat-k-street-v2` uses one East Asian adult woman across pages 01 and 03–08. Page 01 establishes a clearly visible face in a warm studio; each later portrait uses its completed JPEG as the first person reference and places current-colour product photos afterward. The pages vary between studio, urban left profile, café right three-quarter view, close-up, and street styling. Only the product photos supply cap colour, original embroidery, and construction. Pages 02, 09, and 10 reuse the existing fixed information, care/tiled display, and photographed detail assets. Identity similarity, cap colour, and embroidery still need visual acceptance.
 
 The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adult portraits in a warm studio. Page 01 establishes the person; pages 04/05/08/09/10 use its completed JPEG as their first reference, preserving face and hair while varying poses and coordinated clothing. `identityFrom` names a paid portrait without a master or another identity source; self references, chains, missing pages, and hero-colour slots are rejected. Dependent portraits wait for their source and make no paid request if it fails. Retries reuse the retained source; replacing a published source also selects its dependent portraits. Person references never supply product appearance. Identity similarity remains subject to visual review; the preview illustrates the intended style rather than a guaranteed output.
+
+Local titles, captions, text brand-mark fallbacks, hat V2 parameter pages, and universal scarf SVG overlays/parameter values use Source Han Sans CN for Chinese, Latin letters, and digits. The package ships unmodified Adobe 2.005R Regular (400), Medium (500), and Bold (700) faces in `fonts/`, verifies their SHA-256 digests, and registers them through sharp/Pango before SVG rasterization. No system font installation or runtime download is required; missing or changed resources reject rendering. [Font sources and checksums](fonts/manifest.json) and the [SIL Open Font License 1.1](fonts/LICENSE.txt) accompany the published package. Existing sizes, weights, positions, colours, and image geometry remain template-owned.
 
 <a id="config"></a>
 ## Config
@@ -125,6 +127,8 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
+- **Rasterized copy remains incomplete** — [The 16-template coverage inventory](fonts/template-coverage.json) names each retained asset. Hat fixed information/care pages, three older scarf bundles’ nine text-bearing PNG overlays and fixed parameter cards, and the universal scarf card’s static title/labels/note have no editable text source in the repository. They retain their original pixels and fonts. Four universal scarf reference photographs also contain baked decorative text; prompts forbid generated text, but vendor compliance still needs visual acceptance. Preview images and actual brand wordmarks, embroidery, and woven labels retain their original appearance. Obtain editable sources before replacing this copy.
 
 - **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
 - **User-mounted output drives** — a Host process can write to a mounted drive only from a Windows logon session that can access it. If the client unmounts the drive, listing or publishing fails; its cache directory is not a replacement output root.

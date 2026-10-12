@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import { rasterizeProductSvg } from './fonts.ts'
 import { renderParameterPage } from './parameter-page.ts'
 import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
@@ -385,7 +386,7 @@ async function generateModelSlot(input: {
       if (metadata.width !== input.slot[1] || metadata.height !== input.slot[2]) {
         throw new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
       }
-      overlays.push({ input: overlay, left: 0, top: 0 })
+      overlays.push({ input: photo.overlay.endsWith('.svg') ? await rasterizeProductSvg(overlay) : overlay, left: 0, top: 0 })
     }
     const composed = await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
       .composite(overlays).jpeg({ quality: 95 }).toBuffer()
