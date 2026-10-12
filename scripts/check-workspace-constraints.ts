@@ -217,9 +217,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
     'lib/helper.js', 'lib/protocol.js', 'lib/schemas.js',
     'lib/protocol-*.js', 'lib/schemas-*.js', 'lib/stream-security-*.js',
   ],
-  // The product pipeline reads its ComfyUI workflows, hat templates, and shadow
-  // presets from the published package at runtime.
-  '@deepseek-ai/dsh-product-pipeline': ['workflows/**/*.json', 'templates/**/*', 'shadows/**/*'],
+  // The product pipeline reads its ComfyUI workflows, hat templates, shadow
+  // presets, and Source Han Sans CN faces from the published package at runtime.
+  '@deepseek-ai/dsh-product-pipeline': ['workflows/**/*.json', 'templates/**/*', 'shadows/**/*', 'fonts/**/*'],
   // Ordinary native containment ships a path-loaded runner and its shared
   // runner chunk beside the existing node-pty permission repair.
   '@deepseek-ai/dsh-subprocess-local': [

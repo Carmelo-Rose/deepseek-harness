@@ -8,6 +8,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { cropToProduct } from './classify.ts'
+import { PRODUCT_FONT_STACK, renderProductSvg } from './product-font.ts'
 import type { MeasuredSource } from './classify.ts'
 import type { TemplateBrandMark } from './template.ts'
 
@@ -18,9 +19,6 @@ import type { TemplateBrandMark } from './template.ts'
  * macro crops as a hero plus a grid.  Both are rebuilt from the shoot rather
  * than generated, so they cost nothing and always show the real article.
  */
-
-/** Stack that resolves to an installed CJK face on both Windows and Linux hosts. */
-const FONT_STACK = "'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Source Han Sans SC','WenQuanYi Micro Hei',sans-serif"
 
 const MARGIN = 34
 
@@ -66,13 +64,13 @@ function escapeXml(value: string): string {
  * Title band shared by both pages: a large Chinese title followed by a lighter
  * Latin subtitle on the same baseline, as used by the hand-built reference set.
  */
-function titleSvg(width: number, title: PageTitle): Buffer {
+async function titleSvg(width: number, title: PageTitle): Promise<Buffer> {
   const chinese = escapeXml(title.chinese)
   const english = escapeXml(title.english)
   const { baseline, fontSize, subFontSize, bandHeight } = PAGE.title
-  return Buffer.from(
+  return renderProductSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${bandHeight}">` +
-      `<text x="${MARGIN}" y="${baseline}" font-family="${FONT_STACK}" font-size="${fontSize}" fill="#1a1a1a">${chinese}` +
+      `<text x="${MARGIN}" y="${baseline}" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="${fontSize}" fill="#1a1a1a">${chinese}` +
         `<tspan font-size="${subFontSize}" fill="#8a8a8a" dx="10">/ ${english}</tspan>` +
       '</text>' +
     '</svg>',
@@ -278,8 +276,9 @@ export async function renderTiledDisplay(
       top: rect.top,
     }
   }))
+  const titleLayer = await titleSvg(width, title)
   const tiled = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
-    .composite([{ input: titleSvg(width, title), left: 0, top: 0 }, ...layers])
+    .composite([{ input: titleLayer, left: 0, top: 0 }, ...layers])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
     .toBuffer()
   await writeFileAtomic(output, tiled, { mode: 0o644 })
@@ -314,9 +313,9 @@ export async function applyBrandMark(file: string, mark: TemplateBrandMark, asse
   const overlay = mark.asset
     ? await sharp(await readFile(path.join(assetRoot, mark.asset)))
       .resize({ width: assetWidth }).png().toBuffer()
-    : Buffer.from(
+    : await renderProductSvg(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${mark.fontSize * 2}">` +
-          `<text x="${MARGIN}" y="${Math.round(mark.fontSize * 1.3)}" font-family="Georgia,'Times New Roman',serif" ` +
+          `<text x="${MARGIN}" y="${Math.round(mark.fontSize * 1.3)}" font-family="${PRODUCT_FONT_STACK}" font-weight="400" ` +
           `font-size="${mark.fontSize}" letter-spacing="1.5" fill="${mark.color}">${escapeXml(mark.text ?? '')}</text>` +
         '</svg>',
     )
@@ -362,10 +361,10 @@ async function scrimStrength(crop: Buffer, rect: Rect): Promise<number> {
  * actually is rather than always applied: over dark cloth a fixed scrim is a
  * grey wash across the top of the page that the reference set does not have.
  */
-function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Buffer {
+async function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Promise<Buffer> {
   const padding = 34
   const inner = rect.width - padding * 2
-  return Buffer.from(
+  return renderProductSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${rect.width}" height="${rect.height}">` +
       '<defs><linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">' +
         `<stop offset="0%" stop-color="#000000" stop-opacity="${(0.62 * scrim).toFixed(3)}"/>` +
@@ -373,10 +372,10 @@ function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Buffer
         '<stop offset="100%" stop-color="#000000" stop-opacity="0"/>' +
       '</linearGradient></defs>' +
       `<rect x="0" y="0" width="${rect.width}" height="${HERO_SCRIM_HEIGHT}" fill="url(#scrim)"/>` +
-      `<text x="${padding}" y="76" font-family="${FONT_STACK}" font-size="36" font-weight="bold" fill="#ffffff">${escapeXml(caption.headline)}</text>` +
-      `<text x="${padding + inner}" y="76" text-anchor="end" font-family="${FONT_STACK}" font-size="25" fill="#ffffff">${escapeXml(caption.english)}</text>` +
+      `<text x="${padding}" y="76" font-family="${PRODUCT_FONT_STACK}" font-size="36" font-weight="bold" fill="#ffffff">${escapeXml(caption.headline)}</text>` +
+      `<text x="${padding + inner}" y="76" text-anchor="end" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="25" fill="#ffffff">${escapeXml(caption.english)}</text>` +
       `<rect x="${padding}" y="92" width="${inner}" height="1.5" fill="#ffffff" opacity="0.85"/>` +
-      `<text x="${padding}" y="126" font-family="${FONT_STACK}" font-size="19" fill="#ffffff" opacity="0.92">${escapeXml(caption.sub)}</text>` +
+      `<text x="${padding}" y="126" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="19" fill="#ffffff" opacity="0.92">${escapeXml(caption.sub)}</text>` +
     '</svg>',
   )
 }
@@ -432,9 +431,9 @@ export async function renderDetailPresentation(
   const scrim = await scrimStrength(heroLayer.input, heroRect)
   const presentation = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
     .composite([
-      { input: titleSvg(width, title), left: 0, top: 0 },
+      { input: await titleSvg(width, title), left: 0, top: 0 },
       heroLayer,
-      { input: heroCaptionSvg(heroRect, caption, scrim), left: heroRect.left, top: heroRect.top },
+      { input: await heroCaptionSvg(heroRect, caption, scrim), left: heroRect.left, top: heroRect.top },
       ...layers,
     ])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })

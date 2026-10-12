@@ -9,6 +9,7 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { renderParameterPage } from './parameter-page.ts'
+import { prepareProductFonts, ProductFontError, renderProductSvg } from './product-font.ts'
 import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
 import type { OverlayOptions } from 'sharp'
@@ -162,9 +163,13 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
 /**
  * Run paid slots then unpaid layouts into `stagingRoot/images`.
  * Each missing page is attempted up to DETAIL_SLOT_ATTEMPTS times in this run
- * before it is listed as failed.
+ * before it is listed as failed. A photograph already read from the vendor is
+ * reused when composition fails. `ProductFontError` stops those retries and
+ * the remaining pages in the batch, so later pages do not start a paid request.
+ * When a paid slot will run, packaged fonts are checked before the first paid
+ * request, and that failure rejects the branch before any paid call.
  * @param input - classification, prepared frames, template, and vendors.
- * @returns slot records; paid failures are listed rather than throwing the branch.
+ * @returns slot records; paid slot failures are listed. A font-resource failure before a paid call rejects the branch.
  */
 export async function runImagesBranch(input: {
   readonly classification: SourceClassification
@@ -220,13 +225,19 @@ export async function runImagesBranch(input: {
     records.push(record)
   }
   const failedSlots: FailedModelSlot[] = []
+  let fontStop: ProductFontError | undefined
   const generateSlot = async (slot: DetailSlot): Promise<void> => {
+    if (fontStop !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+      return
+    }
     const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
     if (identityFrom !== undefined && !records.some(record => record.slot === identityFrom)) {
       failedSlots.push({ slot: slot[0], reason: `person reference page ${identityFrom} is incomplete; retry it with this page` })
       return
     }
     let lastReason: string | undefined
+    let photograph: FetchedPhotograph | undefined
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
       try {
@@ -234,17 +245,26 @@ export async function runImagesBranch(input: {
         const color = classification.colors[rank]
         if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
         const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
-        const record = await generateModelSlot({
+        if (photograph === undefined) {
+          photograph = await requestModelPhotograph({
+            template: input.template,
+            templateRoot: input.templateRoot,
+            color,
+            slot,
+            signal,
+            imageGeneration: input.imageGeneration,
+            attachments: input.attachments,
+            masterToOriginal,
+            ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
+          })
+        }
+        const record = await composeModelPhotograph({
           template: input.template,
           templateRoot: input.templateRoot,
           color,
           output,
           slot,
-          signal,
-          imageGeneration: input.imageGeneration,
-          attachments: input.attachments,
-          masterToOriginal,
-          ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
+          photograph,
         })
         if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
         await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
@@ -252,13 +272,18 @@ export async function runImagesBranch(input: {
       } catch (error: unknown) {
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
+        if (error instanceof ProductFontError) {
+          fontStop = error
+          break
+        }
       }
     }
     failedSlots.push({
       slot: slot[0],
-      reason: lastReason ?? 'product-pipeline: model slot failed',
+      reason: fontStop?.message ?? lastReason ?? 'product-pipeline: model slot failed',
     })
   }
+  if (modelSlots.length > 0) await prepareProductFonts()
   const identitySources = new Set(Object.values(input.template.modelSlots).flatMap(slot =>
     slot.identityFrom === undefined ? [] : [slot.identityFrom]))
   await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
@@ -267,6 +292,10 @@ export async function runImagesBranch(input: {
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   for (const slot of composited) {
+    if (fontStop !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+      continue
+    }
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
     let lastReason: string | undefined
     let saved = false
@@ -294,6 +323,10 @@ export async function runImagesBranch(input: {
       } catch (error: unknown) {
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
+        if (error instanceof ProductFontError) {
+          fontStop = error
+          break
+        }
       }
     }
     if (!saved) {
@@ -319,18 +352,23 @@ export async function runImagesBranch(input: {
   return { records, failedSlots, warnings }
 }
 
-async function generateModelSlot(input: {
+/** Vendor bytes kept for composition retries of the same page. */
+interface FetchedPhotograph {
+  readonly data: Buffer
+  readonly attempt: number
+}
+
+async function requestModelPhotograph(input: {
   readonly template: ProductTemplate
   readonly templateRoot: string
   readonly color: SourceClassification['colors'][number]
-  readonly output: string
   readonly slot: DetailSlot
   readonly signal: AbortSignal
   readonly imageGeneration: ImageSlotVendor
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
   readonly identityPath?: string
-}): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
+}): Promise<FetchedPhotograph> {
   const design = input.template.modelSlots[input.slot[0]]
   const photo = design?.photo
   const width = photo?.width ?? input.slot[1]
@@ -366,9 +404,24 @@ async function generateModelSlot(input: {
     throw new Error(`product-pipeline: model slot ${input.slot[0]} failed: ${slotState?.error ?? 'no image'}`)
   }
   const stored = await input.attachments.readImage(image, input.signal)
+  return { data: Buffer.from(stored.data), attempt: slotState.attempt }
+}
+
+async function composeModelPhotograph(input: {
+  readonly template: ProductTemplate
+  readonly templateRoot: string
+  readonly color: SourceClassification['colors'][number]
+  readonly output: string
+  readonly slot: DetailSlot
+  readonly photograph: FetchedPhotograph
+}): Promise<Omit<ImageSlotRecord, 'slot' | 'colorRank'>> {
+  const design = input.template.modelSlots[input.slot[0]]
+  const photo = design?.photo
+  const width = photo?.width ?? input.slot[1]
+  const height = photo?.height ?? input.slot[2]
   const margin = input.template.detail?.frame.margin ?? 0
   if (photo === undefined) {
-    const framed = await sharp(Buffer.from(stored.data))
+    const framed = await sharp(input.photograph.data)
       .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
       .extend({ top: margin, bottom: margin, left: margin, right: margin,
         background: input.template.detail?.frame.background ?? '#ffffff' })
@@ -376,11 +429,12 @@ async function generateModelSlot(input: {
       .toBuffer()
     await writeFileAtomic(input.output, framed, { mode: 0o644 })
   } else {
-    const photograph = await sharp(Buffer.from(stored.data))
+    const placed = await sharp(input.photograph.data)
       .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
-    const overlays: OverlayOptions[] = [{ input: photograph, left: photo.left, top: photo.top }]
+    const overlays: OverlayOptions[] = [{ input: placed, left: photo.left, top: photo.top }]
     if (photo.overlay !== undefined) {
-      const overlay = await readFile(path.join(input.templateRoot, photo.overlay))
+      const overlayFile = await readFile(path.join(input.templateRoot, photo.overlay))
+      const overlay = photo.overlay.toLowerCase().endsWith('.svg') ? await renderProductSvg(overlayFile) : overlayFile
       const metadata = await sharp(overlay).metadata()
       if (metadata.width !== input.slot[1] || metadata.height !== input.slot[2]) {
         throw new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
@@ -406,7 +460,7 @@ async function generateModelSlot(input: {
   }
   const bytes = await readFile(input.output)
   return {
-    attempts: slotState.attempt,
+    attempts: input.photograph.attempt,
     qa: warning === undefined ? 'passed' : 'warning',
     ...(warning === undefined ? {} : { warning }),
     colorPresence: Math.round(presence * 1000) / 1000,
