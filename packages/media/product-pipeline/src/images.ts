@@ -164,7 +164,8 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
  * Run paid slots then unpaid layouts into `stagingRoot/images`.
  * Each missing page is attempted up to DETAIL_SLOT_ATTEMPTS times in this run
  * before it is listed as failed. A photograph already read from the vendor is
- * reused when composition fails. `ProductFontError` stops those retries.
+ * reused when composition fails. `ProductFontError` stops those retries and
+ * the remaining pages in the batch, so later pages do not start a paid request.
  * When a paid slot will run, packaged fonts are checked before the first paid
  * request, and that failure rejects the branch before any paid call.
  * @param input - classification, prepared frames, template, and vendors.
@@ -224,7 +225,12 @@ export async function runImagesBranch(input: {
     records.push(record)
   }
   const failedSlots: FailedModelSlot[] = []
+  let fontStop: ProductFontError | undefined
   const generateSlot = async (slot: DetailSlot): Promise<void> => {
+    if (fontStop !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+      return
+    }
     const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
     if (identityFrom !== undefined && !records.some(record => record.slot === identityFrom)) {
       failedSlots.push({ slot: slot[0], reason: `person reference page ${identityFrom} is incomplete; retry it with this page` })
@@ -266,12 +272,15 @@ export async function runImagesBranch(input: {
       } catch (error: unknown) {
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
-        if (error instanceof ProductFontError) break
+        if (error instanceof ProductFontError) {
+          fontStop = error
+          break
+        }
       }
     }
     failedSlots.push({
       slot: slot[0],
-      reason: lastReason ?? 'product-pipeline: model slot failed',
+      reason: fontStop?.message ?? lastReason ?? 'product-pipeline: model slot failed',
     })
   }
   if (modelSlots.length > 0) await prepareProductFonts()
@@ -283,6 +292,10 @@ export async function runImagesBranch(input: {
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   for (const slot of composited) {
+    if (fontStop !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+      continue
+    }
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
     let lastReason: string | undefined
     let saved = false
@@ -310,7 +323,10 @@ export async function runImagesBranch(input: {
       } catch (error: unknown) {
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
-        if (error instanceof ProductFontError) break
+        if (error instanceof ProductFontError) {
+          fontStop = error
+          break
+        }
       }
     }
     if (!saved) {

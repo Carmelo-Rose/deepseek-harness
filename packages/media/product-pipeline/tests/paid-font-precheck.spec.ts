@@ -233,9 +233,48 @@ it('does not retry composited pages after a deterministic font failure', async (
   })
   expect(generate).not.toHaveBeenCalled()
   expect(prepareProductFonts).not.toHaveBeenCalled()
-  expect(renderProductSvg).toHaveBeenCalledTimes(2)
+  expect(renderProductSvg).toHaveBeenCalledTimes(1)
   expect(result.failedSlots.find(failure => failure.slot === '10')?.reason)
     .toBe('product-pipeline: SVG text render failed: forced')
   expect(result.failedSlots.find(failure => failure.slot === '11')?.reason)
     .toBe('product-pipeline: SVG text render failed: forced')
+})
+
+it('stops later paid pages after the first font failure', async () => {
+  control.failRender = true
+  const { root, template, classification, prepared, data } = await fixture()
+  const framed = template.modelSlots['01']
+  if (framed === undefined) throw new Error('fixture is missing slot 01')
+  const withSlots: ProductTemplate = {
+    ...template,
+    modelSlots: { ...template.modelSlots, '03': framed, '04': framed },
+  }
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => successRun(data))
+  const readImage = vi.fn(async () => ({
+    ref: { attachmentId: AttachmentId('paid-font-precheck'), mediaType: 'image/jpeg' as const, bytes: data.length, width: 80, height: 80 },
+    data,
+  }))
+  const stagingRoot = join(root, 'staging')
+  await mkdir(stagingRoot, { recursive: true })
+  const result = await runImagesBranch({
+    classification,
+    prepared,
+    namedDetails: [],
+    template: withSlots,
+    templateRoot: root,
+    baseName: 'sku-1',
+    stagingRoot,
+    imageGeneration: { generate },
+    attachments: { readImage },
+    signal: new AbortController().signal,
+    paidSlotConcurrency: 1,
+    onlySlots: ['01', '03', '04'],
+  })
+  expect(generate).toHaveBeenCalledTimes(1)
+  expect(readImage).toHaveBeenCalledTimes(1)
+  expect(renderProductSvg).toHaveBeenCalledTimes(1)
+  expect(result.failedSlots.map(failure => failure.slot)).toEqual(['01', '03', '04'])
+  for (const failure of result.failedSlots) {
+    expect(failure.reason).toBe('product-pipeline: SVG text render failed: forced')
+  }
 })

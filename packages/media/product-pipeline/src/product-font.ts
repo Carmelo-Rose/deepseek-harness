@@ -8,8 +8,9 @@
  * child's configuration into a private temporary directory, renames it into
  * place, then starts the child with that file already in the environment.
  * The file lists only the packaged faces. The parent environment is unchanged.
- * `closeProductFonts` removes the directory after the child exits; process
- * exit removes a directory that is still present.
+ * An idle child does not keep this process running. `closeProductFonts`
+ * removes the directory after the child exits. Process exit and a stop signal
+ * remove a directory that is still present.
  * @module @deepseek-ai/dsh-product-pipeline/product-font
  */
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
@@ -26,12 +27,14 @@ export const PRODUCT_FONT_FAMILY = 'Source Han Sans CN'
 export const PRODUCT_FONT_STACK = `'${PRODUCT_FONT_FAMILY}'`
 
 /**
- * A local font-resource failure. Paid and composite retries stop on it.
+ * A local font-resource failure. Paid and composite retries stop on it, and
+ * the images batch does not start another page after the first one.
  *
  * `deterministic` is true: repeating the same call cannot succeed until the
  * missing face or unwritable directory is fixed.
  */
 export class ProductFontError extends Error {
+  /** True when the same call cannot succeed until the missing face or directory is fixed. */
   readonly deterministic = true
 
   /**
@@ -119,6 +122,26 @@ function failJobs(message: string): void {
   }
 }
 
+interface PipeHandle {
+  ref: () => void
+  unref: () => void
+}
+
+function pipeHandle(stream: object): PipeHandle {
+  return stream as PipeHandle
+}
+
+/** Keep or release the renderer child in this process's event-loop count. */
+function holdRenderer(current: Renderer, held: boolean): void {
+  if (held) current.child.ref()
+  else current.child.unref()
+  for (const stream of [current.child.stdin, current.child.stdout, current.child.stderr]) {
+    const handle = pipeHandle(stream)
+    if (held) handle.ref()
+    else handle.unref()
+  }
+}
+
 function childExited(child: ChildProcessWithoutNullStreams): Promise<void> {
   /* v8 ignore next -- a child that has already exited does not need another wait */
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve()
@@ -143,25 +166,63 @@ export async function closeProductFonts(): Promise<void> {
   if (current === undefined) return
   current.closed = true
   current.lines.close()
+  holdRenderer(current, true)
   const exited = childExited(current.child)
   current.child.kill()
   await exited
   rmSync(current.directory, { recursive: true, force: true })
 }
 
-/* v8 ignore start -- the callback runs at process exit, after the coverage dump */
-process.on('exit', () => {
+/* v8 ignore start -- exit and stop-signal cleanup run after the coverage dump */
+function discardRenderer(reason: string): void {
   const current = renderer ?? starting
   renderer = undefined
   starting = undefined
+  opening = undefined
+  failJobs(reason)
   if (current === undefined) return
+  current.closed = true
+  try {
+    current.child.kill()
+  } catch (error: unknown) {
+    // The child can already be gone.
+    void error
+  }
   try {
     rmSync(current.directory, { recursive: true, force: true })
   } catch (error: unknown) {
-    // A child can still hold the directory when the process exits.
+    // A child can still hold the directory.
     void error
   }
+}
+
+process.on('exit', () => {
+  discardRenderer('product-pipeline: font renderer closed')
 })
+let signalStop = false
+const stopListeners = new Map<NodeJS.Signals, () => void>()
+function discardOnSignal(signal: NodeJS.Signals): void {
+  if (signalStop) return
+  signalStop = true
+  discardRenderer('product-pipeline: font renderer closed')
+  const listener = stopListeners.get(signal)
+  if (process.listenerCount(signal) === 1 && listener !== undefined) {
+    process.removeListener(signal, listener)
+    process.kill(process.pid, signal)
+    return
+  }
+  signalStop = false
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  const listener = (): void => { discardOnSignal(signal) }
+  stopListeners.set(signal, listener)
+  try {
+    process.on(signal, listener)
+  } catch (error: unknown) {
+    // This platform does not deliver the signal.
+    void error
+  }
+}
 /* v8 ignore stop */
 
 function writeFontConfig(fontPaths: readonly string[], parentDirectory: string): { directory: string; conf: string } {
@@ -195,20 +256,22 @@ function onResponse(line: string): void {
   if (job === undefined || job.settled) return
   job.settled = true
   job.resolve(line)
+  const current = renderer
   /* v8 ignore next -- the live renderer pumps the next queued render */
-  if (renderer === undefined || renderer.child.exitCode !== null) return
-  pump(renderer)
+  if (current === undefined || current.child.exitCode !== null) return
+  if (!pump(current)) holdRenderer(current, false)
 }
 
-function pump(current: Renderer): void {
-  if (inflight) return
+function pump(current: Renderer): boolean {
+  if (inflight) return true
   const job = jobs[0]
-  if (job === undefined) return
+  if (job === undefined) return false
   /* v8 ignore next 3 -- a closed renderer rejects queued renders instead of writing */
   if (current.closed || current.child.exitCode !== null) {
     failJobs('product-pipeline: font renderer exited')
-    return
+    return true
   }
+  holdRenderer(current, true)
   inflight = true
   current.child.stdin.write(`${JSON.stringify({ svg: job.svg })}\n`, (error: Error | null | undefined) => {
     /* v8 ignore start -- a failed stdin write rejects the render; the pipe stays open in tests */
@@ -223,6 +286,7 @@ function pump(current: Renderer): void {
     }
     /* v8 ignore stop */
   })
+  return true
 }
 
 function requestLine(current: Renderer, svg: string): Promise<string> {
@@ -234,7 +298,7 @@ function requestLine(current: Renderer, svg: string): Promise<string> {
 }
 
 function openRenderer(conf: string, directory: string): Promise<Renderer> {
-  const env = { ...process.env, FONTCONFIG_FILE: conf }
+  const env: NodeJS.ProcessEnv = { ...process.env, FONTCONFIG_FILE: conf }
   delete env.FONTCONFIG_PATH
   const child = spawn(process.execPath, ['--input-type=module', '--eval', RENDERER_SOURCE], {
     cwd: PACKAGE_ROOT,

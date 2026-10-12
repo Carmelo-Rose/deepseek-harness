@@ -1,8 +1,9 @@
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { type ChildProcess, type ChildProcessByStdio, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { type Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { afterEach, expect, it } from 'vitest'
@@ -52,7 +53,7 @@ function renderDetached(svg: string, env: NodeJS.ProcessEnv): Promise<Buffer> {
   return collectPng(child)
 }
 
-function collectPng(child: ChildProcessWithoutNullStreams): Promise<Buffer> {
+function collectPng(child: ChildProcessByStdio<null, Readable, Readable>): Promise<Buffer> {
   const out: Buffer[] = []
   const err: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
@@ -189,6 +190,103 @@ it('does not fall back to host fonts or leak fontconfig into this process', asyn
   expect(Buffer.compare(packagedDejaVu, packagedSourceHan)).toBe(0)
   expect(Buffer.compare(productFirst.parentPng, packagedDejaVu)).not.toBe(0)
 })
+
+const ONE_SHOT = [
+  "import { prepareProductFonts, renderProductSvg } from './src/product-font.ts'",
+  'await prepareProductFonts(undefined, process.env.DSH_FONT_PARENT)',
+  'await renderProductSvg(process.env.DSH_SVG ?? "")',
+  'process.stdout.write("rendered\\n")',
+].join('\n')
+
+const SIGNAL_HANG = `${ONE_SHOT}\nsetInterval(() => {}, 1000)\n`
+
+it('exits a one-shot render and removes the private directory', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-exit-'))
+  roots.push(parent)
+  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', ONE_SHOT], {
+    cwd: packageRoot,
+    env: { ...process.env, DSH_FONT_PARENT: parent, DSH_SVG: familySvg(`'${PRODUCT_FONT_FAMILY}'`) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const result = await waitForExit(child, 20_000)
+  expect(result.code, result.stderr).toBe(0)
+  expect(result.stdout).toContain('rendered')
+  expect(await readdir(parent)).toEqual([])
+})
+
+it('removes the private directory when the renderer process is signaled', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-signal-'))
+  roots.push(parent)
+  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', SIGNAL_HANG], {
+    cwd: packageRoot,
+    env: { ...process.env, DSH_FONT_PARENT: parent, DSH_SVG: familySvg(`'${PRODUCT_FONT_FAMILY}'`) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  try {
+    await readUntil(child, 'rendered', 20_000)
+    const names = (await readdir(parent)).filter(name => name.startsWith('dsh-product-font-'))
+    expect(names).toHaveLength(1)
+    const finished = waitForExit(child, 10_000)
+    child.kill('SIGTERM')
+    const result = await finished
+    expect(result.signal === 'SIGTERM' || result.code === 143, result.stderr).toBe(true)
+    expect(await readdir(parent)).toEqual([])
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+  }
+})
+
+function waitForExit(child: ChildProcess, ms: number): Promise<{
+  code: number | null
+  signal: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+}> {
+  const out: Buffer[] = []
+  const err: Buffer[] = []
+  child.stdout?.on('data', (chunk: Buffer) => out.push(chunk))
+  child.stderr?.on('data', (chunk: Buffer) => err.push(chunk))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      reject(new Error(`renderer process timed out: ${Buffer.concat(err).toString('utf8')}`))
+    }, ms)
+    child.once('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once('exit', (code, signal) => {
+      clearTimeout(timer)
+      resolve({
+        code,
+        signal,
+        stdout: Buffer.concat(out).toString('utf8'),
+        stderr: Buffer.concat(err).toString('utf8'),
+      })
+    })
+  })
+}
+
+function readUntil(child: ChildProcess, text: string, ms: number): Promise<void> {
+  const out: Buffer[] = []
+  const stdout = child.stdout
+  if (stdout === null) return Promise.reject(new Error('renderer process has no stdout'))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`renderer process did not report: ${Buffer.concat(out).toString('utf8')}`))
+    }, ms)
+    const onData = (chunk: Buffer): void => {
+      out.push(chunk)
+      if (!Buffer.concat(out).toString('utf8').includes(text)) return
+      clearTimeout(timer)
+      stdout.off('data', onData)
+      resolve()
+    }
+    stdout.on('data', onData)
+  })
+}
 
 const PRODUCT_FIRST = [
   "import { spawnSync } from 'node:child_process'",
