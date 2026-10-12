@@ -62,7 +62,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // The sidebar renders from the boot graph: every inject layer activated.
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') === 'official') {
-    expect(screen.queryByText('DSH Local Build')).toBeNull()
+    expect(screen.queryByText('工作台')).toBeNull()
     // The hero mark is the only brand slot that discriminates. The sidebar mark
     // already falls back to the same Baoluo image, so it stays correct even when
     // ui-brand-official registers nothing; the hero falls back to the built-in
@@ -79,7 +79,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
     const buildVersion = version
       + (commit === undefined ? '' : `-${commit}`)
       + (clientBuildValue('DSH_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
-    screen.getByText('DSH Local Build')
+    screen.getByText('工作台')
     screen.getByText(buildVersion)
   }
   // The compact layout dropped group session counts; the fixture workspace
