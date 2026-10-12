@@ -1,6 +1,6 @@
 import { type ChildProcess, type ChildProcessByStdio, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Readable } from 'node:stream'
@@ -219,7 +219,7 @@ const ONE_SHOT = [
   'process.stdout.write("rendered\\n")',
 ].join('\n')
 
-const SIGNAL_HANG = `${ONE_SHOT}\nsetInterval(() => {}, 1000)\n`
+const PREPARE_HANG = `${PREPARE_ONLY}\nsetInterval(() => {}, 1000)\n`
 
 it('exits a one-shot render and removes the private directory', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-exit-'))
@@ -236,27 +236,62 @@ it('exits a one-shot render and removes the private directory', async () => {
   expect(await readdir(parent)).toEqual([])
 })
 
-it('removes the private directory when the renderer process is signaled', async () => {
-  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-signal-'))
+it('removes an orphaned private directory when the next process prepares fonts', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-orphan-'))
   roots.push(parent)
-  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', SIGNAL_HANG], {
+  const killed = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', PREPARE_HANG], {
     cwd: packageRoot,
-    env: { ...process.env, DSH_FONT_PARENT: parent, DSH_SVG: familySvg(`'${PRODUCT_FONT_FAMILY}'`) },
+    env: { ...process.env, DSH_FONT_PARENT: parent },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   })
   try {
-    await readUntil(child, 'rendered', 20_000)
+    await readUntil(killed, 'prepared', 20_000)
     const names = (await readdir(parent)).filter(name => name.startsWith('dsh-product-font-'))
     expect(names).toHaveLength(1)
-    const finished = waitForExit(child, 10_000)
-    child.kill('SIGTERM')
+    expect(names[0]).toMatch(new RegExp(`^dsh-product-font-${killed.pid ?? 0}-`))
+    const orphan = join(parent, names[0] ?? '')
+    const finished = waitForExit(killed, 20_000)
+    killed.kill('SIGKILL')
     const result = await finished
-    expect(result.signal === 'SIGTERM' || result.code === 143, result.stderr).toBe(true)
+    expect(result.signal === 'SIGKILL' || result.code === 137, result.stderr).toBe(true)
+    // A killed process runs none of its own cleanup, so the directory stays behind.
+    expect(existsSync(orphan)).toBe(true)
+
+    const successor = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', PREPARE_ONLY], {
+      cwd: packageRoot,
+      env: { ...process.env, DSH_FONT_PARENT: parent },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    const successorResult = await waitForExit(successor, 20_000)
+    expect(successorResult.code, successorResult.stderr).toBe(0)
+    expect(successorResult.stdout).toContain('prepared')
+    expect(existsSync(orphan)).toBe(false)
     expect(await readdir(parent)).toEqual([])
   } finally {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    if (killed.exitCode === null && killed.signalCode === null) killed.kill('SIGKILL')
   }
+})
+
+it('keeps a live process directory and an unnamed one when it removes orphans', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-orphan-'))
+  roots.push(parent)
+  const holder = spawn(process.execPath, ['-e', ''], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true })
+  const holderResult = await waitForExit(holder, 20_000)
+  expect(holderResult.code, holderResult.stderr).toBe(0)
+  const orphan = `dsh-product-font-${holder.pid ?? 0}-orphan`
+  const kept = [`dsh-product-font-${process.pid}-live`, 'dsh-product-font-no-process-id']
+  for (const name of [...kept, orphan]) await mkdir(join(parent, name))
+
+  // The removed orphan and the kept directories come back from this process's own prepare.
+  await prepareProductFonts(undefined, parent)
+  expect(existsSync(join(parent, orphan))).toBe(false)
+  const created = (await readdir(parent)).filter(name => !kept.includes(name))
+  expect(created).toHaveLength(1)
+  expect(created[0]).toMatch(new RegExp(`^dsh-product-font-${process.pid}-`))
+  await closeProductFonts()
+  expect((await readdir(parent)).sort()).toEqual(kept.sort())
 })
 
 function waitForExit(child: ChildProcess, ms: number): Promise<{

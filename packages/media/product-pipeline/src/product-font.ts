@@ -10,11 +10,13 @@
  * The file lists only the packaged faces. The parent environment is unchanged.
  * An idle child does not keep this process running. `closeProductFonts`
  * removes the directory after the child exits. Process exit and a stop signal
- * remove a directory that is still present.
+ * remove a directory that is still present. A killed process leaves its
+ * directory behind, so each new directory carries its creating process id and
+ * the next process removes directories whose process id is gone.
  * @module @deepseek-ai/dsh-product-pipeline/product-font
  */
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface, type Interface } from 'node:readline'
@@ -225,10 +227,53 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
 }
 /* v8 ignore stop */
 
+/** Prefix of a process's private fontconfig directory. */
+const DIRECTORY_PREFIX = 'dsh-product-font-'
+
+/** A private directory name, which starts with the id of the process that created it. */
+const OWNED_DIRECTORY = new RegExp(`^${DIRECTORY_PREFIX}(\\d+)-`)
+
+/**
+ * True when no process answers to `pid`.
+ *
+ * `EPERM` means the process exists under another user, and an out-of-range pid
+ * is rejected by the argument check rather than by the probe.
+ * @param pid - process id read from a private directory name.
+ */
+function processGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch (error: unknown) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH'
+  }
+}
+
+/**
+ * Remove the private directories left by processes that were killed before
+ * their own cleanup ran, keeping directories still owned by a live process.
+ * @param parentDirectory - directory that holds the private directories.
+ */
+function removeOrphanedDirectories(parentDirectory: string): void {
+  for (const name of readdirSync(parentDirectory)) {
+    const match = OWNED_DIRECTORY.exec(name)
+    if (match === null) continue
+    if (!processGone(Number(match[1]))) continue
+    try {
+      rmSync(path.join(parentDirectory, name), { recursive: true, force: true })
+    } catch (error: unknown) {
+      /* v8 ignore start -- a renderer child that outlived its parent can still hold the directory */
+      void error
+      /* v8 ignore stop */
+    }
+  }
+}
+
 function writeFontConfig(fontPaths: readonly string[], parentDirectory: string): { directory: string; conf: string } {
   let directory: string | undefined
   try {
-    directory = mkdtempSync(path.join(parentDirectory, 'dsh-product-font-'))
+    removeOrphanedDirectories(parentDirectory)
+    directory = mkdtempSync(path.join(parentDirectory, `${DIRECTORY_PREFIX}${process.pid}-`))
     const directories = [...new Set(fontPaths.map(file => path.dirname(file).replaceAll('\\', '/')))]
     const conf = path.join(directory, 'fonts.conf')
     const partial = path.join(directory, 'fonts.conf.partial')
@@ -389,6 +434,7 @@ async function acquireRenderer(fontPaths: readonly string[], parentDirectory: st
  * file is renamed into place before the child is spawned. A second call reuses
  * a live child. Once that child is ready it does not keep this process running
  * until a page is drawn. `parentDirectory` is where the private directory is created.
+ * Creating it first removes an orphaned private directory from that parent.
  * @param fontPaths - face files. Omission checks the packaged Light, Regular, Medium, and Bold faces.
  * @param parentDirectory - parent of the private directory. Omission uses the system temp directory.
  */
