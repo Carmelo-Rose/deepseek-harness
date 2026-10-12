@@ -7,6 +7,7 @@ const inputs = [wrap('bad\0text'), wrap('bad\u0001text'), wrap('&#0;'), wrap('&#
   Buffer.from('<svg width="80" height="80"><text></svg>'), Buffer.from('<not-svg/>'),
   Buffer.from('<svg width="80" height="80"/><svg/>'), Buffer.from('<svg width="0" height="80"/>'),
   Buffer.from('<svg width="80" height="80"><!-- a--b --></svg>'),
+  Buffer.from('<svg width="80" height="80"><!--a---></svg>'),
   Buffer.from('<!DOCTYPE svg [<!ENTITY a "text">]><svg width="80" height="80"/>'),
   Buffer.from([0xff, 0xfe]),
 ]

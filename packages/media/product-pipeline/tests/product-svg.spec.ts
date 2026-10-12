@@ -1,12 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOMParser } from '@xmldom/xmldom'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { prepareProductSvg } from '../src/product-svg.ts'
 import { rasterizeProductSvg } from '../src/fonts.ts'
+import { EMPTY_PRODUCT_PARAMETERS } from '../src/parameters.ts'
 
 it('rejects malformed XML and illegal operator characters without terminating an isolated renderer process', () => {
   const fixture = fileURLToPath(new URL('./fixtures/product-svg-invalid.ts', import.meta.url))
@@ -52,4 +55,43 @@ it.each([1.5, 4])('preserves %s pixel spacing in actual glyph geometry', async (
   const changed = await measure(spaced)
   expect(changed.left).toBe(base.left)
   expect(Math.abs(changed.width - base.width - spacing * 3)).toBeLessThanOrEqual(1)
+})
+
+it('normalizes only SVG attributes while preserving identical syntax in text nodes', () => {
+  const literal = 'fill="#11223344" stroke="#AABBCCDD" stop-color="#00000055" font-family="Source Han Sans CN"'
+  const source = Buffer.from('<svg width="400" height="80" font-family="Source Han Sans CN">'
+    + '<text fill="#11223344" stroke="#AABBCCDD" stop-color="#00000055">'
+    + literal.replace(/"/gu, '&quot;') + '</text></svg>')
+  const document = new DOMParser().parseFromString(prepareProductSvg(source, 'private test family'), 'image/svg+xml')
+  const text = document.getElementsByTagName('text').item(0)!
+  expect(text.textContent).toBe(literal)
+  expect(document.documentElement.getAttribute('font-family')).toBe('private test family')
+  expect(text.getAttribute('fill')).toBe(`rgba(17,34,51,${68 / 255})`)
+  expect(text.getAttribute('stroke')).toBe(`rgba(170,187,204,${221 / 255})`)
+  expect(text.getAttribute('stop-color')).toBe(`rgba(0,0,0,${85 / 255})`)
+})
+
+it('delivers operator parameter literals unchanged to the real native outline conversion', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-parameter-literals-'))
+  const actual = await vi.importActual<typeof import('@napi-rs/canvas')>('@napi-rs/canvas')
+  const captured: string[] = []
+  try {
+    vi.doMock('@napi-rs/canvas', () => ({ ...actual, convertSVGTextToPath: (svg: Buffer | string) => {
+      const document = new DOMParser().parseFromString(svg.toString(), 'image/svg+xml')
+      for (const text of Array.from(document.getElementsByTagName('text'))) captured.push(text.textContent)
+      return actual.convertSVGTextToPath(svg)
+    } }))
+    vi.resetModules()
+    const { renderParameterPage } = await import('../src/parameter-page.ts')
+    const parameters = { ...EMPTY_PRODUCT_PARAMETERS, code: 'fill="#11223344"', brand: 'Source Han Sans CN',
+      material: 'font-family="Source Han Sans CN"' }
+    await renderParameterPage(parameters, 790, 730, join(root, 'parameters.jpg'))
+    expect(captured).toContain(parameters.code)
+    // The layout may wrap long facts; their ordered text segments must retain every character.
+    expect(captured.join('')).toContain(parameters.material)
+  } finally {
+    vi.doUnmock('@napi-rs/canvas')
+    vi.resetModules()
+    await rm(root, { recursive: true, force: true })
+  }
 })

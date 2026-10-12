@@ -50,16 +50,8 @@ export async function prepareProductFonts(): Promise<void> {
  * @returns PNG pixels; rejects missing or changed font resources before rendering.
  */
 export async function rasterizeProductSvg(svg: Buffer): Promise<Buffer> {
-  const validated = prepareProductSvg(svg)
+  const scoped = prepareProductSvg(svg, RENDER_FONT_FAMILY)
   await prepareProductFonts()
-  const scoped = validated.replace(/font-family=(["'])Source Han Sans CN\1/gu,
-    `font-family="${RENDER_FONT_FAMILY}"`)
-    // Skia's SVG parser needs rgba() for the templates' eight-digit hex colours.
-    .replace(/(fill|stroke|stop-color)="(#[a-f\d]{6})([a-f\d]{2})"/giu,
-      (_match, paint: string, rgb: string, alpha: string) => {
-        const channels = [1, 3, 5].map(offset => Number.parseInt(rgb.slice(offset, offset + 2), 16))
-        return `${paint}="rgba(${channels.join(',')},${Number.parseInt(alpha, 16) / 255})"`
-      })
   // Outlines keep librsvg/Pango's pre-registration font matches out of the rendered pixels.
   return sharp(convertSVGTextToPath(scoped)).png().toBuffer()
 }

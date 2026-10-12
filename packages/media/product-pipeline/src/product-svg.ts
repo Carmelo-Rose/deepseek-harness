@@ -26,7 +26,7 @@ function malformed(): never {
 
 function checkNode(node: Node): void {
   assertProductXmlCharacters(node.nodeValue ?? '')
-  if (node.nodeType === 8 && node.nodeValue?.includes('--')) malformed()
+  if (node.nodeType === 8 && (node.nodeValue?.includes('--') || node.nodeValue?.endsWith('-'))) malformed()
   if (node.nodeType === 1) {
     const element = node as Element
     for (const attribute of Array.from(element.attributes)) {
@@ -48,9 +48,10 @@ function pixelDimension(value: string | null): number {
 /**
  * Validate a UTF-8 SVG before native parsing and express explicit letter spacing as supported dx offsets.
  * @param svg - owned product SVG with positive pixel dimensions.
+ * @param renderFontFamily - optional private alias for Source Han Sans CN attributes.
  * @returns canonical SVG XML; rejects malformed XML, invalid characters, or unsupported spaced text.
  */
-export function prepareProductSvg(svg: Buffer): string {
+export function prepareProductSvg(svg: Buffer, renderFontFamily?: string): string {
   const source = new TextDecoder('utf-8', { fatal: true }).decode(svg)
   assertProductXmlCharacters(source)
   if (/<!DOCTYPE/iu.test(source)) malformed()
@@ -66,7 +67,17 @@ export function prepareProductSvg(svg: Buffer): string {
     if (node.nodeType === 3 && node.nodeValue?.trim()) malformed()
     if (node.nodeType === 1 && node !== root) malformed()
   }
-  for (const element of Array.from(root.getElementsByTagName('*'))) {
+  for (const element of [root, ...Array.from(root.getElementsByTagName('*'))]) {
+    if (renderFontFamily !== undefined && element.getAttribute('font-family') === 'Source Han Sans CN') {
+      element.setAttribute('font-family', renderFontFamily)
+    }
+    // Normalize only paint attributes; operator text may contain the same literal syntax.
+    for (const paint of ['fill', 'stroke', 'stop-color']) {
+      const value = element.getAttribute(paint)
+      if (value === null || !/^#[a-f\d]{8}$/iu.test(value)) continue
+      const channels = [1, 3, 5].map(offset => Number.parseInt(value.slice(offset, offset + 2), 16))
+      element.setAttribute(paint, `rgba(${channels.join(',')},${Number.parseInt(value.slice(7), 16) / 255})`)
+    }
     const spacing = element.getAttribute('letter-spacing')
     if (spacing === null || spacing === '' || spacing === 'normal' || Number(spacing) === 0) continue
     if (element.tagName !== 'text' || element.getElementsByTagName('*').length !== 0
