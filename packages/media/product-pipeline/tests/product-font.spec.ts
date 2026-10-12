@@ -1,3 +1,5 @@
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,31 +7,82 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { afterEach, expect, it } from 'vitest'
 import { applyBrandMark } from '../src/layouts.ts'
-import { PRODUCT_FONT_FAMILY, renderProductSvg } from '../src/product-font.ts'
+import { closeProductFonts, prepareProductFonts, PRODUCT_FONT_FAMILY, renderProductSvg } from '../src/product-font.ts'
 
+const packageRoot = fileURLToPath(new URL('..', import.meta.url))
 const roots: string[] = []
-afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
+
+afterEach(async () => {
+  await closeProductFonts()
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
+})
 
 const sample = '好看好玩又好用 Aa 0123'
 
 function textSvg(weight: number | string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="120">` +
-    `<rect width="900" height="120" fill="white"/>` +
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="120">' +
+    '<rect width="900" height="120" fill="white"/>' +
     `<text x="10" y="80" font-family="'${PRODUCT_FONT_FAMILY}'" font-weight="${weight}" font-size="64" fill="black">${sample}</text>` +
-    `</svg>`
+    '</svg>'
+}
+
+function familySvg(family: string): string {
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80">' +
+    '<rect width="320" height="80" fill="white"/>' +
+    `<text x="8" y="56" font-family="${family}" font-size="48" fill="black">好Aa</text>` +
+    '</svg>'
+}
+
+async function hasDarkPixel(png: Buffer): Promise<boolean> {
+  const pixels = await sharp(png).removeAlpha().raw().toBuffer()
+  return [...pixels].some(channel => channel < 40)
+}
+
+function renderDetached(svg: string, env: NodeJS.ProcessEnv): Promise<Buffer> {
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', [
+    "import sharp from 'sharp'",
+    'const png = await sharp(Buffer.from(process.env.DSH_SVG ?? "", "utf8")).png().toBuffer()',
+    'process.stdout.write(png)',
+  ].join('\n')], {
+    cwd: packageRoot,
+    env: { ...env, DSH_SVG: svg },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  return collectPng(child)
+}
+
+function collectPng(child: ChildProcessWithoutNullStreams): Promise<Buffer> {
+  const out: Buffer[] = []
+  const err: Buffer[] = []
+  child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
+  child.stderr.on('data', (chunk: Buffer) => err.push(chunk))
+  return new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (code === 0) resolve(Buffer.concat(out))
+      else reject(new Error(`detached render exited ${code ?? 'null'}: ${Buffer.concat(err).toString('utf8')}`))
+    })
+  })
 }
 
 it('rasterizes packaged Source Han Sans weights and rejects a missing face', async () => {
-  const regular = await renderProductSvg(textSvg(400))
+  const [regular, concurrent] = await Promise.all([
+    renderProductSvg(textSvg(400)),
+    renderProductSvg(textSvg(400)),
+  ])
   const fromBuffer = await renderProductSvg(Buffer.from(textSvg(400)))
+  expect(Buffer.compare(regular, concurrent)).toBe(0)
   expect(Buffer.compare(regular, fromBuffer)).toBe(0)
   expect(await sharp(regular).metadata()).toMatchObject({ width: 900, height: 120, format: 'png' })
-  const pixels = await sharp(regular).removeAlpha().raw().toBuffer()
-  expect([...pixels].some(channel => channel < 40)).toBe(true)
+  expect(await hasDarkPixel(regular)).toBe(true)
   for (const weight of [300, 500, 700, 'bold']) {
     expect(Buffer.compare(regular, await renderProductSvg(textSvg(weight)))).not.toBe(0)
   }
-  await expect(renderProductSvg(textSvg(400), ['/definitely/missing-source-han.otf'])).rejects.toThrow('bundled font is missing')
+  await expect(renderProductSvg(textSvg(400), ['/definitely/missing-source-han.otf'])).rejects.toMatchObject({
+    name: 'ProductFontError',
+    deterministic: true,
+  })
   await expect(renderProductSvg('<not-svg>')).rejects.toThrow('SVG text render failed')
 })
 
@@ -54,3 +107,219 @@ it('keeps scarf overlay text on Source Han Sans and stamps a text brand mark', a
   const band = await sharp(file).extract({ left: 30, top: 8, width: 280, height: 36 }).raw().toBuffer()
   expect([...band].some(channel => channel < 80)).toBe(true)
 })
+
+it('gives each process a private fontconfig directory and rejects an unwritable parent', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-parent-'))
+  roots.push(parent)
+  const fontconfigBefore = process.env.FONTCONFIG_FILE
+  await prepareProductFonts(undefined, parent)
+  expect(process.env.FONTCONFIG_FILE).toBe(fontconfigBefore)
+  const first = (await readdir(parent)).filter(name => name.startsWith('dsh-product-font-'))
+  expect(first).toHaveLength(1)
+  const confPath = join(parent, first[0] ?? '', 'fonts.conf')
+  const conf = await readFile(confPath, 'utf8')
+  expect(conf).toContain('</fontconfig>')
+  expect(conf).toContain(first[0] ?? '')
+  expect(conf).not.toContain('/usr/share/fonts')
+  expect(existsSync(join(parent, first[0] ?? '', 'fonts.conf.partial'))).toBe(false)
+  await prepareProductFonts(undefined, parent)
+  expect(await readdir(parent)).toEqual(first)
+  await closeProductFonts()
+  expect(await readdir(parent)).toEqual([])
+
+  const shared = await mkdtemp(join(tmpdir(), 'dsh-product-font-shared-'))
+  roots.push(shared)
+  const probes = [spawnProbe(shared), spawnProbe(shared)]
+  try {
+    const names = await waitForPrivateConfigs(shared)
+    expect(names).toHaveLength(2)
+    expect(new Set(names).size).toBe(2)
+    for (const name of names) expect(name.startsWith('dsh-product-font-')).toBe(true)
+    const texts = await Promise.all(names.map(name => readFile(join(shared, name, 'fonts.conf'), 'utf8')))
+    expect(new Set(texts).size).toBe(2)
+    for (const text of texts) {
+      expect(text).toContain('</fontconfig>')
+      expect(text).not.toContain('/usr/share/fonts')
+      expect(text).not.toContain('dsh-product-pipeline-fontconfig')
+    }
+  } finally {
+    for (const probe of probes) probe.stdin.end('done\n')
+    await Promise.all(probes.map(probe => exited(probe)))
+  }
+  expect(await readdir(shared)).toEqual([])
+
+  const blocked = join(parent, 'not-a-directory')
+  await writeFile(blocked, 'x')
+  await expect(prepareProductFonts(undefined, blocked)).rejects.toThrow('font config directory is not writable')
+})
+
+function hostFontEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env }
+  delete env.FONTCONFIG_FILE
+  delete env.FONTCONFIG_PATH
+  return env
+}
+
+it('does not fall back to host fonts or leak fontconfig into this process', async () => {
+  const dejaVu = familySvg("'DejaVu Sans'")
+  const sourceHan = familySvg(`'${PRODUCT_FONT_FAMILY}'`)
+  const fontconfigBefore = process.env.FONTCONFIG_FILE
+  // Product text first, in a process whose fontconfig is not initialized yet.
+  // A later in-process SVG and a grandchild must still see the original environment.
+  const productFirst = await renderProductFirst(dejaVu, hostFontEnv())
+  expect(productFirst.before).toBe('')
+  expect(productFirst.after).toBe('')
+  expect(productFirst.inherited).toBe('')
+  const hostDejaVu = await renderDetached(dejaVu, hostFontEnv())
+  expect(Buffer.compare(productFirst.parentPng, hostDejaVu)).toBe(0)
+
+  // An earlier SVG in this process initializes fontconfig before product text.
+  const parentBefore = await sharp(Buffer.from(dejaVu)).png().toBuffer()
+  const packagedDejaVu = await renderProductSvg(dejaVu)
+  const packagedSourceHan = await renderProductSvg(sourceHan)
+  const parentAfter = await sharp(Buffer.from(dejaVu)).png().toBuffer()
+  expect(process.env.FONTCONFIG_FILE).toBe(fontconfigBefore)
+  expect(Buffer.compare(parentBefore, parentAfter)).toBe(0)
+  expect(await inheritedFontconfig(process.env)).toBe(fontconfigBefore ?? '')
+  expect(await inheritedFontconfig(process.env)).not.toContain('dsh-product-font-')
+  expect(hostDejaVu.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+  expect(await hasDarkPixel(hostDejaVu)).toBe(true)
+  expect(await hasDarkPixel(packagedSourceHan)).toBe(true)
+  expect(Buffer.compare(packagedDejaVu, hostDejaVu)).not.toBe(0)
+  expect(Buffer.compare(packagedDejaVu, packagedSourceHan)).toBe(0)
+  expect(Buffer.compare(productFirst.parentPng, packagedDejaVu)).not.toBe(0)
+})
+
+const PRODUCT_FIRST = [
+  "import { spawnSync } from 'node:child_process'",
+  "import { closeProductFonts, renderProductSvg } from './src/product-font.ts'",
+  'const svg = process.env.DSH_SVG ?? ""',
+  'const before = process.env.FONTCONFIG_FILE ?? ""',
+  'await renderProductSvg(svg)',
+  'const after = process.env.FONTCONFIG_FILE ?? ""',
+  'const inherited = spawnSync(process.execPath, ["--eval", "process.stdout.write(process.env.FONTCONFIG_FILE ?? \\"\\")"], { encoding: "utf8" })',
+  "const sharp = (await import('sharp')).default",
+  'const png = await sharp(Buffer.from(svg)).png().toBuffer()',
+  'await closeProductFonts()',
+  'process.stdout.write(JSON.stringify({ before, after, inherited: inherited.stdout ?? "", png: png.toString("base64") }))',
+].join('\n')
+
+function renderProductFirst(svg: string, env: NodeJS.ProcessEnv): Promise<{
+  before: string
+  after: string
+  inherited: string
+  parentPng: Buffer
+}> {
+  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', PRODUCT_FIRST], {
+    cwd: packageRoot,
+    env: { ...env, DSH_SVG: svg },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const out: Buffer[] = []
+  const err: Buffer[] = []
+  child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
+  child.stderr.on('data', (chunk: Buffer) => err.push(chunk))
+  return new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (code !== 0) {
+        reject(new Error(`product-first probe exited ${code ?? 'null'}: ${Buffer.concat(err).toString('utf8')}`))
+        return
+      }
+      const body = JSON.parse(Buffer.concat(out).toString('utf8')) as {
+        before: string
+        after: string
+        inherited: string
+        png: string
+      }
+      resolve({
+        before: body.before,
+        after: body.after,
+        inherited: body.inherited,
+        parentPng: Buffer.from(body.png, 'base64'),
+      })
+    })
+  })
+}
+
+function inheritedFontconfig(env: NodeJS.ProcessEnv): Promise<string> {
+  const child = spawn(process.execPath, ['--eval', 'process.stdout.write(process.env.FONTCONFIG_FILE ?? "")'], {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const out: Buffer[] = []
+  child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
+  return new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (code === 0) resolve(Buffer.concat(out).toString('utf8'))
+      else reject(new Error(`fontconfig env probe exited ${code ?? 'null'}`))
+    })
+  })
+}
+
+const PROBE = [
+  "import { prepareProductFonts, closeProductFonts } from './src/product-font.ts'",
+  'await prepareProductFonts(undefined, process.env.DSH_FONT_PARENT)',
+  'await new Promise((resolve) => { process.stdin.once("data", () => resolve(undefined)) })',
+  'await closeProductFonts()',
+].join('\n')
+
+const probeErrors = new WeakMap<ChildProcessWithoutNullStreams, Buffer[]>()
+
+function spawnProbe(parent: string): ChildProcessWithoutNullStreams {
+  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', PROBE], {
+    cwd: packageRoot,
+    env: { ...process.env, DSH_FONT_PARENT: parent },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const stderr: Buffer[] = []
+  probeErrors.set(child, stderr)
+  child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+  return child
+}
+
+async function waitForPrivateConfigs(parent: string): Promise<string[]> {
+  const deadline = Date.now() + 20_000
+  let names: string[] = []
+  while (Date.now() < deadline) {
+    names = (await readdir(parent)).filter(name => name.startsWith('dsh-product-font-'))
+    const texts = await Promise.all(names.map(name => readOptional(join(parent, name, 'fonts.conf'))))
+    if (names.length >= 2 && texts.every(text => text !== undefined && text.includes('</fontconfig>') && !text.includes('/usr/share/fonts'))) {
+      return names
+    }
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  throw new Error(`private fontconfig directories were not ready: ${names.join(', ')}`)
+}
+
+async function readOptional(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8')
+  } catch (error: unknown) {
+    // The config is renamed into place; a poll can observe the directory first.
+    void error
+    return undefined
+  }
+}
+
+function probeFailure(child: ChildProcessWithoutNullStreams, code: number | null): Error {
+  const stderr = Buffer.concat(probeErrors.get(child) ?? []).toString('utf8')
+  return new Error(`fontconfig probe exited ${code ?? 'null'}: ${stderr}`)
+}
+
+function exited(child: ChildProcessWithoutNullStreams): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return child.exitCode === 0 ? Promise.resolve() : Promise.reject(probeFailure(child, child.exitCode))
+  }
+  return new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(probeFailure(child, code))
+    })
+  })
+}
