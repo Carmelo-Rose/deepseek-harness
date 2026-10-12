@@ -29,6 +29,8 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 <a id="use-this-package"></a>
 ## Use this package
 
+Hosted feature requests are opt-in; see [the entry and deployment requirements](../../client/ui-feature-request/README.md).
+
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation. With `MONO_IMAGE_BASE_URL` configured, Web and Desktop automatically enable [Grsai maintenance monitoring](../../../docs/user/grsai-model-status.md).
 
 ### Starting the Web GUI

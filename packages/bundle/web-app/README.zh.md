@@ -29,6 +29,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
+托管 Web 的提需求功能需要显式启用；参见[入口与部署要求](../../client/ui-feature-request/README.zh.md)。
+
 启动 GUI、打开浏览器，然后开始与 agent（智能体）对话。flag 用于微调本次调用。配置 `MONO_IMAGE_BASE_URL` 后，Web 和 Desktop 自动启用 [Grsai 维护监控](../../../docs/user/grsai-model-status.zh.md)。
 
 ### 启动 Web GUI

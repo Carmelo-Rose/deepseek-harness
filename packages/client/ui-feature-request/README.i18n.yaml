@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-feature-request/README.md
+/:
+  en: d0763ab4fefa0490
+  zh: f57969e623a3f7f7
+/ui-feature-request:
+  en: 8ea18575ccd2242b
+  zh: a4015c0690ddabd0
+/ui-feature-request/summary:
+  en: 56cf682ba73c560c
+  zh: c0f62de3893997fe
+/ui-feature-request/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 92c2ba4044641e5d
+/ui-feature-request/use-this-package:
+  en: 86a968742fd7f9a2
+  zh: df6b487d3798314f
+/ui-feature-request/understand-the-implementation:
+  en: 093038373fb868ea
+  zh: 5ed982ccc75e40cb
+/ui-feature-request/further-exploration:
+  en: c5f64155e4dfd71e
+  zh: 5b547eafcfb90bf4
+/ui-feature-request/model-experience:
+  en: df73a5468d8ed24a
+  zh: 943fb25a907befaf
+/ui-feature-request/model-experience/kv-cache-effect:
+  en: 35c75c624cc060bd
+  zh: 265d9b8ee80e6487
+/ui-feature-request/known-limitations-and-deferred-work:
+  en: de75942b82021be8
+  zh: cd8c103a18bccba1
+/ui-feature-request/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

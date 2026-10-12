@@ -535,6 +535,43 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-shortcuts -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
+<a id="deepseek-aidsh-client-ui-feature-request"></a>
+
+## `@deepseek-ai/dsh-client-ui-feature-request`
+
+- `inject`: `connection` · `credentials`
+- `source`: [`packages/client/ui-feature-request/src/index.ts:15`](../packages/client/ui-feature-request/src/index.ts)
+
+```ts config-catalog
+/** Deployment-owned request submission policy. */
+export interface Config {
+  /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
+  enabled: boolean
+  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
+  repository: string
+  /** Existing target-repository label applied to every new Issue. */
+  issueLabel: string
+  /** Existing credential reference name; never a token value. */
+  credentialRef?: string
+  /** Title limit in UTF-16 code units. */
+  titleLimit: number
+  /** Description limit in UTF-16 code units. */
+  descriptionLimit: number
+  /** GitHub write and response deadline in milliseconds. */
+  timeoutMs: number
+  /** Global admission window for this deployment's single operator. */
+  rateWindowMs: number
+  /** Maximum new writes per admission window. */
+  maxSubmissions: number
+  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
+  dedupeMs: number
+  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
+  maxRecords: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-plugin-manager -->
 <a id="deepseek-aidsh-client-ui-plugin-manager"></a>
 
