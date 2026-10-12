@@ -8,7 +8,7 @@ import { build } from 'tsdown'
 import type { TsdownBundle } from 'tsdown'
 import { expect, it } from 'vitest'
 
-it('bundles the Host-emitted font module and renders with resources beside the published lib directory', async () => {
+it('bundles the Host-emitted font module and renders with resources beside the published lib directory', { retry: 0 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-font-build-'))
   const packageRoot = fileURLToPath(new URL('../', import.meta.url))
   const staged = join(root, 'package')
