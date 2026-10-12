@@ -191,6 +191,27 @@ it('does not fall back to host fonts or leak fontconfig into this process', asyn
   expect(Buffer.compare(productFirst.parentPng, packagedDejaVu)).not.toBe(0)
 })
 
+const PREPARE_ONLY = [
+  "import { prepareProductFonts } from './src/product-font.ts'",
+  'await prepareProductFonts(undefined, process.env.DSH_FONT_PARENT)',
+  'process.stdout.write("prepared\\n")',
+].join('\n')
+
+it('exits after prepareProductFonts when no page is rendered', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-product-font-prepare-'))
+  roots.push(parent)
+  const child = spawn(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', PREPARE_ONLY], {
+    cwd: packageRoot,
+    env: { ...process.env, DSH_FONT_PARENT: parent },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const result = await waitForExit(child, 20_000)
+  expect(result.code, result.stderr).toBe(0)
+  expect(result.stdout).toContain('prepared')
+  expect(await readdir(parent)).toEqual([])
+})
+
 const ONE_SHOT = [
   "import { prepareProductFonts, renderProductSvg } from './src/product-font.ts'",
   'await prepareProductFonts(undefined, process.env.DSH_FONT_PARENT)',

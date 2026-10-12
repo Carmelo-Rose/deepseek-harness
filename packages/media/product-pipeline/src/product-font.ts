@@ -348,6 +348,7 @@ function openRenderer(conf: string, directory: string): Promise<Renderer> {
       starting = undefined
       renderer = created
       settled = true
+      holdRenderer(created, false)
       resolve(created)
     })
   })
@@ -386,7 +387,8 @@ async function acquireRenderer(fontPaths: readonly string[], parentDirectory: st
  *
  * The private directory and child belong to this process. The configuration
  * file is renamed into place before the child is spawned. A second call reuses
- * a live child. `parentDirectory` is where the private directory is created.
+ * a live child. Once that child is ready it does not keep this process running
+ * until a page is drawn. `parentDirectory` is where the private directory is created.
  * @param fontPaths - face files. Omission checks the packaged Light, Regular, Medium, and Bold faces.
  * @param parentDirectory - parent of the private directory. Omission uses the system temp directory.
  */
