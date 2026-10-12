@@ -30,6 +30,41 @@ const roots: string[] = []
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
   vi.restoreAllMocks()
+  vi.doUnmock('../src/fonts.ts')
+  vi.resetModules()
+})
+
+it.each([
+  ['missing font', undefined], ['changed font', undefined], ['missing font', ['06']], ['changed font', ['09']],
+] as const)('refuses %s before any vendor call, including text-free SVG selection %s', async (reason, onlySlots) => {
+  const root = await tempRoot('dsh-scarf-font-preflight-')
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => failedRun())
+  const input = await createInput(root, generate)
+  const actual = await vi.importActual<typeof import('../src/fonts.ts')>('../src/fonts.ts')
+  const prepare = vi.fn().mockRejectedValue(new Error(reason))
+  vi.doMock('../src/fonts.ts', () => ({ ...actual, prepareProductFonts: prepare }))
+  vi.resetModules()
+  const { runImagesBranch: runWithBrokenFonts } = await import('../src/images.ts')
+  await expect(runWithBrokenFonts({ ...input, ...(onlySlots === undefined ? {} : { onlySlots }) })).rejects.toThrow(reason)
+  expect(prepare).toHaveBeenCalledTimes(1)
+  expect(generate).not.toHaveBeenCalled()
+})
+
+it('keeps a font-free legacy paid-page retry independent of unused font resources', async () => {
+  const root = await tempRoot('dsh-font-free-retry-')
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => failedRun())
+  const templateRoot = join(templates, 'hat-62604171-v1')
+  const input = { ...await createInput(root, generate), templateRoot, template: await loadProductTemplate(templateRoot),
+    onlySlots: ['01'] }
+  const actual = await vi.importActual<typeof import('../src/fonts.ts')>('../src/fonts.ts')
+  const prepare = vi.fn().mockRejectedValue(new Error('unused fonts unavailable'))
+  vi.doMock('../src/fonts.ts', () => ({ ...actual, prepareProductFonts: prepare }))
+  vi.resetModules()
+  const { runImagesBranch: runWithBrokenFonts } = await import('../src/images.ts')
+  const result = await runWithBrokenFonts(input)
+  expect(prepare).not.toHaveBeenCalled()
+  expect(generate).toHaveBeenCalledTimes(3)
+  expect(result.failedSlots.map(slot => slot.slot)).toEqual(['01'])
 })
 
 async function tempRoot(prefix: string): Promise<string> {

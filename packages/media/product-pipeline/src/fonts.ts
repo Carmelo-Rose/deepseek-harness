@@ -1,39 +1,63 @@
 /**
- * Packaged Source Han Sans CN faces for product SVG rendering through sharp/Pango.
+ * Packaged Source Han Sans CN outlines for sharp SVG rendering without host font caches.
  * @module @deepseek-ai/dsh-product-pipeline/fonts
  */
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { convertSVGTextToPath, GlobalFonts } from '@napi-rs/canvas'
 import sharp from 'sharp'
-import manifest from '../fonts/manifest.json' with { type: 'json' }
+import { z } from 'zod'
 
 /** Family shared by Chinese, Latin, and numeric product copy. */
 export const PRODUCT_FONT_FAMILY = 'Source Han Sans CN'
 
 let ready: Promise<void> | undefined
 
+const manifestSchema = z.object({
+  files: z.array(z.object({ file: z.string().regex(/^SourceHanSansCN-(?:Regular|Medium|Bold)\.otf$/u),
+    sha256: z.string().regex(/^[a-f\d]{64}$/u),
+  })).length(3),
+})
+
+const RENDER_FONT_FAMILY = 'DSH Product Source CN'
+
 async function registerFonts(): Promise<void> {
-  // fontfile registers each face with the process-local Fontconfig used by SVG/Pango.
+  const manifest = manifestSchema.parse(JSON.parse(await readFile(new URL('../fonts/manifest.json', import.meta.url), 'utf8')))
   for (const face of manifest.files) {
-    const fontfile = fileURLToPath(new URL(`../fonts/${face.file}`, import.meta.url))
-    const bytes = await readFile(fontfile)
+    const bytes = await readFile(new URL(`../fonts/${face.file}`, import.meta.url))
     if (createHash('sha256').update(bytes).digest('hex') !== face.sha256) {
       throw new Error(`product-pipeline: packaged font checksum differs: ${face.file}`)
     }
-    await sharp({ text: { text: '思源 ABC123', font: `${PRODUCT_FONT_FAMILY} 12`, fontfile, rgba: true } })
-      .png().toBuffer()
+    if (GlobalFonts.register(bytes, RENDER_FONT_FAMILY) === null) {
+      throw new Error(`product-pipeline: cannot register packaged font: ${face.file}`)
+    }
   }
 }
 
 /**
- * Rasterize product copy after registering all packaged faces; no host font install is required.
+ * Verify and load the required faces before any paid detail request.
+ * @returns completion after registration; rejects missing or changed resources.
+ */
+export async function prepareProductFonts(): Promise<void> {
+  ready ??= registerFonts()
+  await ready
+}
+
+/**
+ * Outline product copy with packaged faces, then rasterize through sharp; no host fonts are used.
  * @param svg - product SVG with Source Han Sans CN text.
  * @returns PNG pixels; rejects missing or changed font resources before rendering.
  */
 export async function rasterizeProductSvg(svg: Buffer): Promise<Buffer> {
-  ready ??= registerFonts()
-  await ready
-  // A distinct SVG stylesheet prevents reuse of loaders cached before font registration.
-  return sharp(svg, { svg: { stylesheet: `text { font-family: "${PRODUCT_FONT_FAMILY}"; }` } }).png().toBuffer()
+  await prepareProductFonts()
+  const scoped = svg.toString('utf8').replace(/font-family=(["'])Source Han Sans CN\1/gu,
+    `font-family="${RENDER_FONT_FAMILY}"`)
+    // Skia's SVG parser needs rgba() for the templates' eight-digit hex colours.
+    .replace(/(fill|stroke|stop-color)="(#[a-f\d]{6})([a-f\d]{2})"/giu,
+      (_match, paint: string, rgb: string, alpha: string) => {
+        const channels = [1, 3, 5].map(offset => Number.parseInt(rgb.slice(offset, offset + 2), 16))
+        return `${paint}="rgba(${channels.join(',')},${Number.parseInt(alpha, 16) / 255})"`
+      })
+  // Outlines keep librsvg/Pango's pre-registration font matches out of the rendered pixels.
+  return sharp(convertSVGTextToPath(scoped)).png().toBuffer()
 }

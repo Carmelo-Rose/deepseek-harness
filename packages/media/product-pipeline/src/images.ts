@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
-import { rasterizeProductSvg } from './fonts.ts'
+import { prepareProductFonts, rasterizeProductSvg } from './fonts.ts'
 import { renderParameterPage } from './parameter-page.ts'
 import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
@@ -163,9 +163,9 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
 /**
  * Run paid slots then unpaid layouts into `stagingRoot/images`.
  * Each missing page is attempted up to DETAIL_SLOT_ATTEMPTS times in this run
- * before it is listed as failed.
+ * before it is listed as failed. Required font resources are checked before paid requests.
  * @param input - classification, prepared frames, template, and vendors.
- * @returns slot records; paid failures are listed rather than throwing the branch.
+ * @returns slot records; paid failures are listed; missing font resources reject before vendor calls.
  */
 export async function runImagesBranch(input: {
   readonly classification: SourceClassification
@@ -203,6 +203,13 @@ export async function runImagesBranch(input: {
   }
   const modelSlots = paid.filter(slot => !completed.has(slot[0])
     && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
+  const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
+    ? []
+    : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
+  const needsFonts = [...modelSlots, ...composited].some(([id, , , kind]) => kind === 'parameters' || kind === 'tiled'
+    || kind === 'care-tiled' || kind === 'detail' || input.template.modelSlots[id]?.photo?.overlay?.endsWith('.svg')
+    || (input.template.brandMark?.asset === undefined && input.template.brandMark?.slots.includes(id)))
+  if (needsFonts) await prepareProductFonts()
   const warnings: string[] = []
   const masterToOriginal = new Map(input.prepared.map(item => [item.master, item.source.path]))
   const byMaster = new Map(input.prepared.map(item => [item.master, item]))
@@ -264,9 +271,6 @@ export async function runImagesBranch(input: {
     slot.identityFrom === undefined ? [] : [slot.identityFrom]))
   await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
   await runWithConcurrency(modelSlots.filter(slot => !identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
-  const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
-    ? []
-    : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   for (const slot of composited) {
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
     let lastReason: string | undefined

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
+import { convertSVGTextToPath, GlobalFonts } from '@napi-rs/canvas'
 import { rasterizeProductSvg } from '../../src/fonts.ts'
 
 const svg = (weight: number): Buffer => Buffer.from(
@@ -11,13 +12,16 @@ const hash = async (input: Buffer): Promise<string> => createHash('sha256').upda
 const weight = Number(process.argv[2])
 if (weight) {
   const style = weight === 700 ? 'Bold' : weight === 500 ? 'Medium' : 'Regular'
-  await sharp({ text: { text: '思源', font: 'Source Han Sans CN 12', rgba: true,
-    fontfile: fileURLToPath(new URL(`../../fonts/SourceHanSansCN-${style}.otf`, import.meta.url)),
-  } }).png().toBuffer()
-  console.log(await hash(await sharp(svg(weight)).png().toBuffer()))
+  const font = await readFile(new URL(`../../fonts/SourceHanSansCN-${style}.otf`, import.meta.url))
+  if (GlobalFonts.register(font) === null) throw new Error('control font registration failed')
+  console.log(await hash(await sharp(convertSVGTextToPath(svg(weight))).png().toBuffer()))
 } else {
   // Prime the SVG cache before any packaged faces exist in this fresh process.
   const fallback = await hash(await sharp(svg(400)).png().toBuffer())
+  for (const face of [400, 500, 700]) {
+    await sharp(svg(face), { svg: { stylesheet: 'text { font-family: "Source Han Sans CN"; }' } }).png().toBuffer()
+    convertSVGTextToPath(svg(face))
+  }
   const hashes = await Promise.all([400, 500, 700].map(async face => hash(await rasterizeProductSvg(svg(face)))))
   console.log(JSON.stringify({ fallback, hashes }))
 }

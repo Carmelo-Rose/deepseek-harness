@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 
 it('uses the exact packaged CN faces for mixed text and ignores an SVG cached before registration', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-product-fonts-'))
@@ -13,7 +14,7 @@ it('uses the exact packaged CN faces for mixed text and ignores an SVG cached be
     await writeFile(config, '<?xml version="1.0"?><fontconfig></fontconfig>')
     const fixture = fileURLToPath(new URL('./fixtures/product-fonts.ts', import.meta.url))
     const run = (...args: string[]): string => execFileSync(process.execPath, [fixture, ...args], {
-      env: { ...process.env, FONTCONFIG_FILE: config }, encoding: 'utf8',
+      env: { ...process.env, FONTCONFIG_FILE: config, DISABLE_SYSTEM_FONTS_LOAD: '1', UV_THREADPOOL_SIZE: '1' }, encoding: 'utf8',
     }).trim()
     const result: { fallback: string; hashes: string[] } = JSON.parse(run())
     expect(new Set(result.hashes).size).toBe(3)
@@ -34,6 +35,7 @@ it('refuses unavailable or changed packaged fonts before rendering', async () =>
       vi.resetModules()
       const read = vi.fn()
       vi.doMock('node:fs/promises', () => ({ ...actual, readFile: read }))
+      read.mockResolvedValueOnce(await actual.readFile(new URL('../fonts/manifest.json', import.meta.url), 'utf8'))
       if (reason === 'missing') read.mockRejectedValueOnce(new Error('fixture missing font'))
       else read.mockResolvedValueOnce(Buffer.from('fixture altered font'))
       const { rasterizeProductSvg } = await import('../src/fonts.ts')
@@ -55,6 +57,19 @@ it('ships all font resources and the OFL with the published package', async () =
   expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1')
 })
 
+it('rejects a face that the SVG font provider cannot register', async () => {
+  const actual = await vi.importActual<typeof import('@napi-rs/canvas')>('@napi-rs/canvas')
+  try {
+    vi.resetModules()
+    vi.doMock('@napi-rs/canvas', () => ({ ...actual, GlobalFonts: { ...actual.GlobalFonts, register: () => null } }))
+    const { prepareProductFonts } = await import('../src/fonts.ts')
+    await expect(prepareProductFonts()).rejects.toThrow('cannot register packaged font: SourceHanSansCN-Regular.otf')
+  } finally {
+    vi.doUnmock('@napi-rs/canvas')
+    vi.resetModules()
+  }
+})
+
 it('accounts for every callable template and preserves each blocked raster asset', async () => {
   const inventory: { complete: boolean; templates: { id: string; blockedText: { asset: string; sha256: string }[] }[] }
     = JSON.parse(await readFile(new URL('../fonts/template-coverage.json', import.meta.url), 'utf8'))
@@ -67,5 +82,22 @@ it('accounts for every callable template and preserves each blocked raster asset
       const bytes = await readFile(new URL(`${template.id}/${asset.asset}`, templates))
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
     }
+  }
+})
+
+it('preserves translucent scrims, gradient opacity and scaled geometry during outlining', async () => {
+  const { rasterizeProductSvg } = await import('../src/fonts.ts')
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 40 40">'
+    + '<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#000" stop-opacity="0.62"/>'
+    + '<stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>'
+    + '<rect width="40" height="10" fill="#00000044"/><rect y="10" width="40" height="10" fill="#00000055" fill-opacity="0.5"/>'
+    + '<rect y="20" width="40" height="20" fill="url(#fade)"/></svg>')
+  const actual = await sharp(await rasterizeProductSvg(svg)).raw().toBuffer({ resolveWithObject: true })
+  const expected = await sharp(svg).raw().toBuffer({ resolveWithObject: true })
+  expect(actual.info).toMatchObject({ width: 80, height: 80, channels: 4 })
+  for (const y of [5, 25, 45, 65]) {
+    const offset = (y * 80 + 5) * 4
+    const alpha = actual.data[offset + 3]!
+    expect(Math.abs(alpha - expected.data[offset + 3]!)).toBeLessThanOrEqual(1)
   }
 })
