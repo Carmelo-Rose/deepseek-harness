@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import sharp from 'sharp'
+import { z } from 'zod'
 
 it('uses the exact packaged CN faces for mixed text and ignores an SVG cached before registration', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-product-fonts-'))
@@ -16,7 +17,7 @@ it('uses the exact packaged CN faces for mixed text and ignores an SVG cached be
     const run = (...args: string[]): string => execFileSync(process.execPath, [fixture, ...args], {
       env: { ...process.env, FONTCONFIG_FILE: config, DISABLE_SYSTEM_FONTS_LOAD: '1', UV_THREADPOOL_SIZE: '1' }, encoding: 'utf8',
     }).trim()
-    const result: { fallback: string; hashes: string[] } = JSON.parse(run())
+    const result = z.object({ fallback: z.string(), hashes: z.array(z.string()) }).parse(JSON.parse(run()))
     expect(new Set(result.hashes).size).toBe(3)
     expect(result.hashes).not.toContain(result.fallback)
     for (const [index, weight] of [400, 500, 700].entries()) {
@@ -39,7 +40,7 @@ it('refuses unavailable or changed packaged fonts before rendering', async () =>
       if (reason === 'missing') read.mockRejectedValueOnce(new Error('fixture missing font'))
       else read.mockResolvedValueOnce(Buffer.from('fixture altered font'))
       const { rasterizeProductSvg } = await import('../src/fonts.ts')
-      await expect(rasterizeProductSvg(Buffer.from('<svg/>')))
+      await expect(rasterizeProductSvg(Buffer.from('<svg width="10" height="10"/>')))
         .rejects.toThrow(reason === 'missing' ? 'fixture missing font' : 'packaged font checksum differs')
       vi.doUnmock('node:fs/promises')
     }
@@ -51,7 +52,7 @@ it('refuses unavailable or changed packaged fonts before rendering', async () =>
 })
 
 it('ships all font resources and the OFL with the published package', async () => {
-  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const pkg = z.object({ files: z.array(z.string()) }).parse(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')))
   expect(pkg.files).toContain('fonts/**/*')
   const license = await readFile(new URL('../fonts/LICENSE.txt', import.meta.url), 'utf8')
   expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1')
@@ -71,8 +72,9 @@ it('rejects a face that the SVG font provider cannot register', async () => {
 })
 
 it('accounts for every callable template and preserves each blocked raster asset', async () => {
-  const inventory: { complete: boolean; templates: { id: string; blockedText: { asset: string; sha256: string }[] }[] }
-    = JSON.parse(await readFile(new URL('../fonts/template-coverage.json', import.meta.url), 'utf8'))
+  const inventory = z.object({ complete: z.boolean(), templates: z.array(z.object({
+    id: z.string(), blockedText: z.array(z.object({ asset: z.string(), sha256: z.string() })),
+  })) }).parse(JSON.parse(await readFile(new URL('../fonts/template-coverage.json', import.meta.url), 'utf8')))
   const templates = new URL('../templates/', import.meta.url)
   const folders = (await readdir(templates, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name)
   expect(inventory.complete).toBe(false)

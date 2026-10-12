@@ -17,12 +17,10 @@ it('bundles the Host-emitted font module and renders with resources beside the p
   try {
     await mkdir(join(staged, 'lib', 'types'), { recursive: true })
     await cp(join(packageRoot, 'fonts'), join(staged, 'fonts'), { recursive: true })
-    await writeFile(join(staged, 'package.json'), JSON.stringify({ type: 'module', dependencies: {
-      '@napi-rs/canvas': '1.0.8', sharp: '^0.35.3', zod: '^4.4.3',
-    } }))
+    await cp(join(packageRoot, 'package.json'), join(staged, 'package.json'))
     await symlink(join(packageRoot, 'node_modules'), join(staged, 'node_modules'), 'junction')
     linked = true
-    const config = ts.readConfigFile(join(packageRoot, 'tsconfig.json'), ts.sys.readFile)
+    const config = ts.readConfigFile(join(packageRoot, 'tsconfig.json'), file => ts.sys.readFile(file))
     const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, packageRoot)
     const program = ts.createProgram([join(packageRoot, 'src', 'fonts.ts')], {
       ...parsed.options, composite: false, incremental: false,

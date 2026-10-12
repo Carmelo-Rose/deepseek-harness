@@ -9,8 +9,9 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { prepareProductFonts, rasterizeProductSvg } from './fonts.ts'
+import { assertProductXmlCharacters } from './product-svg.ts'
 import { renderParameterPage } from './parameter-page.ts'
-import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters } from './parameters.ts'
+import { EMPTY_PRODUCT_PARAMETERS, hasProductParameters, layoutProductParameters, PRODUCT_PARAMETER_FIELDS } from './parameters.ts'
 import type { ProductParameters } from './types.ts'
 import type { OverlayOptions } from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
@@ -189,6 +190,7 @@ export async function runImagesBranch(input: {
   const allSlots = activeTemplateSlots(input.template, input.parameters)
   const parameterPage = allSlots.find(slot => slot[3] === 'parameters')
   if (parameterPage !== undefined) {
+    for (const field of PRODUCT_PARAMETER_FIELDS) assertProductXmlCharacters((input.parameters ?? EMPTY_PRODUCT_PARAMETERS)[field])
     const layout = layoutProductParameters(input.parameters ?? EMPTY_PRODUCT_PARAMETERS, parameterPage[1], parameterPage[2],
       input.template.detail?.parameterPage?.alwaysPresent === true, input.template.detail?.parameterPage?.artwork?.layout)
     if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)

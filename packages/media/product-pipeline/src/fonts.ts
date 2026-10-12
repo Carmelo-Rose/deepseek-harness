@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { convertSVGTextToPath, GlobalFonts } from '@napi-rs/canvas'
 import sharp from 'sharp'
 import { z } from 'zod'
+import { prepareProductSvg } from './product-svg.ts'
 
 /** Family shared by Chinese, Latin, and numeric product copy. */
 export const PRODUCT_FONT_FAMILY = 'Source Han Sans CN'
@@ -49,8 +50,9 @@ export async function prepareProductFonts(): Promise<void> {
  * @returns PNG pixels; rejects missing or changed font resources before rendering.
  */
 export async function rasterizeProductSvg(svg: Buffer): Promise<Buffer> {
+  const validated = prepareProductSvg(svg)
   await prepareProductFonts()
-  const scoped = svg.toString('utf8').replace(/font-family=(["'])Source Han Sans CN\1/gu,
+  const scoped = validated.replace(/font-family=(["'])Source Han Sans CN\1/gu,
     `font-family="${RENDER_FONT_FAMILY}"`)
     // Skia's SVG parser needs rgba() for the templates' eight-digit hex colours.
     .replace(/(fill|stroke|stop-color)="(#[a-f\d]{6})([a-f\d]{2})"/giu,

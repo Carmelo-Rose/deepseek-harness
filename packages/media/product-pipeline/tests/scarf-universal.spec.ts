@@ -67,6 +67,15 @@ it('keeps a font-free legacy paid-page retry independent of unused font resource
   expect(result.failedSlots.map(slot => slot.slot)).toEqual(['01'])
 })
 
+it.each(['\u0000', '\u0001'])('rejects illegal operator XML characters before paid detail calls (%s)', async (character) => {
+  const root = await tempRoot('dsh-scarf-invalid-parameters-')
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => failedRun())
+  const input = await createInput(root, generate)
+  await expect(runImagesBranch({ ...input, parameters: { ...EMPTY_PRODUCT_PARAMETERS, code: `A${character}B` } }))
+    .rejects.toThrow('invalid XML character')
+  expect(generate).not.toHaveBeenCalled()
+})
+
 async function tempRoot(prefix: string): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), prefix))
   roots.push(root)

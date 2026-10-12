@@ -55,6 +55,7 @@
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "@napi-rs/canvas": "1.0.8",
+    "@xmldom/xmldom": "0.8.15",
     "fflate": "^0.8.2",
     "sharp": "^0.35.3",
     "zod": "^4.4.3"
