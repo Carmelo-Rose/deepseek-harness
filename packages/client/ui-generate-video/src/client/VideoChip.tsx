@@ -43,7 +43,11 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
 
   useEffect(() => registerSubmitInterceptor(async (request) => {
     const { active, settings } = current.current
-    if (!active) return null
+    if (request.composerFocus !== undefined && request.composerFocus.id !== VIDEO_TOOL_ID) return null
+    if (!active) {
+      return request.composerFocus?.id === VIDEO_TOOL_ID
+        ? { kind: 'error', text: t('submit.modeChanged') } : null
+    }
     if (settings.template === 'hat-reference-v1') return remake(request, request.text.trim())
     if (request.text.trim() === '') return { kind: 'error', text: t('submit.promptRequired') }
     const images = imageCount(request)

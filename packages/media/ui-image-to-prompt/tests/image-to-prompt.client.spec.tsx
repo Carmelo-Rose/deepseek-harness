@@ -11,6 +11,7 @@ import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import type {
   ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ComposerToolFocusRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/composer/tool-focus.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -28,6 +29,7 @@ const UI = '@deepseek-ai/dsh-ui-image-to-prompt/client'
 
 let root: string | undefined
 let context: Context | undefined
+let toolRow: { remove: () => void; restore: () => void } | undefined
 
 /** The composer roster the framework publishes while this chip holds the tool row. */
 const TOOLS: readonly ComposerTool[] = [{ id: 'image-to-prompt', label: '图片反推' }]
@@ -103,22 +105,28 @@ async function loadComposition(): Promise<Context> {
     name: SERVICES,
     inject: ['slots'],
     apply(ctx: Context): void {
+      const toolFocus = new ComposerToolFocusRegistry()
+      setToolFocus.mockImplementation(toolFocus.set.bind(toolFocus))
+      toolFocus.set = setToolFocus
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
+        toolFocus,
         composerToolChip: (sessionId: string) => ({
           setFocus: (id: string | null) => { setToolFocus(sessionId, id) },
           hooks: {
-            toolFocus: { getSnapshot: () => null, subscribe: () => () => undefined },
+            toolFocus: toolFocus.storeFor(SessionId(sessionId)),
             toolRoster: { getSnapshot: () => [], subscribe: () => () => undefined },
           },
         }),
       })
-      ctx.slots.register({
+      const declare = () => ctx.slots.register({
         name: 'root',
         children: {
           'conversation.input.left': { kind: 'list', scope: 'session' },
         },
       } as never, (() => null) as never)
+      const declaration = { remove: declare(), restore: () => { declaration.remove = declare() } }
+      toolRow = declaration
     },
   }
 
@@ -162,6 +170,7 @@ afterEach(async () => {
   context = undefined
   if (root !== undefined) await rm(root, { recursive: true, force: true })
   root = undefined
+  toolRow = undefined
   vi.restoreAllMocks()
 })
 
@@ -343,16 +352,80 @@ describe('real Loader composition', () => {
 
     face.setFocus('image-to-prompt')
 
-    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'image-to-prompt')
+    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
+    face.setFocus('other-tool')
+    expect(setToolFocus).toHaveBeenLastCalledWith('session-1', 'other-tool', undefined)
+    face.setFocus(null)
+    expect(setToolFocus).toHaveBeenLastCalledWith('session-1', null, undefined)
   })
 
-  it('removes the chip entry when its Loader fiber unloads', async () => {
+  it('releases its selected focus and feature when its Loader fiber unloads', async () => {
     const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    const face = (entry(ctx).inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    face.setFocus('image-to-prompt')
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBe('image-to-prompt')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('image_to_prompt')
     const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
     if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
 
     await uiEntry.fiber.dispose()
 
     expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+  })
+
+  it('preserves another entry\'s later focus and feature when its Loader fiber unloads', async () => {
+    const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    const otherSessionId = SessionId('session-2')
+    const chipEntry = entry(ctx)
+    const face = (chipEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    const otherFace = (chipEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(otherSessionId)
+    face.setFocus('image-to-prompt')
+    otherFace.setFocus('image-to-prompt')
+    ctx.conversation.toolFocus.set(sessionId, 'other-tool', { promptToolFeature: 'other_feature' })
+    const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
+    if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
+
+    await uiEntry.fiber.dispose()
+
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBe('other-tool')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('other_feature')
+    expect(ctx.conversation.toolFocus.storeFor(otherSessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(otherSessionId)).toBeUndefined()
+  })
+
+  it('releases focus on slot collapse and starts a fresh entry on redeclaration', async () => {
+    const ctx = await loadComposition()
+    if (toolRow === undefined) throw new Error('expected tool row declaration')
+    const sessionId = SessionId('session-1')
+    const firstEntry = entry(ctx)
+    const face = (firstEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    face.setFocus('image-to-prompt')
+
+    toolRow.remove()
+    await Promise.resolve()
+
+    expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+
+    toolRow.restore()
+    await Promise.resolve()
+
+    const nextEntry = entry(ctx)
+    expect(nextEntry).not.toBe(firstEntry)
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+    const nextFace = (nextEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    nextFace.setFocus('image-to-prompt')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('image_to_prompt')
+
+    toolRow.remove()
+    await Promise.resolve()
+
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
   })
 })

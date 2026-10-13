@@ -27,7 +27,7 @@ kind: "package-reference"
 
 每个 `run_code` 程序启动时会固定使用 Session 当时的工作目录。嵌套目录切换会影响后续工具调用，而运行中的程序仍保留启动目录。
 
-在任何 agent 调用工具的地方挂载 `dsh-tools`：它提供 `ctx.tools`，即每个工具插件注册进去、循环分发所经过的注册表。注册一个工具就足以让它可见——注册表会自动把其 schema 送入系统提示词组装。
+在任何 agent 调用工具的地方挂载 `dsh-tools`：它提供 `ctx.tools`，即每个工具插件注册进去、循环分发所经过的注册表。普通注册会自动把 schema 送入系统提示词组装；Host 功能注册只有被选中后才可见。
 
 ### 注册工具
 
@@ -63,6 +63,10 @@ ctx.tools.register(defineTool({
 
 统一 schema DSL 支持 `string`、`number`、`integer`、`boolean`、`null`、`array`、`object`、仅供作者使用的 `json` 与恰好匹配一个分支的 `oneOf`；`InferValue` 在 16 层容器内保留精确类型，之后加宽为 `JsonValue`。原始 JSON Schema（`JsonSchemaNode`）是与 subagent、工作流和 MCP 共享的协议级对应类型。
 
+`ctx.tools.register(definition, { feature })` 使用消费方选择的非空功能名称注册休眠的 Host 工具。功能元数据独立于模型 schema 和注册表的 `Config`；作用域内的功能注册会失败。Host 工具名称在普通注册与功能注册之间必须唯一。休眠工具不会出现在 Native schema、PTC SDK 绑定或执行查找中。
+
+用户消息通过 `source.toolFeature` 选择功能，且 `source.kind` 必须为 `'user'`。选择在收件箱领取该消息时开始，仅适用于精确的 Agent，并在续步中保留，直到所属轮次结束或其作用域释放。最后领取的用户消息生效；普通用户输入清除选择，其他上下文来源保留选择。排队中的输入在领取前不生效，子 Agent 不继承选择。未知或被全部限制的功能会使提示词组装以 `TOOL_FEATURE_UNAVAILABLE` 失败；`ctx.tools.hasFeature(feature, agent)` 可在提交输入前检查当前可用性。注销已选功能会立即移除其定义，若没有剩余获准工具，下次组装会失败。
+
 ### 配置呈现模式
 
 `mode` 配置决定模型看到什么：`native`（每个可见 schema）或 `ptc`（只有 `run_code` 加一份生成 SDK）。
@@ -82,7 +86,7 @@ ctx.tools.register(defineTool({
 
 ### 按 agent 限制工具
 
-`ctx.tools.restrict(filter)` 对单个 agent 继承的全局工具应用允许或拒绝掩码；掩码取交集，作用域注册保持可见，限制在 dispose（资源释放）时解除。`ctx.tools.get(name, scope)` 按一个作用域的视角解析工具。使用 Host 本地展示转换器的消费方如需匹配实际执行的定义，会传入发起调用的 agent。`ctx.tools.schemas(scope)` 返回可见 schema（不含 `execute` 函数）。
+`ctx.tools.restrict(filter)` 对单个 agent 继承的工具应用允许或拒绝掩码，包括已选 Host 功能；掩码取交集，作用域注册保持可见，限制在 dispose（资源释放）时解除。休眠 Host 工具名称仍可用于限制和 Native `toolOrder`，但不会公开这些工具。`ctx.tools.get(name, scope)` 按一个作用域的视角解析工具。使用 Host 本地展示转换器的消费方如需匹配实际执行的定义，会传入发起调用的 agent。`ctx.tools.schemas(scope)` 返回可见 schema（不含 `execute` 函数）。
 
 ### 对调用实施策略
 
@@ -169,11 +173,11 @@ ctx.tools.register(defineTool({
 
 #### Token 影响
 
-每次请求的固定成本与可见定义成正比。隐藏工具的限制会为该 agent 移除其全部 schema 成本。
+每次请求的固定成本与可见定义成正比。限制和休眠功能会为该 agent 移除受影响工具的全部 schema 成本。
 
 #### KV Cache 影响
 
-只要可见定义及其顺序不变，前缀就保持稳定。注册、dispose 或作用域限制可能从第一个改变的 schema token 起使复用失效。
+只要可见定义及其顺序不变，前缀就保持稳定。注册、dispose、作用域限制或领取后的功能选择可能从第一个改变的 schema token 起使复用失效。
 
 ### PTC mode schema 与系统提示词
 

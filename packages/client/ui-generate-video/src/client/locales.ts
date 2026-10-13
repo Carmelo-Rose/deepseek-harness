@@ -1,5 +1,6 @@
 /** Simplified Chinese dictionary (key-set source of truth). */
 export const zh = {
+  'submit.modeChanged': '所选工具已切换，请重新选择后发送',
   'title': '生成视频',
   'chip.label': '视频生成',
   'composer.beta': '实验',
@@ -100,6 +101,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked against the Chinese key set. */
 export const en: Record<GenerateVideoKey, string> = {
+  'submit.modeChanged': 'The selected tool changed. Select it again and resend.',
   'title': 'Generate video',
   'chip.label': 'Generate video',
   'composer.beta': 'Beta',

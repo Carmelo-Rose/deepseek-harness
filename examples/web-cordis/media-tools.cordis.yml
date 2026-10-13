@@ -1,42 +1,31 @@
-# Opt-in model-facing media tools for product deployments (Baoluo gateway
-# shared tenant patch, local demos). The shared web-app host plane keeps the
-# image-generation kernel, Image2 mode, videoGeneration Remote
-# (registerTool: false), upload/resolve services, and UI chips; it does NOT
-# put these four tools on the global tools registry. Apply this file with
-# `dsh web --patch examples/web-cordis/media-tools.cordis.yml` (or the
-# deployment's equivalent ordered patch list) after the web-app bundle.
-#
-# Image2 composer 生图 uses remote.image2 without generate_image. The video
-# composer uses remote.videoGeneration from the host row; this overlay turns
-# the model-facing generate_video tool back on and inserts the other three
-# model tools. Member role overlays may still disable rows by id.
-
-# Flip the host video row back to advertising generate_video. A patch replaces
-# the whole config object, so restate apiKeyEnv alongside registerTool.
+# Feature-scoped media tools for product deployments and local demos. Apply
+# after the web-app bundle. A prompt's toolFeature selects one tool for that
+# Agent turn; ordinary chats and sourcing requests inherit none of them.
+# Image2 and the video composer keep using their direct Remote services.
 - id: tool-generate-video
   name: '@deepseek-ai/dsh-tool-generate-video'
   config:
     apiKeyEnv: MONO_IMAGE_API_KEY
     registerTool: true
+    toolFeature: generate_video
+
+- id: tool-image-to-prompt
+  name: '@deepseek-ai/dsh-tool-image-to-prompt'
+  config:
+    toolFeature: image_to_prompt
+    apiKeyEnv: ARK_API_KEY
+
+- id: tool-video-to-prompt
+  name: '@deepseek-ai/dsh-tool-video-to-prompt'
+  config:
+    toolFeature: video_to_prompt
+    baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
+    apiKeyEnv: DASHSCOPE_API_KEY
+    supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
 
 - insert:
     - id: tool-generate-image
       name: '@deepseek-ai/dsh-tool-generate-image'
-
-    # Reverse prompting uses the latest attached image when the model omits
-    # imageUrl. The deployment owns ARK_API_KEY; calls fail before the vendor
-    # request when it is absent.
-    - id: tool-image-to-prompt
-      name: '@deepseek-ai/dsh-tool-image-to-prompt'
       config:
-        apiKeyEnv: ARK_API_KEY
-
-    # Deployment overrides can select a visual-only provider; that provider
-    # must mark audio as unanalysed. Hat remakes restore source audio locally.
-    - id: tool-video-to-prompt
-      name: '@deepseek-ai/dsh-tool-video-to-prompt'
-      config:
-        baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-        model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
-        apiKeyEnv: DASHSCOPE_API_KEY
-        supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
+        toolFeature: generate_image

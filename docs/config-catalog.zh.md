@@ -4349,6 +4349,8 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config for the `generate_image` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /**
    * Tool-call budget in milliseconds; also the tool's cooperative timeout.
    * Sized for parallel slots plus per-slot retries. Defaults to 180000.
@@ -4369,6 +4371,8 @@ export interface Config {
 ```ts config-catalog
 /** Configuration for the `generate_video` tool. */
 export interface Config {
+  /** Prompt feature that exposes the model tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** Complete vendor generation endpoint. */
   baseUrl?: string
   /** Complete vendor asynchronous-result endpoint. */
@@ -4396,8 +4400,8 @@ export interface Config {
   /**
    * When false, mount only the `videoGeneration` Remote (composer / direct jobs)
    * and leave the model-facing `generate_video` tool unregistered. Defaults to
-   * true. The shared web-app host plane sets false so the global tool catalog
-   * stays empty; product overlays that want the model tool set true.
+   * true. The Web bundle sets false for direct generation; product overlays
+   * may set true with toolFeature to require an explicit feature prompt.
    */
   registerTool?: boolean
 }
@@ -4432,6 +4436,8 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config for the `image_to_prompt` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the Ark Beijing v3 endpoint. */
   baseUrl?: string
   /**
@@ -4784,6 +4790,8 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config for the `video_to_prompt` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
   baseUrl?: string
   /**
@@ -4901,7 +4909,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:684`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:697`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */

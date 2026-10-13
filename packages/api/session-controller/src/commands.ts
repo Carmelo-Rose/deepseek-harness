@@ -11,6 +11,7 @@ import type {
 } from '@deepseek-ai/dsh-attachment'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
+import type {} from '@deepseek-ai/dsh-tools'
 import {
   ReasoningEffortId, assistantStreamChunks, createUserMessage, freezeMessage,
 } from '@deepseek-ai/dsh-llm'
@@ -320,6 +321,7 @@ export class SessionCommandController {
    * Reject empty content, then admit one prompt after Agent and attachment validation.
    * @param request - Session identity, prompt content, source metadata, and delivery mode.
    * @returns acknowledgement that the Agent accepted the prompt.
+   * @throws RemoteError when the feature is unavailable; no attachment admission or inbox mutation occurs.
    */
   async prompt(request: SessionPromptRequest): Promise<SessionPromptValue> {
     if (!hasPromptContent(request.content)) {
@@ -341,10 +343,19 @@ export class SessionCommandController {
     }
     const agent = await this.resolveAgent(request.sessionId)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
+    if (request.toolFeature !== undefined
+      && this.ctx.get('tools')?.hasFeature(request.toolFeature, agent) !== true) {
+      throw new RemoteError(
+        'session/tool-feature-unavailable',
+        'This feature is unavailable. Choose another composer tool before sending.',
+        { feature: request.toolFeature, reason: 'unavailable' },
+      )
+    }
     const source: MessageSource = {
       kind: 'user',
       rpcId: request.requestId,
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
+      ...(request.toolFeature === undefined ? {} : { toolFeature: request.toolFeature }),
     }
     const hasImage = request.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {

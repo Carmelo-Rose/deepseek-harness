@@ -33,6 +33,8 @@ Hosted feature requests are opt-in; see [the entry and deployment requirements](
 
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation. With `MONO_IMAGE_BASE_URL` configured, Web and Desktop automatically enable [Grsai maintenance monitoring](../../../docs/user/grsai-model-status.md).
 
+Select the image or video reverse-prompt mode before sending to enable only that analysis tool for the submitted Agent turn. Ordinary chat and sourcing requests receive no media model tools. Image2 and video generation use their direct services; deployments can configure feature-scoped model generation through the [media-tools overlay](../../../examples/web-cordis/media-tools.cordis.yml).
+
 ### Starting the Web GUI
 
 ```sh

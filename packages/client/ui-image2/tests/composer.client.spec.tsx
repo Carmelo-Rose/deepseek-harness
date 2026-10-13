@@ -37,6 +37,7 @@ import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
+import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts'
 import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -982,6 +983,72 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
+  it.each([null, 'image-to-prompt'])('declines an earlier %s Send when Image2 activates during reference encoding', async (initialFocus) => {
+    const store = makeStore('captured-focus-send')
+    const focus = createSnapshotStore<string | null>(initialFocus)
+    const encoded = Promise.withResolvers<string>()
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    const ordinary = vi.fn()
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+      useToolFocus: bindSnapshotSelector(focus),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    const shell = new SessionInputShell({
+      actx: {} as never,
+      composerFocus: () => ({ id: focus.getSnapshot(), direct: focus.getSnapshot() === 'image2' }),
+      promptToolFeature: () => focus.getSnapshot() === 'image-to-prompt' ? 'image_to_prompt' : undefined,
+      inputTriggers: () => ({
+        serializeReference: () => encoded.promise, track: vi.fn(),
+        lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+      }) as never,
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+      defaultSink: async (text, attachmentIds, mode, signal, projection) => {
+        const outcome = await interceptor?.(send({
+          text, attachmentIds, mode, signal, draftText: projection?.draftText ?? text,
+          references: projection?.references ?? [],
+          ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
+        }))
+        if (outcome != null) return outcome
+        ordinary(text, projection?.promptToolFeature)
+        return { kind: 'success' }
+      },
+    })
+    try {
+      shell.setDraft('@ref')
+      shell.insertReference({ source: 'reference', ref: 'reference-id', label: 'Reference', clipboardText: '@ref' },
+        { start: 0, end: 4, draftRev: shell.snapshot.draftRev })
+      shell.submit()
+      act(() => { focus.set('image2') })
+      encoded.resolve('serialized reference')
+      await vi.waitFor(() => { expect(ordinary).toHaveBeenCalledOnce() })
+      expect(ordinary).toHaveBeenCalledWith('serialized reference', initialFocus === null ? undefined : 'image_to_prompt')
+      expect(submit).not.toHaveBeenCalled()
+    } finally {
+      shell.dispose()
+      view.unmount()
+    }
+  })
+
+  it('refuses a captured Image2 Send after exit and releases its subject send marks', async () => {
+    const store = makeStore('captured-focus-exit')
+    const focus = createSnapshotStore<string | null>('image2')
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    const endSubjectSend = vi.fn()
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t, endSubjectSend,
+      useToolFocus: bindSnapshotSelector(focus),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    act(() => { focus.set(null) })
+    await expect(interceptor?.(send({ text: 'original', composerFocus: { id: 'image2', direct: true } })))
+      .resolves.toEqual({ kind: 'error', text: zh['submit.error.modeChanged'] })
+    expect(submit).not.toHaveBeenCalled()
+    expect(endSubjectSend).toHaveBeenCalledWith([], false)
+  })
+
   it('filters reference generation before the revocation effect clears the stored toggle', async () => {
     const store = makeStore('reference-revocation-send')
     store.actions.setIncludeReferenceModels(true)
@@ -2112,7 +2179,7 @@ describe('composer inject closures', () => {
     const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const set = vi.fn()
-    const registerSubmitInterceptor = vi.fn(() => () => undefined)
+    const registerSubmitInterceptor = vi.fn((_sessionId: SessionId, _interceptor: ComposerSubmitInterceptor) => () => undefined)
     const serializeDraftAttachments = vi.fn(async () => ({ attachments: [] }))
     const releaseDraftAttachment = vi.fn()
     const releaseDraftAttachments = vi.fn()
@@ -2188,6 +2255,9 @@ describe('composer inject closures', () => {
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
     expect(registerSubmitInterceptor).toHaveBeenCalled()
+    const registered = registerSubmitInterceptor.mock.calls[0]?.[1]
+    await expect(registered?.(send({ text: 'original', composerFocus: { id: 'image2', direct: true } })))
+      .resolves.toEqual({ kind: 'error', text: zh['submit.error.modeChanged'] })
     left.releaseDraftAttachment('d1')
     const request = {
       prompt: 'p',

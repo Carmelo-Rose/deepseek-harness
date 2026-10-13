@@ -217,7 +217,7 @@ export function Image2Chip({
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
       const state = stateRef.current
-      if (!state.active) return null
+      if (request.composerFocus !== undefined && request.composerFocus.id !== IMAGE2_TOOL_ID) return null
       // The chip codec marked each of these subjects "being sent" before the
       // rail-clear; the finally releases the marks whatever this attempt does.
       // Callers may omit `references` (at runtime it arrives undefined); default it here.
@@ -229,6 +229,10 @@ export function Image2Chip({
         .map(reference => reference.ref)
       let committed = false
       try {
+        if (!state.active) {
+          return request.composerFocus?.id === IMAGE2_TOOL_ID
+            ? { kind: 'error', text: t('submit.error.modeChanged') } : null
+        }
         const requestImageIds = imageAttachmentIds(request.attachmentIds)
         if (requestImageIds.length !== request.attachmentIds.length) {
           return { kind: 'error', text: t('submit.error.imagesOnly') }

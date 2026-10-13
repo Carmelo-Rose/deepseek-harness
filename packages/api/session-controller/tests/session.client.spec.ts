@@ -473,6 +473,30 @@ describe('paging', () => {
 describe('prompt and cancel errors', () => {
   const CHILD = { parentSessionId: PARENT, childSessionId: SID, mode: 'continuable' } as const
 
+  it('sends a prompt-local feature through the Session Remote and clears it on an ordinary prompt', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID)
+    await session.prompt([{ type: 'text', text: 'reverse' }], 'queue', undefined, undefined, 'image_to_prompt')
+    await session.prompt([{ type: 'text', text: 'ordinary' }], 'queue')
+    const requests = mock.log.requests('session/prompt')
+    expect(requests[0]).toMatchObject({ toolFeature: 'image_to_prompt' })
+    expect(requests[1]).not.toHaveProperty('toolFeature')
+  })
+
+  it('rejects feature selection on a subagent address without sending a Remote prompt', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID, { address: CHILD, parentAvailable: true })
+    const result = await session.prompt([{ type: 'text', text: 'reverse' }], 'queue', undefined, undefined, 'video_to_prompt')
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'session/tool-feature-unavailable',
+        details: { feature: 'video_to_prompt', reason: 'subagent-unsupported' },
+      },
+    })
+    expect(session.getSnapshot().promptError).toMatchObject({ op: 'send', error: { code: 'session/tool-feature-unavailable' } })
+    expect(mock.log.requests('subagents/prompt')).toEqual([])
+    expect(mock.log.requests('session/prompt')).toEqual([])
+  })
+
   it('routes an addressed child through non-activating history, continuation prompt, and interrupt only', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID, { address: CHILD, parentAvailable: true })
     await session.open()

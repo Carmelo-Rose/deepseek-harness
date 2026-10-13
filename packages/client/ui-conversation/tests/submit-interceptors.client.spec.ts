@@ -14,6 +14,19 @@ const request = {
 }
 
 describe('ComposerSubmitInterceptorRegistry', () => {
+  it('does not invoke an interceptor disposed while an earlier handler is pending', async () => {
+    const registry = new ComposerSubmitInterceptorRegistry()
+    const pending = Promise.withResolvers<null>()
+    const older = vi.fn(async () => ({ kind: 'success' as const }))
+    const dispose = registry.register(sessionId, older)
+    registry.register(sessionId, () => pending.promise)
+    const dispatched = registry.dispatch(request)
+    dispose()
+    pending.resolve(null)
+    await expect(dispatched).resolves.toBeNull()
+    expect(older).not.toHaveBeenCalled()
+  })
+
   it('lets the newest interceptor claim Send and skips the agent path', async () => {
     const registry = new ComposerSubmitInterceptorRegistry()
     const older = vi.fn(async () => ({ kind: 'success' as const }))

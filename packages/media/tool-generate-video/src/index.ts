@@ -106,5 +106,5 @@ export function apply(ctx: Context, config: Config): void {
       const refs = latestUserImageRefs(message === undefined ? [] : [message], 9)
       return generateVideo(ctx, resolved, args, refs, exec.signal)
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

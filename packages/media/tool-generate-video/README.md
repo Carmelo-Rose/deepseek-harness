@@ -38,6 +38,7 @@ With Session and Session Projection services mounted, the package also provides 
 
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `baseUrl` | `https://grsai.dakka.com.cn/v1/api/generate` | Complete generation endpoint. |
 | `resultUrl` | `https://grsai.dakka.com.cn/v1/api/result` | Complete asynchronous-result endpoint. |
 | `apiKey` | unset | Literal API key; overrides `apiKeyEnv`. |
@@ -47,7 +48,7 @@ With Session and Session Projection services mounted, the package also provides 
 | `timeoutMs` | `1200000` | Whole call budget. |
 | `pollIntervalMs` | `5000` | Delay between result reads. |
 | `maxVideoBytes` | `536870912` | Maximum MP4 download size. |
-| `registerTool` | `true` | Register the model-facing `generate_video` tool. `false` keeps only the `videoGeneration` Remote (the shared web-app host plane uses this so the global tool catalog stays empty). |
+| `registerTool` | `true` | Register the model-facing `generate_video` tool. `false` keeps only the `videoGeneration` Remote (the shared web-app bundle uses this to keep generation on its direct Remote path). |
 
 ```yaml
 - id: tool-generate-video
@@ -78,7 +79,7 @@ The plan checks its inlined analysis clip against the shared `maxInlineBase64Byt
 
 #### What the model sees
 
-The model sees the generated [`generate_video` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-video), including duration and reference limits.
+The model sees the generated [`generate_video` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-video), including duration and reference limits. With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 

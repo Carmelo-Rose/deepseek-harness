@@ -690,7 +690,7 @@ describe('image draft rail', () => {
     let settle!: (outcome: SubmitOutcome) => void
     sink.mockImplementationOnce(() => new Promise<SubmitOutcome>((resolve) => { settle = resolve }))
     fireEvent.keyDown(textarea, { key: 'Enter' })
-    expect(sink).toHaveBeenCalledWith('', ['draft-1'], 'queue', expect.any(AbortSignal))
+    expect(sink).toHaveBeenCalledWith('', ['draft-1'], 'queue', expect.any(AbortSignal), anySinkProjection)
     // Optimistic commit: the rail clears at submit, before the admission settles.
     expect(attachmentOwner(result.slotCalls).attachments).toEqual([])
     await act(async () => { settle({ kind: 'success' }) })
@@ -1151,7 +1151,7 @@ describe('running and lock semantics', () => {
     const { button, sink } = bench({ running: true, attachments: [attachment] })
     expect(button.getAttribute('aria-label')).toBe('排队发送')
     fireEvent.click(button)
-    expect(sink).toHaveBeenCalledWith('', ['draft-1'], 'queue', expect.any(AbortSignal))
+    expect(sink).toHaveBeenCalledWith('', ['draft-1'], 'queue', expect.any(AbortSignal), anySinkProjection)
     await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止生成') })
   })
 
@@ -1779,6 +1779,24 @@ describe('insertText (scoped event body)', () => {
 })
 
 describe('strips and variants', () => {
+  it.each([zh, en])('shows localized recovery for unavailable tool features', (dictionary) => {
+    for (const reason of ['unavailable', 'subagent-unsupported'] as const) {
+      const send = bench({
+        promptError: {
+          op: 'send',
+          error: new RemoteError('session/tool-feature-unavailable', 'internal feature diagnostic', {
+            feature: 'image_to_prompt', reason,
+          }),
+        },
+        t: makeTranslate(dictionary, commonZh),
+      })
+      expect(send.view.getByRole('alert').textContent).toBe(dictionary[
+        reason === 'unavailable' ? 'error.featureUnavailable' : 'error.featureSubagentUnsupported'
+      ])
+      send.view.unmount()
+    }
+  })
+
   it.each([zh, en])('shows localized guidance when another writer owns the Session', (dictionary) => {
     const send = bench({
       promptError: {

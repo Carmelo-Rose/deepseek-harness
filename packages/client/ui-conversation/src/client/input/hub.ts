@@ -27,6 +27,7 @@ import type { ComposerSubmitRequest } from './submit-interceptors.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
 import { readConversationDraft } from '../stores.ts'
+import type { ComposerToolFocus } from '../contract/composer-tools.ts'
 
 /** Structural command face for per-session popup resolution. */
 interface CommandFace {
@@ -41,12 +42,14 @@ interface InputTriggerServiceFace {
 
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
 interface ConversationAttachmentFace {
+  readonly toolFocus: ComposerToolFocus
   sendSession(
     session: SessionFace,
     text: string,
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal?: AbortSignal,
+    promptToolFeature?: string,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
@@ -101,6 +104,14 @@ export class InputHub implements SessionInputResolver {
     const { session, ctx: actx } = binding
     const shell = new SessionInputShell({
       actx,
+      promptToolFeature: () => this.conversation().toolFocus.promptToolFeatureFor(binding.sessionId),
+      composerFocus: () => {
+        const focus = this.conversation().toolFocus
+        return {
+          id: focus.storeFor(binding.sessionId).getSnapshot(),
+          direct: focus.modelSeatHiddenFor(binding.sessionId).getSnapshot(),
+        }
+      },
       submissionState: () => {
         const state = session.getSnapshot()
         const model = session.projections.faceOf('modelSelection').getSnapshot() as ModelSelectionProjection | undefined
@@ -243,22 +254,26 @@ export class InputHub implements SessionInputResolver {
     projection?: SinkProjection,
   ): Promise<SubmitOutcome> {
     if (text === '' && attachmentIds.length === 0) return { kind: 'success' }
-    const intercepted = await this.conversation().dispatchSubmitInterceptors({
+    const conversation = this.conversation()
+    const promptToolFeature = projection?.promptToolFeature
+    const intercepted = await conversation.dispatchSubmitInterceptors({
       sessionId,
       text,
-      // An attachment-only send carries no projection: its draft is the empty
-      // string and it has no chips, so the fallback is the honest answer.
       draftText: projection?.draftText ?? text,
       references: projection?.references ?? [],
       attachmentIds,
       mode,
       signal,
+      ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
     })
     if (intercepted !== null) {
       if (intercepted.kind === 'success') session.engage()
       return intercepted
     }
-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal)
+    if (projection?.composerFocus?.direct === true) {
+      return { kind: 'error', text: this.t('error.composerToolChanged') }
+    }
+    return conversation.sendSession(session, text, attachmentIds, mode, signal, promptToolFeature)
   }
 
   /**

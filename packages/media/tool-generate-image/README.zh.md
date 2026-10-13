@@ -38,6 +38,7 @@ kind: "package-reference"
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `timeoutMs` | `180000` | 协作式工具调用预算（毫秒），按并行槽位加重试设定；挂到 `ToolDefinition.timeoutMs`。 |
 
 ```yaml
@@ -60,7 +61,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-image)。
+模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-image)。 配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 

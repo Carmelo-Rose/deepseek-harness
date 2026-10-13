@@ -26,6 +26,8 @@ export interface ComposerToolFocusOptions {
    * model + reasoning seats do not apply while it is held. Defaults to false.
    */
   readonly hidesModelSeat?: boolean
+  /** Registered tool feature the composer attaches to prompts sent while this entry holds focus. */
+  readonly promptToolFeature?: string
 }
 
 /** Registry face composer tool plugins reach through `ctx.conversation.toolFocus`. */
@@ -34,9 +36,15 @@ export interface ComposerToolFocus {
    * Take or release this session's composer tool focus.
    * @param sessionId - the session whose composer tool row is affected.
    * @param id - the requesting entry's `conversation.input.left` id, or null to release.
-   * @param options - focus-time declarations; `hidesModelSeat` is reset whenever `id` is null.
+   * @param options - focus-time declarations; omitted declarations and null focus clear previous values.
    */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void
+  /**
+   * Release every session still focused on an entry whose input slot is withdrawn.
+   * Other entries' focus and previously captured Send selections remain unchanged.
+   * @param id - the withdrawing entry's `conversation.input.left` id.
+   */
+  release(id: string): void
   /**
    * The store InputBar subscribes to for one session.
    * @param sessionId - the session to observe.
@@ -49,6 +57,12 @@ export interface ComposerToolFocus {
    */
   modelSeatHiddenFor(sessionId: SessionId): SnapshotStore<boolean>
   /**
+   * Read the focused entry's prompt-local tool selection for a Send attempt.
+   * @param sessionId - the session submitting its prompt.
+   * @returns the feature to capture, or undefined for ordinary tools.
+   */
+  promptToolFeatureFor(sessionId: SessionId): string | undefined
+  /**
    * Drop one session's stores.
    * @param sessionId - the session being torn down.
    */
@@ -59,15 +73,25 @@ export interface ComposerToolFocus {
 export class ComposerToolFocusRegistry implements ComposerToolFocus {
   private readonly stores = new Map<SessionId, SnapshotStore<string | null>>()
   private readonly modelSeatHidden = new Map<SessionId, SnapshotStore<boolean>>()
+  private readonly promptToolFeatures = new Map<SessionId, string>()
 
   /** @inheritdoc */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void {
+    if (id === null || options?.promptToolFeature === undefined) this.promptToolFeatures.delete(sessionId)
+    else this.promptToolFeatures.set(sessionId, options.promptToolFeature)
     const hidden = id !== null && options?.hidesModelSeat === true
     const seatStore = this.modelSeatHiddenFor(sessionId)
     if (seatStore.getSnapshot() !== hidden) seatStore.set(hidden)
     const store = this.storeFor(sessionId)
     if (store.getSnapshot() === id) return
     store.set(id)
+  }
+
+  /** @inheritdoc */
+  release(id: string): void {
+    for (const [sessionId, store] of this.stores) {
+      if (store.getSnapshot() === id) this.set(sessionId, null)
+    }
   }
 
   /** @inheritdoc */
@@ -81,8 +105,14 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   }
 
   /** @inheritdoc */
+  promptToolFeatureFor(sessionId: SessionId): string | undefined {
+    return this.promptToolFeatures.get(sessionId)
+  }
+
+  /** @inheritdoc */
   forget(sessionId: SessionId): void {
     this.stores.delete(sessionId)
     this.modelSeatHidden.delete(sessionId)
+    this.promptToolFeatures.delete(sessionId)
   }
 }

@@ -33,6 +33,8 @@ kind: "package-bundle"
 
 启动 GUI、打开浏览器，然后开始与 agent（智能体）对话。flag 用于微调本次调用。配置 `MONO_IMAGE_BASE_URL` 后，Web 和 Desktop 自动启用 [Grsai 维护监控](../../../docs/user/grsai-model-status.zh.md)。
 
+提交前选择图片或视频反推模式，仅为该 Agent Turn 启用对应分析工具。普通聊天和筛款请求不带媒体模型工具。Image2 与视频生成使用直接服务；部署可通过[media-tools overlay](../../../examples/web-cordis/media-tools.cordis.yml)配置按功能启用的模型生成工具。
+
 ### 启动 Web GUI
 
 ```sh

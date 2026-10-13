@@ -15,17 +15,17 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-tools/use-this-package:
-  en: dec8e6df8cc94bc2
-  zh: e2f1f15ea7afd7b3
+  en: 026936360f594589
+  zh: d7affddd3444b9bd
 /deepseek-ai-dsh-tools/use-this-package/register-a-tool:
-  en: 9d2e6caa39c53d62
-  zh: 096a777f828c7565
+  en: 0a811217ef5e456c
+  zh: af88e3166119b74c
 /deepseek-ai-dsh-tools/use-this-package/configure-the-presentation-mode:
   en: 19a752864651fc41
   zh: 48e20c3cdc867428
 /deepseek-ai-dsh-tools/use-this-package/restrict-tools-per-agent:
-  en: c6f98b2283cc2e47
-  zh: c2cdce5d13473f15
+  en: e67a33f431f164df
+  zh: ba29860e6a9a87f9
 /deepseek-ai-dsh-tools/use-this-package/enforce-policy-on-calls:
   en: cbfe8317565ac62d
   zh: 1e71c66941e50881
@@ -63,11 +63,11 @@
   en: beda295a874b30a1
   zh: 253c4cf007c4db3f
 /deepseek-ai-dsh-tools/model-experience/normal-tool-schemas/token-effect:
-  en: d594b71ff5e4cc87
-  zh: dcec1ea0dd2a0fa6
+  en: db75057ba76df1c3
+  zh: 8952520dd712ee2a
 /deepseek-ai-dsh-tools/model-experience/normal-tool-schemas/kv-cache-effect:
-  en: 7c5e75964e020b2c
-  zh: d50d0402d15232d9
+  en: 31c522318576b893
+  zh: 4d2cfb666962a919
 /deepseek-ai-dsh-tools/model-experience/ptc-mode-schema-and-system-prompt:
   en: eaefd7303f22977d
   zh: 9c425f9501128224

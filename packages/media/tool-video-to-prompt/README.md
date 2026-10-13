@@ -51,6 +51,7 @@ Base64 inflates a payload by roughly `1.37×` (a module constant, `BASE64_OVERHE
 
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. |
 | `apiKey` | omitted | Literal video-analysis API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
 | `apiKeyEnv` | `VIDEO_VISION_API_KEY` | Environment variable holding the video-analysis API key. |
@@ -85,7 +86,7 @@ Pointing `baseUrl` and `model` at another OpenAI-compatible gateway is a one-lin
 
 #### What the model sees
 
-The model sees the generated [`video_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-video-to-prompt).
+The model sees the generated [`video_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-video-to-prompt). With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 

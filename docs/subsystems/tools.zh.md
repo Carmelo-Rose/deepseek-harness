@@ -6,6 +6,18 @@
 
 源码：[`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index.ts) · [`packages/core/tools/src/schema.ts`](../../packages/core/tools/src/schema.ts) · [`packages/core/tools/src/presentation.ts`](../../packages/core/tools/src/presentation.ts)
 
+## 按请求启用工具
+
+`ToolRuntime.register()` 将宿主注册元数据与模型 schema 分开接收。功能注册保持休眠，直到被取出执行的用户消息选择对应功能。选择归属于一个 Agent Turn，遵循最后一条被取出的用户消息，不会传给委派的子 Agent。继承的限制仍然生效。[注册表 README](../../packages/core/tools/README.zh.md)定义可见性、执行拒绝与卸载行为。
+
+```ts type-equiv
+/** Host registration metadata controlling when a tool becomes visible and callable. */
+interface ToolRegistrationOptions {
+  /** Nonempty feature selected by claimed user-source metadata; valid only for unscoped registrations. */
+  readonly feature?: string
+}
+```
+
 ## `ToolDefinition` — 一个已注册的工具
 
 由一个 `ToolSchema`（面向模型的字段）、必需的规范输出声明、`execute` 函数、仅供宿主使用的调度器元数据、可选的最终内容回调和可选 UI 展示函数组成。注册表持有这些定义，循环通过它们分派调用。注册表的 `schemas()` 通过显式允许列表构建面向模型的 `ToolSchema[]`；`output`/`execute`/`projectContent`/`finalizeContent`/`timeoutMs`/`isConcurrencySafe`/`presentCall`/`presentResult` 绝不能泄漏到模型请求中。
@@ -522,15 +534,29 @@ Tool registry and execution pipeline. Scoped registrations shadow globals; one v
 presentAs(mode: ToolPresentationMode): () => void
 
 /**
- * Register globally or in the calling agent scope. Scoped tools shadow
- * globals; duplicates within one layer and the reserved `run_code` name fail.
+ * Register globally or in the calling agent scope. Feature registrations
+ * require an unscoped context and remain dormant until claimed user input
+ * selects that feature for its exact agent. Scoped tools shadow host tools;
+ * duplicate host names across ordinary/features and reserved `run_code` fail.
  * @param definition - tool schema, execution, and optional finalization/presentation callbacks.
+ * @param options - optional host-only feature metadata; feature names must be nonempty.
  * @returns the exact disposer that unregisters the tool.
  */
-register(definition: ToolDefinition): () => void
+register(definition: ToolDefinition, options: ToolRegistrationOptions = {}): () => void
 
 /**
- * Restrict global tools for the calling agent scope. Empty filters, unknown
+ * Check live host feature availability without activating it. At least one
+ * definition must survive all inherited allow/deny masks for the target agent.
+ * Selection is exact-agent and never inherited by children.
+ * @param feature - the registration feature to inspect.
+ * @param agent - target agent whose inherited restrictions apply; omitted checks the host.
+ * @returns whether any registered host tool in the feature is permitted.
+ */
+hasFeature(feature: string, agent?: Agent): boolean
+
+/**
+ * Restrict inherited tools for the calling agent scope, including dormant
+ * host feature names. Empty filters, unknown
  * names, scope-local names, and reserved transport names fail. Restrictions
  * intersect; scoped registrations remain visible.
  * @param filter - global-tool mask: `allow` (keep only) and/or `deny` (remove).
@@ -595,7 +621,7 @@ executionMode(exec: ToolExecutionInput): ToolExecutionMode
 async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>
 ```
 
-Types: [ScopeKey](scope.zh.md)
+Types: [Agent](core.zh.md) · [ScopeKey](scope.zh.md)
 
 Source: [`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index.ts)
 
@@ -607,16 +633,18 @@ Source: [`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index
 
 #### `tools/change` — emit
 
-A tool was registered or unregistered, or a scoped restriction changed (the available tool set changed — possibly for one scope only). An UNFILTERED registry-subject notification, deliberately not scope-filtered dispatch: a global change concerns every agent's next assembly, so a scoped listener subscribing here sees every change, not just its own scope's.
+A tool was registered or unregistered, a scoped restriction changed, or a claimed user feature selection changed (the available tool set changed — possibly for one scope only). An UNFILTERED registry-subject notification, deliberately not scope-filtered dispatch: a global change concerns every agent's next assembly, so a scoped listener subscribing here sees every change, not just its own scope's. Feature-selection observer failures are reported and contained; claimed input and durable turn closure cannot be rolled back.
 
 ```ts cordis-catalog
 /**
- * A tool was registered or unregistered, or a scoped restriction changed
+ * A tool was registered or unregistered, a scoped restriction changed,
+ * or a claimed user feature selection changed
  * (the available tool set changed — possibly for one scope only). An
  * UNFILTERED registry-subject notification, deliberately not scope-filtered
  * dispatch: a global change concerns every agent's next assembly, so a
  * scoped listener subscribing here sees every change, not just its own
- * scope's.
+ * scope's. Feature-selection observer failures are reported and contained;
+ * claimed input and durable turn closure cannot be rolled back.
  * @mode emit
  */
 'tools/change'(): void

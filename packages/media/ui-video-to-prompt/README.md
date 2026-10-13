@@ -28,6 +28,8 @@ Give Web users a one-click path from a video to `video_to_prompt`. Selecting **R
 
 Mount the Host tool and this browser package in the same Web composition; `dsh-web-app` does this by default.
 
+While this chip holds focus, Send records `video_to_prompt` as the prompt tool feature, enabling its registered Host tool for that turn; an unavailable Host feature rejects visibly. Switching or exiting clears this declaration for later sends. Slot declaration removal and plugin unload release any session focus still held by this entry and clear its feature; a session that has since switched to another entry keeps that entry's focus and feature.
+
 ### When to choose it
 
 Choose this package when a Web composition exposes `video_to_prompt` and should offer an explicit composer shortcut. The chip only prepares the user message, so a composition without the Host tool must omit it rather than present an action that cannot complete.
@@ -59,11 +61,11 @@ The client entry registers locale dictionaries and one `conversation.input.left`
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the ordinary composer draft that the user may send; `dsh-tool-video-to-prompt` owns the tool schema and result.
+Indirectly, through the user request it prepares and the `video_to_prompt` tool that owns the model-facing schema and result.
 
 #### KV Cache effect
 
-None until the user sends the draft, at which point the ordinary user message appends to the request history.
+Send appends the user request and makes this feature's tools visible for the turn. Providers that record tool changes may append their additions and, in a later request after the turn ends, removals; prefix reuse follows the [tool runtime](../../core/tools/README.md#model-experience) and [provider's tool conversation mode](../../llm/llm/README.md#model-experience).
 
 ## Known Limitations and Deferred Work
 

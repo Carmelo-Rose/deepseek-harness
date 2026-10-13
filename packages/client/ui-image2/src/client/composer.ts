@@ -556,40 +556,55 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.remote.$on('grsai-model-status/changed', () => { readModelStatus() }))
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left',
-    id: IMAGE2_TOOL_ID,
-    locale: NS,
-    // The tool row names this entry in menus that do not mount it (overflow,
-    // and the focused chip's tool switch), so the label is required.
-    label: () => t('chip.label'),
-    store: image2Store,
-    inject: (sessionId: SessionId) => ({
-      hooks: {
-        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
-        toolRoster,
-        savedTemplates,
-        modelStatus,
-      },
-      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-        ctx.conversation.resolveImage(sessionId, ref, variant),
-      setFocus: (id: string | null) => { focusImage2(sessionId, id) },
-      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
-      setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
-        ctx.conversation.attachmentPresentation.set(sessionId, presentation)
-      },
-      registerSubmitInterceptor: (
-        interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
-      ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
-      releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
-      imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
-        ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
-      setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
-      dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
-      submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
-      endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
-    }),
-  }, Image2Chip))
+  ctx.slots.inject('conversation.input.left', () => {
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left',
+      id: IMAGE2_TOOL_ID,
+      locale: NS,
+      // The tool row names this entry in menus that do not mount it (overflow,
+      // and the focused chip's tool switch), so the label is required.
+      label: () => t('chip.label'),
+      store: image2Store,
+      inject: (sessionId: SessionId) => ({
+        hooks: {
+          toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+          toolRoster,
+          savedTemplates,
+          modelStatus,
+        },
+        loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+          ctx.conversation.resolveImage(sessionId, ref, variant),
+        setFocus: (id: string | null) => { focusImage2(sessionId, id) },
+        setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+        setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
+          ctx.conversation.attachmentPresentation.set(sessionId, presentation)
+        },
+        registerSubmitInterceptor: (
+          interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
+        ) => ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
+          if (request.composerFocus?.id === IMAGE2_TOOL_ID
+            && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== IMAGE2_TOOL_ID) {
+            const refs = request.references.filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
+              .map(reference => reference.ref)
+            endSubjectSend(sessionId, refs, false)
+            return { kind: 'error', text: t('submit.error.modeChanged') }
+          }
+          return interceptor(request)
+        }),
+        releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
+        imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
+          ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
+        setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
+        dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
+        submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
+        endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
+      }),
+    }, Image2Chip)
+    return () => {
+      unregister()
+      ctx.conversation.toolFocus.release(IMAGE2_TOOL_ID)
+    }
+  })
 
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',

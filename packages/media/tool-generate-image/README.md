@@ -38,6 +38,7 @@ Give the model the `generate_image` tool: one call turns its prompt, aspect rati
 
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `timeoutMs` | `180000` | Cooperative tool-call budget (ms), sized for parallel slots plus per-slot retries; attached as `ToolDefinition.timeoutMs`. |
 
 ```yaml
@@ -60,7 +61,7 @@ Give the model the `generate_image` tool: one call turns its prompt, aspect rati
 
 #### What the model sees
 
-The model sees the generated [`generate_image` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-image).
+The model sees the generated [`generate_image` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-generate-image). With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 

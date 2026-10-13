@@ -98,15 +98,9 @@
       config:
         maxNoteBytes: 8192
 
-    # Image generation over the MONO_IMAGE vendor: shared kernel + Image2 mode.
-    # Model-facing generate_image / generate_video / image_to_prompt /
-    # video_to_prompt stay off the host tools registry (global catalog must stay
-    # empty after presets). Product deployments that need those tools apply
-    # examples/web-cordis/media-tools.cordis.yml (or an equivalent Baoluo
-    # gateway shared patch). Image2 composer jobs use remote.image2; the video
-    # composer uses remote.videoGeneration from the row below with
-    # registerTool: false. Without MONO_IMAGE_BASE_URL / MONO_IMAGE_API_KEY the
-    # composition still loads and the first generation call fails loud.
+    # Image2 and video composer jobs use shared Remote services. Reverse tools
+    # become visible only for prompts sent from their selected composer mode;
+    # ordinary sessions and delegated agents receive no media model tools.
     - id: image-generation
       name: '@deepseek-ai/dsh-image-generation'
       config:
@@ -129,15 +123,29 @@
     - id: image2-mode
       name: '@deepseek-ai/dsh-image2-mode'
 
-    # MiniMax H3 short-video Remote for the composer UI. registerTool: false
-    # keeps generate_video out of the global catalog; the media-tools overlay
-    # flips it on when a deployment wants the model-facing tool. The API key
-    # intentionally reuses the image-generation deployment secret.
+    # MiniMax H3 Remote shares the image-generation deployment secret.
     - id: tool-generate-video
       name: '@deepseek-ai/dsh-tool-generate-video'
       config:
         apiKeyEnv: MONO_IMAGE_API_KEY
         registerTool: false
+
+    - id: tool-image-to-prompt
+      name: '@deepseek-ai/dsh-tool-image-to-prompt'
+      config:
+        toolFeature: image_to_prompt
+        apiKeyEnv: ARK_API_KEY
+
+    # The analysis service also supplies video reference remakes; its model
+    # tool remains dormant until a video reverse-prompt request is claimed.
+    - id: tool-video-to-prompt
+      name: '@deepseek-ai/dsh-tool-video-to-prompt'
+      config:
+        toolFeature: video_to_prompt
+        baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+        model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
+        apiKeyEnv: DASHSCOPE_API_KEY
+        supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
 
     # Object storage for a video too large to inline. DashScope caps a base64
     # video at 10MB while accepting 2GB behind a URL, so this seam is what makes

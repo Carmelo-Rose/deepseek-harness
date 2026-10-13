@@ -1,0 +1,6 @@
+// @vitest-environment jsdom
+import { directToolLifecycleTests } from '../../ui-conversation/tests/direct-tool-lifecycle.ts'
+import { apply } from '../src/client/index.ts'
+import { VIDEO_TOOL_ID } from '../src/client/settings.ts'
+
+directToolLifecycleTests(apply, VIDEO_TOOL_ID)

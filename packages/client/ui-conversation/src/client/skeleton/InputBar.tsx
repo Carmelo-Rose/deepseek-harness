@@ -121,6 +121,11 @@ export const InputBar = memo(function InputBar({
       showToast(t('error.sessionInUse'))
       return
     }
+    if (error.code === 'session/tool-feature-unavailable') {
+      showToast(t(error.details.reason === 'subagent-unsupported'
+        ? 'error.featureSubagentUnsupported' : 'error.featureUnavailable'))
+      return
+    }
     showToast(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
       ? attachmentErrorText(t, error.details.reason, imageLimits)
       : `${error.message} (${error.code})`)

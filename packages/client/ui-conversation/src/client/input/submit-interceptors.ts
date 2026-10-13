@@ -27,8 +27,18 @@ export interface ComposerSubmitReference {
   readonly serializedText: string
 }
 
+/** Composer-tool routing captured synchronously when Send starts. */
+export interface ComposerSubmitFocus {
+  /** Focused composer entry, or null for ordinary chat. */
+  readonly id: string | null
+  /** Whether the entry owns a direct submit path and requires an interceptor. */
+  readonly direct: boolean
+}
+
 /** One Send attempt the default sink is about to deliver. */
 export interface ComposerSubmitRequest {
+  /** Send-time focus; production always supplies it. Omission retains legacy caller routing. */
+  readonly composerFocus?: ComposerSubmitFocus
   readonly sessionId: SessionId
   /** The text the agent path would send: every chip already serialized. */
   readonly text: string
@@ -90,6 +100,7 @@ export class ComposerSubmitInterceptorRegistry implements SubmitInterceptorRegis
     const interceptors = this.bySession.get(request.sessionId)
     if (interceptors === undefined) return null
     for (const interceptor of interceptors) {
+      if (this.bySession.get(request.sessionId)?.includes(interceptor) !== true) continue
       const handled = await interceptor(request)
       if (handled !== null) return handled
     }

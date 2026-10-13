@@ -216,6 +216,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'session/writer-held': { readonly sessionId: SessionId }
     'session/agent-busy': { readonly reason: string }
     'session/invalid-time-zone': { readonly value: string }
+    'session/tool-feature-unavailable': {
+      readonly feature: string
+      readonly reason: 'unavailable' | 'subagent-unsupported'
+    }
     'session/workspace-attach-failed': { readonly sessionId: SessionId; readonly workspaceId: string }
     'agent-preset/conflict': {
       readonly sessionId: SessionId
@@ -344,6 +348,8 @@ export interface SessionPromptRequest {
   /** At least one non-whitespace text part or attachment. */
   readonly content: readonly PromptContentPart[]
   readonly clientTimeZone?: string
+  /** Registered tool feature selected for this prompt's turn; omission selects ordinary tools. */
+  readonly toolFeature?: string
 }
 
 /** Receipt after one prompt enters the target Agent inbox. */
@@ -414,8 +420,8 @@ export type SessionRequestId = Branded<'session-request-id'>
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
-    /** Browser prompt correlation and optional Host-validated time zone. */
-    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string }
+    /** Browser prompt correlation, Host-validated time zone, and prompt-local tool selection. */
+    'user-rpc': { kind: 'user'; rpcId: SessionRequestId; clientTimeZone?: string; toolFeature?: string }
   }
 }
 

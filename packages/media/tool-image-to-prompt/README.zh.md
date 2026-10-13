@@ -38,6 +38,7 @@ kind: "package-reference"
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI 兼容的视觉端点基础 URL；会自动追加 `/chat/completions`。 |
 | `apiKey` | 省略 | 字面量视觉 API key。非空值优先于 `apiKeyEnv`；否则读取 `$apiKeyEnv`，其为空时会在请求厂商前失败。 |
 | `apiKeyEnv` | `VISION_API_KEY` | 存放视觉 API key 的环境变量名。 |
@@ -62,7 +63,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-模型会看到生成的 [`image_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-image-to-prompt)。
+模型会看到生成的 [`image_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-image-to-prompt)。配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 

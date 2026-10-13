@@ -38,6 +38,7 @@ kind: "package-reference"
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `baseUrl` | `https://grsai.dakka.com.cn/v1/api/generate` | 完整生成端点。 |
 | `resultUrl` | `https://grsai.dakka.com.cn/v1/api/result` | 完整异步结果端点。 |
 | `apiKey` | 未设置 | 字面 API key；优先于 `apiKeyEnv`。 |
@@ -47,7 +48,7 @@ kind: "package-reference"
 | `timeoutMs` | `1200000` | 整次调用预算。 |
 | `pollIntervalMs` | `5000` | 两次结果读取之间的等待时间。 |
 | `maxVideoBytes` | `536870912` | MP4 下载字节上限。 |
-| `registerTool` | `true` | 是否注册面向模型的 `generate_video` 工具。`false` 时只保留 `videoGeneration` Remote（共享 web-app 宿主面用此值，使全局工具目录保持为空）。 |
+| `registerTool` | `true` | 是否注册面向模型的 `generate_video` 工具。`false` 时只保留 `videoGeneration` Remote（共享 web-app bundle 使用此值，使生成保留在直接 Remote 路径上）。 |
 
 ```yaml
 - id: tool-generate-video
@@ -78,7 +79,7 @@ Grsai 同步生图请求超过连接超时时，可在 Web Host 环境中设置 
 
 #### 模型看到什么
 
-模型看到生成的 [`generate_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-video)，其中包含时长与参考素材上限。
+模型看到生成的 [`generate_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-video)，其中包含时长与参考素材上限。 配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 

@@ -43,6 +43,42 @@ function chip(shell: SessionInputShell): void {
 }
 
 describe('reference submission', () => {
+  it.each(['image_to_prompt', undefined])('retains the Send-time tool selection through a deferred reference codec: %s', async (initialFeature) => {
+    let feature = initialFeature
+    const encoded = Promise.withResolvers<string>()
+    const serializeReference = vi.fn(() => encoded.promise)
+    const sink = vi.fn(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
+    const inputTriggers = {
+      serializeReference,
+      track: vi.fn(),
+      lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+    } as unknown as InputTriggerController
+    const shell = new SessionInputShell({
+      actx: {} as Context,
+      promptToolFeature: () => feature,
+      composerFocus: () => ({ id: feature === undefined ? null : 'image-to-prompt', direct: false }),
+      inputTriggers: () => inputTriggers,
+      defaultSink: sink,
+      commandAttachments,
+    })
+    try {
+      chip(shell)
+      shell.submit()
+      expect(serializeReference).toHaveBeenCalledOnce()
+      feature = 'video_to_prompt'
+      encoded.resolve(mention)
+      await vi.waitFor(() => {
+        expect(sink).toHaveBeenCalledWith(mention, [], 'queue', expect.any(AbortSignal),
+          expect.objectContaining({
+            promptToolFeature: initialFeature,
+            composerFocus: { id: initialFeature === undefined ? null : 'image-to-prompt', direct: false },
+          }))
+      })
+    } finally {
+      shell.dispose()
+    }
+  })
+
   it('mirrors canonical reference text so a persisted draft remains resolvable after remount', async () => {
     const mirror = vi.fn()
     const first = new SessionInputShell({
