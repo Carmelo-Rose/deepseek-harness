@@ -9,6 +9,9 @@ const PLAN_NEXT_ACTION_EN = 'describe your task to generate plan'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'error.composerToolChanged': '所选工具已切换或不可用，请重新选择后发送',
+  'error.featureUnavailable': '当前功能不可用，请选择其他工具后发送',
+  'error.featureSubagentUnsupported': '此功能不支持子代理，请在普通对话中使用',
   'shortcut.newline': '换行',
   'shortcut.complementary': '使用互补的 Queue／Steer 方式',
   'shortcut.slash': '打开命令菜单',
@@ -422,6 +425,9 @@ export type ConversationKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'error.composerToolChanged': 'The selected tool changed or is unavailable. Select it again and resend.',
+  'error.featureUnavailable': 'This feature is unavailable. Choose another tool before sending.',
+  'error.featureSubagentUnsupported': 'Use this feature in an ordinary conversation.',
   'shortcut.newline': 'New line',
   'shortcut.complementary': 'Use the complementary Queue / Steer action',
   'shortcut.slash': 'Open command menu',

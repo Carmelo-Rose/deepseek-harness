@@ -33,6 +33,8 @@ declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     /** Tool availability changes supplied by the tool registry. */
     'tool-registry': { kind: 'tool-registry' }
+    /** User input selecting a host-registered tool feature for its claimed turn. */
+    'tool-feature': { kind: 'user'; toolFeature: string }
   }
 }
 
@@ -199,12 +201,14 @@ declare module '@deepseek-ai/cordis' {
      */
     'tools/result'(this: Scoped<ToolRuntime>, exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): undefined
     /**
-     * A tool was registered or unregistered, or a scoped restriction changed
+     * A tool was registered or unregistered, a scoped restriction changed,
+     * or a claimed user feature selection changed
      * (the available tool set changed — possibly for one scope only). An
      * UNFILTERED registry-subject notification, deliberately not scope-filtered
      * dispatch: a global change concerns every agent's next assembly, so a
      * scoped listener subscribing here sees every change, not just its own
-     * scope's.
+     * scope's. Feature-selection observer failures are reported and contained;
+     * claimed input and durable turn closure cannot be rolled back.
      * @mode emit
      */
     'tools/change'(): void
@@ -535,6 +539,15 @@ export class ToolNotFoundError extends HarnessError {
   }
 }
 
+/** A claimed user input selected a feature with no permitted live host tools. */
+export class ToolFeatureUnavailableError extends HarnessError {
+  /** @param feature - the selected host feature with no permitted live definition. */
+  constructor(feature: string) {
+    super(`tool feature "${feature}" is unavailable; enable its tool plugin and permit its tools for this agent`, 'TOOL_FEATURE_UNAVAILABLE')
+    this.name = 'ToolFeatureUnavailableError'
+  }
+}
+
 /** Thrown when a tool body or post-policy value violates its declared output. */
 export class ToolOutputError extends HarnessError {
   /** Schema/value violations in validation order. */
@@ -714,6 +727,25 @@ export interface ToolRestriction {
   readonly deny?: readonly string[]
 }
 
+/** Host registration metadata controlling when a tool becomes visible and callable. */
+export interface ToolRegistrationOptions {
+  /** Nonempty feature selected by claimed user-source metadata; valid only for unscoped registrations. */
+  readonly feature?: string
+}
+
+/** One dormant host capability and its selecting feature. */
+interface FeatureTool {
+  readonly feature: string
+  readonly definition: ToolDefinition
+}
+
+/** Exact-agent selection retained until its owning turn closes or user input replaces it. */
+interface ToolFeatureSelection {
+  readonly agent: Agent
+  readonly feature: string
+  readonly turn: number
+}
+
 /** One restriction compiled at registration for repeated live-global lookup. */
 interface CompiledToolRestriction {
   readonly allow?: ReadonlySet<string>
@@ -743,8 +775,10 @@ export type ToolGuard = (execution: Readonly<ToolExecution>) => string | undefin
 /** One scope's complete tool-registry contribution. */
 class ToolLayer implements ScopeLayer {
   readonly tools: NamedEntries<ToolDefinition>
+  readonly featureTools: NamedEntries<FeatureTool>
   readonly restrictions = new AnonymousEntries<CompiledToolRestriction>()
   readonly guards = new AnonymousEntries<ToolGuard>()
+  private readonly duplicateError: (name: string) => Error
   /**
    * Presentation this scope's agent declared for itself, shadowing the
    * deployment default. One cell rather than an entry table: two answers to
@@ -753,14 +787,26 @@ class ToolLayer implements ScopeLayer {
   mode: ToolPresentationMode | undefined
 
   constructor(scope: ScopeKey | undefined) {
-    this.tools = new NamedEntries(name => new Error(scope === undefined
+    const duplicateError = (name: string): Error => new Error(scope === undefined
       ? `tool "${name}" is already registered (for a per-agent variant, register through that agent's \`agent.ctx\` instead)`
-      : `tool "${name}" is already registered in this scope`))
+      : `tool "${name}" is already registered in this scope`)
+    this.duplicateError = duplicateError
+    this.tools = new NamedEntries(duplicateError)
+    this.featureTools = new NamedEntries(duplicateError)
+  }
+
+  /** Insert one name shared by ordinary and dormant definitions in this layer. */
+  insert(definition: ToolDefinition, feature: string | undefined): () => void {
+    const name = definition.name
+    if (this.tools.has(name) || this.featureTools.has(name)) throw this.duplicateError(name)
+    return feature === undefined
+      ? this.tools.insert(name, definition)
+      : this.featureTools.insert(name, { feature, definition })
   }
 
   /** Whether every contribution table in this aggregate layer is empty. */
   isEmpty(): boolean {
-    return this.tools.isEmpty() && this.restrictions.isEmpty() && this.guards.isEmpty()
+    return this.tools.isEmpty() && this.featureTools.isEmpty() && this.restrictions.isEmpty() && this.guards.isEmpty()
       && this.mode === undefined
   }
 
@@ -840,6 +886,8 @@ export class ToolRuntime extends Service {
   private contentFinalizers = new WeakMap<ToolRunContext, ToolDefinition['finalizeContent']>()
   /** Execution-prepared content installed before post-execute policy. */
   private contentProjectors = new WeakMap<ToolRunContext, ToolDefinition['projectContent']>()
+  private readonly featureSelections = new Map<ScopeKey, ToolFeatureSelection>()
+  private readonly featureOwners = new WeakSet<Agent>()
   private readonly layers = new ScopedLayers(
     scope => new ToolLayer(scope),
     () => { this.ctx.emit('tools/change') },
@@ -861,10 +909,55 @@ export class ToolRuntime extends Service {
     // optional-input type for direct (non-Loader) construction in tests.
     this.defaultMode = config.mode ?? 'native'
     this.maxParallelSubCalls = resolveMaxParallelSubCalls(config.maxParallelSubCalls)
+    ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
+      if (message.source.kind !== 'user') return
+      const feature = 'toolFeature' in message.source ? message.source.toolFeature : undefined
+      if (feature === undefined) {
+        this.updateFeatureSelection(agent)
+        return
+      }
+      if (!this.featureOwners.has(agent)) {
+        agent.ctx.effect(() => () => {
+          this.updateFeatureSelection(agent)
+          this.featureOwners.delete(agent)
+        })
+        this.featureOwners.add(agent)
+      }
+      this.updateFeatureSelection(agent, { agent, feature, turn })
+    })
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'turn/end') return
+      for (const selection of this.featureSelections.values()) {
+        if (selection.agent.session === session && selection.turn === event.data.turn) {
+          this.updateFeatureSelection(selection.agent)
+        }
+      }
+    })
+    ctx.on('agent/disposed', ({ agent }) => { this.updateFeatureSelection(agent) })
     ctx.systemPrompt.tools(context => this.wireSchemas(context.scope))
     if (this.defaultMode !== 'native') {
       ctx.systemPrompt.section(this.collapseSection())
       ctx.systemPrompt.section(this.sdkSection())
+    }
+  }
+
+  /** Claim and cleanup mutations cannot roll back; change observers must not interrupt their committed state. */
+  private updateFeatureSelection(agent: Agent, selection?: ToolFeatureSelection): void {
+    const previous = this.featureSelections.get(agent)
+    if (selection === undefined) this.featureSelections.delete(agent)
+    else this.featureSelections.set(agent, selection)
+    if (previous?.feature === selection?.feature) return
+    const reportFailure = (error: unknown): void => {
+      this.ctx.logger.warn(`agent "${agent.id}": tools/change observer failed: ${errorMessage(error)}`)
+    }
+    const callbacks = this.ctx.events.dispatch('emit', ['tools/change'])
+    for (const callback of callbacks) {
+      try {
+        const returned: unknown = callback()
+        void Promise.resolve(returned).catch(reportFailure)
+      } catch (error: unknown) {
+        reportFailure(error)
+      }
     }
   }
 
@@ -1025,6 +1118,10 @@ export class ToolRuntime extends Service {
    * Restrictions do not make known tools invalid, but a mode collapse does.
    */
   private wireSchemas(scope?: ScopeKey): ToolProviderResult {
+    const selection = scope === undefined ? undefined : this.featureSelections.get(scope)
+    if (selection !== undefined && !this.hasFeature(selection.feature, selection.agent)) {
+      throw new ToolFeatureUnavailableError(selection.feature)
+    }
     const view = this.view(scope)
     const mode = this.modeFor(scope)
     if (mode === 'native') {
@@ -1071,13 +1168,23 @@ export class ToolRuntime extends Service {
   }
 
   /**
-   * Register globally or in the calling agent scope. Scoped tools shadow
-   * globals; duplicates within one layer and the reserved `run_code` name fail.
+   * Register globally or in the calling agent scope. Feature registrations
+   * require an unscoped context and remain dormant until claimed user input
+   * selects that feature for its exact agent. Scoped tools shadow host tools;
+   * duplicate host names across ordinary/features and reserved `run_code` fail.
    * @param definition - tool schema, execution, and optional finalization/presentation callbacks.
+   * @param options - optional host-only feature metadata; feature names must be nonempty.
    * @returns the exact disposer that unregisters the tool.
    */
-  register(definition: ToolDefinition): () => void {
+  register(definition: ToolDefinition, options: ToolRegistrationOptions = {}): () => void {
     const name = definition.name
+    const feature = options.feature
+    if (feature !== undefined) {
+      if (feature.trim().length === 0) throw new Error(`tool "${name}" feature must be nonempty`)
+      if (scopeOf(this.ctx) !== undefined) {
+        throw new Error(`tool "${name}" feature registration requires an unscoped host context`)
+      }
+    }
     const output = (definition as Partial<ToolDefinition>).output
     if (output === undefined || typeof output !== 'object'
       || typeof output.render !== 'function'
@@ -1098,13 +1205,30 @@ export class ToolRuntime extends Service {
     }
     return this.layers.effect(
       this.ctx,
-      layer => layer.tools.insert(name, definition),
+      layer => layer.insert(definition, feature),
       { label: 'tools.register()' },
     )
   }
 
   /**
-   * Restrict global tools for the calling agent scope. Empty filters, unknown
+   * Check live host feature availability without activating it. At least one
+   * definition must survive all inherited allow/deny masks for the target agent.
+   * Selection is exact-agent and never inherited by children.
+   * @param feature - the registration feature to inspect.
+   * @param agent - target agent whose inherited restrictions apply; omitted checks the host.
+   * @returns whether any registered host tool in the feature is permitted.
+   */
+  hasFeature(feature: string, agent?: Agent): boolean {
+    const layers = this.layers.chainLayers(agent)
+    for (const [name, entry] of this.layers.global.featureTools.entries()) {
+      if (entry.feature === feature && layers.every(layer => layer.admits(name))) return true
+    }
+    return false
+  }
+
+  /**
+   * Restrict inherited tools for the calling agent scope, including dormant
+   * host feature names. Empty filters, unknown
    * names, scope-local names, and reserved transport names fail. Restrictions
    * intersect; scoped registrations remain visible.
    * @param filter - global-tool mask: `allow` (keep only) and/or `deny` (remove).
@@ -1201,13 +1325,17 @@ export class ToolRuntime extends Service {
     // Inherited surface, nearest ancestor last: a nearer scope's same-name
     // entry shadows a farther one, and the global layer is the farthest.
     const inherited = new Map<string, ToolDefinition>(this.layers.global.tools.entries())
+    const selection = scope === undefined ? undefined : this.featureSelections.get(scope)
+    for (const [name, entry] of this.layers.global.featureTools.entries()) {
+      if (entry.feature === selection?.feature) inherited.set(name, entry.definition)
+    }
     for (const layer of layers) {
       if (layer === own) continue
       for (const [name, definition] of layer.tools.entries()) inherited.set(name, definition)
     }
     const visible = new Map<string, ToolDefinition>()
-    const knownNames = new Set<string>()
-    const restrictableNames = new Set<string>()
+    const knownNames = new Set(this.layers.global.featureTools.keys())
+    const restrictableNames = new Set(this.layers.global.featureTools.keys())
     for (const [name, definition] of inherited) {
       knownNames.add(name)
       restrictableNames.add(name)

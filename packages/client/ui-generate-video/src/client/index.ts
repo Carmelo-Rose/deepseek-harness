@@ -39,7 +39,13 @@ export function apply(ctx: Context): void {
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },
       setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
       registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
-        ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
+        ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
+          if (request.composerFocus?.id === VIDEO_TOOL_ID
+            && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== VIDEO_TOOL_ID) {
+            return { kind: 'error', text: t('submit.modeChanged') }
+          }
+          return interceptor(request)
+        }),
       imageCount: (request: ComposerSubmitRequest) =>
         ctx.conversation.resolveDraftAttachments(request.attachmentIds).filter(item => item.kind === 'image').length,
       send: async (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'images'>, includeImages: boolean) => {

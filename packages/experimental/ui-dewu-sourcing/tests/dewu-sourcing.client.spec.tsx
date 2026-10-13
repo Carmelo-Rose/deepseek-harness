@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
-import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { DewuSourcingChip, type DewuSourcingChipProps } from '../src/client/DewuSourcingChip.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -69,6 +71,34 @@ const chipSeats: Omit<DewuSourcingChipProps, 'inputActions' | 'useInput' | 'useT
 
 afterEach(() => { cleanup() })
 
+function validatorBench(initialFocus: string | null) {
+  let interceptor: ComposerSubmitInterceptor | undefined
+  const props: DewuSourcingChipProps = {
+    ...chipSeats,
+    inputActions,
+    useInput: hookOf(inputState('')),
+    useToolFocus: hookOf(initialFocus),
+    setFocus: () => {},
+    registerSubmitInterceptor: (registered) => { interceptor = registered; return () => {} },
+  }
+  const view = render(<DewuSourcingChip {...props} />)
+  return {
+    focus: (next: string | null) => { view.rerender(<DewuSourcingChip {...props} useToolFocus={hookOf(next)} />) },
+    validate: (request: ComposerSubmitRequest) => {
+      if (interceptor === undefined) throw new Error('sourcing validator is not mounted')
+      return interceptor(request)
+    },
+  }
+}
+
+function sendRequest(overrides: Partial<ComposerSubmitRequest> = {}): ComposerSubmitRequest {
+  return {
+    sessionId: chipSeats.sessionId, text: '', draftText: '', references: [], attachmentIds: [],
+    mode: 'queue', signal: new AbortController().signal,
+    ...overrides,
+  }
+}
+
 describe('parseDewuSourcingSources', () => {
   it('classifies, canonicalizes, and deduplicates mixed 1688 URLs', () => {
     const result = parseDewuSourcingSources([
@@ -90,6 +120,45 @@ describe('parseDewuSourcingSources', () => {
 })
 
 describe('DewuSourcingChip', () => {
+  it.each([null, 'image-to-prompt', 'video-to-prompt'])(
+    'does not validate an earlier %s request after sourcing gains focus', async (initialFocus) => {
+      const bench = validatorBench(initialFocus)
+      const request = sendRequest({
+        text: 'reverse this attachment', attachmentIds: ['image' as ComposerSubmitRequest['attachmentIds'][number]],
+        composerFocus: { id: initialFocus, direct: false },
+      })
+      bench.focus('dewu-sourcing')
+      await expect(bench.validate(request)).resolves.toBeNull()
+    },
+  )
+
+  it.each([null, 'image-to-prompt', 'image2'])(
+    'validates the original sourcing text after focus moves to %s', async (nextFocus) => {
+      const bench = validatorBench('dewu-sourcing')
+      const captured = { id: 'dewu-sourcing', direct: false }
+      const valid = 'https://detail.1688.com/offer/123.html'
+      const requests = [
+        { input: { text: 'no sources' }, expected: { kind: 'error', text: zh['submit.noSources'] } },
+        { input: { text: `${valid}\nhttps://example.com/item` }, expected: { kind: 'error', text: zh['submit.invalidUrls'] } },
+        { input: { text: valid, attachmentIds: ['file' as ComposerSubmitRequest['attachmentIds'][number]] },
+          expected: { kind: 'error', text: zh['submit.attachments'] } },
+        { input: { text: valid }, expected: null },
+      ].map(({ input, expected }) => ({ request: sendRequest({ ...input, composerFocus: captured }), expected }))
+      bench.focus(nextFocus)
+      for (const { request, expected } of requests) {
+        await expect(bench.validate(request)).resolves.toEqual(expected)
+      }
+    },
+  )
+
+  it('retains active-mode validation for callers that omit focus capture', async () => {
+    const bench = validatorBench('dewu-sourcing')
+    const request = sendRequest({ text: 'no sources' })
+    await expect(bench.validate(request)).resolves.toEqual({ kind: 'error', text: zh['submit.noSources'] })
+    bench.focus(null)
+    await expect(bench.validate(request)).resolves.toBeNull()
+  })
+
   it('focuses, supplies a placeholder, summarizes sources, and writes an editable instruction', async () => {
     const setDraft = vi.fn()
     const setPlaceholder = vi.fn()

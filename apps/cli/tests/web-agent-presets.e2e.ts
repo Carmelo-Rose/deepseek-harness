@@ -29,6 +29,9 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-compaction-basic'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-tool-generate-video'
+import type {} from '@deepseek-ai/dsh-tool-video-to-prompt'
+import type {} from '@deepseek-ai/dsh-product-pipeline'
 // Type-only: resolves `ctx.get('sessionProjections')` and `ctx.get('tokenMeter')`.
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-token-meter'
@@ -45,6 +48,12 @@ const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-clau
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 const MINIMAL_PROMPT = 'You are a helpful software engineer assistant.'
+const MEDIA_TOOL_NAMES = ['generate_image', 'generate_video', 'image_to_prompt', 'video_to_prompt'] as const
+const MEDIA_OVERLAY_CASES = [
+  { label: 'media-tools', overlays: ['media-tools'], generation: true, product: false },
+  { label: 'product-pipeline', overlays: ['product-pipeline'], generation: false, product: true },
+  { label: 'media-tools + product-pipeline', overlays: ['media-tools', 'product-pipeline'], generation: true, product: true },
+] as const
 const MINIMAL_BASH_DESCRIPTION = `Run commands in a bash shell
 * When invoking this tool, the contents of the "command" parameter does NOT need to be XML-escaped.
 * Network access depends on the task environment. Prefer configured mirrors/proxies when they are available.
@@ -126,12 +135,14 @@ async function bootWeb(
   await mkdir(profileDir, { recursive: true })
   if (surface === 'desktop') createPluginProfile(profileDir)
   else if (profileBundles === undefined) initProfile(profileDir, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
-  // Product Bundles are installed into the Profile, not the dsh app. Model
+  // Opt-in product packages are installed into the Profile. Model
   // pnpm's package link for only the selected products; their own production
   // dependencies resolve from the linked workspace packages, while shared
   // peers still resolve through the installation fallback above.
+  const profilePackageNames: string[] = []
   for (const packageDir of profilePackages) {
     const manifest = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8')) as { name: string }
+    profilePackageNames.push(manifest.name)
     const link = join(profileDir, 'node_modules', manifest.name)
     await mkdir(dirname(link), { recursive: true })
     await symlink(packageDir, link, 'junction')
@@ -162,7 +173,11 @@ async function bootWeb(
   await mkdir(fixtureDir, { recursive: true })
   await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: fixtureName, version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
   await writeFile(join(fixtureDir, 'cordis.patch.yml'), JSON.stringify(overrides))
-  const manifest = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
+  const manifest = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>
+    dsh: { profile: { bundles: string[] } }
+  }
+  for (const packageName of profilePackageNames) (manifest.dependencies ??= {})[packageName] = 'workspace:*'
   manifest.dsh.profile.bundles.push(fixtureName)
   await writeFile(join(profileDir, 'package.json'), JSON.stringify(manifest))
   const resolution = await createRuntimeResolution({ installAnchor: INSTALL_ANCHOR, home, profile })
@@ -204,6 +219,34 @@ describe('the shipped Web composition', () => {
   it('exposes only the directory tool in the global layer', () => {
     // Directory selection is global; action tools belong to their Agent presets.
     expect(toolNames(ctx)).toEqual(['working_directory'])
+    expect(ctx.tools.hasFeature('image_to_prompt')).toBe(true)
+    expect(ctx.tools.hasFeature('video_to_prompt')).toBe(true)
+    expect(ctx.tools.hasFeature('generate_image')).toBe(false)
+    expect(ctx.tools.hasFeature('generate_video')).toBe(false)
+    expect(ctx.get('videoPromptAnalysis')).toBeDefined()
+    expect(ctx.get('videoGeneration')).toBeDefined()
+  })
+
+  it('keeps reverse features dormant in ordinary standard and minimal Sessions', async () => {
+    for (const preset of ['standard', 'minimal']) {
+      const handle = await ctx.agents.create({
+        sessionId: SessionId(`preset-dormant-media-${preset}`),
+        setup: owner => ctx.agentPresets.mount(owner, preset).then(() => undefined),
+      })
+      try {
+        const visible = toolNames(ctx, handle.agent)
+        for (const name of MEDIA_TOOL_NAMES) {
+          expect(visible).not.toContain(name)
+          expect(ctx.tools.get(name, handle.agent)).toBeUndefined()
+        }
+        expect(ctx.tools.hasFeature('image_to_prompt', handle.agent)).toBe(true)
+        expect(ctx.tools.hasFeature('video_to_prompt', handle.agent)).toBe(true)
+        expect(ctx.tools.hasFeature('generate_image', handle.agent)).toBe(false)
+        expect(ctx.tools.hasFeature('generate_video', handle.agent)).toBe(false)
+      } finally {
+        await handle.dispose()
+      }
+    }
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -526,6 +569,129 @@ describe('the shipped Web composition', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
 
     expect(await Promise.all(WEB_PATCHES.map(file => readFile(file, 'utf8')))).toEqual(before)
+  })
+})
+
+describe('feature-scoped media deployment overlays', () => {
+  function patchesFor(overlays: readonly string[]): PatchOptions[] {
+    return overlays.flatMap(overlay => loadOverlayPatches('dsh-media-overlays-test',
+      join(REPO_ROOT, 'examples/web-cordis', `${overlay}.cordis.yml`)))
+  }
+
+  function composedRows(overlays: readonly string[]) {
+    return composeEntries([
+      loadOverlayPatches('dsh-media-overlays-test', BASE_PATCH),
+      webPatches('dsh-media-overlays-test'), patchesFor(overlays),
+    ])
+  }
+
+  it.each(MEDIA_OVERLAY_CASES)('composes $label without duplicate ids or ordinary media registration', ({ overlays, generation, product }) => {
+    const rows = composedRows(overlays)
+    const ids = rows.flatMap(row => row.id === undefined ? [] : [row.id])
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const name of ['image_to_prompt', 'video_to_prompt']) {
+      const matches = rows.filter(row => row.id === `tool-${name.replaceAll('_', '-')}`)
+      expect(matches).toHaveLength(1)
+      expect(matches[0]?.config).toMatchObject({ toolFeature: name })
+    }
+    const video = rows.filter(row => row.id === 'tool-generate-video')
+    expect(video).toHaveLength(1)
+    expect(video[0]?.config).toMatchObject(generation
+      ? { registerTool: true, toolFeature: 'generate_video' }
+      : { registerTool: false })
+    const image = rows.filter(row => row.id === 'tool-generate-image')
+    expect(image).toHaveLength(generation ? 1 : 0)
+    if (generation) expect(image[0]?.config).toMatchObject({ toolFeature: 'generate_image' })
+    expect(rows.filter(row => row.id === 'product-pipeline')).toHaveLength(product ? 1 : 0)
+    if (product) {
+      expect(rows.find(row => row.id === 'tool-jobs')?.disabled).toBe(false)
+      expect(rows.find(row => row.id === 'tool-video-to-prompt')?.config).toMatchObject({ model: 'doubao-seed-2.0-lite' })
+    }
+  })
+
+  it.each(MEDIA_OVERLAY_CASES)('boots $label with shared media providers and dormant model tools', async ({ overlays, generation, product }) => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-media-overlays-'))
+    const owned: { context?: Context } = {}
+    onTestFinished(async () => {
+      await owned.context?.fiber.dispose()
+      await rm(home, { recursive: true, force: true })
+    })
+    const rows = composedRows(overlays)
+    const configFor = (id: string): Record<string, unknown> =>
+      (rows.find(row => row.id === id)?.config ?? {}) as Record<string, unknown>
+    const extra: PatchOptions[] = [
+      ...patchesFor(overlays),
+      // A deployment may configure a periodic vendor-status poll. This test
+      // owns no network operations; all capability/service rows stay enabled.
+      { id: 'grsai-model-status', disabled: true },
+    ]
+    if (product) {
+      const sourceRoot = join(home, 'source')
+      const detailRoot = join(home, 'output')
+      const dewuRoot = join(home, 'dewu-bridge')
+      const aliRoot = join(home, 'ali-bridge')
+      await Promise.all([sourceRoot, detailRoot, dewuRoot, aliRoot].map(root => mkdir(root, { recursive: true })))
+      extra.push(
+        { id: 'product-pipeline', config: {
+          ...configFor('product-pipeline'), sourceRoot, detailRoot,
+          angleReferenceRoot: join(home, 'angle-references'),
+        } },
+        { id: 'tool-dewu-bridge', config: {
+          ...configFor('tool-dewu-bridge'), bridgeRoot: dewuRoot, inboxDir: join(dewuRoot, 'inbox'),
+        } },
+        { id: 'tool-dewu-sourcing', config: {
+          ...configFor('tool-dewu-sourcing'), aliBridgeRoot: aliRoot, reportRoot: join(home, 'reports'),
+          autoStartChrome: false, chromeStartTask: '', dewu: { bridgeRoot: dewuRoot },
+        } },
+        { id: 'tool-luopan', config: { ...configFor('tool-luopan'), dbPath: join(home, 'compass.db') } },
+      )
+    }
+    const productPackages = product ? [
+      'packages/media/product-pipeline', 'packages/media/tool-product-pipeline', 'packages/media/ui-product-pipeline',
+      'packages/experimental/ui-dewu-sourcing', 'packages/experimental/tool-dewu-bridge',
+      'packages/experimental/tool-dewu-sourcing', 'packages/experimental/tool-luopan', 'packages/experimental/ui-tool-luopan',
+    ].map(relative => join(REPO_ROOT, relative)) : []
+    const overlayCtx = await bootWeb(home, extra, productPackages)
+    owned.context = overlayCtx
+    const tools = overlayCtx.tools
+    expect(overlayCtx.get('videoPromptAnalysis')).toBeDefined()
+    expect(overlayCtx.get('videoGeneration')).toBeDefined()
+    expect(tools.hasFeature('image_to_prompt')).toBe(true)
+    expect(tools.hasFeature('video_to_prompt')).toBe(true)
+    expect(tools.hasFeature('generate_image')).toBe(generation)
+    expect(tools.hasFeature('generate_video')).toBe(generation)
+    for (const name of MEDIA_TOOL_NAMES) {
+      expect(tools.get(name)).toBeUndefined()
+      expect(toolNames(overlayCtx)).not.toContain(name)
+    }
+    if (product) {
+      expect(overlayCtx.get('productPipeline')).toBeDefined()
+      expect(toolNames(overlayCtx)).toEqual(expect.arrayContaining(['alibaba_catalog', 'dewu_sourcing_run', 'product_set']))
+    }
+    for (const preset of ['standard', 'minimal']) {
+      const activeCtx = overlayCtx
+      const handle = await activeCtx.agents.create({
+        sessionId: SessionId(`overlay-dormant-${preset}-${randomUUID()}`),
+        setup: owner => activeCtx.agentPresets.mount(owner, preset).then(() => undefined),
+      })
+      try {
+        for (const name of MEDIA_TOOL_NAMES) {
+          expect(activeCtx.tools.get(name, handle.agent)).toBeUndefined()
+          expect(toolNames(activeCtx, handle.agent)).not.toContain(name)
+        }
+        expect(activeCtx.tools.hasFeature('image_to_prompt', handle.agent)).toBe(true)
+        expect(activeCtx.tools.hasFeature('video_to_prompt', handle.agent)).toBe(true)
+        expect(activeCtx.tools.hasFeature('generate_image', handle.agent)).toBe(generation)
+        expect(activeCtx.tools.hasFeature('generate_video', handle.agent)).toBe(generation)
+        const result = await activeCtx.tools.execute({
+          callId: ToolCallId('overlay-dormant-media'), name: 'image_to_prompt', arguments: {},
+          signal: new AbortController().signal, agent: handle.agent,
+        })
+        expect(result).toMatchObject({ isError: true, error: { info: { code: 'UNKNOWN_TOOL' } } })
+      } finally {
+        await handle.dispose()
+      }
+    }
   })
 })
 

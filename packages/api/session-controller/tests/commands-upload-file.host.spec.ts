@@ -125,6 +125,73 @@ function promptRequest(content: Parameters<SessionCommandController['prompt']>[0
 }
 
 describe('Session file uploads', () => {
+  it.each(['missing-service', 'missing-feature'] as const)(
+    'rejects an unavailable prompt feature before model and attachment admission: %s',
+    async (availability) => {
+      const { ctx, controller, uploads, followup, saveImages } = await uploadHarness()
+      const hasFeature = vi.fn(() => false)
+      if (availability === 'missing-feature') ctx.provide('tools', { hasFeature } as never)
+      const resolveModel = vi.spyOn(ctx.llm, 'resolveModelInfo')
+      const resolveReceipt = vi.spyOn(uploads, 'resolve')
+      const admit = vi.spyOn(ctx.attachments, 'admitPromptContent')
+      await expect(controller.prompt({
+        ...promptRequest([
+          { type: 'image', mediaType: 'image/png', data: 'AAAA' },
+          { type: 'file', receiptId: 'missing' as FileUploadReceiptId },
+        ]),
+        toolFeature: 'image_to_prompt',
+      })).rejects.toMatchObject({
+        code: 'session/tool-feature-unavailable',
+        details: { feature: 'image_to_prompt', reason: 'unavailable' },
+      })
+      expect(resolveModel).not.toHaveBeenCalled()
+      expect(resolveReceipt).not.toHaveBeenCalled()
+      expect(admit).not.toHaveBeenCalled()
+      expect(saveImages).not.toHaveBeenCalled()
+      expect(followup).not.toHaveBeenCalled()
+    },
+  )
+
+  it('preserves prompt feature metadata across queue edits, steering, durable admission, and retries', async () => {
+    const { ctx, controller, agent, followup } = await uploadHarness()
+    const hasFeature = vi.fn(() => true)
+    ctx.provide('tools', { hasFeature } as never)
+    const steer = vi.spyOn(agent, 'steer')
+    followup.mockImplementationOnce((message: UserMessage) => { agent.inbox.append('next-turn', message) })
+    const request = { ...promptRequest([{ type: 'text', text: 'reverse image' }]), toolFeature: 'image_to_prompt' }
+    await expect(controller.prompt(request)).resolves.toEqual({ accepted: true })
+    expect(hasFeature).toHaveBeenCalledWith('image_to_prompt', agent)
+    const queued = agent.inbox.nextTurn[0]!
+    expect(queued.source).toEqual({ kind: 'user', rpcId: request.requestId, toolFeature: 'image_to_prompt' })
+    await controller.updateQueue({
+      sessionId: SESSION, itemId: queued.id,
+      action: { kind: 'edit', content: [{ type: 'text', text: 'changed wording' }] },
+    })
+    expect(agent.inbox.nextTurn[0]!.source).toEqual(queued.source)
+    Object.assign(agent, { status: 'running' })
+    await controller.updateQueue({ sessionId: SESSION, itemId: queued.id, action: { kind: 'steer' } })
+    expect(steer).toHaveBeenCalledWith(expect.objectContaining({ source: queued.source }))
+    const admitted = agent.session.append('user/message', queued, { surfaceOp: 'append' })
+    hasFeature.mockReturnValue(false)
+    await expect(controller.prompt({ ...request, toolFeature: 'video_to_prompt' })).resolves.toEqual({ accepted: true })
+    expect(hasFeature).toHaveBeenCalledOnce()
+    expect(followup).toHaveBeenCalledOnce()
+    expect(admitted).toMatchObject({ data: { source: queued.source } })
+  })
+
+  it('attaches a feature to an immediate steering prompt', async () => {
+    const { ctx, controller, agent } = await uploadHarness()
+    ctx.provide('tools', { hasFeature: () => true } as never)
+    const steer = vi.spyOn(agent, 'steer')
+    await controller.prompt({
+      ...promptRequest([{ type: 'text', text: 'reverse video' }]), mode: 'steer',
+      clientTimeZone: 'Asia/Shanghai', toolFeature: 'video_to_prompt',
+    })
+    expect(steer).toHaveBeenCalledWith(expect.objectContaining({
+      source: { kind: 'user', rpcId: 'req-1', clientTimeZone: 'Asia/Shanghai', toolFeature: 'video_to_prompt' },
+    }))
+  })
+
   it('registers an HTTP route bound to the upload service', async () => {
     const { uploadRoute } = await uploadHarness()
     await expect(uploadRoute(new Request('http://host/upload')))

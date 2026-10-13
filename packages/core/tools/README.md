@@ -27,7 +27,7 @@ Use `dsh-tools` to expose typed capabilities to models, validate calls, enforce 
 
 Each `run_code` program captures the Session's current working directory when it starts. A nested directory change affects subsequent tool calls, while the running program keeps its initial directory.
 
-Mount `dsh-tools` wherever agents call tools: it provides `ctx.tools`, the registry every tool plugin registers into and the loop dispatches through. Registering a tool is enough to make it visible — the registry feeds its schemas into the system-prompt assembly automatically.
+Mount `dsh-tools` wherever agents call tools: it provides `ctx.tools`, the registry every tool plugin registers into and the loop dispatches through. Ordinary registrations feed their schemas into system-prompt assembly automatically; host feature registrations become visible only when selected.
 
 ### Register a tool
 
@@ -63,6 +63,10 @@ ctx.tools.register(defineTool({
 
 The unified schema DSL supports `string`, `number`, `integer`, `boolean`, `null`, `array`, `object`, author-only `json`, and exact-one `oneOf`; `InferValue` preserves exact types through 16 container levels before widening to `JsonValue`. A raw JSON Schema (`JsonSchemaNode`) is the wire-level counterpart shared with subagents, workflows, and MCP.
 
+`ctx.tools.register(definition, { feature })` registers a dormant host tool under a nonempty feature name chosen by its consumer. Feature metadata is separate from the model schema and the registry's `Config`; scoped feature registrations fail. Host tool names must remain unique across ordinary and feature registrations. Dormant tools are absent from Native schemas, PTC SDK bindings, and execution lookup.
+
+A user message selects a feature through `source.toolFeature` with `source.kind: 'user'`. Selection begins when the inbox claims that message, applies only to the exact Agent, and lasts through continuation until its turn ends or its scope is disposed. The last claimed user message wins; ordinary user input clears selection, while other context sources preserve it. Queued input has no effect until claimed, and child Agents receive no inherited selection. Unknown or fully restricted features fail prompt assembly with `TOOL_FEATURE_UNAVAILABLE`; `ctx.tools.hasFeature(feature, agent)` checks live availability before submitting input. Unregistering a selected feature removes its definitions immediately and makes the next assembly fail if none remain permitted.
+
 ### Configure the presentation mode
 
 The `mode` config decides what the model sees: `native` (every visible schema) or `ptc` (only `run_code` plus a generated SDK).
@@ -82,7 +86,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 ### Restrict tools per agent
 
-`ctx.tools.restrict(filter)` applies an allow or deny mask to the global tools one agent inherits; masks intersect, scoped registrations stay visible, and the restriction lifts when disposed. `ctx.tools.get(name, scope)` resolves a tool as one scope sees it. A Host-local presenter consumer passes the calling agent when it must match the definition that executed. `ctx.tools.schemas(scope)` returns the visible schemas without the `execute` functions.
+`ctx.tools.restrict(filter)` applies an allow or deny mask to the tools one agent inherits, including selected host features; masks intersect, scoped registrations stay visible, and the restriction lifts when disposed. Dormant host tool names remain valid in restrictions and Native `toolOrder` without exposing those tools. `ctx.tools.get(name, scope)` resolves a tool as one scope sees it. A Host-local presenter consumer passes the calling agent when it must match the definition that executed. `ctx.tools.schemas(scope)` returns the visible schemas without the `execute` functions.
 
 ### Enforce policy on calls
 
@@ -169,11 +173,11 @@ In normal mode the model sees each visible definition's exact name, description,
 
 #### Token effect
 
-Fixed per-request cost proportional to the visible definitions. Restrictions that hide tools remove their entire schema cost for that agent.
+Fixed per-request cost proportional to the visible definitions. Restrictions and dormant features remove the affected tools' entire schema cost for that agent.
 
 #### KV Cache effect
 
-Prefix-stable while visible definitions and their order are unchanged. Registration, disposal, or scoped restriction may invalidate reuse from the first changed schema token.
+Prefix-stable while visible definitions and their order are unchanged. Registration, disposal, scoped restrictions, or claimed feature selection may invalidate reuse from the first changed schema token.
 
 ### PTC mode schema and system prompt
 

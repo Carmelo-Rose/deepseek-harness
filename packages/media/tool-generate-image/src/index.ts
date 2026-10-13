@@ -55,6 +55,8 @@ export const TOOL_DEFAULT_VARIANTS: VariantCount = 1
 
 /** Plugin config for the `generate_image` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /**
    * Tool-call budget in milliseconds; also the tool's cooperative timeout.
    * Sized for parallel slots plus per-slot retries. Defaults to 180000.
@@ -64,11 +66,13 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose this tool; omission registers normally.'),
   timeoutMs: z.number().default(180_000).description('Tool-call budget in milliseconds, sized for parallel slots plus per-slot retries.'),
 })
 
 /** Config after schemastery applies the field default. */
 type ResolvedConfig = {
+  toolFeature?: string
   timeoutMs: number
 }
 
@@ -334,5 +338,5 @@ export function apply(ctx: Context, config: Config): void {
       await policy?.consume(GENERATE_IMAGE_CHARGES, images.length)
       return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

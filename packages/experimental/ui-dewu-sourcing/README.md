@@ -25,7 +25,7 @@ No runtime invariant companion is published; the package owns two disposable bro
 
 Mount the package in a Web client beside `@deepseek-ai/dsh-experimental-tool-dewu-sourcing`. The example composition at [`examples/web-cordis/product-pipeline.cordis.yml`](../../../examples/web-cordis/product-pipeline.cordis.yml) includes both.
 
-The focused chip accepts any number of editable lines. URLs whose host is `1688.com` or a subdomain are shop or catalog sources unless their path ends in `/offer/<numeric-id>.html`; those detail URLs are canonicalized and deduplicated by offer id. Other HTTP URLs remain visible in the draft and appear as unsupported in the source menu.
+The focused chip accepts any number of editable lines. URLs whose host is `1688.com` or a subdomain are shop or catalog sources unless their path ends in `/offer/<numeric-id>.html`; those detail URLs are canonicalized and deduplicated by offer id. Other HTTP URLs remain visible in the draft and appear as unsupported in the source menu. Validation uses the mode captured at Send and the submitted text: entering sourcing later does not validate an earlier chat or reverse-prompt request, and leaving it does not skip validation of an already submitted sourcing request.
 
 After the Agent calls `alibaba_catalog` without a category, its durable category metadata renders a card that offers the returned categories. Choosing one reveals 3, 5, 10, and 20 product choices; **Start sourcing** writes and sends one ordinary follow-up message. The card never invokes a Host tool from the browser. Direct-product URLs stay on the normal sourcing path and do not need a category choice.
 

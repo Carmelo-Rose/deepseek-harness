@@ -13,6 +13,7 @@ import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ArbitrateKey, ArbitrateOutcome, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
+import type { ComposerSubmitFocus } from './submit-interceptors.ts'
 
 /** Attachment payload passed to a claimed command submission. */
 export type SubmitAttachment =
@@ -306,6 +307,10 @@ export interface InputState {
  * promise bounded.
  */
 export interface SubmitAttempt {
+  /** Tool feature captured when Send starts; undefined selects ordinary tools for this attempt. */
+  readonly promptToolFeature?: string | undefined
+  /** Send-time composer routing, including an explicit ordinary focus when captured. */
+  readonly composerFocus?: ComposerSubmitFocus | undefined
   readonly seq: number
   readonly signal: AbortSignal
   /** Clipboard-projection draft captured before an optimistic default-send commit. */
@@ -327,7 +332,14 @@ export type InputEvent =
   /** The editor applied a claim-token replacement: enter claimed. */
   | { readonly type: 'claim'; readonly claim: CommandClaim }
   /** Enter submission with the current clipboard projection. */
-  | { readonly type: 'enter'; readonly mode: InputSubmitMode; readonly draft: string; readonly submission?: MessageSubmission }
+  | {
+    readonly type: 'enter'
+    readonly mode: InputSubmitMode
+    readonly draft: string
+    readonly submission?: MessageSubmission
+    readonly promptToolFeature?: string | undefined
+    readonly composerFocus?: ComposerSubmitFocus | undefined
+  }
   | { readonly type: 'adjudicated'; readonly attempt: SubmitAttempt; readonly outcome: PickOutcome }
   | { readonly type: 'adjudication-failed'; readonly attempt: SubmitAttempt; readonly message: string }
   /** Settlement carries the live clipboard projection for suffix-retention and claim re-entry decisions. */

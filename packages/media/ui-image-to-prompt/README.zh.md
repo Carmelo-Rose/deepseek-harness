@@ -27,6 +27,8 @@ kind: "package-reference"
 
 在同一个 Web 组合中挂载 Host 工具与此浏览器包；`dsh-web-app` 默认这样做。
 
+此 chip 持有焦点时，发送会把 `image_to_prompt` 记录为提示词工具功能，使其已注册的 Host 工具在该轮次可用；Host 功能不可用时会明确拒绝。切换或退出会为后续发送清除这一声明。槽位声明移除或插件卸载时，此入口会释放仍由它持有的会话焦点并清除功能声明；已经切换到另一个入口的会话保留那个入口的焦点与功能声明。
+
 ### 何时选择
 
 当 Web 组合公开 `image_to_prompt` 且需要显式的输入框快捷入口时选择此包。该 chip 仅准备用户消息，因此没有 Host 工具的组合必须省略它，不能展示无法完成的操作。
@@ -57,11 +59,11 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接地，经由用户可能发送的普通输入框草稿；工具 schema 和结果由 `dsh-tool-image-to-prompt` 持有。
+间接通过它准备的用户请求与持有模型可见 schema 和结果的 `image_to_prompt` 工具影响模型。
 
 #### KV 缓存影响
 
-在用户发送草稿前没有影响；发送后普通用户消息会追加到请求历史。
+发送会追加用户请求，并使该功能的工具在本轮次可见。记录工具变化的 provider 可能追加工具添加记录，并在轮次结束后的后续请求中追加移除记录；前缀复用遵循[工具运行时](../../core/tools/README.zh.md#model-experience)和 [provider 的工具对话模式](../../llm/llm/README.zh.md#model-experience)。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办事项

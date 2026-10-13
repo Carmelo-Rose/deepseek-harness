@@ -3,6 +3,29 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerToolFocusRegistry } from '../src/client/composer/tool-focus.ts'
 
 describe('ComposerToolFocusRegistry', () => {
+  it('captures one session feature and clears it when focus changes or ends', () => {
+    const registry = new ComposerToolFocusRegistry()
+    const a = 'a' as SessionId
+    const b = 'b' as SessionId
+    const observed = vi.fn(() => registry.promptToolFeatureFor(a))
+    registry.storeFor(a).subscribe(observed)
+
+    registry.set(a, 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
+    registry.set(b, 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+    expect(observed).toHaveLastReturnedWith('image_to_prompt')
+    expect(registry.promptToolFeatureFor(b)).toBe('video_to_prompt')
+    registry.set(a, 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+    expect(observed).toHaveLastReturnedWith('video_to_prompt')
+    registry.set(a, 'image2')
+    expect(observed).toHaveLastReturnedWith(undefined)
+    registry.set(a, 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
+    registry.set(a, null, { promptToolFeature: 'image_to_prompt' })
+    expect(registry.promptToolFeatureFor(a)).toBeUndefined()
+    expect(registry.promptToolFeatureFor(b)).toBe('video_to_prompt')
+    registry.forget(b)
+    expect(registry.promptToolFeatureFor(b)).toBeUndefined()
+  })
+
   it('keeps focus and model-seat visibility in per-session stores', () => {
     const registry = new ComposerToolFocusRegistry()
     const a = 'a' as SessionId

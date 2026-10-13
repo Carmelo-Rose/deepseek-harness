@@ -42,6 +42,8 @@
     "apps/web/tests/code-card-layout.e2e.ts",
     "apps/web/tests/code-language.snapshot.ts",
     "apps/web/tests/scaffold.ts",
+    "apps/web/tests/media-tool-isolation.snapshot.ts",
+    "apps/web/tests/media-tool-feature-composer.e2e.ts",
     "apps/web/tests/luopan-report.e2e.ts",
     "apps/web/tests/image2-design-to-photo-live.e2e.ts",
     "apps/web/tests/image2-design-to-photo.e2e.ts",

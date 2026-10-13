@@ -12,6 +12,9 @@ import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
 import { zh } from '../src/client/locales.ts'
+import { apply } from '../src/client/index.ts'
+import type { VideoChipInjected } from '../src/client/VideoChip.tsx'
+import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
 
 afterEach(cleanup)
@@ -58,6 +61,90 @@ function harness() {
 }
 
 describe('video composer', () => {
+  it('checks the current focus before invoking a captured video handler, even before React updates', async () => {
+    const focus = createSnapshotStore<string | null>(VIDEO_TOOL_ID)
+    let registered: ComposerSubmitInterceptor | undefined
+    const entries: Array<{ inject?: (sessionId: SessionId) => unknown }> = []
+    apply({
+      effect: (start: () => unknown) => { start() },
+      locale: { register: () => () => {}, bind: () => t },
+      slots: {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (entry: typeof entries[number]) => { entries.push(entry); return () => {} },
+      },
+      uiConversation: { events: { register: () => () => {} } },
+      conversation: {
+        composerToolChip: () => ({ hooks: { toolFocus: focus, toolRoster: createSnapshotStore([]) } }),
+        toolFocus: { storeFor: () => focus },
+        registerSubmitInterceptor: (_sessionId: SessionId, interceptor: ComposerSubmitInterceptor) => {
+          registered = interceptor
+          return () => {}
+        },
+      },
+    } as never)
+    const injected = entries[0]?.inject?.(sid) as VideoChipInjected
+    const staleHandler = vi.fn(async () => ({ kind: 'success' as const }))
+    injected.registerSubmitInterceptor(staleHandler)
+    focus.set(null)
+    await expect(registered?.({
+      sessionId: sid, text: 'original', draftText: 'original', references: [], attachmentIds: [],
+      mode: 'queue', signal: new AbortController().signal, composerFocus: { id: VIDEO_TOOL_ID, direct: true },
+    })).resolves.toEqual({ kind: 'error', text: zh['submit.modeChanged'] })
+    expect(staleHandler).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'image-to-prompt'])('declines an earlier %s Send when video activates during reference encoding', async (capturedId) => {
+    const h = harness()
+    h.focus.set(capturedId)
+    render(<VideoChip {...h.seats} />)
+    const encoded = Promise.withResolvers<string>()
+    const ordinary = vi.fn()
+    const shell = new SessionInputShell({
+      actx: {} as never,
+      composerFocus: () => ({ id: h.focus.getSnapshot(), direct: h.focus.getSnapshot() === VIDEO_TOOL_ID }),
+      promptToolFeature: () => h.focus.getSnapshot() === 'image-to-prompt' ? 'image_to_prompt' : undefined,
+      inputTriggers: () => ({
+        serializeReference: () => encoded.promise, track: vi.fn(),
+        lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+      }) as never,
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+      defaultSink: async (text, attachmentIds, mode, signal, projection) => {
+        const outcome = await h.submit({
+          text, attachmentIds, mode, signal, draftText: projection?.draftText ?? text,
+          references: projection?.references ?? [],
+          ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
+        })
+        if (outcome !== null) return outcome
+        ordinary(text, projection?.promptToolFeature)
+        return { kind: 'success' }
+      },
+    })
+    try {
+      shell.setDraft('@ref')
+      shell.insertReference({ source: 'reference', ref: 'reference-id', label: 'Reference', clipboardText: '@ref' },
+        { start: 0, end: 4, draftRev: shell.snapshot.draftRev })
+      shell.submit()
+      act(() => { h.focus.set(VIDEO_TOOL_ID) })
+      encoded.resolve('serialized reference')
+      await vi.waitFor(() => { expect(ordinary).toHaveBeenCalledOnce() })
+      expect(ordinary).toHaveBeenCalledWith('serialized reference', capturedId === null ? undefined : 'image_to_prompt')
+      expect(h.send).not.toHaveBeenCalled()
+      expect(h.remake).not.toHaveBeenCalled()
+    } finally {
+      shell.dispose()
+    }
+  })
+
+  it('refuses its captured request after mode exit', async () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    act(() => { h.focus.set(null) })
+    await expect(h.submit({ composerFocus: { id: VIDEO_TOOL_ID, direct: true } }))
+      .resolves.toEqual({ kind: 'error', text: zh['submit.modeChanged'] })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.remake).not.toHaveBeenCalled()
+  })
+
   it('names the chip 视频生成 while the accessible names keep 生成视频', () => {
     const h = harness()
     h.focus.set(null)

@@ -51,6 +51,7 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容的 omni 端点基础 URL；会自动追加 `/chat/completions`。 |
 | `apiKey` | 省略 | 字面量视频反推 API key。非空值优先于 `apiKeyEnv`；否则工具读取 `$apiKeyEnv`，为空时在厂商请求之前失败。 |
 | `apiKeyEnv` | `VIDEO_VISION_API_KEY` | 存放视频反推 API key 的环境变量名。 |
@@ -85,7 +86,7 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
 
 #### 模型看到什么
 
-模型看到生成的 [`video_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-video-to-prompt)。
+模型看到生成的 [`video_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-video-to-prompt)。 配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 

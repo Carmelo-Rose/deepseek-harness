@@ -27,6 +27,7 @@ import { SubmitMachine } from './machine.ts'
 import { resolveDraftInput, snapshotDraft } from '../draft.ts'
 import { DraftEditorRuntime } from './editor/runtime.ts'
 import type { EditorProjection } from './editor/projection.ts'
+import type { ComposerSubmitFocus } from '../contract/submit-interceptors.ts'
 
 /** Popup face the shell needs (dismissal only; typed structurally to avoid a value import). */
 export interface PopupDismissFace {
@@ -43,6 +44,10 @@ export interface SessionInputDeps {
   actx: Context
   /** Snapshot the Session facts before asynchronous command arbitration. */
   submissionState?: () => MessageSubmissionState
+  /** Capture the focused tool feature synchronously when Send starts. */
+  promptToolFeature?: () => string | undefined
+  /** Capture the focused entry and whether its Send requires an interceptor. */
+  composerFocus?: () => ComposerSubmitFocus
   /** Notify one ordinary message attempt before reference serialization. */
   messageSubmitted?: (submission: MessageSubmission) => void
   /** Enter adjudication face resolver; absent/undefined answer = every '/' line falls to the default sink. */
@@ -59,8 +64,7 @@ export interface SessionInputDeps {
   /**
    * The plain-message sink (send choreography / materialize fork — the hub
    * owns it). `projection` carries the pre-serialization draft and the
-   * reference occurrences of this attempt; attachment-only sends have no
-   * draft or chips and omit it.
+   * reference occurrences and tool feature captured for this attempt.
    */
   defaultSink(
     text: string,
@@ -86,6 +90,10 @@ export interface SessionInputDeps {
  * model form it produced.
  */
 export interface SinkProjection {
+  /** Tool selection captured before asynchronous work; undefined selects ordinary tools. */
+  readonly promptToolFeature?: string | undefined
+  /** Send-time routing; absent only for legacy construction without a focus reader. */
+  readonly composerFocus?: ComposerSubmitFocus | undefined
   /** Clipboard projection of the draft (chips in their `clipboardText` form). */
   readonly draftText: string
   /** Reference occurrences in document order, with their serialized model forms. */
@@ -376,6 +384,8 @@ export class SessionInputShell implements SessionInput {
    */
   submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter'): void {
     if (this.disposed) return
+    const promptToolFeature = this.deps.promptToolFeature?.()
+    const composerFocus = this.deps.composerFocus?.()
     const timestamp = Date.now()
     let state: MessageSubmissionState | undefined
     if (this.snapshot.phase === 'plain' && (this.snapshot.draft.trim() !== '' || this.attachmentIds.length > 0)) {
@@ -393,7 +403,9 @@ export class SessionInputShell implements SessionInput {
         this.attachmentFlights.set(flight, { controller, attachmentIds })
         this.commitSend(attachmentIds)
         this.notifySubmission(submission)
-        void this.deps.defaultSink('', attachmentIds, mode, controller.signal).then((outcome) => {
+        void this.deps.defaultSink('', attachmentIds, mode, controller.signal, {
+          draftText: '', references: [], promptToolFeature, composerFocus,
+        }).then((outcome) => {
           if (this.disposed || !this.attachmentFlights.delete(flight)) return
           if (outcome.kind === 'success') return
           this.restoreAttachments(attachmentIds)
@@ -415,7 +427,7 @@ export class SessionInputShell implements SessionInput {
       this.notify('error', this.deps.commandAttachments.unsupportedNotice(before.claim?.token ?? before.draft))
       return
     }
-    this.dispatchRun({ type: 'enter', mode, draft: this.projection.clipboardText, submission })
+    this.dispatchRun({ type: 'enter', mode, draft: this.projection.clipboardText, submission, promptToolFeature, composerFocus })
     const phase = this.snapshot.phase
     if (phase === 'adjudicating' || phase === 'submitting') {
       this.deps.popup?.()?.dismiss()
@@ -739,6 +751,8 @@ export class SessionInputShell implements SessionInput {
       this.settleSink(attempt, this.deps.defaultSink(draft.trim(), attachmentIds, mode, attempt.signal, {
         draftText: draft,
         references: [],
+        promptToolFeature: attempt.promptToolFeature,
+        composerFocus: attempt.composerFocus,
       }))
       return
     }
@@ -767,6 +781,8 @@ export class SessionInputShell implements SessionInput {
         out += draft.slice(cursor)
         this.settleSink(attempt, this.deps.defaultSink(out.trim(), attachmentIds, mode, attempt.signal, {
           draftText: draft,
+          promptToolFeature: attempt.promptToolFeature,
+          composerFocus: attempt.composerFocus,
           references: parts.map(part => ({
             source: part.source,
             ref: part.ref,

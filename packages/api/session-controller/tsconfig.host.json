@@ -115,6 +115,9 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../../core/tools"
     }
   ]
 }

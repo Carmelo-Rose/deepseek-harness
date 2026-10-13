@@ -20,6 +20,8 @@ export type VideoResolution = typeof VIDEO_RESOLUTIONS[number]
 
 /** Configuration for the `generate_video` tool. */
 export interface Config {
+  /** Prompt feature that exposes the model tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** Complete vendor generation endpoint. */
   baseUrl?: string
   /** Complete vendor asynchronous-result endpoint. */
@@ -47,14 +49,15 @@ export interface Config {
   /**
    * When false, mount only the `videoGeneration` Remote (composer / direct jobs)
    * and leave the model-facing `generate_video` tool unregistered. Defaults to
-   * true. The shared web-app host plane sets false so the global tool catalog
-   * stays empty; product overlays that want the model tool set true.
+   * true. The Web bundle sets false for direct generation; product overlays
+   * may set true with toolFeature to require an explicit feature prompt.
    */
   registerTool?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose the model tool; omission registers normally.'),
   baseUrl: z.string().default('https://grsai.dakka.com.cn/v1/api/generate').description('Complete MiniMax H3 generation endpoint.'),
   resultUrl: z.string().default('https://grsai.dakka.com.cn/v1/api/result').description('Complete asynchronous-result endpoint.'),
   apiKey: z.string().description('Literal API key; overrides apiKeyEnv when present.'),
@@ -73,7 +76,7 @@ export const Config: Schema<Config> = z.object({
 /** Provider configuration after Schemastery has applied every default. */
 export type ResolvedConfig = Required<Pick<Config,
   'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes' | 'maxSourceBytes' | 'ffmpegCommand' | 'ffprobeCommand' | 'registerTool'
->> & Pick<Config, 'apiKey'>
+>> & Pick<Config, 'apiKey' | 'toolFeature'>
 
 /** Model arguments for one video generation. */
 export interface GenerateVideoArgs {

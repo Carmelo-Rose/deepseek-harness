@@ -66,6 +66,8 @@ const EXTENSION_MIME: Record<string, string> = {
 
 /** Plugin config for the `video_to_prompt` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
   baseUrl?: string
   /**
@@ -98,6 +100,7 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose this tool; omission registers normally.'),
   baseUrl: z.string().default(DEFAULT_VIDEO_BASE_URL).description('OpenAI-compatible omni endpoint base URL; /chat/completions is appended.'),
   apiKey: z.string().description('Literal video-analysis API key. Non-empty wins over apiKeyEnv. Omit to use the environment variable.'),
   apiKeyEnv: z.string().default('VIDEO_VISION_API_KEY').description('Environment variable holding the video-analysis API key.'),
@@ -112,6 +115,7 @@ export const Config: Schema<Config> = z.object({
 
 /** Config after schemastery applies field defaults; `apiKey` stays omitted when unset. */
 type ResolvedConfig = {
+  toolFeature?: string
   baseUrl: string
   apiKey?: string
   apiKeyEnv: string
@@ -453,5 +457,5 @@ export function apply(ctx: Context, config: Config): void {
       const text = await analysis.analyze(videoUrl, args.focus, exec.signal)
       return { video: compactVideoRef(args), analysis: text }
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

@@ -12,7 +12,7 @@ export interface DewuSourcingChipInjected {
   setFocus: (id: string | null) => void
   /** Set the focused tool's draft placeholder. */
   setPlaceholder: (text: string | null) => void
-  /** Validate focused-mode sends before the ordinary conversation sink. */
+  /** Validate requests captured in sourcing mode before the ordinary conversation sink. */
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
@@ -52,7 +52,8 @@ export function DewuSourcingChip({
 
   // oxlint-disable-next-line typescript/require-await -- the interceptor face requires a Promise; every check here is synchronous
   useEffect(() => registerSubmitInterceptor(async (request) => {
-    if (!active) return null
+    const sourcing = request.composerFocus === undefined ? active : request.composerFocus.id === DEWU_SOURCING_TOOL_ID
+    if (!sourcing) return null
     if (request.attachmentIds.length > 0) return { kind: 'error', text: t('submit.attachments') }
     const parsed = parseDewuSourcingSources(request.text)
     if (parsed.catalogs.length + parsed.products.length === 0) return { kind: 'error', text: t('submit.noSources') }

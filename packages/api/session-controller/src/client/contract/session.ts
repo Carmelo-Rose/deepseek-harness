@@ -84,6 +84,7 @@ export interface ISession {
    * @param mode - 'queue' appends a turn; 'steer' interrupts the running one.
    * @param signal - optional caller cancellation for the complete admission round-trip.
    * @param requestId - identity from {@link beginSubmission}; a failed identified prompt retires its echo.
+   * @param toolFeature - registered feature selected for this prompt; subagent addresses reject it.
    * @returns acceptance, or the business error (also mirrored into snapshot.promptError).
    */
   prompt(
@@ -91,6 +92,7 @@ export interface ISession {
     mode: 'queue' | 'steer',
     signal?: AbortSignal,
     requestId?: SessionRequestId,
+    toolFeature?: string,
   ): Promise<RemoteResult<{ accepted: true }>>
   /**
    * Mark this session as started for list reuse. Image2 Send (and any later

@@ -580,7 +580,16 @@ export function apply(ctx: Context): void {
       },
       registerSubmitInterceptor: (
         interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
-      ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
+      ) => ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
+        if (request.composerFocus?.id === IMAGE2_TOOL_ID
+          && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== IMAGE2_TOOL_ID) {
+          const refs = request.references.filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
+            .map(reference => reference.ref)
+          endSubjectSend(sessionId, refs, false)
+          return { kind: 'error', text: t('submit.error.modeChanged') }
+        }
+        return interceptor(request)
+      }),
       releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
       imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
         ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),

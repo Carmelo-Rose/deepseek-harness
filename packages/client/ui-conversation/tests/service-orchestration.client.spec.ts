@@ -27,7 +27,7 @@ async function bench(maxConcurrentFileUploads = 2) {
     return session.uploadFile(...args)
   }
   const prompt = vi.fn((
-    _content?: unknown, _mode?: unknown, _signal?: AbortSignal, _rpcId?: string,
+    _content?: unknown, _mode?: unknown, _signal?: AbortSignal, _rpcId?: string, _toolFeature?: string,
   ) => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
   const updateQueue = vi.fn(() => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
   const cancel = vi.fn(() => Promise.resolve({ ok: true as const, value: { accepted: true as const } }))
@@ -426,7 +426,7 @@ describe('ConversationController', () => {
     expect(b.prompt).toHaveBeenCalledWith([
       { type: 'file', receiptId: 'send-receipt' },
       { type: 'text', text: 'read' },
-    ], 'queue', undefined, expect.any(String))
+    ], 'queue', undefined, expect.any(String), undefined)
     expect(b.root.resolveDraftAttachments([attachment.id])).toHaveLength(1)
     expect(b.prompt.mock.calls[0]?.[3]).toBe('file-rpc-id')
     retire?.({
@@ -510,6 +510,57 @@ describe('sendSession submission echo', () => {
     return { ...b, beginSubmission, begun: begun.promise, abandon, retire, revoked, restore }
   }
 
+  it('captures the focused feature before interceptor and attachment preparation settle', async () => {
+    const b = await echoBench()
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const interceptor = Promise.withResolvers<null>()
+      const intercepted = vi.fn(() => interceptor.promise)
+      b.root.registerSubmitInterceptor(session.sessionId, intercepted)
+      const [attachment] = b.root.createDrafts(session.sessionId, [
+        new File([Uint8Array.of(1)], 'source.png', { type: 'image/png' }),
+      ])
+      b.root.toolFocus.set(session.sessionId, 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
+      b.shell.addAttachments([attachment!.id])
+      b.shell.setDraft('reverse')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(intercepted).toHaveBeenCalledOnce() })
+      expect(intercepted).toHaveBeenCalledWith(expect.objectContaining({ composerFocus: { id: 'image-to-prompt', direct: false } }))
+      b.root.toolFocus.set(session.sessionId, 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+      interceptor.resolve(null)
+      await b.begun
+      b.root.toolFocus.set(session.sessionId, null)
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledOnce() })
+      expect(b.prompt.mock.calls[0]?.[4]).toBe('image_to_prompt')
+      b.retire.onRetire?.({ reason: 'observed', attachments: [] })
+      b.shell.setDraft('ordinary')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(2) })
+      expect(b.prompt.mock.calls[1]?.[4]).toBeUndefined()
+    } finally {
+      b.restore()
+      await b.runtime.dispose()
+    }
+  })
+
+  it('restores a captured direct-tool draft when its interceptor is unavailable after exit', async () => {
+    const b = await echoBench()
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      b.root.toolFocus.set(session.sessionId, 'image2', { hidesModelSeat: true })
+      b.shell.setDraft('original direct request')
+      b.shell.submit()
+      b.root.toolFocus.set(session.sessionId, null)
+      await vi.waitFor(() => { expect(b.shell.snapshot.draft).toBe('original direct request') })
+      expect(b.shell.notices.getSnapshot()).toMatchObject({ level: 'error', text: zh['error.composerToolChanged'] })
+      expect(b.prompt).not.toHaveBeenCalled()
+      expect(b.beginSubmission).not.toHaveBeenCalled()
+    } finally {
+      b.restore()
+      await b.runtime.dispose()
+    }
+  })
+
   it('registers the echo before serialization and prompts with its identity', async () => {
     const b = await echoBench()
     try {
@@ -534,6 +585,7 @@ describe('sendSession submission echo', () => {
         'queue',
         undefined,
         'req-echo',
+        undefined,
       )
       // The draft stays registered until the echo's observed retirement.
       expect(b.root.resolveDraftAttachments([attachment!.id])).toHaveLength(1)
@@ -749,7 +801,7 @@ describe('sendSession submission echo', () => {
     try {
       const session = b.runtime.sessions.binding('s1')!.session
       await expect(b.root.sendSession(session, '纯文本', [], 'queue')).resolves.toEqual({ kind: 'success' })
-      expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: '纯文本' }], 'queue', undefined, 'req-echo')
+      expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: '纯文本' }], 'queue', undefined, 'req-echo', undefined)
     } finally {
       vi.unstubAllGlobals()
       b.restore()
@@ -765,7 +817,7 @@ describe('sendSession submission echo', () => {
       const sending = b.root.sendSession(session, '后台标签', [], 'queue')
       expect(b.prompt).not.toHaveBeenCalled()
       await expect(sending).resolves.toEqual({ kind: 'success' })
-      expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: '后台标签' }], 'queue', undefined, 'req-echo')
+      expect(b.prompt).toHaveBeenCalledWith([{ type: 'text', text: '后台标签' }], 'queue', undefined, 'req-echo', undefined)
     } finally {
       vi.unstubAllGlobals()
       b.restore()
@@ -787,7 +839,7 @@ describe('sendSession submission echo', () => {
     const prompt = vi.spyOn(session, 'prompt').mockResolvedValue({ ok: true, value: { accepted: true } })
     await expect(b.root.sendSession(session, '继续', [], 'queue')).resolves.toEqual({ kind: 'success' })
     expect(beginSubmission).not.toHaveBeenCalled()
-    expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: '继续' }], 'queue', undefined)
+    expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: '继续' }], 'queue', undefined, undefined, undefined)
     await b.runtime.dispose()
   })
 })

@@ -2,6 +2,7 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'submit.error.modeChanged': '所选工具已切换，请重新选择后发送',
   'status.maintenance': '🔧 维护中',
   'status.unknown': '状态未知',
   'row.title': '生成图片',
@@ -239,6 +240,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'submit.error.modeChanged': 'The selected tool changed. Select it again and resend.',
   'status.maintenance': '🔧 Under maintenance',
   'status.unknown': 'Status unknown',
   'row.title': 'Generate image',

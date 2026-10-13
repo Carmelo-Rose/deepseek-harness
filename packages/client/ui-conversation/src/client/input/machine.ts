@@ -7,6 +7,7 @@
  * at Enter, so the editor can clear immediately and accept another message
  * while earlier admissions remain in flight.
  */
+import type { ComposerSubmitFocus } from '../contract/submit-interceptors.ts'
 import type { InputSubmitMode, MessageSubmission } from '../contract/composer-submission.ts'
 import type { CommandClaim, InputEffect, InputEvent, InputState, SubmitAttempt } from '../contract/input.ts'
 
@@ -77,7 +78,7 @@ export class SubmitMachine {
     switch (ev.type) {
       case 'draft-changed': return this.onDraftChanged(ev.draft)
       case 'claim': return this.onClaim(ev.claim)
-      case 'enter': return this.onEnter(ev.mode, ev.draft, ev.submission)
+      case 'enter': return this.onEnter(ev.mode, ev.draft, ev.submission, ev.promptToolFeature, ev.composerFocus)
       case 'adjudicated': return this.onAdjudicated(ev.attempt, ev.outcome)
       case 'adjudication-failed': return this.onAdjudicationFailed(ev.attempt, ev.message)
       case 'submit-settled': return this.onSubmitSettled(ev)
@@ -106,28 +107,40 @@ export class SubmitMachine {
   }
 
   /** Mint an attempt and controller without assigning its lifecycle owner. */
-  private mintAttempt(mode: InputSubmitMode, draft: string, submission?: MessageSubmission): {
+  private mintAttempt(
+    mode: InputSubmitMode, draft: string, submission?: MessageSubmission,
+    promptToolFeature?: string, composerFocus?: ComposerSubmitFocus,
+  ): {
     readonly attempt: SubmitAttempt
     readonly controller: AbortController
   } {
     const controller = new AbortController()
     this.seq += 1
     return {
-      attempt: { seq: this.seq, signal: controller.signal, draftSnapshot: draft, mode, ...submission === undefined ? {} : { submission } },
+      attempt: {
+        seq: this.seq, signal: controller.signal, draftSnapshot: draft, mode, promptToolFeature, composerFocus,
+        ...submission === undefined ? {} : { submission },
+      },
       controller,
     }
   }
 
   /** Mint the frozen command/adjudication attempt. */
-  private beginAttempt(mode: InputSubmitMode, draft: string, submission?: MessageSubmission): SubmitAttempt {
-    const flight = this.mintAttempt(mode, draft, submission)
+  private beginAttempt(
+    mode: InputSubmitMode, draft: string, submission?: MessageSubmission,
+    promptToolFeature?: string, composerFocus?: ComposerSubmitFocus,
+  ): SubmitAttempt {
+    const flight = this.mintAttempt(mode, draft, submission, promptToolFeature, composerFocus)
     this.inflight = flight
     return flight.attempt
   }
 
   /** Mint an ordinary send that leaves the phase plain. */
-  private beginDetached(mode: InputSubmitMode, draft: string, submission?: MessageSubmission): SubmitAttempt {
-    const flight = this.mintAttempt(mode, draft, submission)
+  private beginDetached(
+    mode: InputSubmitMode, draft: string, submission?: MessageSubmission,
+    promptToolFeature?: string, composerFocus?: ComposerSubmitFocus,
+  ): SubmitAttempt {
+    const flight = this.mintAttempt(mode, draft, submission, promptToolFeature, composerFocus)
     this.detached.set(flight.attempt.seq, flight.controller)
     this.claim = undefined
     this.phase = 'plain'
@@ -142,21 +155,23 @@ export class SubmitMachine {
     ]
   }
 
-  private onEnter(mode: InputSubmitMode, draft: string, submission?: MessageSubmission): readonly InputEffect[] {
+  private onEnter(
+    mode: InputSubmitMode, draft: string, submission?: MessageSubmission, promptToolFeature?: string, composerFocus?: ComposerSubmitFocus,
+  ): readonly InputEffect[] {
     if (this.phase === 'adjudicating' || this.phase === 'submitting') return []
     if (this.phase === 'claimed' && this.claim !== undefined) {
-      const attempt = this.beginAttempt(mode, draft, submission)
+      const attempt = this.beginAttempt(mode, draft, submission, promptToolFeature, composerFocus)
       this.phase = 'submitting'
       return [{ type: 'begin-submit', attempt, claim: this.claim, args: argsAfter(draft, this.claim.token) }]
     }
     const trimmed = draft.trim()
     if (trimmed === '') return []
     if (trimmed.startsWith('/')) {
-      const attempt = this.beginAttempt(mode, draft, submission)
+      const attempt = this.beginAttempt(mode, draft, submission, promptToolFeature, composerFocus)
       this.phase = 'adjudicating'
       return [{ type: 'adjudicate', attempt, draft }]
     }
-    return this.detachedEffects(this.beginDetached(mode, draft, submission))
+    return this.detachedEffects(this.beginDetached(mode, draft, submission, promptToolFeature, composerFocus))
   }
 
   private onAdjudicated(

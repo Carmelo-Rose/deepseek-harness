@@ -38,6 +38,7 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. |
 | `apiKey` | omitted | Literal vision API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
 | `apiKeyEnv` | `VISION_API_KEY` | Environment variable holding the vision API key. |
@@ -62,7 +63,7 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 
 #### What the model sees
 
-The model sees the generated [`image_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-image-to-prompt).
+The model sees the generated [`image_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-image-to-prompt). With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 
