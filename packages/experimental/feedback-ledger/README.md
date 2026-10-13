@@ -17,9 +17,9 @@ Feedback stays authoritative in each Session log. This plugin keeps a denormaliz
 
 - [Composition](#composition)
 - [Ledger Format](#ledger-format)
+- [Dev Note](#dev-note)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
-- [Dev Note](#dev-note)
 
 -----
 
@@ -56,6 +56,16 @@ The exchange members are all optional: `prompt` (nearest preceding human prompt,
 
 `<path>.backfill.json` records `{ v, completedAt, sessions, lines, failed }` after each startup scan. `lines` counts feedback events considered, including recorded sequences; `failed` lists Sessions whose read or append failed. Existing markers do not suppress recovery. A failed live append is logged; feedback still retained in durable Session logs is retried on the next start. Before appending, the writer discards an invalid unterminated JSON suffix or adds a newline to a complete final row; complete earlier rows remain unchanged.
 
+<a id="dev-note"></a>
+## Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The writer raises `at` for sequence order and every reader folds by the greatest `at`; change the two together. `tests/ledger-file.spec.ts` keeps real file I/O — it fails an append after one complete row and appends an interrupted suffix — so recovery stays proven against the filesystem rather than a mock.
+
+</details>
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -74,13 +84,3 @@ None; the plugin never modifies a model request.
 - **No retention** — complete rows are retained; removals and edits append lines. Only an invalid unterminated suffix is discarded. Malformed complete rows reject appends and require operator repair before restart recovery can succeed.
 - **Startup recovery cost** — every start reads stored Sessions and the existing ledger; deduplication keeps one sequence set per feedback id in memory. Recovery requires retained, readable Session logs and a writable ledger; unpersisted feedback cannot be recovered after process loss, and runtime failures retry on restart.
 - **Deployment confirmation** — Gateway/Console sources are external and unverified here. Their readers must tolerate optional message `seq`/`deletedAt`, keep the maximum-`at` fold, and use `createdAt`/`updatedAt`/`deletedAt` rather than adjusted `at` for wall-clock display. Existing paths require a deployment permission audit; POSIX modes do not establish Windows ACL isolation.
-
-<a id="dev-note"></a>
-## Dev Note
-
-<details>
-<summary>Working context for maintainers — click to expand</summary>
-
-The writer raises `at` for sequence order and every reader folds by the greatest `at`; change the two together. `tests/ledger-file.spec.ts` keeps real file I/O — it fails an append after one complete row and appends an interrupted suffix — so recovery stays proven against the filesystem rather than a mock.
-
-</details>
