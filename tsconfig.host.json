@@ -535,6 +535,7 @@
     { "path": "./packages/experimental/tool-dewu-sourcing" },
     { "path": "./packages/experimental/tool-luopan" },
     { "path": "./packages/experimental/luopan-report" },
+    { "path": "./packages/experimental/feedback-ledger" },
     { "path": "./packages/workflow/workflow" },
     { "path": "./packages/workflow/workflow-ptc" },
     { "path": "./packages/workflow/tool-workflow" },

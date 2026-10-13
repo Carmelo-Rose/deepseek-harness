@@ -331,6 +331,8 @@
       "@deepseek-ai/dsh-experimental-auto-review": ["./packages/experimental/auto-review/src"],
       "@deepseek-ai/dsh-experimental-claude-code-mods": ["./packages/experimental/claude-code-mods/src"],
       "@deepseek-ai/dsh-experimental-agent-team-profile": ["./packages/experimental/agent-team-profile/src"],
+      "@deepseek-ai/dsh-experimental-feedback-ledger/types": ["./packages/experimental/feedback-ledger/src/types.ts"],
+      "@deepseek-ai/dsh-experimental-feedback-ledger": ["./packages/experimental/feedback-ledger/src"],
       "@deepseek-ai/dsh-experimental-luopan-report/types": ["./packages/experimental/luopan-report/src/types.ts"],
       "@deepseek-ai/dsh-experimental-luopan-report/report-api": ["./packages/experimental/luopan-report/src/report-api.ts"],
       "@deepseek-ai/dsh-experimental-tool-luopan/db": ["./packages/experimental/tool-luopan/src/db.ts"],

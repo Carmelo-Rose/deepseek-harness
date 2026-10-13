@@ -1103,6 +1103,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-feedback-ledger -->
+<a id="deepseek-aidsh-experimental-feedback-ledger"></a>
+
+## `@deepseek-ai/dsh-experimental-feedback-ledger`
+
+- `inject`: `sessions` · `sessionPersistence`
+- `source`: [`packages/experimental/feedback-ledger/src/index.ts:39`](../packages/experimental/feedback-ledger/src/index.ts)
+
+```ts config-catalog
+/** Ledger location. */
+export interface Config {
+  /** Ledger file; the history marker is `<path>.backfill.json`. Defaults to `<DSH home>/storages/feedback_ledger.jsonl`. */
+  path?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-feedback-ledger -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-inspector -->
 <a id="deepseek-aidsh-experimental-inspector"></a>
 

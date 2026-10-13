@@ -255,6 +255,7 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-experimental-ui-dewu-sourcing': g('business', '「1688 筛款」按钮和结果卡片。', '输入框工具行点击。'),
   '@deepseek-ai/dsh-experimental-tool-luopan': g('business', '罗盘查询：让 AI 查抖音罗盘榜单监控数据（排名、商品）。', '直接问 AI“今天罗盘榜单…”。'),
   '@deepseek-ai/dsh-experimental-ui-tool-luopan': g('business', '罗盘查询结果的列表卡片（带主图和排名变化）。', LEAVE),
+  '@deepseek-ai/dsh-experimental-feedback-ledger': g('business', '把好评、差评和反馈连同被评价的那一轮问答记到本机台账，供管理台汇总。', '自动运行，不需要 AI 参与。'),
   '@deepseek-ai/dsh-experimental-luopan-report': g('business', '罗盘每日报告投递：采集端推来的数据自动变成每日报告卡片。', '自动运行，不需要 AI 参与。'),
   '@deepseek-ai/dsh-experimental-ui-luopan-report': g('business', '罗盘每日报告卡片和侧栏阅读，可基于报告追问。', '报告出现后点开阅读，或直接追问。'),
 }
