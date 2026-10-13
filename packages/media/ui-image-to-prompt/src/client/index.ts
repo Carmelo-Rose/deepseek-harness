@@ -33,6 +33,7 @@ export function apply(ctx: Context): void {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left',
       id: IMAGE_TO_PROMPT_TOOL_ID,
+      /* jscpd:ignore-start -- Image and video reverse-prompt chips mirror one composer binding. */
       order: 50,
       locale: NS,
       label: () => t('chip.label'),
@@ -44,6 +45,7 @@ export function apply(ctx: Context): void {
             id === IMAGE_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'image_to_prompt' } : undefined)
         },
       }),
+      /* jscpd:ignore-end */
     }, ImageToPromptChip)
     return () => {
       try {

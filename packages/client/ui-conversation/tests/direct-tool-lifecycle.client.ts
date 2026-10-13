@@ -19,7 +19,7 @@ export function directToolLifecycleTests(apply: (ctx: Context) => void, id: stri
   describe(`${id} unload lifecycle`, () => {
     async function bench() {
       const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('external network forbidden'))
-      onTestFinished(() => fetch.mockRestore())
+      onTestFinished(() => { fetch.mockRestore() })
       const runtime = await SlotTestRuntime.create()
       onTestFinished(() => runtime.dispose())
       const locale = new LocaleRuntime(runtime.ctx)
@@ -70,7 +70,7 @@ export function directToolLifecycleTests(apply: (ctx: Context) => void, id: stri
         return gate.promise
       })
       onTestFinished(disposeGate)
-      onTestFinished(() => gate.resolve(null))
+      onTestFinished(() => { gate.resolve(null) })
       if (select === undefined) throw new Error('direct tool focus callback missing')
       select()
       return { runtime, conversation, shell, sessionId, plugin, prompt, beginSubmission, handler, generate, gate, entered, disposeGate }

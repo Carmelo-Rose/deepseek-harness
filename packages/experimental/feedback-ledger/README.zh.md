@@ -9,7 +9,7 @@ kind: "package-reference"
 
 把每条消息评分（`feedback/message-put`、`feedback/message-delete`）和每条会话级反馈（`feedback/record`）记录到本地 JSONL 文件，并附上所描述那一轮问答的人类提问、assistant 回答、模型和工具名。Baoluo Gateway 跨租户读取该文件，供管理接口使用；数据不离开本机。
 
-## 概要
+## 概述
 
 反馈的权威来源仍是各自的 Session 日志。本插件在租户的其他存储旁保存一份展开后的副本，读取方既不需要理解 Session 格式，也不需要后端处于运行状态。活跃 Session 先 flush 再从存储读回；冷会话修改使用 `feedback/committed` 携带的日志前缀；每次启动都从已存 Session 补录缺失反馈，包括追加失败后的恢复。
 
@@ -19,6 +19,7 @@ kind: "package-reference"
 - [台账格式](#ledger-format)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
@@ -73,3 +74,13 @@ kind: "package-reference"
 - **没有保留期** — 完整行保留；删除和修改以追加新行实现。只丢弃无终止换行且无效的尾部。损坏的完整行会使追加失败，需由维护者修复后，重启恢复才能成功。
 - **启动恢复成本** — 每次启动都读取已存 Session 和已有台账；去重在内存中为每个反馈 id 保留一个序号集合。恢复要求 Session 日志仍保留且可读、台账可写；进程退出后无法恢复未持久化的反馈，运行时失败在重启时重试。
 - **部署方确认** — Gateway/Console 源码在外部，本仓库未验证。读取方必须容忍消息行可选的 `seq`/`deletedAt`，保持最大 `at` 折叠，并用 `createdAt`/`updatedAt`/`deletedAt` 而非调整后的 `at` 展示墙钟时间。已有路径需由部署方检查权限；POSIX mode 不保证 Windows ACL 隔离。
+
+<a id="dev-note"></a>
+## 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+写入者为了顺序把 `at` 上调，每个读取方按最大 `at` 折叠；两者要一起修改。`tests/ledger-file.spec.ts` 保留真实文件 I/O——在一行完整记录写入后让追加失败，并写入被截断的尾部——因此恢复路径是针对文件系统验证的，而不是 mock。
+
+</details>
