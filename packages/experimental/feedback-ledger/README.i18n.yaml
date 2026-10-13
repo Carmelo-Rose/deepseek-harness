@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/feedback-ledger/README.md
+/:
+  en: 050d17766769d3aa
+  zh: 9d478adfd923cc5e
+/deepseek-ai-dsh-experimental-feedback-ledger:
+  en: 12d47347bec0b797
+  zh: a5932641a9d629a7
+/deepseek-ai-dsh-experimental-feedback-ledger/summary:
+  en: aa242c865c055fcf
+  zh: 8cff584f20477e54
+/deepseek-ai-dsh-experimental-feedback-ledger/table-of-contents:
+  en: 4f455f18b73d455e
+  zh: e94142b6e14fd6f7
+/deepseek-ai-dsh-experimental-feedback-ledger/composition:
+  en: 08dcd3af3bdd6abe
+  zh: b3db9a6e3ff49484
+/deepseek-ai-dsh-experimental-feedback-ledger/ledger-format:
+  en: 6d80a6f3efb37a43
+  zh: 3763fc92d66f3951
+/deepseek-ai-dsh-experimental-feedback-ledger/model-experience:
+  en: cd1d5a4f219bf8a8
+  zh: e65809b67b3811a4
+/deepseek-ai-dsh-experimental-feedback-ledger/model-experience/kv-cache-effect:
+  en: ceb6dc138ccbfc0f
+  zh: fd08d4bb27ad1969
+/deepseek-ai-dsh-experimental-feedback-ledger/known-limitations-and-deferred-work:
+  en: 11b353a6feda80cf
+  zh: 9f9fb5a974d2ff80

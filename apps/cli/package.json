@@ -162,6 +162,7 @@
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-tool-product-pipeline": "workspace:*",
     "@deepseek-ai/dsh-user-approval": "workspace:*",
+    "@deepseek-ai/dsh-experimental-feedback-ledger": "workspace:*",
     "@deepseek-ai/dsh-experimental-luopan-report": "workspace:*",
     "@deepseek-ai/dsh-experimental-tool-dewu-bridge": "workspace:*",
     "@deepseek-ai/dsh-experimental-tool-dewu-sourcing": "workspace:*",
