@@ -54,7 +54,9 @@ async function loadComposition(): Promise<Context> {
     '- id: frontend',
     "  name: '@deepseek-ai/dsh-host-frontend-static'",
     '  config:',
-    `    distIndex: '${distIndex}'`,
+    // Forward separators, the spelling a YAML-supplied absolute path uses: the
+    // traversal fence only holds once the plugin normalizes it to this platform.
+    `    distIndex: '${distIndex.replaceAll('\\', '/')}'`,
     '',
   ].join('\n'))
 

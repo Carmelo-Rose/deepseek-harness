@@ -63,7 +63,7 @@ The package is one function plugin around `serveStatic`: `apply` resolves the di
 
 ### The traversal fence
 
-`serveStatic` normalizes the requested pathname and joins it to the dist root, then requires the target to be the root itself or stay under it. The check uses `sep` rather than `/` because `resolve()` emits backslash paths on Windows, where a `/` suffix would reject every legitimate subpath as traversal.
+`serveStatic` normalizes the requested pathname and joins it to the dist root, then requires the target to be the root itself or stay under it. The check uses `sep` rather than `/` because `resolve()` emits backslash paths on Windows, where a `/` suffix would reject every legitimate subpath as traversal. For the same reason `apply` resolves the configured `distIndex` before deriving the root: a YAML path written with forward separators then reaches both sides of the comparison in this platform's own spelling.
 
 ### Source map
 

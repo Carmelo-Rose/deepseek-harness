@@ -124,7 +124,9 @@ export async function serveStatic(
  * @param config - validated {@link Config}.
  */
 export function apply(ctx: Context, config: Config): void {
-  const distIndex = config.distIndex
+  // Resolve once here: a YAML-supplied absolute path may use forward separators,
+  // and the traversal fence compares against this platform's own spelling.
+  const distIndex = resolve(config.distIndex)
   const distRoot = dirname(distIndex)
   // Insert after all index transforms so the base precedes every resource reference.
   const renderIndex = async (): Promise<string> => {

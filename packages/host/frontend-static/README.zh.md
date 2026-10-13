@@ -63,7 +63,7 @@ kind: "package-reference"
 
 ### 遍历栅栏
 
-`serveStatic` 规范化请求的 pathname 并拼接到 dist 根目录，然后要求目标就是根目录本身或保持在它之下。检查使用 `sep` 而非 `/`，因为 `resolve()` 在 Windows 上输出反斜杠路径，此时 `/` 后缀会把每个合法子路径都当作遍历拒绝。
+`serveStatic` 规范化请求的 pathname 并拼接到 dist 根目录，然后要求目标就是根目录本身或保持在它之下。检查使用 `sep` 而非 `/`，因为 `resolve()` 在 Windows 上输出反斜杠路径，此时 `/` 后缀会把每个合法子路径都当作遍历拒绝。同理，`apply` 先解析配置的 `distIndex` 再得出根目录：以正斜杠书写的 YAML 路径到达比较两侧时就已是本平台的拼写。
 
 ### 源码地图
 
