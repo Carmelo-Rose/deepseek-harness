@@ -185,7 +185,7 @@ afterEach(() => {
 describe('AppFrame', () => {
   it('uses the default product title without a configured build title', () => {
     mountFrame()
-    expect(document.title).toBe('工作台')
+    expect(document.title).toBe('Workbench')
   })
 
   it('follows the selected durable Session title', () => {
@@ -284,7 +284,7 @@ describe('AppFrame', () => {
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
       expect(tracks(frame)).toEqual([280, 0])
       expect(selectedSession).toBe(sessionId)
-      expect(document.title).toBe(panelId === null ? 'Session title — 工作台' : '工作台')
+      expect(document.title).toBe(panelId === null ? 'Session title — Workbench' : 'Workbench')
     }
   })
 })
