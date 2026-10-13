@@ -31,84 +31,90 @@ export function apply(ctx: Context): void {
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')
   const activate = (sessionId: SessionId): void => { ctx.conversation.toolFocus.set(sessionId, VIDEO_TOOL_ID, { hidesModelSeat: true }) }
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
-    label: () => t('chip.label'),
-    inject: (sessionId: SessionId) => ({
-      ...ctx.conversation.composerToolChip(sessionId),
-      setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },
-      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
-      registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
-        ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
-          if (request.composerFocus?.id === VIDEO_TOOL_ID
-            && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== VIDEO_TOOL_ID) {
-            return { kind: 'error', text: t('submit.modeChanged') }
+  ctx.slots.inject('conversation.input.left', () => {
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
+      label: () => t('chip.label'),
+      inject: (sessionId: SessionId) => ({
+        ...ctx.conversation.composerToolChip(sessionId),
+        setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },
+        setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+        registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
+          ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
+            if (request.composerFocus?.id === VIDEO_TOOL_ID
+              && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== VIDEO_TOOL_ID) {
+              return { kind: 'error', text: t('submit.modeChanged') }
+            }
+            return interceptor(request)
+          }),
+        imageCount: (request: ComposerSubmitRequest) =>
+          ctx.conversation.resolveDraftAttachments(request.attachmentIds).filter(item => item.kind === 'image').length,
+        send: async (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'images'>, includeImages: boolean) => {
+          const binding = ctx.sessions.binding(sessionId)
+          if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
+          const encoded = await ctx.conversation.serializeDraftAttachments(includeImages ? request.attachmentIds : [])
+          const images = encoded.attachments.flatMap(part => part.type === 'image' ? [{
+            mediaType: part.mediaType, data: part.data, ...(part.name === undefined ? {} : { name: part.name }),
+          }] : [])
+          binding.session.engage()
+          const outcome = await ctx.remote.videoGeneration.generate({ ...args, sessionId, images })
+          if (outcome.ok && outcome.value.ok) {
+            for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
           }
-          return interceptor(request)
-        }),
-      imageCount: (request: ComposerSubmitRequest) =>
-        ctx.conversation.resolveDraftAttachments(request.attachmentIds).filter(item => item.kind === 'image').length,
-      send: async (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'images'>, includeImages: boolean) => {
-        const binding = ctx.sessions.binding(sessionId)
-        if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
-        const encoded = await ctx.conversation.serializeDraftAttachments(includeImages ? request.attachmentIds : [])
-        const images = encoded.attachments.flatMap(part => part.type === 'image' ? [{
-          mediaType: part.mediaType, data: part.data, ...(part.name === undefined ? {} : { name: part.name }),
-        }] : [])
-        binding.session.engage()
-        const outcome = await ctx.remote.videoGeneration.generate({ ...args, sessionId, images })
-        if (outcome.ok && outcome.value.ok) {
-          for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
-        }
-        return outcome.ok && outcome.value.ok ? { kind: 'success' as const } : { kind: 'error' as const, text: t('submit.failed') }
-      },
-      remake: async (request: ComposerSubmitRequest, notes: string) => {
-        if (ctx.sessions.binding(sessionId) === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
-        if (notes.length > 2000) return { kind: 'error' as const, text: t('submit.hatNotesLimit') }
-        const selected = hatRemakeAttachments(ctx.conversation.resolveDraftAttachments(request.attachmentIds))
-        if (!selected.ok) {
-          return { kind: 'error' as const, text: t(selected.error === 'videoType' ? 'submit.hatVideoType' : 'submit.hatRoles') }
-        }
-        let serialized: Awaited<ReturnType<typeof ctx.conversation.serializeDraftAttachments>>
-        try {
-          serialized = await ctx.conversation.serializeDraftAttachments(request.attachmentIds)
-        } catch {
-          return { kind: 'error' as const, text: t('submit.hatUpload') }
-        }
-        const product = serialized.attachments.find(part => part.type === 'image')
-        const source = serialized.attachments.find(part => part.type === 'file')
-        if (product?.type !== 'image' || source?.type !== 'file') {
-          return { kind: 'error' as const, text: t('submit.hatRoles') }
-        }
-        const input: DirectHatRemakeRequest = {
-          productImage: {
-            mediaType: product.mediaType,
-            data: product.data,
-            ...(product.name === undefined ? {} : { name: product.name }),
-          },
-          sourceReceiptId: source.receiptId as DirectHatRemakeRequest['sourceReceiptId'],
-          notes,
-          startSeconds: 0,
-        }
-        const binding = ctx.sessions.binding(sessionId)
-        if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
-        binding.session.engage()
-        try {
-          const outcome = await ctx.remote.videoGeneration.remake(sessionId, input)
-          if (!outcome.ok) return { kind: 'error' as const, text: outcome.error.message }
-          if (!outcome.value.ok) return { kind: 'error' as const, text: t('submit.unavailable') }
-          const job = outcome.value.value
-          if (job.status !== 'succeeded') {
-            return { kind: 'error' as const, text: job.status === 'failed' ? job.error : t('submit.hatStopped') }
+          return outcome.ok && outcome.value.ok ? { kind: 'success' as const } : { kind: 'error' as const, text: t('submit.failed') }
+        },
+        remake: async (request: ComposerSubmitRequest, notes: string) => {
+          if (ctx.sessions.binding(sessionId) === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
+          if (notes.length > 2000) return { kind: 'error' as const, text: t('submit.hatNotesLimit') }
+          const selected = hatRemakeAttachments(ctx.conversation.resolveDraftAttachments(request.attachmentIds))
+          if (!selected.ok) {
+            return { kind: 'error' as const, text: t(selected.error === 'videoType' ? 'submit.hatVideoType' : 'submit.hatRoles') }
           }
-          for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
-          return { kind: 'success' as const }
-        } catch (error) {
-          return { kind: 'error' as const, text: error instanceof Error ? error.message : String(error) }
-        }
-      },
-    }),
-  }, VideoChip))
+          let serialized: Awaited<ReturnType<typeof ctx.conversation.serializeDraftAttachments>>
+          try {
+            serialized = await ctx.conversation.serializeDraftAttachments(request.attachmentIds)
+          } catch {
+            return { kind: 'error' as const, text: t('submit.hatUpload') }
+          }
+          const product = serialized.attachments.find(part => part.type === 'image')
+          const source = serialized.attachments.find(part => part.type === 'file')
+          if (product?.type !== 'image' || source?.type !== 'file') {
+            return { kind: 'error' as const, text: t('submit.hatRoles') }
+          }
+          const input: DirectHatRemakeRequest = {
+            productImage: {
+              mediaType: product.mediaType,
+              data: product.data,
+              ...(product.name === undefined ? {} : { name: product.name }),
+            },
+            sourceReceiptId: source.receiptId as DirectHatRemakeRequest['sourceReceiptId'],
+            notes,
+            startSeconds: 0,
+          }
+          const binding = ctx.sessions.binding(sessionId)
+          if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
+          binding.session.engage()
+          try {
+            const outcome = await ctx.remote.videoGeneration.remake(sessionId, input)
+            if (!outcome.ok) return { kind: 'error' as const, text: outcome.error.message }
+            if (!outcome.value.ok) return { kind: 'error' as const, text: t('submit.unavailable') }
+            const job = outcome.value.value
+            if (job.status !== 'succeeded') {
+              return { kind: 'error' as const, text: job.status === 'failed' ? job.error : t('submit.hatStopped') }
+            }
+            for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
+            return { kind: 'success' as const }
+          } catch (error) {
+            return { kind: 'error' as const, text: error instanceof Error ? error.message : String(error) }
+          }
+        },
+      }),
+    }, VideoChip)
+    return () => {
+      unregister()
+      ctx.conversation.toolFocus.release(VIDEO_TOOL_ID)
+    }
+  })
   ctx.slots.inject('tool.call.videoPrompt.actions', () => ctx.slots.register({
     name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo',
     inject: (sessionId: SessionId) => ({ activate: () => { activate(sessionId) } }),

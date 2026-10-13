@@ -40,6 +40,12 @@ export interface ComposerToolFocus {
    */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void
   /**
+   * Release every session still focused on an entry whose input slot is withdrawn.
+   * Other entries' focus and previously captured Send selections remain unchanged.
+   * @param id - the withdrawing entry's `conversation.input.left` id.
+   */
+  release(id: string): void
+  /**
    * The store InputBar subscribes to for one session.
    * @param sessionId - the session to observe.
    */
@@ -79,6 +85,13 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
     const store = this.storeFor(sessionId)
     if (store.getSnapshot() === id) return
     store.set(id)
+  }
+
+  /** @inheritdoc */
+  release(id: string): void {
+    for (const [sessionId, store] of this.stores) {
+      if (store.getSnapshot() === id) this.set(sessionId, null)
+    }
   }
 
   /** @inheritdoc */

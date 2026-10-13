@@ -3,6 +3,27 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerToolFocusRegistry } from '../src/client/composer/tool-focus.ts'
 
 describe('ComposerToolFocusRegistry', () => {
+  it('releases only the withdrawn entry across sessions without changing captured selections', () => {
+    const registry = new ComposerToolFocusRegistry()
+    const a = 'a' as SessionId
+    const b = 'b' as SessionId
+    const c = 'c' as SessionId
+    registry.set(a, 'image2', { hidesModelSeat: true })
+    registry.set(b, 'image2', { hidesModelSeat: true })
+    registry.set(c, 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+    const captured = { id: registry.storeFor(a).getSnapshot(), direct: registry.modelSeatHiddenFor(a).getSnapshot() }
+    registry.set(b, 'generate-video', { hidesModelSeat: true })
+    registry.release('image2')
+    registry.release('image2')
+    expect(registry.storeFor(a).getSnapshot()).toBeNull()
+    expect(registry.modelSeatHiddenFor(a).getSnapshot()).toBe(false)
+    expect(registry.storeFor(b).getSnapshot()).toBe('generate-video')
+    expect(registry.modelSeatHiddenFor(b).getSnapshot()).toBe(true)
+    expect(registry.storeFor(c).getSnapshot()).toBe('video-to-prompt')
+    expect(registry.promptToolFeatureFor(c)).toBe('video_to_prompt')
+    expect(captured).toEqual({ id: 'image2', direct: true })
+  })
+
   it('captures one session feature and clears it when focus changes or ends', () => {
     const registry = new ComposerToolFocusRegistry()
     const a = 'a' as SessionId
