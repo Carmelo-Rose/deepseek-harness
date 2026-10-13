@@ -43,8 +43,10 @@ export interface FeedbackLedgerMessagePut extends FeedbackLedgerExchange {
   readonly kind: 'message'
   /** `m:<sessionId>:<messageId>`. */
   readonly id: string
-  /** Fold order: the entry's `updatedAt`. */
+  /** Logical fold time: newer sequences advance beyond the current row; older recovery rows stay below it. */
   readonly at: number
+  /** Source Session sequence; absent on legacy rows. New writers use it to suppress replay duplicates. */
+  readonly seq?: number
   readonly sessionId: string
   readonly messageId: string
   readonly rating: 'positive' | 'negative'
@@ -61,8 +63,12 @@ export interface FeedbackLedgerMessageDelete {
   readonly kind: 'message'
   /** `m:<sessionId>:<messageId>`. */
   readonly id: string
-  /** Fold order: the time the removal entered the Session log. */
+  /** Logical fold time: newer sequences advance beyond the current row; older recovery rows stay below it. */
   readonly at: number
+  /** Source Session sequence; absent on legacy rows. New writers use it to suppress replay duplicates. */
+  readonly seq?: number
+  /** Original removal time; absent on legacy rows where `at` was the removal time. */
+  readonly deletedAt?: number
   readonly sessionId: string
   readonly messageId: string
 }
@@ -87,14 +93,14 @@ export interface FeedbackLedgerSessionPut extends FeedbackLedgerExchange {
 /** Any ledger line. */
 export type FeedbackLedgerLine = FeedbackLedgerMessagePut | FeedbackLedgerMessageDelete | FeedbackLedgerSessionPut
 
-/** Contents of the one-time history import marker beside the ledger. */
+/** Contents of the latest startup reconciliation report beside the ledger; not a recovery cursor. */
 export interface FeedbackLedgerBackfillMarker {
   readonly v: FeedbackLedgerVersion
   readonly completedAt: number
   /** Stored Sessions scanned. */
   readonly sessions: number
-  /** Ledger lines written by the import. */
+  /** Feedback events considered by the scan, including events already present in the ledger. */
   readonly lines: number
-  /** Sessions whose log could not be read; their earlier feedback is absent from the ledger. */
+  /** Sessions that could not be reconciled; missing feedback is retried on the next start. */
   readonly failed: readonly string[]
 }

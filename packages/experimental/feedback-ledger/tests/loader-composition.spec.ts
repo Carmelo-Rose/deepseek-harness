@@ -5,16 +5,18 @@
  * and live ratings, a Session-level remark, and a removal.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
 import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -24,10 +26,23 @@ import type { FeedbackLedgerBackfillMarker, FeedbackLedgerLine } from '../src/ty
 let root: string | undefined
 const contexts: Context[] = []
 
+beforeEach(() => {
+  vi.spyOn(Socket.prototype, 'connect').mockImplementation(() => { throw new Error('test forbids network connections') })
+  vi.stubGlobal('fetch', () => { throw new Error('test forbids fetch') })
+})
+
 afterEach(async () => {
-  await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
-  if (root !== undefined) await rm(root, { recursive: true, force: true })
-  root = undefined
+  try {
+    await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
+  } finally {
+    try {
+      if (root !== undefined) await rm(root, { recursive: true, force: true })
+    } finally {
+      root = undefined
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  }
 })
 
 async function compose(dir: string, withLedger: boolean): Promise<Context> {
@@ -63,11 +78,16 @@ async function compose(dir: string, withLedger: boolean): Promise<Context> {
   ])
   ctx.loader.internal = {
     version: 'v2',
+    loadCache: Object.assign(new Map<string, never>(), { set() { throw new Error('unexpected Loader cache write') } }),
+    register() { throw new Error('unexpected Loader registration') },
+    getOrCreateModuleJob() { throw new Error('unexpected Loader module job') },
+    resolveSync() { throw new Error('unexpected Loader resolution') },
+    async load() { throw new Error('unexpected Loader load') },
     async import(specifier: string) {
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof ctx.loader.internal>
+  }
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await ctx.loader.await()
   expect([...ctx.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled)).toEqual([])
@@ -80,7 +100,7 @@ async function close(ctx: Context): Promise<void> {
 }
 
 /** One turn: a human prompt, then two assistant messages with text. */
-function appendTurn(session: Session): { first: string; second: string } {
+function appendTurn(session: Session): { first: MessageId; second: MessageId } {
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
   session.append('user/message', createUserMessage({
@@ -118,7 +138,7 @@ function fold(all: readonly FeedbackLedgerLine[]): Map<string, FeedbackLedgerLin
 }
 
 describe('feedback ledger through a real Loader composition', () => {
-  it('imports history once and records cold, live, Session-level, and removed feedback', async () => {
+  it('reconciles history without duplicate rows and records cold, live, Session-level, and removed feedback', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
     const dir = root
 
@@ -135,10 +155,15 @@ describe('feedback ledger through a real Loader composition', () => {
     await close(before)
 
     const app = await compose(dir, true)
+    expect(app.sessions.get(cold.id)).toBeUndefined()
+    const committed = vi.fn()
+    app.on('feedback/committed', (inspection) => { committed(inspection.events.at(-1)?.type) })
     const edited = await app.messageFeedback.put({
       sessionId: cold.id, messageId: coldIds.first, rating: 'negative', category: 'task-result', ifVersion: historic.value.version,
     })
     if (!edited.ok) throw new Error(edited.error.code)
+    expect(committed).toHaveBeenCalledWith('feedback/message-put')
+    expect(app.sessions.get(cold.id)).toBeUndefined()
 
     const live = app.sessions.create(SessionId('live-session'), { meta: { cwd: dir } })
     const liveHandle = await app.sessionPersistence.create(live.header)
@@ -148,7 +173,10 @@ describe('feedback ledger through a real Loader composition', () => {
     })
     if (!rated.ok) throw new Error(rated.error.code)
     recordFeedback(live, { text: '整体流程太慢', category: 'service-stability' })
-    await app.messageFeedback.delete({ sessionId: live.id, messageId: liveIds.first, ifVersion: null })
+    const absent = await app.messageFeedback.delete({
+      sessionId: live.id, messageId: liveIds.first, ifVersion: rated.value.version,
+    })
+    expect(absent).toMatchObject({ ok: true, value: { absent: true } })
     const removedRating = await app.messageFeedback.put({
       sessionId: live.id, messageId: liveIds.first, rating: 'negative', ifVersion: null,
     })
@@ -172,6 +200,7 @@ describe('feedback ledger through a real Loader composition', () => {
       op: 'put', rating: 'positive', response: '第二版文案', ...exchange,
     })
     expect(current.get(`m:live-session:${liveIds.first}`)).toMatchObject({ op: 'delete' })
+    expect(written.filter(line => line.id === `m:live-session:${liveIds.first}` && line.op === 'delete')).toHaveLength(1)
     expect([...current.values()].find(line => line.kind === 'session')).toMatchObject({
       op: 'put', sessionId: 'live-session', note: '整体流程太慢', category: 'service-stability',
       response: '第二版文案', ...exchange,
@@ -181,7 +210,126 @@ describe('feedback ledger through a real Loader composition', () => {
     expect(marker).toMatchObject({ v: 1, failed: [] })
     expect(marker.lines).toBeGreaterThanOrEqual(1)
 
-    // A later start finds the marker and writes nothing new.
+    // A later reconciliation finds every source sequence already recorded.
+    const again = await compose(dir, true)
+    await close(again)
+    expect(await lines(dir)).toHaveLength(written.length)
+  })
+
+  it('keeps cold deletion and rerating authoritative when the wall clock rolls back', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
+    const dir = root
+    const before = await compose(dir, false)
+    const session = before.sessions.create(SessionId('rollback-cold'))
+    const handle = await before.sessionPersistence.create(session.header)
+    const ids = appendTurn(session)
+    await handle.close()
+    await close(before)
+    const app = await compose(dir, true)
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      clock.mockReturnValue(2000)
+      const put = await app.messageFeedback.put({ sessionId: session.id, messageId: ids.first, rating: 'positive', ifVersion: null })
+      if (!put.ok) throw new Error(put.error.code)
+      clock.mockReturnValue(1500)
+      const deleted = await app.messageFeedback.delete({ sessionId: session.id, messageId: ids.first, ifVersion: put.value.version })
+      expect(deleted.ok).toBe(true)
+    } finally {
+      clock.mockRestore()
+    }
+    await expect.poll(async () => fold(await lines(dir)).get(`m:rollback-cold:${ids.first}`)).toMatchObject({
+      op: 'delete', at: 2001, deletedAt: 1500,
+    })
+    const rerateClock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      const rerated = await app.messageFeedback.put({ sessionId: session.id, messageId: ids.first, rating: 'negative', ifVersion: null })
+      expect(rerated.ok).toBe(true)
+    } finally {
+      rerateClock.mockRestore()
+    }
+    await close(app)
+    expect(fold(await lines(dir)).get(`m:rollback-cold:${ids.first}`)).toMatchObject({
+      op: 'put', rating: 'negative', at: 2002, updatedAt: 1000,
+    })
+    const restarted = await compose(dir, true)
+    await close(restarted)
+    expect(await lines(dir)).toHaveLength(3)
+    expect(fold(await lines(dir)).get(`m:rollback-cold:${ids.first}`)).toMatchObject({ rating: 'negative' })
+  })
+
+  it('recovers persisted live feedback after append failure with a preexisting marker', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
+    const dir = root
+    const app = await compose(dir, true)
+    const ledgerPath = join(dir, 'storages', 'feedback_ledger.jsonl')
+    await expect.poll(async () => {
+      const marker: unknown = JSON.parse(await readFile(`${ledgerPath}.backfill.json`, 'utf8'))
+      return marker
+    }).toMatchObject({ failed: [] })
+    const live = app.sessions.create(SessionId('failed-live'))
+    const handle = await app.sessionPersistence.create(live.header)
+    const ids = appendTurn(live)
+    const put = await app.messageFeedback.put({ sessionId: live.id, messageId: ids.first, rating: 'positive', ifVersion: null })
+    if (!put.ok) throw new Error(put.error.code)
+    await expect.poll(() => lines(dir)).toHaveLength(1)
+    const savedPath = `${ledgerPath}.saved`
+    await rename(ledgerPath, savedPath)
+    await mkdir(ledgerPath)
+    const warned = vi.spyOn(app.logger, 'warn')
+    const deleted = await app.messageFeedback.delete({ sessionId: live.id, messageId: ids.first, ifVersion: put.value.version })
+    expect(deleted.ok).toBe(true)
+    await expect.poll(() => warned.mock.calls.some(call => String(call[0]).includes('live record failed'))).toBe(true)
+    await handle.close()
+    await close(app)
+    await rm(ledgerPath, { recursive: true })
+    await rename(savedPath, ledgerPath)
+    const restarted = await compose(dir, true)
+    await close(restarted)
+    const recovered = await lines(dir)
+    expect(recovered).toHaveLength(2)
+    expect(fold(recovered).get(`m:failed-live:${ids.first}`)).toMatchObject({ op: 'delete' })
+    const again = await compose(dir, true)
+    await close(again)
+    expect(await lines(dir)).toHaveLength(2)
+  })
+
+  it('omits inherited fork feedback in startup and cold paths while copying the inherited exchange', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
+    const dir = root
+    const before = await compose(dir, false)
+    const parent = before.sessions.create(SessionId('fork-parent'))
+    const parentHandle = await before.sessionPersistence.create(parent.header)
+    const ids = appendTurn(parent)
+    const parentRating = await before.messageFeedback.put({
+      sessionId: parent.id, messageId: ids.first, rating: 'positive', ifVersion: null,
+    })
+    expect(parentRating.ok).toBe(true)
+    recordFeedback(parent, { text: 'parent remark' })
+    const child = before.sessions.fork(parent, undefined, SessionId('fork-child'))
+    const childHandle = await before.sessionPersistence.create(child.header, { inheritedEventCount: child.inheritedEventCount })
+    recordFeedback(child, { text: 'child remark' })
+    await parentHandle.close()
+    await childHandle.close()
+    await close(before)
+    const app = await compose(dir, true)
+    const committed = vi.fn()
+    app.on('feedback/committed', (inspection) => { committed(inspection.inheritedEventCount) })
+    expect(app.sessions.get(child.id)).toBeUndefined()
+    const childRating = await app.messageFeedback.put({
+      sessionId: child.id, messageId: ids.first, rating: 'negative', ifVersion: null,
+    })
+    expect(childRating.ok).toBe(true)
+    expect(committed).toHaveBeenCalledWith(child.inheritedEventCount)
+    await close(app)
+    const written = await lines(dir)
+    const childLines = written.filter(line => line.sessionId === 'fork-child')
+    expect(childLines).toHaveLength(2)
+    expect(childLines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'session', note: 'child remark', response: '第二版文案' }),
+      expect.objectContaining({ kind: 'message', rating: 'negative', response: '第一版文案' }),
+    ]))
+    expect(written.filter(line => line.kind === 'session' && line.note === 'parent remark')).toHaveLength(1)
+    expect(written.filter(line => line.kind === 'message' && line.sessionId === 'fork-parent')).toHaveLength(1)
     const again = await compose(dir, true)
     await close(again)
     expect(await lines(dir)).toHaveLength(written.length)

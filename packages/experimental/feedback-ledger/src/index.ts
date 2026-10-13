@@ -9,15 +9,15 @@
  *     Session and reads the exchange back from storage;
  *   - cold Sessions: `feedback/committed`, whose borrowed log prefix already
  *     holds the exchange;
- *   - history: once per ledger, every stored Session is scanned and its owned
- *     feedback events are written, then a marker file records completion.
+ *   - recovery: every start scans stored Sessions for feedback missing from
+ *     the ledger, even when a history marker already exists.
  *
  * Writes run through one queue. Lines are idempotent under the fold rule in
  * `./types.ts`, so the history scan may repeat lines the live path wrote.
  * @module @deepseek-ai/dsh-experimental-feedback-ledger
  */
 
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -25,7 +25,8 @@ import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { isOwnFeedback, ledgerLine, ledgerLines, type StoredLog } from './exchange.ts'
-import type { FeedbackLedgerBackfillMarker, FeedbackLedgerLine } from './types.ts'
+import { LedgerFile } from './ledger-file.ts'
+import type { FeedbackLedgerBackfillMarker } from './types.ts'
 
 export type * from './types.ts'
 export { PROMPT_MAX_CHARS, RESPONSE_MAX_CHARS } from './exchange.ts'
@@ -34,7 +35,6 @@ export { PROMPT_MAX_CHARS, RESPONSE_MAX_CHARS } from './exchange.ts'
 export const name = 'feedback-ledger'
 /** Live Session store for flushing, persistence for reads and the history scan. */
 export const inject = ['sessions', 'sessionPersistence']
-
 /** Ledger location. */
 export interface Config {
   /** Ledger file; the history marker is `<path>.backfill.json`. Defaults to `<DSH home>/storages/feedback_ledger.jsonl`. */
@@ -46,10 +46,6 @@ export const Config: z<Config> = z.object({
   path: z.string().description('Ledger file; defaults to <DSH home>/storages/feedback_ledger.jsonl'),
 })
 
-function serialize(lines: readonly FeedbackLedgerLine[]): string {
-  return lines.map(line => `${JSON.stringify(line)}\n`).join('')
-}
-
 /**
  * Mount the ledger writer.
  * @param ctx - Host context carrying the Session store and persistence.
@@ -58,20 +54,16 @@ function serialize(lines: readonly FeedbackLedgerLine[]): string {
 export function apply(ctx: Context, config: Config): void {
   const path = resolve(config.path ?? dshHomePath('storages', 'feedback_ledger.jsonl'))
   const markerPath = `${path}.backfill.json`
+  const ledger = new LedgerFile(path)
   let tail: Promise<void> = Promise.resolve()
   let accepting = true
 
   const enqueue = (label: string, job: () => Promise<void>): void => {
     if (!accepting) return
     tail = tail.then(job).catch((error: unknown) => {
-      ctx.logger.warn(`feedback-ledger: ${label} failed: ${error instanceof Error ? error.message : String(error)}`)
+      ctx.logger.warn(`feedback-ledger: ${label} failed; persisted feedback will retry on restart: `
+        + (error instanceof Error ? error.message : String(error)))
     })
-  }
-
-  const write = async (lines: readonly FeedbackLedgerLine[]): Promise<void> => {
-    if (lines.length === 0) return
-    await mkdir(dirname(path), { recursive: true })
-    await appendFile(path, serialize(lines), 'utf8')
   }
 
   /** Read one stored log; undefined when the Session was never persisted. */
@@ -96,7 +88,7 @@ export function apply(ctx: Context, config: Config): void {
       // An unreadable log still records the feedback itself, without its exchange.
       const stored = await readStored(session.id).catch(() => undefined)
       const line = ledgerLine(stored ?? { ...owner, events: [] }, event)
-      if (line !== undefined) await write([line])
+      if (line !== undefined) await ledger.write([line])
     })
   })
 
@@ -104,36 +96,30 @@ export function apply(ctx: Context, config: Config): void {
     const event = inspection.events.at(-1)
     if (event === undefined) return
     // The prefix is borrowed: derive the line before the listener returns.
-    const line = ledgerLine({ header: inspection.meta, inheritedEventCount: inspection.inheritedEventCount, events: inspection.events }, event)
-    if (line !== undefined) enqueue('cold record', () => write([line]))
+    const log = { header: inspection.meta, inheritedEventCount: inspection.inheritedEventCount, events: inspection.events }
+    const line = ledgerLine(log, event)
+    if (line !== undefined) enqueue('cold record', () => ledger.write([line]))
   })
 
-  enqueue('history import', async () => {
-    try {
-      await readFile(markerPath)
-      return
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    }
+  enqueue('startup reconciliation', async () => {
     const snapshots = await ctx.sessionPersistence.list()
-    let written = 0
+    let considered = 0
     const failed: string[] = []
     for (const snapshot of snapshots) {
-      if (!accepting) return
       try {
         const stored = await readStored(snapshot.header.id)
         if (stored === undefined) continue
         const lines = ledgerLines(stored)
-        await write(lines)
-        written += lines.length
+        await ledger.write(lines)
+        considered += lines.length
       } catch (error) {
         failed.push(snapshot.header.id)
         ctx.logger.warn(`feedback-ledger: skipped Session ${snapshot.header.id}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    const marker: FeedbackLedgerBackfillMarker = { v: 1, completedAt: Date.now(), sessions: snapshots.length, lines: written, failed }
-    await mkdir(dirname(markerPath), { recursive: true })
-    await writeFile(markerPath, `${JSON.stringify(marker)}\n`, 'utf8')
+    const marker: FeedbackLedgerBackfillMarker = { v: 1, completedAt: Date.now(), sessions: snapshots.length, lines: considered, failed }
+    await mkdir(dirname(markerPath), { recursive: true, mode: 0o700 })
+    await writeFile(markerPath, `${JSON.stringify(marker)}\n`, { encoding: 'utf8', mode: 0o600 })
   })
 
   ctx.effect(() => async () => {

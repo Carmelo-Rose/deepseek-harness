@@ -58,7 +58,8 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
   const { events } = log
   let answer = -1
   for (let index = Math.min(end, events.length) - 1; index >= 0; index -= 1) {
-    const event = events[index]!
+    const event = events[index]
+    if (event === undefined) continue
     if (event.type !== 'assistant/message' || !isAppendSurfaceEvent(event)) continue
     if (messageId === undefined ? textOf(event.data.message.content) !== '' : event.data.message.id === messageId) {
       answer = index
@@ -67,7 +68,8 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
   }
   let title: string | undefined
   for (let index = events.length - 1; index >= 0 && title === undefined; index -= 1) {
-    const event = events[index]!
+    const event = events[index]
+    if (event === undefined) continue
     if ((event.type as string) !== 'session/title') continue
     const value = (event.data as { title?: unknown }).title
     if (typeof value === 'string' && value !== '') title = value
@@ -80,7 +82,8 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
   const message = events[answer] as Extract<SessionEvent, { type: 'assistant/message' }>
   let prompt = -1
   for (let index = answer - 1; index >= 0; index -= 1) {
-    const event = events[index]!
+    const event = events[index]
+    if (event === undefined) continue
     if (event.type === 'user/message' && isAppendSurfaceEvent(event) && event.data.source.kind === 'user') {
       prompt = index
       break
@@ -88,7 +91,8 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
   }
   const tools: string[] = []
   for (let index = prompt + 1; index < answer; index += 1) {
-    const event = events[index]!
+    const event = events[index]
+    if (event === undefined) continue
     if (event.type === 'tool/call' && !tools.includes(event.data.name)) tools.push(event.data.name)
   }
   const response = cut(textOf(message.data.message.content), RESPONSE_MAX_CHARS)
@@ -109,7 +113,7 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
  * Build the ledger line for one owned feedback event.
  * @param log - the Session's stored log; it need not contain `event` itself.
  * @param event - an event accepted by {@link isOwnFeedback}.
- * @returns the line, or undefined for any other event.
+ * @returns the source line, or undefined for any other event. The writer assigns its final fold `at` before appending.
  */
 export function ledgerLine(log: StoredLog, event: SessionEvent): FeedbackLedgerLine | undefined {
   if (!isOwnFeedback(log, event)) return undefined
@@ -119,7 +123,7 @@ export function ledgerLine(log: StoredLog, event: SessionEvent): FeedbackLedgerL
       const { item } = event.data
       return {
         v: 1, op: 'put', kind: 'message', id: `m:${sessionId}:${item.messageId}`, at: item.updatedAt,
-        sessionId, messageId: item.messageId, rating: item.rating,
+        sessionId, seq: event.seq, messageId: item.messageId, rating: item.rating,
         ...(item.category === undefined ? {} : { category: item.category }),
         ...(item.note === undefined ? {} : { note: item.note }),
         createdAt: item.createdAt, updatedAt: item.updatedAt,
@@ -129,7 +133,7 @@ export function ledgerLine(log: StoredLog, event: SessionEvent): FeedbackLedgerL
     case 'feedback/message-delete':
       return {
         v: 1, op: 'delete', kind: 'message', id: `m:${sessionId}:${event.data.messageId}`, at: event.time,
-        sessionId, messageId: event.data.messageId,
+        sessionId, seq: event.seq, deletedAt: event.time, messageId: event.data.messageId,
       }
     case 'feedback/record':
       return {
@@ -151,7 +155,7 @@ export function ledgerLine(log: StoredLog, event: SessionEvent): FeedbackLedgerL
  * @returns one line per owned feedback event.
  */
 export function ledgerLines(log: StoredLog): FeedbackLedgerLine[] {
-  return log.events.flatMap(event => {
+  return log.events.flatMap((event) => {
     const line = ledgerLine(log, event)
     return line === undefined ? [] : [line]
   })
