@@ -1,12 +1,13 @@
-import { appendFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, open, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LedgerFile } from '../src/ledger-file.ts'
 import type { FeedbackLedgerLine } from '../src/types.ts'
 
 let root: string | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   if (root !== undefined) await rm(root, { recursive: true, force: true })
   root = undefined
 })
@@ -23,7 +24,7 @@ function put(seq: number, at: number): FeedbackLedgerLine {
   }
 }
 
-function deletion(seq: number, at: number): FeedbackLedgerLine {
+function deletion(seq: number, at: number): Extract<FeedbackLedgerLine, { op: 'delete' }> {
   return { v: 1, kind: 'message', op: 'delete', id: 'm:s:m', sessionId: 's', messageId: 'm', seq, at, deletedAt: at }
 }
 
@@ -79,6 +80,38 @@ describe('ledger filesystem recovery', () => {
     expect((await rows(path)).map(row => row.seq).sort()).toEqual([1, 2, 3])
     expect(current(await rows(path))).toMatchObject({ op: 'delete', seq: 3 })
     await new LedgerFile(path).write([put(1, 300), put(2, 200), deletion(3, 150)])
+    expect(await rows(path)).toHaveLength(3)
+  })
+
+  it.each(['same writer', 'restart'])('preserves a legacy deletion after a partial migration append and %s recovery', async (recovery) => {
+    const path = await location()
+    await mkdir(join(root ?? '', 'private', 'nested'), { recursive: true })
+    const { seq: _seq, deletedAt: _deletedAt, ...legacyDelete } = deletion(2, 200)
+    await writeFile(path, `${JSON.stringify(legacyDelete)}\n`)
+    const probe = await open(path, 'a+')
+    const prototype = Object.getPrototypeOf(probe) as FileHandle
+    await probe.close()
+    const append = Reflect.get(prototype, 'appendFile')
+    // Keep real file I/O, but fail after publishing exactly one complete batch row.
+    const fault = vi.spyOn(prototype, 'appendFile').mockImplementationOnce(async function (this: FileHandle, data, options) {
+      if (typeof data !== 'string') throw new Error('expected serialized ledger batch')
+      await append.call(this, data.slice(0, data.indexOf('\n') + 1), options)
+      throw new Error('synthetic append failure after first complete row')
+    })
+    const writer = new LedgerFile(path)
+    const source = [put(1, 100), deletion(2, 200)]
+    try {
+      await expect(writer.write(source)).rejects.toThrow('synthetic append failure after first complete row')
+    } finally {
+      fault.mockRestore()
+    }
+    expect(await rows(path)).toHaveLength(2)
+    expect(current(await rows(path))).toMatchObject({ op: 'delete' })
+    const retry = recovery === 'restart' ? new LedgerFile(path) : writer
+    await retry.write(source)
+    expect(await rows(path)).toHaveLength(3)
+    expect(current(await rows(path))).toMatchObject({ op: 'delete', seq: 2 })
+    await retry.write(source)
     expect(await rows(path)).toHaveLength(3)
   })
 

@@ -18,7 +18,7 @@ import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import SessionStore, { buildForkSeed, SessionId, type Session } from '@deepseek-ai/dsh-session'
 import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as FeedbackLedger from '../src/index.ts'
 import type { FeedbackLedgerBackfillMarker, FeedbackLedgerLine } from '../src/types.ts'
@@ -307,6 +307,14 @@ describe('feedback ledger through a real Loader composition', () => {
     recordFeedback(parent, { text: 'parent remark' })
     const child = before.sessions.fork(parent, undefined, SessionId('fork-child'))
     const childHandle = await before.sessionPersistence.create(child.header, { inheritedEventCount: child.inheritedEventCount })
+    expect(await before.sessions.flush(parent)).toBe(true)
+    const { events: inherited } = await parentHandle.read()
+    expect(inherited).toHaveLength(child.inheritedEventCount)
+    const boundary = inherited.at(-1)
+    if (boundary === undefined) throw new Error('expected a nonempty fork prefix')
+    const seed = buildForkSeed(inherited, boundary.seq)
+    expect(seed).toHaveLength(child.firstLiveSeq)
+    await childHandle.append(seed)
     recordFeedback(child, { text: 'child remark' })
     await parentHandle.close()
     await childHandle.close()

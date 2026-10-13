@@ -70,6 +70,7 @@ export class LedgerFile {
   /**
    * Append unseen events, using Session sequence for deduplication and preserving ordering for maximum-`at` readers.
    * New directories/files use POSIX 0700/0600; existing permissions are untouched.
+   * Batches publish the greatest `at` first, so a complete partial batch cannot revive legacy deletions.
    * A failed append invalidates cached positions; the next attempt repairs its tail and rereads the file.
    * @param lines - Owned feedback events in Session log order, with their source sequence.
    * @returns Completion of the append; rejects on I/O or malformed complete rows. Session logs own restart recovery.
@@ -107,6 +108,7 @@ export class LedgerFile {
         next.set(line.id, older ? { ...previous, seen } : { at, seq: line.seq, seen })
       }
       if (pending.length > 0) {
+        pending.sort((left, right) => right.at - left.at)
         await handle.appendFile(pending.map(line => `${JSON.stringify(line)}\n`).join(''), 'utf8')
       }
       this.positions = next

@@ -36,7 +36,7 @@ Mount the plugin beside the Session store and a Session persistence backend; it 
   name: '@deepseek-ai/dsh-experimental-feedback-ledger'
 ```
 
-Writes run through one queue. Unmounting stops accepting events and waits for queued writes. New directories use POSIX mode 0700; new ledger and marker files use 0600. Existing permissions are untouched.
+Writes run through one queue. Within a batch, rows with the greatest `at` are appended first, so partial appends cannot publish an older put above a legacy deletion; readers must fold by maximum `at`, not file order. Unmounting stops accepting events and waits for queued writes. New directories use POSIX mode 0700; new ledger and marker files use 0600. Existing permissions are untouched.
 
 -----
 
