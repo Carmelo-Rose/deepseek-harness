@@ -12,14 +12,17 @@
   en: 3321afae42194cd7
   zh: 2ea2bde6700b426d
 /deepseek-ai-dsh-experimental-feedback-ledger/table-of-contents:
-  en: 7796b4b72a9597b5
-  zh: 8e5bcddbc255ebaf
+  en: eef0e69c2182c8af
+  zh: 1f16c9e4c3f4e265
 /deepseek-ai-dsh-experimental-feedback-ledger/composition:
   en: 6cb57940b56742b6
   zh: bc532bed6182dc2d
 /deepseek-ai-dsh-experimental-feedback-ledger/ledger-format:
-  en: 46b5af88c856a588
-  zh: 36a571b6e7ef9847
+  en: d7baca526ab97705
+  zh: 13d8618d65fbc659
+/deepseek-ai-dsh-experimental-feedback-ledger/dev-note:
+  en: 87ef76f7443da825
+  zh: a740d8adc1a6ff8a
 /deepseek-ai-dsh-experimental-feedback-ledger/model-experience:
   en: cd1d5a4f219bf8a8
   zh: e65809b67b3811a4
@@ -27,8 +30,5 @@
   en: ceb6dc138ccbfc0f
   zh: fd08d4bb27ad1969
 /deepseek-ai-dsh-experimental-feedback-ledger/known-limitations-and-deferred-work:
-  en: 1ce771d89d4ca9b2
-  zh: bbd859ebb3c7f367
-/deepseek-ai-dsh-experimental-feedback-ledger/dev-note:
-  en: d0f933546c6a136d
-  zh: 792036f56cc7dec6
+  en: f038a7be8e8c66ac
+  zh: 4d82f8707cb9fc2c
