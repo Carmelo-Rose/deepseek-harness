@@ -79,12 +79,13 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-completion-loader-'))
   roots.push(root)
   const { ctx, adapter } = await boot(root)
-  const owner = (await ctx.agents.create({ sessionId: SessionId('notice-loader-owner'), cwd: root,
+  const owner = (await ctx.agents.create({ sessionId: SessionId('notice-loader-owner'), meta: { cwd: root },
     agentOptions: { provider: 'notice-test', model: 'idle' } })).agent
   const durable = externalProvider()
   const id = durable.seed('durable-test-loader', owner.id)
   ctx.jobs.registerExternalProvider('durable-test', durable.provider)
-  const reconnect = () => durable.provider.start({ id, owner: owner.id, kind: 'durable-test', run: () => { throw new Error('fixture job is already terminal') } })
+  const reconnect = () => durable.provider.start({ id, owner: owner.id, kind: 'durable-test', label: 'retained completion fixture',
+    run: () => { throw new Error('fixture job is already terminal') } })
   return { root, ctx, adapter, owner, durable, id, reconnect }
 }
 
@@ -111,7 +112,8 @@ describe('completion notices through REAL Loader and AgentLoop', () => {
     const off = f.ctx.on('agent/request', async (_request, next) => { entered.resolve(); await release.promise; return next() })
     f.durable.settle(f.id, f.owner.id)
     await entered.promise
-    expect(f.owner.inbox.hasPending).toBe(false)
+    expect(f.owner.inbox.nextTurn).toEqual([])
+    expect(f.owner.inbox.nextStep).toEqual([])
     await Promise.all(Array.from({ length: 4 }, async () => { f.reconnect(); await Promise.resolve() }))
     const entry = [...f.ctx.loader.entries()].find(candidate => candidate.options.name === 'job-tools')
     if (entry === undefined) throw new Error('completion Loader entry is unavailable')
@@ -205,7 +207,8 @@ describe('completion notices through REAL Loader and AgentLoop', () => {
     failedCheckpoint()
     f.reconnect()
     await vi.waitFor(() => { expect(f.ctx.jobs.pendingCompletions(f.owner.id)).toEqual([]) })
-    expect(f.owner.inbox.hasPending).toBe(false)
+    expect(f.owner.inbox.nextTurn).toEqual([])
+    expect(f.owner.inbox.nextStep).toEqual([])
     expect(admitted(f.owner, completionMessageId(f.id))).toHaveLength(2)
     expect(f.owner.session.snapshotEvents().some(item => item.type === 'agent/inbox/spliced'
       && item.data.outcome === 'canceled' && item.data.removedCount === 1)).toBe(true)
