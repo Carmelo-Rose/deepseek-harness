@@ -1,0 +1,46 @@
+{
+  "versions": [
+    {
+      "id": "2026-10-14",
+      "confirmed": true,
+      "features": [
+        {
+          "zh": "侧边栏新增「提需求」入口，有想法可以直接提交。",
+          "en": "The sidebar adds a Request a feature entry, so you can submit an idea directly."
+        },
+        {
+          "zh": "口播视频新增「去停顿」：自动剪掉空白停顿，直接生成一条成片。",
+          "en": "Voiceover video adds Remove pauses: it cuts silent gaps and produces one finished clip."
+        }
+      ],
+      "improvements": [
+        {
+          "zh": "首页恢复原来的输入提示，标题每次随机换一句。",
+          "en": "The home page shows the original input hint again, and the title picks a new line at random each time."
+        },
+        {
+          "zh": "商品套图里的文字统一改用思源黑体，显示更清晰、更统一。",
+          "en": "Product image sets now use Source Han Sans, so the text looks clearer and more consistent."
+        },
+        {
+          "zh": "浏览器标签页标题改成「工作台」；界面配色、菜单和文案也做了小调整，看起来更清楚。",
+          "en": "The browser tab title is now Workbench. Colors, menus, and wording were adjusted so the interface is easier to read."
+        }
+      ],
+      "fixes": [
+        {
+          "zh": "图片生成时，参考图又能正常使用了。",
+          "en": "Reference images work again while generating images."
+        },
+        {
+          "zh": "围巾类商品图会保留原有的 logo 和织标，不会被改掉。",
+          "en": "Scarf product images keep their original logo and woven label."
+        },
+        {
+          "zh": "新建对话默认就有完整权限，不用每次手动去选。",
+          "en": "A new conversation starts with full access, so you do not choose it each time."
+        }
+      ]
+    }
+  ]
+}

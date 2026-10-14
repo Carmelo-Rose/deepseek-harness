@@ -21,6 +21,13 @@ import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
 
+// Mirror the Client values so this Host test does not pull their project into its build graph.
+// A stale id lets the release dialog open and fails the assembled snapshots.
+// import { bundledLatestConfirmedId } from '../../../packages/client/ui-release-notes/src/client/notes.ts'
+// import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
+const BUNDLED_LATEST_CONFIRMED_ID = '2026-10-14'
+const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
+
 interface AssembledPlugin extends WebBootEntry {
   /** Absolute path to the built client artifact declared by this package. */
   bundlePath: string
@@ -222,6 +229,7 @@ export function installAssembledBootEnv(): void {
     fontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts')
     Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() })
     localStorage.clear()
+    localStorage.setItem(RELEASE_NOTES_BROWSER_SEEN_KEY, BUNDLED_LATEST_CONFIRMED_ID)
     // The locale service derives its provisional locale from the browser and
     // takes an explicit choice only from Host settings. This scenario serves no
     // locale setting, so pinning the navigator selects English.

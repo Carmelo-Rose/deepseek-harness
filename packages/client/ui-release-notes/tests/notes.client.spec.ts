@@ -1,0 +1,87 @@
+/** Release-note file parsing and bundled 2026-10-14 copy. */
+import { expect, it } from 'vitest'
+import {
+  bundledLatestConfirmedId, bundledReleaseNotes, latestConfirmedId, noteLanguage, noteText, parseReleaseNotes,
+  visibleReleaseNotes,
+} from '../src/client/notes.ts'
+import type { ReleaseNote, ReleaseNoteItem } from '../src/types.ts'
+
+const item = (zh: string, en?: string): ReleaseNoteItem => en === undefined ? { zh } : { zh, en }
+
+function version(id: string, confirmed = true, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id, confirmed,
+    features: [item('功能', 'Feature')],
+    improvements: [item('改进', 'Improvement')],
+    fixes: [item('修复', 'Fix')],
+    ...extra,
+  }
+}
+
+function notes(versions: unknown[]): Record<string, unknown> {
+  return { versions }
+}
+
+it('ships the confirmed 2026-10-14 notes in Chinese and English', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-14')
+  expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-14',
+    confirmed: true,
+    features: [
+      item('侧边栏新增「提需求」入口，有想法可以直接提交。', 'The sidebar adds a Request a feature entry, so you can submit an idea directly.'),
+      item('口播视频新增「去停顿」：自动剪掉空白停顿，直接生成一条成片。', 'Voiceover video adds Remove pauses: it cuts silent gaps and produces one finished clip.'),
+    ],
+    improvements: [
+      item('首页恢复原来的输入提示，标题每次随机换一句。', 'The home page shows the original input hint again, and the title picks a new line at random each time.'),
+      item('商品套图里的文字统一改用思源黑体，显示更清晰、更统一。', 'Product image sets now use Source Han Sans, so the text looks clearer and more consistent.'),
+      item('浏览器标签页标题改成「工作台」；界面配色、菜单和文案也做了小调整，看起来更清楚。', 'The browser tab title is now Workbench. Colors, menus, and wording were adjusted so the interface is easier to read.'),
+    ],
+    fixes: [
+      item('图片生成时，参考图又能正常使用了。', 'Reference images work again while generating images.'),
+      item('围巾类商品图会保留原有的 logo 和织标，不会被改掉。', 'Scarf product images keep their original logo and woven label.'),
+      item('新建对话默认就有完整权限，不用每次手动去选。', 'A new conversation starts with full access, so you do not choose it each time.'),
+    ],
+  }])
+  expect(latestConfirmedId([])).toBeUndefined()
+})
+
+it('shows confirmed versions newest first and hides the rest', () => {
+  const parsed = parseReleaseNotes(notes([
+    version('2026-10-01'),
+    version('2026-11-02', false),
+    version('2026-10-14'),
+  ]))
+  expect(visibleReleaseNotes(parsed).map(note => note.id)).toEqual(['2026-10-14', '2026-10-01'])
+  expect(visibleReleaseNotes(parseReleaseNotes(notes([version('2026-10-14'), version('2026-10-01')]))).map(note => note.id))
+    .toEqual(['2026-10-14', '2026-10-01'])
+})
+
+it('uses English for en locales and Chinese sentences when English is absent or blank', () => {
+  expect([noteLanguage('en'), noteLanguage('en-US'), noteLanguage('zh'), noteLanguage('fr')]).toEqual(['en', 'en', 'zh', 'zh'])
+  const withEnglish = item('中文', 'English')
+  const blankEnglish = parseReleaseNotes(notes([{ ...version('2026-10-14'), features: [{ zh: '中文', en: '  ' }] }]))[0]?.features[0]
+  const missingEnglish = item('中文')
+  expect(noteText(withEnglish, 'en')).toBe('English')
+  expect(noteText(withEnglish, 'zh')).toBe('中文')
+  expect(blankEnglish).toEqual({ zh: '中文' })
+  expect(noteText(missingEnglish, 'en')).toBe('中文')
+})
+
+it('rejects a notes file that cannot be shown safely', () => {
+  const failures: unknown[] = [
+    null, [], 1, { versions: [], extra: true }, { versions: 'nope' },
+    notes([null]), notes([version('2026-10-14', true, { extra: true })]),
+    notes([version('yesterday')]), notes([version('2026-02-31')]), notes([version('2026-13-01')]),
+    notes([{ ...version('2026-10-14'), confirmed: 'yes' }]),
+    notes([{ ...version('2026-10-14'), features: 'nope' }]),
+    notes([{ ...version('2026-10-14'), features: [null] }]),
+    notes([{ ...version('2026-10-14'), features: [{ zh: '中文', extra: true }] }]),
+    notes([{ ...version('2026-10-14'), features: [{ zh: '  ' }] }]),
+    notes([{ ...version('2026-10-14'), features: [{ zh: 1 }] }]),
+    notes([{ ...version('2026-10-14'), features: [{ zh: '中文', en: 1 }] }]),
+    notes([version('2026-10-14'), version('2026-10-14')]),
+  ]
+  for (const value of failures) expect(() => parseReleaseNotes(value)).toThrow(/^release notes: /)
+  const parsed: ReleaseNote[] = parseReleaseNotes(notes([version('2026-10-14', false)]))
+  expect(parsed[0]?.confirmed).toBe(false)
+})

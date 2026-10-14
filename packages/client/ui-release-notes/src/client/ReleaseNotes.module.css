@@ -1,0 +1,90 @@
+/* Release-note dialog and the General settings entry beneath the version row. */
+
+.dialog.dialog {
+  width: min(440px, 100%);
+  max-height: 100%;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.content {
+  min-height: 0;
+  overflow: auto;
+}
+
+.row {
+  margin-top: -12px;
+  padding: 0 0 16px;
+}
+
+.entry {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.entry:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.versionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.versionBlock + .versionBlock {
+  margin-top: 20px;
+}
+
+.version {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.list li {
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
