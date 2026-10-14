@@ -37,7 +37,7 @@ describe('boot marker', () => {
 
   it('embeds both languages from the boot dictionaries', () => {
     const markup = bootMarkerMarkup('loading')
-    expect(markup).toContain(`data-dsh-boot-phase="loading"`)
+    expect(markup).toContain('data-dsh-boot-phase="loading"')
     expect(markup).toContain(zh['boot.wordmark'])
     expect(markup).toContain(zh['boot.preparing'])
     expect(markup).toContain(en['boot.preparing'])
