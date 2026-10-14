@@ -17,22 +17,6 @@ export interface TurnProcessSpec {
   readonly subagentCount: number
 }
 
-const TURN_PROCESS_INDEPENDENT_KIND_LIST = [
-  'system-prompt',
-  'user',
-  'steering',
-  'turn-trigger',
-  'turn-process',
-  'turn-error',
-  'turn-max-tokens',
-  'turn-tail',
-] as const satisfies readonly ChatNode['kind'][]
-
-/** Chat Node kinds that remain independent of a Turn's process disclosure. */
-export const TURN_PROCESS_INDEPENDENT_KINDS: ReadonlySet<string> = new Set(
-  TURN_PROCESS_INDEPENDENT_KIND_LIST,
-)
-
 /**
  * Tool-call wire names whose Chat row carries the Turn's reusable product
  * output — a copyable prompt plus its "use this to generate" handoff pinned
@@ -48,20 +32,6 @@ export const PROCESS_INDEPENDENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   'luopan_events',
   'luopan_board',
 ])
-
-/**
- * Whether a Chat Node renders independently of its Turn's process disclosure:
- * an always-independent kind ({@link TURN_PROCESS_INDEPENDENT_KINDS}), or a
- * `tool-call` for a tool in {@link PROCESS_INDEPENDENT_TOOL_NAMES}.
- * @param node - the final Chat Node.
- * @returns whether the Node stays outside the process fold.
- */
-export function isTurnProcessIndependent(node: ChatNode): boolean {
-  if (TURN_PROCESS_INDEPENDENT_KINDS.has(node.kind)) return true
-  if (node.kind !== 'tool-call') return false
-  const root = node.data.root
-  return PROCESS_INDEPENDENT_TOOL_NAMES.has('kind' in root ? root.call?.name ?? '' : root.name)
-}
 
 /**
  * Compare immutable Turn-process specifications by their published fields.
@@ -100,5 +70,5 @@ export function turnProcessAlwaysOpen(node: ChatNode | undefined): boolean {
   const location = node?.location
   if (location?.kind !== 'turn' && location?.kind !== 'step') return false
   const reason = location.turn.end?.data.reason.kind
-  return location.turn.status === 'open' || reason === 'aborted' || reason === 'error'
+  return location.turn.status === 'open' || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
 }

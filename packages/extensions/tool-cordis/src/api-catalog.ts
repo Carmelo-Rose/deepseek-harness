@@ -203,7 +203,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'select\') async select(agent: Agent, agentPreset: string): Promise<string>',
-        description: 'Select a preset before a session starts its first turn.',
+        description: 'Select a preset before a session starts its first turn. A Session whose log records the preset and whose Agent runs its current revision keeps its composition; nothing is logged or announced.',
         parameters: [{ name: 'agent', description: 'Target Agent.' }, { name: 'agentPreset', description: 'Requested identity.' }],
         returns: 'Committed preset identity.',
       },
@@ -754,8 +754,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'readonly operator: PeerScope',
-        description: 'The operator Peer every admitted request speaks for; its scope lives as long as Connection.',
+        signature: 'readonly browserPeer: PeerScope',
+        description: 'The owner Peer every authenticated browser connection shares.',
         parameters: [],
       },
       {
@@ -777,9 +777,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'admit(request: ConnectionTrustRequest): PeerAdmission',
-        description: 'Admit one request: it passes requestRejection and speaks for the operator, or it is refused with that status.',
+        description: 'Admit an HTTP request against its signed browser or API credential and live Peer.',
         parameters: [{ name: 'request', description: 'request headers from the HTTP or upgrade request.' }],
-        returns: 'the operator Peer, or the rejection status.',
+        returns: 'the credential\'s Peer, or the rejection status.',
+      },
+      {
+        signature: 'createPeer(options: { readonly principal: Principal; readonly interactions?: \'answer\' | \'none\' }): PeerScope',
+        description: 'Create an independent in-process Peer, disposed with the Context that read `ctx.connection`.',
+        parameters: [{ name: 'options', description: 'fixed principal and optional interaction participation (default `answer`).' }],
+        returns: 'a new Peer distinct from every other Peer.',
+      },
+      {
+        signature: 'admitConnection(request: ConnectionTrustRequest): ConnectionAdmission',
+        description: 'Claim a physical socket for an API Peer; browser sockets share their owner Peer.',
+        parameters: [{ name: 'request', description: 'authenticated upgrade request headers.' }],
+        returns: 'the Peer and idempotent release, or 409 for duplicate API ownership. The carrier releases on socket termination or failed upgrade; release removes API admission synchronously without cancelling independent HTTP calls.',
       },
       {
         signature: 'authorizeIndex(request: ConnectionIndexRequest, response: ConnectionIndexResponse): boolean',
@@ -817,7 +829,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'credentials',
     summary: 'Abstract credential service over two key spaces that answer two questions.',
-    description: 'Abstract credential service over two key spaces that answer two questions.\n\nA CredentialRef answers "what is behind this environment-variable name", layered over the process environment, the provider-managed store, and `.env` files. One seam-wide rule binds that half: an empty stored value is absent everywhere — `resolve` skips it, `describe` reports it unconfigured — so a blank never masquerades as a configured secret.\n\nA CredentialKey answers "what credential does this plugin hold for this id". Nothing can layer here — an authorization grant has no environment to be read from — so presence of the record is the whole fact, and modifyRecord is the only write path because a correct write depends on the current value (a token refresh is read-decide-replace under one lock).',
+    description: 'Abstract credential service over two key spaces that answer two questions.\n\nA CredentialRef answers "what is behind this environment-variable name": the provider-managed store first, then ambient fallbacks such as the process environment and `.env` files. One seam-wide rule binds that half: an empty stored value is absent everywhere — `resolve` skips it, `describe` reports it unconfigured — so a blank never masquerades as a configured secret.\n\nA CredentialKey answers "what credential does this plugin hold for this id". Nothing can layer here — an authorization grant has no environment to be read from — so presence of the record is the whole fact, and modifyRecord is the only write path because a correct write depends on the current value (a token refresh is read-decide-replace under one lock).',
     methods: [
       {
         signature: 'abstract resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>',
@@ -833,12 +845,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract set(ref: CredentialRef, value: string): Promise<void>',
-        description: 'Durably store one value in the provider-managed writable source. Rejects while a read-only source shadows the reference — the write would appear to succeed while resolution keeps returning the shadowing value — and rejects an empty value (use unset).',
+        description: 'Durably store one value in the provider-managed writable source. The stored value takes precedence over ambient fallbacks, and empty values are rejected (use unset).',
         parameters: [{ name: 'ref', description: 'the reference to store.' }, { name: 'value', description: 'the non-empty secret value.' }],
       },
       {
         signature: 'abstract unset(ref: CredentialRef): Promise<void>',
-        description: 'Remove one reference from the provider-managed writable source; removing an absent reference is a no-op. Rejects while a read-only source shadows the reference, like set.',
+        description: 'Remove one reference from the provider-managed writable source; removing an absent reference is a no-op. Ambient fallback layers may become effective again after removal.',
         parameters: [{ name: 'ref', description: 'the reference to remove.' }],
       },
       {
@@ -911,7 +923,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract getProfile(client: AccountClientMetadata): Promise<AccountDetails[\'profile\'] | null>',
-        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies watch consumers, so identity consumers re-read getPlatformSession; repeated IDs stay silent.',
+        description: 'Query Platform profile independently of wallet balances. A ready result whose stable profile ID first becomes available or changes notifies identity-enabled watch consumers, so they re-read getPlatformSession; repeated IDs stay silent.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
         returns: 'profile outcome, or null if signed out or the grant changed during the query.',
       },
@@ -952,9 +964,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the signed-out state after local removal; remote failures never restore the grant.',
       },
       {
-        signature: 'abstract watch(signal: AbortSignal): AsyncIterable<AccountView>',
+        signature: 'abstract watch(signal: AbortSignal, includeIdentityChanges?: boolean): AsyncIterable<AccountView>',
         description: 'Subscribe to snapshots including a complete initial state.',
-        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }],
+        parameters: [{ name: 'signal', description: 'subscription lifetime; ending it never cancels login.' }, { name: 'includeIdentityChanges', description: 'also notify when cached Platform identity changes; defaults to false.' }],
         returns: 'complete snapshots as account state changes.',
       },
       {
@@ -1037,54 +1049,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one child directory for a Remote caller\'s in-app browser.',
         parameters: [{ name: 'path', description: 'absolute existing parent directory.' }, { name: 'name', description: 'single non-blank path segment.' }],
         returns: 'the created directory\'s absolute path.',
-      },
-    ],
-  },
-  {
-    key: 'entitlementPolicy',
-    summary: 'Per-composition entitlement narrowing and daily metering.',
-    description: 'Per-composition entitlement narrowing and daily metering. Consumers register their vocabularies with EntitlementPolicyService.declare and ask EntitlementPolicyService.check in the operation that spends, which is the only place a decision is enforced: a value the schema still admits and the UI no longer offers is refused here.',
-    methods: [
-      {
-        signature: 'readonly resetTimezone: string',
-        description: 'The IANA zone whose local midnight resets every daily count.',
-        parameters: [],
-      },
-      {
-        signature: 'declare<K extends EntitlementKey>(key: K, vocabulary: readonly EntitlementValue<K>[]): () => void',
-        description: 'Register one key\'s value vocabulary and resolve the narrowing over it. Validates that every configured value names a real member, so a typo like `gpt-image-3` fails this composition\'s load rather than narrowing to nothing at runtime. A configured key that nothing declares cannot be caught here — no Cordis hook says "every plugin has mounted" — which is what the `verify-entitlement-keys` build gate covers instead.',
-        parameters: [{ name: 'key', description: 'the entitlement key being declared.' }, { name: 'vocabulary', description: 'every value the consumer offers, in display order.' }],
-        returns: 'the disposer that retracts the declaration, per registry contribution rules.',
-      },
-      {
-        signature: 'allowedOf<K extends EntitlementKey>(key: K): readonly EntitlementValue<K>[]',
-        description: 'The permitted values of one key, in the consumer\'s display order. An undeclared key reads as empty rather than unrestricted: nothing has said what its vocabulary is, so nothing can be permitted from it.',
-        parameters: [{ name: 'key', description: 'the entitlement key to read.' }],
-        returns: 'the permitted values, narrowest-safe when the key is unknown.',
-      },
-      {
-        signature: 'isAllowed<K extends EntitlementKey>(key: K, value: EntitlementValue<K>): boolean',
-        description: 'Whether one value of a key is permitted by this composition.',
-        parameters: [{ name: 'key', description: 'the entitlement key to test under.' }, { name: 'value', description: 'the value to test.' }],
-        returns: 'true when the composition permits it.',
-      },
-      {
-        signature: 'check(charges: readonly EntitlementCharge[], count: number): EntitlementDenial | undefined',
-        description: 'Judge one operation\'s charges before it spends: every value must be permitted, and every metered value must have `count` units left today. Admission checks the whole request so an over-quota run is refused as a whole rather than half-produced; the units themselves are spent one at a time through EntitlementPolicyService.consume.',
-        parameters: [{ name: 'charges', description: 'the values this operation spends on.' }, { name: 'count', description: 'units the operation would consume from each metered value.' }],
-        returns: 'the first refusal, or `undefined` when the operation may proceed.',
-      },
-      {
-        signature: 'async consume(charges: readonly EntitlementCharge[], count: number): Promise<void>',
-        description: 'Spend `count` units against every metered value in `charges`. Called at the point the units become real — one produced image, not one requested image — so a retried failure does not bill the same output twice. Unmetered values write no row at all.',
-        parameters: [{ name: 'charges', description: 'the values this operation spent on.' }, { name: 'count', description: 'units to add to each metered value\'s day.' }],
-        returns: 'nothing, once every affected row is durable.',
-      },
-      {
-        signature: 'remainingOf(charge: EntitlementCharge): number | undefined',
-        description: 'Units left today for one metered value.',
-        parameters: [{ name: 'charge', description: 'the key and value to read.' }],
-        returns: 'the remaining units, or `undefined` when the value is unmetered.',
       },
     ],
   },
@@ -1310,19 +1274,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'grsaiModelStatus',
-    summary: 'Host-wide scheduled catalog observations; unloading aborts and drains the current check.',
-    description: 'Host-wide scheduled catalog observations; unloading aborts and drains the current check.',
-    methods: [
-      {
-        signature: 'snapshot(): GrsaiModelStatusSnapshot',
-        description: 'Read the current observation without contacting the vendor. Failed or expired observations become unknown and do not block generation.',
-        parameters: [],
-        returns: 'immutable model statuses and the daily schedule.',
-      },
-    ],
-  },
-  {
     key: 'hmr',
     summary: 'Hot reload service with Cordis-compatible module configuration and events.',
     description: 'Hot reload service with Cordis-compatible module configuration and events.',
@@ -1356,122 +1307,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'url', description: 'Module URL.' }],
         returns: 'Linked module URLs, or an empty list for an uncached module.',
       },
-    ],
-  },
-  {
-    key: 'image2',
-    summary: 'Image2 Host Remote.',
-    description: 'Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.',
-    methods: [
       {
-        signature: '@Remote(\'modelStatus\') modelStatus(): GrsaiModelStatusSnapshot | null',
-        description: 'Read vendor maintenance announcements when the deployment mounts its monitor.',
-        parameters: [],
-        returns: 'the latest observation, or null when monitoring is not configured.',
-      },
-      {
-        signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
-        description: 'Start one generation: admit references, append start, drive the kernel, append progress/end, persist history, and return the terminal snapshot.',
-        parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
-        returns: 'the terminal snapshot or `session-not-found`.',
-      },
-      {
-        signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
-        description: 'Re-roll one already-recorded job: a fresh job id, its own Conversation Node, and the same prompt, references, model, ratio, and slot count the row holds, including whether to run the reference models. The original job keeps its images, which is the whole point of a re-roll — the in-place fill is `retrySlot`. The row\'s own model is judged against this account\'s entitlements again, so a downgraded tenant cannot keep running a model off an old row.',
-        parameters: [{ name: 'request', description: 'live Session and the job to replay.' }],
-        returns: 'the new job\'s terminal snapshot, or the addressed miss.',
-      },
-      {
-        signature: '@Remote(\'retrySlot\') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>',
-        description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints. An optional `model` override runs this one slot on a different model+quality than the job\'s own (a downgrade retry away from an unstable model); the merged slot then carries that override so the grid can show which model actually produced it.',
-        parameters: [{ name: 'request', description: 'live Session, job identity, slot position, and optional model override.' }],
-        returns: 'the merged terminal snapshot, or the addressed miss.',
-      },
-      {
-        signature: '@Remote(\'cancel\') cancel(request: Image2CancelRequest): Promise<Image2CancelResult>',
-        description: 'Soft-cancel one live job. In-flight vendor requests are not aborted.',
-        parameters: [{ name: 'request', description: 'Session and job identity.' }],
-        returns: 'whether a live run accepted the stop, or `session-not-found`.',
-      },
-      {
-        signature: '@Remote(\'list\') list(_request: Image2ListRequest): Promise<Image2ListResult>',
-        description: 'List workspace-level history, newest first.',
-        parameters: [{ name: '_request', description: 'empty; history is not scoped to a Session.' }],
-        returns: 'immutable item snapshots.',
-      },
-      {
-        signature: '@Remote(\'setFavorite\') setFavorite(request: Image2SetFavoriteRequest): Promise<Image2SetFavoriteResult>',
-        description: 'Set or clear the favorite flag on one history row.',
-        parameters: [{ name: 'request', description: 'job identity and desired flag.' }],
-        returns: 'the updated row or `job-not-found`.',
-      },
-      {
-        signature: '@Remote(\'delete\') delete(request: Image2DeleteRequest): Promise<Image2DeleteResult>',
-        description: 'Delete one history row. Absence is successful.',
-        parameters: [{ name: 'request', description: 'job identity.' }],
-        returns: 'the stable absent postcondition.',
-      },
-      {
-        signature: '@Remote(\'listTemplates\') listTemplates(_request: Image2ListTemplatesRequest): Promise<Image2ListTemplatesResult>',
-        description: 'List the saved inspiration templates, newest first, with the reader\'s card arrangement. The arrangement is returned as stored: the Web client owns the built-in template ids it also names, so only the client can tell a retired built-in from a saved template.',
-        parameters: [{ name: '_request', description: 'empty; saved templates are not scoped to a Session.' }],
-        returns: 'immutable template snapshots and the stored arrangement.',
-      },
-      {
-        signature: '@Remote(\'saveTemplate\') async saveTemplate(request: Image2SaveTemplateRequest): Promise<Image2SaveTemplateResult>',
-        description: 'Save one prompt as an inspiration template. The thumbnail is an image this workspace already stored, so a template shows the picture its prompt made without copying any bytes.',
-        parameters: [{ name: 'request', description: 'title, prompt, and the optional settings and thumbnail the card keeps.' }],
-        returns: 'the stored template.',
-      },
-      {
-        signature: '@Remote(\'renameTemplate\') renameTemplate(request: Image2RenameTemplateRequest): Promise<Image2RenameTemplateResult>',
-        description: 'Rename one saved template.',
-        parameters: [{ name: 'request', description: 'template identity and the new title.' }],
-        returns: 'the updated template or `template-not-found`.',
-      },
-      {
-        signature: '@Remote(\'deleteTemplate\') deleteTemplate(request: Image2DeleteTemplateRequest): Promise<Image2DeleteTemplateResult>',
-        description: 'Delete one saved template and drop it from the stored arrangement, so a deleted card cannot come back as a gap the next drag has to step over. Absence is successful.',
-        parameters: [{ name: 'request', description: 'template identity.' }],
-        returns: 'the stable absent postcondition.',
-      },
-      {
-        signature: '@Remote(\'setTemplateOrder\') async setTemplateOrder(request: Image2SetTemplateOrderRequest): Promise<Image2SetTemplateOrderResult>',
-        description: 'Replace the reader\'s card arrangement. The ids are stored without being interpreted: the client decides what a built-in id means, and an id no build knows simply never matches a card.',
-        parameters: [{ name: 'request', description: 'template ids in display order.' }],
-        returns: 'the stored arrangement.',
-      },
-      {
-        signature: '@Remote(\'detectPanels\') async detectPanels(request: Image2DetectPanelsRequest): Promise<Image2DetectPanelsResult>',
-        description: 'Propose the panels of one already-stored image, without committing anything. A collage of several shots is one attachment until a reader asks for the shots themselves; this is the question that asks.',
-        parameters: [{ name: 'request', description: 'live Session and the stored image to measure.' }],
-        returns: 'the proposed boxes — empty when the picture carries no separator — or `session-not-found`.',
-      },
-      {
-        signature: '@Remote(\'splitPanels\') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>',
-        description: 'Cut confirmed panels out of one already-stored image and commit each as its own attachment, so a panel is downloadable, re-usable as a reference, and survives a reload exactly as a generated image does.',
-        parameters: [{ name: 'request', description: 'live Session, the stored image, and the boxes to cut.' }],
-        returns: 'the committed panels in box order, or `session-not-found`.',
-      },
-    ],
-  },
-  {
-    key: 'imageGeneration',
-    summary: 'The image-generation kernel.',
-    description: 'The image-generation kernel. One instance serves both model-facing and UI-facing consumers; every run is independent and keeps its state in the returned handle, so the service itself owns no mutable cross-run data.',
-    methods: [
-      {
-        signature: 'generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
-        description: 'Start one generation run.',
-        parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
-        returns: 'a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.',
-        throws: ['the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.'],
-      },
-      {
-        signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
-        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed once the poll budget runs out, and is never retried here because a retry would bill again.',
-        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
-        returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
+        signature: 'async reconcileProfile(requiredIds: readonly string[] = []): Promise<ProfileReconciliation>',
+        description: 'Recompose the profile from its manifest and patch files, replacing running plugins whose loaded files below the profile directory or its linked package targets changed on disk, and publishing its runtime resolution. Changed modules are evicted and the Loader entries running them stop; app-boot\'s recomposeProfile then publishes the resolution, applies the generation, starts the stopped entries with the current files and configuration, imports entries whose import failed again, and judges activation. Afterwards the modules below the mappings the recomposition dropped are evicted, so a removed or deselected package is imported afresh when it returns. Callers run inside runExclusive.',
+        parameters: [{ name: 'requiredIds', description: 'Entry ids whose inactive state is reported as a failure even when it predates this call.' }],
+        returns: 'Inactive-entry diagnostics, the changed modules that load after a restart, and a profile-wide restart reason.',
+        throws: ['The patch read, publication, preparation, apply, or activation failure of the recomposition, including a replacement plugin that fails to load or start, whose previous code no longer runs.'],
       },
     ],
   },
@@ -1531,7 +1372,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract start(spec: JobSpec): JobId',
         description: 'Preflight access, validation, owner cleanup, and implementation-owned admission before starting and atomically registering work. Any preflight rejection leaves no job id or execution resource. A throwing starter leaves nothing registered; after it returns, registration cannot fail.',
         parameters: [{ name: 'spec', description: 'job identity, owner, output sources, and synchronous starter.' }],
-        returns: 'the registry-issued `<kind>-N` id.',
+        returns: 'the registry-issued `<kind>-<short-uuid>` id.',
       },
       {
         signature: 'abstract list(caller?: SessionId): JobView[]',
@@ -1643,6 +1484,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the owning adapter\'s image pricing for the route, when declared.',
       },
       {
+        signature: 'imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget',
+        description: 'Resolve the image projection for an exact registered model route.',
+        parameters: [{ name: 'provider', description: 'registered provider route.' }, { name: 'model', description: 'exact model id.' }, { name: 'image', description: 'normalized image reference.' }],
+        returns: 'dimensions and byte target used by the adapter\'s request serializer.',
+      },
+      {
         signature: 'fileRequestText(ref: FileAttachmentRef): string',
         description: 'Resolve the exact text one durable file occurrence contributes to every provider request in the current execution environment.',
         parameters: [{ name: 'ref', description: 'durable verbatim file reference from model history.' }],
@@ -1700,56 +1547,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'luopanReportAccess',
-    summary: 'Host provider resolves reports only within the caller\'s Session.',
-    description: 'Host provider resolves reports only within the caller\'s Session.',
-    methods: [
-      {
-        signature: 'resolve(sessionId: SessionId, reportId: string): Promise<AuthorizedLuopanReport>',
-        description: 'Authorize one published report without creating a missing Session.',
-        parameters: [{ name: 'sessionId', description: 'caller\'s Session identity.' }, { name: 'reportId', description: 'published card sequence.' }],
-        returns: 'frozen coordinates; rejects unknown or unauthorized reports.',
-      },
-    ],
-  },
-  {
-    key: 'managedWorkspaces',
-    summary: 'One deployment\'s managed-workspace provider.',
-    description: 'One deployment\'s managed-workspace provider.',
-    methods: [
-      {
-        signature: 'abstract listCandidates(): ReturnType<ManagedWorkspaceOperations[\'listCandidates\']>',
-        description: 'List unregistered real directories directly below the workspace root.',
-        parameters: [],
-        returns: 'the current adoptable candidate directories.',
-      },
-      {
-        signature: 'abstract create(name: string): ReturnType<ManagedWorkspaceOperations[\'create\']>',
-        description: 'Create and register one empty workspace from a display name.',
-        parameters: [{ name: 'name', description: 'requested managed workspace display name.' }],
-        returns: 'the created and registered Workspace.',
-      },
-      {
-        signature: 'abstract adopt(candidateId: Parameters<ManagedWorkspaceOperations[\'adopt\']>[0]): ReturnType<ManagedWorkspaceOperations[\'adopt\']>',
-        description: 'Register one candidate returned by listCandidates.',
-        parameters: [{ name: 'candidateId', description: 'identity of the candidate to adopt.' }],
-        returns: 'the adopted Workspace.',
-      },
-      {
-        signature: 'abstract scratch(sessionId: Parameters<ManagedWorkspaceOperations[\'scratch\']>[0]): ReturnType<ManagedWorkspaceOperations[\'scratch\']>',
-        description: 'Allocate the stable scratch directory for one Session.',
-        parameters: [{ name: 'sessionId', description: 'Session identity needing scratch storage.' }],
-        returns: 'the allocated scratch directory path.',
-      },
-      {
-        signature: 'abstract retire(workspaceId: Parameters<ManagedWorkspaceOperations[\'retire\']>[0]): ReturnType<ManagedWorkspaceOperations[\'retire\']>',
-        description: 'Move, archive, and unregister one workspace through the retirement journal.',
-        parameters: [{ name: 'workspaceId', description: 'Workspace identity to retire.' }],
-        returns: 'the retirement receipt.',
-      },
-    ],
-  },
-  {
     key: 'mcpResources',
     summary: 'Scoped resource access plus three tools shared by configured MCP servers.',
     description: 'Scoped resource access plus three tools shared by configured MCP servers.',
@@ -1759,25 +1556,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register one server and expose resource tools while that scope has providers.',
         parameters: [{ name: 'server', description: 'configured server name, unique in this scope.' }, { name: 'provider', description: 'connection-owned resource operations.' }],
         returns: 'the effect disposer for this exact registration.',
-      },
-    ],
-  },
-  {
-    key: 'mediaUpload',
-    summary: 'Registry and dispatch for media upload.',
-    description: 'Registry and dispatch for media upload.\n\nThe service owns no storage knowledge: it holds providers and forwards a request to the selected one.',
-    methods: [
-      {
-        signature: 'registerProvider(provider: MediaUploadProvider): () => void',
-        description: 'Register one storage provider for the lifetime of the calling fiber. A duplicate id is rejected so a misconfigured composition fails at load rather than storing through whichever registration happened to win.',
-        parameters: [{ name: 'provider', description: 'the storage backend to contribute.' }],
-        returns: 'a disposer that removes the registration.',
-      },
-      {
-        signature: 'async upload(request: MediaUploadRequest): Promise<UploadedMedia>',
-        description: 'Store one file through the selected provider.',
-        parameters: [{ name: 'request', description: 'the bytes, media type, and lifetime.' }],
-        returns: 'the stored object and its fetchable URL.',
       },
     ],
   },
@@ -2038,84 +1816,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'productPipeline',
-    summary: 'Product-set kernel.',
-    description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
-    methods: [
-      {
-        signature: 'downloadHref(relativePath: string): string',
-        description: 'Document-relative ZIP link for one product\'s published set.',
-        parameters: [{ name: 'relativePath', description: 'product path relative to `sourceRoot`.' }],
-        returns: 'the download route with its query.',
-      },
-      {
-        signature: '@Remote(\'capabilities\') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities',
-        description: 'Upload and download features for the browser panel.',
-        parameters: [{ name: '_request', description: 'empty request.' }],
-        returns: 'upload controls when `uploadFolder` is set, and the ZIP route.',
-      },
-      {
-        signature: '@Remote(\'commitUpload\') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>',
-        description: 'Replace one product\'s `原图/` with a finished upload batch.',
-        parameters: [{ name: 'request', description: 'product code and the batch id its files were posted with.' }],
-        returns: 'the product path to select, or a reason without Host paths.',
-      },
-      {
-        signature: '@Remote(\'discardUpload\') async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void>',
-        description: 'Drop an abandoned upload batch; `原图/` is left as it was.',
-        parameters: [{ name: 'request', description: 'product code and batch id.' }],
-      },
-      {
-        signature: '@Remote(\'templateUsage\') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>',
-        description: 'Read the configured tenant\'s counters, including unused current templates and retained removed templates.',
-        parameters: [{ name: '_request', description: 'empty usage request; tenant identity comes from gatewayWorkspaceId.' }],
-        returns: 'rows ordered by descending starts, then template id; unavailable storage rejects.',
-      },
-      {
-        signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
-        description: 'Read confirmed revisions for one product or products within a brand folder.',
-        parameters: [{ name: 'request', description: 'optional product path and first-level brand folder under sourceRoot.' }],
-        returns: 'newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.',
-      },
-      {
-        signature: '@Remote(\'saveParameters\') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>',
-        description: 'Durably save changed operator facts before the composer draft is confirmed.',
-        parameters: [{ name: 'request', description: 'source-relative product folder and complete parameter snapshot.' }],
-        returns: 'the new revision, or the latest revision when its facts are identical.',
-      },
-      {
-        signature: '@Remote(\'start\') start(request: ProductPipelineStartRequest): ProductPipelineStartResult',
-        description: 'Start one background product-set run and return after the job is admitted.',
-        parameters: [{ name: 'request', description: 'live Session and product folder/template inputs.' }],
-        returns: 'a job id or a tagged request/session failure.',
-      },
-      {
-        signature: '@Remote(\'cancel\') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult',
-        description: 'Abort one live product-set run owned by the requested Session.',
-        parameters: [{ name: 'request', description: 'Session and background job identities.' }],
-        returns: 'whether a live run accepted the abort request.',
-      },
-      {
-        signature: '@Remote(\'listCandidates\') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
-        description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute paths stay on the Host; callers receive paths relative to `sourceRoot`.',
-        parameters: [{ name: 'request', description: 'selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.' }],
-        returns: 'sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.',
-      },
-      {
-        signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
-        description: 'List verified templates with localized labels and packaged previews.',
-        parameters: [{ name: '_request', description: 'empty catalog request.' }],
-        returns: 'choices or a template validation failure.',
-      },
-      {
-        signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
-        description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
-        parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort. Detail-inclusive production starts commit a tenant/template counter before generation; unavailable usage storage rejects before generation. Automatic page retries do not add starts.' }],
-        returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
-      },
-    ],
-  },
-  {
     key: 'productTelemetry',
     summary: 'Host analytics sender.',
     description: 'Host analytics sender. Mounting alone sends nothing; the owning fiber drains it on unload.',
@@ -2157,7 +1857,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'ptcRuntime',
     summary: 'Registers one `ctx.ptcRuntime` implementation.',
-    description: 'Registers one `ctx.ptcRuntime` implementation. Program, budget, abort, and substrate failures resolve in PtcRunResult; only Service Definition contract misuse rejects. Implementations bridge structured-cloneable bindings, materialize each declared namespace rejection class, treat programs as hostile peers, isolate runs from one another, and terminate and await in-flight runs during disposal.',
+    description: 'Registers one `ctx.ptcRuntime` implementation. Program, budget, abort, and substrate failures resolve in PtcRunResult; only Service Definition contract misuse rejects. Implementations bridge structured-cloneable bindings, materialize each declared namespace rejection class, treat programs as hostile peers, isolate distinct state owners, and terminate and await in-flight runs during disposal.',
     methods: [
       {
         signature: 'abstract readonly language: string',
@@ -2168,6 +1868,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract readonly isolation: string',
         description: 'The execution substrate, as a lowercase identifier. Informational, not gating — a descriptor so deployments and diagnostics can tell backends apart, not a security claim. Well-known values: `\'worker-thread\'`, `\'process\'`, `\'container\'`.',
         parameters: [],
+      },
+      {
+        signature: 'release(owner: object): Promise<void>',
+        description: 'Release an owner\'s retained environment and await its execution resources. Stateless providers have no retained resources to release.',
+        parameters: [{ name: 'owner', description: 'The exact object supplied as the request\'s state owner.' }],
+        returns: 'Completion after all owned execution resources have been released.',
+        throws: ['When managed resource cleanup fails.'],
       },
       {
         signature: 'abstract resolve(request: PtcRunRequest): PtcRunSpec',
@@ -2181,6 +1888,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Execute resolved inputs; program outcomes resolve as result fields.',
         parameters: [{ name: 'spec', description: 'directory, deadline, program, bindings, cancellation and supported policy.' }],
         returns: 'Captured output and the execution outcome.',
+      },
+    ],
+  },
+  {
+    key: 'remoteAccess',
+    summary: 'Registry of access policies, the Gateway\'s access decisions, list filtering, and the per-Peer access snapshot.',
+    description: 'Registry of access policies, the Gateway\'s access decisions, list filtering, and the per-Peer access snapshot. Every composition that mounts the Gateway mounts this service too.',
+    methods: [
+      {
+        signature: 'registerPolicy<K extends Exclude<keyof PrincipalMap, \'owner\'>>(kind: K, policy: RemoteAccessPolicy<PrincipalMap[K]>): () => void',
+        description: 'Register the policy of one non-owner principal kind in the caller\'s fiber; open snapshots are recomputed on registration and removal.',
+        parameters: [{ name: 'kind', description: 'the principal kind the policy serves; never `owner`.' }, { name: 'policy', description: 'business-owned bindings and refusal reasons for principals of `kind`.' }],
+        returns: 'disposer removing this policy.',
+        throws: ['Error when `kind` already has a policy.'],
+      },
+      {
+        signature: 'invalidate(principal?: Principal): void',
+        description: 'Report that the bindings or condition answers for `principal` may have changed. Business packages call this on every grant, revocation, mode change, and expiry; open snapshots re-push, and the next failure of each policy is logged again.',
+        parameters: [{ name: 'principal', description: 'affected principal; omitted for every principal.' }],
+      },
+      {
+        signature: 'decide(request: RemoteAccessRequest<Principal>): RemoteAccessDecision',
+        description: 'Gateway-only: decide one request whose resources the Gateway resolved. The owner is allowed, and so is `remoteAccess/follow`: every Peer reads its own snapshot. Otherwise the action is allowed only when, on every listed resource, some binding of the principal\'s policy names that resource, has a role listing the action, and has no condition or a condition that allows. `bindings()` is called once per decision.',
+        parameters: [{ name: 'request', description: 'the caller or recipient, the action, the resources it touches, and a call\'s arguments.' }],
+        returns: '`allow`; or `deny` with `no-allow` when the principal kind has no policy, the first refusing condition\'s reason on the first resource no binding allows, else `explain()`\'s reason, else `no-allow`; `policy-failed` when `bindings()`, a condition, or `explain()` throws, logged once per policy until the next `invalidate()`. The Gateway throws `remote-access/denied` for a denied call and drops a denied event.',
+      },
+      {
+        signature: 'allows(resource: RemoteAccessResource): boolean',
+        description: 'Filter items inside a Remote method. The invocation is read from the Context that accessed this service, so call it as `this.ctx.remoteAccess.allows(resource)` from the Remote method. Each check reads the policy\'s bindings again, so a long-running stream sees binding changes from the next check on.',
+        parameters: [{ name: 'resource', description: 'resource of one result item.' }],
+        returns: 'true for the owner and outside a Remote call; otherwise whether the invocation\'s endpoint action is allowed on `resource` without call arguments, false when the policy is absent or fails.',
+      },
+      {
+        signature: 'snapshotFor(principal: Principal): RemoteAccessBaseline',
+        description: 'The baseline a page opens with before its snapshot stream connects. A business package rendering a non-owner page assigns this value to REMOTE_ACCESS_SNAPSHOT_KEY after every index injection row, replacing the owner baseline the webServer index carries.',
+        parameters: [{ name: 'principal', description: 'the page\'s caller identity.' }],
+        returns: 'the owner baseline for the owner; otherwise the principal\'s current grants.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<RemoteAccessFrame>',
+        description: 'Stream the calling Peer\'s access snapshot: one baseline, then `upsert` and `remove` frames after each `invalidate()` and each policy registration or removal that changes a grant. The owner receives only `{ owner: true }`. The generation ends when `signal` aborts or this service unloads, so a reloaded service starts every reader from a fresh baseline.',
+        parameters: [{ name: 'signal', description: 'generation cancellation.' }],
+        returns: 'the access frames of one generation.',
       },
     ],
   },
@@ -2210,11 +1960,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'readonly workspaceRoot: string',
         description: 'The absolute `workspace-write` fallback root for calls without a session cwd.',
-        parameters: [],
-      },
-      {
-        signature: 'readonly escalationTargets: readonly SandboxMode[]',
-        description: 'The escalation targets this deployment permits — the shared `ESCALATION_TARGETS` ladder truncated to the configured `maxEscalation`. Enforcing tool families advertise this in their `sandbox_permissions` enum and hand it to `approveEscalation` as `allowedTargets`.',
         parameters: [],
       },
       {
@@ -2276,92 +2021,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'scriptCut',
-    summary: 'Local task owner; one live calculation or version mutation per task.',
-    description: 'Local task owner; one live calculation or version mutation per task. Completed versions survive restart, while unfinished stages become interrupted.',
-    methods: [
-      {
-        signature: 'async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>',
-        description: 'Create a task and import its video into persistent local storage.',
-        parameters: [{ name: 'request', description: 'video, optional workflow, and script and product roles required by pick mode.' }, { name: 'owner', description: 'session owning the task and background stages.' }, { name: 'signal', description: 'cancellation during intake.' }],
-        returns: 'the new task id.',
-      },
-      {
-        signature: 'async probe(id: ScriptCutTaskId, owner: SessionId, signal: AbortSignal): Promise<ScriptCutProbe>',
-        description: 'Detect source speech and compare rough transcription with the task\'s script.',
-        parameters: [{ name: 'id', description: 'imported task whose source is analyzed.' }, { name: 'owner', description: 'owning session.' }, { name: 'signal', description: 'cancellation while probing.' }],
-        returns: 'speech intervals and a workflow recommendation; unavailable transcription with speech recommends asking.',
-      },
-      {
-        signature: 'async trim(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted>',
-        description: 'Trim source pauses and retakes into a fresh immutable candidate with original audio.',
-        parameters: [{ name: 'id', description: 'imported task or an existing trim task.' }, { name: 'baseVersion', description: 'current published version fence.' }, { name: 'request', description: 'optional calculator overrides; omitted values retain its defaults.' }, { name: 'owner', description: 'owning agent and background job owner.' }],
-        returns: 'background handle and the new candidate directory.',
-      },
-      {
-        signature: 'async prepare(id: ScriptCutTaskId, owner: Agent): Promise<ScriptCutStarted>',
-        description: 'Index the imported source and measure the draft sentences in the background.',
-        parameters: [{ name: 'id', description: 'task to prepare or retry.' }, { name: 'owner', description: 'owning agent.' }],
-        returns: 'background handle and draft directory.',
-      },
-      {
-        signature: 'async render( id: ScriptCutTaskId, baseVersion: number, beatsJson: string, beatId: number | undefined, owner: Agent, observedStates?: Readonly<Record<string, string>>, ): Promise<ScriptCutStarted>',
-        description: 'Render a selected EDL into a fresh candidate without changing the current video.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'baseVersion', description: 'current version fence.' }, { name: 'beatsJson', description: 'sentence selections; task metadata is copied from the base EDL.' }, { name: 'beatId', description: 'required when editing an existing version; other sentences must remain equal.' }, { name: 'owner', description: 'owning agent.' }, { name: 'observedStates', description: 'additional visible states for first-version selection; existing role descriptions remain equal.' }],
-        returns: 'background handle and isolated candidate directory.',
-      },
-      {
-        signature: 'async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>',
-        description: 'Return the task\'s exact draft or candidate documents and timestamped image paths.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'published version or candidate; omitted selects the pick draft or the latest trim candidate/result.' }],
-        returns: 'pick documents and source observations, or trim segments and cut-point images; unrelated fields are empty.',
-      },
-      {
-        signature: 'async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId, signal: AbortSignal): Promise<string>',
-        description: 'Generate a timestamped filmstrip through the trusted calculator without a shell command.',
-        parameters: [{ name: 'id', description: 'task whose imported source is inspected.' }, { name: 'start', description: 'source interval start in seconds.' }, { name: 'end', description: 'source interval end in seconds.' }, { name: 'owner', description: 'owning session.' }, { name: 'signal', description: 'cancellation while extracting images.' }],
-        returns: 'the generated image path for read_image.',
-      },
-      {
-        signature: 'async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Promise<string>',
-        description: 'Save model-authored source observations in the imported source\'s index.',
-        parameters: [{ name: 'id', description: 'task whose persistent source owns the shot log.' }, { name: 'markdown', description: 'timestamped actions and explicitly missing material.' }, { name: 'owner', description: 'owning session.' }],
-        returns: 'the saved shot-log path.',
-      },
-      {
-        signature: 'async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>',
-        description: 'Publish a machine-checked candidate after visual review of its available check images.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'candidate version actually inspected by the model.' }, { name: 'review', description: 'findings from trim cut-point images, or pick sentence images and multi-sentence cut-point images; every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.' }, { name: 'owner', description: 'owning session.' }],
-        returns: 'the newly published review data.',
-        throws: ['when output files or visual review are missing, or a pick must-fix timing lacks its explanation; the candidate stays in review.'],
-      },
-      {
-        signature: 'async restore(id: ScriptCutTaskId, version: number, baseVersion: number, owner: SessionId): Promise<ScriptCutView>',
-        description: 'Restore a published version by moving the current pointer; no version files are overwritten.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'version', description: 'published target.' }, { name: 'baseVersion', description: 'current version fence.' }, { name: 'owner', description: 'owning session.' }],
-        returns: 'restored review data.',
-      },
-      {
-        signature: 'async stop(id: ScriptCutTaskId, owner: SessionId): Promise<void>',
-        description: 'Stop a task\'s calculation and wait for managed subprocess cleanup.',
-        parameters: [{ name: 'id', description: 'task to stop.' }, { name: 'owner', description: 'owning session.' }],
-        returns: 'resolves after cleanup; published video is retained.',
-      },
-      {
-        signature: 'async recent(owner: SessionId): Promise<ScriptCutRecent[]>',
-        description: 'List the local operator\'s reusable sources; review access remains session-owned.',
-        parameters: [{ name: 'owner', description: 'session allowed to reopen its own results.' }],
-        returns: 'newest source summaries with creation time and owning session, capped by recentLimit.',
-      },
-      {
-        signature: 'async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>',
-        description: 'Read published review data and task progress without changing version selection.',
-        parameters: [{ name: 'id', description: 'owning task.' }, { name: 'owner', description: 'owning session.' }, { name: 'version', description: 'optional published comparison version.' }],
-        returns: 'progress, available versions and media routes with pick sentences or trim variants and removed intervals.',
-      },
-    ],
-  },
-  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -2385,16 +2044,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'visible Session summaries ordered by activity.',
       },
       {
-        signature: '@Remote(\'search\') search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue>',
-        description: 'Search visible Session content without resuming an Agent.',
+        signature: '@Remote(\'search\') async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue>',
+        description: 'Search visible Session content without resuming an Agent. A non-owner receives only the hits whose Session `allows()` admits; `hasMore` describes the bounded result before that filtering.',
         parameters: [{ name: 'request', description: 'literal message-content query.' }, { name: 'signal', description: 'cancellation for list and search reads.' }],
         returns: 'authorized bounded Session search results.',
       },
       {
         signature: '@Remote(\'create\') create(request: SessionCreateRequest): Promise<SessionCreateValue>',
-        description: 'Create or idempotently adopt one ordinary Session.',
-        parameters: [{ name: 'request', description: 'requested identity, location, and Agent preset.' }],
-        returns: 'the Session identity and resolved preset when configured.',
+        description: 'Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.',
+        parameters: [{ name: 'request', description: 'optional blank Session to reuse, location, and Agent preset.' }],
+        returns: 'the created or reused Session identity and its preset when configured.',
       },
       {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
@@ -2453,7 +2112,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the new Session identity.',
       },
       {
-        signature: '@Remote(\'prompt\') prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue>',
+        signature: '@Remote(\'prompt\') async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue>',
         description: 'Admit one prompt after explicitly resuming its Session.',
         parameters: [{ name: 'request', description: 'Session identity, prompt content, source metadata, and delivery mode.' }, { name: 'signal', description: 'caller cancellation before prompt admission begins.' }],
         returns: 'acknowledgement that the Agent accepted the prompt.',
@@ -2461,8 +2120,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'attachment\') attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue>',
         description: 'Read one image proven reachable from the addressed Session log.',
-        parameters: [{ name: 'request', description: 'Session and attachment identities used for authorization, and the requested version.' }],
-        returns: 'the durable attachment reference, the returned bytes\' media type, and those bytes base64-encoded.',
+        parameters: [{ name: 'request', description: 'Session and attachment identities used for authorization.' }],
+        returns: 'the durable attachment reference and base64-encoded bytes.',
       },
       {
         signature: '@Remote(\'updateQueue\') updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue>',
@@ -2477,13 +2136,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'acknowledgement that cancellation was requested.',
       },
       {
-        signature: '@Remote(\'page\') page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage>',
+        signature: '@Remote({ name: \'page\', resources: { session: addressedSession } }) page(request: SessionPageRequest, signal: AbortSignal): Promise<SessionPage>',
         description: 'Read one cold-safe, message-aligned Session history page.',
         parameters: [{ name: 'request', description: 'durable address, backward cursor, and page budget.' }, { name: 'signal', description: 'cancellation for persistence reads.' }],
         returns: 'one chronological page.',
       },
       {
-        signature: '@Remote({ mode: \'stream\' }) follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame>',
+        signature: '@Remote({ mode: \'stream\', resources: { session: addressedSession } }) follow(request: SessionFollowRequest, signal: AbortSignal): AsyncIterable<SessionFollowFrame>',
         description: 'Follow one Session log from its opening or resume cursor.',
         parameters: [{ name: 'request', description: 'durable address and last committed sequence already held by the caller.' }, { name: 'signal', description: 'cancellation owned by the Remote stream carrier.' }],
         returns: 'a complete opening snapshot followed by gap-free durable event frames and optional cursorless assistant-stream frames.',
@@ -2495,7 +2154,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a sequenced baseline, cached hints when migration is deferred, or null when absent.',
       },
       {
-        signature: '@Remote({ mode: \'stream\' }) control(signal: AbortSignal): AsyncIterable<SessionControlFrame>',
+        signature: '@Remote({ mode: \'stream\' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>',
         description: 'Stream a complete live-control baseline followed by replacement frames.',
         parameters: [{ name: 'signal', description: 'cancellation owned by the Remote stream carrier.' }],
         returns: 'one complete baseline followed by live replacement frames.',
@@ -3553,22 +3212,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a hold acknowledgement followed by an open lifetime stream.',
       },
       {
-        signature: '@Remote({ mode: \'stream\' }) follow(agent: Agent, id: WebTerminalId, attachmentId: TerminalAttachmentId, signal: AbortSignal): AsyncIterable<TerminalFrame>',
-        description: 'Attach to a terminal without binding its process lifetime to the transport.',
-        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'attachmentId', description: 'new exclusive input attachment.' }, { name: 'signal', description: 'physical stream cancellation.' }],
-        returns: 'screen recovery followed by output and metadata changes.',
-      },
-      {
-        signature: '@Remote async write(agent: Agent, id: WebTerminalId, attachmentId: TerminalAttachmentId, data: string): Promise<void>',
-        description: 'Deliver raw input, including Tab completion and control characters.',
-        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'attachmentId', description: 'current writable attachment.' }, { name: 'data', description: 'input bytes represented as UTF-8 text.' }],
-        returns: 'after provider input acceptance.',
-      },
-      {
-        signature: '@Remote async resize(agent: Agent, id: WebTerminalId, attachmentId: TerminalAttachmentId, cols: number, rows: number): Promise<void>',
-        description: 'Update the dimensions of the PTY and recovery screen.',
-        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'attachmentId', description: 'current writable attachment.' }, { name: 'cols', description: 'column count.' }, { name: 'rows', description: 'row count.' }],
-        returns: 'after the resize completes.',
+        signature: '@Remote({ mode: \'stream\' }) attach(agent: Agent, id: WebTerminalId, signal: AbortSignal): RemoteStream<TerminalFrame, TerminalInput>',
+        description: 'Attach terminal input and output to one physical Remote stream.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'signal', description: 'attachment cancellation; the process remains alive and input is never replayed.' }],
+        returns: 'screen recovery, output, writable state and provider-acceptance acknowledgements.',
       },
       {
         signature: '@Remote rename(agent: Agent, id: WebTerminalId, title: string): void',
@@ -3743,20 +3390,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact disposer that restores the deployment default.',
       },
       {
-        signature: 'register(definition: ToolDefinition, options: ToolRegistrationOptions = {}): () => void',
-        description: 'Register globally or in the calling agent scope. Feature registrations require an unscoped context and remain dormant until claimed user input selects that feature for its exact agent. Scoped tools shadow host tools; duplicate host names across ordinary/features and reserved `run_code` fail.',
-        parameters: [{ name: 'definition', description: 'tool schema, execution, and optional finalization/presentation callbacks.' }, { name: 'options', description: 'optional host-only feature metadata; feature names must be nonempty.' }],
+        signature: 'register(definition: ToolDefinition): () => void',
+        description: 'Register globally or in the calling agent scope. Scoped tools shadow globals; duplicates within one layer and the reserved `run_code` name fail.',
+        parameters: [{ name: 'definition', description: 'tool schema, execution, and optional finalization/presentation callbacks.' }],
         returns: 'the exact disposer that unregisters the tool.',
       },
       {
-        signature: 'hasFeature(feature: string, agent?: Agent): boolean',
-        description: 'Check live host feature availability without activating it. At least one definition must survive all inherited allow/deny masks for the target agent. Selection is exact-agent and never inherited by children.',
-        parameters: [{ name: 'feature', description: 'the registration feature to inspect.' }, { name: 'agent', description: 'target agent whose inherited restrictions apply; omitted checks the host.' }],
-        returns: 'whether any registered host tool in the feature is permitted.',
-      },
-      {
         signature: 'restrict(filter: ToolRestriction): () => void',
-        description: 'Restrict inherited tools for the calling agent scope, including dormant host feature names. Empty filters, unknown names, scope-local names, and reserved transport names fail. Restrictions intersect; scoped registrations remain visible.',
+        description: 'Restrict global tools for the calling agent scope. Empty filters, unknown names, scope-local names, and reserved transport names fail. Restrictions intersect; scoped registrations remain visible.',
         parameters: [{ name: 'filter', description: 'global-tool mask: `allow` (keep only) and/or `deny` (remove).' }],
         returns: 'the exact disposer that lifts this restriction.',
       },
@@ -3879,9 +3520,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'hasLiveClient(): boolean',
-        description: 'Check for an active Client event stream.',
+        description: 'Check for an active owner Client event stream, the only kind that can answer forwarded waterfalls.',
         parameters: [],
-        returns: 'whether a stream is open and has not been cancelled.',
+        returns: 'whether an owner stream is open and has not been cancelled.',
       },
       {
         signature: 'registerRemoteEvents( source: TypertRemoteEventSource, host: RemoteEventHostInfo, ): () => Promise<void>',
@@ -3939,75 +3580,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'videoGeneration',
-    summary: 'Shared direct-video service; jobs remain alive when the browser changes chats.',
-    description: 'Shared direct-video service; jobs remain alive when the browser changes chats.',
-    methods: [
-      {
-        signature: '@Remote(\'generate\') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>',
-        description: 'Generate directly without an LLM turn, logging status and the durable output.',
-        parameters: [{ name: 'request', description: 'selected settings, reference uploads, and destination Session.' }],
-        returns: 'terminal job data, or a missing-Session refusal.',
-      },
-      {
-        signature: '@Remote(\'remake\') async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult>',
-        description: 'Run the hat-reference template with an upload owned by the receiving Agent. The preview preserves original audio; lip sync and visual consistency need human review.',
-        parameters: [{ name: 'agent', description: 'ordinary Agent selected by the Remote\'s Session scope.' }, { name: 'request', description: 'product image, staged source-video receipt, and optional notes.' }],
-        returns: 'the terminal durable preview checkpoint; failures never resubmit automatically.',
-      },
-      {
-        signature: '@Remote(\'cancel\') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>',
-        description: 'Stop local waiting and download without cancelling the provider\'s task.',
-        parameters: [{ name: 'request', description: 'job and owning Session identities.' }],
-        returns: 'whether the live run accepted the stop, or an ownership refusal.',
-      },
-    ],
-  },
-  {
-    key: 'videoPromptAnalysis',
-    summary: 'Two consumers share the deployment\'s configured video-analysis endpoint.',
-    description: 'Two consumers share the deployment\'s configured video-analysis endpoint.',
-    methods: [
-      {
-        signature: 'analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>',
-        description: 'Analyze a video using the reverse-prompt tool\'s instruction and timeout.',
-        parameters: [{ name: 'videoUrl', description: 'request-local public or inline video URL.' }, { name: 'focus', description: 'optional user emphasis.' }, { name: 'signal', description: 'caller cancellation.' }],
-        returns: 'the vendor\'s trimmed bilingual analysis, or a provider rejection.',
-      },
-      {
-        signature: 'planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>',
-        description: 'Return a JSON plan grounded in the source clip and authoritative product photo.',
-        parameters: [{ name: 'video', description: 'ten-second MP4 clip bytes, checked against the shared inline limit.' }, { name: 'productUrl', description: 'request-local authoritative hat image URL.' }, { name: 'notes', description: 'optional user preferences within the fixed replacement scope.' }, { name: 'signal', description: 'caller cancellation.' }],
-        returns: 'vendor JSON text; the workflow validates it before paid generation.',
-      },
-    ],
-  },
-  {
-    key: 'videoResolve',
-    summary: 'Registry and URL-based dispatch for share-page video resolution.',
-    description: 'Registry and URL-based dispatch for share-page video resolution.\n\nThe service owns no platform knowledge: it holds providers, asks each whether it claims a URL, and forwards the request to the first that does.',
-    methods: [
-      {
-        signature: 'registerProvider(provider: VideoResolveProvider): () => void',
-        description: 'Register one platform provider for the lifetime of the calling fiber. A duplicate id is rejected so a misconfigured composition fails at load rather than resolving through whichever registration happened to win.',
-        parameters: [{ name: 'provider', description: 'the platform resolver to contribute.' }],
-        returns: 'a disposer that removes the registration.',
-      },
-      {
-        signature: 'canResolve(url: string): boolean',
-        description: 'Whether any registered provider claims `url`.',
-        parameters: [{ name: 'url', description: 'candidate share-page URL.' }],
-        returns: 'true when {@link resolve} would dispatch rather than fail.',
-      },
-      {
-        signature: 'async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>',
-        description: 'Resolve one share-page URL to video bytes through its owning provider.',
-        parameters: [{ name: 'request', description: 'the URL, byte cap, and cancellation signal.' }],
-        returns: 'the resolved video content and its metadata.',
-      },
-    ],
-  },
-  {
     key: 'web',
     summary: 'The web access service.',
     description: 'The web access service. Registered as `ctx.web` (one instance per context).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
@@ -4039,6 +3611,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'webApp',
+    summary: 'The Web GUI this process serves, provided by the `web-runtime` row.',
+    description: 'The Web GUI this process serves, provided by the `web-runtime` row.',
+    methods: [
+      {
+        signature: 'getAdvertisedUrl(): string',
+        description: 'The URL this GUI advertises, also used for `DSH_WEB_URL` and the startup URL line.',
+        parameters: [],
+        returns: 'the configured `publicUrl`, otherwise the listener origin.',
+      },
+    ],
+  },
+  {
     key: 'webhookRuntime',
     summary: 'Fire-and-forget rule runtime.',
     description: 'Fire-and-forget rule runtime. Session creation is the only built-in action.',
@@ -4062,6 +3647,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'The browser HTTP carrier service.',
     description: 'The browser HTTP carrier service. Activation loads any configured TLS material, then listens immediately; a material or listen failure rejects initialization, and the boot process reports the failed fiber. Route registration order does not affect requests because configured named routes must be distinct, and the fallback handler answers anything not yet claimed during startup with 404 until its owner registers.',
     methods: [
+      {
+        signature: 'getOrigin(): string',
+        description: 'The root URL local clients use to reach the bound listener: the protocol, the bindUrlHost form of the bind address, and the listening port.',
+        parameters: [],
+        returns: 'the origin, for example `http://127.0.0.1:3080`.',
+        throws: ['before `listen` binds a port, or when the bind address has no URL form.'],
+      },
       {
         signature: 'register(route: WebRoute): () => void',
         description: 'Register a named route. Duplicate (kind, path) throws — route patterns are a composition-level contract, so a collision is a misconfiguration.',
@@ -4183,24 +3775,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the Workspace and whether this call created it.',
       },
       {
-        signature: '@Remote(\'listManagedCandidates\') listManagedCandidates(): Promise<ManagedWorkspaceCandidatesValue>',
-        description: 'List unregistered directories offered by the managed provider.',
-        parameters: [],
-        returns: 'the current first-level managed candidates.',
-      },
-      {
-        signature: '@Remote(\'createManaged\') createManaged(request: ManagedWorkspaceCreateRequest): Promise<ManagedWorkspaceCreateValue>',
-        description: 'Create and register one empty managed workspace from a display name.',
-        parameters: [{ name: 'request', description: 'requested managed workspace display name.' }],
-        returns: 'the new Workspace and that this call created it.',
-      },
-      {
-        signature: '@Remote(\'adoptManaged\') adoptManaged(request: ManagedWorkspaceAdoptRequest): Promise<ManagedWorkspaceAdoptValue>',
-        description: 'Register one directory currently offered by the managed provider.',
-        parameters: [{ name: 'request', description: 'identity of the candidate to adopt.' }],
-        returns: 'the adopted Workspace and that this call created it.',
-      },
-      {
         signature: '@Remote(\'initializeDefault\') async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined>',
         description: 'Initialize or reuse the default Workspace during first-use startup. The directory name is fixed, so the Host never renames or relocates an existing default; its initial title is that same name, which browser consumers label in the reader\'s language.',
         parameters: [{ name: 'signal', description: 'caller lifetime; cancels native directory lookup.' }],
@@ -4214,7 +3788,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'delete\') delete(request: WorkspaceDeleteRequest): Promise<WorkspaceDeleteValue>',
-        description: 'Remove one Workspace through the active deployment\'s deletion policy.',
+        description: 'Remove one Workspace registration while retaining files and Sessions.',
         parameters: [{ name: 'request', description: 'Workspace identity to remove.' }],
         returns: 'deletion confirmation.',
       },
@@ -4255,8 +3829,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting pin set, most recently pinned first.',
       },
       {
-        signature: '@Remote({ mode: \'stream\' }) follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame>',
-        description: 'Stream a complete Workspace baseline followed by ordered increments.',
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame>',
+        description: 'Stream a complete Workspace baseline followed by ordered increments. A non-owner receives only the Workspaces and Sessions `allows()` admits. When a delivered Workspace is no longer admitted at its next change or the next order change, the stream sends a `replace` frame with the complete filtered state instead of a `remove`, because a Client never resurrects a removed Workspace; a `remove` frame reports a deletion and reaches only a Client that received that Workspace.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
         returns: 'baseline followed by ordered Workspace increments.',
       },
@@ -4334,18 +3908,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one workspace registration while retaining its directory and every session log. The durable order is updated before the table deletion; a failed table write restores the prior order and keeps the entity published. Unknown ids are an idempotent no-op for domain callers.',
         parameters: [{ name: 'id', description: 'Workspace registration to remove.' }],
         returns: '`true` when a record was deleted, `false` when it was unknown.',
-      },
-      {
-        signature: 'retire(id: WorkspaceId): Promise<boolean>',
-        description: 'Remove one workspace registration and archive every Session it accounts. The archive-set update and registry removal share the registry mutation marker, so startup recovery cannot publish the workspace after its Sessions have been retired from grouping surfaces.',
-        parameters: [{ name: 'id', description: 'Workspace registration to retire.' }],
-        returns: '`true` when a record was retired, `false` when it was unknown.',
-      },
-      {
-        signature: 'accountedSessionIds(id: WorkspaceId): readonly SessionId[] | undefined',
-        description: 'Read the complete durable Session account for retirement journaling. Unlike the entity projection, this includes candidates whose current headers cannot prove live membership.',
-        parameters: [{ name: 'id', description: 'Workspace identity.' }],
-        returns: 'a detached Session id list, or `undefined` when unknown.',
       },
       {
         signature: 'insertBefore(id: WorkspaceId, beforeId?: WorkspaceId): Promise<readonly WorkspaceId[]>',
@@ -4747,14 +4309,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
   },
   {
-    name: 'grsai-model-status/changed',
-    mode: 'emit',
-    signature: '\'grsai-model-status/changed\': () => void',
-    summary: 'The observed vendor catalog changed or its scheduled check failed.',
-    description: 'The observed vendor catalog changed or its scheduled check failed.',
-    parameters: [],
-  },
-  {
     name: 'hmr/change',
     mode: 'emit',
     signature: '\'hmr/change\'(url: string): void',
@@ -4769,14 +4323,6 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Module replacements have finished loading.',
     description: 'Module replacements have finished loading.',
     parameters: [{ name: 'reloads', description: 'Replaced plugins and their module locations.' }],
-  },
-  {
-    name: 'image-generation/admit',
-    mode: 'waterfall',
-    signature: '\'image-generation/admit\': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>',
-    summary: 'Admit a new generation before reference-image loading or vendor submission.',
-    description: 'Admit a new generation before reference-image loading or vendor submission. A rejected admission sends no generation request; resume is unaffected.',
-    parameters: [{ name: 'model', description: 'resolved vendor model name.' }, { name: 'baseUrl', description: 'configured vendor base URL.' }, { name: 'next', description: 'delegates admission to remaining listeners.' }],
   },
   {
     name: 'llm/adapters-updated',
@@ -4942,8 +4488,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'tools/change',
     mode: 'emit',
     signature: '\'tools/change\'(): void',
-    summary: 'A tool was registered or unregistered, a scoped restriction changed, or a claimed user feature selection changed (the available tool set changed — possibly for one scope only).',
-    description: 'A tool was registered or unregistered, a scoped restriction changed, or a claimed user feature selection changed (the available tool set changed — possibly for one scope only). An UNFILTERED registry-subject notification, deliberately not scope-filtered dispatch: a global change concerns every agent\'s next assembly, so a scoped listener subscribing here sees every change, not just its own scope\'s. Feature-selection observer failures are reported and contained; claimed input and durable turn closure cannot be rolled back.',
+    summary: 'A tool was registered or unregistered, or a scoped restriction changed (the available tool set changed — possibly for one scope only).',
+    description: 'A tool was registered or unregistered, or a scoped restriction changed (the available tool set changed — possibly for one scope only). An UNFILTERED registry-subject notification, deliberately not scope-filtered dispatch: a global change concerns every agent\'s next assembly, so a scoped listener subscribing here sees every change, not just its own scope\'s.',
     parameters: [],
   },
   {
@@ -5183,10 +4729,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AgentStatus = \'idle\' | \'running\';',
   },
   {
-    name: 'AngleSource',
-    declaration: 'export type AngleSource = \'manual\' | \'filename\' | \'prototype\' | \'vision\' | \'unknown\';',
-  },
-  {
     name: 'AnonymousTranslationProvider',
     declaration: 'export type AnonymousTranslationProvider = \'google\' | \'bing\';',
   },
@@ -5261,10 +4803,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AskUserQuestionRequestEvent',
     declaration: 'export interface AskUserQuestionRequestEvent {\n    questions: AskUserQuestionItem[];\n    agent?: Agent;\n    signal?: AbortSignal;\n    wait?: {\n        callId: ToolCallId;\n        timed?: boolean;\n    };\n}',
-  },
-  {
-    name: 'AspectRatio',
-    declaration: 'export type AspectRatio = (typeof ASPECT_RATIOS)[number];',
   },
   {
     name: 'AssembleContext',
@@ -5367,10 +4905,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
-    name: 'AuthorizedLuopanReport',
-    declaration: 'export interface AuthorizedLuopanReport {\n    batchId: string;\n    runIds: string[];\n    scopePrefixes: string[];\n}',
-  },
-  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -5415,16 +4949,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ButtonProps {\n    readonly label: string;\n    readonly hotkey?: string | undefined;\n    readonly disabled?: boolean | undefined;\n    readonly onPress?: (() => unknown) | undefined;\n}',
   },
   {
-    name: 'CancelVideoRequest',
-    declaration: 'export interface CancelVideoRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: VideoJobId;\n}',
-  },
-  {
-    name: 'CancelVideoResult',
-    declaration: 'export type CancelVideoResult = {\n    readonly ok: true;\n    readonly value: {\n        readonly stopped: boolean;\n    };\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
-  },
-  {
     name: 'ChangeResult',
-    declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
+    declaration: 'export interface ChangeResult {\n    changed: boolean;\n    application: \'applied\' | \'restart-required\' | \'overridden\' | \'failed\' | \'cancelled\';\n    restartReason?: RestartReason;\n    stage: \'install\' | \'enable\' | \'remove\';\n    target: string;\n    enabled?: boolean;\n    error?: ManagementError;\n    warnings?: string[];\n    packageResult?: PackageResult;\n    bundle?: string;\n    version?: string;\n    pendingBuilds?: string[];\n    approvedBuilds?: string[];\n    registries?: Registry[];\n    failedAt?: \'registry\' | \'spec-host\';\n}',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -5527,8 +5053,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ConfinedSandboxMode = Exclude<SandboxMode, \'danger-full-access\'>;',
   },
   {
+    name: 'ConnectionAdmission',
+    declaration: 'export type ConnectionAdmission = {\n    readonly peer: PeerScope;\n    readonly release: () => Promise<void>;\n} | {\n    readonly rejection: 401 | 403 | 409;\n};',
+  },
+  {
     name: 'ConnectionFetchHandler',
-    declaration: 'export interface ConnectionFetchHandler {\n    requestBodyMode(request: {\n        readonly method: string;\n        readonly url: URL;\n    }): ConnectionRequestBodyMode;\n    fetch(request: Request): Promise<Response>;\n}',
+    declaration: 'export interface ConnectionFetchHandler {\n    requestBodyMode(request: {\n        readonly method: string;\n        readonly url: URL;\n    }): ConnectionRequestBodyMode;\n    fetch(request: Request, peer: PeerScope): Promise<Response>;\n}',
   },
   {
     name: 'ConnectionFetchMethod',
@@ -5775,10 +5305,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
   },
   {
-    name: 'DirectHatRemakeRequest',
-    declaration: 'export interface DirectHatRemakeRequest {\n    readonly productImage: EncodedImageAttachment;\n    readonly sourceReceiptId: FileUploadReceiptId;\n    readonly notes: string;\n    readonly startSeconds: number;\n}',
-  },
-  {
     name: 'DirectoryEntry',
     declaration: 'export interface DirectoryEntry {\n    name: string;\n    path: string;\n    hidden: boolean;\n}',
   },
@@ -5805,18 +5331,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DirectoryRegistrationHandle',
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
-  },
-  {
-    name: 'DirectVideoFailure',
-    declaration: 'export type DirectVideoFailure = {\n    readonly code: \'session-not-found\' | \'job-not-found\';\n};',
-  },
-  {
-    name: 'DirectVideoRequest',
-    declaration: 'export interface DirectVideoRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly images: readonly EncodedImageAttachment[];\n    readonly referenceAudioUrls: readonly string[];\n}',
-  },
-  {
-    name: 'DirectVideoResult',
-    declaration: 'export type DirectVideoResult = {\n    readonly ok: true;\n    readonly value: VideoJobData;\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
   },
   {
     name: 'Domain',
@@ -5903,26 +5417,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EncodedImageAttachment {\n    mediaType: ImageMediaType;\n    data: string;\n    name?: string;\n}',
   },
   {
-    name: 'EntitlementCharge',
-    declaration: 'export interface EntitlementCharge {\n    readonly key: EntitlementKey;\n    readonly value: unknown;\n}',
-  },
-  {
-    name: 'EntitlementDenial',
-    declaration: 'export interface EntitlementDenial {\n    readonly reason: \'not-allowed\' | \'quota-exhausted\';\n    readonly key: EntitlementKey;\n    readonly value: string;\n    readonly message: string;\n    readonly limit?: number;\n    readonly remaining?: number;\n}',
-  },
-  {
-    name: 'EntitlementKey',
-    declaration: 'export type EntitlementKey = [\n    keyof EntitlementMap\n] extends [\n    never\n] ? string : Extract<keyof EntitlementMap, string>;',
-  },
-  {
-    name: 'EntitlementMap',
-    declaration: 'export interface EntitlementMap {\n}',
-  },
-  {
-    name: 'EntitlementValue',
-    declaration: 'export type EntitlementValue<K extends EntitlementKey> = K extends keyof EntitlementMap ? EntitlementMap[K] : unknown;',
-  },
-  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
@@ -5937,14 +5431,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EveryScheduleRecord',
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
-  },
-  {
-    name: 'FailedMainFrame',
-    declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n}',
-  },
-  {
-    name: 'FailedModelSlot',
-    declaration: 'export interface FailedModelSlot {\n    readonly slot: string;\n    readonly reason: string;\n}',
   },
   {
     name: 'FeedbackCategory',
@@ -6095,18 +5581,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface GrantRecord {\n    readonly kind: \'grant\';\n    readonly payload: unknown;\n}',
   },
   {
-    name: 'GrsaiModelStatus',
-    declaration: 'export interface GrsaiModelStatus {\n    readonly model: string;\n    readonly status: \'available\' | \'maintenance\' | \'unknown\';\n    readonly message: string;\n}',
-  },
-  {
-    name: 'GrsaiModelStatusSnapshot',
-    declaration: 'export interface GrsaiModelStatusSnapshot {\n    readonly sourceUrl: string;\n    readonly timeZone: string;\n    readonly dailyTimes: readonly string[];\n    readonly checkedAt: number | null;\n    readonly unknown: boolean;\n    readonly nextCheckAt: number;\n    readonly models: readonly GrsaiModelStatus[];\n}',
-  },
-  {
-    name: 'HatRemakeCheckpoint',
-    declaration: 'export interface HatRemakeCheckpoint {\n    readonly templateId: \'hat-reference-v1\';\n    readonly stage: \'preparing\' | \'analyzing\' | \'references\' | \'generating\' | \'audio\' | \'review\';\n    readonly analysis?: string | undefined;\n    readonly audio: \'original\' | \'none\';\n    readonly lipSync: \'unreviewed\';\n    readonly sourceStartSeconds: number;\n    readonly referencePrompt?: string | undefined;\n    readonly referenceTaskId?: string | undefined;\n}',
-  },
-  {
     name: 'HookBudget',
     declaration: 'export interface HookBudget {\n    readonly ms: number;\n    readonly remainingMs: number;\n}',
   },
@@ -6139,254 +5613,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
   },
   {
-    name: 'Image2AspectRatio',
-    declaration: 'export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number];',
-  },
-  {
-    name: 'Image2Background',
-    declaration: 'export type Image2Background = \'transparent\';',
-  },
-  {
-    name: 'Image2CancelRequest',
-    declaration: 'export interface Image2CancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
-  },
-  {
-    name: 'Image2CancelResult',
-    declaration: 'export type Image2CancelResult = Image2Success<Image2CancelValue> | Image2Rejected<Image2SessionNotFound>;',
-  },
-  {
-    name: 'Image2CancelValue',
-    declaration: 'export interface Image2CancelValue {\n    readonly cancelled: boolean;\n}',
-  },
-  {
-    name: 'Image2DeleteRequest',
-    declaration: 'export interface Image2DeleteRequest {\n    readonly jobId: Image2JobId;\n}',
-  },
-  {
-    name: 'Image2DeleteResult',
-    declaration: 'export type Image2DeleteResult = Image2Success<Image2DeleteValue>;',
-  },
-  {
-    name: 'Image2DeleteTemplateRequest',
-    declaration: 'export interface Image2DeleteTemplateRequest {\n    readonly id: Image2SavedTemplateId;\n}',
-  },
-  {
-    name: 'Image2DeleteTemplateResult',
-    declaration: 'export type Image2DeleteTemplateResult = Image2Success<Image2DeleteValue>;',
-  },
-  {
-    name: 'Image2DeleteValue',
-    declaration: 'export interface Image2DeleteValue {\n    readonly absent: true;\n}',
-  },
-  {
-    name: 'Image2DetectPanelsRequest',
-    declaration: 'export interface Image2DetectPanelsRequest {\n    readonly sessionId: SessionId;\n    readonly image: ImageAttachmentRef;\n}',
-  },
-  {
-    name: 'Image2DetectPanelsResult',
-    declaration: 'export type Image2DetectPanelsResult = Image2Success<Image2DetectPanelsValue> | Image2Rejected<Image2SessionNotFound>;',
-  },
-  {
-    name: 'Image2DetectPanelsValue',
-    declaration: 'export interface Image2DetectPanelsValue {\n    readonly boxes: readonly Image2PanelBox[];\n}',
-  },
-  {
-    name: 'Image2Effort',
-    declaration: 'export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number];',
-  },
-  {
-    name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound;',
-  },
-  {
-    name: 'Image2GenerateImage',
-    declaration: 'export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef;',
-  },
-  {
-    name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
-  },
-  {
-    name: 'Image2GenerateResult',
-    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound>;',
-  },
-  {
-    name: 'Image2GenerateValue',
-    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
-  },
-  {
-    name: 'Image2HdSize',
-    declaration: 'export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number];',
-  },
-  {
-    name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly favorite: boolean;\n}',
-  },
-  {
-    name: 'Image2JobId',
-    declaration: 'export type Image2JobId = Branded<\'Image2JobId\'>;',
-  },
-  {
-    name: 'Image2JobNotFound',
-    declaration: 'export interface Image2JobNotFound {\n    readonly code: \'job-not-found\';\n    readonly jobId: Image2JobId;\n}',
-  },
-  {
-    name: 'Image2JobSlot',
-    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
-  },
-  {
-    name: 'Image2JobSnapshot',
-    declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: Image2HdSize;\n    readonly referenceModels?: readonly Image2ReferenceModelResult[];\n}',
-  },
-  {
-    name: 'Image2ListRequest',
-    declaration: 'export type Image2ListRequest = Record<string, never>;',
-  },
-  {
-    name: 'Image2ListResult',
-    declaration: 'export type Image2ListResult = Image2Success<Image2ListValue>;',
-  },
-  {
-    name: 'Image2ListTemplatesRequest',
-    declaration: 'export type Image2ListTemplatesRequest = Record<string, never>;',
-  },
-  {
-    name: 'Image2ListTemplatesResult',
-    declaration: 'export type Image2ListTemplatesResult = Image2Success<Image2ListTemplatesValue>;',
-  },
-  {
-    name: 'Image2ListTemplatesValue',
-    declaration: 'export interface Image2ListTemplatesValue {\n    readonly items: readonly Image2SavedTemplate[];\n    readonly order: Image2TemplateOrder;\n}',
-  },
-  {
-    name: 'Image2ListValue',
-    declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
-  },
-  {
-    name: 'Image2ModelAxes',
-    declaration: 'export interface Image2ModelAxes {\n    readonly background?: Image2Background;\n    readonly effort?: Image2Effort;\n}',
-  },
-  {
-    name: 'Image2ModelChoice',
-    declaration: 'export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number];',
-  },
-  {
-    name: 'Image2ModelSelection',
-    declaration: 'export type Image2ModelSelection = ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'standard\';\n} & Image2ModelAxes) | ({\n    readonly model: Image2ModelChoice;\n    readonly quality: \'hd\';\n    readonly size: Image2HdSize;\n} & Image2ModelAxes);',
-  },
-  {
-    name: 'Image2PanelBox',
-    declaration: 'export interface Image2PanelBox {\n    readonly left: number;\n    readonly top: number;\n    readonly width: number;\n    readonly height: number;\n}',
-  },
-  {
-    name: 'Image2ReferenceModelChoice',
-    declaration: 'export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number];',
-  },
-  {
-    name: 'Image2ReferenceModelResult',
-    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly taskId?: string;\n}',
-  },
-  {
-    name: 'Image2RegenerateRequest',
-    declaration: 'export interface Image2RegenerateRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n}',
-  },
-  {
-    name: 'Image2RegenerateResult',
-    declaration: 'export type Image2RegenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2JobNotFound>;',
-  },
-  {
-    name: 'Image2Rejected',
-    declaration: 'export interface Image2Rejected<E extends Image2Failure> {\n    readonly ok: false;\n    readonly error: E;\n}',
-  },
-  {
-    name: 'Image2RenameTemplateRequest',
-    declaration: 'export interface Image2RenameTemplateRequest {\n    readonly id: Image2SavedTemplateId;\n    readonly title: string;\n}',
-  },
-  {
-    name: 'Image2RenameTemplateResult',
-    declaration: 'export type Image2RenameTemplateResult = Image2Success<Image2SavedTemplate> | Image2Rejected<Image2TemplateNotFound>;',
-  },
-  {
-    name: 'Image2RetrySlotRequest',
-    declaration: 'export interface Image2RetrySlotRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: Image2JobId;\n    readonly index: number;\n    readonly model?: Image2ModelSelection;\n}',
-  },
-  {
-    name: 'Image2RetrySlotResult',
-    declaration: 'export type Image2RetrySlotResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound>;',
-  },
-  {
-    name: 'Image2SavedTemplate',
-    declaration: 'export interface Image2SavedTemplate {\n    readonly id: Image2SavedTemplateId;\n    readonly createdAt: number;\n    readonly title: string;\n    readonly prompt: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio?: Image2AspectRatio;\n    readonly thumbnail?: ImageAttachmentRef;\n}',
-  },
-  {
-    name: 'Image2SavedTemplateId',
-    declaration: 'export type Image2SavedTemplateId = Branded<\'Image2SavedTemplateId\'>;',
-  },
-  {
-    name: 'Image2SaveTemplateRequest',
-    declaration: 'export interface Image2SaveTemplateRequest {\n    readonly title: string;\n    readonly prompt: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio?: Image2AspectRatio;\n    readonly thumbnail?: ImageAttachmentRef;\n}',
-  },
-  {
-    name: 'Image2SaveTemplateResult',
-    declaration: 'export type Image2SaveTemplateResult = Image2Success<Image2SavedTemplate>;',
-  },
-  {
-    name: 'Image2SessionNotFound',
-    declaration: 'export interface Image2SessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
-  },
-  {
-    name: 'Image2SetFavoriteRequest',
-    declaration: 'export interface Image2SetFavoriteRequest {\n    readonly jobId: Image2JobId;\n    readonly favorite: boolean;\n}',
-  },
-  {
-    name: 'Image2SetFavoriteResult',
-    declaration: 'export type Image2SetFavoriteResult = Image2Success<Image2HistoryItem> | Image2Rejected<Image2JobNotFound>;',
-  },
-  {
-    name: 'Image2SetTemplateOrderRequest',
-    declaration: 'export interface Image2SetTemplateOrderRequest {\n    readonly ids: readonly string[];\n}',
-  },
-  {
-    name: 'Image2SetTemplateOrderResult',
-    declaration: 'export type Image2SetTemplateOrderResult = Image2Success<Image2TemplateOrder>;',
-  },
-  {
-    name: 'Image2SlotNotFound',
-    declaration: 'export interface Image2SlotNotFound {\n    readonly code: \'slot-not-found\';\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
-  },
-  {
-    name: 'Image2SplitId',
-    declaration: 'export type Image2SplitId = Branded<\'Image2SplitId\'>;',
-  },
-  {
-    name: 'Image2SplitPanelsRequest',
-    declaration: 'export interface Image2SplitPanelsRequest {\n    readonly sessionId: SessionId;\n    readonly image: ImageAttachmentRef;\n    readonly boxes: readonly Image2PanelBox[];\n}',
-  },
-  {
-    name: 'Image2SplitPanelsResult',
-    declaration: 'export type Image2SplitPanelsResult = Image2Success<Image2SplitPanelsValue> | Image2Rejected<Image2SessionNotFound>;',
-  },
-  {
-    name: 'Image2SplitPanelsValue',
-    declaration: 'export interface Image2SplitPanelsValue {\n    readonly splitId: Image2SplitId;\n    readonly panels: readonly ImageAttachmentRef[];\n}',
-  },
-  {
-    name: 'Image2Success',
-    declaration: 'export interface Image2Success<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
-  },
-  {
-    name: 'Image2TemplateNotFound',
-    declaration: 'export interface Image2TemplateNotFound {\n    readonly code: \'template-not-found\';\n    readonly id: Image2SavedTemplateId;\n}',
-  },
-  {
-    name: 'Image2TemplateOrder',
-    declaration: 'export interface Image2TemplateOrder {\n    readonly ids: readonly string[];\n}',
-  },
-  {
-    name: 'Image2VariantCount',
-    declaration: 'export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number];',
-  },
-  {
     name: 'ImageAttachmentLimits',
     declaration: 'export interface ImageAttachmentLimits {\n    maxImageBytes: number;\n    maxImagesPerMessage: number;\n    maxMessageImageBytes: number;\n    maxImagePixels: number;\n    maxImageDimension: number;\n    mediaTypes: readonly ImageMediaType[];\n}',
   },
@@ -6395,60 +5621,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ImageAttachmentRef {\n    attachmentId: AttachmentId;\n    mediaType: ImageMediaType;\n    bytes: number;\n    width: number;\n    height: number;\n    name?: string;\n    originalDimensions?: {\n        width: number;\n        height: number;\n    };\n}',
   },
   {
-    name: 'ImageBackground',
-    declaration: 'export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];',
-  },
-  {
     name: 'ImageBlock',
     declaration: 'export interface ImageBlock {\n    type: \'image\';\n    attachment: ImageAttachmentRef;\n    offloaded?: true;\n}',
-  },
-  {
-    name: 'ImageDisplayVariant',
-    declaration: 'export type ImageDisplayVariant = \'original\' | \'display\';',
-  },
-  {
-    name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
-  },
-  {
-    name: 'ImageGenerationResumeRequest',
-    declaration: 'export interface ImageGenerationResumeRequest {\n    readonly taskId: string;\n    readonly model: string;\n}',
-  },
-  {
-    name: 'ImageGenerationRun',
-    declaration: 'export interface ImageGenerationRun {\n    readonly result: Promise<ImageGenerationSnapshot>;\n    cancel(): void;\n}',
-  },
-  {
-    name: 'ImageGenerationRunOptions',
-    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n}',
-  },
-  {
-    name: 'ImageGenerationSlot',
-    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    taskId?: string;\n}',
-  },
-  {
-    name: 'ImageGenerationSnapshot',
-    declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageMediaType',
     declaration: 'export type ImageMediaType = \'image/png\' | \'image/jpeg\' | \'image/webp\' | \'image/gif\';',
   },
   {
-    name: 'ImageQuality',
-    declaration: 'export type ImageQuality = (typeof IMAGE_QUALITIES)[number];',
-  },
-  {
     name: 'ImageRequestTarget',
     declaration: 'export interface ImageRequestTarget {\n    width: number;\n    height: number;\n    maxBytes: number;\n}',
-  },
-  {
-    name: 'ImageSize',
-    declaration: 'export type ImageSize = (typeof IMAGE_SIZES)[number];',
-  },
-  {
-    name: 'ImageSlotRecord',
-    declaration: 'export interface ImageSlotRecord {\n    readonly slot: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly warning?: string;\n    readonly colorRank?: number;\n    readonly colorPresence?: number;\n}',
   },
   {
     name: 'ImageVariantId',
@@ -6464,7 +5646,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'IndexInjectionPlacement',
-    declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\' | \'body-end\';',
+    declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\';',
   },
   {
     name: 'InspectOptions',
@@ -6516,11 +5698,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InvocationDescriptor',
-    declaration: 'export interface InvocationDescriptor {\n    readonly id: string;\n    readonly service: string;\n    readonly namespace: string;\n    readonly method: string;\n    readonly implementation?: string;\n    readonly mode?: \'stream\';\n    readonly invocation: {\n        readonly kind: \'direct\';\n    } | {\n        readonly kind: \'context\';\n        readonly context: string;\n        readonly wire: string;\n        readonly codec: TypertCodec;\n    };\n    readonly scope?: {\n        readonly context: string;\n        readonly wire: string;\n    };\n    readonly parameters: readonly InvocationParameterDescriptor[];\n    readonly uplink?: {\n        readonly codec: TypertCodec;\n    };\n    readonly cancellation?: {\n        readonly parameter: \'signal\';\n    };\n    readonly result: TypertCodec;\n    readonly sourceLocation?: InvocationSourceLocation;\n}',
+    declaration: 'export interface InvocationDescriptor {\n    readonly id: string;\n    readonly service: string;\n    readonly namespace: string;\n    readonly method: string;\n    readonly implementation?: string;\n    readonly mode?: \'stream\';\n    readonly invocation: {\n        readonly kind: \'direct\';\n    } | {\n        readonly kind: \'context\';\n        readonly context: string;\n        readonly wire: string;\n        readonly codec: TypertCodec;\n    };\n    readonly scope?: {\n        readonly context: string;\n        readonly wire: string;\n    };\n    readonly parameters: readonly InvocationParameterDescriptor[];\n    readonly uplink?: {\n        readonly codec: TypertCodec;\n    };\n    readonly cancellation?: {\n        readonly parameter: \'signal\';\n    };\n    readonly result: TypertCodec;\n    readonly description?: string;\n    readonly sourceLocation?: InvocationSourceLocation;\n}',
   },
   {
     name: 'InvocationParameterDescriptor',
-    declaration: 'export interface InvocationParameterDescriptor {\n    readonly name: string;\n    readonly wire: string;\n    readonly source: \'json\' | \'lookup\';\n    readonly lookup?: string;\n    readonly codec: TypertCodec;\n    readonly acceptsUndefined?: true;\n}',
+    declaration: 'export interface InvocationParameterDescriptor {\n    readonly name: string;\n    readonly description?: string;\n    readonly wire: string;\n    readonly source: \'json\' | \'lookup\';\n    readonly lookup?: string;\n    readonly codec: TypertCodec;\n    readonly acceptsUndefined?: true;\n}',
   },
   {
     name: 'InvocationSourceLocation',
@@ -6528,7 +5710,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InvokeRemoteRequest',
-    declaration: 'export interface InvokeRemoteRequest {\n    readonly namespace: string;\n    readonly method: string;\n    readonly args: Readonly<Record<string, unknown>>;\n    readonly uplink?: AsyncIterable<unknown>;\n    readonly peer?: PeerScope;\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export interface InvokeRemoteRequest {\n    readonly namespace: string;\n    readonly method: string;\n    readonly args: Readonly<Record<string, unknown>>;\n    readonly uplink?: AsyncIterable<unknown>;\n    readonly uplinkWindow?: RemoteUplinkWindow | undefined;\n    readonly peer: PeerScope;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'JobAppendOptions',
@@ -6628,11 +5810,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobSpec',
-    declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
+    declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    toolCall?: JobToolCall;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
   },
   {
     name: 'JobStatus',
     declaration: 'export type JobStatus = \'running\' | \'stopping\' | \'completed\' | \'killed\' | \'failed\';',
+  },
+  {
+    name: 'JobToolCall',
+    declaration: 'export interface JobToolCall {\n    readonly callId: SessionEventMap[\'tool/call\'][\'callId\'];\n    readonly rootCallId: SessionEventMap[\'tool/call\'][\'callId\'];\n}',
   },
   {
     name: 'JobView',
@@ -6672,7 +5858,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmAdapter',
-    declaration: 'export abstract class LlmAdapter {\n    providerInfo(provider: string): LlmProviderInfo;\n    providerRetryPolicy(_provider: string): ResolvedRetryPolicy | undefined;\n    imageRequestPricing(_provider: string, _model: string): LlmImageRequestPricing | undefined;\n    listModels(_provider: string): Promise<readonly LlmModelInfo[]>;\n    resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall>;\n    abstract stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
+    declaration: 'export abstract class LlmAdapter {\n    providerInfo(provider: string): LlmProviderInfo;\n    providerRetryPolicy(_provider: string): ResolvedRetryPolicy | undefined;\n    imageRequestPricing(_provider: string, _model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(_provider: string, _model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    listModels(_provider: string): Promise<readonly LlmModelInfo[]>;\n    resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall>;\n    abstract stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
   {
     name: 'LlmAttemptId',
@@ -6692,7 +5878,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmConfigurableProvider',
-    declaration: 'export interface LlmConfigurableProvider {\n    provider: string;\n    displayName: string;\n    settingsNs: string;\n    settingsPath: readonly string[];\n    declared?: boolean;\n    error?: string;\n}',
+    declaration: 'export interface LlmConfigurableProvider {\n    provider: string;\n    displayName: string;\n    settingsNs: string;\n    settingsPath: readonly string[];\n    declared?: boolean;\n    defaultBaseURL?: string;\n    baseURLEnv?: readonly string[];\n    nativeAuth?: LlmNativeAuth;\n    error?: string;\n}',
   },
   {
     name: 'LlmDiscoveredModel',
@@ -6727,6 +5913,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LlmModelReasoningInfo {\n    efforts: readonly LlmReasoningEffortInfo[];\n    defaultEffort?: ReasoningEffortId;\n}',
   },
   {
+    name: 'LlmNativeAuth',
+    declaration: 'export interface LlmNativeAuth {\n    env: readonly string[];\n    oauth: boolean;\n}',
+  },
+  {
     name: 'LlmProviderInfo',
     declaration: 'export interface LlmProviderInfo {\n    id: string;\n    name: string;\n}',
   },
@@ -6740,7 +5930,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmRuntime',
-    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<LlmCallConfig>;\n    async prepareCall(config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall): Promise<PreparedLlmCall>;\n    strea /* …truncated — full shape in source */',
+    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<LlmCallConfig>;\n    async prepareCall(conf /* …truncated — full shape in source */',
   },
   {
     name: 'LocalAtInput',
@@ -6795,52 +5985,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LspRange {\n    readonly start: LspPosition;\n    readonly end: LspPosition;\n}',
   },
   {
-    name: 'MainImageActualVersion',
-    declaration: 'export type MainImageActualVersion = typeof WHITEFIELD_MAIN_IMAGE_VERSION | typeof CALIBRATED_SHADOW_MAIN_IMAGE_VERSION;',
-  },
-  {
-    name: 'MainRecord',
-    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n}',
-  },
-  {
-    name: 'ManagedWorkspaceAdoptRequest',
-    declaration: 'export interface ManagedWorkspaceAdoptRequest {\n    readonly candidateId: ManagedWorkspaceCandidateId;\n}',
-  },
-  {
-    name: 'ManagedWorkspaceAdoptValue',
-    declaration: 'export type ManagedWorkspaceAdoptValue = WorkspaceCreateValue;',
-  },
-  {
-    name: 'ManagedWorkspaceCandidate',
-    declaration: 'export interface ManagedWorkspaceCandidate {\n    readonly candidateId: ManagedWorkspaceCandidateId;\n    readonly name: string;\n}',
-  },
-  {
-    name: 'ManagedWorkspaceCandidateId',
-    declaration: 'export type ManagedWorkspaceCandidateId = Branded<\'ManagedWorkspaceCandidateId\'>;',
-  },
-  {
-    name: 'ManagedWorkspaceCandidatesValue',
-    declaration: 'export interface ManagedWorkspaceCandidatesValue {\n    readonly candidates: readonly ManagedWorkspaceCandidate[];\n}',
-  },
-  {
-    name: 'ManagedWorkspaceCreateRequest',
-    declaration: 'export interface ManagedWorkspaceCreateRequest {\n    readonly name: string;\n}',
-  },
-  {
-    name: 'ManagedWorkspaceCreateValue',
-    declaration: 'export type ManagedWorkspaceCreateValue = WorkspaceCreateValue;',
-  },
-  {
-    name: 'ManagedWorkspaceOperations',
-    declaration: 'export interface ManagedWorkspaceOperations {\n    listCandidates(): Promise<readonly ManagedWorkspaceCandidate[]>;\n    create(name: string): Promise<Workspace>;\n    adopt(candidateId: ManagedWorkspaceCandidateId): Promise<Workspace>;\n    scratch(sessionId: SessionId): Promise<string>;\n    retire(workspaceId: WorkspaceId): Promise<ManagedWorkspaceRetireResult>;\n}',
-  },
-  {
-    name: 'ManagedWorkspaceRetireResult',
-    declaration: 'export interface ManagedWorkspaceRetireResult {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionIds: readonly SessionId[];\n}',
-  },
-  {
     name: 'ManagementError',
-    declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
+    declaration: 'export interface ManagementError {\n    code: ReadOnlyReason | \'unknown-plugin\' | \'invalid-spec\' | \'already-installed\' | \'ambiguous-install\' | \'not-bundle\' | \'not-removable\' | \'stop-profile\' | \'bundle-in-use\' | \'stale-approval\' | \'incompatible-version\' | \'operation-error\';\n    diagnostic?: string;\n    incompatible?: IncompatiblePlugin[];\n}',
   },
   {
     name: 'ManualCompactAgentContext',
@@ -6857,14 +6003,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'McpResourceRequest',
     declaration: 'export type McpResourceRequest = {\n    method: \'resources/list\' | \'resources/templates/list\';\n    cursor?: string;\n} | {\n    method: \'resources/read\';\n    uri: string;\n};',
-  },
-  {
-    name: 'MediaUploadProvider',
-    declaration: 'export interface MediaUploadProvider {\n    readonly id: string;\n    upload(request: MediaUploadRequest): Promise<UploadedMedia>;\n}',
-  },
-  {
-    name: 'MediaUploadRequest',
-    declaration: 'export interface MediaUploadRequest {\n    readonly data: Uint8Array;\n    readonly mediaType: string;\n    readonly fileName?: string;\n    readonly expiresSeconds?: number;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'Message',
@@ -7112,19 +6250,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PeerScope',
-    declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    dispose(): Promise<void>;\n}',
+    declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    readonly principal: Principal;\n    readonly signal: AbortSignal;\n    readonly interactions: \'answer\' | \'none\';\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'PendingModule',
+    declaration: 'export interface PendingModule {\n    url: string;\n    reason: \'host-module\' | \'unmanaged-plugin\' | \'module-comparison\';\n}',
   },
   {
     name: 'PermissionCatalog',
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
-  },
-  {
-    name: 'PipelineBranchFailure',
-    declaration: 'export interface PipelineBranchFailure {\n    readonly branch: PipelineBranchId;\n    readonly reason: string;\n}',
-  },
-  {
-    name: 'PipelineBranchId',
-    declaration: 'export type PipelineBranchId = \'main\' | \'sku\' | \'images\';',
   },
   {
     name: 'PlatformSession',
@@ -7243,6 +6377,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n    info?: ToolErrorInfo;\n} | {\n    kind: \'cancel\';\n} | {\n    kind: \'ask\';\n    reason?: string;\n    displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n};',
   },
   {
+    name: 'Principal',
+    declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
+  },
+  {
+    name: 'PrincipalMap',
+    declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
+  },
+  {
     name: 'ProductEvent',
     declaration: 'export type ProductEvent = {\n    [K in keyof ProductEventMap]: {\n        eventName: K;\n        attributes: ProductEventMap[K];\n        timestamp: number;\n    };\n}[keyof ProductEventMap];',
   },
@@ -7251,168 +6393,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductEventMap {\n    desktop_app_launch: Record<string, never>;\n    auth_page_view: Record<string, never>;\n    auth_page_click: {\n        button_name: \'sign_in\' | \'api-key\';\n    };\n    api_key_save_click: Record<string, never>;\n    onboarding_page_view: {\n        page_name: OnboardingPage;\n    };\n    onboarding_page_click: {\n        page_name: OnboardingPage;\n        button_name: \'next\' | \'back\' | \'skip\' | \'charge\' | \'later\' | \'continue\';\n        selected_content?: \'office\' | \'code\' | \'code_office\' | \'focus_result\' | \'key_detail\' | \'full_process\';\n    };\n    onboarding_popup_view: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n    };\n    onboarding_popup_click: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n        button_name: \'charge\' | \'know\' | \'enter\' | \'setting\' | \'close\';\n    };\n    desktop_upgrade_click: Record<string, never>;\n    desktop_upgrade_download_result: {\n        is_success: boolean;\n        error_reason?: string;\n    };\n    desktop_upgrade_install_restart_click: Record<string, never>;\n    send_button_click: {\n        session_id?: SessionId;\n        model_name?: string;\n        thinking_effort?: string;\n        run_mode: \'plan\' | \'goal\' | \'default\';\n        msg_type: \'default\' | \'steer\' | \'queue\';\n    };\n    model_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: string;\n    };\n    thinking_level_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: str /* …truncated — full shape in source */',
   },
   {
-    name: 'ProductParameterHistory',
-    declaration: 'export interface ProductParameterHistory {\n    readonly relativePath: string;\n    readonly versions: readonly ProductParameterVersion[];\n}',
-  },
-  {
-    name: 'ProductParameterHistoryRequest',
-    declaration: 'export interface ProductParameterHistoryRequest {\n    readonly relativePath?: string;\n    readonly brandFolder?: string;\n}',
-  },
-  {
-    name: 'ProductParameterLayout',
-    declaration: 'export interface ProductParameterLayout {\n    readonly left: number;\n    readonly top: number;\n    readonly width: number;\n    readonly rowHeight: number;\n    readonly fontSize: number;\n}',
-  },
-  {
-    name: 'ProductParameters',
-    declaration: 'export interface ProductParameters {\n    readonly code: string;\n    readonly brand: string;\n    readonly name: string;\n    readonly material: string;\n    readonly size: string;\n}',
-  },
-  {
-    name: 'ProductParameterSaveRequest',
-    declaration: 'export interface ProductParameterSaveRequest {\n    readonly relativePath: string;\n    readonly parameters: ProductParameters;\n}',
-  },
-  {
-    name: 'ProductParameterVersion',
-    declaration: 'export interface ProductParameterVersion {\n    readonly id: ProductParameterVersionId;\n    readonly confirmedAt: number;\n    readonly parameters: ProductParameters;\n}',
-  },
-  {
-    name: 'ProductParameterVersionId',
-    declaration: 'export type ProductParameterVersionId = Branded<\'ProductParameterVersionId\'>;',
-  },
-  {
-    name: 'ProductPipelineCancelRequest',
-    declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
-  },
-  {
-    name: 'ProductPipelineCancelResult',
-    declaration: 'export type ProductPipelineCancelResult = ProductPipelineSuccess<ProductPipelineCancelValue> | ProductPipelineRejected<ProductPipelineSessionNotFound>;',
-  },
-  {
-    name: 'ProductPipelineCancelValue',
-    declaration: 'export interface ProductPipelineCancelValue {\n    readonly cancelled: boolean;\n}',
-  },
-  {
-    name: 'ProductPipelineCandidate',
-    declaration: 'export interface ProductPipelineCandidate {\n    readonly relativePath: string;\n    readonly hasPublishedOutput: boolean;\n}',
-  },
-  {
-    name: 'ProductPipelineCapabilities',
-    declaration: 'export interface ProductPipelineCapabilities {\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
-  },
-  {
-    name: 'ProductPipelineCapabilitiesRequest',
-    declaration: 'export interface ProductPipelineCapabilitiesRequest {\n}',
-  },
-  {
-    name: 'ProductPipelineCommitUploadResult',
-    declaration: 'export type ProductPipelineCommitUploadResult = ProductPipelineSuccess<ProductPipelineCommitUploadValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
-  },
-  {
-    name: 'ProductPipelineCommitUploadValue',
-    declaration: 'export interface ProductPipelineCommitUploadValue {\n    readonly relativePath: string;\n    readonly files: number;\n}',
-  },
-  {
-    name: 'ProductPipelineFailure',
-    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
-  },
-  {
-    name: 'ProductPipelineInvalidRequest',
-    declaration: 'export interface ProductPipelineInvalidRequest {\n    readonly code: \'invalid-request\';\n    readonly message: string;\n}',
-  },
-  {
-    name: 'ProductPipelineJobId',
-    declaration: 'export type ProductPipelineJobId = Branded<\'ProductPipelineJobId\'>;',
-  },
-  {
-    name: 'ProductPipelineListCandidatesRequest',
-    declaration: 'export interface ProductPipelineListCandidatesRequest {\n    readonly browseFolder?: string;\n}',
-  },
-  {
-    name: 'ProductPipelineListCandidatesResult',
-    declaration: 'export type ProductPipelineListCandidatesResult = ProductPipelineSuccess<ProductPipelineListCandidatesValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
-  },
-  {
-    name: 'ProductPipelineListCandidatesValue',
-    declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly browseFolders: readonly string[];\n    readonly candidates: readonly ProductPipelineCandidate[];\n}',
-  },
-  {
-    name: 'ProductPipelineListTemplatesRequest',
-    declaration: 'export interface ProductPipelineListTemplatesRequest {\n}',
-  },
-  {
-    name: 'ProductPipelineListTemplatesResult',
-    declaration: 'export type ProductPipelineListTemplatesResult = ProductPipelineSuccess<{\n    readonly templates: readonly ProductTemplateChoice[];\n}> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
-  },
-  {
-    name: 'ProductPipelineRange',
-    declaration: 'export type ProductPipelineRange = \'main-sku\' | \'images\' | \'all\';',
-  },
-  {
-    name: 'ProductPipelineRejected',
-    declaration: 'export interface ProductPipelineRejected<E extends ProductPipelineFailure> {\n    readonly ok: false;\n    readonly error: E;\n}',
-  },
-  {
-    name: 'ProductPipelineRequest',
-    declaration: 'export interface ProductPipelineRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
-  },
-  {
-    name: 'ProductPipelineResult',
-    declaration: 'export interface ProductPipelineResult {\n    readonly range?: ProductPipelineRange;\n    readonly recoveryRoot?: string;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
-  },
-  {
-    name: 'ProductPipelineSessionNotFound',
-    declaration: 'export interface ProductPipelineSessionNotFound {\n    readonly code: \'session-not-found\';\n    readonly sessionId: SessionId;\n}',
-  },
-  {
-    name: 'ProductPipelineStartRequest',
-    declaration: 'export interface ProductPipelineStartRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
-  },
-  {
-    name: 'ProductPipelineStartResult',
-    declaration: 'export type ProductPipelineStartResult = ProductPipelineSuccess<ProductPipelineStartValue> | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>;',
-  },
-  {
-    name: 'ProductPipelineStartValue',
-    declaration: 'export interface ProductPipelineStartValue {\n    readonly jobId: ProductPipelineJobId;\n}',
-  },
-  {
-    name: 'ProductPipelineSuccess',
-    declaration: 'export interface ProductPipelineSuccess<T> {\n    readonly ok: true;\n    readonly value: T;\n}',
-  },
-  {
-    name: 'ProductPipelineUploadBatchRequest',
-    declaration: 'export interface ProductPipelineUploadBatchRequest {\n    readonly code: string;\n    readonly uploadId: string;\n}',
-  },
-  {
-    name: 'ProductPipelineUploadCapability',
-    declaration: 'export interface ProductPipelineUploadCapability {\n    readonly folder: string;\n    readonly route: string;\n    readonly maxFileBytes: number;\n    readonly maxFiles: number;\n}',
-  },
-  {
     name: 'ProductTelemetryRecord',
     declaration: 'export type ProductTelemetryRecord = OTelEventRecord;',
   },
   {
-    name: 'ProductTemplateChoice',
-    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n    readonly parameterPage?: {\n        readonly width: number;\n        readonly height: number;\n        readonly alwaysPresent?: boolean;\n        readonly layout?: ProductParameterLayout;\n    };\n}',
-  },
-  {
-    name: 'ProductTemplateTaxon',
-    declaration: 'export interface ProductTemplateTaxon extends ProductTemplateText {\n    readonly id: string;\n    readonly order: number;\n}',
-  },
-  {
-    name: 'ProductTemplateText',
-    declaration: 'export interface ProductTemplateText {\n    readonly zh: string;\n    readonly en: string;\n}',
-  },
-  {
-    name: 'ProductTemplateUsage',
-    declaration: 'export interface ProductTemplateUsage {\n    readonly workspaceId: string;\n    readonly workflowId: string;\n    readonly useCount: number;\n    readonly firstUsedAt: number | null;\n    readonly lastUsedAt: number | null;\n    readonly available: boolean;\n}',
-  },
-  {
-    name: 'ProductTemplateUsageRequest',
-    declaration: 'export interface ProductTemplateUsageRequest {\n}',
-  },
-  {
     name: 'ProfilePnpmInvocation',
     declaration: 'export interface ProfilePnpmInvocation {\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly env: Readonly<Record<string, string>>;\n}',
+  },
+  {
+    name: 'ProfileReconciliation',
+    declaration: 'export interface ProfileReconciliation {\n    warnings: string[];\n    pending: PendingModule[];\n    restartReason?: \'module-comparison\' | \'package-moved\';\n}',
   },
   {
     name: 'ProjectionChangeListener',
@@ -7512,7 +6502,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PtcRunRequest',
-    declaration: 'export interface PtcRunRequest {\n    program: string;\n    bindings: PtcBindingNamespace[];\n    cwd?: string;\n    timeoutMs?: number | null;\n    sandboxPolicy?: SandboxExecutionPolicy;\n    signal?: AbortSignal;\n}',
+    declaration: 'export interface PtcRunRequest {\n    program: string;\n    stateOwner?: object;\n    bindings: PtcBindingNamespace[];\n    cwd?: string;\n    timeoutMs?: number | null;\n    sandboxPolicy?: SandboxExecutionPolicy;\n    signal?: AbortSignal;\n}',
   },
   {
     name: 'PtcRunResult',
@@ -7559,16 +6549,68 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
   },
   {
-    name: 'ReferenceImage',
-    declaration: 'export type ReferenceImage = string | ImageAttachmentRef;',
-  },
-  {
     name: 'Registry',
     declaration: 'export type Registry = string | null;',
   },
   {
     name: 'Reload',
     declaration: 'export interface Reload {\n    filename: string;\n    modules: ReloadModules;\n    runtime?: Plugin.Runtime | undefined;\n}',
+  },
+  {
+    name: 'RemoteAccessAction',
+    declaration: 'export type RemoteAccessAction = RemoteAccessEndpoint | `event:${string}`;',
+  },
+  {
+    name: 'RemoteAccessBaseline',
+    declaration: 'export type RemoteAccessBaseline = Extract<RemoteAccessFrame, {\n    type: \'baseline\';\n}>;',
+  },
+  {
+    name: 'RemoteAccessBinding',
+    declaration: 'export type RemoteAccessBinding = {\n    [K in RemoteAccessResourceKind]: {\n        readonly role: RemoteAccessRole<K>;\n        readonly resource: RemoteAccessResourceOf<K>;\n        readonly condition?: RemoteAccessCondition<K>;\n    };\n}[RemoteAccessResourceKind];',
+  },
+  {
+    name: 'RemoteAccessCondition',
+    declaration: 'export type RemoteAccessCondition<K extends RemoteAccessResourceKind> = (request: {\n    readonly action: RemoteAccessAction;\n    readonly resource: RemoteAccessResourceOf<K>;\n    readonly args?: Readonly<Record<string, unknown>>;\n}) => RemoteAccessDecision;',
+  },
+  {
+    name: 'RemoteAccessDecision',
+    declaration: 'export type RemoteAccessDecision = {\n    readonly kind: \'allow\';\n} | {\n    readonly kind: \'deny\';\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'RemoteAccessEndpoint',
+    declaration: 'export type RemoteAccessEndpoint = `${string}/${string}`;',
+  },
+  {
+    name: 'RemoteAccessFrame',
+    declaration: 'export type RemoteAccessFrame = {\n    readonly type: \'baseline\';\n    readonly owner: true;\n} | {\n    readonly type: \'baseline\';\n    readonly owner: false;\n    readonly grants: readonly RemoteAccessGrant[];\n} | {\n    readonly type: \'upsert\';\n    readonly grant: RemoteAccessGrant;\n} | {\n    readonly type: \'remove\';\n    readonly resource: RemoteAccessResource;\n};',
+  },
+  {
+    name: 'RemoteAccessGrant',
+    declaration: 'export interface RemoteAccessGrant {\n    readonly resource: RemoteAccessResource;\n    readonly actions: readonly string[];\n}',
+  },
+  {
+    name: 'RemoteAccessPolicy',
+    declaration: 'export interface RemoteAccessPolicy<P extends Principal> {\n    bindings(principal: P): readonly RemoteAccessBinding[];\n    explain?(request: RemoteAccessRequest<P>): string | undefined;\n}',
+  },
+  {
+    name: 'RemoteAccessRequest',
+    declaration: 'export interface RemoteAccessRequest<P extends Principal> {\n    readonly principal: P;\n    readonly action: RemoteAccessAction;\n    readonly resources: readonly RemoteAccessResource[];\n    readonly args?: Readonly<Record<string, unknown>>;\n}',
+  },
+  {
+    name: 'RemoteAccessResource',
+    declaration: 'export type RemoteAccessResource = {\n    readonly kind: \'global\';\n} | {\n    [Kind in TypertResourceKind]: {\n        readonly kind: Kind;\n        readonly id: TypertResourceId<TypertResourceMap[Kind]>;\n    };\n}[TypertResourceKind];',
+  },
+  {
+    name: 'RemoteAccessResourceKind',
+    declaration: 'export type RemoteAccessResourceKind = \'global\' | TypertResourceKind;',
+  },
+  {
+    name: 'RemoteAccessResourceOf',
+    declaration: 'export type RemoteAccessResourceOf<K extends RemoteAccessResourceKind> = Extract<RemoteAccessResource, {\n    readonly kind: K;\n}>;',
+  },
+  {
+    name: 'RemoteAccessRole',
+    declaration: 'export interface RemoteAccessRole<K extends RemoteAccessResourceKind> {\n    readonly name: string;\n    readonly resource: K;\n    readonly actions: readonly RemoteAccessAction[];\n}',
   },
   {
     name: 'RemoteError',
@@ -7585,6 +6627,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RemoteEventHostInfo',
     declaration: 'export interface RemoteEventHostInfo {\n    readonly home: string;\n}',
+  },
+  {
+    name: 'RemoteStream',
+    declaration: 'export type RemoteStream<Out, In = never> = AsyncIterable<Out> & {\n    readonly [STREAM_UPLINK]?: In;\n};',
+  },
+  {
+    name: 'RemoteUplinkWindow',
+    declaration: 'export interface RemoteUplinkWindow {\n    readonly maxBytes: number;\n    readonly frameOverheadBytes: number;\n}',
   },
   {
     name: 'RenderedDocumentBytes',
@@ -7647,8 +6697,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ResolvedSubagentStartRequest extends SubagentStartRequest {\n    readonly cwd: string;\n}',
   },
   {
-    name: 'ResolvedVideo',
-    declaration: 'export interface ResolvedVideo {\n    readonly data: Uint8Array;\n    readonly mediaType: string;\n    readonly sourceId: string;\n    readonly title: string;\n    readonly author: string;\n    readonly sourceVideoUrl: string;\n}',
+    name: 'RestartReason',
+    declaration: 'export type RestartReason = \'no-hmr\' | \'package-moved\' | \'host-module\' | \'unmanaged-plugin\' | \'module-comparison\';',
   },
   {
     name: 'RestoredSessionOptions',
@@ -7787,62 +6837,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
-    name: 'ScriptCutBeat',
-    declaration: 'export interface ScriptCutBeat {\n    readonly id: number;\n    readonly text: string;\n    readonly src: readonly [\n        number,\n        number\n    ];\n    readonly out: readonly [\n        number,\n        number\n    ];\n    readonly vo: readonly [\n        number,\n        number\n    ];\n    readonly core: readonly [\n        number,\n        number\n    ] | null;\n    readonly speed: number;\n    readonly action: string;\n    readonly reason: string;\n    readonly support: string;\n    readonly gap: string;\n    readonly alt: readonly (readonly [\n        number,\n        number,\n        string\n    ])[];\n    readonly sync: readonly ScriptCutSync[];\n}',
-  },
-  {
-    name: 'ScriptCutCreateRequest',
-    declaration: 'export interface ScriptCutCreateRequest {\n    readonly mode?: ScriptCutMode;\n    readonly sourcePath?: string;\n    readonly recentTask?: ScriptCutTaskId;\n    readonly script?: string;\n    readonly states?: Readonly<Record<string, string>>;\n    readonly requirements?: string;\n}',
-  },
-  {
-    name: 'ScriptCutInspection',
-    declaration: 'export interface ScriptCutInspection {\n    readonly mode: ScriptCutMode;\n    readonly directory: string;\n    readonly segmentsJson: string;\n    readonly edlJson: string;\n    readonly timingJson: string;\n    readonly selfcheckJson: string;\n    readonly shotlog: string;\n    readonly catalog: string[];\n    readonly checkImages: string[];\n}',
-  },
-  {
-    name: 'ScriptCutMode',
-    declaration: 'export type ScriptCutMode = \'pick\' | \'trim\';',
-  },
-  {
-    name: 'ScriptCutProbe',
-    declaration: 'export interface ScriptCutProbe {\n    readonly duration: number;\n    readonly talkRatio: number;\n    readonly speech: readonly (readonly [\n        number,\n        number\n    ])[];\n    readonly transcript: readonly string[] | null;\n    readonly overlap: number | null;\n    readonly recommendation: \'pick\' | \'trim\' | \'ask\';\n    readonly transcriptionAvailable: boolean;\n}',
-  },
-  {
-    name: 'ScriptCutRecent',
-    declaration: 'export interface ScriptCutRecent {\n    readonly id: ScriptCutTaskId;\n    readonly sourceName: string;\n    readonly script: string;\n    readonly currentVersion: number;\n    readonly stage: string;\n    readonly canReview: boolean;\n    readonly createdAt: string;\n    readonly sessionId: string;\n}',
-  },
-  {
-    name: 'ScriptCutRemoval',
-    declaration: 'export interface ScriptCutRemoval {\n    readonly from: number;\n    readonly to: number;\n    readonly reason: string;\n}',
-  },
-  {
-    name: 'ScriptCutRetake',
-    declaration: 'export type ScriptCutRetake = \'both\' | \'later\' | \'earlier\' | \'off\';',
-  },
-  {
-    name: 'ScriptCutStarted',
-    declaration: 'export interface ScriptCutStarted {\n    readonly taskId: ScriptCutTaskId;\n    readonly jobId: JobId;\n    readonly directory: string;\n    readonly candidateVersion?: number;\n}',
-  },
-  {
-    name: 'ScriptCutSync',
-    declaration: 'export interface ScriptCutSync {\n    readonly word: string;\n    readonly delta: number;\n    readonly must: boolean;\n}',
-  },
-  {
-    name: 'ScriptCutTaskId',
-    declaration: 'export type ScriptCutTaskId = Branded<\'ScriptCutTaskId\'>;',
-  },
-  {
-    name: 'ScriptCutTrimRequest',
-    declaration: 'export interface ScriptCutTrimRequest {\n    readonly retake?: ScriptCutRetake;\n    readonly keep?: string;\n    readonly drop?: string;\n    readonly noiseDb?: number;\n    readonly pauseSeconds?: number;\n}',
-  },
-  {
-    name: 'ScriptCutTrimResult',
-    declaration: 'export interface ScriptCutTrimResult {\n    readonly duration: number;\n    readonly transcriptionAvailable: boolean;\n    readonly retake: ScriptCutRetake;\n    readonly retakes: readonly {\n        readonly earlier: readonly [\n            number,\n            number\n        ];\n        readonly later: readonly [\n            number,\n            number\n        ];\n        readonly similarity: number;\n        readonly auto: boolean;\n    }[];\n    readonly variants: readonly {\n        readonly id: string;\n        readonly label: string;\n        readonly keep: \'later\' | \'earlier\' | \'off\';\n        readonly video: string;\n        readonly download: string;\n        readonly checkImage: string;\n        readonly segments: readonly (readonly [\n            number,\n            number\n        ])[];\n        readonly cuts: readonly ScriptCutRemoval[];\n        readonly length: number;\n        readonly rendered: number;\n    }[];\n}',
-  },
-  {
-    name: 'ScriptCutView',
-    declaration: 'export interface ScriptCutView {\n    readonly id: ScriptCutTaskId;\n    readonly mode: ScriptCutMode;\n    readonly trim: ScriptCutTrimResult | null;\n    readonly sourceName: string;\n    readonly source: string;\n    readonly script: string;\n    readonly stage: string;\n    readonly error: string;\n    readonly jobId: string | null;\n    readonly currentVersion: number;\n    readonly selectedVersion: number;\n    readonly versions: readonly {\n        readonly version: number;\n        readonly createdAt: string;\n        readonly review: string;\n    }[];\n    readonly beats: readonly ScriptCutBeat[];\n    readonly checks: readonly {\n        readonly level: string;\n        readonly check: string;\n        readonly detail: string;\n    }[];\n    readonly media: {\n        readonly cut: string;\n        readonly voice: string;\n        readonly sample: string;\n        readonly source: string;\n        readonly reference: string;\n        readonly report: string;\n        readonly edl: string;\n    };\n}',
-  },
-  {
     name: 'SearchFileMatches',
     declaration: 'export interface SearchFileMatches {\n    path: string;\n    matches: SearchLineMatch[];\n}',
   },
@@ -7928,11 +6922,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionAttachmentRequest',
-    declaration: 'export interface SessionAttachmentRequest {\n    readonly sessionId: SessionId;\n    readonly attachmentId: AttachmentIdType;\n    readonly variant: ImageDisplayVariant;\n}',
+    declaration: 'export interface SessionAttachmentRequest {\n    readonly sessionId: SessionId;\n    readonly attachmentId: AttachmentIdType;\n}',
   },
   {
     name: 'SessionAttachmentValue',
-    declaration: 'export interface SessionAttachmentValue {\n    readonly attachment: ImageAttachmentRef;\n    readonly mediaType: ImageMediaType;\n    readonly data: string;\n}',
+    declaration: 'export interface SessionAttachmentValue {\n    readonly attachment: ImageAttachmentRef;\n    readonly data: string;\n}',
   },
   {
     name: 'SessionAvailability',
@@ -8248,7 +7242,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionPromptRequest',
-    declaration: 'export interface SessionPromptRequest {\n    readonly requestId: SessionRequestId;\n    readonly sessionId: SessionId;\n    readonly mode: \'queue\' | \'steer\';\n    readonly content: readonly PromptContentPart[];\n    readonly clientTimeZone?: string;\n    readonly toolFeature?: string;\n}',
+    declaration: 'export interface SessionPromptRequest {\n    readonly requestId: SessionRequestId;\n    readonly sessionId: SessionId;\n    readonly mode: \'queue\' | \'steer\';\n    readonly content: readonly PromptContentPart[];\n    readonly clientTimeZone?: string;\n}',
   },
   {
     name: 'SessionPromptValue',
@@ -8591,10 +7585,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
   },
   {
-    name: 'SkuRecord',
-    declaration: 'export interface SkuRecord {\n    readonly rank: number;\n    readonly fileName: string;\n}',
-  },
-  {
     name: 'SpawnTeammateRequest',
     declaration: 'export interface SpawnTeammateRequest {\n    readonly name: string;\n    readonly description: string;\n    readonly prompt: ContentBlock[];\n    readonly context: \'fresh\' | \'fork\';\n    readonly provider: string;\n    readonly signal: AbortSignal;\n}',
   },
@@ -8720,7 +7710,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentCapabilities',
-    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly outputSchema: boolean;\n    readonly depthLimit: boolean;\n    readonly toolFilter: boolean;\n    readonly persona: boolean;\n}',
+    declaration: 'export interface SubagentCapabilities {\n    readonly agentOptions: boolean;\n    readonly agentPreset: boolean;\n    readonly outputSchema: boolean;\n    readonly depthLimit: boolean;\n}',
   },
   {
     name: 'SubagentCatalogEntry',
@@ -8796,7 +7786,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n    readonly toolFilter?: ToolRestriction;\n    readonly persona?: string;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
   },
   {
     name: 'SubagentStopReason',
@@ -8947,10 +7937,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
   },
   {
-    name: 'TerminalAttachmentId',
-    declaration: 'export type TerminalAttachmentId = Branded<\'TerminalAttachmentId\'>;',
-  },
-  {
     name: 'TerminalBackend',
     declaration: 'export interface TerminalBackend {\n    readonly type: string;\n    spawn(spec: TerminalBackendSpawnSpec): Promise<TerminalBackendSession>;\n}',
   },
@@ -8972,11 +7958,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TerminalEnvironment',
-    declaration: 'export interface TerminalEnvironment {\n    readonly cwd: string;\n    readonly maxInputBytes: number;\n    readonly maxCols: number;\n    readonly maxRows: number;\n    readonly scrollback: number;\n}',
+    declaration: 'export interface TerminalEnvironment {\n    readonly cwd: string;\n    readonly maxInputBytes: number;\n    readonly maxBufferedBytes: number;\n    readonly maxCols: number;\n    readonly maxRows: number;\n    readonly scrollback: number;\n}',
   },
   {
     name: 'TerminalFrame',
-    declaration: 'export type TerminalFrame = {\n    readonly type: \'snapshot\';\n    readonly sequence: number;\n    readonly screen: string;\n    readonly info: WebTerminalInfo;\n} | {\n    readonly type: \'output\';\n    readonly sequence: number;\n    readonly data: string;\n} | {\n    readonly type: \'state\';\n    readonly info: WebTerminalInfo;\n};',
+    declaration: 'export type TerminalFrame = {\n    readonly type: \'snapshot\';\n    readonly sequence: number;\n    readonly screen: string;\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n    readonly inputWindow?: RemoteUplinkWindow;\n} | {\n    readonly type: \'output\';\n    readonly sequence: number;\n    readonly data: string;\n} | {\n    readonly type: \'state\';\n    readonly info: WebTerminalInfo;\n    readonly writable: boolean;\n} | {\n    readonly type: \'ack\';\n    readonly sequence: number;\n    readonly refusal?: \'read-only\' | \'not-running\';\n};',
+  },
+  {
+    name: 'TerminalInput',
+    declaration: 'export type TerminalInput = {\n    readonly type: \'write\';\n    readonly sequence: number;\n    readonly data: string;\n} | {\n    readonly type: \'resize\';\n    readonly sequence: number;\n    readonly cols: number;\n    readonly rows: number;\n};',
   },
   {
     name: 'TerminalReadRequest',
@@ -9183,10 +8173,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolProviderResult {\n    readonly schemas: readonly ToolSchema[];\n    readonly knownNames?: readonly string[];\n}',
   },
   {
-    name: 'ToolRegistrationOptions',
-    declaration: 'export interface ToolRegistrationOptions {\n    readonly feature?: string;\n}',
-  },
-  {
     name: 'ToolRemovalBlock',
     declaration: 'export interface ToolRemovalBlock {\n    type: \'tool-removal\';\n    toolName: string;\n}',
   },
@@ -9212,7 +8198,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRuntime',
-    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition, options: ToolRegistrationOptions = {}): () => void;\n    hasFeature(feature: string, agent?: Agent): boolean;\n    restrict(filter: ToolRestriction): () => void;\n    guard(guard: ToolGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
+    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    guard(guard: ToolGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
   },
   {
     name: 'ToolRuntimeScheduler',
@@ -9288,7 +8274,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TypertCodec',
-    declaration: 'export type TypertCodec = {\n    readonly mode: \'strict\';\n    readonly typeSymbol: string;\n    readonly create: () => TypertSchema;\n    readonly decode?: (value: unknown) => unknown;\n    readonly encode?: (value: unknown, writeBytes: (bytes: Uint8Array, path: readonly (string | number)[]) => null) => unknown;\n} | {\n    readonly mode: \'src-json\';\n};',
+    declaration: 'export type TypertCodec<Value = unknown> = TypertRemoteValue<Value> & {\n    readonly mode: \'strict\';\n    readonly typeSymbol: string;\n    readonly decode?: ((value: unknown) => unknown) | undefined;\n    readonly encode?: ((value: unknown, writeBytes: (bytes: Uint8Array, path: readonly (string | number)[]) => null) => unknown) | undefined;\n} | {\n    readonly mode: \'src-json\';\n};',
   },
   {
     name: 'TypertContribution',
@@ -9316,7 +8302,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TypertGatewayWireStream',
-    declaration: 'export interface TypertGatewayWireStream {\n    readonly open: (endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, peer: PeerScope | undefined, signal: AbortSignal) => Promise<AsyncIterable<unknown>>;\n    readonly failure: (error: unknown) => {\n        readonly code: string;\n        readonly message: string;\n        readonly details: object;\n    };\n}',
+    declaration: 'export interface TypertGatewayWireStream {\n    readonly open: (endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, peer: PeerScope, signal: AbortSignal) => Promise<AsyncIterable<unknown>>;\n    readonly failure: (error: unknown) => {\n        readonly code: string;\n        readonly message: string;\n        readonly details: object;\n    };\n}',
   },
   {
     name: 'TypertMemberModel',
@@ -9348,7 +8334,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TypertRemoteEventFrame',
-    declaration: 'export interface TypertRemoteEventFrame {\n    readonly event: string;\n    readonly args: readonly unknown[];\n}',
+    declaration: 'export interface TypertRemoteEventFrame {\n    readonly event: string;\n    readonly args: readonly unknown[];\n    readonly resources?: Readonly<Record<string, TypertResourceReader>>;\n}',
   },
   {
     name: 'TypertRemoteEventInvocation',
@@ -9365,6 +8351,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TypertRemoteService',
     declaration: 'export abstract class TypertRemoteService<out T = never> extends Service<T> {\n    readonly typertRemote: TypertGatewayBinding<this>;\n}',
+  },
+  {
+    name: 'TypertRemoteValue',
+    declaration: 'export interface TypertRemoteValue<Value = unknown> {\n    readonly create: () => TypertSchema<Value>;\n    readonly description?: string | undefined;\n    readonly jsonSchema?: Readonly<Record<string, unknown>> | undefined;\n    readonly jsonSchemaError?: string | undefined;\n}',
+  },
+  {
+    name: 'TypertResource',
+    declaration: 'export interface TypertResource<Id> {\n    readonly [RESOURCE_ID]: Id;\n}',
+  },
+  {
+    name: 'TypertResourceId',
+    declaration: 'export type TypertResourceId<Resource> = Resource extends TypertResource<infer Id> ? Id : never;',
+  },
+  {
+    name: 'TypertResourceKind',
+    declaration: 'export type TypertResourceKind = Extract<keyof TypertResourceMap, string>;',
+  },
+  {
+    name: 'TypertResourceMap',
+    declaration: 'export interface TypertResourceMap {\n}',
+  },
+  {
+    name: 'TypertResourceReader',
+    declaration: 'export type TypertResourceReader = {\n    read(...args: readonly unknown[]): unknown;\n}[\'read\'];',
   },
   {
     name: 'TypertSchema',
@@ -9419,48 +8429,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
   },
   {
-    name: 'UploadedMedia',
-    declaration: 'export interface UploadedMedia {\n    readonly url: string;\n    readonly key: string;\n    readonly expiresAt: number | null;\n}',
-  },
-  {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
   },
   {
-    name: 'VariantCount',
-    declaration: 'export type VariantCount = (typeof VARIANT_COUNTS)[number];',
-  },
-  {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
-  },
-  {
-    name: 'VideoAspectRatio',
-    declaration: 'export type VideoAspectRatio = typeof VIDEO_ASPECT_RATIOS[number];',
-  },
-  {
-    name: 'VideoJobData',
-    declaration: 'export type VideoJobData = VideoJobSettings & {\n    readonly content: readonly (FileBlock | ImageBlock)[];\n} & ({\n    readonly status: \'running\';\n} | {\n    readonly status: \'succeeded\';\n} | {\n    readonly status: \'failed\';\n    readonly error: string;\n} | {\n    readonly status: \'stopped\';\n    readonly reason: \'user\' | \'restart\' | \'timeout\' | \'dispose\';\n});',
-  },
-  {
-    name: 'VideoJobId',
-    declaration: 'export type VideoJobId = Branded<\'VideoJobId\'>;',
-  },
-  {
-    name: 'VideoJobSettings',
-    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly remake?: HatRemakeCheckpoint | undefined;\n}',
-  },
-  {
-    name: 'VideoResolution',
-    declaration: 'export type VideoResolution = typeof VIDEO_RESOLUTIONS[number];',
-  },
-  {
-    name: 'VideoResolveProvider',
-    declaration: 'export interface VideoResolveProvider {\n    readonly id: string;\n    canResolve(url: string): boolean;\n    resolve(request: VideoResolveRequest): Promise<ResolvedVideo>;\n}',
-  },
-  {
-    name: 'VideoResolveRequest',
-    declaration: 'export interface VideoResolveRequest {\n    readonly url: string;\n    readonly maxBytes: number;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'WebBootBatch',
@@ -9572,7 +8546,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebTerminalInfo',
-    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly controllerId?: TerminalAttachmentId;\n}',
+    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n}',
   },
   {
     name: 'WebUpgradeRoute',
@@ -9732,7 +8706,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFollowIncrement',
-    declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n};',
+    declaration: 'export type WorkspaceFollowIncrement = {\n    readonly type: \'replace\';\n    readonly value: WorkspaceBaseline;\n} | {\n    readonly type: \'upsert\';\n    readonly workspace: WorkspaceView;\n} | {\n    readonly type: \'remove\';\n    readonly workspaceId: WorkspaceId;\n} | {\n    readonly type: \'order\';\n    readonly workspaceIds: readonly WorkspaceId[];\n} | {\n    readonly type: \'archived\';\n    readonly archivedSessionIds: readonly SessionId[];\n} | {\n    readonly type: \'pinned\';\n    readonly pinnedSessionIds: readonly SessionId[];\n};',
   },
   {
     name: 'WorkspaceInsertBeforeRequest',

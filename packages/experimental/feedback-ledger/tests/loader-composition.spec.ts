@@ -19,7 +19,7 @@ import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
 import SessionStore, { buildForkSeed, SessionId, type Session } from '@deepseek-ai/dsh-session'
-import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as FeedbackLedger from '../src/index.ts'
 import type { FeedbackLedgerBackfillMarker, FeedbackLedgerLine } from '../src/types.ts'
 

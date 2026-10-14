@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-feedback-ledger",
   "description": "Host-side local ledger of message ratings and session feedback, with the rated exchange attached, for deployment-owned review and export",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-alpha.3",
   "publishConfig": {
     "access": "public"
   },
