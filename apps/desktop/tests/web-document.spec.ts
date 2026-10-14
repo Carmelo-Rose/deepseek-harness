@@ -21,10 +21,21 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
   const response = await serveWebDocument(new Request('dsh-app://app/'), root)
   const html = await response.text()
   expect(html.indexOf('Promise.withResolvers()')).toBeLessThan(html.indexOf('assets/entry.js'))
+  expect(html).not.toContain('data-dsh-boot-phase')
   expect(await (await serveWebDocument(new Request('dsh-app://app/assets/entry.js'), root)).text()).toContain('entryLoaded')
   expect(fetch).not.toHaveBeenCalled()
   expect((await serveWebDocument(new Request('dsh-app://app/%2e%2e%2fprivate'), root)).status).toBe(403)
   expect((await serveWebDocument(new Request('dsh-app://app/missing.js'), root)).status).toBe(404)
+})
+
+it('shows preparing on the packaged index until the Host is ready', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-web-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head></head><body><div data-dsh-boot-phase="loading"></div></body></html>')
+  const html = await (await serveWebDocument(new Request('dsh-app://app/index.html'), root)).text()
+  expect(html).toContain('data-dsh-boot-phase="preparing"')
+  expect(html).not.toContain('data-dsh-boot-phase="loading"')
+  expect(html.indexOf('Promise.withResolvers()')).toBeLessThan(html.indexOf('data-dsh-boot-phase'))
 })
 
 it('requires the Host authentication exchange and retains only its cookie value', async () => {

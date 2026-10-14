@@ -24,12 +24,15 @@ try {
     void desktop.ready().then(async ({ injections, streamBaseUrl }) => {
       const transport = globalThis as { __DSH_TRANSPORT__?: { ownsHost: boolean; streamBaseUrl: string } }
       transport.__DSH_TRANSPORT__ = { ownsHost: true, streamBaseUrl }
-      await applyIndexInjections(injections, src => new Promise<void>((resolve, reject) => {
+      const bodyStart = document.body.firstChild
+      await applyIndexInjections(injections, (src, placement) => new Promise<void>((resolve, reject) => {
         const script = document.createElement('script')
         script.src = src
         script.onload = () => { resolve() }
         script.onerror = () => { reject(new Error(`desktop web: failed to load ${src}`)) }
-        document.head.append(script)
+        if (placement === 'head') document.head.append(script)
+        else if (placement === 'body') document.body.insertBefore(script, bodyStart)
+        else document.body.append(script)
       }))
       gate.resolve()
     }).catch((error: unknown) => { gate.reject(error) })

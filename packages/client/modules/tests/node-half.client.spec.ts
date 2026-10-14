@@ -220,12 +220,13 @@ describe('HTML bootstrap facade', () => {
     const applicationAt = html.indexOf(
       `<link rel="preload" as="script" href="${APPLICATION_URL.replaceAll('&', '&amp;')}">`,
     )
-    const bootstrapAt = html.indexOf(`<script src="${BOOTSTRAP_URL.replaceAll('&', '&amp;')}"></script>`)
     const graphAt = html.indexOf('globalThis["__DSH_BOOT__"] = ')
     const entryAt = html.indexOf('<script type="module" src="/index.js"></script>')
-    expect([facadeAt, applicationAt, bootstrapAt, graphAt, entryAt]).toEqual([...new Set([
-      facadeAt, applicationAt, bootstrapAt, graphAt, entryAt,
-    ])].sort((a, b) => a - b))
+    const bootstrapAt = html.indexOf(`<script src="${BOOTSTRAP_URL.replaceAll('&', '&amp;')}"></script>`)
+    const readyAt = html.indexOf('__DSH_BOOT_READY__')
+    const order = [facadeAt, applicationAt, graphAt, entryAt, bootstrapAt, readyAt]
+    expect(order.every(at => at >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
 
     target.load({ id: MODULES_ID, factory: () => modulesClient })
     const system = target.create({

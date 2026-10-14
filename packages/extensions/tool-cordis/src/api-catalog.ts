@@ -6464,7 +6464,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'IndexInjectionPlacement',
-    declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\';',
+    declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\' | \'body-end\';',
   },
   {
     name: 'InspectOptions',

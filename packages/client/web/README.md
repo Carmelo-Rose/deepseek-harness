@@ -37,7 +37,7 @@ Boot runs in two stages: the module stage adopts the parser-loaded bootstrap bat
 
 ### The boot page
 
-The boot page uses plain DOM and local CSS, so bundle and plugin-activation failures remain visible: it shows one spinner node whose CSS arc grows as entries activate, and reports per-entry status. The spinner and its animation phase persist until the full UI replaces the boot page. A plugin that fails import or activation is reported by name with the reason (missing service, import failure, or state) instead of a blank page. The console contains the original import error.
+The boot page is the inline marker in `apps/web/index.html`: the word Baoluo, three bouncing dots, and a status line. That marker is in the first HTML bytes, so it paints before parser-blocking scripts. Web starts on Loading. Desktop and the worker preview start on Preparing and switch to Loading once the host is ready. BootPage adopts that same marker and the UI renderer removes it when the application mounts. A plugin that fails import or activation replaces the dots with the failure status and the entry name. The console contains the original import error. Status copy comes from the boot locale dictionaries. The marker follows light, dark, in-app dark, and reduced-motion preferences, and it does not show a percentage or hold the page open after mount.
 
 ### The shared module table
 
@@ -69,7 +69,7 @@ The kernel owns exactly three things: the module system, the Cordis Loader, and 
 
 ### Boot page mechanics
 
-The boot page is plain DOM with local CSS whose fallback fonts and colors match the theme tokens that arrive during loading. `internal/status` events drive one spinner node and per-entry labels; hydration preserves the node and animation phase through the application commit, and `fail()` renders the thrown reason. React mounting, slot rendering, and assembly live in `ui-renderer`; `ui-layout` owns the assembled browser-title projection.
+The boot page is plain DOM. Its style is inline in the homepage; the animation changes only transform and opacity. The three dots are the SpinKit three-bounce effect, with the MIT notice in that style. `internal/status` events keep the same marker and list failed entries; hydration preserves the marker through the application commit, and `fail()` renders the thrown reason. React mounting, slot rendering, and assembly live in `ui-renderer`; `ui-layout` owns the assembled browser-title projection.
 
 The boot kernel delegates manifest entry creation to Client Modules so live graph synchronization owns the same entry identities after startup. The initial activation audit remains strict; later page-local failures appear in Settings → Plugins → Plugin list.
 
@@ -81,7 +81,9 @@ The boot kernel delegates manifest entry creation to Client Modules so live grap
 | [`src/boot.ts`](src/boot.ts) | `AppWebEntry`: module stage, boot page, immediate-tier prefetch, window drag-rect watcher install, then `bootClient` + `mountClient` |
 | [`src/boot-client.ts`](src/boot-client.ts) | `bootClient` / `assertEntriesActive`: Loader mount, one entry per manifest row, activation audit |
 | [`src/mount.ts`](src/mount.ts) | `mountClient`: renderer handoff through a `uiRenderer` dependency fiber |
-| [`src/boot-page.ts`](src/boot-page.ts) | Framework-free boot page: spinner, per-entry status, failure rendering |
+| [`src/boot-page.ts`](src/boot-page.ts) | Framework-free boot page: adopts the inline marker, then failure rendering |
+| [`src/boot-marker.ts`](src/boot-marker.ts) | Inline marker style and markup shared with `apps/web/index.html` |
+| [`src/locales/boot.ts`](src/locales/boot.ts) | Boot status copy for preparing, loading, and failure |
 | [`src/platform.ts`](src/platform.ts) | `PLATFORM_MODULES` / `PRELOADED_CLIENT_EXTERNALS`: the implicit external baseline |
 | [`src/seed.ts`](src/seed.ts) | Static module table handed to the loader at boot |
 | [`src/window-drag/regions.ts`](src/window-drag/regions.ts) | The darwin app-region composition model, and the interactive selector `base.css` subtracts |

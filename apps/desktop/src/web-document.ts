@@ -10,7 +10,8 @@ const MIME: Readonly<Record<string, string>> = {
 const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
 
 /**
- * Read an application-owned static asset; the index waits for asynchronous Host injections.
+ * Read an application-owned static asset. The index waits for asynchronous Host
+ * injections and shows the preparing boot status until that host is ready.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
  * @returns Static response, or a missing/invalid path response.
@@ -29,7 +30,9 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     throw error
   }
   const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
+    ? body.toString().replace('<head>', '<head>' + BOOT)
+      .replaceAll('data-dsh-boot-phase="loading"', 'data-dsh-boot-phase="preparing"')
+    : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
   })

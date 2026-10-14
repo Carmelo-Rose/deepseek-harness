@@ -37,7 +37,7 @@ kind: "package-library"
 
 ### 启动页
 
-启动页只使用原生 DOM 与本地 CSS，因此 bundle 与插件激活失败保持可见：它显示一个 spinner 节点，其 CSS 圆弧随 entry 激活而增长，并逐 entry 报告状态。spinner 及其动画相位会一直保留，直到完整 UI 替换启动页。导入或激活失败的插件会按名称报告并给出原因（缺失服务、导入失败或状态），而不是白屏。控制台包含原始导入错误。
+启动页就是 `apps/web/index.html` 里的内联标记：Baoluo 字样、三个跳动圆点和一行状态。这段标记写在首页 HTML 的开头，因此会在阻塞解析的脚本之前绘制。Web 从「正在加载」开始。桌面和 worker 预览从「正在准备」开始，宿主就绪后改为「正在加载」。BootPage 接管同一个标记，UI 渲染器在应用挂载时移除它。导入或激活失败的插件会用失败状态和条目名称替换圆点。控制台包含原始导入错误。状态文案来自启动页本地化词典。标记跟随浅色、深色、应用内深色和减少动态效果，不显示百分比，挂载完成后也不再留在页面上。
 
 ### 共享模块表
 
@@ -69,7 +69,7 @@ kind: "package-library"
 
 ### 启动页机制
 
-启动页是原生 DOM 加本地 CSS，其回退字体与颜色匹配加载期间到达的主题 token。`internal/status` 事件驱动一个 spinner 节点与逐 entry 标签；hydrate 会保留该节点与动画相位直到应用提交，`fail()` 渲染抛出的原因。React 挂载、slot 渲染与应用组装位于 `ui-renderer`；`ui-layout` 拥有组装后的浏览器标题投影。
+启动页是原生 DOM。它的样式内联在首页里；动画只改变 transform 和 opacity。三个圆点是 SpinKit 的 three-bounce 效果，MIT 声明写在这段样式里。`internal/status` 事件保持同一个标记并列出失败条目；hydrate 会把标记保留到应用提交，`fail()` 渲染抛出的原因。React 挂载、slot 渲染与应用组装位于 `ui-renderer`；`ui-layout` 拥有组装后的浏览器标题投影。
 
 启动内核把清单条目创建交给 Client Modules，使启动后的动态图同步继续持有相同的条目身份。初始激活审计仍然严格；后续页面本地失败显示在「设置 → 插件 → 插件列表」。
 
@@ -81,7 +81,9 @@ kind: "package-library"
 | [`src/boot.ts`](src/boot.ts) | `AppWebEntry`：模块阶段、启动页、immediately 层级预取、安装窗口拖拽矩形 watcher，随后调用 `bootClient` + `mountClient` |
 | [`src/boot-client.ts`](src/boot-client.ts) | `bootClient` / `assertEntriesActive`：挂载 Loader、每个 manifest 行一个 entry、激活审计 |
 | [`src/mount.ts`](src/mount.ts) | `mountClient`：经 `uiRenderer` 依赖 fiber 完成渲染器交接 |
-| [`src/boot-page.ts`](src/boot-page.ts) | 无框架启动页：spinner、逐 entry 状态、失败渲染 |
+| [`src/boot-page.ts`](src/boot-page.ts) | 无框架启动页：接管内联标记，然后渲染失败 |
+| [`src/boot-marker.ts`](src/boot-marker.ts) | 与 `apps/web/index.html` 共用的内联标记样式和标记 |
+| [`src/locales/boot.ts`](src/locales/boot.ts) | 正在准备、正在加载和失败的启动文案 |
 | [`src/platform.ts`](src/platform.ts) | `PLATFORM_MODULES` / `PRELOADED_CLIENT_EXTERNALS`：隐式 external 基座 |
 | [`src/seed.ts`](src/seed.ts) | 启动时交给 loader 的静态模块表 |
 | [`src/window-drag/regions.ts`](src/window-drag/regions.ts) | darwin app-region 组合模型，以及 `base.css` 减除的交互元素选择器 |
