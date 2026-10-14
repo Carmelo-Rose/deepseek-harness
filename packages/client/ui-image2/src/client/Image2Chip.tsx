@@ -20,7 +20,7 @@ import {
 } from './constants.ts'
 import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
-  isImage2SelectionPermitted,
+  image2SelectPermittedModel, isImage2SelectionPermitted,
 } from './entitlements.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
@@ -409,11 +409,11 @@ export function Image2Chip({
             }
             const sep = id.indexOf(':')
             if (sep === -1) {
-              actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+              actions.setModel(image2SelectPermittedModel(model, id as Image2ModelChoice, entitlements))
             } else {
               const choice = id.slice(0, sep) as Image2ModelChoice
               const tier = id.slice(sep + 1) as Image2Effort
-              actions.setModel(image2SelectEffort(image2SelectModel(model, choice), tier))
+              actions.setModel(image2SelectEffort(image2SelectPermittedModel(model, choice, entitlements), tier))
             }
             setOpen(null)
           }}

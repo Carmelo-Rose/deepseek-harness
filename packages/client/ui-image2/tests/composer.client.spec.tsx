@@ -1131,6 +1131,26 @@ describe('Image2Chip intercept branches', () => {
     expect(store.getState().includeReferenceModels).toBe(false)
   })
 
+  it('selects a permitted Nano Banana 2.1 size for a 4K-only account', async () => {
+    const store = makeStore('nano-four-k-only')
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
+        'image2.hdSize': ['4K'],
+      }),
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+
+    await waitFor(() => {
+      expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+    })
+  })
+
   it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
     const store = makeStore('maintenance-announcement')
     store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })

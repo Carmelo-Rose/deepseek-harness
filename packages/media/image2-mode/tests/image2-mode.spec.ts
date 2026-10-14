@@ -224,6 +224,7 @@ describe('Image2ModeService', () => {
       const body = bodies.find(candidate => candidate.model === model)
       if (body === undefined) continue
       if (model === 'nano-banana-2') expect(body.imageSize).toBe('4K')
+      else if (model === 'nano-banana-2.1') expect(body.imageSize).toBe('2K')
       else expect(body).not.toHaveProperty('imageSize')
       expect(body).not.toHaveProperty('quality')
     }
