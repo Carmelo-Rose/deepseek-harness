@@ -236,7 +236,15 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   openWorkspace(
     workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void, manualStart?: object,
   ): Promise<void> {
-    return this.openWorkspaceSession(workspaceId, beforeOpen, true, manualStart)
+    const request = manualStart ?? this.beginManualStart()
+    const opening = this.openWorkspaceSession(workspaceId, beforeOpen, true, request)
+    if (manualStart === undefined) {
+      void opening.then(
+        () => { this.finishManualStart(request) },
+        () => { this.finishManualStart(request) },
+      )
+    }
+    return opening
   }
 
   private async openWorkspaceSession(

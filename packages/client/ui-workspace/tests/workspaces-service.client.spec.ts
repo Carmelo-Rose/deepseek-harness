@@ -895,6 +895,26 @@ describe('UiWorkspaceService', () => {
     expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith('other-panel')
   })
 
+  it('does not let startup restoration cancel a later Workspace navigation', async () => {
+    persistSelection({ sessionId: sid('saved') })
+    const created = Promise.withResolvers<SessionId>()
+    const b = bench({
+      workspaces: workspaceState([workspace('saved-home', [sid('saved')]), workspace('chosen')]),
+      sessions: sessionState([], 'pending'),
+      configureSessions: (sessions) => {
+        sessions.create.mockImplementation(options => options?.workspaceId === wid('chosen')
+          ? created.promise : Promise.resolve(sid('saved')))
+      },
+    })
+    b.uiWorkspace.startSession()
+    const opening = b.uiWorkspace.openWorkspace(wid('chosen'))
+    b.sessions.list.set(sessionState([summary('saved', { blank: true, cwd: '/w/saved-home' })]))
+    created.resolve(sid('chosen-session'))
+    await opening
+
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen-session'), { source: 'mainView' })
+  })
+
   it('lets only the latest pending New Session request select after catalog readiness', async () => {
     const b = bench({ workspaces: workspaceState([workspace('recent')]), sessions: sessionState([], 'pending') })
     b.uiWorkspace.startSession()
