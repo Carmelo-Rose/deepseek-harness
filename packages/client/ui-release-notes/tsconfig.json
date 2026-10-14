@@ -5,7 +5,7 @@
     "outDir": "lib/types",
     "resolveJsonModule": true
   },
-  "include": ["src"],
+  "include": ["src", "src/notes/release-notes.json"],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../locale/tsconfig.client.json" },

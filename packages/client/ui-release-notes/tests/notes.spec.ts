@@ -53,7 +53,7 @@ it('shows confirmed versions newest first and hides the rest', () => {
   ]))
   expect(visibleReleaseNotes(parsed).map(note => note.id)).toEqual(['2026-10-14', '2026-10-01'])
   expect(visibleReleaseNotes(parseReleaseNotes(notes([version('2026-10-14'), version('2026-10-01')]))).map(note => note.id))
-    .toEqual(['2026-10-14', '2026-10-01']))
+    .toEqual(['2026-10-14', '2026-10-01'])
 })
 
 it('uses English for en locales and Chinese sentences when English is absent or blank', () => {

@@ -1,5 +1,6 @@
 /** localStorage record of the release note a browser and account has closed. */
 import type { ReleaseNoteScope } from '../types.ts'
+import { isReleaseDate } from './notes.ts'
 
 /** Seen key for a page with no gateway account. */
 export const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
@@ -31,7 +32,7 @@ export function readSeen(storage: Storage, scope: ReleaseNoteScope): string | un
 }
 
 /**
- * Record the version id this scope has closed.
+ * Record the version id this scope has closed without replacing a newer valid date.
  * @param storage - page storage.
  * @param scope - browser-only or signed-in account.
  * @param id - version id to record.
@@ -39,6 +40,8 @@ export function readSeen(storage: Storage, scope: ReleaseNoteScope): string | un
  */
 export function writeSeen(storage: Storage, scope: ReleaseNoteScope, id: string): boolean {
   try {
+    const previous = readSeen(storage, scope)
+    if (previous !== undefined && isReleaseDate(previous) && isReleaseDate(id) && previous > id) return true
     storage.setItem(seenStorageKey(scope), id)
     return true
   } catch (error) {

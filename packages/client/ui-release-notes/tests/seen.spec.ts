@@ -45,3 +45,13 @@ it('treats blocked storage as unseen and reports the failed write', () => {
   try { writeSeen(broken('blocked'), account, '2026-10-14') } catch (error) { writeFailure = error }
   expect(writeFailure).toBe('blocked')
 })
+
+it('preserves a newer valid seen date and replaces damaged stored ids', () => {
+  const storage = memory()
+  expect(writeSeen(storage, account, '2026-10-15')).toBe(true)
+  expect(writeSeen(storage, account, '2026-10-14')).toBe(true)
+  expect(readSeen(storage, account)).toBe('2026-10-15')
+  storage.setItem(seenStorageKey(account), 'bad-date')
+  expect(writeSeen(storage, account, '2026-10-14')).toBe(true)
+  expect(readSeen(storage, account)).toBe('2026-10-14')
+})

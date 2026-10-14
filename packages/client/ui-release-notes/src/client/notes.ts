@@ -31,7 +31,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  * @param id - candidate version id.
  * @returns true when the id is a real UTC calendar date.
  */
-function isReleaseDate(id: string): boolean {
+export function isReleaseDate(id: string): boolean {
   const match = DATE_ID.exec(id)
   if (match === null) return false
   const year = Number(match[1])

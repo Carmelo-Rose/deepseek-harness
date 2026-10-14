@@ -47,7 +47,7 @@ This package declares no configuration fields.
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The notes file is `src/notes/release-notes.json`. Each version has an `id` of `YYYY-MM-DD`, `confirmed`, and `features`, `improvements`, and `fixes` items with `zh` and optional `en`. Only `confirmed: true` entries display, newest id first. The startup dialog shows only the newest confirmed entry. Closing it by the acknowledgement button, the close button, Escape, or the mask writes that id under `dsh.release-notes.seen.v1` for a page without a gateway account, or under that key plus the encoded `GET /__gw/whoami` login name. The General row at order 101 opens the full list and does not write the seen id. A missing English sentence falls back to Chinese.
+The notes file is `src/notes/release-notes.json`. Each version has an `id` of `YYYY-MM-DD`, `confirmed`, and `features`, `improvements`, and `fixes` items with `zh` and optional `en`. Only `confirmed: true` entries display, newest id first. The startup dialog shows only the newest confirmed entry when its date is newer than the valid seen date. Closing it by the acknowledgement button, the close button, Escape, or the mask writes that id under `dsh.release-notes.seen.v1` for a page without a gateway account, or under that key plus the encoded `GET /__gw/whoami` login name; an older date cannot replace a newer seen date. A failed gateway lookup suppresses the automatic dialog without writing a browser-scope record, while the General row at order 101 still opens the full list. A missing English sentence falls back to Chinese.
 
 </details>
 

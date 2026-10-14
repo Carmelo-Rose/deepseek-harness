@@ -20,7 +20,7 @@ export interface ReleaseNotesInjected {
   /**
    * Resolve the account scope and whether the latest note should open.
    * @param signal - abort signal for the lookup.
-   * @returns undefined when the lookup was aborted.
+   * @returns undefined when the lookup was aborted or failed.
    */
   readonly prepare: (signal: AbortSignal) => Promise<{ scope: ReleaseNoteScope; prompt: boolean } | undefined>
   /**

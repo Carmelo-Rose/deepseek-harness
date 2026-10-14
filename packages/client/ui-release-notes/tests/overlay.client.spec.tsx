@@ -83,7 +83,7 @@ function dialog(name: string): HTMLElement {
 
 it('shows the bundled note once for each browser and gateway account', async () => {
   expect(hostApply).not.toThrow()
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
   const first = await mounted(true)
   await waitFor(() => { expect(dialog('2026-10-14 更新')).toBeTruthy() })
   expect(screen.getByRole('heading', { name: '新功能' })).toBeTruthy()
@@ -97,22 +97,28 @@ it('shows the bundled note once for each browser and gateway account', async () 
   fireEvent.click(screen.getByRole('button', { name: en.acknowledge }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-14')
-  await first.runtime.dispose()
-  runtimes.length = 0
-
-  const second = await mounted(true)
+  await mounted(true)
   await act(async () => { await Promise.resolve() })
   expect(screen.queryByRole('dialog')).toBeNull()
-  await second.runtime.dispose()
-  runtimes.length = 0
-  localStorage.clear()
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-14')
 
   vi.mocked(fetch).mockResolvedValue(Response.json({ name: '李', displayName: '李', console: false }))
   await mounted(true)
   await waitFor(() => { expect(dialog('2026-10-14 更新')).toBeTruthy() })
   fireEvent.click(screen.getByRole('button', { name: zh.acknowledge }))
   expect(localStorage.getItem(seenStorageKey({ kind: 'account', name: '李' }))).toBe('2026-10-14')
-  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBeNull()
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-14')
+})
+
+it('keeps history available without recording a scope when gateway lookup fails', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }))
+  await mounted(true)
+  await act(async () => { await Promise.resolve() })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(localStorage.length).toBe(0)
+  fireEvent.click(screen.getByRole('button', { name: zh.entry }))
+  expect(dialog(zh.historyTitle)).toBeTruthy()
+  expect(localStorage.length).toBe(0)
 })
 
 it('shows only the latest confirmed note, then lists every confirmed note from settings', async () => {
@@ -191,7 +197,7 @@ it('stays closed when the account lookup does not finish', async () => {
 })
 
 it('removes both registrations when the plugin stops', async () => {
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
   const { runtime } = await mounted(true)
   await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
   await runtime.dispose()

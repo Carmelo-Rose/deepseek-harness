@@ -39,6 +39,7 @@ it('uses the gateway login and falls back to the browser when the page has no ac
   for (const response of browserCases) {
     expect(await readAccountScope((async () => response) as typeof fetch, signal)).toEqual({ kind: 'browser' })
   }
+  await expect(readAccountScope((async () => json({}, 503)) as typeof fetch, signal)).rejects.toThrow('gateway account lookup failed (503)')
   await expect(readAccountScope((async () => { throw new Error('offline') }) as typeof fetch, signal)).rejects.toThrow('offline')
 })
 
@@ -51,6 +52,10 @@ it('opens only an unseen latest note and ignores an aborted lookup', async () =>
   expect((await decideReleasePrompt(account, signal, '2026-10-14', storage))?.prompt).toBe(true)
   writeSeen(storage, { kind: 'account', name: 'ada' }, '2026-10-14')
   expect((await decideReleasePrompt(account, signal, '2026-10-14', storage))?.prompt).toBe(false)
+  expect((await decideReleasePrompt(account, signal, '2026-10-01', storage))?.prompt).toBe(false)
+  expect(storage.getItem('dsh.release-notes.seen.v1:ada')).toBe('2026-10-14')
+  writeSeen(storage, { kind: 'account', name: 'ada' }, 'damaged')
+  expect((await decideReleasePrompt(account, signal, '2026-10-14', storage))?.prompt).toBe(true)
 
   const controller = new AbortController()
   let release: (response: Response) => void = () => {}
@@ -66,11 +71,13 @@ it('opens only an unseen latest note and ignores an aborted lookup', async () =>
   await expect(decideReleasePrompt((async () => { throw 'blocked' }) as typeof fetch, signal, '2026-10-14', storage)).rejects.toBe('blocked')
 
   const offline = (async () => { throw new Error('offline') }) as typeof fetch
-  expect(await decideReleasePrompt(offline, signal, '2026-10-14', memory())).toEqual({ scope: { kind: 'browser' }, prompt: true })
-  expect(await decideReleasePrompt(offline, signal, undefined, memory())).toEqual({ scope: { kind: 'browser' }, prompt: false })
+  expect(await decideReleasePrompt(offline, signal, '2026-10-14', memory())).toBeUndefined()
+  expect(await decideReleasePrompt(offline, signal, undefined, memory())).toBeUndefined()
   const seen = memory()
-  writeSeen(seen, { kind: 'browser' }, '2026-10-14')
-  expect((await decideReleasePrompt(offline, signal, '2026-10-14', seen))?.prompt).toBe(false)
+  writeSeen(seen, { kind: 'account', name: 'ada' }, '2026-10-14')
+  expect(await decideReleasePrompt((async () => json({}, 503)) as typeof fetch, signal, '2026-10-14', seen)).toBeUndefined()
+  expect(seen.length).toBe(1)
+  expect(seen.getItem('dsh.release-notes.seen.v1')).toBeNull()
   await expect(decideReleasePrompt((async () => new Response('nope', { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch, signal, '2026-10-14', memory()))
-    .resolves.toEqual({ scope: { kind: 'browser' }, prompt: true })
+    .resolves.toBeUndefined()
 })

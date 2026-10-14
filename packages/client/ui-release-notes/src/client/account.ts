@@ -1,5 +1,6 @@
 /** Gateway account scope for the seen release-note id. */
 import type { ReleaseNoteScope } from '../types.ts'
+import { isReleaseDate } from './notes.ts'
 import { readSeen } from './seen.ts'
 
 const WHOAMI = '__gw/whoami'
@@ -31,10 +32,12 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
  * @param fetchImpl - page fetch.
  * @param signal - abort signal for this read.
  * @returns the account scope, or browser scope when this page has no gateway account.
+ * @throws When the gateway lookup fails rather than showing that no account exists.
  */
 export async function readAccountScope(fetchImpl: typeof fetch, signal: AbortSignal): Promise<ReleaseNoteScope> {
   const response = await fetchImpl(WHOAMI, { credentials: 'same-origin', cache: 'no-store', signal })
-  if (!response.ok) return { kind: 'browser' }
+  if (response.status === 404) return { kind: 'browser' }
+  if (!response.ok) throw new Error(`release notes: gateway account lookup failed (${response.status})`)
   const type = response.headers.get('content-type') ?? ''
   if (!type.includes('application/json')) return { kind: 'browser' }
   const body: unknown = await response.json()
@@ -49,7 +52,7 @@ export async function readAccountScope(fetchImpl: typeof fetch, signal: AbortSig
  * @param signal - abort signal for this read.
  * @param latestId - newest confirmed version id, when the file has one.
  * @param storage - page storage.
- * @returns undefined when the read was aborted.
+ * @returns undefined when the read was aborted or the account lookup failed.
  */
 export async function decideReleasePrompt(
   fetchImpl: typeof fetch,
@@ -60,10 +63,11 @@ export async function decideReleasePrompt(
   try {
     const scope = await readAccountScope(fetchImpl, signal)
     if (signal.aborted) return undefined
-    return { scope, prompt: latestId !== undefined && readSeen(storage, scope) !== latestId }
+    const seen = readSeen(storage, scope)
+    return { scope, prompt: latestId !== undefined && (seen === undefined || !isReleaseDate(seen) || seen < latestId) }
   } catch (error) {
     if (isAbort(error, signal)) return undefined
     if (!(error instanceof Error)) throw error
-    return { scope: { kind: 'browser' }, prompt: latestId !== undefined && readSeen(storage, { kind: 'browser' }) !== latestId }
+    return undefined
   }
 }
