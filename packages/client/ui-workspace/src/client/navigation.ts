@@ -72,7 +72,8 @@ export interface UiWorkspace {
   connectScratch(): Promise<SessionId>
   /**
    * Create a fresh Session, or reuse a blank when preparing an explicit draft. Without an
-   * available Workspace, an ordinary New Session creates scratch. A creation the Host refuses
+   * available Workspace, an ordinary New Session creates scratch. An implicit choice waits for
+   * pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal
    * is shown through the Workspace notice and leaves the selection as it was.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
    * @param options - initial content; existing text or attachments are preserved unless clearPreviousDraft is true.
@@ -150,6 +151,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     {}, { persist: { name: 'dsh.sessions.current' } },
   )
   private mainReference: SessionReference | undefined
+  private manualSessionStarted = false
 
   /**
    * @param ctx - Client root Context.
@@ -264,6 +266,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    this.manualSessionStarted = true
     const draftOptions = options === undefined ? undefined : { ...options }
     const initializeDraft = draftOptions !== undefined
       && (draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true)
@@ -278,6 +281,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       : undefined
     const target = workspaceId ?? currentWorkspaceId ?? recent
     if (target === undefined) {
+      if (workspace.phase !== 'ready' || (workspace.items.length > 0 && sessions.phase !== 'ready')) {
+        this.startWhenCatalogsReady(draftOptions)
+        return
+      }
       if (initializeDraft) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
         return
@@ -297,7 +304,30 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     )
   }
 
+  private startWhenCatalogsReady(options: StartSessionOptions | undefined): void {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    let stopWorkspaces = (): void => undefined
+    let stopSessions = (): void => undefined
+    const stop = (): void => {
+      stopWorkspaces()
+      stopSessions()
+      navigation.removeEventListener('abort', stop)
+    }
+    const resume = (): void => {
+      const workspace = this.workspaces.list.getSnapshot()
+      const sessions = this.sessions.list.getSnapshot()
+      if (workspace.phase !== 'ready' || (workspace.items.length > 0 && sessions.phase !== 'ready')) return
+      stop()
+      if (!navigation.aborted) this.startSession(undefined, options)
+    }
+    stopWorkspaces = this.workspaces.list.subscribe(resume)
+    stopSessions = this.sessions.list.subscribe(resume)
+    navigation.addEventListener('abort', stop, { once: true })
+    resume()
+  }
+
   startScratchSession(): void {
+    this.manualSessionStarted = true
     void this.openScratchSession().catch(
       (reason: unknown) => { console.warn('scratch session failed:', reason) },
     )
@@ -386,6 +416,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       if (this.lifetime.signal.aborted) return
       if (this.clearArchivedCurrent()) return
       if (initial !== 'waiting') return
+      if (this.manualSessionStarted) {
+        initial = 'done'
+        return
+      }
       const workspace = this.workspaces.list.getSnapshot()
       const sessions = this.sessions.list.getSnapshot()
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
