@@ -1151,6 +1151,29 @@ describe('Image2Chip intercept branches', () => {
     })
   })
 
+  it('does not apply Sunburst effort when no HD size is permitted', async () => {
+    const store = makeStore('sunburst-no-hd-size')
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.5-sunburst'],
+        'image2.hdSize': [],
+      }),
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
+    expect((sunburstRow as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.mouseEnter(sunburstRow.parentElement as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
+
+    await waitFor(() => {
+      expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    })
+  })
+
   it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
     const store = makeStore('maintenance-announcement')
     store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
