@@ -1,0 +1,45 @@
+{
+  "version": "hat-it-street-style-v1",
+  "files": {
+    "fixed-09.jpg": {
+      "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "4cbfb86e23bdc8fd53c9948b337ec0b218f0fbf364bd9b51e9ad8faccca132a7",
+      "kind": "asset"
+    },
+    "source-image1.png": {
+      "sha256": "a20d69fd03b9c6d5bd7555e9f47cef10cdfe72068abc6fe20e3abc16808f7403",
+      "kind": "asset"
+    },
+    "source-image2.png": {
+      "sha256": "35d5f25e1a0810b097ba4b4ce3c2992b8c6d1a1a529e535a9058a40d9b362227",
+      "kind": "asset"
+    },
+    "source-image3.png": {
+      "sha256": "9242e487a4abc54ba2009a01ed4a958f31e4a8d691cad5310c4199b52f115589",
+      "kind": "asset"
+    },
+    "source-image4.png": {
+      "sha256": "08c03f7a3d2b500144108da3a3d17d102546141edfc42ae1a0b3a87698cd970c",
+      "kind": "asset"
+    },
+    "source-image5.png": {
+      "sha256": "728432c838bb470354eae3436672906156ff881068d9253e741eb4c68a298210",
+      "kind": "asset"
+    },
+    "source-image6.png": {
+      "sha256": "76aa4b162e0ba785c0d6b70e0db09a3d6f05982e75850adcc9e33ffbfee32236",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "ad36d4235e30dff98d55ab8191cab70fbfd22233a451f4221a779280128b14db",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "732f4646128cfbf46ef14f3c7bbc118e5ddb59e321de4e5349e9bc3f0d167633",
+      "kind": "template"
+    }
+  }
+}
