@@ -18,6 +18,6 @@ it('ignores script preload hints and executes script sources through the worker 
   ], loadScript)
 
   expect(loadScript).toHaveBeenCalledOnce()
-  expect(loadScript).toHaveBeenCalledWith(bootstrap)
+  expect(loadScript).toHaveBeenCalledWith(bootstrap, 'head')
   expect(document.querySelector('link[rel="preload"]')).toBeNull()
 })

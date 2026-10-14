@@ -1,56 +1,67 @@
 /**
- * Framework-free boot page and failure report. It remains available when a
- * client plugin fails because React arrives only with the UI renderer.
+ * Framework-free boot page. It adopts the inline marker when the document
+ * already painted one, and removes that same marker when boot finishes.
  * @module @deepseek-ai/dsh-client-web/src/boot-page
  */
 import type { LoaderEntryState } from './loader-status.ts'
-import css from './boot-page.module.css'
-
-/** Create a div with one module class and optional text. */
-function div(className: string | undefined, text?: string): HTMLDivElement {
-  const el = document.createElement('div')
-  el.className = className ?? ''
-  if (text !== undefined) el.textContent = text
-  return el
-}
+import {
+  bootMarkerMarkup, ensureBootMarkerStyle, type BootMarkerPhase,
+} from './boot-marker.ts'
+import { bootLabels, type BootLabels } from './locales/boot.ts'
 
 /** Kernel-owned page mounted below the application's root element. */
 export class BootPage {
-  private readonly root: HTMLDivElement
-  private readonly card: HTMLDivElement
-  private readonly wordmark: HTMLDivElement
-  private readonly spinner: HTMLDivElement
-  private readonly hint: HTMLDivElement
+  private readonly root: HTMLElement
+  private readonly card: HTMLElement
+  private readonly status: HTMLElement
+  private readonly labels: BootLabels
+  private readonly statusHtml: string
   private readonly states = new Map<string, LoaderEntryState>()
-  private readonly active = new Set<string>()
-  private total = 0
+  private phase: BootMarkerPhase
   private failure: string | undefined
 
   /**
-   * Build and attach the boot page.
+   * Adopt an existing inline marker, or build the same marker when absent.
    * @param container - Application mount point.
    */
   constructor(container: HTMLElement) {
-    this.root = div(css.boot)
-    this.root.dataset.dshBoot = ''
-    this.card = div(css.card)
-    this.wordmark = div(css.wordmark, 'HARNESS')
-    this.spinner = div(css.spinner)
-    this.spinner.dataset.dshBootSpinner = ''
-    this.hint = div(css.hint, 'Loading plugins…')
-    this.card.append(this.wordmark, this.spinner, this.hint)
-    this.root.append(this.card)
-    container.append(this.root)
-    this.updateProgress()
+    ensureBootMarkerStyle(container.ownerDocument)
+    const existing = container.querySelector<HTMLElement>(':scope > [data-dsh-boot]')
+    const card = existing?.querySelector<HTMLElement>('[data-dsh-boot-phase]')
+    const status = existing?.querySelector<HTMLElement>('[data-dsh-boot-status]')
+    const dots = existing?.querySelector<HTMLElement>('[data-dsh-boot-spinner]')
+    if (existing !== null && existing !== undefined && card !== null && card !== undefined
+      && status !== null && status !== undefined && dots !== null && dots !== undefined) {
+      this.root = existing
+      this.card = card
+      this.status = status
+    } else {
+      existing?.remove()
+      const template = container.ownerDocument.createElement('template')
+      template.innerHTML = bootMarkerMarkup('loading')
+      const created = template.content.firstElementChild
+      if (!(created instanceof HTMLElement)) throw new Error('web boot: boot marker markup is empty')
+      this.root = created
+      const createdCard = created.querySelector<HTMLElement>('[data-dsh-boot-phase]')
+      const createdStatus = created.querySelector<HTMLElement>('[data-dsh-boot-status]')
+      if (createdCard === null || createdStatus === null) throw new Error('web boot: boot marker markup is incomplete')
+      this.card = createdCard
+      this.status = createdStatus
+      container.append(created)
+    }
+    this.labels = bootLabels(container.ownerDocument.documentElement.lang)
+    this.statusHtml = this.status.innerHTML
+    this.phase = this.card.dataset.dshBootPhase === 'preparing' ? 'preparing' : 'loading'
+    this.card.dataset.dshBootPhase = this.phase
   }
 
   /**
-   * Set the number of loader entries represented by the progress arc.
-   * @param total - Complete boot roster size.
+   * Switch the marker to the loading status once the host is ready.
+   * A failure report already on the page stays in place.
    */
-  setTotal(total: number): void {
-    this.total = total
-    this.updateProgress()
+  showLoading(): void {
+    this.phase = 'loading'
+    this.render()
   }
 
   /**
@@ -60,13 +71,11 @@ export class BootPage {
    */
   setState(id: string, state: LoaderEntryState): void {
     this.states.set(id, state)
-    if (state === 'active') this.active.add(id)
-    this.updateProgress()
     this.render()
   }
 
   /**
-   * Display the boot failure report.
+   * Display the boot failure report and stop the dots.
    * @param message - Failure report text.
    */
   fail(message: string): void {
@@ -79,25 +88,17 @@ export class BootPage {
     this.root.remove()
   }
 
-  /** Redraw the state-dependent content below the wordmark. */
+  /** Keep the inline status, or replace it with the failure report. */
   private render(): void {
     const failed = [...this.states].filter(([, state]) => state === 'failed').map(([id]) => id)
     if (this.failure === undefined && failed.length === 0) {
-      if (this.spinner.parentElement !== this.card) {
-        this.card.replaceChildren(this.wordmark, this.spinner, this.hint)
-      }
+      this.card.dataset.dshBootPhase = this.phase
+      if (this.status.innerHTML !== this.statusHtml) this.status.innerHTML = this.statusHtml
       return
     }
-    const report = div(css.failed)
-    report.append(div(css.failedTitle, 'Failed to load plugins'))
-    for (const id of failed) report.append(div(css.failedItem, id))
-    if (this.failure !== undefined) report.append(div(css.failedItem, this.failure))
-    this.card.replaceChildren(this.wordmark, report)
-  }
-
-  /** Grow the rotating arc monotonically as loader entries activate. */
-  private updateProgress(): void {
-    const ratio = this.total === 0 ? 0 : Math.min(this.active.size / this.total, 1)
-    this.spinner.style.setProperty('--dsh-boot-arc', `${String(Math.round(72 + ratio * 216))}deg`)
+    this.card.dataset.dshBootPhase = 'failed'
+    const lines = [this.labels.failed, ...failed]
+    if (this.failure !== undefined) lines.push(this.failure)
+    this.status.textContent = lines.join('\n')
   }
 }

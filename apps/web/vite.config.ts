@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { transformClientTitle } from './document-title.ts'
+import { previewBootDocument } from './preview-boot-phase.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
@@ -52,10 +53,8 @@ function rejectStandaloneServe(): Plugin {
 
 /**
  * Emit preview.html beside index.html: the built index page with one module
- * script — the worker bootstrap entry — spliced ahead of its entry tag. Both
- * pages share every chunk; the extra tag is the only difference, so the
- * static worker deployment ships the served page verbatim plus its
- * bootstrap.
+ * script — the worker bootstrap entry — spliced ahead of its entry tag, and
+ * the inline boot marker set to preparing. Both pages share every chunk.
  */
 function emitPreviewPage(): Plugin {
   let bootstrapFile: string | undefined
@@ -82,7 +81,7 @@ function emitPreviewPage(): Plugin {
     writeBundle() { written = true },
     async closeBundle() {
       if (!write || !written || bootstrapFile === undefined) return
-      const page = await readFile(resolve(outputDirectory, 'index.html'), 'utf8')
+      const page = previewBootDocument(await readFile(resolve(outputDirectory, 'index.html'), 'utf8'))
       const anchor = page.indexOf('<script type="module"')
       if (anchor === -1) throw new Error('vite: built index.html lost its module entry tag')
       const tag = `<script type="module" crossorigin src="./${bootstrapFile}"></script>`

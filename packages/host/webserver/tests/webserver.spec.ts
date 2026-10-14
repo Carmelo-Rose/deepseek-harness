@@ -511,12 +511,14 @@ describe('real Loader composition', () => {
         { kind: 'style', text: 'body{margin:0}' },
         { kind: 'html', placement: 'head', html: '<meta name="probe">' },
         { kind: 'script', placement: 'body', text: `window.__P__=${JSON.stringify(flag)}` },
+        { kind: 'script', placement: 'body-end', text: 'window.__E__=1' },
       )
     })
 
     const html = server.renderIndex('<html><head></head><body>shell</body></html>')
     // Head rows land right after the opening head tag in table order; the body
-    // row lands right after the opening body tag.
+    // row lands right after the opening body tag; body-end and the readiness
+    // tail land after the body content and before the closing body tag.
     const order = [
       '<head>',
       '<script>window.__Q__=1</script>',
@@ -528,6 +530,9 @@ describe('real Loader composition', () => {
       '<body>',
       '<script>window.__P__="dark"</script>',
       'shell',
+      '<script>window.__E__=1</script>',
+      '__DSH_BOOT_READY__',
+      '</body>',
     ].map(part => html.indexOf(part))
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(order.every(at => at !== -1)).toBe(true)
