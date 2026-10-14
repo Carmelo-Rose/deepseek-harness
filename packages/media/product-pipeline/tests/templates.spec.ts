@@ -50,6 +50,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-rainbow-v2': [7, 3],
     'hat-s-mark-v2': [7, 3],
     'hat-closeup-ulzzang-v2': [4, 3],
+    'hat-it-street-style-v1': [6, 2],
     'hat-k-street-v2': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
@@ -59,11 +60,12 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
-    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾']])
+    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
+      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual([choice.workflowId === 'scarf-universal-v1' ? 'universal' : 'shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : choice.workflowId === 'hat-closeup-ulzzang-v2' ? 'it-cap' : 'cap'])
+    expect([choice.brand.id, choice.category.id]).toEqual([choice.workflowId === 'scarf-universal-v1' ? 'universal' : 'shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
