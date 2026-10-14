@@ -54,7 +54,7 @@ function NoteSections({ note, language, t }: {
 }) {
   return (
     <>
-      {GROUPS.map(group => {
+      {GROUPS.map((group) => {
         const items = note[group]
         if (items.length === 0) return null
         return (
@@ -113,7 +113,7 @@ export function ReleaseNotesOverlay({
   const target = promptTarget(state.phase, state.prompt, visible[0])
   useEffect(() => {
     const controller = new AbortController()
-    void prepare(controller.signal).then(decision => {
+    void prepare(controller.signal).then((decision) => {
       if (decision === undefined || controller.signal.aborted) return
       actions.ready(decision.scope, decision.prompt)
     })

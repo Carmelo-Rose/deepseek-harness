@@ -233,6 +233,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.replaceMain(target, this.lifetime.signal, 'reveal')
   }
 
+  /**
+   * @param manualStart - token of a start the caller already began, which then owns completing
+   * it; omission begins one here and finishes it when the open settles.
+   */
   openWorkspace(
     workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void, manualStart?: object,
   ): Promise<void> {
@@ -365,6 +369,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     resume()
   }
 
+  /**
+   * @param manualStart - token of the start this call belongs to, defaulting to one begun here;
+   * this call finishes it either way.
+   */
   startScratchSession(manualStart = this.beginManualStart()): void {
     const opening = this.openScratchSession(manualStart)
     void opening.then(

@@ -10,14 +10,22 @@ function memory(): Storage {
     clear: () => { values.clear() },
     getItem: key => values.get(key) ?? null,
     key: index => [...values.keys()][index] ?? null,
-    removeItem: key => { values.delete(key) },
+    removeItem: (key) => { values.delete(key) },
     setItem: (key, value) => { values.set(key, value) },
   }
 }
 
 function broken(throwValue: unknown): Storage {
   const fail = (): never => { throw throwValue }
-  return { ...memory(), getItem: fail, setItem: fail }
+  const storage = memory()
+  return {
+    get length() { return storage.length },
+    clear: () => { storage.clear() },
+    getItem: fail,
+    key: index => storage.key(index),
+    removeItem: (key) => { storage.removeItem(key) },
+    setItem: fail,
+  }
 }
 
 const browser: ReleaseNoteScope = { kind: 'browser' }

@@ -32,6 +32,9 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  * @returns true when the id is a real UTC calendar date.
  */
 export function isReleaseDate(id: string): boolean {
+  // `scripts/archived-agent-notes.ts` validates the same calendar form. A shipped browser
+  // package cannot import from `scripts/`, so each owner keeps its own copy.
+  /* jscpd:ignore-start */
   const match = DATE_ID.exec(id)
   if (match === null) return false
   const year = Number(match[1])
@@ -40,6 +43,7 @@ export function isReleaseDate(id: string): boolean {
   const date = new Date(Date.UTC(year, month - 1, day))
   // An impossible day rolls into the next month, so the month check rejects it.
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1
+  /* jscpd:ignore-end */
 }
 
 /**
