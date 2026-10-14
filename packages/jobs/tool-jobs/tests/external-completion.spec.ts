@@ -65,6 +65,7 @@ async function registerOwner(ctx: Context, session: Session) {
     inject: (message) => { sent(message, 'next-step') },
     steer: (message) => { sent(message, 'next-step') }, cancel: () => { inbox.clear() }, whenIdle: () => Promise.resolve(),
     runMaintenance: task => task(new AbortController().signal),
+    wakePending: () => {},
   }
   const detach = await ctx.agents.register(agent)
   return { agent, sent, dispose: async () => {

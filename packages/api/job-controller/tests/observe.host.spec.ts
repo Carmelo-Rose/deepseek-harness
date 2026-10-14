@@ -233,6 +233,7 @@ describe('JobController', () => {
       status: 'idle',
       ctx,
       send: () => {},
+      wakePending: () => {},
       followup: () => {},
       steer: () => {},
       inject: () => {},

@@ -42,6 +42,7 @@ function stubAgent(ctx: Context, rawId: string, presetScope?: ScopeKey): Agent {
     status: 'idle' as const,
     ctx: agentCtx,
     send: () => {},
+    wakePending: () => {},
     followup: () => {},
     steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
     inject: () => {},

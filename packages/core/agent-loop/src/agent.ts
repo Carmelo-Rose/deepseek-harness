@@ -160,6 +160,12 @@ export class ReactLoopAgent implements Agent {
     if (wakeup) this.wakeDriver(wakingAfterAbort)
   }
 
+  wakePending(): void {
+    if (!this.inbox.hasPending) return
+    const wakingAfterAbort = this.phase.kind !== 'idle' && this.phase.abort.signal.aborted
+    this.wakeDriver(wakingAfterAbort)
+  }
+
   followup(input: UserMessage): void {
     this.send(input, 'next-turn', true)
   }

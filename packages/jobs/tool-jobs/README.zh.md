@@ -41,7 +41,7 @@ kind: "package-reference"
 
 唤醒默认不设上限：无人值守的 agent 连续串起后台命令与一次性 subagent 时，每次完成都会唤醒它。`maxConsecutiveWakes` 可以封顶：每个所有者最多被唤醒这么多次，此后的通知降级为注入；领取任何用户撰写的消息都会恢复预算。上限用来约束自激链——被唤醒的一轮可能启动某个后台任务，而它的完成又会唤醒同一个所有者——但超出上限的通知会静默等到用户下一次输入，依赖唤醒完成工作的会话会停在那里。`completionDelivery: quiet` 让空闲所有者也在注入通道上，确定性 transcript（文本记录）需要的正是这一点。
 
-外部任务由提供方在所有者卸载期间保留完成通知 outbox。加载该会话后，以稳定消息 id `job-completion:<jobId>` 补发待领通知。仅供宿主使用的 `jobCompletionDelivery` 投影在跨插件挂载和重载时保留排队通知及等待模型准入的 claim；轮次结束或取消会释放未准入的 claim，新的空闲所有者可以重试中断轮次保留的 claim。已经准入却仍在队列里的副本通过 Inbox 命令移除。只有 `user/message` 提交进入模型历史且会话持久检查点成功后才确认通知；临时卸载丢弃的通知仍待投递。`jobCompletionNotices` 会话投影防止确认写入失败后重复投递。显式移除可以抑制待领通知。
+外部任务由提供方在所有者卸载期间保留完成通知 outbox。加载该会话后，以稳定消息 id `job-completion:<jobId>` 补发待领通知。仅供宿主使用的 `jobCompletionDelivery` 投影在跨插件挂载和重载时保留排队通知及等待模型准入的 claim；轮次结束或取消会释放未准入的 claim，新的空闲所有者可以重试中断轮次保留的 claim。已在恢复队列中的通知通过 `Agent.wakePending()` 续跑，不再次插入，并遵守 `completionDelivery` 与 `maxConsecutiveWakes`。已经准入却仍在队列里的副本通过 Inbox 命令移除。只有 `user/message` 提交进入模型历史且会话持久检查点成功后才确认通知；临时卸载丢弃的通知仍待投递。`jobCompletionNotices` 会话投影防止确认写入失败后重复投递。显式移除可以抑制待领通知。
 
 ### 最小配置
 
@@ -62,7 +62,7 @@ kind: "package-reference"
 
 ### 可能出什么问题
 
-组合中未加载 `tool-jobs` 的 agent 无法启动后台工作：本插件的控制器正是生产方 `ctx.jobs.start()` 得以启用所依赖的。模型给出的等待时间超过 `maxWaitTimeoutMs` 时会向下收敛到上限，超时的等待返回 `[status: running]` 并让任务保持存活，而不是失败。空闲所有者的进程本地待领通知随所有者结束。外部通知在进入模型历史或被显式收集前，保留在持久 outbox 中。
+组合中未加载 `tool-jobs` 的 agent 无法启动后台工作：本插件的控制器正是生产方 `ctx.jobs.start()` 得以启用所依赖的。模型给出的等待时间超过 `maxWaitTimeoutMs` 时会向下收敛到上限，超时的等待返回 `[status: running]` 并让任务保持存活，而不是失败。空闲所有者的进程本地待领通知随所有者结束。外部通知在进入模型历史或被显式移除前，保留在持久 outbox 中。
 
 -----
 

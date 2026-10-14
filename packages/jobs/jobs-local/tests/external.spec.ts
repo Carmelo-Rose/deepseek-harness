@@ -27,7 +27,7 @@ async function owner(ctx: Context) {
   const id = SessionId('owner')
   const agent: Agent = {
     id, ctx: createScope(fiber.ctx, {}).ctx, options: {}, session: Session.create(id), inbox: unsupportedInbox(), status: 'idle',
-    send() {}, followup() {}, inject() {}, steer() {}, cancel() {}, whenIdle: () => Promise.resolve(),
+    send() {}, wakePending() {}, followup() {}, inject() {}, steer() {}, cancel() {}, whenIdle: () => Promise.resolve(),
     runMaintenance: task => task(new AbortController().signal),
   }
   const detach = await ctx.agents.register(agent)

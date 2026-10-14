@@ -16,6 +16,8 @@ Entitlement metering uses the separate `entitlement_metering` v1 ledger with ide
 
 ## Migration
 
+Custom `Agent` implementations must expose `wakePending(): void`: wake only existing inbox work, defer behind active maintenance or cancellation, and suppress disposal wakes. Persistent completion delivery uses this method to wake a notice restored after a backend crash without inserting it again.
+
 1. In the product-pipeline `cordis.yml` row, choose `mainBackend: cloud` and configure the image vendor and classifier. Set `mainBackend: comfyui` if local main generation is required. Confirm account model access and quota before enabling cloud generation.
 2. Mount the durable job and Session services listed above and retain their configured storage. Await JobRegistry `read`, `kill`, and `remove` in custom consumers. Do not roll back after new metering begins without reconciling balances.
 3. Use `range: main`, `sku`, or `main-sku` without a detail template; use `images` or `all` with an appropriate template. Confirm cloud eligible/pending counts and inspect the 800×800 outputs for natural shadow and product fidelity.

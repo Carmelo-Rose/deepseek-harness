@@ -16,6 +16,8 @@ description: "商品主图默认付费云端精修，后台任务要求持久准
 
 ## 迁移
 
+自定义 `Agent` 实现必须提供 `wakePending(): void`：仅唤醒已有 inbox 工作，在活跃维护任务或取消活动结束前延后，并抑制销毁时的唤醒。持久完成通知通过此方法唤醒后台崩溃后恢复的通知，不再次插入消息。
+
 1. 在商品流水线 `cordis.yml` 行选择 `mainBackend: cloud`，配置生图厂商与分类器。需要本地主图时设置 `mainBackend: comfyui`。启用云端前确认账号型号权限与额度。
 2. 挂载上述持久任务及 Session 服务，并保留其配置存储。自定义消费者须 await JobRegistry `read`、`kill`、`remove`。新计量开始后，未核对余额前不得回退。
 3. 使用 `range: main`、`sku` 或 `main-sku` 时无需详情模板；`images` 或 `all` 使用适当模板。确认云端符合条件／待提交数量，并检查 800×800 成品的自然阴影与商品保真。

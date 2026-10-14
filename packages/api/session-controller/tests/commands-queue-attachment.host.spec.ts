@@ -88,6 +88,7 @@ async function commandHarness(
     status: 'running',
     ctx,
     steer,
+    wakePending: () => {},
     followup: vi.fn(),
     cancel,
   } as unknown as Agent

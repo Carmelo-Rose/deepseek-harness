@@ -60,6 +60,7 @@ async function fakeAgent(ctx: Context, sessionId: string, delivery: FakeDelivery
     ctx: scopeFiber.ctx,
     inject: delivery.inject ?? (() => {}),
     followup: delivery.followup ?? (() => {}),
+    wakePending: () => {},
     status: delivery.status ?? 'running',
     session: { id, header: { version: 0, id, createdAt: 0 } },
   } as unknown as Agent
@@ -703,6 +704,7 @@ describe('completion notices across scoped mounts', () => {
       id: SessionId('sess-scoped'),
       ctx: agentScope.ctx,
       inject,
+      wakePending: () => {},
       session: { id: SessionId('sess-scoped'), header: { version: 0, id: SessionId('sess-scoped'), createdAt: 0 } },
     } as unknown as Agent
     const dispose = await ctx.agents.register(owner)

@@ -50,6 +50,7 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
     status: 'idle',
     ctx: undefined,
     steer: vi.fn(),
+    wakePending: () => {},
     followup,
     cancel: vi.fn(),
   } as unknown as Agent

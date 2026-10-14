@@ -200,6 +200,10 @@ export function apply(ctx: Context, config: Config): void {
   // human input. Keyed by the exact Agent, so a same-session replacement
   // starts with a full budget.
   const spentWakes = new WeakMap<Agent, number>()
+  const requestedWakes = new WeakSet<Agent>()
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status === 'running') requestedWakes.delete(agent)
+  })
   if (waitDefault > waitCap) {
     throw new Error(`tool-jobs: waitTimeoutMs (${waitDefault}) exceeds maxWaitTimeoutMs (${waitCap})`)
   }
@@ -273,23 +277,24 @@ export function apply(ctx: Context, config: Config): void {
     await Promise.all([...pendingDelivery])
   }, 'tool-jobs completion delivery')
 
+  const takeWakeBudget = (owner: Agent): boolean => {
+    if (delivery !== 'wakeup' || owner.status !== 'idle') return false
+    if (wakeBudget === undefined) return true
+    const spent = spentWakes.get(owner) ?? 0
+    if (spent >= wakeBudget) return false
+    spentWakes.set(owner, spent + 1)
+    return true
+  }
   const sendCompletion = (owner: Agent, job: JobView, external: boolean) => {
     const created = createUserMessage({
       content: [{ type: 'text', text: fitCompletionNotice(job) }],
       source: { kind: 'tool-jobs', form: 'notice', summary: completionSummary(job) },
     })
     const message = external ? freezeMessage({ ...created, id: completionMessageId(job.id) }) : created
-    if (delivery === 'wakeup' && owner.status === 'idle') {
-      if (wakeBudget === undefined) {
-        owner.followup(message)
-        return
-      }
-      const spent = spentWakes.get(owner) ?? 0
-      if (spent < wakeBudget) {
-        spentWakes.set(owner, spent + 1)
-        owner.followup(message)
-        return
-      }
+    if (takeWakeBudget(owner)) {
+      requestedWakes.add(owner)
+      owner.followup(message)
+      return
     }
     owner.inject(message)
   }
@@ -342,7 +347,13 @@ export function apply(ctx: Context, config: Config): void {
         if (deliveryState === undefined) throw new Error('durable completion delivery requires jobCompletionDelivery registration')
         const queued = [...deliveryState['next-turn'], ...deliveryState['next-step']].some(message => message.id === messageId)
         const claimed = owner.status !== 'idle' && deliveryState.claimed.includes(messageId)
-        if (!queued && !claimed) sendCompletion(owner, job, true)
+        if (queued) {
+          // Maintenance keeps public status idle; reserve its queued wake until a driver starts.
+          if (!requestedWakes.has(owner) && takeWakeBudget(owner)) {
+            requestedWakes.add(owner)
+            owner.wakePending()
+          }
+        } else if (!claimed) sendCompletion(owner, job, true)
       }
     }
   }

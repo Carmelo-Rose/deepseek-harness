@@ -43,7 +43,7 @@ class NoticeAdapter extends LlmAdapter {
   }
 }
 
-async function boot(root: string, sessionsRoot = join(root, 'sessions')) {
+async function boot(root: string, sessionsRoot = join(root, 'sessions'), jobConfig: ToolJobs.Config = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   ctx.baseUrl = pathToFileURL(root).href + '/'
@@ -66,7 +66,10 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions')) {
     '- name: sessions', '- name: projections', '- name: persistence', '  config:',
     '    root: ' + JSON.stringify(sessionsRoot), '    compression: none',
     '- name: llm', '- name: prompt', '- name: tools', '- name: agents', '- name: loop',
-    '  config:', '    agents: []', '- name: jobs', '- name: job-tools', '  config:', '    completionDelivery: wakeup', '',
+    '  config:', '    agents: []', '- name: jobs', '- name: job-tools', '  config:',
+    '    completionDelivery: ' + JSON.stringify(jobConfig.completionDelivery ?? 'wakeup'),
+    ...Object.entries(jobConfig).filter(([key]) => key !== 'completionDelivery')
+      .map(([key, value]) => '    ' + key + ': ' + JSON.stringify(value)), '',
   ].join('\n'))
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()
@@ -75,10 +78,10 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions')) {
   return { ctx, adapter }
 }
 
-async function fixture() {
+async function fixture(config: ToolJobs.Config = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-completion-loader-'))
   roots.push(root)
-  const { ctx, adapter } = await boot(root)
+  const { ctx, adapter } = await boot(root, join(root, 'sessions'), config)
   const owner = (await ctx.agents.create({ sessionId: SessionId('notice-loader-owner'), meta: { cwd: root },
     agentOptions: { provider: 'notice-test', model: 'idle' } })).agent
   const durable = externalProvider()
@@ -175,6 +178,92 @@ describe('completion notices through REAL Loader and AgentLoop', () => {
     await vi.waitFor(() => { expect(admitted(resumed, completionMessageId(f.id))).toHaveLength(1) })
     expect(insertions(resumed, completionMessageId(f.id))).toHaveLength(2)
     expect(restarted.adapter.requests).toHaveLength(1)
+  })
+
+  it.each([
+    { label: 'wakeup', config: { completionDelivery: 'wakeup' } as ToolJobs.Config, expectedRequests: 1 },
+    { label: 'quiet', config: { completionDelivery: 'quiet' } as ToolJobs.Config, expectedRequests: 0 },
+  ])('resumes a persisted notice queued before a crash under $label without another insertion', async ({ config, expectedRequests }) => {
+    const f = await fixture()
+    const entered = barrier()
+    const release = barrier()
+    const maintenance = f.owner.runMaintenance(async () => { entered.resolve(); await release.promise })
+    await entered.promise
+    f.durable.settle(f.id, f.owner.id)
+    await vi.waitFor(() => { expect(f.owner.inbox.nextTurn).toHaveLength(1) })
+    expect(admitted(f.owner, completionMessageId(f.id))).toEqual([])
+    expect(insertions(f.owner, completionMessageId(f.id))).toHaveLength(1)
+    await f.ctx.sessions.flush(f.owner.session)
+    const crashRoot = join(f.root, 'queued-crash-sessions')
+    await cp(join(f.root, 'sessions'), crashRoot, { recursive: true })
+    f.owner.cancel({ kind: 'disposed' }, { keepInbox: true })
+    release.resolve()
+    await maintenance
+    await f.ctx.fiber.dispose()
+    expect(f.adapter.requests).toEqual([])
+    const restarted = await boot(f.root, crashRoot, config)
+    restarted.ctx.jobs.registerExternalProvider('durable-test', f.durable.provider)
+    const initialized = barrier()
+    const finishInitialization = barrier()
+    restarted.ctx.on('agent/created', async () => { initialized.resolve(); await finishInitialization.promise })
+    const resume = restarted.ctx.agents.resume({ resumeSessionId: f.owner.id,
+      agentOptions: { provider: 'notice-test', model: 'idle' } })
+      .then(result => ({ kind: 'created' as const, result }), (error: unknown) => ({ kind: 'failed' as const, error }))
+    await initialized.promise
+    const restoringOwner = restarted.ctx.agents.get(f.owner.id)
+    if (restoringOwner === undefined) throw new Error('restoring completion owner is unavailable')
+    await Promise.all(Array.from({ length: 4 }, async () => { f.reconnect(); await Promise.resolve() }))
+    const entry = [...restarted.ctx.loader.entries()].find(candidate => candidate.options.name === 'job-tools')
+    if (entry === undefined) throw new Error('restored completion Loader entry is unavailable')
+    await entry.update({ config })
+    await restarted.ctx.loader.await()
+    await restoringOwner.ctx.plugin(ToolJobs, config)
+    expect(insertions(restoringOwner, completionMessageId(f.id))).toHaveLength(1)
+    finishInitialization.resolve()
+    const creation = await resume
+    if (creation.kind === 'failed') throw creation.error
+    const resumed = creation.result.agent
+    await resumed.whenIdle()
+    if (expectedRequests === 1) {
+      await vi.waitFor(() => { expect(admitted(resumed, completionMessageId(f.id))).toHaveLength(1) })
+      await vi.waitFor(() => { expect(restarted.ctx.jobs.pendingCompletions(resumed.id)).toEqual([]) })
+      expect(resumed.inbox.nextTurn).toEqual([])
+      expect(resumed.inbox.nextStep).toEqual([])
+    } else {
+      expect(admitted(resumed, completionMessageId(f.id))).toEqual([])
+      expect(resumed.inbox.nextTurn).toHaveLength(1)
+      expect(resumed.inbox.nextStep).toEqual([])
+      expect(restarted.ctx.jobs.pendingCompletions(resumed.id)).toHaveLength(1)
+    }
+    expect(insertions(resumed, completionMessageId(f.id))).toHaveLength(1)
+    expect(restarted.adapter.requests).toHaveLength(expectedRequests)
+  })
+
+  it('leaves an existing queued notice asleep after the same owner exhausts its wake budget', async () => {
+    const f = await fixture({ completionDelivery: 'wakeup', maxConsecutiveWakes: 1 })
+    f.durable.settle(f.id, f.owner.id)
+    await vi.waitFor(() => { expect(admitted(f.owner, completionMessageId(f.id))).toHaveLength(1) })
+    await f.owner.whenIdle()
+    await vi.waitFor(() => { expect(f.ctx.jobs.pendingCompletions(f.owner.id)).toEqual([]) })
+    expect(f.adapter.requests).toHaveLength(1)
+    const id = f.durable.seed('durable-test-budget-exhausted', f.owner.id)
+    const wakePending = vi.spyOn(f.owner, 'wakePending')
+    f.durable.settle(id, f.owner.id)
+    await vi.waitFor(() => { expect(f.owner.inbox.nextStep).toHaveLength(1) })
+    const replayedOutbox = vi.spyOn(f.durable.provider, 'pendingCompletions')
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      f.durable.provider.start({ id, owner: f.owner.id, kind: 'durable-test', label: 'queued completion past wake cap',
+        run: () => { throw new Error('fixture job is already terminal') } })
+      await Promise.resolve()
+    }))
+    await vi.waitFor(() => { expect(replayedOutbox).toHaveBeenCalledTimes(4) })
+    await f.owner.whenIdle()
+    expect(insertions(f.owner, completionMessageId(id))).toHaveLength(1)
+    expect(admitted(f.owner, completionMessageId(id))).toEqual([])
+    expect(f.ctx.jobs.pendingCompletions(f.owner.id)).toHaveLength(1)
+    expect(f.owner.inbox.nextStep).toHaveLength(1)
+    expect(wakePending).not.toHaveBeenCalled()
+    expect(f.adapter.requests).toHaveLength(1)
   })
 
   it('retries a failed Session checkpoint without re-enqueuing or re-admitting the notice', async () => {

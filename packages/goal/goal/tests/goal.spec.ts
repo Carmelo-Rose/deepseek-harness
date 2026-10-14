@@ -61,6 +61,7 @@ function stubAgentForSession(session: Session, suppliedCtx?: Context): StubAgent
     ctx: agentCtx,
     status: 'idle',
     send: () => {},
+    wakePending: () => {},
     followup: () => {},
     steer: () => {},
     inject(input) { this.inbox.append('next-step', input) },

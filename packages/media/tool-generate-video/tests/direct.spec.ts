@@ -92,6 +92,7 @@ describe('direct video jobs', () => {
       whenIdle: () => Promise.resolve(),
       runMaintenance: task => task(new AbortController().signal),
       send: () => {},
+      wakePending: () => {},
       followup: () => {},
       steer: () => {},
       inject: () => {},
