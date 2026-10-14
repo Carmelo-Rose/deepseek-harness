@@ -22,7 +22,7 @@ export function OnboardingWelcomeStep({ t, locale, heading, busy, onStart }: Pic
       <Button variant="primary" className={`${css.action} ${css.start}`} disabled={busy} onClick={onStart}>{t('onboardingStart')}</Button>
     </div>
     <div className={css.welcomeIllustration} aria-hidden="true">
-      <OnboardingIllustration className={css.welcomeArtwork} src={locale === 'zh' ? welcomeArtZh : welcomeArt} darkSrc={locale === 'zh' ? welcomeArtZhDark : welcomeArtDark} />
+      <OnboardingIllustration className={css.welcomeArtwork} src={locale === 'zh' ? artZh : art} darkSrc={locale === 'zh' ? artZhDark : artDark} />
     </div>
   </div>
 }

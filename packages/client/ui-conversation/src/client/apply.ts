@@ -181,7 +181,6 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     maxConcurrentReads: config.maxConcurrentImageReads ?? DEFAULT_MAX_CONCURRENT_IMAGE_READS,
     originalBudgetBytes: config.originalImageBudgetBytes ?? DEFAULT_ORIGINAL_IMAGE_BUDGET_BYTES,
   })
-  const uiConversation = new UiConversation(ctx, sessions)
   uiConversation.userText.register(sessionReferenceRule)
   uiConversation.userText.register(collapseWhitespaceRule)
   uiConversation.userText.register(trimWhitespaceRule)
