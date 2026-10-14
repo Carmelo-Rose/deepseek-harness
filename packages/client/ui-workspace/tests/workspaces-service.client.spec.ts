@@ -786,9 +786,12 @@ describe('UiWorkspaceService', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     b.uiWorkspace.startSession(wid('recent-home'))
     await vi.waitFor(() => { expect(warning).toHaveBeenCalledWith('new session failed:', expect.any(Error)) })
-    const empty = bench()
+    const empty = bench({ workspaces: workspaceState() })
     empty.uiWorkspace.startSession()
-    expect(empty.selectPanel).toHaveBeenCalledWith(null)
+    await vi.waitFor(() => {
+      expect(empty.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView' })
+    })
+    expect(empty.sessions.create).toHaveBeenCalledExactlyOnceWith({})
 
     const missingMember = bench({
       sessions: sessionState(),
@@ -803,12 +806,192 @@ describe('UiWorkspaceService', () => {
     })
   })
 
-  it('opens nothing when a New Session request has no Workspace to open', () => {
-    const b = bench()
+  it.each(['workspace and session', 'session'] as const)(
+    'waits for the %s catalog before choosing the implicit new Session Workspace', async (pending) => {
+      const prior = summary('prior', { cwd: '/w/recent', updatedAt: 3 })
+      const b = bench({
+        workspaces: workspaceState(
+          pending === 'session' ? [workspace('recent', [prior.id])] : [], [],
+          pending === 'session' ? 'ready' : 'pending',
+        ),
+        sessions: sessionState([], 'pending'),
+      })
 
+      b.uiWorkspace.startSession()
+      expect(b.sessions.create).not.toHaveBeenCalled()
+      if (pending === 'workspace and session') {
+        b.workspaces.list.set(workspaceState([workspace('recent', [prior.id])]))
+        expect(b.sessions.create).not.toHaveBeenCalled()
+      }
+      b.sessions.list.set(sessionState([prior]))
+
+      await vi.waitFor(() => {
+        expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
+        expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView' })
+      })
+    },
+  )
+
+  it.each(['panel', 'session'] as const)(
+    'does not resume a pending implicit New Session after a later %s navigation', async (target) => {
+      persistSelection({ sessionId: sid('saved') })
+      const b = bench({
+        workspaces: workspaceState([workspace('recent', [sid('saved')])]),
+        sessions: sessionState([], 'pending'),
+      })
+      b.uiWorkspace.startSession()
+      if (target === 'panel') b.layout.selectPanel('other-panel' as MainPanelId)
+      else b.uiWorkspace.openSession(sid('chosen'))
+      b.sessions.list.set(sessionState([summary('saved', { cwd: '/w/recent' })]))
+
+      await vi.waitFor(() => {
+        expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(
+          target === 'panel' ? sid('saved') : sid('chosen'), { source: 'mainView' },
+        )
+      })
+      expect(b.sessions.create).not.toHaveBeenCalled()
+      if (target === 'panel') expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith('other-panel')
+    },
+  )
+
+  it('restores the saved Session after a pending implicit New Session creation fails', async () => {
+    persistSelection({ sessionId: sid('saved') })
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [sid('saved')])]),
+      sessions: sessionState([], 'pending'),
+    })
+    const failure = new Error('new Session failed')
+    b.sessions.create.mockRejectedValueOnce(failure)
+    b.uiWorkspace.startSession()
+    b.sessions.list.set(sessionState([summary('saved', { cwd: '/w/recent' })]))
+
+    await vi.waitFor(() => {
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: failure.message })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView' })
+    })
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
+    expect(warning).toHaveBeenCalledExactlyOnceWith('new session failed:', failure)
+  })
+
+  it('restores the saved Session without opening a superseded creation after panel navigation', async () => {
+    persistSelection({ sessionId: sid('saved') })
+    const created = Promise.withResolvers<SessionId>()
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [sid('saved')])]),
+      sessions: sessionState([], 'pending'),
+      configureSessions: (sessions) => { sessions.create.mockReturnValueOnce(created.promise) },
+    })
+    b.uiWorkspace.startSession(wid('recent'))
+    b.layout.selectPanel('other-panel' as MainPanelId)
+    b.sessions.list.set(sessionState([summary('saved', { cwd: '/w/recent' })]))
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView' })
+    })
+
+    created.resolve(sid('superseded'))
+    await setImmediate()
+    expect(b.sessions.retain).toHaveBeenCalledOnce()
+    expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith('other-panel')
+  })
+
+  it('does not let startup restoration cancel a later Workspace navigation', async () => {
+    persistSelection({ sessionId: sid('saved') })
+    const created = Promise.withResolvers<SessionId>()
+    const b = bench({
+      workspaces: workspaceState([workspace('saved-home', [sid('saved')]), workspace('chosen')]),
+      sessions: sessionState([], 'pending'),
+      configureSessions: (sessions) => {
+        sessions.create.mockImplementation(options => options?.workspaceId === wid('chosen')
+          ? created.promise : Promise.resolve(sid('saved')))
+      },
+    })
+    b.uiWorkspace.startSession()
+    const opening = b.uiWorkspace.openWorkspace(wid('chosen'))
+    b.sessions.list.set(sessionState([summary('saved', { blank: true, cwd: '/w/saved-home' })]))
+    created.resolve(sid('chosen-session'))
+    await opening
+
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen-session'), { source: 'mainView' })
+  })
+
+  it('lets only the latest pending New Session request select after catalog readiness', async () => {
+    const b = bench({ workspaces: workspaceState([workspace('recent')]), sessions: sessionState([], 'pending') })
+    b.uiWorkspace.startSession()
+    b.uiWorkspace.startSession()
+    b.sessions.list.set(sessionState())
+
+    await vi.waitFor(() => {
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView' })
+    })
+  })
+
+  it('opens scratch immediately when the ready Workspace catalog is empty', async () => {
+    const b = bench({ workspaces: workspaceState(), sessions: sessionState([], 'pending') })
     b.uiWorkspace.startSession()
 
-    expect(b.selectPanel).toHaveBeenCalledWith(null)
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({})
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-none'), { source: 'mainView' })
+    })
+    b.sessions.list.set(sessionState())
+    expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
+  })
+
+  it('does not let an earlier scratch creation replace a later New Session', async () => {
+    const first = Promise.withResolvers<SessionId>()
+    const second = Promise.withResolvers<SessionId>()
+    const b = bench({ workspaces: workspaceState(), configureSessions: (sessions) => {
+      sessions.create.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    } })
+
+    b.uiWorkspace.startSession()
+    b.uiWorkspace.startSession()
+    second.resolve(sid('second'))
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('second'), { source: 'mainView' })
+    })
+    first.resolve(sid('first'))
+    await setImmediate()
+
+    expect(b.sessions.retain).toHaveBeenCalledOnce()
+    expect(b.sessions.create).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['panel', 'session'])('leaves a later %s navigation selected after scratch creation', async (target) => {
+    const created = Promise.withResolvers<SessionId>()
+    const b = bench({ workspaces: workspaceState(), configureSessions: (sessions) => { sessions.create.mockReturnValue(created.promise) } })
+    b.uiWorkspace.startSession()
+
+    if (target === 'panel') b.layout.selectPanel('other-panel' as MainPanelId)
+    else b.uiWorkspace.openSession(sid('chosen'))
+    created.resolve(sid('late'))
+    await setImmediate()
+
+    expect(b.sessions.retain.mock.calls.map(([id]) => id)).toEqual(
+      target === 'panel' ? [] : [sid('chosen')],
+    )
+  })
+
+  it('keeps the current selection and reports an unsuperseded scratch failure', async () => {
+    const backing = persistSelection({})
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const b = bench({ workspaces: workspaceState() })
+    b.uiWorkspace.openSession(sid('previous'))
+    b.selectPanel.mockClear()
+    const failure = new Error('scratch failed')
+    b.sessions.create.mockRejectedValueOnce(failure)
+
+    b.uiWorkspace.startSession()
+    await vi.waitFor(() => {
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: 'scratch failed' })
+    })
+
+    expect(warning).toHaveBeenCalledExactlyOnceWith('scratch session failed:', failure)
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({ sessionId: sid('previous') })
+    expect(b.selectPanel).not.toHaveBeenCalled()
   })
 
   describe('startSession draft initialization', () => {
@@ -966,7 +1149,7 @@ describe('UiWorkspaceService', () => {
 
     it('requests a Workspace without clearing the current selection when no Workspace is available', () => {
       const backing = persistSelection({})
-      const b = bench()
+      const b = bench({ workspaces: workspaceState() })
       b.uiWorkspace.openSession(sid('ungrouped'))
       b.selectPanel.mockClear()
 

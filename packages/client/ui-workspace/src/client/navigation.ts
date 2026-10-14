@@ -71,8 +71,10 @@ export interface UiWorkspace {
    */
   connectScratch(): Promise<SessionId>
   /**
-   * Create a fresh Session, or reuse a blank when preparing an explicit draft. A creation the Host
-   * refuses is shown through the Workspace notice and leaves the selection as it was.
+   * Create a fresh Session, or reuse a blank when preparing an explicit draft. Without an
+   * available Workspace, an ordinary New Session creates scratch. An implicit choice waits for
+   * pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal
+   * is shown through the Workspace notice and leaves the selection as it was.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
    * @param options - initial content; existing text or attachments are preserved unless clearPreviousDraft is true.
    */
@@ -149,6 +151,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     {}, { persist: { name: 'dsh.sessions.current' } },
   )
   private mainReference: SessionReference | undefined
+  private manualStart: object | undefined
+  private manualStartEpoch = 0
+  private reconcileStartup: (() => void) | undefined
 
   /**
    * @param ctx - Client root Context.
@@ -228,14 +233,25 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.replaceMain(target, this.lifetime.signal, 'reveal')
   }
 
-  openWorkspace(workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void): Promise<void> {
-    return this.openWorkspaceSession(workspaceId, beforeOpen, true)
+  openWorkspace(
+    workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void, manualStart?: object,
+  ): Promise<void> {
+    const request = manualStart ?? this.beginManualStart()
+    const opening = this.openWorkspaceSession(workspaceId, beforeOpen, true, request)
+    if (manualStart === undefined) {
+      void opening.then(
+        () => { this.finishManualStart(request) },
+        () => { this.finishManualStart(request) },
+      )
+    }
+    return opening
   }
 
   private async openWorkspaceSession(
     workspaceId: WorkspaceId, beforeOpen: ((sessionId: SessionId) => void) | undefined, reuse: boolean,
+    manualStart?: object,
   ): Promise<void> {
-    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    const navigation = this.beginNavigation(manualStart)
     let sessionId: SessionId
     try {
       sessionId = await this.connectBlank(workspaceId, reuse)
@@ -263,6 +279,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    const manualStart = this.beginManualStart()
     const draftOptions = options === undefined ? undefined : { ...options }
     const initializeDraft = draftOptions !== undefined
       && (draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true)
@@ -277,30 +294,99 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       : undefined
     const target = workspaceId ?? currentWorkspaceId ?? recent
     if (target === undefined) {
-      if (initializeDraft) {
-        this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
+      if (workspace.phase !== 'ready' || (workspace.items.length > 0 && sessions.phase !== 'ready')) {
+        this.startWhenCatalogsReady(draftOptions, manualStart)
         return
       }
-      this.clearMain()
+      if (initializeDraft) {
+        this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
+        this.finishManualStart(manualStart)
+        return
+      }
+      this.startScratchSession(manualStart)
       return
     }
     const opening = draftOptions === undefined
-      ? this.openWorkspaceSession(target, undefined, false)
+      ? this.openWorkspaceSession(target, undefined, false, manualStart)
       : this.openWorkspace(target, initializeDraft ? (id) => {
         const binding = this.sessions.binding(id)
         if (binding === undefined) this.draftPreparationFailed()
         this.prepareDraft(binding, draftOptions)
-      } : undefined)
+      } : undefined, manualStart)
+    void opening.then(
+      () => { this.finishManualStart(manualStart) },
+      () => { this.finishManualStart(manualStart) },
+    )
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )
   }
 
-  startScratchSession(): void {
-    void this.connectScratch().then(
-      (sessionId) => { this.openSession(sessionId) },
+  private beginManualStart(): object {
+    const request = {}
+    this.manualStart = request
+    this.manualStartEpoch++
+    return request
+  }
+
+  private finishManualStart(request: object): void {
+    if (this.manualStart !== request) return
+    this.manualStart = undefined
+    queueMicrotask(() => { this.reconcileStartup?.() })
+  }
+
+  private beginNavigation(manualStart?: object): AbortSignal {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    if (manualStart !== undefined) {
+      navigation.addEventListener('abort', () => { this.finishManualStart(manualStart) }, { once: true })
+    }
+    return navigation
+  }
+
+  private startWhenCatalogsReady(options: StartSessionOptions | undefined, manualStart: object): void {
+    const navigation = this.beginNavigation(manualStart)
+    let stopWorkspaces = (): void => undefined
+    let stopSessions = (): void => undefined
+    const stop = (): void => {
+      stopWorkspaces()
+      stopSessions()
+      navigation.removeEventListener('abort', stop)
+    }
+    const resume = (): void => {
+      const workspace = this.workspaces.list.getSnapshot()
+      const sessions = this.sessions.list.getSnapshot()
+      if (workspace.phase !== 'ready' || (workspace.items.length > 0 && sessions.phase !== 'ready')) return
+      stop()
+      if (!navigation.aborted) this.startSession(undefined, options)
+    }
+    stopWorkspaces = this.workspaces.list.subscribe(resume)
+    stopSessions = this.sessions.list.subscribe(resume)
+    navigation.addEventListener('abort', stop, { once: true })
+    resume()
+  }
+
+  startScratchSession(manualStart = this.beginManualStart()): void {
+    const opening = this.openScratchSession(manualStart)
+    void opening.then(
+      () => { this.finishManualStart(manualStart) },
+      () => { this.finishManualStart(manualStart) },
+    )
+    void opening.catch(
       (reason: unknown) => { console.warn('scratch session failed:', reason) },
     )
+  }
+
+  private async openScratchSession(manualStart: object): Promise<void> {
+    const navigation = this.beginNavigation(manualStart)
+    let sessionId: SessionId
+    try {
+      sessionId = await this.connectScratch()
+    } catch (error: unknown) {
+      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+      throw error
+    }
+    if (navigation.aborted) return
+    this.replaceMain(sessionId, navigation, 'reveal')
   }
 
   private prepareDraft(binding: SessionBinding, options: DraftInitializationOptions): void {
@@ -373,6 +459,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       if (this.lifetime.signal.aborted) return
       if (this.clearArchivedCurrent()) return
       if (initial !== 'waiting') return
+      if (this.manualStart !== undefined) return
       const workspace = this.workspaces.list.getSnapshot()
       const sessions = this.sessions.list.getSnapshot()
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
@@ -381,8 +468,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         return
       }
       initial = 'connecting'
+      const epoch = this.manualStartEpoch
       void this.restoreSelection(workspace, sessions).then(
-        () => { initial = 'done' },
+        () => {
+          initial = epoch === this.manualStartEpoch ? 'done' : 'waiting'
+          if (initial === 'waiting') queueMicrotask(reconcile)
+        },
         (reason: unknown) => {
           if (this.lifetime.signal.aborted) return
           initial = 'waiting'
@@ -393,8 +484,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
     const disposeWorkspaces = this.workspaces.list.subscribe(reconcile)
     const disposeSessions = this.sessions.list.subscribe(reconcile)
+    this.reconcileStartup = reconcile
     reconcile()
     return () => {
+      this.reconcileStartup = undefined
       this.lifetime.abort()
       disposeSessions()
       disposeWorkspaces()
