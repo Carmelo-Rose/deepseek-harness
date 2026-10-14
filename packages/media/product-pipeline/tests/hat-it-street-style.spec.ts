@@ -54,6 +54,6 @@ it('keeps six workbook scenes and two existing-method information pages in order
     expect(prompt).toContain(original.originalPrompt)
     expect(prompt).toContain('商品本体已有的 logo、文字与织唛不是页面文字或水印')
     expect(prompt).toContain('不得把有标识的帽子变成素色帽')
-    expect(prompt).toContain('25–40 岁成年东亚人')
+    expect(prompt).not.toContain('25–40')
   }
 })
