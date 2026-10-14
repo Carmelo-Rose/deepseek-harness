@@ -37,14 +37,7 @@ const imageRefSchema = z.object({
   name: z.string().min(1).optional(),
 }) as z.ZodType<ImageAttachmentRef>
 
-/**
- * Enumerate one legal model+quality route per capability-table entry: a model
- * gets a standard arm when it supports standard, and one HD arm per accepted
- * size. Building the union from `IMAGE2_MODEL_CAPABILITIES` keeps the schema
- * and the wire check on the same route set, so a row that pairs a standard-only
- * model with HD — or vice versa — is rejected on write and on reopen. The HD
- * arm still names `size` so a row records the resolution it ran at.
- */
+/** Stored selections include the retired Nano Banana 2.1 standard route. */
 /**
  * The optional axes every arm carries: `background` and the vendor `effort`
  * tier, validated by value only (support is model-dependent and provisional).
@@ -60,7 +53,7 @@ const modelAxes = {
 function modelSelectionArm(model: Image2ModelChoice): z.ZodType[] {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
   const arms: z.ZodType[] = []
-  if (capability.supportsStandard) {
+  if (capability.supportsStandard || model === 'nano-banana-2.1') {
     arms.push(z.object({ model: z.literal(model), quality: z.literal('standard'), ...modelAxes }))
   }
   for (const size of capability.hdSizes) {

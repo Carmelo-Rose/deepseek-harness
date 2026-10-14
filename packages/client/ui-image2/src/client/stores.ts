@@ -2,6 +2,7 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type { Image2EdgeMode } from './templates.ts'
 
@@ -84,7 +85,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     persist: 'dsh.image2.mode.v8',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
-      setModel: (d, model: Image2ModelSelection) => { d.model = model },
+      setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
       setIncludeReferenceModels: (d, include: boolean) => { d.includeReferenceModels = include },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
@@ -94,7 +95,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       markGenerated: (d) => { d.generated = true },
       restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
-        d.model = next.model
+        d.model = image2SelectionForNewRun(next.model)
         d.includeReferenceModels = next.includeReferenceModels
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants

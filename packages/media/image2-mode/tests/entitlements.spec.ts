@@ -347,7 +347,7 @@ describe('reference-model entitlement and usage', () => {
           'nano-banana-2': 1,
           'nano-banana-2.1': 1,
         },
-        'image2.hdSize': { '4K': 1 },
+        'image2.hdSize': { '2K': 1, '4K': 1 },
       },
     })
     const session = ctx.sessions.create(SessionId('e-reference-metered'))
@@ -371,6 +371,7 @@ describe('reference-model entitlement and usage', () => {
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(0)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2.1' })).toBe(0)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
   })
 
   it('skips only reference models whose model or 4K balance is unavailable', async () => {
@@ -411,11 +412,11 @@ describe('reference-model entitlement and usage', () => {
     expect(result.value.snapshot.referenceModels?.[4]?.error).toMatch(/not available/u)
   })
 
-  it('charges Nano Banana 2.1 standard without HD quota and HD at the selected size', async () => {
+  it('charges a legacy Nano Banana 2.1 standard request as HD 2K', async () => {
     const ctx = await mount({
       dailyLimits: {
         'image2.model': { 'nano-banana-2.1': 3 },
-        'image2.hdSize': { '2K': 1, '4K': 1 },
+        'image2.hdSize': { '2K': 2, '4K': 1 },
       },
     })
     const session = ctx.sessions.create(SessionId('e-nano-banana-21-charges'))

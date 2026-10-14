@@ -532,10 +532,7 @@ describe('Image2Chip', () => {
     expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 2K', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '标准' }))
-    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'standard' })
-    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 2K' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
@@ -651,7 +648,7 @@ describe('Image2Dock', () => {
       sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '历史提示',
       generationPrompt: '历史提示',
-      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      model: { model: 'nano-banana-2.1', quality: 'standard' },
       aspectRatio: '1:1',
       variants: 2,
       includeReferenceModels: true,
@@ -690,6 +687,7 @@ describe('Image2Dock', () => {
     expect(attachImages).toHaveBeenCalledWith(item.references)
     expect(store.getState()).toMatchObject({
       aspectRatio: '1:1', variants: 2, includeReferenceModels: true, templateId: null, historyOpen: false,
+      model: { model: 'nano-banana-2.1', quality: 'hd', size: '2K' },
     })
   })
 })
@@ -2633,6 +2631,9 @@ describe('stores and templates', () => {
     expect(setModel).toHaveBeenCalledWith({
       model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })
+    applyImage2Template({ id: 'old-nano', prompt: '旧模板', model: { model: 'nano-banana-2.1', quality: 'standard' } },
+      { setTemplateId, setAspectRatio, setModel })
+    expect(setModel).toHaveBeenLastCalledWith({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
     const setVariants = vi.fn()
     applyImage2Template(image2Template('tpl-scarf-fold')!, {
       setTemplateId, setAspectRatio, setVariants, setDraft,

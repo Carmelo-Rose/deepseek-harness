@@ -3070,7 +3070,7 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，省略使用默认分辨率）；variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
 
 ```json
 {
@@ -3089,7 +3089,7 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
     },
     "imageSize": {
       "type": "string",
-      "description": "Optional HD resolution. Omit to use the vendor default resolution.",
+      "description": "Optional HD resolution. Nano Banana 2.1 defaults to 2K.",
       "enum": [
         "2K",
         "4K"

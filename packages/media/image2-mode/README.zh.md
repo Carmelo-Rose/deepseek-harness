@@ -60,12 +60,11 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
 | GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
 | GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
-| Nano Banana 2.1 | 标准 | `nano-banana-2.1` | 省略 |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
 
-`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`nano-banana-2.1` 接受标准档（省略 `imageSize`）或高清 2K/4K（发送该尺寸）。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用生成这张网格的同一份配方补齐缺口，除非调用方为这一格单独传了 `model` 覆盖。
+`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
 
-`includeReferenceModels` 缺省关闭。开启后，Host 按 `image2ReferenceChoices` 与主任务并行生成参考图：主模型为 GPT Image 2 时，GPT 参考用 Image 2.5；主模型为 Image 2.5 或 Sunburst 时，GPT 参考用 Image 2；另外分别调用 Nano Banana Fast、Nano Banana 2 Lite、Nano Banana 2 和 Nano Banana 2.1。主模型为 Nano Banana 2.1 时参考里排除自身，GPT 参考用 Image 2。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。只有 `nano-banana-2` 收到 `imageSize: '4K'`。Nano Banana 2.1 参考结果是标准分辨率，省略 `imageSize`，其余非 4K 参考调用同样省略。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。`nano-banana-2` 的成功图片还会扣 4K 额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel`，不扣 `image2.hdSize`。Nano Banana 2.1 主模型扣 `image2.model`；标准档不扣高清额度，高清档再按 `2K` 或 `4K` 扣 `image2.hdSize`。
+`includeReferenceModels` 缺省关闭。开启后，Host 按 `image2ReferenceChoices` 与主任务并行生成参考图：主模型为 GPT Image 2 时，GPT 参考用 Image 2.5；主模型为 Image 2.5 或 Sunburst 时，GPT 参考用 Image 2；另外分别调用 Nano Banana Fast、Nano Banana 2 Lite、Nano Banana 2 和 Nano Banana 2.1。主模型为 Nano Banana 2.1 时参考里排除自身，GPT 参考用 Image 2。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。`nano-banana-2` 收到 `imageSize: '4K'`，Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。`nano-banana-2` 的成功图片还会扣 4K 额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。
 
 ```yaml
 - id: image2-mode

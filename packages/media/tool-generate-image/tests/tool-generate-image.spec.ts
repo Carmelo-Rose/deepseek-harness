@@ -127,6 +127,16 @@ describe('generate_image is HMR-safe', () => {
 })
 
 describe('generate_image execute()', () => {
+  it('defaults an explicit Nano Banana 2.1 call to HD 2K', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call('generate_image', { prompt: 'a cat', model: 'nano-banana-2.1' })).isError).toBe(false)
+    const request = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+    expect(request).toBeDefined()
+    expect(JSON.parse((request as [string | URL, RequestInit])[1].body as string))
+      .toMatchObject({ model: 'nano-banana-2.1', imageSize: '2K' })
+  })
+
   it.each(['2K', '4K'])('sends Nano Banana 2.1 at %s to the vendor', async (imageSize) => {
     const fetchMock = generateVendor()
     vi.stubGlobal('fetch', fetchMock)

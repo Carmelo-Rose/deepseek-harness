@@ -76,10 +76,8 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
 /**
  * The quality tiers one model can take. `gpt-image-2` takes standard or 4K,
  * `gpt-image-2.5` is standard-only, `gpt-image-2.5-sunburst` is HD-only
- * (2K/4K), and `nano-banana-2.1` takes standard or HD 2K/4K.
- * `IMAGE2_MODEL_CAPABILITIES` keys this per model; every validator and the
- * vendor resolver read from it, so a capability cannot drift from the routes a
- * wire or history row may carry.
+ * (2K/4K), and `nano-banana-2.1` offers HD 2K/4K. Durable readers separately
+ * accept older Nano Banana 2.1 standard selections.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -93,7 +91,7 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
   'gpt-image-2': { supportsStandard: true, hdSizes: ['4K'] },
   'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
   'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
-  'nano-banana-2.1': { supportsStandard: true, hdSizes: ['2K', '4K'] },
+  'nano-banana-2.1': { supportsStandard: false, hdSizes: ['2K', '4K'] },
 }
 
 /**
@@ -326,6 +324,20 @@ export function image2SupportsBackground(selection: Image2ModelSelection): boole
  * @returns whether the pair is one of the legal model/quality/size routes.
  */
 export function isImage2ModelSelection(selection: unknown): selection is Image2ModelSelection {
+  return isImage2SelectionRoute(selection, false)
+}
+
+/**
+ * Validate a durable selection, including the retired Nano Banana 2.1 standard route.
+ * @param selection - candidate stored selection.
+ * @returns whether a history row, template, or event may carry it.
+ */
+export function isImage2StoredModelSelection(selection: unknown): selection is Image2ModelSelection {
+  return isImage2SelectionRoute(selection, true)
+}
+
+/** Read-time validation also accepts the retired Nano Banana 2.1 standard route. */
+function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size, background, effort } = selection as Record<string, unknown>
   if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
@@ -335,9 +347,22 @@ export function isImage2ModelSelection(selection: unknown): selection is Image2M
   if (effort !== undefined
     && (typeof effort !== 'string' || !(IMAGE2_EFFORT_TIERS as readonly string[]).includes(effort))) return false
   const capability = IMAGE2_MODEL_CAPABILITIES[model as Image2ModelChoice]
-  if (quality === 'standard') return capability.supportsStandard && size === undefined
+  if (quality === 'standard') {
+    return (capability.supportsStandard || (acceptLegacy && model === 'nano-banana-2.1')) && size === undefined
+  }
   if (quality !== 'hd') return false
   return typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size)
+}
+
+/**
+ * Convert a stored Nano Banana 2.1 standard selection to its current 2K route.
+ * Other selections and optional axes are preserved.
+ * @param selection - selection from a current request or durable record.
+ * @returns the selection permitted for a new generation.
+ */
+export function image2SelectionForNewRun(selection: Image2ModelSelection): Image2ModelSelection {
+  if (selection.model !== 'nano-banana-2.1' || selection.quality !== 'standard') return selection
+  return { ...selection, quality: 'hd', size: '2K' }
 }
 
 /** Live state of one variant slot, identical to the kernel snapshot field. */
@@ -586,9 +611,9 @@ function jobEventModelFields(
   throw new Error(`image2: model ${selection.model} has no session-event field`)
 }
 
-/** Keep model selections only when a durable Session field carries a current value. */
+/** Keep model selections from durable Session fields, including older Nano Banana 2.1 standard events. */
 function image2ModelSelectionOf(selection: unknown): Image2ModelSelection | undefined {
-  return isImage2ModelSelection(selection) ? selection : undefined
+  return isImage2StoredModelSelection(selection) ? selection : undefined
 }
 
 /**

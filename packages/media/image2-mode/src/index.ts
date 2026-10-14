@@ -29,7 +29,7 @@ import {
   IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
-  image2SlotReferences, isImage2ModelSelection,
+  image2SlotReferences, image2SelectionForNewRun, isImage2ModelSelection, isImage2StoredModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
 } from './types.ts'
 import type {
@@ -161,9 +161,8 @@ function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
  * @param index - slot position the re-run owns.
  * @param run - the single-slot re-run checkpoint; its slot carries index 0.
  * @param slotModel - the model + quality selection this re-run actually used,
- * when the caller overrode the job's own model (a downgrade retry); tagged
- * onto the merged slot so a mixed-model job can tell its slots apart. Omit for
- * an ordinary retry that replayed the job's own model.
+ * when the caller overrode the job's own model or a legacy standard route was
+ * converted to HD 2K. Omit when the retry used the row's unchanged model.
  * @returns the merged checkpoint with recounted terminal totals.
  */
 function mergeSlot(
@@ -297,6 +296,7 @@ function referenceModelCharges(model: Image2ReferenceModelChoice): readonly Enti
   return Object.freeze([
     { key: 'image2.referenceModel' as const, value: model },
     ...model === 'nano-banana-2' ? [{ key: 'image2.hdSize' as const, value: '4K' }] : [],
+    ...model === 'nano-banana-2.1' ? [{ key: 'image2.hdSize' as const, value: '2K' }] : [],
   ])
 }
 
@@ -449,10 +449,14 @@ function resolveSelection(
   policy: EntitlementPolicyService | undefined,
 ): Image2ModelSelection {
   if (selection === undefined) return withDefaultImage2Effort(resolveDefaultSelection(policy))
-  if (!isImage2ModelSelection(selection)) {
+  if (!isImage2StoredModelSelection(selection)) {
     throw new Error('image2: model must be a supported model/quality pair')
   }
-  return withDefaultImage2Effort(selection)
+  const current = image2SelectionForNewRun(selection)
+  if (!isImage2ModelSelection(current)) {
+    throw new Error('image2: model must be a supported model/quality pair')
+  }
+  return withDefaultImage2Effort(current)
 }
 
 /**
@@ -465,10 +469,14 @@ function resolveSelection(
  */
 function resolveOptionalSelection(model: Image2ModelSelection | undefined): Image2ModelSelection | undefined {
   if (model === undefined) return undefined
-  if (!isImage2ModelSelection(model)) {
+  if (!isImage2StoredModelSelection(model)) {
     throw new Error('image2: model must be a supported model/quality pair')
   }
-  return model
+  const current = image2SelectionForNewRun(model)
+  if (!isImage2ModelSelection(current)) {
+    throw new Error('image2: model must be a supported model/quality pair')
+  }
+  return current
 }
 
 /**
@@ -753,7 +761,7 @@ export class Image2ModeService extends TypertRemoteService {
       sessionId: request.sessionId,
       prompt: row.prompt,
       generationPrompt: row.generationPrompt,
-      selection: row.model,
+      selection: image2SelectionForNewRun(row.model),
       aspectRatio: row.aspectRatio,
       variants: row.variants,
       references: row.references,
@@ -960,6 +968,7 @@ export class Image2ModeService extends TypertRemoteService {
           variants: 1,
           model,
           ...(model === 'nano-banana-2' ? { imageSize: '4K' as const } : {}),
+          ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
           // Only the vendor task id is worth a checkpoint here: it is what a
@@ -1029,7 +1038,8 @@ export class Image2ModeService extends TypertRemoteService {
       // account may no longer run: an override picks one directly, and a plain
       // replay inherits the row's, which a downgraded tenant must not keep
       // running off an old history row.
-      const selection = override ?? row.model
+      const selection = image2SelectionForNewRun(override ?? row.model)
+      const slotModel = override ?? (selection === row.model ? undefined : selection)
       const resolved = resolveImage2Model(selection)
       const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
         jobId: request.jobId,
@@ -1043,7 +1053,7 @@ export class Image2ModeService extends TypertRemoteService {
       })
       const quotaDenial = this.admitEntitlements(selection, 1)
       if (quotaDenial !== undefined) {
-        const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), override)
+        const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), slotModel)
         session.append('image2/job-end', payload(denied))
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: denied }))
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: denied }))
@@ -1062,7 +1072,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...slotRefs.length === 0 ? {} : { referenceImages: slotRefs },
       }, {
         onUpdate: (kernelSnapshot) => {
-          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), override)
+          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), slotModel)
           // Progress only: the job already opened with its own start event, and
           // a second start would fork the Conversation Node.
           session.append('image2/job-progress', payload(checkpoint))
@@ -1071,7 +1081,7 @@ export class Image2ModeService extends TypertRemoteService {
       this.liveJobs.set(request.jobId, run)
       try {
         const rerun = snapshotOf(await run.result)
-        const merged = mergeSlot(row.snapshot, request.index, rerun, override)
+        const merged = mergeSlot(row.snapshot, request.index, rerun, slotModel)
         session.append('image2/job-end', payload(merged))
         await this.consumeEntitlements(selection, rerun.succeeded)
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))

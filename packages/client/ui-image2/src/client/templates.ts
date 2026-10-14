@@ -1,5 +1,5 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { IMAGE2_EDGE_STYLES } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_EDGE_STYLES, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -222,7 +222,7 @@ export function applyImage2Template(
   // A forced route is materialized here, not carried across from the live
   // selection, so it gets the same product default effort the model switcher
   // applies — a template naming a tier-taking model never opens without a tier.
-  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(template.model))
+  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(image2SelectionForNewRun(template.model)))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
   write.setDraft?.(template.prompt)
 }
