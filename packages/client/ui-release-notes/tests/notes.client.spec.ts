@@ -18,7 +18,7 @@ function version(id: string, confirmed = true, extra: Record<string, unknown> = 
   }
 }
 
-function notes(versions: Record<string, unknown>[]): Record<string, unknown> {
+function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 

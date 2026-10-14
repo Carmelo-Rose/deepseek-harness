@@ -13,6 +13,8 @@ import { writeSeen } from './seen.ts'
 import { createReleaseNotesStore } from './store.ts'
 
 export type { createReleaseNotesStore } from './store.ts'
+export { bundledLatestConfirmedId } from './notes.ts'
+export { RELEASE_NOTES_BROWSER_SEEN_KEY } from './seen.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

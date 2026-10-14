@@ -231,6 +231,9 @@
       "path": "../../packages/client/modules"
     },
     {
+      "path": "../../packages/client/ui-release-notes"
+    },
+    {
       "path": "../../packages/test-support/client-runtime"
     },
     {

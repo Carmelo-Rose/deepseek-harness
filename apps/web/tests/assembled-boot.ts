@@ -17,8 +17,7 @@ import { bootInjections, orderByModuleGraph } from '@deepseek-ai/dsh-client-modu
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import type { RemoteMock } from '@deepseek-ai/dsh-remote-mock'
 import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
-import { bundledLatestConfirmedId } from '../../../packages/client/ui-release-notes/src/client/notes.ts'
-import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
+import { bundledLatestConfirmedId, RELEASE_NOTES_BROWSER_SEEN_KEY } from '@deepseek-ai/dsh-client-ui-release-notes/client'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'

@@ -10,7 +10,7 @@ function memory(): Storage {
     clear: () => { values.clear() },
     getItem: key => values.get(key) ?? null,
     key: index => [...values.keys()][index] ?? null,
-    removeItem: key => { values.delete(key) },
+    removeItem: (key) => { values.delete(key) },
     setItem: (key, value) => { values.set(key, value) },
   }
 }
@@ -29,10 +29,10 @@ it('uses the gateway login and falls back to the browser when the page has no ac
     json({ name: 'ada' }, 404, 'application/json'),
   ]
   for (const response of browserCases) {
-    expect(await readAccountScope((async () => response) as typeof fetch, signal)).toEqual({ kind: 'browser' })
+    expect(await readAccountScope(async () => response, signal)).toEqual({ kind: 'browser' })
   }
-  await expect(readAccountScope((async () => json({}, 503)) as typeof fetch, signal)).rejects.toThrow('gateway account lookup failed (503)')
-  await expect(readAccountScope((async () => { throw new Error('offline') }) as typeof fetch, signal)).rejects.toThrow('offline')
+  await expect(readAccountScope(async () => json({}, 503), signal)).rejects.toThrow('gateway account lookup failed (503)')
+  await expect(readAccountScope(async () => { throw new Error('offline') }, signal)).rejects.toThrow('offline')
 })
 
 it('does not assign a browser scope to an invalid successful gateway response', async () => {
@@ -49,8 +49,8 @@ it('does not assign a browser scope to an invalid successful gateway response', 
   const storage = memory()
   writeSeen(storage, { kind: 'account', name: 'ada' }, '2026-10-14')
   for (const response of invalidResponses) {
-    await expect(readAccountScope((async () => response()) as typeof fetch, signal)).rejects.toThrow('invalid gateway account response')
-    await expect(decideReleasePrompt((async () => response()) as typeof fetch, signal, '2026-10-14', storage)).resolves.toBeUndefined()
+    await expect(readAccountScope(async () => response(), signal)).rejects.toThrow('invalid gateway account response')
+    await expect(decideReleasePrompt(async () => response(), signal, '2026-10-14', storage)).resolves.toBeUndefined()
     expect(storage.length).toBe(1)
     expect(storage.getItem('dsh.release-notes.seen.v1')).toBeNull()
   }
@@ -72,25 +72,25 @@ it('opens only an unseen latest note and ignores an aborted lookup', async () =>
 
   const controller = new AbortController()
   let release: (response: Response) => void = () => {}
-  const pending = decideReleasePrompt((() => new Promise<Response>(resolve => { release = resolve })) as typeof fetch, controller.signal, '2026-10-14', storage)
+  const pending = decideReleasePrompt(() => new Promise<Response>((resolve) => { release = resolve }), controller.signal, '2026-10-14', storage)
   controller.abort()
   release(json({ name: 'ada' }, 200, 'application/json'))
   await expect(pending).resolves.toBeUndefined()
 
   const aborted = new AbortController()
   aborted.abort()
-  await expect(decideReleasePrompt((async () => { throw new Error('late') }) as typeof fetch, aborted.signal, '2026-10-14', storage)).resolves.toBeUndefined()
-  await expect(decideReleasePrompt((async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }) }) as typeof fetch, signal, '2026-10-14', storage)).resolves.toBeUndefined()
-  await expect(decideReleasePrompt((async () => { throw 'blocked' }) as typeof fetch, signal, '2026-10-14', storage)).rejects.toBe('blocked')
+  await expect(decideReleasePrompt(async () => { throw new Error('late') }, aborted.signal, '2026-10-14', storage)).resolves.toBeUndefined()
+  await expect(decideReleasePrompt(async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }) }, signal, '2026-10-14', storage)).resolves.toBeUndefined()
+  await expect(decideReleasePrompt(async () => { throw 'blocked' }, signal, '2026-10-14', storage)).rejects.toBe('blocked')
 
   const offline = (async () => { throw new Error('offline') }) as typeof fetch
   expect(await decideReleasePrompt(offline, signal, '2026-10-14', memory())).toBeUndefined()
   expect(await decideReleasePrompt(offline, signal, undefined, memory())).toBeUndefined()
   const seen = memory()
   writeSeen(seen, { kind: 'account', name: 'ada' }, '2026-10-14')
-  expect(await decideReleasePrompt((async () => json({}, 503)) as typeof fetch, signal, '2026-10-14', seen)).toBeUndefined()
+  expect(await decideReleasePrompt(async () => json({}, 503), signal, '2026-10-14', seen)).toBeUndefined()
   expect(seen.length).toBe(1)
   expect(seen.getItem('dsh.release-notes.seen.v1')).toBeNull()
-  await expect(decideReleasePrompt((async () => new Response('nope', { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch, signal, '2026-10-14', memory()))
+  await expect(decideReleasePrompt(async () => new Response('nope', { status: 200, headers: { 'content-type': 'application/json' } }), signal, '2026-10-14', memory()))
     .resolves.toBeUndefined()
 })

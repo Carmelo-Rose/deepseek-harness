@@ -12,8 +12,15 @@ it('keeps six workbook scenes and two existing-method information pages in order
   const manifest = await validateTemplateBundle(root, 'hat-it-street-style-v1')
   const template = await loadProductTemplate(root)
   const source = JSON.parse(await readFile(join(root, 'source-map.json'), 'utf8')) as {
-    pages: Array<{ slot: string; imageCell: string; promptCell: string; retainedImage: string;
-      width: number; height: number; originalPrompt: string }>
+    pages: Array<{
+      slot: string
+      imageCell: string
+      promptCell: string
+      retainedImage: string
+      width: number
+      height: number
+      originalPrompt: string
+    }>
   }
   const pages = [
     ['01', 'D2', 'E2', 'source-image1.png', 1086, 1448, '3:4'],

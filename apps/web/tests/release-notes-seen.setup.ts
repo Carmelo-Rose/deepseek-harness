@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
-import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
+import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '@deepseek-ai/dsh-client-ui-release-notes/client'
 
 /**
  * Newest confirmed id in the bundled notes file.
@@ -10,10 +10,12 @@ import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-rele
  * @returns the id web tests record before page scripts run.
  */
 function latestConfirmedId(value: unknown): string {
-  if (typeof value !== 'object' || value === null || !('versions' in value) || !Array.isArray(value.versions)) {
+  if (typeof value !== 'object' || value === null || !('versions' in value)) {
     throw new Error('release notes: web tests need the bundled notes file')
   }
-  const ids = value.versions.flatMap(version => {
+  const rows: unknown = value.versions
+  if (!Array.isArray(rows)) throw new Error('release notes: web tests need the bundled notes file')
+  const ids = rows.flatMap((version: unknown): string[] => {
     if (typeof version !== 'object' || version === null || !('id' in version) || !('confirmed' in version)) return []
     return version.confirmed === true && typeof version.id === 'string' ? [version.id] : []
   })
@@ -28,13 +30,13 @@ const seenId = latestConfirmedId(notes)
 const script = `(() => { const key = ${JSON.stringify(RELEASE_NOTES_BROWSER_SEEN_KEY)}; const id = ${JSON.stringify(seenId)}; try { if (localStorage.getItem(key) === null) localStorage.setItem(key, id) } catch (error) { void error } })()`
 
 const launch = chromium.launch.bind(chromium)
-chromium.launch = (async (...args: Parameters<typeof chromium.launch>) => {
+chromium.launch = async (...args: Parameters<typeof chromium.launch>) => {
   const browser = await launch(...args)
   const open = browser.newContext.bind(browser)
-  browser.newContext = (async (...contextArgs: Parameters<Browser['newContext']>) => {
+  browser.newContext = async (...contextArgs: Parameters<Browser['newContext']>) => {
     const context = await open(...contextArgs)
     await context.addInitScript(script)
     return context
-  }) as Browser['newContext']
+  }
   return browser
-}) as typeof chromium.launch
+}

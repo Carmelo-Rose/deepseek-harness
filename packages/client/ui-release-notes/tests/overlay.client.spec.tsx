@@ -184,7 +184,7 @@ it('leaves the seen id unchanged when the changelog closes', async () => {
 
 it('drops an account result that arrives after the dialog unmounts', async () => {
   let resolveDecision: (value: { scope: ReleaseNoteScope; prompt: boolean }) => void = () => {}
-  const runtime = await mounted(false, [latest], 'zh', () => new Promise(resolve => { resolveDecision = resolve }))
+  const runtime = await mounted(false, [latest], 'zh', () => new Promise((resolve) => { resolveDecision = resolve }))
   await act(async () => { await Promise.resolve() })
   await runtime.runtime.dispose()
   runtimes.length = 0

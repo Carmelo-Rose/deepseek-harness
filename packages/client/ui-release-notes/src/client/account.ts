@@ -12,7 +12,7 @@ const WHOAMI = '__gw/whoami'
  */
 function readLoginName(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const name = Object.getOwnPropertyDescriptor(value, 'name')?.value
+  const name: unknown = Object.getOwnPropertyDescriptor(value, 'name')?.value
   if (typeof name !== 'string' || name.trim() === '') return undefined
   return name
 }
