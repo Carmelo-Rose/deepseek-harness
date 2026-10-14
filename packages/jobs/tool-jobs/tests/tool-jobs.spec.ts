@@ -744,7 +744,7 @@ describe('completion notice delivery', () => {
 
     // A kill outside the model's own job_kill (the web client's stop button)
     // claims nothing in the ledger, so the notice stays due.
-    ctx.jobs.kill(id, owner.id, 'cancelled by the user')
+    void ctx.jobs.kill(id, owner.id, 'cancelled by the user')
     p.settle({ status: 'killed', detail: 'signal: SIGTERM' })
     await tick()
     expect(inject).toHaveBeenCalledTimes(1)

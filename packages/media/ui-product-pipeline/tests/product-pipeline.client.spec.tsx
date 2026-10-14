@@ -11,7 +11,7 @@ import type {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
-  ProductParameterVersionId, ProductParameterHistoryRequest,
+  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
@@ -104,7 +104,7 @@ interface ChipOverrides {
   roster?: readonly ComposerTool[]
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
-  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
+  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
@@ -141,6 +141,7 @@ function renderChip(over: ChipOverrides = {}) {
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
   if (seed?.range !== undefined) store.actions.setRange(seed.range)
   if (seed?.workflowId !== undefined) store.actions.setTemplate(seed.workflowId)
+  if (seed?.mainBackend !== undefined) store.actions.setMainBackend(seed.mainBackend)
   const setFocus = vi.fn<(id: string | null) => void>()
   const setDraft = vi.fn<(text: string) => void>()
   const submit = vi.fn<() => void>()
@@ -764,7 +765,7 @@ describe('product-pipeline store', () => {
     const store = createProductPipelineStore()
     expect(store.spec.persist).toBe('dsh.product-pipeline.mode')
     const instance = store.create('untouched-session')
-    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null })
+    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null, mainBackend: null })
   })
 })
 
@@ -1236,6 +1237,8 @@ describe('product-pipeline upload Hosts', () => {
 
   const UPLOAD_FOLDER = '上传/商品'
   const UPLOAD_HOST = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
     upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 1024 * 1024, maxFiles: 2 },
     downloadRoute: 'api/product-pipeline/download',
   }
@@ -1300,12 +1303,97 @@ describe('product-pipeline upload Hosts', () => {
   })
 
   it('keeps the upload box off drive Hosts and links each published product to its ZIP', async () => {
-    renderChip({ capabilities: async () => ({ upload: null, downloadRoute: 'api/product-pipeline/download' }) })
+    renderChip({ capabilities: async () => ({ mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', upload: null, downloadRoute: 'api/product-pipeline/download' }) })
     openPanel()
     const link = await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
     expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: 'brand/456' }).toString()}`)
     expect(link.hasAttribute('download')).toBe(true)
     expect(screen.queryByRole('link', { name: /123/ })).toBeNull()
     expect(screen.queryByRole('group', { name: '上传原图' })).toBeNull()
+  })
+})
+
+describe('independent main and SKU selection', () => {
+  const cloudCapabilities = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: null,
+    downloadRoute: 'api/product-pipeline/download',
+  }
+
+  it.each([{ range: 'main', label: '仅主图' }, { range: 'sku', label: '仅SKU' }] as const)(
+    'fills $range without fetching a detail template', ({ range, label }) => {
+      const { setDraft, listTemplates, store } = renderChip()
+      openPanel()
+      fireEvent.click(radio('123'))
+      fireEvent.click(radio(label))
+      expect(fill()).toHaveProperty('disabled', false)
+      fireEvent.click(fill())
+      expect(setDraft).toHaveBeenCalledWith(`请制作商品套图：123\n生成范围：${label}（range=${range}）`)
+      expect(listTemplates).not.toHaveBeenCalled()
+      expect(store.getSnapshot().range).toBe(range)
+    },
+  )
+
+  it('shows the cloud default, actual model, success metering, and product review before filling', async () => {
+    renderChip({ capabilities: async () => cloudCapabilities })
+    openPanel()
+    expect(await screen.findByText('默认：云端精修')).toBeTruthy()
+    expect(screen.getByText('云端模型：gpt-image-2.5')).toBeTruthy()
+    expect(screen.getByText('云端主图按成功张数计量，恢复已完成任务不会重复计量')).toBeTruthy()
+    expect(screen.getByText('输出进入待审目录，商品颜色、Logo 与结构细节仍需审核')).toBeTruthy()
+    expect(screen.getByText('SKU 故障不阻止主图交付；失败后可选择「仅SKU」补做')).toBeTruthy()
+  })
+
+  it('records an explicit local rollback while preserving cancellation of pending edits', async () => {
+    const { store, setDraft } = renderChip({ capabilities: async () => cloudCapabilities, seed: { relativePath: '123', range: 'main' } })
+    openPanel()
+    await screen.findByText('云端模型：gpt-image-2.5')
+    fireEvent.click(radio('本地 ComfyUI'))
+    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
+    expect(screen.getByText('本地主图需要 ComfyUI 服务')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(store.getSnapshot().mainBackend).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    fireEvent.click(radio('本地 ComfyUI'))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅主图（range=main）\n主图来源：本地 ComfyUI（mainBackend=comfyui）')
+    expect(store.getSnapshot().mainBackend).toBe('comfyui')
+  })
+
+  it('uses the advertised local default unless the operator explicitly chooses cloud', async () => {
+    const { setDraft } = renderChip({ capabilities: async () => ({ ...cloudCapabilities, mainBackend: 'comfyui' }),
+      seed: { relativePath: '123', range: 'main' } })
+    openPanel()
+    await screen.findByText('默认：本地 ComfyUI')
+    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
+    fireEvent.click(radio('云端精修'))
+    expect(screen.getByText('云端模型：gpt-image-2.5')).toBeTruthy()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅主图（range=main）\n主图来源：云端精修（mainBackend=cloud）')
+  })
+
+  it('hides cloud fields and omits the saved main backend when only retrying SKU', async () => {
+    const { setDraft } = renderChip({ capabilities: async () => cloudCapabilities,
+      seed: { relativePath: '123', range: 'sku', mainBackend: 'cloud', workflowId: 'hat-rainbow-v1' } })
+    openPanel()
+    expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
+    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
+    expect(screen.getByText('单独制作或补做 SKU，已完成主图不重绘')).toBeTruthy()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅SKU（range=sku）')
+  })
+
+  it('retains source selections while retrying a failed capabilities read', async () => {
+    const capabilities = vi.fn<ProductPipelineChipProps['capabilities']>()
+      .mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue(cloudCapabilities)
+    renderChip({ capabilities, seed: { relativePath: '123', range: 'main' } })
+    openPanel()
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '主图来源与模型读取失败，请重试')
+    fireEvent.click(radio('云端精修'))
+    fireEvent.click(screen.getByRole('button', { name: '重试读取配置' }))
+    expect(await screen.findByText('云端模型：gpt-image-2.5')).toBeTruthy()
+    expect(radio('云端精修')).toHaveProperty('checked', true)
+    expect(capabilities).toHaveBeenCalledTimes(2)
   })
 })

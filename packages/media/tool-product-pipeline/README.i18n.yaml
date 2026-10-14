@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/tool-product-pipeline/README.md
 /:
-  en: fa57a03ac46f45f8
-  zh: 41a93efb6263ed69
+  en: 3c388f79fbf41ba5
+  zh: 626f31df376c382d
 /deepseek-ai-dsh-tool-product-pipeline:
-  en: 4d43ba3b97df9844
-  zh: 52a5bb01d0a0838f
+  en: fafd187ed994bd8a
+  zh: b7564163ff5d2a06
 /deepseek-ai-dsh-tool-product-pipeline/summary:
-  en: 0658ffa657a44b82
-  zh: e321b5641afd8a30
+  en: f22a6b0dcc9e095e
+  zh: bc841aa0e82a9444
 /deepseek-ai-dsh-tool-product-pipeline/table-of-contents:
   en: 02de180d587d2f45
-  zh: 55dfecbab50a6310
+  zh: 1d96eebc2fdbd2bc
 /deepseek-ai-dsh-tool-product-pipeline/tool:
-  en: 7725f3f01515cd4b
-  zh: c5da73ee096e77e9
+  en: 678817790ccfc7aa
+  zh: ee49ceeccf8e88c1
 /deepseek-ai-dsh-tool-product-pipeline/config:
-  en: 2e72a0031946f95a
-  zh: ec3e1db8a4367bba
+  en: b072a3473c968675
+  zh: 2a661e898fcf294e
 /deepseek-ai-dsh-tool-product-pipeline/model-experience:
   en: 215e7ba838619b7b
   zh: 215e7ba838619b7b
@@ -27,29 +27,29 @@
   en: e4c7376d4f29dbd5
   zh: e4c7376d4f29dbd5
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-schema/what-the-model-sees:
-  en: fef25051c72d952b
-  zh: 7f4589296386c55c
+  en: dab7bacde8a18eef
+  zh: ea22b659e4104663
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-schema/token-effect:
-  en: 2799885848dd7d0f
-  zh: 6f104aae3753c2af
+  en: e7c4d21a4edff8fc
+  zh: 5c82ee9750280a52
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-schema/kv-cache-effect:
-  en: b8cc92580d74903b
-  zh: cff9ff11df708362
+  en: 21f773fbae3983c2
+  zh: 9e01f47745a435fd
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-result:
   en: f8ffc2b983f05ffc
   zh: f8ffc2b983f05ffc
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-result/what-the-model-sees:
-  en: 89ff12fa95630713
-  zh: c3a6f0e88f576b89
+  en: 1634bdbc454dab0a
+  zh: 13416bde328d500a
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-result/token-effect:
-  en: 8e9db1d141c719d7
-  zh: ad5d8242b14f3088
+  en: b4c80094d892cee2
+  zh: f5b4c6e4a5fca168
 /deepseek-ai-dsh-tool-product-pipeline/model-experience/tool-result/kv-cache-effect:
-  en: 4612e8e6673f8dd2
-  zh: 8c46a6f7a11b1bf4
+  en: 72b0c783555aedc5
+  zh: b86525aebbdd1eb2
 /deepseek-ai-dsh-tool-product-pipeline/known-limitations-and-deferred-work:
-  en: bc4ca5b3ed5d6d7a
-  zh: 95008943a6b49636
+  en: 5b4573b2d6d80f22
+  zh: b54ddb228ab24f32
 /deepseek-ai-dsh-tool-product-pipeline/known-limitations-and-deferred-work/dev-note:
-  en: 22d1597355785188
-  zh: 33c7c3cc0db49537
+  en: 4b6f04377d525ee5
+  zh: 9a9c493e2e4ac5a4

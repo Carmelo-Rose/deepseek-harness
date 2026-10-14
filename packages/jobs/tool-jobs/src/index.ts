@@ -10,7 +10,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { boundContextSummary, createUserMessage, type ContentBlock } from '@deepseek-ai/dsh-llm'
+import { boundContextSummary, createUserMessage, freezeMessage, type ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import { TextRetainer } from '@deepseek-ai/dsh-output-retention'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -19,6 +19,9 @@ import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { JobView, JobRead } from '@deepseek-ai/dsh-jobs'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-projection'
+import { completionJobId, completionMessageId, completionNoticeProjection } from './completion.ts'
 import { publicJob, renderModelDelta, statusLine } from './render.ts'
 import type { PublicJobSnapshot } from './render.ts'
 declare module '@deepseek-ai/dsh-llm' {
@@ -258,6 +261,99 @@ export function apply(ctx: Context, config: Config): void {
   // repeat it. A wait needs no entry here — the registry reports a settlement
   // that released a live wait as `awaited`, whichever plugin was waiting.
   const killedByModel = new Set<JobId>()
+  let deliveryActive = true
+  const deliveryIsActive = () => deliveryActive
+  const pendingDelivery = new Set<Promise<void>>()
+  const trackDelivery = (work: Promise<void>) => {
+    pendingDelivery.add(work)
+    void work.then(() => { pendingDelivery.delete(work) })
+    return work
+  }
+  ctx.effect(() => async () => {
+    deliveryActive = false
+    await Promise.all([...pendingDelivery])
+  }, 'tool-jobs completion delivery')
+
+  const sendCompletion = (owner: Agent, job: JobView, external: boolean) => {
+    const created = createUserMessage({
+      content: [{ type: 'text', text: fitCompletionNotice(job) }],
+      source: { kind: 'tool-jobs', form: 'notice', summary: completionSummary(job) },
+    })
+    const message = external ? freezeMessage({ ...created, id: completionMessageId(job.id) }) : created
+    if (delivery === 'wakeup' && owner.status === 'idle') {
+      if (wakeBudget === undefined) {
+        owner.followup(message)
+        return
+      }
+      const spent = spentWakes.get(owner) ?? 0
+      if (spent < wakeBudget) {
+        spentWakes.set(owner, spent + 1)
+        owner.followup(message)
+        return
+      }
+    }
+    owner.inject(message)
+  }
+
+  const reportCompletionFailure = (id: JobId, error: unknown) => {
+    ctx.logger.error(`tool-jobs: completion notice for ${id} remains pending; repair the reported failure and reload the owner Session: ${String(error)}`)
+  }
+  const acknowledge = (id: JobId, owner: Agent) => {
+    if (!deliveryIsActive()) return Promise.resolve()
+    return trackDelivery((async () => {
+      try {
+        const sessions = ctx.get('sessions')
+        if (sessions === undefined || !await sessions.flush(owner.session)) {
+          throw new Error('completion notice acknowledgement requires an attached Session durability writer')
+        }
+        await ctx.jobs.acknowledgeCompletion(id, owner.id)
+      } catch (error: unknown) {
+        // The provider retains its outbox on failed acknowledgement; the Session projection prevents duplicate admission.
+        reportCompletionFailure(id, error)
+      }
+    })())
+  }
+  const deliveries = new WeakMap<Agent, Promise<void>>()
+  const replayCompletions = async (owner: Agent): Promise<void> => {
+    if (!deliveryIsActive()) return
+    const pending = ctx.jobs.pendingCompletions(owner.id)
+    if (pending.length === 0) return
+    const projections = ctx.get('sessionProjections')
+    const admitted = projections?.stateOf(owner.session, 'jobCompletionNotices')
+    if (admitted === undefined) {
+      throw new Error('durable completion delivery requires the session-projection registry and jobCompletionNotices registration')
+    }
+    for (const job of pending) {
+      if (!deliveryIsActive() || ctx.get('agents')?.get(owner.id) !== owner) return
+      const messageId = completionMessageId(job.id)
+      if (admitted.includes(messageId)) {
+        await acknowledge(job.id, owner)
+      } else if (![...owner.inbox.nextTurn, ...owner.inbox.nextStep].some(message => message.id === messageId)) {
+        sendCompletion(owner, job, true)
+      }
+    }
+  }
+  const scheduleReplay = (owner: Agent) => {
+    const before = deliveries.get(owner) ?? Promise.resolve()
+    const next = before.then(() => replayCompletions(owner)).catch((error: unknown) => {
+      ctx.logger.error(`tool-jobs: durable completion delivery for Session ${owner.id} stopped; pending notices are retained until collection or reload: ${String(error)}`)
+    })
+    deliveries.set(owner, next)
+    return trackDelivery(next)
+  }
+  ctx.inject(['sessionProjections'], (projectionCtx) => {
+    projectionCtx.sessionProjections.register(completionNoticeProjection)
+    for (const owner of ctx.get('agents')?.list() ?? []) void scheduleReplay(owner)
+  })
+  ctx.on('agent/created', async ({ agent }) => { await scheduleReplay(agent) })
+  ctx.on('session/event', (session, event) => {
+    if (event.type !== 'user/message') return
+    const id = completionJobId(event.data)
+    if (id === undefined || !ctx.jobs.isExternal(id)) return
+    const owner = ctx.get('agents')?.get(session.id)
+    if (owner !== undefined) void acknowledge(id, owner)
+  })
+  for (const owner of ctx.get('agents')?.list() ?? []) void scheduleReplay(owner)
 
   // A busy owner is injected: the notice waits in its next-step inbox, which
   // the turn cannot close over, so jobs settling together cost one step. An
@@ -273,38 +369,26 @@ export function apply(ctx: Context, config: Config): void {
       killedByModel.delete(event.job.id)
       return
     }
+    if (event.type === 'registered' && ctx.jobs.isExternal(event.job.id) && event.job.owner !== undefined) {
+      const owner = ctx.get('agents')?.get(event.job.owner)
+      if (owner !== undefined) void scheduleReplay(owner)
+      return
+    }
     if (event.type !== 'settled') return
     const delivered = killedByModel.delete(event.job.id) || event.awaited
+    if (ctx.jobs.isExternal(event.job.id)) {
+      if (event.job.owner === undefined) return
+      const owner = ctx.get('agents')?.get(event.job.owner)
+      if (owner !== undefined) void scheduleReplay(owner)
+      return
+    }
     if (delivered || event.cause === 'teardown' || event.job.owner === undefined) return
     // The destination is the agent registered for the owner session now. An
     // owned job needed the agent registry to start, so the registry is only
     // absent here when it left before settlement — and then no inbox is left.
     const owner = ctx.get('agents')?.get(event.job.owner)
     if (owner === undefined) return
-    const message = createUserMessage({
-      content: [{
-        type: 'text',
-        text: fitCompletionNotice(event.job),
-      }],
-      source: {
-        kind: 'tool-jobs',
-        form: 'notice',
-        summary: completionSummary(event.job),
-      },
-    })
-    if (delivery === 'wakeup' && owner.status === 'idle') {
-      if (wakeBudget === undefined) {
-        owner.followup(message)
-        return
-      }
-      const spent = spentWakes.get(owner) ?? 0
-      if (spent < wakeBudget) {
-        spentWakes.set(owner, spent + 1)
-        owner.followup(message)
-        return
-      }
-    }
-    owner.inject(message)
+    sendCompletion(owner, event.job, false)
   })
 
   ctx.tools.register(defineTool({
@@ -337,13 +421,12 @@ export function apply(ctx: Context, config: Config): void {
       const id = validateJobId(args.job_id)
       const jobs = ctx.jobs
       if (args.wait === true) {
-        // A settlement that releases this wait is reported `awaited`, so the
-        // notice listener above skips it: this result carries the terminal
-        // state. A timed-out or aborted wait has left the registry's waiter
-        // set before any later settlement, which then notifies as usual.
+        // Local awaited settlements need no second notice. External jobs keep
+        // their stable notice until model admission and Session durability commit.
         await jobs.wait(id, Math.min(args.timeout_ms ?? waitDefault, waitCap), exec.agent?.id, exec.signal)
       }
-      return readBody(jobs.read(id, exec.agent?.id))
+      const read = await jobs.read(id, exec.agent?.id)
+      return readBody(read)
     },
     presentCall: args => presentJobCall(`Read output from background job ${args.job_id}`, 'read', args.job_id),
   }))
@@ -396,19 +479,28 @@ export function apply(ctx: Context, config: Config): void {
           : `requested cancellation of job ${value.job.id}`,
       }],
     },
-    execute(args, exec) {
+    async execute(args, exec) {
       const id = validateJobId(args.job_id)
       const jobs = ctx.jobs
-      const result = jobs.kill(id, exec.agent?.id, args.reason)
+      const before = jobs.get(id, exec.agent?.id)
+      const live = before.status === 'running' || before.status === 'stopping'
+      if (live) killedByModel.add(id)
+      let result: 'requested' | 'already-finished'
+      try {
+        result = await jobs.kill(id, exec.agent?.id, args.reason)
+      } catch (error: unknown) {
+        killedByModel.delete(id)
+        throw error
+      }
       // The model's own kill is its delivery: the settlement notice would only
       // repeat what this tool result already said.
-      if (result === 'requested') killedByModel.add(id)
+      if (result !== 'requested') killedByModel.delete(id)
       // A projection describes current state without consuming pending output.
       const job = publicJob(jobs.get(id, exec.agent?.id))
-      return Promise.resolve({
+      return {
         outcome: result === 'already-finished' ? 'already-finished' as const : 'cancellation-requested' as const,
         job,
-      })
+      }
     },
     presentCall: args => presentJobCall(`Kill background job ${args.job_id}`, 'execute', args.job_id),
   }))

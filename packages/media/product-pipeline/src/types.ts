@@ -7,12 +7,16 @@
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 
 /** Opaque identity of one product-set job. */
 export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
 
 /** Deliverable branches selected by the operator. */
-export type ProductPipelineRange = 'main-sku' | 'images' | 'all'
+export type ProductPipelineRange = 'main' | 'sku' | 'main-sku' | 'images' | 'all'
+
+/** Main-image renderer selected before a task is admitted. */
+export type ProductMainBackend = 'cloud' | 'comfyui'
 
 /** Operator-confirmed product facts; empty strings omit rows from the parameter page. */
 export interface ProductParameters {
@@ -126,6 +130,8 @@ export type ProductPipelineListTemplatesResult =
 
 /** Start one product-set run in a live Session. */
 export interface ProductPipelineStartRequest {
+  /** Overrides the deployment main renderer; omitted resolves once at admission. */
+  readonly mainBackend?: ProductMainBackend
   /** Immutable facts for this run; omitted skips user-filled parameter pages. */
   readonly parameters?: ProductParameters
   /** Omitted preserves legacy branch and retry selection. */
@@ -176,8 +182,15 @@ export interface ProductPipelineInvalidRequest {
   readonly message: string
 }
 
+/** Admission persisted an identity but its final acknowledgement was interrupted. */
+export interface ProductPipelineAdmissionUnknown {
+  readonly code: 'admission-outcome-unknown'
+  readonly jobId: ProductPipelineJobId
+  readonly message: string
+}
+
 /** Stable business failures returned by the product-pipeline Remote. */
-export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest
+export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown
 
 /** Successful public operation result. */
 export interface ProductPipelineSuccess<T> {
@@ -194,7 +207,7 @@ export interface ProductPipelineRejected<E extends ProductPipelineFailure> {
 /** Result returned by the `start` Remote operation. */
 export type ProductPipelineStartResult =
   | ProductPipelineSuccess<ProductPipelineStartValue>
-  | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>
+  | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown>
 
 /** Result returned by the `cancel` Remote operation. */
 export type ProductPipelineCancelResult =
@@ -245,6 +258,10 @@ export interface ProductPipelineUploadCapability {
 
 /** Delivery features the panel offers for this Host. */
 export interface ProductPipelineCapabilities {
+  /** Deployment-resolved default renderer for newly admitted main jobs. */
+  readonly mainBackend: ProductMainBackend
+  /** Model used by new cloud main jobs, displayed before submission. */
+  readonly cloudMainModel: string
   /** Upload controls, or null when originals come from the configured source drive. */
   readonly upload: ProductPipelineUploadCapability | null
   /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
@@ -301,11 +318,52 @@ export interface ProductPipelineJobEndEventData extends ProductPipelineJobStartE
   readonly error?: string
 }
 
+/** One recorded vendor input, committed before classification or generation. */
+export interface ProductPipelineCloudInputEventData {
+  readonly jobId: ProductPipelineJobId
+  readonly stem: string
+  readonly sourceHash: string
+  readonly referenceImage: ImageAttachmentRef
+  readonly kind: 'classification' | 'generation'
+  readonly model: string
+  readonly prompt: string
+}
+
+/** Exact classified cloud plan before new vendor submissions. */
+export interface ProductPipelineMainPlanEventData {
+  readonly jobId: ProductPipelineJobId
+  readonly eligible: number
+  readonly pending: number
+  readonly model: string
+  readonly sourceStems: readonly string[]
+}
+
+/** Independent branch settlement without changing historical job-end interpretation. */
+export interface ProductPipelineJobSettledEventData {
+  readonly jobId: ProductPipelineJobId
+  readonly relativePath: string
+  readonly overall: 'succeeded' | 'partial-success' | 'failed' | 'cancelled'
+  readonly mainBackend: ProductMainBackend
+  readonly branches: readonly {
+    readonly branch: 'main' | 'sku' | 'images'
+    readonly status: 'succeeded' | 'failed' | 'not-selected'
+    readonly failedSources: readonly string[]
+  }[]
+  readonly publishedFiles: readonly string[]
+  readonly error: string | null
+}
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /** Opens one product-set background job. @param data - job identity and request echo. */
     'productPipeline/job-start': ProductPipelineJobStartEventData
     /** Closes one product-set background job. @param data - request echo and terminal summary. */
     'productPipeline/job-end': ProductPipelineJobEndEventData
+    /** Records actual model inputs. @param data - source attachment and complete prompt. */
+    'productPipeline/cloud-input': ProductPipelineCloudInputEventData
+    /** Records cloud count and model admission. @param data - new and recoverable source slots. */
+    'productPipeline/main-plan': ProductPipelineMainPlanEventData
+    /** Records independent deliverable outcomes. @param data - branch states and published files. */
+    'productPipeline/job-settled': ProductPipelineJobSettledEventData
   }
 }

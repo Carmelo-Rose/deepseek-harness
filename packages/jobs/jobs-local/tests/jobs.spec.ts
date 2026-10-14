@@ -329,17 +329,17 @@ describe('LocalJobRegistry reads and settlement', () => {
     p.job().append('first', { channel: 'stdout' })
     p.job().append('err', { channel: 'stderr' })
 
-    const first = jobs.read(id)
+    const first = (await jobs.read(id))
     expect(first.chunks).toEqual([{ at: 0, text: 'first', channel: 'stdout' }, { at: 5, text: 'err', channel: 'stderr' }])
     expect(first.lossy).toBe(false)
     expect(first.result).toBeUndefined()
     expect(first.job).toMatchObject({ status: 'running', output: { total: 8, earliest: 0 } })
-    expect(jobs.read(id).chunks).toEqual([])
+    expect((await jobs.read(id)).chunks).toEqual([])
 
     // A non-consuming read from the head sees everything again, and leaves the cursor alone.
     expect(jobs.readAt(id, 0).chunks).toHaveLength(2)
     p.job().append('rest')
-    expect(jobs.read(id).chunks).toEqual([{ at: 8, text: 'rest' }])
+    expect((await jobs.read(id)).chunks).toEqual([{ at: 8, text: 'rest' }])
   })
 
   it('hands the producer result out once, on the first read after settlement', async () => {
@@ -347,15 +347,15 @@ describe('LocalJobRegistry reads and settlement', () => {
     const p = producer({ kind: 'test-task', label: 'research job' })
     const id = ctx.jobs.start(p.spec)
     const jobs = ctx.jobs
-    expect(jobs.read(id)).toMatchObject({ chunks: [], job: { status: 'running' } })
+    expect((await jobs.read(id))).toMatchObject({ chunks: [], job: { status: 'running' } })
 
     p.settle({ status: 'completed', result: 'final answer' })
     await tick()
-    const read = jobs.read(id)
+    const read = (await jobs.read(id))
     expect(read.result).toBe('final answer')
     expect(read.job).toMatchObject({ status: 'completed' })
     expect(read.job.finishedAt).toBeTypeOf('number')
-    expect(jobs.read(id).result).toBeUndefined()
+    expect((await jobs.read(id)).result).toBeUndefined()
   })
 
   it('a settled job without a result reads as empty', async () => {
@@ -364,7 +364,7 @@ describe('LocalJobRegistry reads and settlement', () => {
     const id = ctx.jobs.start(p.spec)
     p.settle({ status: 'failed', detail: 'max-tokens' })
     await tick()
-    expect(ctx.jobs.read(id)).toMatchObject({ chunks: [], job: { status: 'failed', detail: 'max-tokens' } })
+    expect((await ctx.jobs.read(id))).toMatchObject({ chunks: [], job: { status: 'failed', detail: 'max-tokens' } })
   })
 
   it('projects a producer-owned model output limit into views', async () => {
@@ -372,7 +372,7 @@ describe('LocalJobRegistry reads and settlement', () => {
     const p = producer({ outputLimitBytes: 64 })
     const id = ctx.jobs.start(p.spec)
     expect(ctx.jobs.get(id)).toMatchObject({ outputLimitBytes: 64 })
-    expect(ctx.jobs.read(id).job).toMatchObject({ outputLimitBytes: 64 })
+    expect((await ctx.jobs.read(id)).job).toMatchObject({ outputLimitBytes: 64 })
   })
 
   it('throws for unknown job ids', async () => {
@@ -452,11 +452,11 @@ describe('LocalJobRegistry.kill', () => {
     const ctx = await harness()
     const killed = producer()
     const killedId = ctx.jobs.start(killed.spec)
-    ctx.jobs.kill(killedId, undefined, 'cancelled by the user')
+    void ctx.jobs.kill(killedId, undefined, 'cancelled by the user')
     killed.settle({ status: 'killed' })
     const outran = producer()
     const outranId = ctx.jobs.start(outran.spec)
-    ctx.jobs.kill(outranId, undefined, 'too late')
+    void ctx.jobs.kill(outranId, undefined, 'too late')
     outran.settle({ status: 'completed', detail: 'exit code: 0' })
     await tick()
     expect(ctx.jobs.get(killedId).detail).toBe('cancelled by the user')
@@ -659,7 +659,7 @@ describe('LocalJobRegistry.remove', () => {
     const id = ctx.jobs.start(p.spec)
     p.settle({ status: 'completed', detail: 'exit code: 0' })
     await tick()
-    ctx.jobs.remove(id)
+    void ctx.jobs.remove(id)
     expect(ctx.jobs.list()).toEqual([])
     expect(() => ctx.jobs.get(id)).toThrow(`unknown job ${id}`)
     expect(seen).toMatchObject([{ type: 'removed', job: { id, status: 'completed', detail: 'exit code: 0' } }])
@@ -670,12 +670,12 @@ describe('LocalJobRegistry.remove', () => {
     const owner = await liveAgent(ctx, 'owner')
     const p = producer({ owner })
     const id = ctx.jobs.start(p.spec)
-    expect(() => { ctx.jobs.remove(id, owner.id) }).toThrow(`job ${id} is still running`)
-    expect(() => { ctx.jobs.remove(id) }).toThrow('belongs to another session')
-    expect(() => { ctx.jobs.remove(JobId('bash-99'), owner.id) }).toThrow('unknown job bash-99')
+    expect(() => { void ctx.jobs.remove(id, owner.id) }).toThrow(`job ${id} is still running`)
+    expect(() => { void ctx.jobs.remove(id) }).toThrow('belongs to another session')
+    expect(() => { void ctx.jobs.remove(JobId('bash-99'), owner.id) }).toThrow('unknown job bash-99')
     p.settle({ status: 'completed' })
     await tick()
-    ctx.jobs.remove(id, owner.id)
+    void ctx.jobs.remove(id, owner.id)
     expect(ctx.jobs.list(owner.id)).toEqual([])
   })
 })
@@ -690,8 +690,8 @@ describe('LocalJobRegistry owner isolation', () => {
     const open = ctx.jobs.start(producer().spec)
 
     // The owner and the unowned job are reachable.
-    expect(ctx.jobs.read(owned, owner.id).job.id).toBe(owned)
-    expect(ctx.jobs.read(open, other.id).job.id).toBe(open)
+    expect((await ctx.jobs.read(owned, owner.id)).job.id).toBe(owned)
+    expect((await ctx.jobs.read(open, other.id)).job.id).toBe(open)
 
     // A different session and an anonymous caller are rejected.
     const foreign = ctx.jobs
@@ -1328,7 +1328,7 @@ describe('LocalJobRegistry output ring', () => {
     // A reader at the retained boundary is not lossy.
     expect(ctx.jobs.readAt(id, 4).lossy).toBe(false)
     // The model cursor is subject to the same eviction.
-    expect(ctx.jobs.read(id).lossy).toBe(true)
+    expect((await ctx.jobs.read(id)).lossy).toBe(true)
   })
 
   it('settlement keeps the unconsumed stream for the model; the terminal read trims to the settled cap, ends the stream, and later writes drop', async () => {
@@ -1347,7 +1347,7 @@ describe('LocalJobRegistry output ring', () => {
     // cap retained, and observers see the same bytes.
     expect(ctx.jobs.get(id)).toMatchObject({ status: 'completed', detail: 'exit code: 0', output: { total: 8, earliest: 0 } })
     expect(ctx.jobs.readAt(id, 0)).toMatchObject({ lossy: false, chunks: [{ at: 0, text: 'abcdefgh' }] })
-    expect(ctx.jobs.read(id)).toMatchObject({ lossy: false, chunks: [{ at: 0, text: 'abcdefgh' }] })
+    expect((await ctx.jobs.read(id))).toMatchObject({ lossy: false, chunks: [{ at: 0, text: 'abcdefgh' }] })
     // The terminal read consumed the stream: retention drops to the settled cap.
     expect(ctx.jobs.get(id).output).toEqual({ total: 8, earliest: 4 })
     const read = ctx.jobs.readAt(id, 0)
@@ -1369,12 +1369,12 @@ describe('LocalJobRegistry output ring', () => {
     const p = producer()
     const id = ctx.jobs.start(p.spec)
     p.job().append('abcdefgh')
-    expect(ctx.jobs.read(id).chunks).toEqual([{ at: 0, text: 'abcdefgh' }])
+    expect((await ctx.jobs.read(id)).chunks).toEqual([{ at: 0, text: 'abcdefgh' }])
     p.settle({ status: 'completed' })
     await tick()
     expect(ctx.jobs.get(id).output).toEqual({ total: 8, earliest: 4 })
     // The cursor sits at the end: nothing new, and nothing lost behind it.
-    expect(ctx.jobs.read(id)).toMatchObject({ chunks: [], lossy: false })
+    expect((await ctx.jobs.read(id))).toMatchObject({ chunks: [], lossy: false })
   })
 
   it('settlement clears the progress line; the terminal detail is the outcome alone', async () => {

@@ -248,7 +248,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBeUndefined()
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('无同款 1')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('无同款 1')
   })
 
   it('screens a catalog and direct product in one background job', async () => {
@@ -263,7 +263,7 @@ describe('dewu_sourcing_run execute', () => {
     const value = call.value as { jobId: string }
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('本次列出 2 个')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('本次列出 2 个')
   })
 
   it('stringifies a non-Error job failure', async () => {
@@ -289,7 +289,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBe('partial-success')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('筛选异常 1')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('筛选异常 1')
   })
 
   it('marks the job failed when the catalog CLI rejects the whole batch', async () => {
@@ -300,7 +300,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('failed')
     expect(settled.detail).toContain('滑动验证')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('滑动验证')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('滑动验证')
   })
 
   it('marks the job cancelled when kill aborts a long catalog hold', async () => {
@@ -312,6 +312,6 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('killed')
     expect(settled.detail).toBe('cancelled')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toBe('筛款已取消')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toBe('筛款已取消')
   })
 })

@@ -171,6 +171,9 @@ async function loadComposition(): Promise<Bench> {
           value: { ok: true as const, value: { browseFolders, candidates } },
         })),
         listTemplates: vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } })),
+        capabilities: vi.fn(async () => ({ ok: true, value: {
+          mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', upload: null, downloadRoute: 'api/product-pipeline/download',
+        } })),
         start: starts,
       })
       ctx.provide('sessions', {})
@@ -234,7 +237,11 @@ afterEach(async () => {
 })
 
 describe('real Loader composition', () => {
-  it('loads the UI contribution and writes a selected folder only to the composer draft', async () => {
+  it.each([
+    { range: 'main-sku', label: '主图＋SKU' },
+    { range: 'main', label: '仅主图' },
+    { range: 'sku', label: '仅SKU' },
+  ] as const)('loads the UI and writes $range to the composer without a detail template', async ({ range, label }) => {
     const { ctx, remote, starts } = await loadComposition()
     const chipEntry = entry(ctx, 'conversation.input.left')
 
@@ -246,14 +253,16 @@ describe('real Loader composition', () => {
     // registration declared; the face it returns stays erased and is checked.
     if (typeof chipEntry.inject !== 'function') throw new Error('expected the chip listing injection')
     const inject = chipEntry.inject as (sessionId: SessionId) => Record<string, unknown>
-    const injected = inject(SESSION)
+    const sessionId = SessionId(`${SESSION}-${range}`)
+    const injected = inject(sessionId)
     if (!isChipInjected(injected)) throw new Error('expected the chip to inject its listing and focus face')
-    const store = createProductPipelineStore().create(SESSION)
+    const store = createProductPipelineStore().create(sessionId)
     const setDraft = vi.fn()
     const submit = vi.fn()
     const Chip = chipEntry.component as typeof ProductPipelineChip
     const props = {
       ...standard,
+      sessionId,
       ...injected,
       useStore: <S,>(select: (state: ReturnType<typeof store.getSnapshot>) => S): S =>
         useSyncExternalStore(fn => store.subscribe(fn), () => select(store.getSnapshot())),
@@ -272,9 +281,12 @@ describe('real Loader composition', () => {
     fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))
     await waitFor(() => { expect(screen.getByRole('radio', { name: /^sku-1/ })).toBeTruthy() })
     fireEvent.click(screen.getByRole('radio', { name: /^sku-1/ }))
+    fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${label}`) }))
+    if (range !== 'sku') expect(await screen.findByText('云端模型：gpt-image-2.5')).toBeTruthy()
+    else expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
 
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：型麦-得物-品牌/【原图】-待制作/sku-1\n生成范围：主图＋SKU（range=main-sku）')
+    expect(setDraft).toHaveBeenCalledWith(`请制作商品套图：型麦-得物-品牌/【原图】-待制作/sku-1\n生成范围：${label}（range=${range}）`)
     expect(submit).not.toHaveBeenCalled()
     expect(starts).not.toHaveBeenCalled()
   })

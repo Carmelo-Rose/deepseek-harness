@@ -5,6 +5,7 @@
 
 import { Buffer } from 'node:buffer'
 import sharp from 'sharp'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { RelativeBox } from './classify.ts'
 
 const DELIVERABLE_ALPHA_FLOOR = 96
@@ -16,7 +17,7 @@ const SQUARE_SKU_CROP_PADDING = 0.01
 const SQUARE_SKU_FILL_RATIO = 0.94
 
 /**
- * Flatten source pixels onto white using the cutout as alpha. Writes a JPEG master.
+ * Flatten source pixels onto white using the cutout as alpha. Atomically replaces its JPEG master.
  * @param sourcePath - original raster; composition is rejected if the cutout size differs.
  * @param cutout - RGBA cutout or standalone grayscale matte, same pixel size as the source.
  * @param output - JPEG path for the classification-safe master.
@@ -37,12 +38,13 @@ export async function composeWhiteMaster(sourcePath: string, cutout: Buffer, out
       : sharp(cutout).toColorspace('b-w').toBuffer(),
   ])
   const foreground = await sharp(sourceRgb).joinChannel(alpha).png().toBuffer()
-  await sharp({
+  const master = await sharp({
     create: { width: sourceMeta.width, height: sourceMeta.height, channels: 3, background: '#ffffff' },
   })
     .composite([{ input: foreground, left: 0, top: 0 }])
     .jpeg({ quality: 100, chromaSubsampling: '4:4:4' })
-    .toFile(output)
+    .toBuffer()
+  await writeFileAtomic(output, master, { mode: 0o644 })
   return foreground
 }
 

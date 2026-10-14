@@ -295,7 +295,7 @@ describe('foreground commands as jobs (pwsh)', () => {
     const job = jobs.list()[0]
     expect(job).toMatchObject({ id: 'pwsh-1', kind: 'pwsh', status: 'running' })
     // The hand-over was one consuming read: the next read repeats nothing.
-    expect(jobs.read(job!.id).chunks).toEqual([])
+    expect((await jobs.read(job!.id)).chunks).toEqual([])
     scripted.finish()
     await until(() => jobs.get(job!.id).status === 'completed' ? true : undefined)
   })
