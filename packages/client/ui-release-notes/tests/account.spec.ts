@@ -27,20 +27,33 @@ it('uses the gateway login and falls back to the browser when the page has no ac
   expect(await readAccountScope(fetchImpl, signal)).toEqual({ kind: 'account', name: 'ada' })
   const browserCases = [
     json({ name: 'ada' }, 404, 'application/json'),
-    json({ name: 'ada' }, 200, 'text/plain'),
-    json({ name: 'ada' }, 200),
-    json({ name: '  ' }, 200, 'application/json'),
-    json({ name: 1 }, 200, 'application/json'),
-    json(1, 200, 'application/json'),
-    json(['ada'], 200, 'application/json'),
-    json(null, 200, 'application/json'),
-    json({}, 200, 'application/json'),
   ]
   for (const response of browserCases) {
     expect(await readAccountScope((async () => response) as typeof fetch, signal)).toEqual({ kind: 'browser' })
   }
   await expect(readAccountScope((async () => json({}, 503)) as typeof fetch, signal)).rejects.toThrow('gateway account lookup failed (503)')
   await expect(readAccountScope((async () => { throw new Error('offline') }) as typeof fetch, signal)).rejects.toThrow('offline')
+})
+
+it('does not assign a browser scope to an invalid successful gateway response', async () => {
+  const invalidResponses = [
+    () => new Response('<html>fallback</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+    () => json({ name: 'ada' }),
+    () => json({ name: '  ' }, 200, 'application/json'),
+    () => json({ name: 1 }, 200, 'application/json'),
+    () => json(1, 200, 'application/json'),
+    () => json(['ada'], 200, 'application/json'),
+    () => json(null, 200, 'application/json'),
+    () => json({}, 200, 'application/json'),
+  ]
+  const storage = memory()
+  writeSeen(storage, { kind: 'account', name: 'ada' }, '2026-10-14')
+  for (const response of invalidResponses) {
+    await expect(readAccountScope((async () => response()) as typeof fetch, signal)).rejects.toThrow('invalid gateway account response')
+    await expect(decideReleasePrompt((async () => response()) as typeof fetch, signal, '2026-10-14', storage)).resolves.toBeUndefined()
+    expect(storage.length).toBe(1)
+    expect(storage.getItem('dsh.release-notes.seen.v1')).toBeNull()
+  }
 })
 
 it('opens only an unseen latest note and ignores an aborted lookup', async () => {

@@ -110,8 +110,12 @@ it('shows the bundled note once for each browser and gateway account', async () 
   expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-14')
 })
 
-it('keeps history available without recording a scope when gateway lookup fails', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }))
+it.each([
+  ['gateway error', () => new Response(null, { status: 503 })],
+  ['HTML fallback', () => new Response('<html>fallback</html>', { status: 200, headers: { 'content-type': 'text/html' } })],
+  ['missing login', () => Response.json({ displayName: 'Ada' })],
+])('keeps history available without recording a scope for %s', async (_reason, response) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response())
   await mounted(true)
   await act(async () => { await Promise.resolve() })
   expect(screen.queryByRole('dialog')).toBeNull()

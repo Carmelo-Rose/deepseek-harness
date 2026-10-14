@@ -31,18 +31,18 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
  * Read the signed-in gateway account.
  * @param fetchImpl - page fetch.
  * @param signal - abort signal for this read.
- * @returns the account scope, or browser scope when this page has no gateway account.
- * @throws When the gateway lookup fails rather than showing that no account exists.
+ * @returns the account scope, or browser scope when the gateway route is absent.
+ * @throws When the gateway lookup fails or returns a response without a valid login.
  */
 export async function readAccountScope(fetchImpl: typeof fetch, signal: AbortSignal): Promise<ReleaseNoteScope> {
   const response = await fetchImpl(WHOAMI, { credentials: 'same-origin', cache: 'no-store', signal })
   if (response.status === 404) return { kind: 'browser' }
   if (!response.ok) throw new Error(`release notes: gateway account lookup failed (${response.status})`)
   const type = response.headers.get('content-type') ?? ''
-  if (!type.includes('application/json')) return { kind: 'browser' }
+  if (!type.includes('application/json')) throw new Error('release notes: invalid gateway account response')
   const body: unknown = await response.json()
   const name = readLoginName(body)
-  if (name === undefined) return { kind: 'browser' }
+  if (name === undefined) throw new Error('release notes: invalid gateway account response')
   return { kind: 'account', name }
 }
 
