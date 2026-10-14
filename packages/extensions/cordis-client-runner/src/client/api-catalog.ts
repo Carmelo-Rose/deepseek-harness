@@ -361,7 +361,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void',
-        description: 'Create a fresh Session, or reuse a blank when preparing an explicit draft. A creation the Host refuses is shown through the Workspace notice and leaves the selection as it was.',
+        description: 'Create a fresh Session, or reuse a blank when preparing an explicit draft. Without an available Workspace, an ordinary New Session creates scratch. An implicit choice waits for pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal is shown through the Workspace notice and leaves the selection as it was.',
         parameters: [{ name: 'workspaceId', description: 'explicit target; absent inherits the current or most recent Workspace.' }, { name: 'options', description: 'initial content and the reused blank\'s preset; existing text or attachments are preserved unless clearPreviousDraft is true.' }],
       },
       {
@@ -376,7 +376,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'pickDirectory(): Promise<string | null>',
-        description: 'Open the Host-native directory picker.',
+        description: 'Open the Host-native directory picker; rejects when the composition has no picker Remote.',
         parameters: [],
         returns: 'the selected directory, or null when cancelled.',
       },
@@ -384,13 +384,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>',
         description: 'List one Host directory level.',
         parameters: [{ name: 'path', description: 'directory path; absent selects the Host home.' }, { name: 'signal', description: 'cancellation for a superseded scan.' }],
-        returns: 'directory entries and breadcrumb ancestry.',
+        returns: 'directory entries and breadcrumb ancestry; rejects when the composition has no picker Remote.',
       },
       {
         signature: 'createDirectory(path: string, name: string): Promise<string>',
         description: 'Create a child directory.',
         parameters: [{ name: 'path', description: 'existing parent directory.' }, { name: 'name', description: 'child directory name.' }],
-        returns: 'created absolute path.',
+        returns: 'created absolute path; rejects when the composition has no picker Remote.',
       },
     ],
   },
@@ -413,7 +413,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'delete(workspaceId: WorkspaceId): Promise<void>',
-        description: 'Delete a Workspace registration without deleting Sessions or files.',
+        description: 'Remove a Workspace through the Host deployment\'s deletion policy.',
         parameters: [{ name: 'workspaceId', description: 'target Workspace.' }],
       },
       {
@@ -657,7 +657,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ISession',
-    declaration: 'export interface ISession {\n    readonly sessionId: SessionId;\n    readonly projections: ProjectionsFace;\n    beginSubmission(input: BeginSubmissionInput): SubmissionHandle;\n    prompt(content: PromptContentPart[], mode: \'queue\' | \'steer\', signal?: AbortSignal, requestId?: SessionRequestId): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    readAttachment(attachmentId: AttachmentIdType): Promise<RemoteResult<{\n        attachment: ImageAttachmentRef;\n        data: Uint8Array;\n    }>>;\n    updateQueue(itemId: MessageId, action: QueueAction): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    cancel(): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    rename(title: string): Promise<RemoteResult<{\n        title: string;\n        seq: SessionSeq;\n    }>>;\n    loadOlder(): Promise<void>;\n    loadThrough(seq: SessionSeq): Promise<void>;\n    command(line: string): Promise<RemoteResult<{\n        matched: boolean;\n    }>>;\n}',
+    declaration: 'export interface ISession {\n    readonly sessionId: SessionId;\n    readonly projections: ProjectionsFace;\n    beginSubmission(input: BeginSubmissionInput): SubmissionHandle;\n    prompt(content: PromptContentPart[], mode: \'queue\' | \'steer\', signal?: AbortSignal, requestId?: SessionRequestId, toolFeature?: string): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    engage(): void;\n    readAttachment(attachmentId: AttachmentIdType, variant: ImageDisplayVariant): Promise<RemoteResult<{\n        attachment: ImageAttachmentRef;\n        mediaType: ImageMediaType;\n        data: Uint8Array<ArrayBuffer>;\n    }>>;\n    updateQueue(itemId: MessageId, action: QueueAction): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    cancel(): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    rename(title: string): Promise<RemoteResult<{\n        title: string;\n        seq: SessionSeq;\n    }>>;\n    loadOlder(): Promise<void>;\n    loadThrough(seq: SessionSeq): Promise<void>;\n    command(line: string): Promise<RemoteResult<{\n        matched: boolean;\n    }>>;\n}',
   },
   {
     name: 'ISessions',

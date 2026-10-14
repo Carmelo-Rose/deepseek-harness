@@ -69,14 +69,18 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-agent-preset` | no | Agent-preset surfaces: the default for later sessions, this session's seat, and the composition editor |
 | `@deepseek-ai/dsh-client-ui-approval` | no | Approval composer takeover over the scoped Remote Event waterfall |
 | `@deepseek-ai/dsh-client-ui-attachment` | no | Dynamic attachment presentation plugin for conversation input, message-image, and trajectory image slots |
-| `@deepseek-ai/dsh-client-ui-brand-official` | no | Official DeepSeek Harness brand occupants for the Web client's sidebar slots |
+| `@deepseek-ai/dsh-client-ui-brand-official` | no | Official Baoluo Harness brand occupants for the Web client's sidebar and conversation Hero slots |
 | `@deepseek-ai/dsh-client-ui-chat` | no | Chat Conversation target, node definitions, renderers, and details surface |
 | `@deepseek-ai/dsh-client-ui-commands` | no | Client command surface: global directory cache, '/' source, three command UI kinds, popupSelect registry |
 | `@deepseek-ai/dsh-client-ui-conversation` | no | Target-neutral Conversation assembly, shell, composer, queue, and view navigation |
 | `@deepseek-ai/dsh-client-ui-deliverables` | no | Changed-files card with per-file comparison tabs, delivery cards, and clickable final-response file references for Web |
 | `@deepseek-ai/dsh-client-ui-directory-picker-browse` | no | In-app directory browsing surface: the workspace directory-flow owner rendering the host's listing and creation primitives |
 | `@deepseek-ai/dsh-client-ui-directory-picker-native` | no | Native directory-picker surface: the renderless workspace directory-flow occupant driving the local Desktop or Host OS chooser |
+| `@deepseek-ai/dsh-client-ui-feature-request` | yes | Authenticated hosted Web feature requests submitted directly to the project GitHub Issues |
+| `@deepseek-ai/dsh-client-ui-gateway-account` | no | Gateway account launcher in the sidebar's Settings seat: the signed-in person as an initial avatar, the Settings opener, the admin console link for administrators, and sign out |
+| `@deepseek-ai/dsh-client-ui-generate-video` | no | Video generation composer, reverse-prompt handoff, and durable playback and download cards |
 | `@deepseek-ai/dsh-client-ui-goal` | no | Session goal surface: GoalBar docked above the composer, read from the goal session projection |
+| `@deepseek-ai/dsh-client-ui-image2` | no | Image2 surface: the generate_image gallery toolview plus the dedicated image-generation composer mode |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | no | Input trigger pipeline: '/' and '@' detection, candidate menu, pick routing to registered sources |
 | `@deepseek-ai/dsh-client-ui-jobs` | no | Session-header background-job list with on-demand streaming record panels |
 | `@deepseek-ai/dsh-client-ui-layout` | no | Shell plugin: three-column AppFrame with drag handles, ctx.layout viewing-state service (navigation + panels) |
@@ -87,6 +91,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-plan` | no | Plan mode controls, persistent transcript plan cards, and sidebar Markdown previews |
 | `@deepseek-ai/dsh-client-ui-plugin-manager` | yes | Plugin management for the dsh web client: the sidebar Plugins panel installs, enables, disables, retries, and composes installed plugin packages |
 | `@deepseek-ai/dsh-client-ui-reference` | no | Unified Web @file and @session reference source |
+| `@deepseek-ai/dsh-client-ui-release-notes` | no | Confirmed release notes: a first-open dialog for the latest version and a General settings changelog |
 | `@deepseek-ai/dsh-client-ui-renderer` | no | Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root |
 | `@deepseek-ai/dsh-client-ui-schedule` | no | Host task management page and Session reminder catalog |
 | `@deepseek-ai/dsh-client-ui-secret-mask` | no | Web display masking for recognized credentials in sent user text |
@@ -117,6 +122,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-user-questions` | no | Web ask_user_question composer takeover and plan-review presentation UI |
 | `@deepseek-ai/dsh-client-ui-workflow-run` | no | Durable workflow-run Conversation Node and nested member disclosure for dsh web |
 | `@deepseek-ai/dsh-client-ui-workspace` | no | Workspace picker plugin: one WorkspacePicker registered into the sidebar and empty-state workspace slots |
+| `@deepseek-ai/dsh-client-ui-workspace-managed` | no | Managed Workspace add-flow UI for creating, adopting, or continuing with a scratch Session |
 
 ## compaction
 
@@ -195,14 +201,22 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@deepseek-ai/dsh-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
+| `@deepseek-ai/dsh-experimental-feedback-ledger` | yes | Host-side local ledger of message ratings and session feedback, with the rated exchange attached, for deployment-owned review and export |
 | `@deepseek-ai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
+| `@deepseek-ai/dsh-experimental-luopan-report` | yes | Host-side luopan report delivery: folds a frozen collector batch into the tenant's daily report Session and answers the gateway with the report coordinates, without any model run |
 | `@deepseek-ai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the DeepSeek Harness PTC execution seam |
 | `@deepseek-ai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
 | `@deepseek-ai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@deepseek-ai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
 | `@deepseek-ai/dsh-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
+| `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | yes | Model-facing dewu_image_search tool driving the external dewu-bridge CLI over a USB-tethered phone |
+| `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | yes | Model-facing 1688 catalog + Dewu sourcing tools that batch-screen supplier offers for Dewu duplicates |
+| `@deepseek-ai/dsh-experimental-tool-luopan` | yes | Model-facing luopan_runs / luopan_events / luopan_product tools reading the external luopan compass.db rank-monitor database |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | no | Model tool that creates and enters a new Git worktree |
 | `@deepseek-ai/dsh-experimental-translator` | yes | Machine translation with reusable Session results |
+| `@deepseek-ai/dsh-experimental-ui-dewu-sourcing` | no | Web composer entry for mixed 1688 catalog and product-link Dewu sourcing |
+| `@deepseek-ai/dsh-experimental-ui-luopan-report` | no | Luopan daily report cards, paged sidebar reports, and report links |
+| `@deepseek-ai/dsh-experimental-ui-tool-luopan` | no | Web list cards for luopan_events and luopan_board: per-row thumbnail plus current, previous, and rank-delta columns |
 | `@deepseek-ai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@deepseek-ai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the DeepSeek Harness interception seams |
 | `@deepseek-ai/dsh-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the DeepSeek Harness interception seams |
@@ -254,6 +268,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-intent-clarification-prompt` | no | Intent-clarification prompt plugin: system guidance to ask before acting when user intent is insufficient |
 | `@deepseek-ai/dsh-repeat-tool-reminder` | yes | Repeat-tool-call guard plugin: advisory reminders when an agent loops on identical tool calls |
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | no | Tool-call timeout policy: a tools/execute wrapper that arms a per-tool deadline on exec.signal and returns TOOL_TIMEOUT when it wins |
 
@@ -275,6 +290,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@deepseek-ai/dsh-commands` | no | Plugin-owned human command registry for DeepSeek Harness UIs |
+| `@deepseek-ai/dsh-entitlement-policy` | yes | Per-tenant option entitlements and daily usage quotas: the narrowed value vocabularies a composition permits, shared by every consumer that offers a paid choice |
 | `@deepseek-ai/dsh-permission-presets` | yes | User-facing permission presets (ctx.permissionPresets) for the DeepSeek Harness: one product-level Permissions select bundling the sandbox-mode and approval-policy knobs, written through to their own session events |
 | `@deepseek-ai/dsh-tool-ask-user` | yes | Model-facing ask_user_question tool over the ctx.userQuestions seam |
 | `@deepseek-ai/dsh-user-approval` | yes | User-approval seam (ctx.approval) for the DeepSeek Harness: one-shot permission decisions dispatched to composed answerers over the approval/request waterfall, fail-closed by default |
@@ -314,6 +330,30 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@deepseek-ai/dsh-mcp-client` | yes | MCP client bridge: connects to MCP servers and registers their tools on ctx.tools |
 | `@deepseek-ai/dsh-mcp-resources` | no | Scoped MCP resource discovery and reading through shared model tools |
+
+## media
+
+| Package | Config | Description |
+|---|---|---|
+| `@deepseek-ai/dsh-grsai-model-status` | yes | Scheduled Grsai image-model maintenance announcements and generation admission |
+| `@deepseek-ai/dsh-image-generation` | yes | Image-generation kernel over the MONO_IMAGE HTTP vendor: parallel variants, polling, retries, soft cancel, and attachment persistence |
+| `@deepseek-ai/dsh-image2-mode` | no | Image2 composer-mode Host Remote: generate/regenerate over the shared kernel, collage panel splitting, ignorable session job events, workspace-level history, and saved inspiration templates |
+| `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |
+| `@deepseek-ai/dsh-media-upload-tos` | yes | Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL |
+| `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for product-set cutout, WhiteField main/SKU, paid detail slots, layouts, and publish |
+| `@deepseek-ai/dsh-script-cut` | yes | Local script-based action selection, persistent cut versions and review media |
+| `@deepseek-ai/dsh-tool-generate-image` | yes | Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor |
+| `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |
+| `@deepseek-ai/dsh-tool-image-to-prompt` | yes | Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API |
+| `@deepseek-ai/dsh-tool-product-pipeline` | yes | Model-facing product_set tool over ctx.productPipeline |
+| `@deepseek-ai/dsh-tool-script-cut` | no | Select source actions against a script or trim pauses and retakes from spoken video |
+| `@deepseek-ai/dsh-tool-video-to-prompt` | yes | Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API |
+| `@deepseek-ai/dsh-ui-image-to-prompt` | no | Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool |
+| `@deepseek-ai/dsh-ui-product-pipeline` | no | Web conversation entry for product-set background jobs |
+| `@deepseek-ai/dsh-ui-script-cut` | no | Script-cut intake, trim result card and native review |
+| `@deepseek-ai/dsh-ui-video-to-prompt` | no | Web composer chip that prepares a reverse-video request for the video_to_prompt tool |
+| `@deepseek-ai/dsh-video-resolve` | no | Service Definition for the video-resolution capability seam: share-page URLs to downloadable video bytes |
+| `@deepseek-ai/dsh-video-resolve-douyin` | yes | Douyin provider for the video-resolution seam: drives a real browser to the share page and downloads its best video source |
 
 ## plan
 
@@ -507,4 +547,5 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-managed-workspaces-local` | yes | Local-filesystem provider for tenant-owned managed workspaces, scratch directories, and retirement journals |
 | `@deepseek-ai/dsh-workspace` | no | Workspace entity registry (ctx.workspaceRegistry): durable workspace records with validated session attachment over the domain data form for the DeepSeek Harness |
