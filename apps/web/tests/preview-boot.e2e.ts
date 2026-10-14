@@ -303,6 +303,13 @@ async function bootPreview(origin: string, browser: Browser): Promise<void> {
       await captureStableAria(page, '[data-preview-source-card]', '/__preview_no_workspace__'),
       SNAPSHOT_MODE,
     )
+    expect(await page.evaluate(() => {
+      const button = document.querySelector('[data-preview-source-submit]')
+      if (!(button instanceof HTMLButtonElement)) return false
+      const bounds = button.getBoundingClientRect()
+      return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
+        ?.closest('[data-preview-source-submit]') === button
+    })).toBe(true)
     await page.getByRole('button', { name: 'Start Preview' }).click()
     await page.getByText('Loading plugins…', { exact: true }).waitFor({ timeout: 10_000 })
     const bootLine = await within(treeActive, BOOT_TIMEOUT_MS, `preview boot: the worker never reported "${TREE_ACTIVE}"`)

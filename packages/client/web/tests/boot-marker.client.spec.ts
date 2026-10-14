@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   BOOT_LANG_SCRIPT, BOOT_MARKER_STYLE, bootMarkerMarkup, ensureBootMarkerStyle,
 } from '../src/boot-marker.ts'
 import { en, zh } from '../src/locales/boot.ts'
 
-const INDEX = new URL('../../../../apps/web/index.html', import.meta.url)
+const INDEX = resolve(process.cwd(), 'apps/web/index.html')
 
 describe('boot marker', () => {
   it('keeps the SpinKit three-bounce spec and the MIT notice', () => {
