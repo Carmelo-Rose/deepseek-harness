@@ -8,7 +8,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
-import { resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -20,7 +20,7 @@ import {
 } from './constants.ts'
 import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
-  isImage2SelectionPermitted,
+  image2SelectPermittedModel, isImage2SelectionPermitted,
 } from './entitlements.ts'
 import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
@@ -125,7 +125,8 @@ export function Image2Chip({
   const focusedId = useToolFocus(id => id)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
-  const model = useStore(s => s.model)
+  const storedModel = useStore(s => s.model)
+  const model = image2SelectionForNewRun(storedModel)
   const vendorStatus = useModelStatus(snapshot => snapshot)
   const storedIncludeReferenceModels = useStore(s => s.includeReferenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
@@ -148,7 +149,9 @@ export function Image2Chip({
   // cannot see, and bumping the persist key would reset every account's
   // preference to fix a few.
   useEffect(() => {
-    if (!isImage2SelectionPermitted(model, entitlements)) {
+    if (model !== storedModel && isImage2SelectionPermitted(model, entitlements)) {
+      actions.setModel(model)
+    } else if (!isImage2SelectionPermitted(model, entitlements)) {
       const fallback = image2FallbackSelection(entitlements)
       if (fallback !== undefined) actions.setModel(fallback)
     }
@@ -159,7 +162,7 @@ export function Image2Chip({
     }
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
-  }, [model, variants, entitlements, actions, templateId])
+  }, [model, storedModel, variants, entitlements, actions, templateId])
   const saved = useSavedTemplates(state => state)
   const cards = useMemo(
     () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
@@ -406,11 +409,11 @@ export function Image2Chip({
             }
             const sep = id.indexOf(':')
             if (sep === -1) {
-              actions.setModel(image2SelectModel(model, id as Image2ModelChoice))
+              actions.setModel(image2SelectPermittedModel(model, id as Image2ModelChoice, entitlements))
             } else {
               const choice = id.slice(0, sep) as Image2ModelChoice
               const tier = id.slice(sep + 1) as Image2Effort
-              actions.setModel(image2SelectEffort(image2SelectModel(model, choice), tier))
+              actions.setModel(image2SelectEffort(image2SelectPermittedModel(model, choice, entitlements), tier))
             }
             setOpen(null)
           }}

@@ -220,8 +220,8 @@ export interface ImageGenerationRequest {
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
-   * High-definition output size. A standard-quality request omits it, which is
-   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * High-definition output size. Omission selects the vendor default except
+   * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
    * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
    * model's required `WIDTHxHEIGHT` string; every other HD model receives
    * `imageSize` in the body directly.
@@ -278,7 +278,7 @@ export interface ImageGenerationSnapshot {
   /** Model actually sent to the vendor. */
   readonly model: string
   /**
-   * High-definition output size the request carried, echoed for the UI and
+   * Effective high-definition output size, echoed for the UI and
    * history. The vendor body may encode it differently: `gpt-image-2-vip`
    * sends pixel dimensions in `aspectRatio` and no `imageSize`.
    */
@@ -738,7 +738,7 @@ export class ImageGenerationService extends Service {
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
     await this.ctx.waterfall('image-generation/admit', model, baseUrl, async () => {})
-    const imageSize = request.imageSize
+    const imageSize = request.imageSize ?? (model === 'nano-banana-2.1' ? '2K' : undefined)
     const quality = request.quality
     const background = request.background
     const sizing = vendorSizing(model, request.aspectRatio, imageSize)

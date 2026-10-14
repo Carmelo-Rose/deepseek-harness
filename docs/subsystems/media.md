@@ -43,8 +43,8 @@ interface ImageGenerationRequest {
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
   /**
-   * High-definition output size. A standard-quality request omits it, which is
-   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * High-definition output size. Omission selects the vendor default except
+   * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
    * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
    * model's required `WIDTHxHEIGHT` string; every other HD model receives
    * `imageSize` in the body directly.

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
-  isImage2SelectionPermitted,
+  image2SelectPermittedModel, isImage2SelectionPermitted,
 } from '../src/client/entitlements.ts'
 import { IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS } from '../src/client/constants.ts'
@@ -73,7 +73,7 @@ describe('available reference models', () => {
       .toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
   })
 
-  it('requires 4K permission only for the Nano Banana 2 reference', () => {
+  it('requires 4K for Nano Banana 2 and 2K for Nano Banana 2.1 references', () => {
     const entitlements = image2EntitlementsOf({
       'image2.referenceModel': ['nano-banana-2', 'nano-banana-2.1'],
       'image2.hdSize': ['2K'],
@@ -82,6 +82,9 @@ describe('available reference models', () => {
     expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
       'image2.referenceModel': ['nano-banana-2'],
     }))).toEqual(['nano-banana-2'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
+      'image2.referenceModel': ['nano-banana-2.1'], 'image2.hdSize': ['4K'],
+    }))).toEqual([])
   })
 })
 
@@ -122,6 +125,24 @@ describe('clamping a stored selection', () => {
     expect(image2FallbackSelection(entitlements)).toEqual({
       model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high',
     })
+  })
+
+  it('selects an HD model at an allowed size without changing its model entitlement', () => {
+    const fourKOnly = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
+      'image2.hdSize': ['4K'],
+    })
+    expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1', fourKOnly))
+      .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+
+    const twoKAvailable = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
+      'image2.hdSize': ['2K', '4K'],
+    })
+    expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1', twoKAvailable))
+      .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
+    expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' }, 'nano-banana-2.1', twoKAvailable))
+      .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
   })
 
   it('has no fallback when a permitted model has no permitted route', () => {

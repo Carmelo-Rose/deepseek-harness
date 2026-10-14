@@ -824,6 +824,17 @@ describe('imageGeneration progress', () => {
 })
 
 describe('imageGeneration high-definition sizing', () => {
+  it('defaults Nano Banana 2.1 to 2K even when it is the configured model', async () => {
+    await fiber.dispose()
+    fiber = await mount({ model: 'nano-banana-2.1' })
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(requestBody(fetchMock)).toMatchObject({ model: 'nano-banana-2.1', imageSize: '2K' })
+    expect(snapshot.imageSize).toBe('2K')
+  })
+
   it('writes imageSize into the vendor body and records it on the snapshot', async () => {
     const fetchMock = vi.fn(async (input: string | URL) =>
       String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())

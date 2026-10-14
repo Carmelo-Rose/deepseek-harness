@@ -69,6 +69,13 @@ describe('model selection rules', () => {
       .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
+  it('defaults Nano Banana 2.1 to 2K and retains an available 4K selection', () => {
+    expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1'))
+      .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
+    expect(image2SelectModel({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'nano-banana-2.1'))
+      .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+  })
+
   it('toggles one model between standard and HD sizes it accepts', () => {
     const standard = { model: 'gpt-image-2.5', quality: 'standard' } as const
     expect(image2SelectQuality(standard, '4K'))
@@ -108,10 +115,12 @@ describe('model selection rules', () => {
   })
 
   it('sets the effort tier, and treats auto as clearing it', () => {
-    const bare = { model: 'gpt-image-2.5', quality: 'standard' } as const
-    expect(image2SelectEffort(bare, 'max')).toEqual({ model: 'gpt-image-2.5', quality: 'standard', effort: 'max' })
-    expect(image2SelectEffort({ model: 'gpt-image-2.5', quality: 'standard', effort: 'max' }, 'auto'))
-      .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    const bare = { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' } as const
+    expect(image2SelectEffort(bare, 'max'))
+      .toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'max' })
+    expect(image2SelectEffort({ ...bare, effort: 'max' }, 'auto')).toEqual(bare)
+    const standard = { model: 'gpt-image-2.5', quality: 'standard' } as const
+    expect(image2SelectEffort(standard, 'max')).toEqual(standard)
   })
 
   it('carries the effort tier across a switch only to another effort-capable model', () => {

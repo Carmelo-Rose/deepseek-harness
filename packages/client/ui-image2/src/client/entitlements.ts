@@ -20,6 +20,7 @@ import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
   image2WithDefaultEffort,
 } from './constants.ts'
+import { image2SelectModel } from './models.ts'
 
 /**
  * The wire view of the entitlements projection: permitted values per key,
@@ -72,7 +73,7 @@ export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitle
 
 /**
  * Reference models available for the current primary and account. Nano Banana
- * 2 also requires 4K permission, matching the Host's reference-image charges.
+ * 2 requires 4K and 2.1 requires 2K permission, matching the Host's charges.
  * @param primary - the selected primary model.
  * @param entitlements - the permitted option sets.
  * @returns the runnable reference models, in result order.
@@ -83,7 +84,8 @@ export function image2PermittedReferenceChoices(
 ): readonly Image2ReferenceModelChoice[] {
   return image2ReferenceChoices(primary).filter(model =>
     entitlements.referenceModels.includes(model)
-    && (model !== 'nano-banana-2' || entitlements.hdSizes.includes('4K')),
+    && (model !== 'nano-banana-2' || entitlements.hdSizes.includes('4K'))
+    && (model !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')),
   )
 }
 
@@ -98,7 +100,31 @@ export function isImage2SelectionPermitted(
   entitlements: Image2Entitlements,
 ): boolean {
   if (!entitlements.models.includes(selection.model)) return false
+  if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') return false
   return selection.quality !== 'hd' || entitlements.hdSizes.includes(selection.size)
+}
+
+/**
+ * Select a model at a route the current account may run. A model switch may
+ * retain a size that the account cannot use, or default to one it cannot use;
+ * choose that model's first permitted size before falling back to another
+ * permitted model.
+ * @param current - the live selection.
+ * @param model - the requested model.
+ * @param entitlements - the permitted vocabularies.
+ * @returns a permitted selection, or the current selection when none exists.
+ */
+export function image2SelectPermittedModel(
+  current: Image2ModelSelection,
+  model: Image2ModelChoice,
+  entitlements: Image2Entitlements,
+): Image2ModelSelection {
+  if (!entitlements.models.includes(model)) return current
+  const selection = image2SelectModel(current, model)
+  if (isImage2SelectionPermitted(selection, entitlements)) return selection
+  const size = IMAGE2_MODEL_CAPABILITIES[model].hdSizes.find(candidate => entitlements.hdSizes.includes(candidate))
+  if (size !== undefined && selection.quality === 'hd') return { ...selection, size }
+  return image2FallbackSelection(entitlements) ?? current
 }
 
 /**

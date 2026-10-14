@@ -113,14 +113,16 @@ export function image2SelectQuality(
 /**
  * Set the compute-effort tier of the current model. `auto` is the menu's name
  * for "let the vendor decide", so it clears the field rather than storing it.
+ * A tier the current model does not support leaves its selection unchanged.
  * @param current - the live selection.
  * @param tier - the tier the user picked.
- * @returns the same route with its `effort` axis updated.
+ * @returns the route with its supported `effort` tier updated or cleared.
  */
 export function image2SelectEffort(
   current: Image2ModelSelection,
   tier: Image2Effort,
 ): Image2ModelSelection {
+  if (tier !== 'auto' && !IMAGE2_MODEL_EFFORT_TIERS[current.model].includes(tier)) return current
   const { effort: _drop, ...rest } = current
   return tier === 'auto' ? rest : { ...rest, effort: tier }
 }

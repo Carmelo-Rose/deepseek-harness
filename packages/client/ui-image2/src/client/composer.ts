@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
-import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
   Image2SavedTemplateId, Image2VariantCount,
@@ -459,7 +459,7 @@ export function apply(ctx: Context): void {
       sessionId,
       prompt: request.prompt,
       ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
-      model: request.model,
+      model: image2SelectionForNewRun(request.model),
       ...(request.includeReferenceModels ? { includeReferenceModels: true } : {}),
       aspectRatio: request.aspectRatio,
       variants: request.variants,
