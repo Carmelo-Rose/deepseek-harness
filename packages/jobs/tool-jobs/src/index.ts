@@ -1,8 +1,7 @@
 /**
  * Model-facing `job_output`, `job_list`, and `job_kill` tools over
  * `ctx.jobs`. Loading the plugin attaches the controller required by
- * producers. It also delivers completions the model has not already
- * collected to the owning agent: injected into a busy owner's next step, or
+ * producers. It also delivers completions to the owning agent: injected into a busy owner's next step, or
  * opening a turn on an idle one under the default `wakeup` delivery, unbounded
  * unless `maxConsecutiveWakes` caps it per owner.
  * @module @deepseek-ai/dsh-tool-jobs
@@ -11,7 +10,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { boundContextSummary, createUserMessage, freezeMessage, type ContentBlock } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed, MessageId } from '@deepseek-ai/dsh-llm'
 import { TextRetainer } from '@deepseek-ai/dsh-output-retention'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ToolDefinition, ToolExecution } from '@deepseek-ai/dsh-tools'
@@ -21,7 +20,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
-import { completionJobId, completionMessageId, completionNoticeProjection } from './completion.ts'
+import { completionJobId, completionMessageId, completionNoticeProjection, completionDeliveryProjection } from './completion.ts'
 import { publicJob, renderModelDelta, statusLine } from './render.ts'
 import type { PublicJobSnapshot } from './render.ts'
 declare module '@deepseek-ai/dsh-llm' {
@@ -256,7 +255,7 @@ export function apply(ctx: Context, config: Config): void {
     text: 'Track every background job id you start. You are notified in-session when a job finishes — do not busy-poll or sleep on one; keep working on independent steps and do not duplicate a running job\'s work. Before giving a final answer, collect every still-relevant job with job_output (set wait: true only when you are genuinely blocked on it), and job_kill jobs that stopped mattering.',
   })
 
-  // Live jobs whose kill the model itself requested through `job_kill`: that
+  // Local jobs whose kill the model itself requested through `job_kill`: that
   // tool result is the model's delivery, so the settlement notice would only
   // repeat it. A wait needs no entry here — the registry reports a settlement
   // that released a live wait as `awaited`, whichever plugin was waiting.
@@ -302,6 +301,10 @@ export function apply(ctx: Context, config: Config): void {
     if (!deliveryIsActive()) return Promise.resolve()
     return trackDelivery((async () => {
       try {
+        // Session observers cannot append another event until the current commit finishes.
+        await Promise.resolve()
+        if (!deliveryIsActive()) return
+        pruneAdmitted(owner, [completionMessageId(id)])
         const sessions = ctx.get('sessions')
         if (sessions === undefined || !await sessions.flush(owner.session)) {
           throw new Error('completion notice acknowledgement requires an attached Session durability writer')
@@ -314,22 +317,32 @@ export function apply(ctx: Context, config: Config): void {
     })())
   }
   const deliveries = new WeakMap<Agent, Promise<void>>()
+  const pruneAdmitted = (owner: Agent, admitted: readonly MessageId[]) => {
+    for (const message of [...owner.inbox.nextTurn, ...owner.inbox.nextStep]) {
+      if (completionJobId(message) !== undefined && admitted.includes(message.id)) owner.inbox.remove(message.id)
+    }
+  }
   const replayCompletions = async (owner: Agent): Promise<void> => {
     if (!deliveryIsActive()) return
     const pending = ctx.jobs.pendingCompletions(owner.id)
-    if (pending.length === 0) return
     const projections = ctx.get('sessionProjections')
     const admitted = projections?.stateOf(owner.session, 'jobCompletionNotices')
     if (admitted === undefined) {
+      if (pending.length === 0) return
       throw new Error('durable completion delivery requires the session-projection registry and jobCompletionNotices registration')
     }
+    pruneAdmitted(owner, admitted)
     for (const job of pending) {
       if (!deliveryIsActive() || ctx.get('agents')?.get(owner.id) !== owner) return
       const messageId = completionMessageId(job.id)
-      if (admitted.includes(messageId)) {
+      if (projections?.stateOf(owner.session, 'jobCompletionNotices')?.includes(messageId)) {
         await acknowledge(job.id, owner)
-      } else if (![...owner.inbox.nextTurn, ...owner.inbox.nextStep].some(message => message.id === messageId)) {
-        sendCompletion(owner, job, true)
+      } else {
+        const deliveryState = projections?.stateOf(owner.session, 'jobCompletionDelivery')
+        if (deliveryState === undefined) throw new Error('durable completion delivery requires jobCompletionDelivery registration')
+        const queued = [...deliveryState['next-turn'], ...deliveryState['next-step']].some(message => message.id === messageId)
+        const claimed = owner.status !== 'idle' && deliveryState.claimed.includes(messageId)
+        if (!queued && !claimed) sendCompletion(owner, job, true)
       }
     }
   }
@@ -343,6 +356,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   ctx.inject(['sessionProjections'], (projectionCtx) => {
     projectionCtx.sessionProjections.register(completionNoticeProjection)
+    projectionCtx.sessionProjections.register(completionDeliveryProjection)
     for (const owner of ctx.get('agents')?.list() ?? []) void scheduleReplay(owner)
   })
   ctx.on('agent/created', async ({ agent }) => { await scheduleReplay(agent) })
@@ -351,7 +365,9 @@ export function apply(ctx: Context, config: Config): void {
     const id = completionJobId(event.data)
     if (id === undefined || !ctx.jobs.isExternal(id)) return
     const owner = ctx.get('agents')?.get(session.id)
-    if (owner !== undefined) void acknowledge(id, owner)
+    if (owner !== undefined) {
+      void acknowledge(id, owner)
+    }
   })
   for (const owner of ctx.get('agents')?.list() ?? []) void scheduleReplay(owner)
 

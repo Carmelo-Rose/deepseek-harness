@@ -36,6 +36,24 @@ async function setup(withProjection = true) {
 async function registerOwner(ctx: Context, session: Session) {
   const fiber = ctx.plugin(() => {})
   const inbox = createInboxStub()
+  const pending: Record<InboxTarget, UserMessage[]> = { 'next-turn': [], 'next-step': [] }
+  for (const event of session.snapshotEvents()) {
+    if (event.type !== 'agent/inbox/spliced') continue
+    pending[event.data.target].splice(event.data.start, event.data.removedCount ?? 0, ...event.data.inserted)
+  }
+  for (const target of ['next-turn', 'next-step'] as const) {
+    for (const message of pending[target]) inbox.append(target, message)
+  }
+  const remove = inbox.remove.bind(inbox)
+  vi.spyOn(inbox, 'remove').mockImplementation((id) => {
+    for (const [target, messages] of [['next-turn', inbox.nextTurn], ['next-step', inbox.nextStep]] as const) {
+      const index = messages.findIndex(message => message.id === id)
+      if (index < 0) continue
+      session.append('agent/inbox/spliced', { target, start: index, removedCount: 1, inserted: [], outcome: 'canceled' })
+      return remove(id)
+    }
+    return false
+  })
   const sent = vi.fn<(message: UserMessage, target: InboxTarget) => void>((message, target) => {
     session.append('agent/inbox/spliced', { target, start: target === 'next-turn' ? inbox.nextTurn.length : inbox.nextStep.length, inserted: [message] })
     inbox.append(target, message)
@@ -49,7 +67,16 @@ async function registerOwner(ctx: Context, session: Session) {
     runMaintenance: task => task(new AbortController().signal),
   }
   const detach = await ctx.agents.register(agent)
-  return { agent, sent, dispose: async () => { inbox.clear(); await detach(); await fiber.dispose() } }
+  return { agent, sent, dispose: async () => {
+    for (const [target, messages] of [['next-turn', inbox.nextTurn], ['next-step', inbox.nextStep]] as const) {
+      if (messages.length > 0) session.append('agent/inbox/spliced', {
+        target, start: 0, removedCount: messages.length, inserted: [], outcome: 'canceled',
+      })
+    }
+    inbox.clear()
+    await detach()
+    await fiber.dispose()
+  } }
 }
 
 async function loadOwner(ctx: Context, agent: Agent) {
@@ -191,7 +218,7 @@ describe('external job completion delivery', () => {
     const restored = restart.ctx.sessions.create(session.id, { seed: committed, meta: session.header })
     const resumed = await registerOwner(restart.ctx, restored)
     await loadOwner(restart.ctx, resumed.agent)
-    expect(resumed.sent).toHaveBeenCalledTimes(1)
+    expect(resumed.sent).not.toHaveBeenCalled()
     const replayed = resumed.agent.inbox.nextStep[0]!
     expect(replayed.id).toBe(notice.id)
     restored.append('user/message', replayed, { surfaceOp: 'append' })
@@ -223,7 +250,7 @@ describe('external job completion delivery', () => {
     restored.append('user/message', notice, { surfaceOp: 'append' })
     await vi.waitFor(() => { expect(restart.ctx.jobs.pendingCompletions(session.id)).toEqual([]) })
     await loadOwner(restart.ctx, resumed.agent)
-    expect(resumed.sent).toHaveBeenCalledTimes(1)
+    expect(resumed.sent).not.toHaveBeenCalled()
     expect(restored.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : [])).toEqual([completionMessageId(id)])
   })
 
@@ -250,5 +277,6 @@ describe('external job completion delivery', () => {
     expect(completionNoticeProjection.stateVersion).toBe(1)
     await tools.dispose()
     expect(ctx.sessionProjections.stateOf(session, 'jobCompletionNotices')).toBeUndefined()
+    expect(ctx.sessionProjections.stateOf(session, 'jobCompletionDelivery')).toBeUndefined()
   })
 })
