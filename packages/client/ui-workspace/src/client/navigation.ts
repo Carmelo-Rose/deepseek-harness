@@ -71,8 +71,9 @@ export interface UiWorkspace {
    */
   connectScratch(): Promise<SessionId>
   /**
-   * Create a fresh Session, or reuse a blank when preparing an explicit draft. A creation the Host
-   * refuses is shown through the Workspace notice and leaves the selection as it was.
+   * Create a fresh Session, or reuse a blank when preparing an explicit draft. Without an
+   * available Workspace, an ordinary New Session creates scratch. A creation the Host refuses
+   * is shown through the Workspace notice and leaves the selection as it was.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
    * @param options - initial content; existing text or attachments are preserved unless clearPreviousDraft is true.
    */
@@ -281,7 +282,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
         return
       }
-      this.clearMain()
+      this.startScratchSession()
       return
     }
     const opening = draftOptions === undefined
@@ -297,10 +298,22 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startScratchSession(): void {
-    void this.connectScratch().then(
-      (sessionId) => { this.openSession(sessionId) },
+    void this.openScratchSession().catch(
       (reason: unknown) => { console.warn('scratch session failed:', reason) },
     )
+  }
+
+  private async openScratchSession(): Promise<void> {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    let sessionId: SessionId
+    try {
+      sessionId = await this.connectScratch()
+    } catch (error: unknown) {
+      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+      throw error
+    }
+    if (navigation.aborted) return
+    this.replaceMain(sessionId, navigation, 'reveal')
   }
 
   private prepareDraft(binding: SessionBinding, options: DraftInitializationOptions): void {
