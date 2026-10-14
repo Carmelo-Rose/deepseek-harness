@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
-import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '@deepseek-ai/dsh-client-ui-release-notes/client'
+
+// Mirror the Client key so this Host test does not pull its project into the build graph.
+// A stale key lets the release dialog open and fails the web scenarios.
+// import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
+const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
 
 /**
  * Newest confirmed id in the bundled notes file.
