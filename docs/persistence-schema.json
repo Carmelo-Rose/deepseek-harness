@@ -26673,7 +26673,7 @@
         "packages/media/image2-mode/src/types.ts#Image2Background"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:109"
+        "packages/media/image2-mode/src/types.ts:111"
       ]
     },
     {
@@ -27363,7 +27363,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResultV1"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:450"
+        "packages/media/image2-mode/src/types.ts:452"
       ]
     },
     {
@@ -27807,7 +27807,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelChoiceV2"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:439"
+        "packages/media/image2-mode/src/types.ts:441"
       ]
     },
     {
@@ -27885,7 +27885,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:472"
+        "packages/media/image2-mode/src/types.ts:474"
       ]
     },
     {
@@ -28123,7 +28123,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelChoiceV1"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:447"
+        "packages/media/image2-mode/src/types.ts:449"
       ]
     },
     {
@@ -29417,7 +29417,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobEventSlot"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:421"
+        "packages/media/image2-mode/src/types.ts:423"
       ]
     },
     {
@@ -29568,7 +29568,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobEventModelChoiceV2"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:218"
+        "packages/media/image2-mode/src/types.ts:220"
       ]
     },
     {
@@ -29681,7 +29681,7 @@
         "packages/media/image2-mode/src/types.ts#Image2JobEventSnapshot"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:428"
+        "packages/media/image2-mode/src/types.ts:430"
       ]
     },
     {
@@ -29712,7 +29712,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResultV2"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:455"
+        "packages/media/image2-mode/src/types.ts:457"
       ]
     },
     {
@@ -29726,7 +29726,7 @@
         "packages/media/image2-mode/src/types.ts#Image2PanelBox"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:624"
+        "packages/media/image2-mode/src/types.ts:626"
       ]
     },
     {
@@ -29873,7 +29873,7 @@
         "packages/media/image2-mode/src/types.ts#Image2SplitEventData"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:636"
+        "packages/media/image2-mode/src/types.ts:638"
       ]
     },
     {
@@ -30004,7 +30004,7 @@
         "packages/media/image2-mode/src/types.ts#Image2ReferenceModelResult"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:460"
+        "packages/media/image2-mode/src/types.ts:462"
       ]
     },
     {
@@ -30074,7 +30074,7 @@
         "packages/media/image2-mode/src/types.ts#Image2HdSize"
       ],
       "sources": [
-        "packages/media/image2-mode/src/types.ts:74"
+        "packages/media/image2-mode/src/types.ts:76"
       ]
     },
     {
