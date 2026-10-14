@@ -16,9 +16,10 @@
   "include": [
     "src",
     "tests",
-    // Build-time helper beside vite.config.ts; named explicitly because the
-    // unit spec under tests/ imports it into this program.
-    "document-title.ts"
+    // Build-time helpers beside vite.config.ts; named explicitly because the
+    // unit specs under tests/ import them into this program.
+    "document-title.ts",
+    "preview-boot-phase.ts"
   ],
   // The web e2e lane (scaffold + replay specs) boots the host spine and reads
   // its Context merges — host-plane programs, checked in tsconfig.host.json;

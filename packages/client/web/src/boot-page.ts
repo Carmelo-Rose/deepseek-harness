@@ -30,7 +30,7 @@ export class BootPage {
     const card = existing?.querySelector<HTMLElement>('[data-dsh-boot-phase]')
     const status = existing?.querySelector<HTMLElement>('[data-dsh-boot-status]')
     const dots = existing?.querySelector<HTMLElement>('[data-dsh-boot-spinner]')
-    if (existing !== null && existing !== undefined && card !== null && card !== undefined
+    if (existing !== null && card !== null && card !== undefined
       && status !== null && status !== undefined && dots !== null && dots !== undefined) {
       this.root = existing
       this.card = card

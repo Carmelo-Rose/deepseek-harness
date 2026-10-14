@@ -32,7 +32,7 @@ describe('CI workflow', () => {
       'fail-fast': false,
       matrix: { include: [{ node: '22.19' }, { node: '24.9' }, { node: 26 }] },
     })
-    expect(workflowJob(ci, 'all-checks-passed').needs).toContain('node-compat')
+    expect(workflowJob(ci, 'all-checks-passed').needs).not.toContain('node-compat')
     const ordinaryJobs = Object.entries(ci.jobs)
       .filter(([name]) => !['node-compat', 'python-runtime', 'all-checks-passed'].includes(name))
     for (const [name, job] of ordinaryJobs) {
@@ -41,9 +41,11 @@ describe('CI workflow', () => {
       expect(job).not.toHaveProperty('uses')
     }
     expect(ordinaryJobs.map(([name]) => name)).toContain('python-sdk')
-    expect(runtime.needs).toBe('python-sdk')
+    expect(runtime.needs).toBeUndefined()
     expect(runtime.strategy).toBeUndefined()
-    expect(runtime.with).toMatchObject({ targets: 'node24-linux-x64,node24-win-x64' })
+    expect(runtime.with).toMatchObject({
+      targets: "${{ github.event_name == 'pull_request' && 'node24-win-x64' || 'node24-linux-x64,node24-win-x64' }}",
+    })
     expect(runtime.uses).toBe('./.github/workflows/build-exe-for-python-sdk.yml')
 
     const builder = loadWorkflow('.github/workflows/build-exe-for-python-sdk.yml')
