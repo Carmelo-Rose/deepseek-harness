@@ -17,6 +17,8 @@ import { bootInjections, orderByModuleGraph } from '@deepseek-ai/dsh-client-modu
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import type { RemoteMock } from '@deepseek-ai/dsh-remote-mock'
 import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
+import { bundledLatestConfirmedId } from '../../../packages/client/ui-release-notes/src/client/notes.ts'
+import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
@@ -222,6 +224,7 @@ export function installAssembledBootEnv(): void {
     fontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts')
     Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() })
     localStorage.clear()
+    if (bundledLatestConfirmedId !== undefined) localStorage.setItem(RELEASE_NOTES_BROWSER_SEEN_KEY, bundledLatestConfirmedId)
     // The locale service derives its provisional locale from the browser and
     // takes an explicit choice only from Host settings. This scenario serves no
     // locale setting, so pinning the navigator selects English.
