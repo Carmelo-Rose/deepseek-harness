@@ -89,6 +89,7 @@ kind: "package-group"
 | [`ui-directory-picker-browse/`](ui-directory-picker-browse/README.zh.md) | 面向工作区目录流程的应用内目录浏览界面 | — |
 | [`ui-directory-picker-native/`](ui-directory-picker-native/README.zh.md) | 驱动本地 Desktop 或 Host OS 选择器的原生目录选择界面 | — |
 | [`ui-feature-request/`](ui-feature-request/README.zh.md) | 托管 Web 需求表单及经过认证的直接 GitHub Issue 提交 | — |
+| [`ui-release-notes/`](ui-release-notes/README.zh.md) | 已确认更新说明弹窗，以及通用设置里的更新日志 | — |
 | [`ui-open-in-app/`](ui-open-in-app/README.zh.md) | 在已安装应用中打开工作区目录的会话标题栏拆分按钮，以及文档预览里用默认应用打开单个文件的控件 | — |
 
 -----
