@@ -193,10 +193,10 @@ describe('AppFrame', () => {
     vi.stubEnv('DSH_CLIENT_TITLE', 'Product')
     selectedSessionTitle = 'First'
     const { rerenderFrame } = mountFrame()
-    expect(document.title).toBe('First â€?Product')
+    expect(document.title).toBe('First â€” Product')
     selectedSessionTitle = 'Revised'
     rerenderFrame()
-    expect(document.title).toBe('Revised â€?Product')
+    expect(document.title).toBe('Revised â€” Product')
     selectedSession = undefined
     rerenderFrame()
     expect(document.title).toBe('Product')
@@ -285,7 +285,7 @@ describe('AppFrame', () => {
       expect(instance.getSnapshot().layoutInfo).toBe(layoutInfo)
       expect(tracks(frame)).toEqual([280, 0])
       expect(selectedSession).toBe(sessionId)
-      expect(document.title).toBe(panelId === null ? 'Session title â€?Workbench' : 'Workbench')
+      expect(document.title).toBe(panelId === null ? 'Session title â€” Workbench' : 'Workbench')
     }
   })
 })

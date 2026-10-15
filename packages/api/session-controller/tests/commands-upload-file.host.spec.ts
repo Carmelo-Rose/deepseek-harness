@@ -119,7 +119,11 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
 const USER_SOURCE: MessageSource = { kind: 'user', rpcId: 'req-1' as SessionRequestId }
 
 /** The source `SessionController.prompt()` builds for a request that may carry a tool feature or time zone. */
-function sourceOf(request: { readonly requestId: SessionRequestId; readonly clientTimeZone?: string; readonly toolFeature?: string }): MessageSource {
+function sourceOf(request: {
+  readonly requestId: SessionRequestId
+  readonly clientTimeZone?: string
+  readonly toolFeature?: string
+}): MessageSource {
   return {
     kind: 'user',
     rpcId: request.requestId,
