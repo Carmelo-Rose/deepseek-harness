@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-product-pipeline",
   "description": "Model-facing product_set tool over ctx.productPipeline",
-  "version": "0.2.1-alpha.3",
+  "version": "0.2.1-alpha.4",
   "publishConfig": {
     "access": "public"
   },

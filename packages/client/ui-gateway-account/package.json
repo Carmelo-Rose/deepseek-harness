@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-gateway-account",
   "description": "Gateway account launcher in the sidebar's Settings seat: the signed-in person as an initial avatar, the Settings opener, the admin console link for administrators, and sign out",
-  "version": "0.2.1-alpha.3",
+  "version": "0.2.1-alpha.4",
   "publishConfig": {
     "access": "public"
   },
