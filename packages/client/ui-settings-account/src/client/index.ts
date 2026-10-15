@@ -42,8 +42,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** Services required by account settings. */
 export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'theme', 'configForms']
-/** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
+/** Register account UI only in the Desktop renderer. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
+  // Baoluo fork: Web tenants sign in through the gateway account, so the
+  // DeepSeek account menu, settings page, and sign-in onboarding stay Desktop-only.
+  if (!('dshDesktop' in globalThis)) return
   const desktop = 'dshDesktop' in globalThis
   ctx.effect(() => ctx.locale.register('settings.account', { en, zh }), 'account: dictionaries')
   const t = ctx.locale.bind('settings.account')

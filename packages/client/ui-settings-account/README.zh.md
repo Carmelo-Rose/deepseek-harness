@@ -28,7 +28,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-Desktop 与普通 Web 客户端都挂载侧边栏账号菜单、账号设置、模型引导中的登录步骤，并订阅账号状态。Desktop 主进程在系统浏览器中打开授权页面。普通 Web 客户端（以缺少 Desktop preload 桥接识别）以 `login_source` web 发起登录，并以自身 origin 作为回调 origin；它在点击登录时预先打开一个标签页，本次尝试获得授权 URL 后带上相同的 `theme` 参数导航该标签页，并在失败、过期或取消时关闭它；弹窗被拦截时仍可使用复制链接。内嵌 Platform 页面、Desktop 引导和原生设备信息读取器仅在 Desktop 中提供，因此 Web 中的 Platform 链接在新标签页打开。
+在 Baoluo fork 中，只有 Desktop 渲染进程（以 Desktop preload 桥接识别）挂载侧边栏账号菜单、账号设置、模型引导中的登录步骤，并订阅账号状态；普通 Web 客户端一概不挂载，因为 Web 租户通过 [`ui-gateway-account`](../ui-gateway-account/README.zh.md) 登录。Desktop 主进程在系统浏览器中打开授权页面，`login_source` 为 desktop。普通浏览器的登录载体（以 `login_source` web 和自身 origin 发起登录，并预先打开带主题参数的授权标签页）仍保留在源码中，但在 Web 门控生效期间不可达。内嵌 Platform 页面、Desktop 引导和原生设备信息读取器仅在 Desktop 中提供。
 
 侧边栏和账号设置以正圆图片显示账号头像，直径分别为 24px 和 32px。两处共享一次浏览器图片加载，URL 缺失、加载中或加载失败时使用账号图标兜底。渲染图片失败时更新共享结果，两处一起恢复为图标，并保留重试机会；已被替换的图片加载尝试上报的失败会被忽略。每次进入设置，或从设置及余额不足提示打开的充值页面返回时，都会重试一次失败的图片，即使 URL 未变化；加载中和已成功的图片会复用，成功后两处一起展示。头像 URL 变化时开始新加载；账号状态替换、退出登录和插件卸载会丢弃旧头像及其回调。折叠侧边栏将头像居中放置在 36 × 36 px 的按钮内。登录前侧边栏入口改为「更多」行，以三点图标开头。
 
