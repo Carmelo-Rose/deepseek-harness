@@ -50,13 +50,18 @@ export async function bootProductStorage(root: string, overrides: Config = {}): 
  * @param root - private test storage and Session root.
  * @param overrides - owning product service configuration.
  * @param productTool - include the product_set entry through the Loader.
+ * @param maxConcurrentJobsPerOwner - optional registry limit for owner-capacity tests.
  * @returns the running context; the caller owns disposal before removing root.
  */
-export async function bootProductJobs(root: string, overrides: Config = {}, productTool = true): Promise<Context> {
-  return await boot(root, overrides, true, productTool)
+export async function bootProductJobs(
+  root: string, overrides: Config = {}, productTool = true, maxConcurrentJobsPerOwner?: number,
+): Promise<Context> {
+  return await boot(root, overrides, true, productTool, maxConcurrentJobsPerOwner)
 }
 
-async function boot(root: string, overrides: Config, jobs: boolean, productTool: boolean): Promise<Context> {
+async function boot(
+  root: string, overrides: Config, jobs: boolean, productTool: boolean, maxConcurrentJobsPerOwner?: number,
+): Promise<Context> {
   const ctx = new Context()
 
   ctx.baseUrl = pathToFileURL(root).href + '/'
@@ -98,7 +103,9 @@ async function boot(root: string, overrides: Config, jobs: boolean, productTool:
       "- name: '@deepseek-ai/dsh-workspace'",
       "- name: '@deepseek-ai/dsh-llm'", "- name: '@deepseek-ai/dsh-system-prompt'", "- name: '@deepseek-ai/dsh-tools'",
       "- name: '@deepseek-ai/dsh-agent'", "- name: '@deepseek-ai/dsh-agent-loop'", '  config:', '    agents: []',
-      "- name: '@deepseek-ai/dsh-jobs-local'", "- name: '@deepseek-ai/dsh-tool-jobs'", '  config:', "    completionDelivery: 'quiet'",
+      "- name: '@deepseek-ai/dsh-jobs-local'",
+      ...(maxConcurrentJobsPerOwner === undefined ? [] : ['  config:', `    maxConcurrentJobsPerOwner: ${maxConcurrentJobsPerOwner}`]),
+      "- name: '@deepseek-ai/dsh-tool-jobs'", '  config:', "    completionDelivery: 'quiet'",
     ] : []),
     "- name: '@deepseek-ai/dsh-product-pipeline'", '  config:',
     ...Object.entries(productConfig).map(([key, value]) => '    ' + key + ': ' + JSON.stringify(value)),

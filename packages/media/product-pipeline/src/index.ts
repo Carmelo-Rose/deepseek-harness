@@ -618,6 +618,8 @@ export class ProductPipeline extends Service {
   private storageContext: Context | undefined
   /** In-flight runs per source folder; an upload commit must not swap `原图/` under one. */
   private readonly activeSources = new Map<string, number>()
+  /** Keep one owner's durable preadmission from counting against another in flight. */
+  private readonly ownerAdmissionTails = new Map<Session['id'], Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
   private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
   private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
@@ -1327,6 +1329,21 @@ export class ProductPipeline extends Service {
   }
 
   private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
+    const owner = session.id
+    const previous = this.ownerAdmissionTails.get(owner)
+    let release!: () => void
+    const tail = new Promise<void>((resolve) => { release = resolve })
+    this.ownerAdmissionTails.set(owner, tail)
+    try {
+      await previous
+      return await this.admitJob(session, input)
+    } finally {
+      if (this.ownerAdmissionTails.get(owner) === tail) this.ownerAdmissionTails.delete(owner)
+      release()
+    }
+  }
+
+  private async admitJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
     let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
     try {
       const request = {

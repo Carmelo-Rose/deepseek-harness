@@ -165,4 +165,6 @@ Reloading jobs or Session projections reconnects the existing product executor. 
 
 Product jobs use one persistent store and one active executor per provider. Staging is retained across suspension and removed only after terminal metadata commits.
 
+Admission is serial per owning Session through durable input, registry capacity check, and activation. Concurrent requests from one owner therefore see the preceding job's confirmed capacity state; a rejected preadmission remains queryable by its stable job ID and is settled before the next request proceeds.
+
 </details>
