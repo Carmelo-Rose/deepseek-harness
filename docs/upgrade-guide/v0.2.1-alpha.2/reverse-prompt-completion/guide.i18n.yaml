@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-alpha.2/reverse-prompt-completion/guide.md
+/:
+  en: 691c4b412314b55b
+  zh: b935a829d932a403
+/reverse-prompt-completion-and-retry-duration:
+  en: bdbe45ba3219905f
+  zh: a67bf320db380bea
+/reverse-prompt-completion-and-retry-duration/change:
+  en: 66d6be526cca54da
+  zh: 953172feae122e49
+/reverse-prompt-completion-and-retry-duration/migration:
+  en: 72fa8850013f8c70
+  zh: 3a723984a0afc6d2

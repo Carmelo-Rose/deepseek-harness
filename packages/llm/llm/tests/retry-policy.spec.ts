@@ -14,6 +14,7 @@ describe('provider retry policy', () => {
       mode: 'normal',
       maxRetries: 5,
       retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
+      maxElapsedMs: 120_000,
       initialDelayMs: 500,
       maxDelayMs: 10_000,
       jitterRatio: 0.1,
@@ -43,15 +44,24 @@ describe('provider retry policy', () => {
       mode: 'normal',
       maxRetries: 4,
       retryableCodes: ['BUSY'],
+      maxElapsedMs: 120_000,
       initialDelayMs: 25,
       maxDelayMs: 100,
       jitterRatio: 0,
     })
   })
 
+  it('resolves an explicit total elapsed retry budget in both modes', () => {
+    expect(resolveRetryPolicy({ mode: 'normal', maxElapsedMs: 45_000 }, 'provider.retryPolicy'))
+      .toMatchObject({ mode: 'normal', maxElapsedMs: 45_000 })
+    expect(resolveRetryPolicy({ mode: 'always', maxElapsedMs: 90_000 }, 'provider.retryPolicy'))
+      .toMatchObject({ mode: 'always', maxElapsedMs: 90_000 })
+  })
+
   it('resolves always mode with default backoff', () => {
     expect(resolveRetryPolicy({ mode: 'always' }, 'provider.retryPolicy')).toEqual({
       mode: 'always',
+      maxElapsedMs: 120_000,
       initialDelayMs: 500,
       maxDelayMs: 10_000,
       jitterRatio: 0.1,
@@ -68,6 +78,7 @@ describe('provider retry policy', () => {
 
     expect(resolveRetryPolicy(layered, 'provider.retryPolicy')).toEqual({
       mode: 'always',
+      maxElapsedMs: 120_000,
       initialDelayMs: 500,
       maxDelayMs: 10_000,
       jitterRatio: 0.1,
@@ -78,6 +89,9 @@ describe('provider retry policy', () => {
     [{ mode: 'normal', maxRetries: -1 }, /maxRetries/],
     [{ mode: 'normal', maxRetries: 1.5 }, /maxRetries/],
     [{ mode: 'normal', maxRetries: Number.MAX_SAFE_INTEGER + 1 }, /maxRetries/],
+    [{ mode: 'normal', maxElapsedMs: 0 }, /maxElapsedMs/],
+    [{ mode: 'always', maxElapsedMs: Number.POSITIVE_INFINITY }, /maxElapsedMs/],
+    [{ mode: 'always', maxElapsedMs: MAX_TIMER_DELAY_MS + 1 }, /maxElapsedMs/],
     [{ mode: 'always', backoff: { initialDelayMs: 0 } }, /initialDelayMs/],
     [{ mode: 'normal', backoff: { maxDelayMs: Number.POSITIVE_INFINITY } }, /maxDelayMs/],
     [{ mode: 'normal', backoff: { initialDelayMs: MAX_TIMER_DELAY_MS + 1 } }, /initialDelayMs/],

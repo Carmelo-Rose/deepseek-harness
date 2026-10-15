@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { RunningToolCall } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -55,6 +55,15 @@ describe('ImagePromptRow', () => {
       prompt: '暖色客厅，木质家具，柔和自然光。',
     })
     expect(view.getByRole('button', { name: '用它生图' })).toBeTruthy()
+  })
+
+  it('shows and copies the complete prompt without opening tool details', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = render(<ImagePromptRow {...props(result())} />)
+    expect(view.getByText('暖色客厅，木质家具，柔和自然光。')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '复制' }))
+    expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。')
   })
 
   it('pins nothing while the call is running or failed', () => {
