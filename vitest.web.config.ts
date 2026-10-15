@@ -28,7 +28,7 @@ export default defineConfig({
   ],
   test: {
     execArgv: vitestExecArgv,
-    setupFiles: ['./apps/web/tests/release-notes-seen.setup.ts'],
+    setupFiles: ['./scripts/test-proxy-environment.ts', './apps/web/tests/release-notes-seen.setup.ts'],
     include: [
       'apps/web/tests/**/*.e2e.ts',
       'apps/web/tests/**/*.snapshot.ts',
