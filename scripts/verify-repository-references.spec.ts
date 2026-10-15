@@ -151,6 +151,16 @@ describe('maintained repository reference policy', () => {
     expect(scanRepositoryReferences(fixture.root)).toEqual([{ file: 'unique.md', line: 1, kind: 'commit-hash' }])
   })
 
+  it('accepts an all-decimal token even when it prefixes an available commit', (test) => {
+    const fixture = repository(test)
+    // The decimal token is checked as an authored abbreviation candidate,
+    // independent of the coincidental commit whose id it prefixes.
+    const decimal = '6'.repeat(7)
+    fixture.write('sizes.lock', `name = "pillow"\nsize = ${decimal}\n`)
+    expect(findRepositoryReferences('sizes.lock', `size = ${decimal}\n`, new Set([decimal]))).toEqual([])
+    expect(scanRepositoryReferences(fixture.root)).toEqual([])
+  })
+
   it('accepts hexadecimal branch names that do not match the referenced commit identifier', (test) => {
     const fixture = repository(test)
     const branch = 'b'.repeat(12)
