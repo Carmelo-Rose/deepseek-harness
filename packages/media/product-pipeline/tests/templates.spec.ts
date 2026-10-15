@@ -25,7 +25,7 @@ it('adds the business skin-texture wording only to packaged person photographs',
     const portraits = entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
       : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
         : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
-        : ['01', '04', '05', '08', '09', '10']
+          : ['01', '04', '05', '08', '09', '10']
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
