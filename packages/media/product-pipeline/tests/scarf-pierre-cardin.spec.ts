@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it } from 'vitest'
-import { activeTemplateSlots } from '../src/images.ts'
+import { expect, it, vi } from 'vitest'
+import sharp from 'sharp'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import type { ImageGenerationRequest, ImageGenerationRun } from '@deepseek-ai/dsh-image-generation'
+import type { SourceMetric } from '../src/classify.ts'
+import { activeTemplateSlots, runImagesBranch } from '../src/images.ts'
 import { EMPTY_PRODUCT_PARAMETERS, layoutProductParameters } from '../src/parameters.ts'
 import { buildModelPrompt, loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
 
@@ -23,7 +28,15 @@ it('keeps the nine workbook prompts and all nineteen anchor-mapped images', asyn
       originalPrompt: string
       promptSha256?: string
       outputSizeFrom: string
-      layers: Array<{ drawingIndex: number; relationshipId: string; mediaPart: string; asset: string; sha256: string; width: number; height: number }>
+      layers: Array<{
+        drawingIndex: number
+        relationshipId: string
+        mediaPart: string
+        asset: string
+        sha256: string
+        width: number
+        height: number
+      }>
     }>
   }
   const pages = [
@@ -63,6 +76,13 @@ it('keeps the nine workbook prompts and all nineteen anchor-mapped images', asyn
     const prompt = buildModelPrompt(template, slot, 0, 790, height)
     expect(prompt).toContain(page.originalPrompt)
     expect(prompt).toContain('当前上传商品实拍是商品外观的唯一依据')
+    const confirmedPrompt = buildModelPrompt(template, slot, 0, 790, height, {
+      code: 'SC-42', brand: '实际品牌', name: '细条纹围巾', material: '棉', size: '170 × 30 cm',
+    })
+    expect(confirmedPrompt).toContain(page.originalPrompt)
+    for (const fact of ['SC-42', '实际品牌', '细条纹围巾', '棉', '170 × 30 cm']) {
+      expect(confirmedPrompt).toContain(fact)
+    }
     for (const layer of page.layers) {
       expect(digest(await readFile(join(root, layer.asset)))).toBe(layer.sha256)
       expect(manifest.files[layer.asset]?.sha256).toBe(layer.sha256)
@@ -74,6 +94,46 @@ it('keeps the nine workbook prompts and all nineteen anchor-mapped images', asyn
   expect([last.layers[0]!.mediaPart, last.layers[0]!.width, last.layers[0]!.height])
     .toEqual(['xl/media/image9.jpeg', 790, 730])
   expect(await readFile(join(root, 'preview.jpg'))).toEqual(await readFile(join(root, source.pages[0]!.layers[1]!.asset)))
+})
+
+it('passes confirmed facts into the paid image request and omits unconfirmed values', async () => {
+  const stage = await mkdtemp(join(tmpdir(), 'scarf-pierre-facts-'))
+  try {
+    const productPath = join(stage, 'product.jpg')
+    const pixels = await sharp({ create: { width: 80, height: 100, channels: 3, background: '#383838' } }).jpeg().toBuffer()
+    await writeFile(productPath, pixels)
+    const metric: SourceMetric = { lab: [25, 0, 0], coverage: 0.5, edgeRatio: 0.1,
+      box: { left: 0, top: 0, width: 1, height: 1 } }
+    const representative = { path: productPath, metric }
+    const image = { attachmentId: AttachmentId('scarf-pierre-generated'), mediaType: 'image/jpeg' as const,
+      bytes: pixels.length, width: 80, height: 100 }
+    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({
+      cancel() {},
+      result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }),
+    }))
+    const result = await runImagesBranch({
+      template: await loadProductTemplate(root), templateRoot: root, baseName: 'confirmed', stagingRoot: stage,
+      classification: { colors: [{ rank: 0, lab: metric.lab, members: [representative], representative }], details: [], warnings: [] },
+      namedDetails: [], prepared: [{ source: { path: productPath, name: 'product.jpg', stem: 'product',
+        size: pixels.length, mtimeMs: 0, hash: digest(pixels) }, master: productPath, metric,
+      foreground: pixels, skuForeground: pixels }],
+      imageGeneration: { generate }, attachments: { async readImage() { return { ref: image, data: pixels } } },
+      signal: new AbortController().signal, paidSlotConcurrency: 1, onlySlots: ['01'],
+      parameters: { code: '', brand: '实际品牌', name: '', material: '棉', size: '' },
+    })
+    expect(result.records.map(record => record.slot)).toContain('01')
+    expect(generate).toHaveBeenCalledTimes(1)
+    const request = generate.mock.calls[0]![0]
+    expect(request.prompt).toContain('brand: "实际品牌"')
+    expect(request.prompt).toContain('material: "棉"')
+    expect(request.prompt).not.toContain('No product facts were confirmed.')
+    expect(request.prompt).not.toContain('code: ""')
+    expect(request.prompt).toContain('For blank fields, do not infer product facts')
+    expect(request.referenceImages).toHaveLength(1)
+  } finally {
+    await rm(stage, { recursive: true, force: true })
+  }
 })
 
 it('keeps the parameter card with five blank rows when facts are absent', () => {
