@@ -108,6 +108,33 @@ describe('Toast', () => {
     }
   })
 
+  it('announces a polite success with status and a keyboard-reachable action', () => {
+    vi.useFakeTimers()
+    try {
+      const viewAction = vi.fn()
+      const view = render(
+        <Toast
+          text="已存为灵感模板「猫片」"
+          tone="success"
+          live="status"
+          actions={[{ label: '查看', onClick: viewAction }]}
+          onDone={vi.fn()}
+        />,
+      )
+      const banner = view.getByRole('status')
+      expect(banner.getAttribute('aria-live')).toBe('polite')
+      expect(view.queryByRole('alert')).toBeNull()
+      const button = view.getByRole('button', { name: '查看' })
+      expect(button.tabIndex).toBe(0)
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      fireEvent.click(button)
+      expect(viewAction).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('renders without an icon and cancels its timer on unmount', () => {
     vi.useFakeTimers()
     try {

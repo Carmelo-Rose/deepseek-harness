@@ -264,6 +264,28 @@
   font-size: 12px;
 }
 
+.card.highlight,
+.manageRow.highlight {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.flash {
+  animation: image2-saved-template-flash 1.6s ease;
+}
+
+@keyframes image2-saved-template-flash {
+  0%,
+  100% {
+    border-color: var(--dsw-alias-border-l2);
+  }
+
+  20%,
+  70% {
+    border-color: var(--dsw-alias-state-business-primary);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
+  .flash { animation: none; }
 }
