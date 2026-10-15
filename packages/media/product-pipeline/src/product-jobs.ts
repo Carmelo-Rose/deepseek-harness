@@ -224,11 +224,7 @@ export class ProductJobs implements ExternalJobProvider {
         try {
           await this.settleUnsubmitted(record.id, 'failed')
         } catch (error: unknown) {
-          const failure = new ProductJobStateFailure(record.id, error)
-          this.stateFailures.set(record.id, failure)
-          this.rejectWaiters(record.id, failure)
-          this.emit({ type: 'progress', job: this.jobView(this.record(record.id) ?? record) })
-          this.reportFailure(failure.message, error)
+          this.recordStateFailure(record, error)
         }
       }
       else {
@@ -478,11 +474,7 @@ export class ProductJobs implements ExternalJobProvider {
       await this.flushSettlement(record.id)
     } catch (error: unknown) {
       if (this.closed) return
-      const failure = new ProductJobStateFailure(record.id, error)
-      this.stateFailures.set(record.id, failure)
-      this.rejectWaiters(record.id, failure)
-      this.emit({ type: 'progress', job: this.jobView(this.record(record.id) ?? record) })
-      this.reportFailure(failure.message, error)
+      this.recordStateFailure(record, error)
     }
   }
 
@@ -551,6 +543,14 @@ export class ProductJobs implements ExternalJobProvider {
     if (listeners === undefined) return
     this.waiters.delete(id)
     for (const waiter of [...listeners]) waiter.reject(reason)
+  }
+
+  private recordStateFailure(record: ProductJobRecord, error: unknown): void {
+    const failure = new ProductJobStateFailure(record.id, error)
+    this.stateFailures.set(record.id, failure)
+    this.rejectWaiters(record.id, failure)
+    this.emit({ type: 'progress', job: this.jobView(this.record(record.id) ?? record) })
+    this.reportFailure(failure.message, error)
   }
 
   private cleanup(record: ProductJobRecord): Promise<void> {
