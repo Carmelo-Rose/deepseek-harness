@@ -65,7 +65,7 @@ function TextSlotDeclaration(_props: PropsRenderSlots<'conversation.user.text.no
 }
 
 async function installTextSlots(ctx: Context, sessions: TestSessions): Promise<void> {
-  new UiConversation(ctx, sessions)
+  new UiConversation(ctx, sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 })
   await ctx.plugin(SlotRegistry).await()
   ctx.slots.register({
     name: 'root',

@@ -327,6 +327,7 @@ describe('ImageGallery', () => {
     locale.setLocale('en')
     runtime.ctx.provide('locale', locale)
     runtime.slots.installLocale(locale)
+    runtime.ctx.provide('conversation', new UiConversation(runtime.ctx, runtime.sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 }))
     await runtime.mount(attachmentPlugin)
     const images = [{ preview: { url: 'blob:labels', name: 'preview.png' } }]
     const loadImage = vi.fn(async () => 'blob:unused')
@@ -364,7 +365,7 @@ describe('ImageGallery', () => {
     locale.register('conversation', { en, zh })
     locale.setLocale('zh')
     runtime.ctx.provide('locale', locale)
-    new UiConversation(runtime.ctx, runtime.sessions)
+    runtime.ctx.provide('conversation', new UiConversation(runtime.ctx, runtime.sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 }))
     runtime.slots.installLocale(locale)
     await runtime.declare({ 'conversation.chat.message.images': { kind: 'single', scope: 'session' } })
     await runtime.mount(attachmentPlugin)
@@ -378,7 +379,7 @@ describe('ImageGallery', () => {
     await waitFor(() => { expect(view.getByAltText('history.png')).toBeTruthy() })
     expect(view.getByRole('button', { name: 'history.png，点击查看原图' })).toBeTruthy()
     expect(container.querySelector('[data-align="end"]')).not.toBeNull()
-    expect(loadImage).toHaveBeenCalledWith(attachment)
+    expect(loadImage).toHaveBeenCalledWith(attachment, 'display')
     expect(view.getByRole('button', { name: 'history.png，点击查看原图' }).getAttribute('data-variant')).toBe('single')
     for (const [compact, thumbnail, variant] of [
       [true, false, 'tile'],

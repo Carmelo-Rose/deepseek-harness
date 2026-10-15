@@ -291,8 +291,14 @@ function settledNode(
   switch (node.kind) {
     case 'assistant':
       return { ...base, kind: 'assistant-step', data: assistantData(node) }
-    case 'tool-result':
-      return { ...base, key: `fixture:tool:${node.callId}`, kind: 'tool-call', data: { root: node } }
+    case 'tool-result': {
+      // Mirror the Tool definition: product-output rows sit at the `turn`
+      // position and stay outside the process fold.
+      const groupTree = PROCESS_INDEPENDENT_TOOL_NAMES.has(toolCallName(node) ?? '')
+        ? 'turn' as const
+        : base.groupTree
+      return { ...base, groupTree, key: `fixture:tool:${node.callId}`, kind: 'tool-call', data: { root: node } }
+    }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
     default:

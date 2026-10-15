@@ -73,6 +73,10 @@ const seat = {
   useSessions: unused,
   useTrajectory: unused,
   useWorkspaces: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 function settled(over: Partial<SettledProps['block']> = {}): SettledProps['block'] {

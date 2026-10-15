@@ -77,6 +77,10 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const ARGS = JSON.stringify({ prompt: '一只坐在窗台上的橘猫' })

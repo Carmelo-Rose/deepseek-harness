@@ -150,6 +150,10 @@ const standard: StandardPropsOf<'conversation.input.left'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** The seats an Image2 job render inherits unchanged: framework standard, Chat Node owner, and inject hooks. */
@@ -159,11 +163,9 @@ type JobNodeSeats = Omit<Image2JobNodeProps,
 
 const nodeSeats: JobNodeSeats = {
   ...standard,
-  openSkill: () => undefined,
   openFile: () => undefined,
   inspectCall: undefined,
   forkAt: () => undefined,
-  renderMessageImages: () => null,
   fileMentions: () => undefined,
   useTurnData: () => undefined,
   useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),

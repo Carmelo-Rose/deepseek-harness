@@ -57,6 +57,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Composer snapshot this chip reads: draft text and attachment ids. */

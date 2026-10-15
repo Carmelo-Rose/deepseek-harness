@@ -61,6 +61,10 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const ARGS = JSON.stringify({ prompt: 'p' })

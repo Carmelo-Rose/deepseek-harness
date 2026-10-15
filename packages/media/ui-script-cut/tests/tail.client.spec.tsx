@@ -26,6 +26,10 @@ const standard: GlobalStandardProps & SessionStandardProps = {
     captureInsertion: unused, insertText: unused, setDraft: unused, persistDraft: unused,
     addAttachments: unused, removeAttachment: unused, pruneAttachments: unused, submit: unused,
   },
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const update = (event: SessionEvent): ConversationMatch => ({ event, role: 'update', location: { kind: 'unresolved' } })

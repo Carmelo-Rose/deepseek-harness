@@ -26,7 +26,7 @@ async function bench() {
   locale.setLocale('en')
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
-  new UiConversation(runtime.ctx, runtime.sessions)
+  runtime.ctx.provide('conversation', new UiConversation(runtime.ctx, runtime.sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 }))
   await runtime.mount(attachmentPlugin)
   await runtime.sessions.add({ id: 'image-domains' })
   const session = runtime.sessions.retainFor(runtime.ctx, SessionId('image-domains'))

@@ -93,6 +93,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** The chip's inject face as its props declare it, minus the hooks compartment the renderer binds. */

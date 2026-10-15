@@ -475,7 +475,10 @@ describe('Definition-owned Chat process groups', () => {
   })
 
   it('keeps product-output Tool rows outside process groups', () => {
-    const { store } = harness([tool('a', 2), tool('card', 3, 'video_to_prompt'), tool('b', 4)])
+    // The Tool definition marks product-output rows (see PROCESS_INDEPENDENT_TOOL_NAMES)
+    // with groupTree 'turn'; a hand-built node mirrors that definition output.
+    const productCard: ChatNode<'tool-call'> = { ...tool('card', 3, 'video_to_prompt'), groupTree: 'turn' as const }
+    const { store } = harness([tool('a', 2), productCard, tool('b', 4)])
     expect(store.entries.map(entry => entry.kind)).toEqual(['group', 'node', 'group'])
     expect(store.entries[1]).toEqual({ kind: 'node', key: 'card' })
     const groups = store.entries.filter(entry => entry.kind === 'group')

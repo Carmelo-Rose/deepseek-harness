@@ -79,6 +79,10 @@ const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Framework seats of a conversation chat node — same kit as `split-flow.client.spec.tsx`. */
@@ -97,6 +101,10 @@ const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const image = (id: string, over: Partial<ImageAttachmentRef> = {}): ImageAttachmentRef => ({
@@ -147,11 +155,9 @@ function jobProps(
 ): Image2JobNodeProps {
   return {
     ...jobStandard,
-    openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    renderMessageImages: () => null,
     fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),

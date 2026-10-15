@@ -103,7 +103,7 @@ describe('AssistantMarkdown local-path images', () => {
         usePresentation={useDetailedPresentation}
         blocks={[textBlock('See ![offer](D:/hyk_sort/report/images/90001.jpg).')]}
         streaming={false}
-        renderMessageImages={renderMessageImages}
+        loadImage={unusedImageLoader}
         t={t}
       />,
     )
