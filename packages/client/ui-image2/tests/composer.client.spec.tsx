@@ -609,6 +609,12 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
     expect(store.getState().referenceModels).not.toContain('nano-banana-fast')
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+3')
+    for (const label of ['GPT Image 2', 'Nano Banana 2 Lite', 'Nano Banana 2.1']) {
+      fireEvent.mouseEnter(refs.parentElement as HTMLElement)
+      fireEvent.click(within(refs.parentElement as HTMLElement).getByRole('menuitem', { name: label }))
+    }
+    expect(store.getState().referenceModels).toEqual([])
+    expect(store.getState().includeReferenceModels).toBe(false)
     expect(submit).toHaveBeenCalledTimes(1)
   })
 

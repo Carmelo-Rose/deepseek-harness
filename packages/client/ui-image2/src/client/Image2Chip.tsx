@@ -431,11 +431,12 @@ export function Image2Chip({
               const allAllowed = entitlements.referenceModels.filter(candidate => candidate !== 'nano-banana-2'
                 && (candidate !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
               const current = storedReferenceModels ?? allAllowed
-              const next = current.includes(choice)
+              const deselectLast = selectedReferences.length === 1 && current.includes(choice)
+              const next = deselectLast ? [] : current.includes(choice)
                 ? current.filter(candidate => candidate !== choice)
                 : [...current, choice]
               actions.setReferenceModels(next)
-              if (selectedReferences.length === 1 && current.includes(choice)) actions.setIncludeReferenceModels(false)
+              if (deselectLast) actions.setIncludeReferenceModels(false)
               return
             }
             const sep = id.indexOf(':')
