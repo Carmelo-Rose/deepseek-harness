@@ -1,6 +1,6 @@
 /**
  * @deepseek-ai/dsh-harness-dev-context — model context for an agent that can
- * inspect and extend the DeepSeek Harness serving its Web GUI. It registers
+ * inspect and extend the Baoluo Harness serving its Web GUI. It registers
  * path- and URL-free prompt sections and states the current implementation
  * checkout and Web GUI URL as runtime context, so a process started from
  * another checkout, port, or installation leaves the system prompt unchanged.
@@ -37,7 +37,7 @@ const HARNESS_SOURCE_GUIDANCE = 'The checkout location and current working direc
   + 'never infer the working directory from the checkout path. Use pwd to determine the current working directory. '
   + 'Use this checkout only to inspect or extend DSH itself.'
 
-const HARNESS_SOURCE_PROMPT = `The runtime context names the DeepSeek Harness implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
+const HARNESS_SOURCE_PROMPT = `The runtime context names the Baoluo Harness implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
 
 const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
@@ -48,33 +48,61 @@ const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", o
   + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 
-const WEB_SURFACE_PROMPT = `You are interacting with the user through the DeepSeek Harness Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
+const WEB_SURFACE_PROMPT = `You are interacting with the user through the Baoluo Harness Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
 
 /**
- * Fixed text around the value in each paragraph that embedded it, frozen as
- * those releases rendered it: never edit these together with the current
- * guidance, or Sessions holding the earlier paragraphs stop matching and
- * rewrite their logged prompt.
+ * Fixed prefix/suffix pairs around the value in each paragraph that embedded
+ * it, frozen as those releases rendered it: never edit these together with the
+ * current guidance, or Sessions holding the earlier paragraphs stop matching
+ * and rewrite their logged prompt. Both the upstream DeepSeek wording and this
+ * fork's Baoluo wording stay recognizable, because Sessions logged under
+ * either brand must resume without rewriting their prompt.
  */
-const LEGACY_SOURCE = {
-  prefix: 'The DeepSeek Harness implementation checkout is at ',
-  suffix: '. The checkout location and current working directory are separate values and may differ; '
-    + 'never infer the working directory from this path. Use pwd to determine the current working directory. '
-    + 'Use this checkout only to inspect or extend DSH itself.',
+interface LegacyParagraphShape {
+  prefix: string
+  suffix: string
 }
-// The frozen copy repeats today's guidance on purpose; the two may diverge.
+
+const LEGACY_SOURCE_SHAPES: readonly LegacyParagraphShape[] = [
+  {
+    prefix: 'The Baoluo Harness implementation checkout is at ',
+    suffix: '. The checkout location and current working directory are separate values and may differ; '
+      + 'never infer the working directory from this path. Use pwd to determine the current working directory. '
+      + 'Use this checkout only to inspect or extend DSH itself.',
+  },
+  {
+    prefix: 'The DeepSeek Harness implementation checkout is at ',
+    suffix: '. The checkout location and current working directory are separate values and may differ; '
+      + 'never infer the working directory from this path. Use pwd to determine the current working directory. '
+      + 'Use this checkout only to inspect or extend DSH itself.',
+  },
+]
+// The frozen copies repeat today's guidance on purpose; the two may diverge.
 /* jscpd:ignore-start */
-const LEGACY_WEB_SURFACE = {
-  prefix: 'You are interacting with the user through the DeepSeek Harness Web GUI at ',
-  suffix: '. When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
-    + 'The browser provides no implicit DOM, route, or screenshot context. '
-    + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
-    + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
-    + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
-    + 'Starting another server does not update this GUI. '
-    + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
-    + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.',
-}
+const LEGACY_WEB_SURFACE_SHAPES: readonly LegacyParagraphShape[] = [
+  {
+    prefix: 'You are interacting with the user through the Baoluo Harness Web GUI at ',
+    suffix: '. When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
+      + 'The browser provides no implicit DOM, route, or screenshot context. '
+      + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
+      + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
+      + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
+      + 'Starting another server does not update this GUI. '
+      + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+      + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.',
+  },
+  {
+    prefix: 'You are interacting with the user through the DeepSeek Harness Web GUI at ',
+    suffix: '. When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
+      + 'The browser provides no implicit DOM, route, or screenshot context. '
+      + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
+      + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
+      + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
+      + 'Starting another server does not update this GUI. '
+      + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+      + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.',
+  },
+]
 /* jscpd:ignore-end */
 
 /** Host-only projection key of the value-bearing paragraphs a Session admitted. */
@@ -92,14 +120,17 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   }
 }
 
-/** The complete single-line paragraph between `prefix` and `suffix`, or `null` when the prompt has none. */
-function legacyParagraph(prompt: string, { prefix, suffix }: { prefix: string; suffix: string }): string | null {
-  const start = prompt.indexOf(prefix)
-  if (start < 0) return null
-  const end = prompt.indexOf(suffix, start + prefix.length)
-  if (end < 0) return null
-  const paragraph = prompt.slice(start, end + suffix.length)
-  return paragraph.includes('\n') ? null : paragraph
+/** The complete single-line paragraph one frozen shape brackets, or `null` when the prompt has none. */
+function legacyParagraph(prompt: string, shapes: readonly LegacyParagraphShape[]): string | null {
+  for (const { prefix, suffix } of shapes) {
+    const start = prompt.indexOf(prefix)
+    if (start < 0) continue
+    const end = prompt.indexOf(suffix, start + prefix.length)
+    if (end < 0) continue
+    const paragraph = prompt.slice(start, end + suffix.length)
+    if (!paragraph.includes('\n')) return paragraph
+  }
+  return null
 }
 
 /**
@@ -113,8 +144,8 @@ function foldLegacyPrompt(state: LegacyPrompt, event: SessionEvent): LegacyPromp
   const { content } = event.data.message
   const [block] = content
   if (content.length !== 1 || block?.type !== 'text' || block.text === '') return state
-  const source = legacyParagraph(block.text, LEGACY_SOURCE)
-  const web = legacyParagraph(block.text, LEGACY_WEB_SURFACE)
+  const source = legacyParagraph(block.text, LEGACY_SOURCE_SHAPES)
+  const web = legacyParagraph(block.text, LEGACY_WEB_SURFACE_SHAPES)
   return source === state.source && web === state.web ? state : { source, web }
 }
 
@@ -148,7 +179,7 @@ export function apply(ctx: Context): void {
     name: HARNESS_SOURCE,
     order: ctx.systemPrompt.getContextOrder('HARNESS_SOURCE'),
     interpolate: false,
-    text: `Current DeepSeek Harness implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
+    text: `Current Baoluo Harness implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`,
   })
   ctx.systemPrompt.section({
     name: WEB_SURFACE,
@@ -160,6 +191,6 @@ export function apply(ctx: Context): void {
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getContextOrder('WEB_SURFACE'),
     interpolate: false,
-    text: () => `Current DeepSeek Harness Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
+    text: () => `Current Baoluo Harness Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`,
   })
 }
