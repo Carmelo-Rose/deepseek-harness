@@ -242,8 +242,8 @@ export function Image2TemplateTrack({
   onReorder: (ids: readonly string[]) => void
   loadImage: Image2TemplateVerbs['loadImage']
   label: string
-  /** Card to scroll into view and emphasize; omitted, the track rests. */
-  highlightId?: string
+  /** Card to scroll into view and emphasize; omitted or undefined, the track rests. */
+  highlightId?: string | undefined
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, onReorder)
@@ -309,7 +309,7 @@ export function Image2TemplateTrack({
               key={card.id}
               role="button"
               tabIndex={0}
-              {...highlightProps(card.id === highlightId, css.card)}
+              {...highlightProps(card.id === highlightId, css.card ?? '')}
               data-active={activeId === card.id || undefined}
               data-image2-template-card={card.id}
               aria-label={card.title}
@@ -370,7 +370,7 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
   const id = card.id as Image2SavedTemplateId
 
   return (
-    <li {...highlightProps(highlight, css.manageRow)} data-image2-template-row={card.id} tabIndex={0} {...bind}>
+    <li {...highlightProps(highlight, css.manageRow ?? '')} data-image2-template-row={card.id} tabIndex={0} {...bind}>
       <span className={css.handle} aria-hidden>⠿</span>
       <TemplateCardThumb card={card} loadImage={verbs.loadImage} className={css.manageThumb} />
       <div className={css.manageCopy}>
@@ -465,8 +465,8 @@ export function Image2TemplatesDialog({
   verbs: Image2TemplateVerbs
   /** Re-read the Host's templates after a rename, delete, or arrangement. */
   onChanged: () => void
-  /** Row to scroll into view and emphasize; omitted, no row is emphasized. */
-  highlightId?: string
+  /** Row to scroll into view and emphasize; omitted or undefined, no row is emphasized. */
+  highlightId?: string | undefined
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, (ids) => {

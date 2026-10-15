@@ -2247,7 +2247,11 @@ describe('composer inject closures', () => {
     const deleteRemote = vi.fn()
     const regenerate = vi.fn()
     const retrySlot = vi.fn()
-    const listTemplates = vi.fn(async () => ({
+    const listTemplates = vi.fn(async (): Promise<{
+      ok: boolean
+      value?: object
+      error?: { code: string }
+    }> => ({
       ok: true, value: { ok: true, value: { items: [], order: { ids: [] } } },
     }))
     const saveTemplate = vi.fn()
