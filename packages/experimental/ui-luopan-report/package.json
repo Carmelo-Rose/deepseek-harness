@@ -63,8 +63,6 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "~18.3.0",
     "@tanstack/react-virtual": "^3.14.9",
     "zod": "^4.4.3"
   },
