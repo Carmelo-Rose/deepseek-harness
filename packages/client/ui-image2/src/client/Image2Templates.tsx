@@ -56,11 +56,17 @@ function highlightProps(on: boolean, base: string): {
  * Scroll one just-saved card into view. Reduced motion scrolls without a
  * smooth animation.
  * @param root - the track or the manage list that contains the card.
- * @param selector - the card's attribute selector.
+ * @param attribute - the card or row's identifying attribute.
+ * @param id - the saved template to locate.
  */
-function scrollImage2Template(root: ParentNode, selector: string): void {
-  const target = root.querySelector(selector)
-  if (target === null) return
+function scrollImage2Template(
+  root: ParentNode,
+  attribute: 'data-image2-template-card' | 'data-image2-template-row',
+  id: string,
+): void {
+  const target = Array.from(root.querySelectorAll(`[${attribute}]`))
+    .find(element => element.getAttribute(attribute) === id)
+  if (target === undefined) return
   target.scrollIntoView({
     block: 'nearest',
     inline: 'nearest',
@@ -264,7 +270,7 @@ export function Image2TemplateTrack({
     const root = trackRef.current
     /* v8 ignore next -- the track element is committed before this effect */
     if (root === null) return
-    scrollImage2Template(root, `[data-image2-template-card="${CSS.escape(highlightId)}"]`)
+    scrollImage2Template(root, 'data-image2-template-card', highlightId)
   }, [highlightId, cards])
 
   useEffect(() => {
@@ -478,7 +484,7 @@ export function Image2TemplatesDialog({
     const root = listRef.current
     /* v8 ignore next -- the list is committed while the dialog is open */
     if (root === null) return
-    scrollImage2Template(root, `[data-image2-template-row="${CSS.escape(highlightId)}"]`)
+    scrollImage2Template(root, 'data-image2-template-row', highlightId)
   }, [highlightId, open, cards])
   return (
     <Modal

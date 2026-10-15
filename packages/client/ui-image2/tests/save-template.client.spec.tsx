@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Naming one prompt and keeping it as an inspiration template. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -322,12 +322,13 @@ describe('save success notice', () => {
     expect(source.hooks.templateReveal.getSnapshot()).toMatchObject({ id: 'saved-1' })
     await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
 
-    render(<Image2JobNode {...jobProps(saveTemplate)} />)
-    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    const job = render(<Image2JobNode {...jobProps(saveTemplate)} />)
+    fireEvent.click(within(job.container).getByRole('button', { name: '存为灵感模板' }))
     const name = await screen.findByLabelText('模板名称')
     fireEvent.change(name, { target: { value: '组图猫' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
-    const again = await screen.findByRole('status')
+    const again = (await screen.findByText('已存为灵感模板「组图猫」')).closest('[role="status"]')
+    if (again === null) throw new Error('Saved-template notice has no status role')
     expect(again.textContent).toContain('已存为灵感模板「组图猫」')
     expect(again.querySelector('button')?.textContent).toBe('查看')
   })
@@ -364,13 +365,15 @@ describe('save success notice', () => {
   })
 })
 
+let nextDockScope = 0
+
 function renderDock(options: {
   source: Image2TemplateSaveNoticeSource
   blank: boolean
   generated: boolean
   active?: boolean
 }) {
-  const store = createImage2Store().create('locate')
+  const store = createImage2Store().create(`locate-${++nextDockScope}`)
   if (options.generated) store.actions.markGenerated()
   const saved = {
     id: 's-new' as Image2SavedTemplateId,
