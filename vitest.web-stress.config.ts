@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [tsconfigPaths({ projects: ['./tsconfig.base.json'] }), standardDecoratorPlugin()],
   test: {
     execArgv: vitestExecArgv,
-    setupFiles: ['./apps/web/tests/release-notes-seen.setup.ts'],
+    setupFiles: ['./scripts/test-proxy-environment.ts', './apps/web/tests/release-notes-seen.setup.ts'],
     include: ['apps/web/stress-tests/**/*.stress.ts'],
     testTimeout: 600_000,
     hookTimeout: 120_000,
