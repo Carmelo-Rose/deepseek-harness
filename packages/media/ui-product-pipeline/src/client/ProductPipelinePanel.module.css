@@ -294,19 +294,25 @@
 
 .codeText {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  column-gap: 12px;
+  row-gap: 2px;
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Product paths are long and hierarchical: wrap them instead of truncating,
- * so the row always shows the code the operator is about to generate. */
+ * so the row always shows the code the operator is about to generate.
+ * break-word keeps the longest segment as the min-content width: when the
+ * status line (output state plus the download link) cannot share the row,
+ * flex-wrap moves it below instead of squeezing the code one character per
+ * line. */
 .codePath {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .status {
