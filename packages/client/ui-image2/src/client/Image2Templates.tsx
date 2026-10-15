@@ -21,6 +21,53 @@ const TRACK_SCROLL_STEP = 176
  */
 const TRACK_EDGE_SLOP = 4
 
+/**
+ * Whether the reader asked the system to reduce motion. A missing `matchMedia`
+ * is treated as motion allowed: the locate scroll still runs either way.
+ * @returns true when the reduced-motion media query matches.
+ */
+function image2PrefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * Border emphasis for the card a reader just saved. Reduced motion keeps a
+ * steady border and does not add the flash class.
+ * @param on - whether this card is the one to emphasize.
+ * @param base - the card's resting class.
+ * @returns the class and, when emphasized, `data-image2-template-highlight`.
+ */
+function highlightProps(on: boolean, base: string): {
+  className: string
+  'data-image2-template-highlight'?: 'flash' | 'steady'
+} {
+  if (!on) return { className: base }
+  if (image2PrefersReducedMotion()) {
+    return { className: `${base} ${css.highlight}`, 'data-image2-template-highlight': 'steady' }
+  }
+  return {
+    className: `${base} ${css.highlight} ${css.flash}`,
+    'data-image2-template-highlight': 'flash',
+  }
+}
+
+/**
+ * Scroll one just-saved card into view. Reduced motion scrolls without a
+ * smooth animation.
+ * @param root - the track or the manage list that contains the card.
+ * @param selector - the card's attribute selector.
+ */
+function scrollImage2Template(root: ParentNode, selector: string): void {
+  const target = root.querySelector(selector)
+  if (target === null) return
+  target.scrollIntoView({
+    block: 'nearest',
+    inline: 'nearest',
+    behavior: image2PrefersReducedMotion() ? 'auto' : 'smooth',
+  })
+}
+
 /** Host verbs behind the saved half of the template track. */
 export interface Image2TemplateVerbs {
   /** Rename one saved template. */
@@ -183,16 +230,20 @@ export function TemplateCardThumb({ card, loadImage, className }: {
  * ones, in the arrangement they dragged them into. Picking one fills the
  * composer; dragging one stores a new arrangement for every later session.
  * Overflow hides the native scrollbar and exposes end fades plus arrow buttons.
- * @param props - the cards, the applied card, and the apply/reorder verbs.
+ * @param props - the cards, the applied card, the apply/reorder verbs, and the card to emphasize.
  * @returns the horizontal card track.
  */
-export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadImage, label, t }: {
+export function Image2TemplateTrack({
+  cards, activeId, onApply, onReorder, loadImage, label, highlightId, t,
+}: {
   cards: readonly Image2TemplateCard[]
   activeId: string | null
   onApply: (card: Image2TemplateCard) => void
   onReorder: (ids: readonly string[]) => void
   loadImage: Image2TemplateVerbs['loadImage']
   label: string
+  /** Card to scroll into view and emphasize; omitted, the track rests. */
+  highlightId?: string
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, onReorder)
@@ -207,6 +258,14 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
     setCanPrev(scrollLeft > TRACK_EDGE_SLOP)
     setCanNext(scrollLeft + clientWidth < scrollWidth - TRACK_EDGE_SLOP)
   }, [])
+
+  useEffect(() => {
+    if (highlightId === undefined) return
+    const root = trackRef.current
+    /* v8 ignore next -- the track element is committed before this effect */
+    if (root === null) return
+    scrollImage2Template(root, `[data-image2-template-card="${CSS.escape(highlightId)}"]`)
+  }, [highlightId, cards])
 
   useEffect(() => {
     const el = trackRef.current
@@ -250,7 +309,7 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
               key={card.id}
               role="button"
               tabIndex={0}
-              className={css.card}
+              {...highlightProps(card.id === highlightId, css.card)}
               data-active={activeId === card.id || undefined}
               data-image2-template-card={card.id}
               aria-label={card.title}
@@ -293,12 +352,14 @@ export function Image2TemplateTrack({ cards, activeId, onApply, onReorder, loadI
 }
 
 /** One row of the manage dialog: arrange it, apply it, rename it, delete it. */
-function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
+function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
   card: Image2TemplateCard
   bind: ReturnType<CardDrag['bind']>
   onApply: (card: Image2TemplateCard) => void
   verbs: Image2TemplateVerbs
   onChanged: () => void
+  /** Whether this row is the card a reader just asked to see. */
+  highlight: boolean
   t: TranslateNS<'image2'>
 }) {
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -309,7 +370,7 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
   const id = card.id as Image2SavedTemplateId
 
   return (
-    <li className={css.manageRow} data-image2-template-row={card.id} tabIndex={0} {...bind}>
+    <li {...highlightProps(highlight, css.manageRow)} data-image2-template-row={card.id} tabIndex={0} {...bind}>
       <span className={css.handle} aria-hidden>⠿</span>
       <TemplateCardThumb card={card} loadImage={verbs.loadImage} className={css.manageThumb} />
       <div className={css.manageCopy}>
@@ -391,10 +452,12 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, t }: {
  * Arrange, rename, and retire the inspiration templates. The track itself only
  * shows on a blank Session, so this dialog is where a reader who has been
  * generating all afternoon still reaches their own cards.
- * @param props - open state, the cards, and the apply/manage verbs.
+ * @param props - open state, the cards, the apply/manage verbs, and the row to emphasize.
  * @returns the dialog; the Modal renders nothing while closed.
  */
-export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, onChanged, t }: {
+export function Image2TemplatesDialog({
+  open, onClose, cards, onApply, verbs, onChanged, highlightId, t,
+}: {
   open: boolean
   onClose: () => void
   cards: readonly Image2TemplateCard[]
@@ -402,11 +465,21 @@ export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, on
   verbs: Image2TemplateVerbs
   /** Re-read the Host's templates after a rename, delete, or arrangement. */
   onChanged: () => void
+  /** Row to scroll into view and emphasize; omitted, no row is emphasized. */
+  highlightId?: string
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, (ids) => {
     void verbs.setTemplateOrder(ids).then(onChanged)
   })
+  const listRef = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (highlightId === undefined || !open) return
+    const root = listRef.current
+    /* v8 ignore next -- the list is committed while the dialog is open */
+    if (root === null) return
+    scrollImage2Template(root, `[data-image2-template-row="${CSS.escape(highlightId)}"]`)
+  }, [highlightId, open, cards])
   return (
     <Modal
       open={open}
@@ -417,7 +490,7 @@ export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, on
       className={css.manageDialog}
       contentClassName={css.manageContent}
     >
-      <ul className={css.manageList}>
+      <ul ref={listRef} className={css.manageList}>
         {cards.map(card => (
           <ManageRow
             key={card.id}
@@ -429,6 +502,7 @@ export function Image2TemplatesDialog({ open, onClose, cards, onApply, verbs, on
             }}
             verbs={verbs}
             onChanged={onChanged}
+            highlight={card.id === highlightId}
             t={t}
           />
         ))}

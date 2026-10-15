@@ -1,14 +1,27 @@
 // @vitest-environment jsdom
 /** Naming one prompt and keeping it as an inspiration template. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { Image2HistoryItem, Image2JobId, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   image2SuggestedTitle, SaveTemplateDialog,
 } from '../src/client/SaveTemplateDialog.tsx'
 import { createImage2SavedTemplatesStore } from '../src/client/saved-templates.ts'
-import { zh } from '../src/client/locales.ts'
+import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
+import { Image2HistoryDialog, type Image2HistoryVerbs } from '../src/client/Image2History.tsx'
+import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
+import { Image2TemplateSaveToast, type Image2TemplateSaveToastProps } from '../src/client/Image2TemplateSaveToast.tsx'
+import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from '../src/client/Image2Templates.tsx'
+import templateCss from '../src/client/Image2Templates.module.css'
+import { en, zh } from '../src/client/locales.ts'
+import { createImage2Store } from '../src/client/stores.ts'
+import { image2TemplateCards } from '../src/client/template-cards.ts'
+import {
+  createImage2TemplateSaveNotice, type Image2TemplateSaveNoticeSource,
+} from '../src/client/template-save-notice.ts'
 
 const t = makeTranslate(zh)
 
@@ -192,5 +205,365 @@ describe('createImage2SavedTemplatesStore', () => {
     expect(store.getSnapshot()).toEqual({ items: [], order: [], loaded: false })
     store.actions.load({ items: [], order: ['tpl-ecommerce'] })
     expect(store.getSnapshot()).toEqual({ items: [], order: ['tpl-ecommerce'], loaded: true })
+  })
+})
+
+const scrollIntoView = vi.fn()
+
+function renderNotice(source: Image2TemplateSaveNoticeSource, dictionary: typeof zh | typeof en = zh) {
+  const useSavedNotice = bindSnapshotSelector(source.hooks.savedNotice)
+  return render(
+    <Image2TemplateSaveToast {...{
+      useSavedNotice,
+      dismiss: source.dismiss,
+      requestReveal: source.requestReveal,
+      t: makeTranslate(dictionary),
+    } as Image2TemplateSaveToastProps} />,
+  )
+}
+
+function historyRow(): Image2HistoryItem {
+  return {
+    jobId: 'j1' as Image2JobId,
+    createdAt: Date.now(),
+    sessionId: 's1' as Image2HistoryItem['sessionId'],
+    prompt: '一只猫',
+    generationPrompt: '一只猫',
+    model: { model: 'gpt-image-2.5', quality: 'standard' },
+    aspectRatio: '1:1',
+    variants: 1,
+    snapshot: {
+      slots: [{ index: 0, status: 'succeeded', attempt: 1, image: thumbnail }],
+      succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+    },
+    references: [],
+    favorite: false,
+  }
+}
+
+function historyVerbs(saveTemplate: Image2HistoryVerbs['saveTemplate']): Image2HistoryVerbs {
+  return {
+    listHistory: async () => [historyRow()],
+    setFavorite: vi.fn(async () => undefined),
+    deleteJob: vi.fn(async () => undefined),
+    attachImages: vi.fn(async () => undefined),
+    loadImage: vi.fn(async () => 'blob:history'),
+    saveTemplate,
+  }
+}
+
+function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNodeProps {
+  return {
+    node: {
+      key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
+      anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
+      data: {
+        jobId: 'job-1' as Image2JobId,
+        prompt: '组图里的猫',
+        aspectRatio: '9:16',
+        variants: 1,
+        status: 'completed',
+        settledOnce: true,
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
+        snapshot: {
+          slots: [{ index: 0, status: 'succeeded', attempt: 1, image: thumbnail }],
+          succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+        },
+      },
+    },
+    loadImage: async () => 'blob:job',
+    retrySlot: async () => undefined,
+    regenerate: async () => undefined,
+    useAsReference: async () => undefined,
+    saveTemplate,
+    split: { detectPanels: async () => ({ boxes: [] }), splitPanels: async () => ({ panels: [] }) },
+    t,
+  } as Image2JobNodeProps
+}
+
+/** One save used by both entries: failure stays in the dialog, success raises the shared notice. */
+function sharedSave(source: Image2TemplateSaveNoticeSource) {
+  return async (input: { title: string }): Promise<void> => {
+    if (input.title === '断网') throw new Error('offline')
+    source.report({ id: 'saved-1', title: input.title })
+  }
+}
+
+describe('save success notice', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('shows the same notice from history and from a job, and View is keyboard reachable', async () => {
+    const source = createImage2TemplateSaveNotice()
+    const saveTemplate = sharedSave(source)
+    renderNotice(source)
+    render(
+      <Image2HistoryDialog
+        open
+        onClose={vi.fn()}
+        onRestore={vi.fn()}
+        verbs={historyVerbs(saveTemplate)}
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(screen.getByText('一只猫')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }))
+    const status = await screen.findByRole('status')
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(status.textContent).toContain('已存为灵感模板「一只猫」')
+    const view = screen.getByRole('button', { name: '查看' })
+    expect(view.tabIndex).toBe(0)
+    view.focus()
+    expect(document.activeElement).toBe(view)
+    fireEvent.click(view)
+    expect(source.hooks.templateReveal.getSnapshot()).toMatchObject({ id: 'saved-1' })
+    await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
+
+    render(<Image2JobNode {...jobProps(saveTemplate)} />)
+    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    const name = await screen.findByLabelText('模板名称')
+    fireEvent.change(name, { target: { value: '组图猫' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    const again = await screen.findByRole('status')
+    expect(again.textContent).toContain('已存为灵感模板「组图猫」')
+    expect(again.querySelector('button')?.textContent).toBe('查看')
+  })
+
+  it('keeps a failed save in the dialog and does not raise the success notice', async () => {
+    const source = createImage2TemplateSaveNotice()
+    renderNotice(source)
+    render(
+      <Image2HistoryDialog
+        open
+        onClose={vi.fn()}
+        onRestore={vi.fn()}
+        verbs={historyVerbs(sharedSave(source))}
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(screen.getByText('一只猫')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '存为灵感模板' }))
+    const name = await screen.findByLabelText('模板名称')
+    fireEvent.change(name, { target: { value: '断网' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('offline')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(source.hooks.savedNotice.getSnapshot()).toBeNull()
+  })
+
+  it('uses the English notice and View label', () => {
+    const source = createImage2TemplateSaveNotice()
+    source.report({ id: 's', title: 'Night' })
+    renderNotice(source, en)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toContain('Saved as inspiration template "Night"')
+    expect(screen.getByRole('button', { name: 'View' })).toBeTruthy()
+  })
+})
+
+function renderDock(options: {
+  source: Image2TemplateSaveNoticeSource
+  blank: boolean
+  generated: boolean
+  active?: boolean
+}) {
+  const store = createImage2Store().create('locate')
+  if (options.generated) store.actions.markGenerated()
+  const saved = {
+    id: 's-new' as Image2SavedTemplateId,
+    createdAt: 1,
+    title: '猫片',
+    prompt: '一只猫',
+  }
+  const view = render(<Image2Dock {...{
+    sessionId: 's1',
+    session: { blank: options.blank },
+    useStore: bindSnapshotSelector(store),
+    actions: store.actions,
+    useToolFocus: bindSnapshotSelector(createSnapshotStore<string | null>(options.active === false ? null : 'image2')),
+    useSubjectPanel: bindSnapshotSelector(createSnapshotStore(false)),
+    useSavedTemplates: bindSnapshotSelector(createSnapshotStore({
+      items: [saved], order: ['s-new'], loaded: true,
+    })),
+    useTemplateReveal: bindSnapshotSelector(options.source.hooks.templateReveal),
+    clearTemplateReveal: options.source.clearReveal,
+    refreshTemplates: async () => undefined,
+    saveTemplate: async () => undefined,
+    renameTemplate: async () => undefined,
+    deleteTemplate: async () => undefined,
+    setTemplateOrder: async () => undefined,
+    listReferences: () => [],
+    listSubjectHistory: async () => [],
+    loadImage: async () => 'blob:x',
+    createSubject: () => undefined,
+    closeSubjectPanel: () => undefined,
+    listHistory: async () => [],
+    setFavorite: async () => undefined,
+    deleteJob: async () => undefined,
+    attachImages: async () => undefined,
+    t,
+  } as Image2DockProps} />)
+  return { store, unmount: view.unmount.bind(view) }
+}
+
+function motion(reduced: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reduced && query === '(prefers-reduced-motion: reduce)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }))
+}
+
+describe('locating a just-saved template', () => {
+  beforeEach(() => {
+    scrollIntoView.mockClear()
+    Element.prototype.scrollIntoView = scrollIntoView
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('scrolls the new card when the track is on screen and does not open Manage templates', () => {
+    motion(false)
+    const source = createImage2TemplateSaveNotice()
+    const dock = renderDock({ source, blank: true, generated: false })
+    act(() => { source.requestReveal('s-new') })
+    const card = document.querySelector('[data-image2-template-card="s-new"]')
+    expect(card?.getAttribute('data-image2-template-highlight')).toBe('flash')
+    expect(card?.className.split(' ')).toContain(templateCss.flash)
+    expect(card?.textContent).toContain('我的模板')
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest', inline: 'nearest', behavior: 'smooth',
+    })
+    expect(dock.store.getSnapshot().templatesOpen).toBe(false)
+  })
+
+  it('opens Manage templates on the new row when the track is folded', () => {
+    motion(false)
+    const source = createImage2TemplateSaveNotice()
+    const dock = renderDock({ source, blank: true, generated: true })
+    expect(document.querySelector('[data-image2-template-track]')).toBeNull()
+    act(() => { source.requestReveal('s-new') })
+    const row = document.querySelector('[data-image2-template-row="s-new"]')
+    expect(dock.store.getSnapshot().templatesOpen).toBe(true)
+    expect(row?.getAttribute('data-image2-template-highlight')).toBe('flash')
+    expect(row?.textContent).toContain('猫片')
+    expect(row?.textContent).toContain('我的模板')
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest', inline: 'nearest', behavior: 'smooth',
+    })
+  })
+
+  it('does not flash when reduced motion is requested, and still scrolls', () => {
+    motion(true)
+    const source = createImage2TemplateSaveNotice()
+    renderDock({ source, blank: true, generated: false })
+    act(() => { source.requestReveal('s-new') })
+    const card = document.querySelector('[data-image2-template-card="s-new"]')
+    expect(card?.getAttribute('data-image2-template-highlight')).toBe('steady')
+    expect(card?.className.split(' ')).not.toContain(templateCss.flash)
+    expect(card?.className.split(' ')).toContain(templateCss.highlight)
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'nearest', inline: 'nearest', behavior: 'auto',
+    })
+  })
+
+  it('treats a missing matchMedia as motion allowed', () => {
+    const previous = globalThis.matchMedia
+    Reflect.deleteProperty(globalThis, 'matchMedia')
+    try {
+      const cards = image2TemplateCards({
+        saved: [{
+          id: 's-new' as Image2SavedTemplateId, createdAt: 1, title: '猫片', prompt: '一只猫',
+        }],
+        order: ['s-new'],
+        t,
+      })
+      render(
+        <Image2TemplateTrack
+          cards={cards}
+          activeId={null}
+          highlightId="s-new"
+          onApply={vi.fn()}
+          onReorder={vi.fn()}
+          loadImage={async () => 'blob:x'}
+          label="生成模板"
+          t={t}
+        />,
+      )
+      const card = document.querySelector('[data-image2-template-card="s-new"]')
+      expect(card?.getAttribute('data-image2-template-highlight')).toBe('flash')
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(globalThis, 'matchMedia')
+      else globalThis.matchMedia = previous
+    }
+  })
+
+  it('does not scroll a card the track does not hold, or a closed manage dialog', () => {
+    const cards = image2TemplateCards({ saved: [], order: [], t })
+    const verbs: Image2TemplateVerbs = {
+      renameTemplate: async () => undefined,
+      deleteTemplate: async () => undefined,
+      setTemplateOrder: async () => undefined,
+      loadImage: async () => 'blob:x',
+    }
+    render(
+      <Image2TemplateTrack
+        cards={cards}
+        activeId={null}
+        highlightId="missing"
+        onApply={vi.fn()}
+        onReorder={vi.fn()}
+        loadImage={verbs.loadImage}
+        label="生成模板"
+        t={t}
+      />,
+    )
+    render(
+      <Image2TemplatesDialog
+        open={false}
+        highlightId="s-new"
+        onClose={vi.fn()}
+        cards={cards}
+        onApply={vi.fn()}
+        verbs={verbs}
+        onChanged={vi.fn()}
+        t={t}
+      />,
+    )
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('drops the emphasis when the highlight window ends, and not after the dock unmounts', () => {
+    vi.useFakeTimers()
+    const source = createImage2TemplateSaveNotice()
+    const dock = renderDock({ source, blank: false, generated: false })
+    act(() => { source.requestReveal('s-new') })
+    expect(source.hooks.templateReveal.getSnapshot()).not.toBeNull()
+    dock.unmount()
+    act(() => { vi.advanceTimersByTime(1_600) })
+    expect(source.hooks.templateReveal.getSnapshot()).not.toBeNull()
+
+    renderDock({ source, blank: false, generated: false })
+    act(() => { source.requestReveal('s-new') })
+    act(() => { vi.advanceTimersByTime(1_600) })
+    expect(source.hooks.templateReveal.getSnapshot()).toBeNull()
+  })
+
+  it('ignores View while Image2 does not hold the composer', () => {
+    const source = createImage2TemplateSaveNotice()
+    const dock = renderDock({ source, blank: true, generated: true, active: false })
+    act(() => { source.requestReveal('s-new') })
+    expect(dock.store.getSnapshot().templatesOpen).toBe(false)
+    expect(document.querySelector('[data-image2-template-row]')).toBeNull()
   })
 })

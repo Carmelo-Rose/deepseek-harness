@@ -33,6 +33,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
+import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
@@ -48,6 +49,8 @@ import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
 import type { Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
+import { createImage2TemplateSaveNotice } from './template-save-notice.ts'
+import { placeImage2TemplateFirst } from './template-cards.ts'
 import type { Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { Image2HistoryPick, Image2SubjectPick } from './SubjectPanel.tsx'
 import {
@@ -78,6 +81,7 @@ export function apply(ctx: Context): void {
   // Root-scope instance: saved templates are workspace-level, so every Session
   // of this tab reads the one cache rather than each asking the Remote.
   const savedTemplates = createImage2SavedTemplatesStore().create()
+  const templateSaveNotice = createImage2TemplateSaveNotice()
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
@@ -337,9 +341,12 @@ export function apply(ctx: Context): void {
   }
 
   /**
-   * Keep one prompt as an inspiration template and republish the cache.
+   * Keep one prompt as an inspiration template, store its id at the front of
+   * the arrangement, republish the cache, and raise the success notice.
+   * A refused save, arrangement write, or reread rejects and raises no notice.
+   * History and the job card both call this function.
    * @param input - the title the reader gave it and the run it reproduces.
-   * @returns nothing, once the template is durable.
+   * @returns nothing, once the template is durable and the notice is showing.
    */
   const saveTemplate = async (input: Image2SaveTemplateDraft & { title: string }): Promise<void> => {
     const result = await ctx.remote.image2.saveTemplate({
@@ -350,7 +357,14 @@ export function apply(ctx: Context): void {
       ...input.thumbnail === undefined ? {} : { thumbnail: input.thumbnail },
     })
     if (!result.ok) throw new Error(result.error.code)
+    const saved = result.value.value
+    const listed = await ctx.remote.image2.listTemplates({})
+    if (!listed.ok) throw new Error(listed.error.code)
+    const order = placeImage2TemplateFirst(listed.value.value.order.ids, saved.id)
+    const ordered = await ctx.remote.image2.setTemplateOrder({ ids: order })
+    if (!ordered.ok) throw new Error(ordered.error.code)
     await refreshTemplates()
+    templateSaveNotice.report({ id: saved.id, title: saved.title })
   }
 
   /** The manage verbs behind the saved half of the template track. */
@@ -617,8 +631,10 @@ export function apply(ctx: Context): void {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         subjectPanel: registryOf(sessionId)?.panel ?? { subscribe: () => () => {}, getSnapshot: () => false },
         savedTemplates,
+        templateReveal: templateSaveNotice.hooks.templateReveal,
       },
       refreshTemplates,
+      clearTemplateReveal: templateSaveNotice.clearReveal,
       saveTemplate,
       ...templateVerbs,
       listHistory: async () => {
@@ -700,4 +716,15 @@ export function apply(ctx: Context): void {
       setFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
     }),
   }, Image2UsePrompt))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'image2.template-save-toast',
+    locale: NS,
+    inject: () => ({
+      hooks: { savedNotice: templateSaveNotice.hooks.savedNotice },
+      dismiss: templateSaveNotice.dismiss,
+      requestReveal: templateSaveNotice.requestReveal,
+    }),
+  }, Image2TemplateSaveToast))
 }

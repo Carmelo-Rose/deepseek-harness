@@ -41,6 +41,7 @@ import { SessionInputShell } from '../../ui-conversation/src/client/input/facade
 import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts'
 import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
+import type { Image2TemplateReveal } from '../src/client/template-save-notice.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 import { applyImage2Template, image2Template } from '../src/client/templates.ts'
 
@@ -248,6 +249,8 @@ function dockProps(
     setFavorite: vi.fn(),
     deleteJob: vi.fn(),
     attachImages: vi.fn(),
+    useTemplateReveal: bindSnapshotSelector(createSnapshotStore<Image2TemplateReveal | null>(null)),
+    clearTemplateReveal: () => undefined,
     t,
     ...over,
   }
@@ -329,6 +332,7 @@ describe('composer nested plugin', () => {
       'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
+      'shell.overlay',
     ])
     // The tool row projects this label for menus that never mount the entry.
     expect(calls[0]?.[0].label?.()).toBe('图片生成')
@@ -2502,6 +2506,57 @@ describe('composer inject closures', () => {
     })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
+
+    const overlay = register.mock.calls.find(([options]) => options.name === 'shell.overlay')?.[0]
+    const toast = overlay?.inject?.('s1') as {
+      hooks: { savedNotice: { getSnapshot: () => { id: string; title: string } | null } }
+    }
+    const saving = register.mock.calls[1]?.[0].inject?.('s1') as InjectedFace & {
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+    }
+    const nodeSave = face as InjectedFace & {
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+    }
+    // History and the job card share one save, so both raise the same notice.
+    expect(nodeSave.saveTemplate).toBe(saving.saveTemplate)
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({ ok: false, error: { code: 'save-failed' } })
+    await expect(saving.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('save-failed')
+    expect(setTemplateOrder).not.toHaveBeenCalled()
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({ ok: false, error: { code: 'list-failed' } })
+    await expect(saving.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('list-failed')
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: ['s1', 'tpl-triptych'] } } },
+    })
+    setTemplateOrder.mockResolvedValueOnce({ ok: false, error: { code: 'order-failed' } })
+    await expect(nodeSave.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('order-failed')
+    expect(setTemplateOrder).toHaveBeenCalledWith({ ids: ['s2', 's1', 'tpl-triptych'] })
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: ['s1', 'tpl-triptych'] } } },
+    })
+    setTemplateOrder.mockResolvedValueOnce({
+      ok: true, value: { ok: true, value: { ids: ['s2', 's1', 'tpl-triptych'] } },
+    })
+    await saving.saveTemplate({ title: '猫片', prompt: '一只猫' })
+    expect(setTemplateOrder).toHaveBeenLastCalledWith({ ids: ['s2', 's1', 'tpl-triptych'] })
+    expect(toast.hooks.savedNotice.getSnapshot()).toMatchObject({ id: 's2', title: '猫片' })
   })
 
   /**
