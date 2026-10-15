@@ -26,7 +26,7 @@ kind: "package-reference"
 | 方法 | 行为 |
 |---|---|
 | `run(request)` | 生成 `main`、`sku`、`main-sku`、`images` 或 `all`。`mainBackend` 默认 `cloud`；显式 `comfyui` 使用本地标定主图流程。仅主图／SKU 范围不加载详情模板。`workflowId` 在包含详情时选择详情模板。调用者取消与一个共同截止时间限制所有分支。 |
-| `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
+| `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录或所选目录不可用时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |

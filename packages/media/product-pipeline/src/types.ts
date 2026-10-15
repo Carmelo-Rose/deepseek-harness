@@ -142,7 +142,7 @@ export interface ProductPipelineStartRequest {
   readonly relativePath: string
   /** Template bundle id under the configured `templatesDir`. */
   readonly workflowId: string
-  /** Optional main-image source stems to rerun; omitted reruns every main source. */
+  /** Main-image source stems to rerun; omitted or empty selects every source, and other values require an array of non-empty file names. */
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean

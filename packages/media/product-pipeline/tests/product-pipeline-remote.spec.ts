@@ -11,6 +11,7 @@ import { ProductFolderGate } from '../src/scheduler.ts'
 import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import sharp from 'sharp'
+import { productJobRecordSchema } from '../src/product-jobs.ts'
 
 // The private Session root has one writer; flock behavior is covered by its own lease tests.
 vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
@@ -119,6 +120,32 @@ describe('productPipeline Remote', () => {
 
     expect(started).toEqual({ ok: false, error: { code: 'invalid-request', message: expect.stringContaining('sourceRoot') as string } })
     expect(current.append).not.toHaveBeenCalled()
+  })
+
+  it('rejects an empty string onlyMain while preserving an empty array selection', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const mounted = await mount({ sourceRoot, detailRoot, testMode: true })
+    fiber = mounted.fiber
+    const current = await session(mounted.ctx)
+
+    const started = await mounted.ctx.productPipeline.start({
+      sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'product-main', range: 'main',
+      onlyMain: '' as never,
+    })
+
+    expect(started).toEqual({ ok: false, error: { code: 'invalid-request',
+      message: 'product-pipeline: onlyMain must be an array of non-empty strings when provided' } })
+    expect(current.append).not.toHaveBeenCalledWith('productPipeline/job-start', expect.anything())
+    expect([...(mounted.ctx.storageDomain.get('product_jobs')?.table('jobs').entries() ?? [])]).toHaveLength(0)
+
+    const empty = await mounted.ctx.productPipeline.start({
+      sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'product-main', range: 'main', onlyMain: [],
+    })
+    expect(empty.ok).toBe(true)
+    if (!empty.ok) throw new Error('expected empty array admission to succeed')
+    const stored = mounted.ctx.storageDomain.get('product_jobs')?.table('jobs').get(JobId(empty.value.jobId))
+    expect(productJobRecordSchema.parse(stored).request.onlyMain).toEqual([])
   })
 
   it('rejects disabled paid ranges and conflicting retries before admission', async () => {
@@ -349,6 +376,48 @@ it('records the admitted parameter snapshot even when the caller changes its obj
   } finally {
     await ctx?.fiber.dispose()
     rmSync(sourceRoot, { recursive: true, force: true })
+  }
+})
+
+it('captures onlyMain before waiting behind another admission for the same owner', async () => {
+  const sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-main-admission-'))
+  let ctx: Context | undefined
+  const release = Promise.withResolvers<undefined>()
+  try {
+    const mounted = await mount({ sourceRoot, detailRoot: join(sourceRoot, 'detail'), testMode: true })
+    ctx = mounted.ctx
+    const current = await session(ctx)
+    const flush = ctx.sessions.flush.bind(ctx.sessions)
+    const entered = Promise.withResolvers<undefined>()
+    let holdFirst = true
+    vi.spyOn(ctx.sessions, 'flush').mockImplementation(async (owner) => {
+      if (holdFirst && owner.id === current.value.id) {
+        holdFirst = false
+        entered.resolve(undefined)
+        await release.promise
+      }
+      return await flush(owner)
+    })
+    const first = ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1',
+      workflowId: 'product-main', range: 'main' })
+    await entered.promise
+    const onlyMain = ['rear']
+    const second = ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-2',
+      workflowId: 'product-main', range: 'main', onlyMain })
+    onlyMain[0] = 'front'
+    expect([...(ctx.storageDomain.get('product_jobs')?.table('jobs').entries() ?? [])]).toHaveLength(1)
+    release.resolve(undefined)
+    const [firstResult, secondResult] = await Promise.all([first, second])
+    expect(firstResult.ok).toBe(true)
+    expect(secondResult.ok).toBe(true)
+    if (!secondResult.ok) throw new Error('expected second admission to succeed')
+    const stored = ctx.storageDomain.get('product_jobs')?.table('jobs').get(JobId(secondResult.value.jobId))
+    expect(productJobRecordSchema.parse(stored).request.onlyMain).toEqual(['rear'])
+  } finally {
+    release.resolve(undefined)
+    await ctx?.fiber.dispose()
+    rmSync(sourceRoot, { recursive: true, force: true })
+    vi.restoreAllMocks()
   }
 })
 

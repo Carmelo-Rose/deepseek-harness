@@ -342,7 +342,7 @@ export interface ProductPipelineRequest {
   readonly workflowId: string
   /** Hard cancellation for later I/O; already-aborted signals reject immediately. */
   readonly signal?: AbortSignal
-  /** Optional main-image source stems to rerun; omitted means every main source. */
+  /** Main-image source stems to rerun; omitted or empty selects every source, and other values require an array of non-empty file names. */
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean
@@ -1331,6 +1331,10 @@ export class ProductPipeline extends Service {
   private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
     let request: ProductPipelineRequest & ProductJobRecord['request']
     try {
+      const onlyMain = input.onlyMain
+      if (onlyMain !== undefined && !Array.isArray(onlyMain)) {
+        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+      }
       // Capture caller-owned values before the first await, including a queued owner's wait.
       request = {
         relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
