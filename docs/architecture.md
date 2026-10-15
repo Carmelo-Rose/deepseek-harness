@@ -111,7 +111,7 @@ Injected context awaits a message; [wakePending()](../packages/core/agent-loop/R
 
 The loop sends immutable requests with live cancellation and reuses freeze evidence for frozen identities; [agent-loop](../packages/core/agent-loop/README.md) owns construction and cancellation causes.
 
-A retry listener may supply an absolute Unix-time deadline in milliseconds. The loop keeps the earliest deadline for later attempts in that step and shares an abort signal with request middleware, adapter preparation, and model streaming. When the deadline expires, the loop reports the latest model failure after deadline-bound work stops; a successful model stream ends the recovery budget before tool execution, and caller cancellation remains separate.
+Retry deadlines cover preparation and streaming ([recovery](subsystems/core.md#the-agent-handle)).
 
 Failed steps [record missing tool results](../packages/core/agent-loop/README.md#understand-the-implementation).
 
