@@ -278,7 +278,7 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     saveTemplate,
     split: { detectPanels: async () => ({ boxes: [] }), splitPanels: async () => ({ panels: [] }) },
     t,
-  } as Image2JobNodeProps
+  } as unknown as Image2JobNodeProps
 }
 
 /** One save used by both entries: failure stays in the dialog, success raises the shared notice. */
