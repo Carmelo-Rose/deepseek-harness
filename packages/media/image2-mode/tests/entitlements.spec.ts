@@ -111,6 +111,22 @@ afterEach(async () => {
 })
 
 describe('generate admission', () => {
+  it('omits disallowed references before opening results while retaining allowed references', async () => {
+    const ctx = await mount({ allow: {
+      'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'],
+      'image2.hdSize': ['4K'],
+    } })
+    const session = ctx.sessions.create(SessionId('e-reference-subset'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      includeReferenceModels: true,
+      referenceModels: ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2.1'],
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual(['gpt-image-2'])
+  })
+
   it('refuses a model this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
     const session = ctx.sessions.create(SessionId('e-model'))

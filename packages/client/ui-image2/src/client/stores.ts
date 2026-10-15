@@ -1,6 +1,6 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type {
-  Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
@@ -16,8 +16,10 @@ export interface Image2ModeState {
   templateId: string | null
   /** Model + quality the next run uses; the Host resolves the vendor variant. */
   model: Image2ModelSelection
-  /** Whether the next run also calls the four fixed comparison models. */
+  /** Whether the next run also calls selected reference models. */
   includeReferenceModels: boolean
+  /** Null means the user has not customized the list; [] means none. */
+  referenceModels: readonly Image2ReferenceModelChoice[] | null
   aspectRatio: Image2AspectRatio
   variants: Image2VariantCount
   /** Edge finish for templates carrying `edgeMasters`; the user picks it, there is no auto detection. */
@@ -37,6 +39,7 @@ type Image2Actions = {
   setTemplateId: (draft: Image2ModeState, templateId: string | null) => void
   setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
   setIncludeReferenceModels: (draft: Image2ModeState, include: boolean) => void
+  setReferenceModels: (draft: Image2ModeState, models: readonly Image2ReferenceModelChoice[]) => void
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setEdgeMode: (draft: Image2ModeState, edgeMode: Image2EdgeMode) => void
@@ -45,7 +48,7 @@ type Image2Actions = {
   markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
-    next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>,
+    next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>,
   ) => void
 }
 
@@ -54,11 +57,12 @@ type Image2Actions = {
  * @returns the store handle shared by the chip, dock, and prompt handoff.
  */
 export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Actions> {
-  return defineStore({
+  const handle = defineStore({
     init: (): Image2ModeState => ({
       templateId: null,
       model: IMAGE2_DEFAULT_MODEL,
       includeReferenceModels: false,
+      referenceModels: null,
       aspectRatio: '9:16',
       variants: 1,
       edgeMode: 'fringe',
@@ -72,8 +76,8 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // were removed, so a v2 blob may carry `model.model === 'nano-banana-pro'`
     // or `model.size` of `1K`/`2K`, which the chip can no longer render. The
     // engine persists whole-value (see dsh-client-store's attachPersistence)
-    // with no merge-on-load, so a shape change must retire the old key rather
-    // than patch around it. v4: `templatesOpen` joined the shape, and
+    // with no merge-on-load, so a shape change needs a new key or an explicit
+    // migration. v4: `templatesOpen` joined the shape, and
     // `templateId` widened to hold a saved template's id as well as a built-in
     // one — a v3 blob rehydrates without the flag at all.
     // v5 adds the reference-model switch to the persisted settings.
@@ -82,21 +86,25 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // as on — fresh sessions start with the switch off.
     // v7: `edgeMode` joined the shape; a v6 blob would rehydrate without it.
     // v8: `auto` left `edgeMode`; a v7 blob could rehydrate it.
-    persist: 'dsh.image2.mode.v8',
+    // v9: selected reference models joined the shape; create() copies v8
+    // settings and marks the new list unset.
+    persist: 'dsh.image2.mode.v9',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
       setIncludeReferenceModels: (d, include: boolean) => { d.includeReferenceModels = include },
+      setReferenceModels: (d, models: readonly Image2ReferenceModelChoice[]) => { d.referenceModels = models },
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setEdgeMode: (d, edgeMode: Image2EdgeMode) => { d.edgeMode = edgeMode },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
-      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants'>) => {
+      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
         d.model = image2SelectionForNewRun(next.model)
         d.includeReferenceModels = next.includeReferenceModels
+        d.referenceModels = next.referenceModels
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants
         d.historyOpen = false
@@ -104,4 +112,28 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       },
     },
   })
+  return {
+    spec: handle.spec,
+    create(scopeKey?: string) {
+      if (typeof localStorage !== 'undefined') {
+        const suffix = scopeKey === undefined ? '' : `.${scopeKey}`
+        try {
+          const nextKey = `dsh.image2.mode.v9${suffix}`
+          if (localStorage.getItem(nextKey) === null) {
+            const old = localStorage.getItem(`dsh.image2.mode.v8${suffix}`)
+            if (old !== null) {
+              const parsed: unknown = JSON.parse(old)
+              if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+                && 'model' in parsed && 'includeReferenceModels' in parsed) {
+                localStorage.setItem(nextKey, JSON.stringify({ ...parsed, referenceModels: null }))
+              }
+            }
+          }
+        } catch (error) {
+          console.error('image2: preference migration failed:', error)
+        }
+      }
+      return handle.create(scopeKey)
+    },
+  }
 }

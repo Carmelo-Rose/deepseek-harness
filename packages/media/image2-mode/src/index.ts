@@ -724,6 +724,10 @@ export class Image2ModeService extends TypertRemoteService {
     if (request.slotMasterCount !== undefined && request.slotMasterCount !== request.variants) {
       throw new Error(`image2: slotMasterCount must equal variants (${String(request.variants)}), got ${String(request.slotMasterCount)}`)
     }
+    if (request.referenceModels !== undefined && (!Array.isArray(request.referenceModels)
+      || !request.referenceModels.every(model => IMAGE2_REFERENCE_MODEL_CHOICES.includes(model)))) {
+      throw new Error('image2: invalid reference model selection')
+    }
     const references = await this.admitImages(request.images, request.slotMasterCount)
     return this.startJob({
       session,
@@ -735,6 +739,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: request.variants,
       references,
       ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
+      ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
       ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
     })
   }
@@ -766,6 +771,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: row.variants,
       references: row.references,
       ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
+      ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
     })
   }
@@ -788,6 +794,7 @@ export class Image2ModeService extends TypertRemoteService {
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
     includeReferenceModels?: boolean
+    referenceModels?: readonly Image2ReferenceModelChoice[]
   }): Promise<Image2Success<Image2GenerateValue>> {
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input)
     const { session, selection, generationPrompt } = input
@@ -803,6 +810,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: input.aspectRatio,
       variants: input.variants,
       ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+      ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       snapshot,
     })
     const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, false)
@@ -873,10 +881,16 @@ export class Image2ModeService extends TypertRemoteService {
     variants: Image2VariantCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    referenceModels?: readonly Image2ReferenceModelChoice[]
   }): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
-    const referenceChoices = image2ReferenceChoices(selection.model)
+    const policy = this.entitlements
+    const referenceChoices = image2ReferenceChoices(selection.model).filter(model =>
+      (input.referenceModels === undefined || input.referenceModels.includes(model))
+      && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
+        && (model !== 'nano-banana-2.1' || policy.isAllowed('image2.hdSize', '2K')))),
+    )
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
       const denial = this.entitlements?.check(referenceModelCharges(model), 1)
       if (denial === undefined) return { model, status: 'generating' as const }
@@ -897,6 +911,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...generationPrompt === input.prompt ? {} : { generationPrompt },
       model: selection,
       includeReferenceModels: true,
+      ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       aspectRatio: input.aspectRatio,
       variants: input.variants,
       snapshot,
@@ -1047,6 +1062,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
         model: row.model,
         ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+        ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
         aspectRatio: row.aspectRatio,
         variants: row.variants,
         snapshot,
@@ -1339,6 +1355,7 @@ export class Image2ModeService extends TypertRemoteService {
     variants: Image2VariantCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    referenceModels?: readonly Image2ReferenceModelChoice[]
   }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
     return this.requireTable().put(jobId, Object.freeze({
       jobId,
@@ -1350,6 +1367,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: input.aspectRatio,
       variants: input.variants,
       ...referenceModels ? { includeReferenceModels: true } : {},
+      ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       snapshot,
       references: input.references,
       ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },

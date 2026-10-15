@@ -44,9 +44,9 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:hook/invoked` | event | `8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0` | [`{ type: "hook/invoked" }`](#persistence-type-sha256-8a6e1ec9e8db346b0e02f027db73c07a94f067a26d40c1aef1abd09c47ce7ba0) |
 | `event:hook/result` | event | `e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4` | [`{ type: "hook/result" }`](#persistence-type-sha256-e75916628f3f10c2d50658bd143052a46285fbf1a9a700ba54947614603d26b4) |
 | `event:image/offload` | event | `b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e` | [`{ type: "image/offload" }`](#persistence-type-sha256-b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e) |
-| `event:image2/job-end` | event | `3dfdd63d27927b3534571e0de5a9f7f16a7ae8837b8c8ee15b7088254917405d` | [`{ type: "image2/job-end" }`](#persistence-type-sha256-3dfdd63d27927b3534571e0de5a9f7f16a7ae8837b8c8ee15b7088254917405d) |
-| `event:image2/job-progress` | event | `48fd33ef61b31dbd6624af917ab5bcc89bc2ba10da84c789e6dd71d6c339510a` | [`{ type: "image2/job-progress" }`](#persistence-type-sha256-48fd33ef61b31dbd6624af917ab5bcc89bc2ba10da84c789e6dd71d6c339510a) |
-| `event:image2/job-start` | event | `65fa99d486a4bd44f0129ce8a80ff4849938346e5d5c8a07296d7a22700a6767` | [`{ type: "image2/job-start" }`](#persistence-type-sha256-65fa99d486a4bd44f0129ce8a80ff4849938346e5d5c8a07296d7a22700a6767) |
+| `event:image2/job-end` | event | `855b7e9e297aecfc9ef3332feb562f8aa04e1b23b3870c3e998de41574f0c06c` | [`{ type: "image2/job-end" }`](#persistence-type-sha256-855b7e9e297aecfc9ef3332feb562f8aa04e1b23b3870c3e998de41574f0c06c) |
+| `event:image2/job-progress` | event | `425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6` | [`{ type: "image2/job-progress" }`](#persistence-type-sha256-425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6) |
+| `event:image2/job-start` | event | `857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500` | [`{ type: "image2/job-start" }`](#persistence-type-sha256-857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500) |
 | `event:image2/split` | event | `6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1` | [`{ type: "image2/split" }`](#persistence-type-sha256-6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1) |
 | `event:llm/retry` | event | `525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336` | [`{ type: "llm/retry" }`](#persistence-type-sha256-525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336) |
 | `event:llm/retry-started` | event | `48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3` | [`{ type: "llm/retry-started" }`](#persistence-type-sha256-48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3) |
@@ -649,7 +649,7 @@ Source: [`packages/compaction/compaction-image-offload/src/projection.ts:25`](..
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:665`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:667`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -663,7 +663,7 @@ Source: [`packages/media/image2-mode/src/types.ts:665`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:660`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:662`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -677,7 +677,7 @@ Source: [`packages/media/image2-mode/src/types.ts:660`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:655`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:657`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -691,7 +691,7 @@ Source: [`packages/media/image2-mode/src/types.ts:655`](../packages/media/image2
 'image2/split': Image2SplitEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:670`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:672`](../packages/media/image2-mode/src/types.ts)
 
 ### `llm/*`
 
@@ -4265,7 +4265,7 @@ One of:
 - `"2K"`
 - `"4K"`
 
-<a id="persistence-type-sha256-68574d0e978c3939b29f461e6d40ebdd7c8a6dbf899c43677f5f7e4e3ea9c403"></a>
+<a id="persistence-type-sha256-53ab88bddb15e66a65080a1fe927ff2071204170efb7848c9e56b8d5ebb30bd6"></a>
 
 <a id="persistence-type-image2jobeventdata"></a>
 
@@ -4273,7 +4273,7 @@ One of:
 
 ### `Image2JobEventData`
 
-SHA-256: `68574d0e978c3939b29f461e6d40ebdd7c8a6dbf899c43677f5f7e4e3ea9c403`
+SHA-256: `53ab88bddb15e66a65080a1fe927ff2071204170efb7848c9e56b8d5ebb30bd6`
 
 Sources: [`packages/media/image2-mode/src/types.ts:474`](../packages/media/image2-mode/src/types.ts)
 
@@ -4287,6 +4287,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:474`](../packages/media/image
 | `modelV2` | optional | [`union (2 variants)`](#persistence-type-sha256-a57d7194768579e12722abfdb3fc688adc95f1a721c0e472807a7f9190c0d830) |
 | `modelV3` | optional | [`union (2 variants)`](#persistence-type-sha256-ccc2202e62d3e2c1e8b1a8679e3076184928f1964fc568b7b3ee26f9a5e39f71) |
 | `prompt` | required | `string` |
+| `referenceModels` | optional | [`Image2ReferenceModelChoice[]`](#persistence-type-sha256-56747dfeaa63f7068736c1e41ef25d00c98bf1160279c1c14dcdb30c45a6f28b) |
 | `snapshot` | required | [`Image2JobEventSnapshot`](#persistence-type-sha256-d3ad83f8c4ffe0bd5e76f1efd86949e4b17c77e2e5248f9899434d838c0de2c8) |
 | `variants` | required | [`Image2VariantCount`](#persistence-type-sha256-5c429fe4a3381c2db84a2452be3995be27faaa58b8e2283bcf69f11ddef887b6) |
 
@@ -4376,7 +4377,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:430`](../packages/media/image
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-Sources: [`packages/media/image2-mode/src/types.ts:626`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:628`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4452,6 +4453,14 @@ One of:
 - `"nano-banana-2"`
 - `"nano-banana-2-lite"`
 - `"nano-banana-fast"`
+
+<a id="persistence-type-sha256-56747dfeaa63f7068736c1e41ef25d00c98bf1160279c1c14dcdb30c45a6f28b"></a>
+
+### `Image2ReferenceModelChoice[]`
+
+SHA-256: `56747dfeaa63f7068736c1e41ef25d00c98bf1160279c1c14dcdb30c45a6f28b`
+
+Array of [`Image2ReferenceModelChoice`](#persistence-type-sha256-759b0e8074df8e7577e6a180a7bf74a6f62d9755e7640d10ce3b65a6d2ea4194).
 
 <a id="persistence-type-sha256-e71a76ca82a678370f436d13429f0bad962a1a8e518c3145767aa9883f48dee4"></a>
 
@@ -4553,7 +4562,7 @@ Array of [`Image2ReferenceModelResult`](#persistence-type-sha256-e71a76ca82a6783
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-Sources: [`packages/media/image2-mode/src/types.ts:638`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:640`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9631,49 +9640,49 @@ SHA-256: `b222069eea2d768065161c1147b1f2c78c1b54328c84b3586ae5c8f91b8ed35e`
 | `time` | required | `number` |
 | `type` | required | `"image/offload"` |
 
-<a id="persistence-type-sha256-3dfdd63d27927b3534571e0de5a9f7f16a7ae8837b8c8ee15b7088254917405d"></a>
+<a id="persistence-type-sha256-855b7e9e297aecfc9ef3332feb562f8aa04e1b23b3870c3e998de41574f0c06c"></a>
 
 <a id="persistence-type-eventimage2job-end"></a>
 
 ### `{ type: "image2/job-end" }`
 
-SHA-256: `3dfdd63d27927b3534571e0de5a9f7f16a7ae8837b8c8ee15b7088254917405d`
+SHA-256: `855b7e9e297aecfc9ef3332feb562f8aa04e1b23b3870c3e998de41574f0c06c`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-68574d0e978c3939b29f461e6d40ebdd7c8a6dbf899c43677f5f7e4e3ea9c403) |
+| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-53ab88bddb15e66a65080a1fe927ff2071204170efb7848c9e56b8d5ebb30bd6) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"image2/job-end"` |
 
-<a id="persistence-type-sha256-48fd33ef61b31dbd6624af917ab5bcc89bc2ba10da84c789e6dd71d6c339510a"></a>
+<a id="persistence-type-sha256-425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6"></a>
 
 <a id="persistence-type-eventimage2job-progress"></a>
 
 ### `{ type: "image2/job-progress" }`
 
-SHA-256: `48fd33ef61b31dbd6624af917ab5bcc89bc2ba10da84c789e6dd71d6c339510a`
+SHA-256: `425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-68574d0e978c3939b29f461e6d40ebdd7c8a6dbf899c43677f5f7e4e3ea9c403) |
+| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-53ab88bddb15e66a65080a1fe927ff2071204170efb7848c9e56b8d5ebb30bd6) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"image2/job-progress"` |
 
-<a id="persistence-type-sha256-65fa99d486a4bd44f0129ce8a80ff4849938346e5d5c8a07296d7a22700a6767"></a>
+<a id="persistence-type-sha256-857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500"></a>
 
 <a id="persistence-type-eventimage2job-start"></a>
 
 ### `{ type: "image2/job-start" }`
 
-SHA-256: `65fa99d486a4bd44f0129ce8a80ff4849938346e5d5c8a07296d7a22700a6767`
+SHA-256: `857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-68574d0e978c3939b29f461e6d40ebdd7c8a6dbf899c43677f5f7e4e3ea9c403) |
+| `data` | required | [`Image2JobEventData`](#persistence-type-sha256-53ab88bddb15e66a65080a1fe927ff2071204170efb7848c9e56b8d5ebb30bd6) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

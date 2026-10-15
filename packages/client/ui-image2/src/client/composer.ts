@@ -29,7 +29,7 @@ import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-stat
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
-  Image2SavedTemplateId, Image2VariantCount,
+  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -392,6 +392,7 @@ export function apply(ctx: Context): void {
       imageIds: readonly DraftAttachmentId[]
       model: Image2ModelSelection
       includeReferenceModels?: boolean
+      referenceModels?: readonly Image2ReferenceModelChoice[] | null
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
       baseImages?: readonly EncodedImageAttachment[]
@@ -461,6 +462,8 @@ export function apply(ctx: Context): void {
       ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
       model: image2SelectionForNewRun(request.model),
       ...(request.includeReferenceModels ? { includeReferenceModels: true } : {}),
+      ...request.referenceModels !== null && request.referenceModels !== undefined
+        ? { referenceModels: request.referenceModels } : {},
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...images.length === 0 ? {} : { images },

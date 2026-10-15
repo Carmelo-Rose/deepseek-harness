@@ -254,6 +254,33 @@ describe('Image2ModeService', () => {
     expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModelsV3?.length : undefined).toBe(4)
   })
 
+  it('keeps an explicit subset through regeneration and treats an empty subset as no references', async () => {
+    const models: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      const body = JSON.parse(init?.body ?? '{}') as { model?: string }
+      models.push(body.model ?? '')
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-subset'))
+    const request = {
+      sessionId: session.id, prompt: '海边的灯塔', aspectRatio: '1:1' as const,
+      variants: 1 as const, includeReferenceModels: true,
+    }
+    const first = await ctx.image2.generate({ ...request, referenceModels: ['nano-banana-fast'] })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(models).toEqual(['gpt-image-2.5', 'nano-banana-fast'])
+    models.length = 0
+    await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
+    expect(models).toEqual(['gpt-image-2.5', 'nano-banana-fast'])
+    models.length = 0
+    const empty = await ctx.image2.generate({ ...request, referenceModels: [] })
+    expect(empty.ok).toBe(true)
+    expect(models).toEqual(['gpt-image-2.5'])
+    expect(empty.ok && empty.value.snapshot.referenceModels).toEqual([])
+  })
+
   it('uses the first primary slot master for every reference-model request', async () => {
     const masters: ImageAttachmentRef[] = [1, 2].map(index => ({
       attachmentId: AttachmentId(`ref-master-${String(index)}`),
