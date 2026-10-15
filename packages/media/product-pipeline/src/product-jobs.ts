@@ -305,14 +305,11 @@ export class ProductJobs implements ExternalJobProvider {
   async read(id: JobId, caller?: SessionId) {
     const record = this.access(id, caller)
     this.assertExecutionState(id)
-    if (!terminal(record.status) || record.read) return { chunks: [], lossy: false, job: view(record) }
-    let result: string | undefined
-    const next = await this.update(id, (current) => {
-      if (current.read) return current
-      result = current.result
-      return { ...current, read: true }
-    })
-    return { chunks: [], lossy: false, job: view(next), ...(result === undefined ? {} : { result }) }
+    if (!terminal(record.status)) return { chunks: [], lossy: false, job: view(record) }
+    const next = record.read ? record : await this.update(id, current => current.read ? current : { ...current, read: true })
+    // The read marker can commit before the tool result reaches the Session.
+    // Retain the final result on every read so a restarted caller can collect it again.
+    return { chunks: [], lossy: false, job: view(next), ...(next.result === undefined ? {} : { result: next.result }) }
   }
   readAt(id: JobId, from: number, caller?: SessionId) {
     this.access(id, caller)

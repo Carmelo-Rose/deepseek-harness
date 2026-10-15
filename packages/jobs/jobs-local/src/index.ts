@@ -219,17 +219,13 @@ export class LocalJobRegistry extends JobRegistry {
     const provider = this.external.get(spec.kind)?.provider
     if (provider !== undefined) {
       if (spec.id !== undefined && this.store.has(spec.id)) throw new Error(`job ${spec.id} is already registered locally`)
+      this.ensureCapacity(owner, spec.id)
       return provider.start(spec)
     }
     if (spec.id !== undefined) throw new Error('process-local jobs do not accept preallocated identities; register an external provider for this kind')
     if (owner !== undefined) this.ensureOwnerCleanup(owner)
 
-    const active = this.activeJobCount(owner)
-    if (active >= this.maxConcurrentJobsPerOwner) {
-      throw new Error(
-        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
-      )
-    }
+    this.ensureCapacity(owner)
 
     // The id is issued before the starter runs so the producer face can carry
     // it; a throwing starter still leaves nothing registered — its ordinal is
@@ -460,13 +456,27 @@ export class LocalJobRegistry extends JobRegistry {
       .some(layer => !layer.controllers.isEmpty())
   }
 
-  /** Count authoritative active records for one exact owner or the shared unowned bucket. */
-  private activeJobCount(owner: Agent | undefined): number {
+  /** Count active local and provider records for one owner, omitting an external job already admitted for this start. */
+  private activeJobCount(owner: Agent | undefined, startingId?: JobId): number {
     let count = 0
     for (const job of this.store.values()) {
       if (job.owner === owner && (job.status === 'running' || job.status === 'stopping')) count += 1
     }
+    for (const { provider } of this.external.values()) {
+      for (const job of provider.list(owner?.id)) {
+        if (job.id !== startingId && job.owner === owner?.id && (job.status === 'running' || job.status === 'stopping')) count += 1
+      }
+    }
     return count
+  }
+
+  /** Apply the owner limit before either kind of producer starts. */
+  private ensureCapacity(owner: Agent | undefined, startingId?: JobId): void {
+    if (this.activeJobCount(owner, startingId) >= this.maxConcurrentJobsPerOwner) {
+      throw new Error(
+        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
+      )
+    }
   }
 
   /** Look up a job and enforce caller access. */

@@ -13,11 +13,11 @@ import { externalProvider } from './external-provider.ts'
 const contexts: Context[] = []
 afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose())) })
 
-async function setup() {
+async function setup(maxConcurrentJobsPerOwner?: number) {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(LocalJobRegistry)
+  await ctx.plugin(LocalJobRegistry, { maxConcurrentJobsPerOwner })
   ctx.jobs.attachController('durable-test')
   return ctx
 }
@@ -35,6 +35,47 @@ async function owner(ctx: Context) {
 }
 
 describe('external job providers', () => {
+  it('counts live provider work in the same owner limit before dispatch', async () => {
+    const ctx = await setup(1)
+    const { agent } = await owner(ctx)
+    const durable = externalProvider()
+    ctx.jobs.registerExternalProvider('durable-test', durable.provider)
+    const first = durable.seed('durable-test-first', agent.id)
+    const second = durable.seed('durable-test-second', agent.id)
+    const started = vi.spyOn(durable.provider, 'start')
+    // The candidate itself is already present in durable storage before registry.start.
+    durable.settle(second, agent.id)
+    const spec = (id: JobId) => ({ id, kind: 'durable-test' as const, label: 'main', owner: agent.id,
+      run: () => { throw new Error('provider must own execution') } })
+    expect(ctx.jobs.start(spec(first))).toBe(first)
+    const third = durable.seed('durable-test-third', agent.id)
+    expect(() => ctx.jobs.start(spec(third))).toThrow('(limit: 1)')
+    expect(started).toHaveBeenCalledTimes(1)
+    durable.settle(first, agent.id)
+    expect(ctx.jobs.start(spec(third))).toBe(third)
+    expect(started).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares owner capacity between local and external jobs', async () => {
+    const ctx = await setup(1)
+    const { agent } = await owner(ctx)
+    const durable = externalProvider()
+    ctx.jobs.registerExternalProvider('durable-test', durable.provider)
+    const id = durable.seed('durable-test-local-limit', agent.id)
+    const done = Promise.withResolvers<{ status: 'completed' }>()
+    const local = () => ctx.jobs.start({ kind: 'bash', label: 'local', owner: agent.id,
+      run: () => ({ cancel() {}, done: done.promise }) })
+    expect(() => local()).toThrow('(limit: 1)')
+    durable.settle(id, agent.id)
+    expect(local()).toBe('bash-1')
+    const next = durable.seed('durable-test-after-local', agent.id)
+    const started = vi.spyOn(durable.provider, 'start')
+    expect(() => ctx.jobs.start({ id: next, kind: 'durable-test', label: 'main', owner: agent.id,
+      run: () => { throw new Error('provider must own execution') } })).toThrow('(limit: 1)')
+    expect(started).not.toHaveBeenCalled()
+    done.resolve({ status: 'completed' })
+  })
+
   it('routes stable identities and awaits consuming reads without executing local callbacks', async () => {
     const ctx = await setup()
     const { agent } = await owner(ctx)

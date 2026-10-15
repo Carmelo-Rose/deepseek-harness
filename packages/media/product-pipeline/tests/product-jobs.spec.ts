@@ -447,7 +447,7 @@ describe('durable product jobs', () => {
     expect(resumed).toHaveBeenCalledTimes(1)
   })
 
-  it('persists read acknowledgement once, and leaves the result available after an acknowledgement fault', async () => {
+  it('replays a final result after read acknowledgement and provider restart', async () => {
     const fixture = await mount({ run: async record => completion(record), recordSettlement: async () => true })
     const record = await admit(fixture.jobs)
     await start(fixture.jobs, record)
@@ -457,12 +457,14 @@ describe('durable product jobs', () => {
     await expect(fixture.jobs.read(record.id, owner)).rejects.toThrow('read acknowledgement write failed')
     expect(fixture.jobs.record(record.id)).toMatchObject({ read: false, noticeAck: false })
     const reads = await Promise.all([fixture.jobs.read(record.id, owner), fixture.jobs.read(record.id, owner)])
-    expect(reads.filter(read => read.result !== undefined)).toHaveLength(1)
+    expect(reads.map(read => read.result)).toEqual(['published main.png', 'published main.png'])
     expect(fixture.jobs.pendingCompletions(owner)).toHaveLength(1)
     await fixture.jobs.close()
     const restored = await mount({ run: async saved => completion(saved), recordSettlement: async () => true }, fixture.root)
     expect(restored.jobs.record(record.id)).toMatchObject({ read: true, noticeAck: false })
-    expect(await restored.jobs.read(record.id, owner)).not.toHaveProperty('result')
+    expect((await restored.jobs.read(record.id, owner)).result).toBe('published main.png')
+    expect((await restored.jobs.read(record.id, owner)).result).toBe('published main.png')
+    expect(() => restored.jobs.readAt(record.id, 0, 'foreign' as SessionId)).toThrow('unknown or inaccessible job')
   })
 
   it('marks terminal output as read without acknowledging a notice, even when it has no producer result', async () => {

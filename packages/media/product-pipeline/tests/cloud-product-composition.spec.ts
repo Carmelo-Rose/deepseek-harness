@@ -91,12 +91,12 @@ async function fixture() {
 }
 
 describe('cloud product REAL Loader composition', () => {
-  it('runs actual product_set main without ComfyUI/Toolbox and returns persistent output once', async () => {
+  it('replays public job_output after a committed read marker and restart', async () => {
     const f = await fixture()
     const ctx = await f.boot()
     const owner = await f.owner(ctx)
     const started = await f.execute(ctx, owner, 'product_set', { relativePath: 'p1', range: 'main' })
-    expect(started.isError).toBe(false)
+    expect(started.isError, text(started)).toBe(false)
     const value = started.value as { jobId: string }
     expect(value.jobId).toMatch(/^product-set-[0-9a-f-]{36}$/u)
     expect((await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)).status).toBe('completed')
@@ -109,7 +109,17 @@ describe('cloud product REAL Loader composition', () => {
     expect(f.generated).toHaveLength(1)
     expect(f.generated[0]).toMatchObject({ model: 'gpt-image-2.5', aspectRatio: '1:1', replyType: 'async' })
     expect(f.requests.every(url => !url.includes('/upload/image') && !url.includes('/jobs'))).toBe(true)
-    expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toBeUndefined()
+    expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toContain('主图已完成')
+    const domain = ctx.storageDomain.get('product_jobs')
+    if (domain === undefined) throw new Error('expected product job domain')
+    expect(domain.table('jobs').get(JobId(value.jobId))?.read).toBe(true)
+    await ctx.fiber.dispose()
+    const restored = await f.boot()
+    const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
+    const replay = await f.execute(restored, resumed, 'job_output', { job_id: value.jobId })
+    expect(replay.isError).toBe(false)
+    expect(text(replay)).toContain('主图已完成')
+    expect(f.generated).toHaveLength(1)
   })
 
   it('keeps cloud main published and reports a truthful partial result when local SKU credentials are absent', async () => {
