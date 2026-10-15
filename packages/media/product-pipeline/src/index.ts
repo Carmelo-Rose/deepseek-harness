@@ -920,7 +920,7 @@ export class ProductPipeline extends Service {
 
   /**
    * Start one background product-set run and return after the job is admitted.
-   * @param request - live Session and product folder/template inputs.
+   * @param request - live Session and product folder/template inputs, copied before admission waits.
    * @returns a job id or a tagged request/session failure.
    */
   @Remote('start')
@@ -1329,6 +1329,22 @@ export class ProductPipeline extends Service {
   }
 
   private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
+    let request: ProductPipelineRequest & ProductJobRecord['request']
+    try {
+      // Capture caller-owned values before the first await, including a queued owner's wait.
+      request = {
+        relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
+        ...(input.range === undefined ? {} : { range: input.range }),
+        ...(input.parameters === undefined ? {} : {
+          parameters: normalizeProductParameters(productParametersSchema.parse(input.parameters)),
+        }),
+        ...(input.onlyMain === undefined ? {} : { onlyMain: [...input.onlyMain] }),
+        ...(input.retryMain === undefined ? {} : { retryMain: input.retryMain }),
+        ...(input.onlySlots === undefined ? {} : { onlySlots: [...input.onlySlots] }),
+      }
+    } catch (error: unknown) {
+      return rejected({ code: 'invalid-request', message: asError(error).message })
+    }
     const owner = session.id
     const previous = this.ownerAdmissionTails.get(owner)
     let release!: () => void
@@ -1336,26 +1352,16 @@ export class ProductPipeline extends Service {
     this.ownerAdmissionTails.set(owner, tail)
     try {
       await previous
-      return await this.admitJob(session, input)
+      return await this.admitJob(session, request)
     } finally {
       if (this.ownerAdmissionTails.get(owner) === tail) this.ownerAdmissionTails.delete(owner)
       release()
     }
   }
 
-  private async admitJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
+  private async admitJob(session: Session, request: ProductPipelineRequest & ProductJobRecord['request']): Promise<ProductPipelineStartResult> {
     let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
     try {
-      const request = {
-        relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
-        ...(input.range === undefined ? {} : { range: input.range }),
-        ...(input.parameters === undefined ? {} : {
-          parameters: normalizeProductParameters(productParametersSchema.parse(input.parameters)),
-        }),
-        ...(input.onlyMain === undefined ? {} : { onlyMain: input.onlyMain }),
-        ...(input.retryMain === undefined ? {} : { retryMain: input.retryMain }),
-        ...(input.onlySlots === undefined ? {} : { onlySlots: input.onlySlots }),
-      }
       const folders = resolveRunFolders(request, this.resolved)
       this.validatePaidRange(request)
       const jobs = await this.openProductJobs()

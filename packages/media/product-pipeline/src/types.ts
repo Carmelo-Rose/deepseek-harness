@@ -130,7 +130,7 @@ export type ProductPipelineListTemplatesResult =
 
 /** Start one product-set run in a live Session. */
 export interface ProductPipelineStartRequest {
-  /** Overrides the deployment main renderer; omitted resolves once at admission. */
+  /** Overrides the deployment main renderer; omitted resolves when start is called. */
   readonly mainBackend?: ProductMainBackend
   /** Immutable facts for this run; omitted skips user-filled parameter pages. */
   readonly parameters?: ProductParameters

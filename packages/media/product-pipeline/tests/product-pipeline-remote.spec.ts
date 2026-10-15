@@ -12,6 +12,9 @@ import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import sharp from 'sharp'
 
+// The private Session root has one writer; flock behavior is covered by its own lease tests.
+vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
+
 const runtimeRoots: string[] = []
 const runtimeContexts: Context[] = []
 afterEach(async () => {
