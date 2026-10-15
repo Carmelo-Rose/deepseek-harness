@@ -74,6 +74,7 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `browseFolders` | `[]` | Ordered two-segment brand/business paths below `sourceRoot`. Only these folders are scanned and accepted for runs; empty keeps the flat picker. |
 | `detailRoot` | omitted | Absolute root of published 主图/SKU/images trees. First `run` fails loud when unset. |
 | `outputFolderLayout` | `relative` | `relative` publishes below the source-relative path. `flat` requires `browseFolders` and publishes each product directly below `detailRoot` as its code or code plus variant; a second source with the same output name is rejected before generation. |
+| `flatOutputSuffix` | `-AI` | Suffix appended to every output folder name under the `flat` layout (code `XM123` publishes to `XM123-AI`); an empty string keeps the bare code. Values containing `\`, `/`, or `:` are rejected at load. |
 | `uploadFolder` | omitted | One of `browseFolders` that receives browser-uploaded originals as `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive; omitted keeps originals read-only from `sourceRoot` and the upload route unmounted. |
 | `maxUploadBytes` | `52428800` | Per-file upload ceiling in bytes (50 MiB). |
 | `maxUploadFiles` | `60` | Originals accepted in one uploaded batch. |

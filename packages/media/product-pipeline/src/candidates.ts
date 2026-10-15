@@ -76,12 +76,14 @@ export async function listProductCandidates(
  * name. A child that already starts with its parent code keeps that authored
  * name; other children append their variant label.
  * @param relativePath - candidate path below its configured business folder.
+ * @param suffix - suffix appended to the final output name (e.g. `-AI`).
  * @returns one directory name for the shared output root.
  */
-export function flatProductOutputName(relativePath: string): string {
+export function flatProductOutputName(relativePath: string, suffix = ''): string {
   const [first, ...rest] = relativePath.split('/')
   if (first === undefined || first === '') throw new Error('product-pipeline: empty product path')
-  return rest.reduce((name, segment) => segment.startsWith(`${name}-`) ? segment : `${name}-${segment}`, first)
+  const name = rest.reduce((acc, segment) => segment.startsWith(`${acc}-`) ? segment : `${acc}-${segment}`, first)
+  return `${name}${suffix}`
 }
 
 /** True when `error` is an ENOENT filesystem failure. */

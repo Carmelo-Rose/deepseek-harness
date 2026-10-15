@@ -270,7 +270,7 @@ describe('productPipeline Remote', () => {
     mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
     mkdirSync(join(sourceRoot, '品牌B', '待制作', 'empty'), { recursive: true })
     const browseFolders = ['品牌A/待制作', '品牌B/待制作'] as const
-    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], outputFolderLayout: 'flat', testMode: true })
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], outputFolderLayout: 'flat', flatOutputSuffix: '', testMode: true })
     fiber = mounted.fiber
 
     await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
@@ -298,6 +298,23 @@ describe('productPipeline Remote', () => {
     })).rejects.toThrow('also belongs to 品牌B/待制作/XM2606011/普通版')
   })
 
+  it('appends the default -AI suffix to the flat output name', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
+    const mounted = await mount({
+      sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat', testMode: true,
+    })
+    fiber = mounted.fiber
+
+    await mounted.ctx.productPipeline.run({
+      relativePath: '品牌A/待制作/XM2606011/普通版',
+      workflowId: 'hat-62604171-v1',
+    })
+    expect(existsSync(join(detailRoot, 'XM2606011-普通版-AI', 'TEST_RESULT.txt'))).toBe(true)
+    expect(existsSync(join(detailRoot, 'XM2606011-普通版'))).toBe(false)
+  })
+
   it('lists candidates as unpublished while the flat output root does not exist yet', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
     detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
@@ -319,7 +336,7 @@ describe('productPipeline Remote', () => {
     detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
     mkdirSync(join(sourceRoot, '品牌A', '待制作', 'XM2606011', '普通版', '原图'), { recursive: true })
     const mounted = await mount({
-      sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat', testMode: true,
+      sourceRoot, detailRoot, browseFolders: ['品牌A/待制作'], outputFolderLayout: 'flat', flatOutputSuffix: '', testMode: true,
     })
     fiber = mounted.fiber
     const run = vi.spyOn(ProductFolderGate.prototype, 'run')

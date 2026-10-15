@@ -114,6 +114,8 @@ const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.
 const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.url))
 /** Packaged `hat-ps-shadow-v2.5` bundle (manifest + regression PNGs). */
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
+/** Suffix appended to every flat output folder name below `detailRoot`. */
+const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
@@ -131,6 +133,12 @@ export interface Config {
   detailRoot?: string
   /** Output directory naming under `detailRoot`; defaults to the source relative path. */
   outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * Suffix appended to every flat output folder name (e.g. code `XM123` publishes
+   * to `XM123-AI`). Defaults to `-AI`; set to an empty string to keep the bare code.
+   * Applies only when `outputFolderLayout` is `flat`.
+   */
+  flatOutputSuffix?: string
   /**
    * One of `browseFolders` that receives browser-uploaded originals as
    * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
@@ -225,6 +233,7 @@ export const Config: Schema<Config> = z.object({
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
+  flatOutputSuffix: z.string().default(DEFAULT_FLAT_OUTPUT_SUFFIX).description('Suffix appended to every flat output folder name; empty keeps the bare code. Values containing backslash, slash, or colon are rejected. Applies only when outputFolderLayout is flat.'),
   uploadFolder: z.string().description('One of browseFolders that receives browser-uploaded originals as <code>/原图/. Omitted keeps originals read-only from sourceRoot.'),
   maxUploadBytes: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_BYTES).description('Per-file upload ceiling in bytes.'),
   maxUploadFiles: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_FILES).description('Originals accepted for one uploaded product code.'),
@@ -262,6 +271,7 @@ export interface ResolvedConfig {
   readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
+  readonly flatOutputSuffix: string
   readonly uploadFolder: string | undefined
   readonly upload: ProductUploadLimits
   readonly comfyUrl: string | undefined
@@ -329,6 +339,10 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
 function resolveConfig(config: Config): ResolvedConfig {
   const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
   const outputFolderLayout = config.outputFolderLayout ?? 'relative'
+  const flatOutputSuffix = config.flatOutputSuffix ?? DEFAULT_FLAT_OUTPUT_SUFFIX
+  if (/[\\/:]/.test(flatOutputSuffix)) {
+    throw new Error('product-pipeline: flatOutputSuffix must be one safe path segment')
+  }
   if (outputFolderLayout === 'flat' && browseFolders.length === 0) {
     throw new Error('product-pipeline: flat output requires browseFolders')
   }
@@ -340,6 +354,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     browseFolders,
     detailRoot: config.detailRoot,
     outputFolderLayout,
+    flatOutputSuffix,
     uploadFolder: config.uploadFolder,
     upload: {
       maxFileBytes: config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
@@ -465,8 +480,10 @@ interface ProductRunFolders {
 }
 
 /** Map one candidate below a business folder to its published relative path. */
-function candidateOutputName(folder: string, productPath: string, layout: 'relative' | 'flat'): string {
-  return layout === 'flat' ? flatProductOutputName(productPath) : `${folder}/${productPath}`
+function candidateOutputName(
+  folder: string, productPath: string, layout: 'relative' | 'flat', suffix = '',
+): string {
+  return layout === 'flat' ? flatProductOutputName(productPath, suffix) : `${folder}/${productPath}`
 }
 
 /**
@@ -494,7 +511,7 @@ function resolveOutputFolder(
     }
     const folder = config.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
     if (folder === undefined) throw new Error('product-pipeline: relativePath is outside browseFolders')
-    outputName = candidateOutputName(folder, relativePath.slice(folder.length + 1), config.outputFolderLayout)
+    outputName = candidateOutputName(folder, relativePath.slice(folder.length + 1), config.outputFolderLayout, config.flatOutputSuffix)
   }
   return {
     detailFolder: resolveContained(config.detailRoot, outputName, 'detailRoot'),
@@ -885,10 +902,10 @@ export class ProductPipeline extends Service {
           const info = await stat(absolute)
           if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
           const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
-            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout))
+            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
           candidates.push(...found.map(candidate => ({
             relativePath: `${folder}/${candidate.relativePath}`,
-            hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat'))
+            hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix))
               ?? candidate.hasPublishedOutput,
           })))
         }
@@ -1064,7 +1081,7 @@ export class ProductPipeline extends Service {
       const found = await listProductCandidates(absolute, undefined)
       for (const candidate of found) {
         const candidatePath = `${folder}/${candidate.relativePath}`
-        if (candidateOutputName(folder, candidate.relativePath, 'flat') !== outputName) continue
+        if (candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix) !== outputName) continue
         if (candidatePath !== relativePath) {
           throw new Error(`product-pipeline: output folder ${outputName} also belongs to ${candidatePath}`)
         }
