@@ -150,6 +150,32 @@ Contributors can opt into the comprehensive local gate set with `pnpm run check:
 
 Outside CI (`CI` other than `true`), default worker counts follow the [local worker budget](../scripts/parallelism.ts): 12 for gate schedulers, `build`, `typecheck`, Oxlint, and publint, and 48 for Vitest forks and local coverage. `doc-sync`, `test:docs`, `hygiene`, and `check:all` run at most 8 gates at once, in CI as well. `os.availableParallelism()` reports host CPUs rather than a container's CPU quota, so uncapped defaults oversubscribe shared hosts. CI keeps the runner's CPU count. `DSH_GATE_CONCURRENCY`, `DSH_OXLINT_THREADS`, `DSH_COVERAGE_MAX_WORKERS`, and Vitest `--maxWorkers` override the defaults.
 
+### Merging official upstream updates
+
+This repository tracks the official `main` over time, and every merge round touches the same deployment customizations, so three conventions accompany the merge.
+
+Enable `git rerere` so Git records conflict resolutions and replays them when the same conflict appears again:
+
+```sh
+git config --local rerere.enabled true
+```
+
+Resolutions live in `.git/rr-cache/`, which is not distributed with the repository, so every checkout accumulates its own and only conflicts resolved by hand after enabling it are replayed. `rerere.autoUpdate` stays off: a replayed resolution lands in the worktree without being staged, and still deserves review after the merge. Replayed resolutions do not apply to the `*.i18n.yaml` records owned by the pairing merge driver; regenerate those as the previous section describes.
+
+A deployment build must select the official profile. `ui-brand-official` returns early on `DSH_CLIENT_BUILD_PROFILE` in the first line of `apply()`, so a default-profile artifact tree leaves the brand slots on their built-in fallbacks; the sidebar mark falls back to the same image the official registration supplies, while `conversation.hero.brand.mark` falls back to the built-in artwork and is the only slot that distinguishes the two profiles. Setting the selector as a persistent environment variable on a deployment host makes every complete build produce official artifacts, including the `test:web` family of scripts that call `npm run build` internally:
+
+```sh
+DSH_BUILD_CLIENT_PROFILE=official
+```
+
+Verify the artifacts on disk before starting a deployed instance:
+
+```sh
+pnpm run verify-official-client-build
+```
+
+[The script](../scripts/verify-official-client-build.ts) reads the build record against the complete official public environment, so it exits unsuccessfully on a missing record, a profile or title mismatch, artifacts built at a commit other than HEAD (pulled without rebuilding), and artifacts a partial build changed after the record was written.
+
 ### CI gates
 
 The keyless [CI workflow](../.github/workflows/ci.yml) groups independent gates into broad lanes and runs a smaller compatibility signal across supported Node versions. Artifact consumers wait for one build within their lane. Coverage partitions reuse file timings scoped to their platform and runner pool to balance work within the configured worker limit. Required benchmarks run separately on standard GitHub-hosted Linux; the [benchmark runner reference](../benchmarks/AGENTS.md) owns routing and the job timeout. The separate real-API workflow runs `pnpm run test:e2e` with its configured worker bound. See [scripts/run-gates.ts](../scripts/run-gates.ts) and the workflow files for the current gate and job inventory.
