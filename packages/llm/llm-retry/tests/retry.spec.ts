@@ -224,7 +224,7 @@ describe('provider-routed retry policy', () => {
       step: 1,
       provider: 'mock',
       mode: 'normal',
-      policyKey: '["normal",2,["RATE_LIMIT","SERVER"],500,10000,0]',
+      policyKey: '["normal",2,["RATE_LIMIT","SERVER"],120000,500,10000,0]',
       retry: 1,
       maxRetries: 2,
       delayMs: 500,
@@ -366,6 +366,56 @@ describe('provider-routed retry policy', () => {
       type: 'turn/end',
       data: { reason: { kind: 'error', error: { message: 'busy three', code: 'SERVER' } } },
     })
+  })
+
+  it('includes retry waits and completed retry requests in the total elapsed budget', async () => {
+    vi.useFakeTimers()
+    async function* delayedFailure(delayMs: number): AsyncGenerator<StreamChunk> {
+      await new Promise<void>(resolve => setTimeout(resolve, delayMs))
+      throw new LlmError('busy after waiting', 'SERVER')
+    }
+    const adapter = new ScriptedAdapter([
+      new LlmError('busy first', 'SERVER'),
+      delayedFailure(300),
+      new LlmError('must not be requested', 'SERVER'),
+    ])
+    ;({ ctx: context } = await harness(adapter, { mock: normalConfig({
+      maxElapsedMs: 1_000,
+      backoff: { initialDelayMs: 600, maxDelayMs: 600 },
+    }) }))
+    const agent = await context.agentLoop.create(SessionId('retry-elapsed-budget'), { provider: 'mock', model: 'mock' })
+    const scheduled = waitForRetry(context, agent, 1)
+    const idle = waitForIdle(context, agent)
+
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    expect((await scheduled).data.delayMs).toBe(600)
+    await vi.advanceTimersByTimeAsync(900)
+    await idle
+
+    expect(adapter.requests).toHaveLength(2)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'llm/retry')).toHaveLength(1)
+    expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { message: 'busy after waiting', code: 'SERVER' } } },
+    })
+  })
+
+  it('does not schedule a first retry when its delay consumes the elapsed budget', async () => {
+    vi.useFakeTimers()
+    const adapter = new ScriptedAdapter([new LlmError('busy', 'SERVER')])
+    ;({ ctx: context } = await harness(adapter, { mock: normalConfig({
+      maxElapsedMs: 100,
+      backoff: { initialDelayMs: 500, maxDelayMs: 500 },
+    }) }))
+    const agent = await context.agentLoop.create(SessionId('retry-elapsed-no-fit'), { provider: 'mock', model: 'mock' })
+    const idle = waitForIdle(context, agent)
+
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    await idle
+
+    expect(adapter.requests).toHaveLength(1)
+    expect(agent.session.snapshotEvents().some(event => event.type === 'llm/retry')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('accepts the zero-delay lower jitter bound', async () => {
@@ -676,7 +726,7 @@ describe('provider-routed retry policy', () => {
     },
   )
 
-  it('keeps always mode unbounded while preserving cancellable jittered backoff', async () => {
+  it('keeps always mode retrying until success while preserving cancellable jittered backoff', async () => {
     vi.useFakeTimers()
     const adapter = new ScriptedAdapter([
       new LlmError('auth one', 'AUTH'),
@@ -690,7 +740,7 @@ describe('provider-routed retry policy', () => {
       maxDelayMs: 4,
       jitterRatio: 0.1,
     }) }, undefined, { random: () => 1 }))
-    const agent = await context.agentLoop.create(SessionId('retry-always-unbounded'), {
+    const agent = await context.agentLoop.create(SessionId('retry-always-many'), {
       provider: 'mock',
       model: 'mock',
     })

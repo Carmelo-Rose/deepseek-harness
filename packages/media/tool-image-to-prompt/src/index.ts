@@ -205,7 +205,7 @@ export function apply(ctx: Context, config: Config): void {
     description: '把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；'
       + '只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，'
       + '也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。'
-      + '成功时把返回的提示词放进一个 Markdown 代码块作为最终答复，便于复制；代码块里的提示词内容保持原样，不要改写。',
+      + '成功时提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。',
     parameters: {
       imageUrl: {
         type: 'string',
@@ -254,6 +254,7 @@ export function apply(ctx: Context, config: Config): void {
       const apiKey = resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
       const imageUrl = await resolveVisionImageUrl(ctx, args, exec)
       const value = await callVisionApi(resolved, apiKey, { ...args, imageUrl }, exec.signal)
+      exec.concludeTurn()
       return { imageUrl: compactImageRef(args.imageUrl), prompt: value.prompt }
     },
   }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })

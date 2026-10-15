@@ -106,6 +106,8 @@ export interface TurnProcessChatData {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
+  readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
 }
 
 /**

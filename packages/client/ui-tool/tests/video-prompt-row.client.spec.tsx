@@ -253,9 +253,23 @@ describe('VideoPromptRow parse fallback', () => {
     const view = renderRow(result({ meta: { shots: [], storyboard: '', summary: '', reusablePrompt: '' } }))
 
     expect(view.queryByText(/个镜头/)).toBeNull()
-    expect(view.queryByText('音画总结')).toBeNull()
+    expect(view.getByText('音画总结')).toBeTruthy()
+    expect(view.container.textContent).toContain(REUSABLE)
     fireEvent.click(view.getByRole('button', { name: '复制' }))
 
+    expect(writeText).toHaveBeenCalledWith(ANALYSIS)
+  })
+
+  it.each([
+    { ...META, shots: [], storyboard: '' },
+    { ...META, summary: '', reusablePrompt: '' },
+  ])('keeps the complete answer visible when only one output block parsed: %j', (meta) => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = renderRow(result({ meta }))
+    expect(view.container.textContent).toContain(REUSABLE)
+    expect(view.container.textContent).toContain('Shot Breakdown')
+    fireEvent.click(view.getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith(ANALYSIS)
   })
 
@@ -265,10 +279,6 @@ describe('VideoPromptRow parse fallback', () => {
     expect(view.queryByRole('table')).toBeNull()
     expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
 
-    fireEvent.click(view.getByText('工具调用'))
-
-    // The answer text still survives as the row's generic output. Asserted on
-    // textContent because getByText normalizes the answer's blank lines away.
     expect(view.container.textContent).toContain(REUSABLE)
   })
 })

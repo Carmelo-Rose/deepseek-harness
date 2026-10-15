@@ -2492,6 +2492,45 @@ describe('built-in conversation node Definitions', () => {
     expect(snapshot(compactions).nodes.values().filter(candidate => candidate.kind === 'compaction')).toHaveLength(1)
   })
 
+  it('projects rate-limit recovery in the Turn process until assistant output resumes', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'llm/retry', {
+        retryId: 'rate-limit-retry',
+        turn: 1,
+        step: 1,
+        provider: 'fake',
+        mode: 'normal',
+        policyKey: 'fake-normal',
+        retry: 1,
+        maxRetries: 2,
+        delayMs: 10,
+        failure: { code: 'RATE_LIMIT', message: 'provider busy' },
+      }),
+    ])
+    const process = () => snapshot(value).timeline.turns.get(1)?.data.get('turn-process')
+    expect(process()?.rateLimitRetry).toEqual({ retry: 1, phase: 'waiting' })
+
+    value.append(at(4, 'llm/retry-started', {
+      retryId: 'rate-limit-retry', turn: 1, step: 1, retry: 1,
+    }))
+    value.flush()
+    expect(process()?.rateLimitRetry).toEqual({ retry: 1, phase: 'requesting' })
+
+    value.append(at(5, 'assistant/live-chunk', {
+      turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: '' },
+    }))
+    value.flush()
+    expect(process()?.rateLimitRetry).toEqual({ retry: 1, phase: 'requesting' })
+
+    value.append(at(6, 'assistant/live-chunk', {
+      turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'recovered' },
+    }))
+    value.flush()
+    expect(process()?.rateLimitRetry).toBeUndefined()
+  })
+
   it('fills a landed compaction marker when an older page supplies its summary', () => {
     const value = assembler([
       at(13, 'user/message', {

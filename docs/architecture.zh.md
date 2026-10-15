@@ -115,6 +115,8 @@ turn/end
 
 循环发送不可变请求，同时保持取消有效，仅对完全冻结的对象复用冻结证据；[agent-loop](../packages/core/agent-loop/README.zh.md) 负责请求构建与取消原因。
 
+重试监听器可以提供绝对 Unix 时间截止点（毫秒）。循环会为该步骤后续 attempt 保留最早的截止点，并将 abort signal 共享给请求 middleware、适配器准备和模型流式请求。截止点到达后，待受截止点约束的工作停止，循环便报告最近一次模型失败；模型流成功后，恢复时限在工具执行前结束，调用方取消仍作为独立状态处理。
+
 失败步骤会[记录缺失的工具结果](../packages/core/agent-loop/README.zh.md#understand-the-implementation)。
 
 详情见[时序图](agent-lifecycle.zh.md)、[工具流水线](tool-execution-pipeline.zh.md)和[取消与错误恢复](subsystems/core.zh.md#the-agent-handle)。

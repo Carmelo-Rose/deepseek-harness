@@ -1,17 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import LlmRuntime, { createUserMessage, LlmError  } from '@deepseek-ai/dsh-llm'
-import type { LlmFailure, ResolvedRetryPolicy } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmFailure, LlmResolvedModelInfo, ResolvedRetryPolicy } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { MockAdapter, textResponse } from './mock-adapter.ts'
+import ToolRuntime, { defineContentToolFixture } from '@deepseek-ai/dsh-tools'
+import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 async function harness(adapter: MockAdapter): Promise<Context> {
   const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
@@ -120,6 +125,231 @@ describe('agent/request-error', () => {
       type: 'turn/end',
       data: { reason: { kind: 'aborted', reason: { kind: 'user' } } },
     })
+  })
+
+  it('aborts an active retry at its deadline and reports the last provider failure', async () => {
+    vi.useFakeTimers()
+    let retryStreamStarted: () => void = () => undefined
+    const retryStreamReady = new Promise<void>((resolve) => { retryStreamStarted = resolve })
+    const adapter = new class extends MockAdapter {
+      override async * stream(options: GenerateOptions) {
+        if (this.requests.length === 1) retryStreamStarted()
+        yield* super.stream(options)
+      }
+    }([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('request-error-deadline'), { provider: 'mock', model: 'mock' })
+    let recoveries = 0
+    ctx.on('agent/request-error', async () => {
+      recoveries += 1
+      return { kind: 'retry', deadline: Date.now() + 100 }
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await retryStreamReady
+    await vi.advanceTimersByTimeAsync(100)
+    await idle
+
+    expect(recoveries).toBe(1)
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1]?.signal?.aborted).toBe(true)
+    expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { code: 'RATE_LIMIT', message: 'provider is rate limiting' } } },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('aborts retry model preparation at its deadline and reports the last provider failure', async () => {
+    vi.useFakeTimers()
+    let retryPreparationStarted: () => void = () => undefined
+    const preparingRetry = new Promise<void>((resolve) => { retryPreparationStarted = resolve })
+    let modelResolutions = 0
+    let retryPreparationSignal: AbortSignal | undefined
+    const adapter = new class extends MockAdapter {
+      override resolveModel(
+        provider: string,
+        model: string,
+        signal?: AbortSignal,
+      ): Promise<LlmResolvedModelInfo> {
+        modelResolutions += 1
+        if (modelResolutions === 2) {
+          retryPreparationSignal = signal
+          retryPreparationStarted()
+          return new Promise((_resolve, reject) => {
+            const failPreparation = (): void => { reject(signal?.reason instanceof Error ? signal.reason : new Error('preparation aborted')) }
+            if (signal?.aborted) failPreparation()
+            else signal?.addEventListener('abort', failPreparation, { once: true })
+          })
+        }
+        return super.resolveModel(provider, model)
+      }
+    }([fail('provider is rate limiting', 'RATE_LIMIT'), textResponse('unused')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('request-error-prepare-deadline'), { provider: 'mock', model: 'mock' })
+    ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 100 }))
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await preparingRetry
+    await vi.advanceTimersByTimeAsync(100)
+    await idle
+
+    expect(retryPreparationSignal?.aborted).toBe(true)
+    expect(adapter.requests).toHaveLength(1)
+    expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { code: 'RATE_LIMIT', message: 'provider is rate limiting' } } },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('preserves assistant-attempt settlement failure when a retry deadline expires', async () => {
+    vi.useFakeTimers()
+    let retryStreamStarted: () => void = () => undefined
+    const retryStreamReady = new Promise<void>((resolve) => { retryStreamStarted = resolve })
+    const adapter = new class extends MockAdapter {
+      override async * stream(options: GenerateOptions) {
+        if (this.requests.length === 1) retryStreamStarted()
+        yield* super.stream(options)
+      }
+    }([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('request-error-settlement-deadline'), { provider: 'mock', model: 'mock' })
+    const settlementFailure = new Error('retry attempt settlement rejected')
+    const append = agent.session.append.bind(agent.session)
+    let rejectRetryAttempt = false
+    Object.defineProperty(agent.session, 'append', {
+      configurable: true,
+      value: (...args: Parameters<typeof agent.session.append>): ReturnType<typeof agent.session.append> => {
+        if (rejectRetryAttempt && args[0] === 'assistant/attempt') {
+          rejectRetryAttempt = false
+          throw settlementFailure
+        }
+        return Reflect.apply(append, agent.session, args) as ReturnType<typeof agent.session.append>
+      },
+    })
+    ctx.on('agent/request-error', async () => {
+      rejectRetryAttempt = true
+      return { kind: 'retry', deadline: Date.now() + 100 }
+    })
+    const errors: unknown[] = []
+    ctx.on('agent/error', ({ agent: subject, error }) => {
+      if (subject === agent) errors.push(error)
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await retryStreamReady
+    await vi.advanceTimersByTimeAsync(100)
+    await idle
+
+    const combined = errors.find((error): error is AggregateError => error instanceof AggregateError)
+    expect(combined?.errors[1]).toBe(settlementFailure)
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('preserves a thrown retry stream failure when the deadline expires', async () => {
+    vi.useFakeTimers()
+    const adapter = new MockAdapter([fail('provider is rate limiting', 'RATE_LIMIT')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('request-error-stream-cleanup'), { provider: 'mock', model: 'mock' })
+    const cleanupFailure = new Error('retry stream cleanup rejected')
+    let ready: () => void = () => undefined
+    const retryReady = new Promise<void>((resolve) => { ready = resolve })
+    let attempts = 0
+    ctx.on('llm/stream', (options, next) => {
+      if (++attempts === 1) return next()
+      const signal = options.signal
+      return (async function* () {
+        if (signal === undefined) throw new Error('retry signal is missing')
+        ready()
+        await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+        throw cleanupFailure
+      })()
+    })
+    ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 100 }))
+    const errors: unknown[] = []
+    ctx.on('agent/error', ({ error }) => { errors.push(error) })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await retryReady
+    await vi.advanceTimersByTimeAsync(100)
+    await idle
+
+    expect(errors).toContain(cleanupFailure)
+    expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { code: 'UNKNOWN', message: 'retry stream cleanup rejected' } } },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps a successful retry signal live through tool execution after its deadline', async () => {
+    vi.useFakeTimers()
+    let toolStarted: () => void = () => undefined
+    const toolStartedPromise = new Promise<void>((resolve) => { toolStarted = resolve })
+    const adapter = new MockAdapter([
+      fail('provider is rate limiting', 'RATE_LIMIT'),
+      toolCallResponse('c1', 'wait', {}),
+      textResponse('done'),
+    ])
+    const ctx = await harness(adapter)
+    ctx.tools.register(defineContentToolFixture({
+      name: 'wait',
+      description: 'wait for completion',
+      parameters: {},
+      async execute() {
+        toolStarted()
+        await new Promise<void>(resolve => setTimeout(resolve, 150))
+        return []
+      },
+    }))
+    const agent = await ctx.agentLoop.create(SessionId('request-error-tool-after-deadline'), { provider: 'mock', model: 'mock' })
+    ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 100 }))
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await toolStartedPromise
+    const retrySignal = adapter.requests[1]?.signal
+    await vi.advanceTimersByTimeAsync(150)
+    await idle
+
+    expect(retrySignal?.aborted).toBe(false)
+    expect(adapter.requests).toHaveLength(3)
+    expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'completed' } },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps user cancellation distinct while a deadline-bounded retry is active', async () => {
+    vi.useFakeTimers()
+    const adapter = new MockAdapter([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('request-error-deadline-cancel'), { provider: 'mock', model: 'mock' })
+    ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 60_000 }))
+    ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => {
+      if (subject === agent && frame.type === 'chunk'
+        && frame.chunk.type === 'text-delta' && frame.chunk.text === 'partial') {
+        subject.cancel({ kind: 'user' })
+      }
+    })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const idle = agent.whenIdle()
+    await idle
+
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1]?.signal?.aborted).toBe(true)
+    expect(agent.session.snapshotEvents().find(event => event.type === 'turn/end')).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'aborted', reason: { kind: 'user' } } },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    await ctx.fiber.dispose()
   })
 
   it('does not retry when the recovery listener fails before returning its action', async () => {
