@@ -45,4 +45,11 @@ describe('listProductCandidates', () => {
     expect(flatProductOutputName('XM2606011/普通版')).toBe('XM2606011-普通版')
     expect(flatProductOutputName('PD62607026/PD62607026-1')).toBe('PD62607026-1')
   })
+
+  it('appends the configured suffix only to the final name', () => {
+    expect(flatProductOutputName('123', '-AI')).toBe('123-AI')
+    expect(flatProductOutputName('XM2606011/普通版', '-AI')).toBe('XM2606011-普通版-AI')
+    expect(flatProductOutputName('PD62607026/PD62607026-1', '-AI')).toBe('PD62607026-1-AI')
+    expect(flatProductOutputName('123', '')).toBe('123')
+  })
 })

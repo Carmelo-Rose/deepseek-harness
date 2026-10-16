@@ -1,5 +1,5 @@
 ---
-description: "Host kernel that runs one product-set generation: it validates a folder, then cutouts, WhiteField main and SKU images, paid detail slots, layouts, and atomic publish into the configured detail root."
+description: "Generate cloud product main images, local SKU, and detail pages with persistent recovery and independent publication."
 kind: "package-reference"
 ---
 
@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-Host kernel for product-set generation: give it one product folder and it validates the run, produces cutouts, WhiteField main and SKU images, and paid detail slots through `ctx.imageGeneration`, lays them out, and publishes atomically into `detailRoot`. Compose it only where ComfyUI, the Toolbox gateway, and the product filesystem roots are configured. The release bundle mounts this kernel through the product-pipeline overlay rather than its default roster — the [Web promotion Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.md) records why.
+Generate product main images from whole-product originals through cloud Image2, while SKU retains the local cutout and WhiteField workflow. Main, SKU, and detail branches publish independently into `detailRoot`. Cloud main requires configured product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
 
 ## Table of Contents
 
@@ -25,17 +25,23 @@ Host kernel for product-set generation: give it one product folder and it valida
 
 | Method | Behavior |
 |---|---|
-| `run(request)` | Validates product paths, then generates the selected `range`: `main-sku`, `images`, or `all`. Omitted range retains legacy retry selection. Main and SKU preserve their calibrated-shadow and WhiteField workflows. `workflowId` selects the detail bundle; `onlySlots` retries its pages (paid pages only for the legacy template). Each detail page is attempted three times in the same run before it is listed as failed. The caller signal and configured timeout bound the run. |
-| `start(request)` | Validates the request, appends ignorable `productPipeline/job-start`, starts `run()` in the background, and immediately returns `{ jobId }`. Used by recovery and other non-model callers; the Web chip does not call this path. |
-| `cancel(request)` | Aborts a live job owned by the supplied Session and reports whether cancellation was delivered. |
+| `run(request)` | Generates `main`, `sku`, `main-sku`, `images`, or `all`. `mainBackend` defaults to `cloud`; explicit `comfyui` retains calibrated local main generation. Main/SKU-only ranges do not load detail templates. `workflowId` selects a detail bundle for detail-inclusive ranges. Caller cancellation and one deadline bound all branches. |
+| `start(request)` | Persists the frozen request, original hashes, deadline, and activation state before returning a stable `jobId`. `onlyMain` accepts an array of non-empty source file stems; omission or an empty array selects every original, and other values reject before admission. The original Session must have a durable writer and a ready workspace registry. The product-owned provider restores the same logical task and its accepted vendor IDs after restart. |
+| `cancel(request)` | Cancels a persistent task owned by the supplied Session, retaining already published deliverables and collecting no further work. |
 | `listCandidates(request)` | With configured business folders, an empty request returns navigation metadata without filesystem access; `browseFolder` scans only that configured folder to a bounded depth. Without configured folders, an empty request scans `sourceRoot`. Product folders have an immediate `原图/` child and report whether their mapped output exists. Unconfigured selections and unavailable selected folders fail loud. |
 | `listTemplates(request)` | Returns verified, localized template choices, inline JPEG previews, paid/information page counts, the brand and category shelf each bundle declares, and the ranges it serves. Choices come back in authored shelf order, then each bundle's own `order`, then bundle id. Two bundles that label or order one shelf id differently fail the listing. Legacy bundles without a detail design remain callable but are hidden. |
 | `templateUsage({})` | Returns the configured tenant's template starts, first/last use times (Unix milliseconds), and catalog availability, ordered by descending use count. Current unused templates have zero starts and null times; removed templates retain their counters. |
-| `capabilities({})` | Returns the ZIP download route and, when `uploadFolder` is set, the upload route, upload folder, and per-file/per-product limits. The panel shows upload controls only when this reports them. |
+| `capabilities({})` | Returns the deployment default main backend and cloud model, ZIP download route, and configured upload controls and limits. |
 | `commitUpload(request)` | Replaces `<uploadFolder>/<code>/原图/` with one uploaded batch as a unit and returns the product path to select. Rejects an empty, oversized, or duplicate-stem batch, and a product whose set is generating in this Host, without touching the current originals. |
 | `discardUpload(request)` | Deletes an unfinished batch; `原图/` stays as it was. |
 
 On a Host with a Connection, the kernel also mounts two authenticated routes. `GET|HEAD /api/product-pipeline/download?relativePath=` streams the product's published `主图/`, `SKU/`, `images/`, and top-level files as a stored ZIP; recovery records, publish stages, and backups are excluded, and an unpublished product answers 404. With `uploadFolder` set, `POST /api/product-pipeline/upload?code=&uploadId=&name=` streams one JPG/JPEG/PNG into the hidden batch folder `<code>/.upload-<uploadId>/`; oversized files are cut off with 413 and leave nothing behind. Route errors name validation reasons only, never Host paths.
+
+Cloud main admits each original attachment before classification. Only whole-product photographs proceed automatically; detail photographs are excluded, and uncertain sources require explicit `onlyMain` confirmation. Source hashes and classifier identity cache the decision. Each eligible source requests one standard 1:1 image from `cloudMainModel` (default `gpt-image-2.5`), saves an 800×800 PNG, and requires visual acceptance of shadow, logo, seams, texture, colour, and silhouette. Generative refinement does not guarantee pixel identity. Required Session events retain the actual model, prompt, source hash, and attachment before model use; settlement records branch results and verified publications.
+
+Before new generation, the account must allow the model and have quota for every pending source. Actual successful images use an idempotent metering operation; recovery does not charge the same output again. Async task IDs are committed before polling. Lost acceptance without a task ID becomes unknown and requires checking the original vendor task before manual retry. ComfyUI recovery reuses known prompt IDs; missing queue and history become unknown. Deadlines never restart, and published output hashes remain available after failure or cancellation.
+
+The original owner can read a terminal product result through `job_output` again after a restart. The persisted read marker does not remove the result; completion notices have a separate acknowledgement after Session delivery.
 
 Template usage is stored in the `product_template_usage` domain, keyed by `gatewayWorkspaceId` and `workflowId`; configure a distinct workspace id for each tenant. Every validated production run that includes detail pages records one start after acquiring a folder slot, before generation, even if generation later fails or is cancelled. A manual detail-page retry counts as another start; automatic page retries do not. Previews, main/SKU-only runs, requests rejected or cancelled before admission, and `testMode` do not count. New catalog templates need no statistics configuration. Collection begins with this feature and does not reconstruct older usage. Recording and querying require `storage-domain` and its provider; unavailable storage rejects the operation before generation. Counters share the configured storage instance and do not aggregate separate deployments.
 
@@ -45,7 +51,7 @@ SVG overlays, parameter values, layout titles, captions, and text brand marks ar
 
 There is no `modelPairId` and no UI `folderId`. Missing `comfyUrl` and `gatewayUrl` do not fail plugin load. The ComfyUI client (`src/comfyui.ts`) and Toolbox `product_cutout` client (`src/cutout.ts`) fail loud on first use when `comfyUrl`, `gatewayUrl`, or the env named by `gatewayTokenEnv` is unset. Every gateway request sends `x-toolbox-token` plus the Workbench tenant headers `x-workbench-workspace-id` / `x-workbench-user-id` (`gatewayWorkspaceId` / `gatewayUserId`; the gateway rejects requests without them). Packaged workflow JSON lives in `workflows/`; the hat template bundles live in `templates/` (`hat-62604171-v2/`, `hat-closeup-ulzzang-v2/`, `hat-it-street-style-v1/`, `hat-heart-u-v2/`, `hat-rainbow-v2/`, `hat-s-mark-v2/`, `hat-k-street-v2/`); the calibrated main preset lives in `shadows/hat-ps-shadow-v2.5/` (`manifest.json` plus `regression/` PNGs). Config `workflowsDir`, `templatesDir`, and `shadowsDir` default to those packaged directories and never read `process.cwd()`. There is no `mainImageVersion` request field and no V1 product switch. Paid slots map photograph dimensions onto the closed `imageGeneration` aspect-ratio set; pages without an explicit photo region cover-fit the JPEG to the slot pixels. Paid detail slots explicitly request `gpt-image-2`; this choice is local to the product pipeline and leaves the shared image-generation default unchanged.
 
-The picker shows `hat-closeup-ulzzang-v2` (“Young Adults 25–40”) and `hat-it-street-style-v1` (“Street Style · Women & Men”) as stable templates in the SHOMARNE / IT baseball-cap shelf. The existing `hat-closeup-ulzzang-v2` serves detail pages and complete sets; a complete set runs the existing main/SKU workflow and uses this template for its detail pages. Its four paid portrait pages use the four supplied prompt paragraphs verbatim as their page framing; product-reference fidelity and output geometry are added by the prompt assembler. The remaining experimental cap and scarf templates are available in the collapsed Beta section. The two removed close-up and lookbook bundles are not listed or callable. All detail bundles retain their authored page order and fixed information pages; the legacy `hat-62604171-v2` remains callable with eleven pages.
+The picker shows `hat-closeup-ulzzang-v2` (“Young Adults 25–40”) and `hat-it-street-style-v1` (“Street Style · Women & Men”) as stable templates in the SHOMARNE / IT baseball-cap shelf. The existing `hat-closeup-ulzzang-v2` serves detail pages and complete sets; a complete set runs the selected main backend and local SKU and uses this template for its detail pages. Its four paid portrait pages use the four supplied prompt paragraphs verbatim as their page framing; product-reference fidelity and output geometry are added by the prompt assembler. The remaining experimental cap and scarf templates are available in the collapsed Beta section. The two removed close-up and lookbook bundles are not listed or callable. All detail bundles retain their authored page order and fixed information pages; the legacy `hat-62604171-v2` remains callable with eleven pages.
 
 `hat-it-street-style-v1` serves detail pages and complete sets with six independent adult portraits in workbook detail order: three women, then three men. Pages 01–03 and 06 are 1086×1448, while pages 04–05 are 1254×1254. Page 09 combines the existing 790×688 care artwork with 610 pixels of current-product colourway tiles; page 10 composes current-product detail photos or the existing fallback into 790×1026. The six page-framing paragraphs match the workbook and `source-map.json` verbatim, including placeholders; the prompt assembler adds product-reference constraints outside those paragraphs. The six unmodified source images document style and are not generation references. Current product photos alone determine cap colour, lettering, embroidery, construction and material; product logos and woven labels are preserved as product details, not removed as page text or watermarks. Actual generated fidelity requires visual acceptance.
 
@@ -55,7 +61,7 @@ The picker shows `hat-closeup-ulzzang-v2` (“Young Adults 25–40”) and `hat-
 
 Every bundle declares `supportedRanges`, and a picker-visible bundle also declares `detail.taxonomy` — a brand and a category, each with a grouping `id`, `zh`/`en` labels, and an authored `order`. The labels do not sort into the operators' order, so the order is data. Position within one shelf is a separate `detail.order` (the bundle's own numeric field, distinct from `taxonomy`'s `order`); bundles tied on it fall back to `workflowId`. `scripts/author-template.ts` writes a bundle: `--from-published <images>` measures a finished detail set into page order, pixel sizes, and fixed-page assets, and `--hash <bundle>` rewrites `manifest.json` from the files on disk and loads the result the way the runtime does. `--hash` refuses a `template.json` that holds CRLF, because Git commits that file as LF and a digest of the CRLF bytes is stale in the commit that records it.
 
-Explicit `images` or `all` fails when paid slots are disabled. Every range, `main-sku` included, verifies the selected bundle and rejects a range the bundle does not declare; an omitted range still reaches every branch, so a bundle that serves only some of them requires the caller to name one. Conflicting scope/retry fields are rejected. New detail bundles retain completed JPEGs and source/template fingerprints under `<product>/.dsh-images/<workflowId>` until all pages can replace `images/` together. A failed generation or publish preserves the prior set; each page is attempted three times in the same run, and a still-failed page is listed in `failedSlots` without replacing `images/`. Retrying the same sources and template reuses verified pages. Targeted retries against another template or changed sources fail and require a complete set. The Host result reports `recoveryRoot` while pages remain pending; that path does not enter model-visible `job_output`, which carries `publishedRoot` instead.
+Explicit `images` or `all` rejects when paid detail slots are disabled. Detail-inclusive ranges validate template support; main/SKU-only requests need no detail bundle. Conflicting range and retry fields reject. Detail recovery retains verified JPEG pages under `<product>/.dsh-images/<workflowId>` and replaces `images/` only when all requested pages are complete; failures preserve the previous set. Each detail page has up to three attempts. Changed originals, parameters, or templates require a complete detail run. Recovery paths remain Host-only.
 
 Paid slots may declare `master: { asset, role }`, where `pose` supplies fold geometry and scenery and `person` also preserves the reference person and clothing. The master precedes the product references; only product references supply the product appearance. `color: hero` keeps a slot on the first product colourway and excludes it from the distribution across the other paid slots. Optional `photo: { left, top, width, height, background, overlay? }` places a contained photograph inside the page, then composites a page-sized overlay; generated images are not cropped in this mode. Master and overlay assets require manifest hashes. Out-of-page regions, unreadable masters and wrong-size overlays fail bundle validation. Fixed pages remain byte-for-byte copies.
 
@@ -74,9 +80,19 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `browseFolders` | `[]` | Ordered two-segment brand/business paths below `sourceRoot`. Only these folders are scanned and accepted for runs; empty keeps the flat picker. |
 | `detailRoot` | omitted | Absolute root of published 主图/SKU/images trees. First `run` fails loud when unset. |
 | `outputFolderLayout` | `relative` | `relative` publishes below the source-relative path. `flat` requires `browseFolders` and publishes each product directly below `detailRoot` as its code or code plus variant; a second source with the same output name is rejected before generation. |
+| `flatOutputSuffix` | `-AI` | Suffix appended to every output folder name under the `flat` layout (code `XM123` publishes to `XM123-AI`); an empty string keeps the bare code. Values containing `\`, `/`, or `:` are rejected at load. |
 | `uploadFolder` | omitted | One of `browseFolders` that receives browser-uploaded originals as `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive; omitted keeps originals read-only from `sourceRoot` and the upload route unmounted. |
 | `maxUploadBytes` | `52428800` | Per-file upload ceiling in bytes (50 MiB). |
 | `maxUploadFiles` | `60` | Originals accepted in one uploaded batch. |
+| `mainBackend` | `cloud` | Default main route: cloud or comfyui. |
+| `cloudMainModel` | `gpt-image-2.5` | Cloud main vendor model. |
+| `cloudMainPromptVersion` | `cloud-reference-v1` | Frozen cloud prompt identity. |
+| `cloudMainPrompt / cloudMainHatPrompt` | packaged prompts | General and hat refinement instructions. |
+| `cloudMainConcurrency` | `2` | Concurrent cloud main slots; maximum 8. |
+| `cloudMainReferenceMaxEdge` | `2000` | Reference JPEG maximum edge. |
+| `cloudMainReferenceJpegQuality` | `95` | Reference JPEG quality. |
+| `cloudMainSourceVisionMaxTokens` | `256` | Whole-product classification output budget. |
+| `cloudMainClassificationVersion` | `whole-product-v1` | Cache identity for source eligibility. |
 | `comfyUrl` | omitted | ComfyUI base URL. |
 | `comfyTimeoutMs` | `600000` | Per-job ComfyUI budget (ms). |
 | `workflowsDir` | packaged `workflows/` | Directory of ComfyUI workflow JSON files. Runtime reads this path, never `process.cwd()`. |
@@ -122,24 +138,24 @@ Paid photograph slots marked `person: true` include the skin-texture instruction
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this Host kernel contributes no model-facing prompt, tool, message, or provider request; the [`tool-product-pipeline`](../tool-product-pipeline) Consumer registers the model-facing `product_set` schema.
+Indirectly, through `tool-product-pipeline`; the kernel records cloud model inputs, while consumers render conversation tools and results.
 
 #### KV Cache effect
 
-The kernel contributes no model context; paid slots are separate `imageGeneration` requests whose tokens belong to that vendor kernel.
+Cloud main prompts and reference attachments are separate model inputs; the Session retains them for replay. The owning tool schema and completion output contribute to the conversation context.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: its first `run` fails loud without deployment-specific `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl`. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
+- **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: each selected branch requires its deployment-specific roots and vendor configuration. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
 - **User-mounted output drives** — a Host process can write to a mounted drive only from a Windows logon session that can access it. If the client unmounts the drive, listing or publishing fails; its cache directory is not a replacement output root.
 - **One shared upload folder** — every operator of an upload Host writes into the same `uploadFolder`, so uploading an existing code replaces its originals for everyone, as on the shared drive. Uploaded originals and published sets are never pruned.
 - **GPU exclusivity is per Host** — the WhiteField lock that drains cutouts first lives in this process. Two Hosts sharing one ComfyUI and cutout gateway (for example a LAN Host and a tunnelled cloud Host) do not see each other's work and can overlap on that GPU.
 - **Background tool is a separate Consumer** — long-running product-set work enters the agent loop only when `tool-product-pipeline` and `jobs` / `tool-jobs` are composed; Remote `start`/`cancel` stay on a non-model path.
 - **No subject library** — paid slots omit `modelPairId`. A per-slot person master, or a paid portrait named by `identityFrom`, can supply an identity reference; model consistency across slots is not guaranteed.
 - **No historical shadow presets** — the kernel loads only `hat-ps-shadow-v2.5`. Older bundles, candidate loaders, and `PRODUCT_MAIN_V2_ENABLED` stay in Workbench.
-- **In-process folder/cutout scheduling** — same-article serial plus concurrency ceilings remain inside this kernel; `ctx.jobs` only wraps whole-run admission for the tool Consumer.
+- **Process-local scheduling** — folder and GPU limits coordinate one Host. Durable task state belongs to the product provider; multiple Hosts must not open the same product-job store concurrently.
 - **Stage timing is structured logs** — each `run` writes one JSON line per stage to `console.info` (`kind: product-pipeline.timing`) covering prepare, cutout, Comfy upload/submit/poll (with `queueMs`/`runMs`)/download, WhiteField main/SKU, exclusive-lock wait/hold, and publish. Timing does not enter session events or `job_output`; tests may replace the sink.
 
 <a id="dev-note"></a>
@@ -148,8 +164,10 @@ The kernel contributes no model context; paid slots are separate `imageGeneratio
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The migration-boundary kernel Agent Note (linked in Summary) owns the planned host-service direction; re-verify the stage timing log lines described here when you change publish or request semantics.
+Reloading jobs or Session projections reconnects the existing product executor. Reloading storage suspends execution, closes owned domains, and reopens persistent records before recovery. Archived owners are cancelled without collecting vendor work; archive cancellation suppresses notices while retaining readable results.
 
-No runtime invariant companion is published; the in-process scheduler is instance-local and is not a session-log event sequence, and each run keeps staging inside that call.
+Product jobs use one persistent store and one active executor per provider. Staging is retained across suspension and removed only after terminal metadata commits.
+
+`start()` copies request fields, including parameters and retry selections, when called. Admission then runs serially per owning Session through durable input, registry capacity check, and activation. Concurrent requests from one owner therefore see the preceding job's confirmed capacity state; a rejected preadmission remains queryable by its stable job ID and is settled before the next request proceeds.
 
 </details>

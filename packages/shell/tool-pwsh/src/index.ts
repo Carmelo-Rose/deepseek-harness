@@ -322,9 +322,9 @@ export function apply(ctx: Context, config: Config = {}): void {
        * with the call, as the model never saw the id.
        */
       const stop = async (reason: string): Promise<JobView> => {
-        registry.kill(attached.id, owner, reason)
+        await registry.kill(attached.id, owner, reason)
         const settled = await registry.wait(attached.id, timeoutMs, owner)
-        if (settled.status !== 'running' && settled.status !== 'stopping') registry.remove(attached.id, owner)
+        if (settled.status !== 'running' && settled.status !== 'stopping') await registry.remove(attached.id, owner)
         return settled
       }
       let view: JobView
@@ -359,7 +359,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         // The wait timed out: the job keeps running. One consuming read seeds
         // the result with the output so far, so `job_output` continues exactly
         // where this result stops.
-        const read = registry.read(attached.id, owner)
+        const read = await registry.read(attached.id, owner)
         return {
           kind: 'promoted' as const,
           cwd: spec.workdir,
@@ -373,7 +373,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       // Settled while the call waited: the model never saw the id, so the
       // record leaves the registry with this result. The process handle keeps
       // the split streams and classification the foreground result needs.
-      registry.remove(attached.id, owner)
+      await registry.remove(attached.id, owner)
       const process = attached.process()
       // No process was published: the starter failed before the spawn, and the
       // job's terminal detail is the failure the foreground projection would

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-jobs-local` runs background jobs inside the harness process while the agent continues. The owning agent can read, wait on, list, and cancel its jobs; mounting `dsh-tool-jobs` also delivers completion notices in-session. Configurable concurrency and output-retention limits bound resource use. Producers can supply output for periodic reading or append it directly; users can observe retained output without consuming the agent's unread output. Jobs end when their owner or the harness shuts down.
+`dsh-jobs-local` runs background jobs inside the harness process while the agent continues. The owning agent can read, wait on, list, and cancel its jobs; mounting `dsh-tool-jobs` also delivers completion notices in-session. Configurable concurrency and output-retention limits bound resource use. Producers can supply output for periodic reading or append it directly; users can observe retained output without consuming the agent's unread output. Process-local jobs end when their owner or the harness shuts down; registered external kinds retain their provider-owned lifecycle.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Load this plugin when a composition needs in-process background jobs: long-runni
 
 ### When to choose it
 
-Choose it when jobs should live in the harness process and die with it. Avoid it when work must survive a restart or span processes: records are in-memory, so a durable or cross-process backend must implement the same contract differently.
+Choose it when jobs should live in the harness process and die with it. For a kind that must survive a restart, register a domain-owned external provider through the [registry](../jobs/README.md#external-jobs). Other kinds remain in-memory.
 
 ### Minimal configuration
 
@@ -50,15 +50,15 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 ### What each owner gets
 
-The limit counts the exact owner's `running` and `stopping` records; all unowned jobs share one separate service-level bucket. Terminal history does not occupy capacity, and only a producer's `done` settlement releases a stopping job's place. At capacity, `start()` fails before the producer runs, with an error that names the limit and tells the agent to kill an unneeded job, wait for it to finish, and retry — the registry neither queues nor preempts.
+The limit counts the exact owner's process-local and registered external `running` and `stopping` records; all unowned jobs share one separate service-level bucket. An external job already admitted for the current `start()` is excluded from its own capacity check. Terminal history does not occupy capacity, and settlement releases a stopping job's place. At capacity, `start()` fails before either producer runs, with an error that names the limit and tells the agent to kill an unneeded job, wait for it to finish, and retry — the registry neither queues nor preempts.
 
 ### Lifecycle
 
-Jobs belong to their owner and backend, not to the producer tool, so producer or controller reloads do not stop them. When an agent that owns jobs is disposed, its jobs are cancelled, their producers awaited, and their snapshots removed; service disposal does the same for every remaining job. A cancellation that throws during teardown force-fails the record and warns that the work may be orphaned, so teardown never deadlocks.
+Jobs belong to their owner and backend, not to the producer tool, so producer or controller reloads do not stop them. When an agent that owns process-local jobs is disposed, those jobs are cancelled, their producers awaited, and their snapshots removed; service disposal does the same for every remaining job. A cancellation that throws during teardown force-fails the record and warns that the work may be orphaned, so teardown never deadlocks.
 
 ### What can go wrong
 
-Starting work fails without a controller that serves the owner — loading `dsh-tool-jobs` attaches one, and `start()` otherwise refuses with a message naming it. A producer cancel that returns without settling `done` stays indistinguishable from a slow stop and can stall teardown while holding one capacity slot. Every record disappears when the harness process exits.
+Starting work fails without a controller that serves the owner — loading `dsh-tool-jobs` attaches one, and `start()` otherwise refuses with a message naming it. A producer cancel that returns without settling `done` stays indistinguishable from a slow stop and can stall teardown while holding one capacity slot. Process-local records disappear when the harness process exits. External providers own persistence, admission, recovery, and teardown; their registration detaches without cancellation.
 
 -----
 
@@ -134,7 +134,7 @@ No direct invalidation; the named consumers own any request-prefix changes.
 
 These limits define when the registry is a poor fit. They are current package constraints, not a task backlog.
 
-- **Jobs are process-local** — records die with the harness process; durable or cross-restart execution needs a separate backend implementing the seam.
+- **Unregistered kinds are process-local** — their records die with the harness process; durability belongs to an explicitly registered external provider.
 - **A silently ineffective cancel can stall teardown and hold capacity** — if `cancel` returns without settling `done`, the registry cannot distinguish it from a slow stop; the job keeps one bucket slot for the rest of the service lifetime, and only an explicit throw can be force-failed safely.
 
 <a id="dev-note"></a>

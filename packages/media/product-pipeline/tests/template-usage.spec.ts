@@ -131,7 +131,7 @@ it('refuses an unrecorded start on storage failure, and permits retry without an
   expect((await ctx.productPipeline.templateUsage({}))[0]?.useCount).toBe(2)
 })
 
-it('drains a pending usage write before closing storage during background job disposal', async () => {
+it('drains a pending usage write before closing storage during service disposal', async () => {
   const root = await workspace()
   const ctx = await boot(root)
   const pipeline = ctx.productPipeline
@@ -147,9 +147,7 @@ it('drains a pending usage write before closing storage during background job di
     await release.promise
     await put(...args)
   })
-  const session = ctx.sessions.create()
-  const started = pipeline.start({ ...request, sessionId: session.id })
-  expect(started.ok).toBe(true)
+  const running = Promise.allSettled([pipeline.run(request)])
   await entered.promise
   const disposing = ctx.fiber.dispose()
   try {
@@ -158,6 +156,7 @@ it('drains a pending usage write before closing storage during background job di
     release.resolve(undefined)
     await disposing
   }
+  expect((await running)[0]?.status).toBe('rejected')
   await expect(pipeline.templateUsage({})).rejects.toThrow('product storage is closed')
   const restarted = await boot(root)
   expect((await restarted.productPipeline.templateUsage({}))[0]?.useCount).toBe(1)

@@ -244,6 +244,7 @@ describe('WebhookRuntime', () => {
       create: async (options: { setup?: (agentCtx: unknown, agent: unknown) => Promise<void> }) => {
         const agent = {
           session,
+          wakePending: () => {},
           followup: (message: unknown) => {
             messages.push(message)
             if (messages.length === 2) followedTwice.resolve(true)

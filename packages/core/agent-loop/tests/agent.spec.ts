@@ -37,6 +37,65 @@ function send(agent: Agent, text: string): void {
 }
 
 describe('Agent', () => {
+  it('leaves an empty inbox idle when pending work is woken', async () => {
+    const adapter = new MockAdapter([])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('empty-wake'), { provider: 'mock', model: 'mock' })
+
+    agent.wakePending()
+    await agent.whenIdle()
+
+    expect(agent.status).toBe('idle')
+    expect(agent.session.snapshotEvents()).toEqual([])
+    expect(adapter.requests).toEqual([])
+  })
+
+  it('wakes an existing message once without inserting or canceling input', async () => {
+    const adapter = new MockAdapter([textResponse('ok')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('pending-wake'), { provider: 'mock', model: 'mock' })
+    const message = createUserMessage({ content: [{ type: 'text', text: 'restored completion' }], source: { kind: 'p' } })
+    agent.send(message, 'next-turn', false)
+
+    agent.wakePending()
+    agent.wakePending()
+    await agent.whenIdle()
+
+    const events = agent.session.snapshotEvents()
+    expect(events.filter(event => event.type === 'user/message').map(event => event.data.id)).toEqual([message.id])
+    expect(events.filter(event => event.type === 'agent/inbox/spliced').flatMap(event => event.data.inserted.map(item => item.id))).toEqual([message.id])
+    expect(events.filter(event => event.type === 'agent/inbox/spliced' && event.data.outcome === 'canceled')).toEqual([])
+    expect(adapter.requests).toHaveLength(1)
+  })
+
+  it.each(['maintenance', 'aborted', 'disposed', 'removed'] as const)(
+    'handles a pending wake behind %s without replacing the queued message',
+    async (activity) => {
+      const adapter = new MockAdapter([textResponse('ok')])
+      const ctx = await harness(adapter)
+      const agent = await ctx.agentLoop.create(SessionId(`pending-${activity}`), { provider: 'mock', model: 'mock' })
+      const finish = Promise.withResolvers<undefined>()
+      const maintenance = agent.runMaintenance(() => finish.promise)
+      const message = createUserMessage({ content: [{ type: 'text', text: 'restored completion' }], source: { kind: 'p' } })
+      agent.send(message, 'next-turn', false)
+      if (activity === 'aborted') agent.cancel({ kind: 'user' }, { keepInbox: true })
+      if (activity === 'disposed') agent.cancel({ kind: 'disposed' }, { keepInbox: true })
+
+      agent.wakePending()
+      if (activity === 'removed') agent.inbox.remove(message.id)
+      expect(adapter.requests).toEqual([])
+      finish.resolve(undefined)
+      await maintenance
+      await agent.whenIdle()
+
+      const admitted = agent.session.snapshotEvents().filter(event => event.type === 'user/message')
+      const delivers = activity === 'maintenance' || activity === 'aborted'
+      expect(admitted.map(event => event.data.id)).toEqual(delivers ? [message.id] : [])
+      expect(adapter.requests).toHaveLength(delivers ? 1 : 0)
+      expect(agent.inbox.nextTurn.map(item => item.id)).toEqual(activity === 'disposed' ? [message.id] : [])
+    },
+  )
+
   it('idle inject() durably stages context without opening a turn', async () => {
     const adapter = new MockAdapter([textResponse('ok')])
     const ctx = await harness(adapter)

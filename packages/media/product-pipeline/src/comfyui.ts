@@ -9,6 +9,8 @@ import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { z } from 'zod'
+import { ProductPipelineStateFailure } from './job-state-error.ts'
 import { callerAbortError, wait } from './abort.ts'
 import { emitPipelineTiming, timeStage } from './timing.ts'
 
@@ -35,11 +37,63 @@ export interface ComfyWorkflowResult {
   readonly nodeOutputs: ComfyNodeOutputs
 }
 
+const comfyResultSchema = z.object({
+  promptId: z.string().min(1),
+  outputs: z.array(z.object({ nodeId: z.string(), filename: z.string(), subfolder: z.string(), type: z.string() })),
+  nodeOutputs: z.record(z.string(), z.record(z.string(), z.unknown())),
+})
+
+/** Durable Comfy submission and collection state, owned by one product job. */
+export const comfyCheckpointSchema = z.object({
+  state: z.enum(['submitting', 'accepted', 'completed', 'unknown', 'failed']),
+  deadline: z.number().int().positive(),
+  promptId: z.string().min(1).optional(),
+  result: comfyResultSchema.optional(),
+  reason: z.string().optional(),
+}).strict().superRefine((value, context) => {
+  if ((value.state === 'accepted' || value.state === 'completed') && value.promptId === undefined) {
+    context.addIssue({ code: 'custom', message: 'accepted Comfy checkpoint requires promptId' })
+  }
+  if (value.state === 'completed' && value.result === undefined) {
+    context.addIssue({ code: 'custom', message: 'completed Comfy checkpoint requires result' })
+  }
+})
+
+/** Stable-key state saved before submission, polling and downstream output handling. */
+export type ComfyCheckpoint = z.infer<typeof comfyCheckpointSchema>
+
+/** Product-owned persistence; writes must commit before resolving. */
+export interface ComfyCheckpointStore {
+  /** @param key - workflow kind and original hash. @returns the previous execution state. */
+  read(key: string): Promise<ComfyCheckpoint | undefined>
+  /** @param key - stable execution identity. @param checkpoint - replacement state. @returns after durable commit. */
+  save(key: string, checkpoint: ComfyCheckpoint): Promise<void>
+}
+
+/** Expected Comfy failure; accepted/unknown submissions must not be retried as new workflows. */
+export class ComfyWorkflowFailure extends Error {
+  /**
+   * @param code - machine-readable failure.
+   * @param message - affected operation and safe next action.
+   * @param retryable - whether a new submit is known safe.
+   */
+  constructor(
+    readonly code: 'submission-outcome-unknown' | 'accepted-outcome-unknown' | 'workflow-failed' | 'workflow-rejected' | 'deadline-exceeded' | 'checkpoint-failed',
+    message: string,
+    readonly retryable = false,
+  ) {
+    super(message)
+    this.name = 'ComfyWorkflowFailure'
+  }
+}
+
 /** Resolved ComfyUI HTTP client. Missing `comfyUrl` fails here, not at plugin load. */
 export interface ComfyClient {
   readonly baseUrl: string
   readonly timeoutMs: number
   readonly pollIntervalMs: number
+  readonly deadline?: number
+  readonly checkpoint?: ComfyCheckpointStore
 }
 
 /** Caller-supplied ComfyUI HTTP settings before URL stripping. */
@@ -47,6 +101,8 @@ export interface ComfyClientRequest {
   readonly comfyUrl: string | undefined
   readonly timeoutMs: number
   readonly pollIntervalMs?: number
+  readonly deadline?: number
+  readonly checkpoint?: ComfyCheckpointStore
 }
 
 /**
@@ -62,7 +118,16 @@ export function resolveComfyClient(request: ComfyClientRequest): ComfyClient {
     baseUrl: request.comfyUrl.replace(/\/+$/u, ''),
     timeoutMs: request.timeoutMs,
     pollIntervalMs: request.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+    ...(request.deadline === undefined ? {} : { deadline: request.deadline }),
+    ...(request.checkpoint === undefined ? {} : { checkpoint: request.checkpoint }),
   }
+}
+
+function boundedComfySignal(client: ComfyClient, signal: AbortSignal, deadline = client.deadline): AbortSignal {
+  signal.throwIfAborted()
+  const remaining = deadline === undefined ? client.timeoutMs : Math.min(client.timeoutMs, deadline - Date.now())
+  if (remaining <= 0) throw new ComfyWorkflowFailure('deadline-exceeded', 'product-pipeline: ComfyUI job timed out')
+  return AbortSignal.any([signal, AbortSignal.timeout(Math.ceil(remaining))])
 }
 
 /** True when `kind` cannot be joined under `workflowsDir` as a single segment. */
@@ -128,7 +193,7 @@ export async function uploadComfyInput(
     const form = new FormData()
     form.append('image', new Blob([new Uint8Array(bytes)], { type: mimeType ?? 'application/octet-stream' }), filename)
     form.append('overwrite', 'true')
-    const response = await fetch(`${client.baseUrl}/upload/image`, { method: 'POST', body: form, signal })
+    const response = await fetch(`${client.baseUrl}/upload/image`, { method: 'POST', body: form, signal: boundedComfySignal(client, signal) })
     const data = await response.json().catch(() => null) as { name?: string; subfolder?: string } | null
     if (!response.ok || data?.name === undefined) {
       throw new Error(`product-pipeline: ComfyUI input upload failed: HTTP ${response.status}`)
@@ -138,22 +203,68 @@ export async function uploadComfyInput(
 }
 
 /**
- * Submit a filled workflow and poll history until outputs exist or the per-job budget expires.
+ * Persist a stable submission, then collect its original prompt within the original deadline.
+ * Known prompt IDs resume without another submit. A saved intent without an ID requires
+ * operator verification. Process suspension preserves accepted prompts; cancellation stops them.
  * @param client - resolved ComfyUI HTTP client.
  * @param workflow - API-format prompt graph after placeholder substitution.
  * @param signal - caller cancellation forwarded to fetch and the poll wait.
+ * @param stableKey - optional product-owned workflow identity for durable execution.
  * @returns prompt id, flattened output files, and raw node outputs.
  */
 export async function runComfyWorkflow(
   client: ComfyClient,
   workflow: Record<string, unknown>,
   signal: AbortSignal,
+  stableKey?: string,
 ): Promise<ComfyWorkflowResult> {
-  const promptId = await timeStage('comfy.submit', {}, () => submitComfyWorkflow(client, workflow, signal))
+  const checkpointStore = stableKey === undefined ? undefined : client.checkpoint
+  let saved: ComfyCheckpoint | undefined
+  if (checkpointStore !== undefined && stableKey !== undefined) {
+    try {
+      saved = await checkpointStore.read(stableKey)
+    } catch (error: unknown) {
+      if (error instanceof ProductPipelineStateFailure) throw error
+      throw new ProductPipelineStateFailure('ComfyUI checkpoint read for ' + stableKey, error)
+    }
+  }
+  const previous = saved === undefined ? undefined : comfyCheckpointSchema.parse(saved)
+  if (previous?.state === 'completed' && previous.result !== undefined) return previous.result
+  if (previous?.state === 'unknown' || previous?.state === 'submitting') {
+    throw new ComfyWorkflowFailure(previous.promptId === undefined ? 'submission-outcome-unknown' : 'accepted-outcome-unknown',
+      previous.reason ?? 'product-pipeline: ComfyUI acceptance is unknown; verify the original prompt before a manual SKU retry')
+  }
+  if (previous?.state === 'failed') {
+    throw new ComfyWorkflowFailure('workflow-failed', previous.reason ?? 'product-pipeline: previous ComfyUI workflow failed; retry the affected SKU explicitly')
+  }
+  const deadline = previous?.deadline ?? Math.min(Date.now() + client.timeoutMs, client.deadline ?? Number.POSITIVE_INFINITY)
+  const save = async (checkpoint: ComfyCheckpoint): Promise<void> => {
+    if (checkpointStore === undefined || stableKey === undefined) return
+    try {
+      await checkpointStore.save(stableKey, checkpoint)
+    } catch (error: unknown) {
+      if (error instanceof ProductPipelineStateFailure) throw error
+      throw new ProductPipelineStateFailure('ComfyUI ' + checkpoint.state + ' checkpoint for '
+        + stableKey + (checkpoint.promptId === undefined ? '' : ', prompt ' + checkpoint.promptId), error)
+    }
+  }
+  let promptId = previous?.promptId
+  if (promptId === undefined) {
+    if (Date.now() >= deadline) throw new ComfyWorkflowFailure('deadline-exceeded', 'product-pipeline: ComfyUI job timed out')
+    await save({ state: 'submitting', deadline })
+    try {
+      promptId = await timeStage('comfy.submit', {}, () => submitComfyWorkflow(client, workflow, boundedComfySignal(client, signal, deadline)))
+    } catch (error: unknown) {
+      if (signal.aborted) throw callerAbortError(signal)
+      const reason = error instanceof Error ? error.message : String(error)
+      await save({ state: error instanceof ComfyWorkflowFailure && error.code === 'workflow-rejected' ? 'failed' : 'unknown', deadline, reason })
+      throw error
+    }
+    await save({ state: 'accepted', deadline, promptId })
+  }
   const pollStarted = performance.now()
   let leftQueueAt: number | undefined
   let polls = 0
-  const deadline = Date.now() + client.timeoutMs
   const emitPoll = (ok: boolean, error?: string): void => {
     const pollMs = performance.now() - pollStarted
     emitPipelineTiming('comfy.poll', pollMs, ok, {
@@ -167,27 +278,53 @@ export async function runComfyWorkflow(
   try {
     while (Date.now() < deadline) {
       if (signal.aborted) throw callerAbortError(signal)
-      await wait(client.pollIntervalMs, signal)
+      await wait(Math.min(client.pollIntervalMs, Math.max(0, deadline - Date.now())), signal)
       polls += 1
-      const result = await pollComfyWorkflow(client, promptId, signal)
+      let result: Awaited<ReturnType<typeof pollComfyWorkflow>>
+      try {
+        result = await pollComfyWorkflow(client, promptId, boundedComfySignal(client, signal, deadline))
+        if (checkpointStore !== undefined && result.status === 'queued') {
+          const queued = await locateComfyPrompt(client, promptId, boundedComfySignal(client, signal, deadline))
+          if (queued === 'missing') {
+            result = await pollComfyWorkflow(client, promptId, boundedComfySignal(client, signal, deadline))
+            if (result.status === 'queued') {
+              const reason = 'product-pipeline: ComfyUI accepted prompt is absent from queue and history; its output is unknown; verify it before a manual retry'
+              await save({ state: 'unknown', deadline, promptId, reason })
+              throw new ComfyWorkflowFailure('accepted-outcome-unknown', reason)
+            }
+          }
+        }
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        if (error instanceof ProductPipelineStateFailure) throw error
+        if (error instanceof ComfyWorkflowFailure) throw error
+        // Transport recovery queries only this accepted ID, within its original budget.
+        continue
+      }
       if (result.status === 'queued') {
         // Still absent from history.
       } else if (result.status === 'running') {
         leftQueueAt ??= performance.now()
       } else if (result.status === 'failed') {
-        throw new Error('product-pipeline: ComfyUI workflow failed')
+        const reason = 'product-pipeline: ComfyUI workflow failed'
+        await save({ state: 'failed', deadline, promptId, reason })
+        throw new ComfyWorkflowFailure('workflow-failed', reason)
       } else {
         leftQueueAt ??= performance.now()
+        const completed = { promptId, outputs: result.outputs, nodeOutputs: result.nodeOutputs }
+        await save({ state: 'completed', deadline, promptId, result: completed })
         emitPoll(true)
-        return { promptId, outputs: result.outputs, nodeOutputs: result.nodeOutputs }
+        return completed
       }
     }
-    throw new Error('product-pipeline: ComfyUI job timed out')
+    throw new ComfyWorkflowFailure('deadline-exceeded', 'product-pipeline: ComfyUI job timed out')
   } catch (error: unknown) {
     emitPoll(false, error instanceof Error ? error.message : String(error))
-    // Abandoning the wait does not stop ComfyUI: without this the prompt keeps
-    // the GPU after the exclusive lock is released, and a retry stacks on it.
-    await cancelComfyPrompt(client, promptId)
+    const suspended = signal.aborted && signal.reason instanceof Error && signal.reason.name === 'ProductPipelineSuspended'
+    if (!suspended && !(error instanceof ProductPipelineStateFailure)
+      && !(error instanceof ComfyWorkflowFailure && error.code === 'accepted-outcome-unknown')) {
+      await cancelComfyPrompt(client, promptId)
+    }
     throw error
   }
 }
@@ -233,7 +370,7 @@ export async function downloadComfyOutput(
 ): Promise<Buffer> {
   return await timeStage('comfy.download', { detail: file.filename }, async () => {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type })
-    const response = await fetch(`${client.baseUrl}/view?${query}`, { signal })
+    const response = await fetch(`${client.baseUrl}/view?${query}`, { signal: boundedComfySignal(client, signal) })
     if (!response.ok) throw new Error(`product-pipeline: ComfyUI output download failed: HTTP ${response.status}`)
     return Buffer.from(await response.arrayBuffer())
   })
@@ -244,20 +381,40 @@ async function submitComfyWorkflow(
   workflow: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<string> {
-  const response = await fetch(`${client.baseUrl}/prompt`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: workflow, client_id: `dsh-product-pipeline-${randomUUID()}` }),
-    signal,
-  })
+  let response: Response
+  try {
+    response = await fetch(`${client.baseUrl}/prompt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: workflow, client_id: `dsh-product-pipeline-${randomUUID()}` }),
+      signal,
+    })
+  } catch (error: unknown) {
+    throw new ComfyWorkflowFailure('submission-outcome-unknown', 'product-pipeline: ComfyUI submission response was lost; acceptance is unknown: ' + (error instanceof Error ? error.message : String(error)))
+  }
   const submitted = await response.json().catch(() => null) as
     | { prompt_id?: string; error?: { message?: string } }
     | null
-  if (!response.ok || submitted?.prompt_id === undefined) {
+  if (!response.ok) {
     const detail = submitted?.error?.message ?? `HTTP ${response.status}`
-    throw new Error(`product-pipeline: ComfyUI rejected the workflow: ${detail}`)
+    throw new ComfyWorkflowFailure(response.status >= 500 ? 'submission-outcome-unknown' : 'workflow-rejected',
+      `product-pipeline: ComfyUI rejected the workflow: ${detail}`)
   }
+  if (submitted?.prompt_id === undefined) throw new ComfyWorkflowFailure('submission-outcome-unknown', 'product-pipeline: ComfyUI returned no prompt ID; acceptance is unknown')
   return submitted.prompt_id
+}
+
+async function locateComfyPrompt(client: ComfyClient, promptId: string, signal: AbortSignal): Promise<'present' | 'missing'> {
+  const response = await fetch(`${client.baseUrl}/queue`, { signal })
+  if (!response.ok) {
+    const message = 'product-pipeline: ComfyUI queue query failed: HTTP ' + String(response.status)
+    if (response.status >= 400 && response.status < 500) throw new ComfyWorkflowFailure('workflow-rejected', message)
+    throw new Error(message)
+  }
+  const parsed = z.object({ queue_running: z.array(z.unknown()), queue_pending: z.array(z.unknown()) }).safeParse(await response.json())
+  if (!parsed.success) throw new Error('product-pipeline: ComfyUI queue response is unreadable')
+  return [...parsed.data.queue_running, ...parsed.data.queue_pending]
+    .some(entry => Array.isArray(entry) && entry[1] === promptId) ? 'present' : 'missing'
 }
 
 async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: AbortSignal): Promise<
@@ -267,7 +424,11 @@ async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: 
   | { status: 'succeeded'; outputs: ComfyOutputFile[]; nodeOutputs: ComfyNodeOutputs }
 > {
   const response = await fetch(`${client.baseUrl}/history/${encodeURIComponent(promptId)}`, { signal })
-  if (!response.ok) throw new Error(`product-pipeline: ComfyUI history query failed: HTTP ${response.status}`)
+  if (!response.ok) {
+    const message = `product-pipeline: ComfyUI history query failed: HTTP ${response.status}`
+    if (response.status >= 400 && response.status < 500) throw new ComfyWorkflowFailure('workflow-rejected', message)
+    throw new Error(message)
+  }
   const history = await response.json().catch(() => null) as Record<string, {
     status?: { completed?: boolean; status_str?: string }
     outputs?: Record<string, Record<string, unknown>>
@@ -278,7 +439,7 @@ async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: 
   if (entry.status?.completed !== true) return { status: 'running' }
   const nodeOutputs = entry.outputs ?? {}
   const outputs = collectOutputFiles(nodeOutputs)
-  if (outputs.length === 0) throw new Error('product-pipeline: ComfyUI job completed with no output files')
+  if (outputs.length === 0) throw new ComfyWorkflowFailure('workflow-failed', 'product-pipeline: ComfyUI job completed with no output files')
   return { status: 'succeeded', outputs, nodeOutputs }
 }
 
