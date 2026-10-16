@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-product-pipeline",
   "description": "Host kernel for product-set cutout, WhiteField main/SKU, paid detail slots, layouts, and publish",
-  "version": "0.2.1-alpha.4",
+  "version": "0.2.1-alpha.5",
   "publishConfig": {
     "access": "public"
   },

@@ -26,10 +26,8 @@ it('uploads originals, selects the product and downloads a published set', async
     page?: Page
     scaffold?: WebScaffold
     restoreHostClock?: ReturnType<typeof pinHostClock>
-    stopBrowserClock?: () => void
   } = {}
   onTestFinished(async () => {
-    resources.stopBrowserClock?.()
     resources.restoreHostClock?.mockRestore()
     try {
       await resources.browser?.close()
@@ -96,7 +94,7 @@ it('uploads originals, selects the product and downloads a published set', async
   const page = await newEnglishPage(browser, 900)
   resources.page = page
   await page.setViewportSize({ width: 1280, height: 900 })
-  resources.stopBrowserClock = await pinBrowserClock(page)
+  await pinBrowserClock(page)
   const tripwire = watchConsole(page)
   onTestFailed(() => saveFailureShot(page, 'product-pipeline-upload'))
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })

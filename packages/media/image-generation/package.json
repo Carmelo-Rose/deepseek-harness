@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-image-generation",
   "description": "Image-generation kernel over the MONO_IMAGE HTTP vendor: parallel variants, polling, retries, soft cancel, and attachment persistence",
-  "version": "0.2.1-alpha.4",
+  "version": "0.2.1-alpha.5",
   "publishConfig": {
     "access": "public"
   },
