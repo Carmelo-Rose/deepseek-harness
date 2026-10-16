@@ -3,8 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Image2HistoryItem, Image2JobId, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   image2SuggestedTitle, SaveTemplateDialog,
@@ -33,6 +36,44 @@ const thumbnail: ImageAttachmentRef = {
   bytes: 3,
   width: 64,
   height: 64,
+}
+
+const SID = 's1' as SessionId
+
+const INPUT_STATE: InputState = {
+  draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
+}
+
+/** Framework seat the job card never reads; a case that starts reading it fails loudly. */
+const unused = (): never => {
+  throw new Error('framework seat unused by the job card')
+}
+
+/** Framework seats of a session-scope Chat Node, as `split-flow.client.spec.tsx` builds them. */
+const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
+  sessionId: SID,
+  useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useProjection: () => undefined,
+  useConversation: unused,
+  useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
+  inputActions: {
+    captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: () => false,
+    setDraft: () => undefined,
+    persistDraft: () => undefined,
+    addAttachments: () => true,
+    removeAttachment: () => undefined,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+  } satisfies InputActions,
+  useChat: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useTrajectory: unused,
+  useWorkspaces: unused,
+  useResource: unused,
 }
 
 describe('image2SuggestedTitle', () => {
@@ -254,6 +295,7 @@ function historyVerbs(saveTemplate: Image2HistoryVerbs['saveTemplate']): Image2H
 
 function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNodeProps {
   return {
+    ...jobStandard,
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',
@@ -271,14 +313,23 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
         },
       },
     },
+    openSkill: () => undefined,
+    openFile: () => undefined,
+    inspectCall: undefined,
+    forkAt: () => undefined,
+    renderMessageImages: () => null,
+    fileMentions: () => undefined,
+    useTurnData: () => undefined,
+    useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+    useGroupAction: () => { throw new Error('unused group action') },
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
     regenerate: async () => undefined,
     useAsReference: async () => undefined,
     saveTemplate,
-    split: { detectPanels: async () => ({ boxes: [] }), splitPanels: async () => ({ panels: [] }) },
+    split: { detectPanels: async () => [], splitPanels: async () => undefined },
     t,
-  } as unknown as Image2JobNodeProps
+  }
 }
 
 /** One save used by both entries: failure stays in the dialog, success raises the shared notice. */
