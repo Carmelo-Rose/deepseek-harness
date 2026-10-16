@@ -52,7 +52,8 @@ it.skipIf(!productPath || !outputDir || !baseUrl || !process.env['MONO_IMAGE_API
       })
       expect(vendorSubmissions).toBe(1)
       expect(result.failedSlots.find(slot => slot.slot === selectedSlot)).toBeUndefined()
-      expect(result.records.map(record => record.slot)).toEqual([selectedSlot])
+      // The unpaid parameter page (10) is always drawn alongside the selected paid page.
+      expect(result.records.map(record => record.slot)).toEqual([selectedSlot, '10'])
     } finally {
       controller.abort()
       await ctx.fiber.dispose()
