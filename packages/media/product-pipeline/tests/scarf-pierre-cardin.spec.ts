@@ -54,6 +54,7 @@ it('keeps nine workbook poses, source wording and marks in fixed presentation', 
   expect(source.pages).toHaveLength(10)
   expect(source.pages.flatMap(page => page.layers)).toHaveLength(19)
   expect(template.supportedRanges).toEqual(['images'])
+  expect(template.promptProductFacts).toBe(true)
   expect(template.detail?.parameterPage).toBeUndefined()
   expect(activeTemplateSlots(template, undefined)).toEqual(
     pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']),
