@@ -80,6 +80,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
+| `flatOutputSuffix` | `-AI` | `flat` 布局下追加到每个输出目录名末尾的后缀（货号 `XM123` 发布到 `XM123-AI`）；设为空串则保持纯货号。含 `\`、`/`、`:` 会在加载时拒绝。 |
 | `uploadFolder` | 省略 | `browseFolders` 中接收浏览器上传原图的目录，按 `<货号>/原图/` 落盘。用于无法挂载共享源盘的 Host；省略时原图只从 `sourceRoot` 读取，也不挂上传路由。 |
 | `maxUploadBytes` | `52428800` | 单张上传上限（字节，50 MiB）。 |
 | `maxUploadFiles` | `60` | 一批上传最多接受的原图张数。 |

@@ -2878,7 +2878,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:128`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:130`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -2918,6 +2918,12 @@ export interface Config {
   detailRoot?: string
   /** Output directory naming under `detailRoot`; defaults to the source relative path. */
   outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * Suffix appended to every flat output folder name (e.g. code `XM123` publishes
+   * to `XM123-AI`). Defaults to `-AI`; set to an empty string to keep the bare code.
+   * Applies only when `outputFolderLayout` is `flat`.
+   */
+  flatOutputSuffix?: string
   /**
    * One of `browseFolders` that receives browser-uploaded originals as
    * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
