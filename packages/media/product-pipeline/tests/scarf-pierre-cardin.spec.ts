@@ -15,7 +15,7 @@ import { buildModelPrompt, loadProductTemplate, validateTemplateBundle } from '.
 const root = fileURLToPath(new URL('../templates/scarf-pierre-cardin-v1', import.meta.url))
 const digest = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex')
 
-it('keeps the nine workbook prompts and all nineteen anchor-mapped images', async () => {
+it('keeps the workbook sources while using safe scene masters and fixed presentation', async () => {
   const manifest = await validateTemplateBundle(root, 'scarf-pierre-cardin-v1')
   const template = await loadProductTemplate(root)
   const source = JSON.parse(await readFile(join(root, 'source-map.json'), 'utf8')) as {
@@ -70,16 +70,34 @@ it('keeps the nine workbook prompts and all nineteen anchor-mapped images', asyn
     expect(page.outputSizeFrom).toBe(page.layers[1]!.asset)
     expect([page.layers[1]!.width, page.layers[1]!.height]).toEqual([790, height])
     expect([page.promptSha256, digest(page.originalPrompt)]).toEqual([hash, hash])
-    expect(template.modelSlots[slot]?.framing).toBe(page.originalPrompt)
-    expect(template.modelSlots[slot]?.master).toBeUndefined()
-    expect(template.modelSlots[slot]?.identityFrom).toBeUndefined()
-    const prompt = buildModelPrompt(template, slot, 0, 790, height)
-    expect(prompt).toContain(page.originalPrompt)
-    expect(prompt).toContain('当前上传商品实拍是商品外观的唯一依据')
-    const confirmedPrompt = buildModelPrompt(template, slot, 0, 790, height, {
+    const design = template.modelSlots[slot]!
+    expect(design.master).toEqual({ asset: `master-${slot}.jpg`,
+      role: ['01', '04', '05', '06'].includes(slot) ? 'person' : 'pose' })
+    expect(design.identityFrom).toBeUndefined()
+    expect(design.photo?.overlay).toBe(`overlay-${slot}.svg`)
+    expect(design.photo?.left).toBe(0)
+    expect(design.photo?.width).toBe(790)
+    expect(design.photo!.top + design.photo!.height).toBeLessThanOrEqual(height)
+    for (const sampleFact of ['Pierre Cardin', 'pierre cardin', '皮尔·卡丹', '黑灰', '纯黑', '抗起球', 'NO PILLING', '羊绒', '羊毛混纺']) {
+      expect(design.framing).not.toContain(sampleFact)
+    }
+    const master = await readFile(join(root, design.master!.asset))
+    expect(await sharp(master).metadata()).toMatchObject({ width: 790, height: design.photo!.height, format: 'jpeg' })
+    expect(manifest.files[design.master!.asset]?.sha256).toBe(digest(master))
+    const overlay = await readFile(join(root, design.photo!.overlay!))
+    expect(await sharp(overlay).metadata()).toMatchObject({ width: 790, height })
+    expect(manifest.files[design.photo!.overlay!]?.sha256).toBe(digest(overlay))
+    for (const sampleClaim of ['Pierre Cardin', 'pierre cardin', '皮尔·卡丹', 'NO PILLING', '抗起球', '羊绒']) {
+      expect(overlay.toString()).not.toContain(sampleClaim)
+    }
+    const prompt = buildModelPrompt(template, slot, 0, design.photo!.width, design.photo!.height)
+    expect(prompt).not.toContain(page.originalPrompt)
+    expect(prompt).toContain('参考图1仅提供人物或围巾摆放姿势')
+    expect(prompt).toContain('Product references start at image 2.')
+    const confirmedPrompt = buildModelPrompt(template, slot, 0, design.photo!.width, design.photo!.height, {
       code: 'SC-42', brand: '实际品牌', name: '细条纹围巾', material: '棉', size: '170 × 30 cm',
     })
-    expect(confirmedPrompt).toContain(page.originalPrompt)
+    expect(confirmedPrompt).not.toContain(page.originalPrompt)
     for (const fact of ['SC-42', '实际品牌', '细条纹围巾', '棉', '170 × 30 cm']) {
       expect(confirmedPrompt).toContain(fact)
     }
@@ -94,6 +112,11 @@ it('keeps the nine workbook prompts and all nineteen anchor-mapped images', asyn
   expect([last.layers[0]!.mediaPart, last.layers[0]!.width, last.layers[0]!.height])
     .toEqual(['xl/media/image9.jpeg', 790, 730])
   expect(await readFile(join(root, 'preview.jpg'))).toEqual(await readFile(join(root, source.pages[0]!.layers[1]!.asset)))
+  const prompts = pages.map(([slot]) => {
+    const photo = template.modelSlots[slot]!.photo!
+    return `PAGE ${slot}\n${buildModelPrompt(template, slot, 0, photo.width, photo.height)}`
+  }).join('\n\n') + '\n'
+  await expect(prompts).toMatchFileSnapshot('./expected/scarf-pierre-cardin-v1-prompts.expected.txt')
 })
 
 it('passes confirmed facts into the paid image request and omits unconfirmed values', async () => {
@@ -130,7 +153,55 @@ it('passes confirmed facts into the paid image request and omits unconfirmed val
     expect(request.prompt).not.toContain('No product facts were confirmed.')
     expect(request.prompt).not.toContain('code: ""')
     expect(request.prompt).toContain('For blank fields, do not infer product facts')
-    expect(request.referenceImages).toHaveLength(1)
+    expect(request.referenceImages).toHaveLength(2)
+  } finally {
+    await rm(stage, { recursive: true, force: true })
+  }
+})
+
+it('renders all nine photographs with distributed portraits and hero details', async () => {
+  const stage = await mkdtemp(join(tmpdir(), 'scarf-pierre-colours-'))
+  try {
+    const swatches = ['#bd8795', '#31526b', '#d5b699']
+    const samples = await Promise.all(swatches.map(async (background, rank) => {
+      const path = join(stage, `product-${rank}.jpg`)
+      const bytes = await sharp({ create: { width: 80, height: 100, channels: 3, background } }).jpeg().toBuffer()
+      await writeFile(path, bytes)
+      const metric: SourceMetric = { lab: [rank * 20, 0, 0], coverage: 0.5, edgeRatio: 0.1,
+        box: { left: 0, top: 0, width: 1, height: 1 } }
+      return { path, bytes, metric, measured: { path, metric } }
+    }))
+    const generated = { attachmentId: AttachmentId('scarf-pierre-colours'), mediaType: 'image/jpeg' as const,
+      bytes: samples[0]!.bytes.length, width: 80, height: 100 }
+    const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({
+      cancel() {},
+      result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: generated }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }),
+    }))
+    const template = await loadProductTemplate(root)
+    const result = await runImagesBranch({
+      template, templateRoot: root, baseName: 'colours', stagingRoot: stage,
+      classification: { colors: samples.map(({ measured, metric }, rank) => ({
+        rank, lab: metric.lab, members: [measured], representative: measured,
+      })), details: [], warnings: [] },
+      prepared: samples.map(({ path, bytes, metric }) => ({
+        source: { path, name: path, stem: path, size: bytes.length, mtimeMs: 0, hash: digest(bytes) },
+        master: path, metric, foreground: bytes, skuForeground: bytes,
+      })),
+      namedDetails: [], imageGeneration: { generate },
+      attachments: { async readImage() { return { ref: generated, data: samples[0]!.bytes } } },
+      signal: new AbortController().signal, paidSlotConcurrency: 1,
+    })
+    expect(result.failedSlots).toEqual([])
+    const requests = generate.mock.calls.map(([request]) => request)
+    expect(requests).toHaveLength(9)
+    const productReferences = await Promise.all(samples.map(async ({ bytes }) =>
+      `data:image/jpeg;base64,${(await sharp(bytes).jpeg({ quality: 90 }).toBuffer()).toString('base64')}`))
+    for (const [index, expectedRank] of [0, 0, 0, 0, 1, 2, 0, 0, 0].entries()) {
+      expect(requests[index]?.referenceImages).toHaveLength(2)
+      expect(requests[index]?.referenceImages?.[1]).toBe(productReferences[expectedRank])
+      expect(requests[index]?.model).toBe('gpt-image-2')
+    }
   } finally {
     await rm(stage, { recursive: true, force: true })
   }
