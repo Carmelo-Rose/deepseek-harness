@@ -99,7 +99,7 @@ describe('background bash output', () => {
     expect(retainedText(ctx, job!.id)).toContain('line-2')
 
     // The model-facing consuming cursor reads the same bytes: observation stole nothing.
-    const consumed = jobs.read(job!.id).chunks.map(chunk => chunk.text).join('')
+    const consumed = (await jobs.read(job!.id)).chunks.map(chunk => chunk.text).join('')
     expect(consumed).toContain('line-1')
     expect(consumed).toContain('line-2')
   })
@@ -109,7 +109,7 @@ describe('background bash output', () => {
     await call(ctx, { command: 'sleep 60', description: 'test command', run_in_background: true })
     const jobs = ctx.jobs
     const job = jobs.list()[0]
-    jobs.kill(job!.id, undefined, 'test cleanup')
+    void jobs.kill(job!.id, undefined, 'test cleanup')
     await until(() => jobs.get(job!.id).status === 'killed' ? true : undefined)
     expect(jobs.get(job!.id).detail).toMatch(/(signal|killed before exit).*; test cleanup$/)
   })
@@ -231,7 +231,7 @@ describe('foreground commands as jobs', () => {
       const job = jobs.list()[0]
       expect(job).toMatchObject({ id: 'bash-1', status: 'running' })
       // The hand-over was one consuming read: the next read repeats nothing.
-      expect(jobs.read(job!.id).chunks).toEqual([])
+      expect((await jobs.read(job!.id)).chunks).toEqual([])
       expect(jobs.kill(job!.id, undefined, 'test cleanup')).toBe('requested')
       await until(() => jobs.get(job!.id).status === 'killed' ? true : undefined)
       // Observers still see the whole stream from offset 0.
@@ -361,6 +361,7 @@ describe('foreground commands as jobs', () => {
       status: 'idle',
       ctx,
       send: () => {},
+      wakePending: () => {},
       followup: () => {},
       steer: () => {},
       inject: () => {},
@@ -477,6 +478,7 @@ describe('owned background output', () => {
       status: 'idle',
       ctx,
       send: () => {},
+      wakePending: () => {},
       followup: () => {},
       steer: () => {},
       inject: () => {},

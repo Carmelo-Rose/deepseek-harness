@@ -1,9 +1,8 @@
 /**
  * Product-set kernel (`ctx.productPipeline`): validates one folder run against
- * configured roots, then cutouts, WhiteField main/SKU, paid detail slots
- * through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`.
- * Main images always run WhiteField V1 then calibrated-shadow v2 with
- * `hat-ps-shadow-v2.5`; there is no V1 product switch.
+ * configured roots, then cloud main images, local SKU, paid detail slots,
+ * layouts, and atomic publication into `detailRoot`. Explicit ComfyUI main
+ * requests retain WhiteField V1 and calibrated-shadow v2.
  * Plugin load succeeds without vendor URLs. ComfyUI, `product_cutout`, and
  * `imageGeneration` fail loud on first vendor use when URLs or tokens are
  * missing. Same-article `run` calls are serial; cutouts share a process-wide
@@ -11,9 +10,9 @@
  * @module @deepseek-ai/dsh-product-pipeline
  */
 
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import path from 'node:path'
-import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -21,6 +20,7 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-image-generation'
+import type {} from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
@@ -30,11 +30,18 @@ import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
-import { MODEL_SLOT_IDS } from './images.ts'
-import {
-  assertTemplateServesRange, listProductTemplates, loadProductTemplate, validateTemplateBundle,
-} from './template.ts'
+import { listProductTemplates } from './template.ts'
 import { runProductSet } from './pipeline.ts'
+import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
+import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
+import { renderProductSetJobOutput } from './job-output.ts'
+import { listSourceImages } from './prepare.ts'
+import { productJobSettlementProjection } from './job-projection.ts'
+import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
+import type { EntitlementCharge, EntitlementOperationId } from '@deepseek-ai/dsh-entitlement-policy'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import { IMAGE2_MODEL_CHOICES } from '@deepseek-ai/dsh-image2-mode/types'
+import type { JobId } from '@deepseek-ai/dsh-jobs'
 import {
   assertProductCode, assertUploadId, commitUploadedOriginals, DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_FILES,
   discardUploadedOriginals, handleProductUploadHttp, PRODUCT_UPLOAD_PATH, ProductUploadError, type ProductUploadLimits,
@@ -42,7 +49,7 @@ import {
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
-import { normalizeProductParameters, layoutProductParameters } from './parameters.ts'
+import { normalizeProductParameters } from './parameters.ts'
 import { productTemplateUsageDomain, recordProductTemplateUsage } from './template-usage.ts'
 import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
@@ -63,7 +70,6 @@ import {
 import type {
   ProductPipelineCancelRequest,
   ProductPipelineCancelResult,
-  ProductPipelineCancelValue,
   ProductPipelineCandidate,
   ProductPipelineCapabilities,
   ProductPipelineCapabilitiesRequest,
@@ -71,26 +77,29 @@ import type {
   ProductPipelineUploadBatchRequest,
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
-  ProductPipelineJobEndEventData,
   ProductPipelineJobId,
-  ProductPipelineJobStartEventData,
   ProductPipelineListCandidatesRequest,
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
-  ProductPipelineStartValue,
   ProductPipelineSuccess,
   ProductPipelineRange,
   ProductPipelineListTemplatesRequest,
   ProductPipelineListTemplatesResult,
 } from './types.ts'
 
+declare module '@deepseek-ai/dsh-jobs' {
+  interface JobKindMap { 'product-set': 'product-set' }
+}
+
 /** Built-in hat template id used when callers omit `workflowId`. */
 export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v2'
 
 export type * from './types.ts'
+export { renderProductSetJobOutput } from './job-output.ts'
+export type { ProductSetDownload } from './job-output.ts'
 
 /** Default ComfyUI per-job budget in milliseconds. */
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
@@ -119,6 +128,27 @@ const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
+  /** Main renderer resolved before admission; defaults to cloud. */
+  mainBackend?: 'cloud' | 'comfyui'
+  /** Cloud generator model; defaults to the approved gpt-image-2.5 trial. */
+  cloudMainModel?: string
+  /** Cloud prompt revision persisted with every task. */
+  cloudMainPromptVersion?: string
+  /** Complete product-neutral refinement prompt. */
+  cloudMainPrompt?: string
+  /** Complete hat refinement prompt for explicitly selected hat workflows. */
+  cloudMainHatPrompt?: string
+  /** Independent cloud originals in flight; defaults to 2. */
+  cloudMainConcurrency?: number
+  /** Longest reference edge in pixels; defaults to 2000. */
+  cloudMainReferenceMaxEdge?: number
+  /** Reference JPEG quality; defaults to 95. */
+  cloudMainReferenceJpegQuality?: number
+  /** Classification output token budget; defaults to 256. */
+  cloudMainSourceVisionMaxTokens?: number
+  /** Classification instruction revision persisted with every task. */
+  cloudMainClassificationVersion?: string
+
   /**
    * Absolute root of product source folders. No default: a composition without
    * it loads successfully and the first `run` call fails loud.
@@ -229,6 +259,17 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  mainBackend: z.union(['cloud', 'comfyui']).default('cloud').description('Default main-image renderer; SKU stays local.'),
+  cloudMainModel: z.string().min(1).default('gpt-image-2.5').description('Cloud main-image model.'),
+  cloudMainPromptVersion: z.string().min(1).default('cloud-reference-v1').description('Frozen cloud prompt revision.'),
+  cloudMainPrompt: z.string().min(1).default(CLOUD_MAIN_PRODUCT_PROMPT).description('Product-neutral cloud refinement prompt.'),
+  cloudMainHatPrompt: z.string().min(1).default(CLOUD_MAIN_HAT_PROMPT).description('Approved hat cloud refinement prompt.'),
+  cloudMainConcurrency: z.number().step(1).min(1).max(8).default(2).description('Concurrent cloud originals.'),
+  cloudMainReferenceMaxEdge: z.number().step(1).min(1).default(2000).description('Longest cloud reference edge.'),
+  cloudMainReferenceJpegQuality: z.number().step(1).min(1).max(100).default(95).description('Cloud reference JPEG quality.'),
+  cloudMainSourceVisionMaxTokens: z.number().step(1).min(1).default(256).description('Source-classifier output token budget.'),
+  cloudMainClassificationVersion: z.string().min(1).default('whole-product-v1').description('Source-classifier instruction revision.'),
+
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
@@ -267,6 +308,9 @@ export const Config: Schema<Config> = z.object({
 
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
 export interface ResolvedConfig {
+  readonly mainBackend: 'cloud' | 'comfyui'
+  readonly cloudMain: Omit<CloudMainConfig, 'classifier'>
+  readonly cloudMainHatPrompt: string
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
@@ -296,6 +340,8 @@ export interface ResolvedConfig {
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
 export interface ProductPipelineRequest {
+  /** Overrides the deployment renderer; resolved once before admission. */
+  readonly mainBackend?: 'cloud' | 'comfyui'
   /** Confirmed facts frozen at run entry; omitted skips parameter pages. */
   readonly parameters?: ProductParameters
   /** Omitted preserves the legacy branch selection. */
@@ -306,7 +352,7 @@ export interface ProductPipelineRequest {
   readonly workflowId: string
   /** Hard cancellation for later I/O; already-aborted signals reject immediately. */
   readonly signal?: AbortSignal
-  /** Optional main-image source stems to rerun; omitted means every main source. */
+  /** Main-image source stems to rerun; omitted or empty selects every source, and other values require an array of non-empty file names. */
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean
@@ -350,6 +396,18 @@ function resolveConfig(config: Config): ResolvedConfig {
     throw new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
   }
   return {
+    mainBackend: config.mainBackend ?? 'cloud',
+    cloudMain: {
+      model: config.cloudMainModel ?? 'gpt-image-2.5',
+      promptVersion: config.cloudMainPromptVersion ?? 'cloud-reference-v1',
+      prompt: config.cloudMainPrompt ?? CLOUD_MAIN_PRODUCT_PROMPT,
+      concurrency: config.cloudMainConcurrency ?? 2,
+      referenceMaxEdge: config.cloudMainReferenceMaxEdge ?? 2000,
+      referenceJpegQuality: config.cloudMainReferenceJpegQuality ?? 95,
+      sourceVisionMaxTokens: config.cloudMainSourceVisionMaxTokens ?? 256,
+      classificationVersion: config.cloudMainClassificationVersion ?? 'whole-product-v1',
+    },
+    cloudMainHatPrompt: config.cloudMainHatPrompt ?? CLOUD_MAIN_HAT_PROMPT,
     sourceRoot: config.sourceRoot,
     browseFolders,
     detailRoot: config.detailRoot,
@@ -426,13 +484,14 @@ function resolveContained(root: string, relativePath: string, label: string): st
  * @returns absolute folder path inside `sourceRoot`.
  */
 function validateRequest(request: ProductPipelineRequest, sourceRoot: string | undefined): string {
-  if (request.range !== undefined && !['main-sku', 'images', 'all'].includes(request.range)) {
-    throw new Error('product-pipeline: range must be main-sku, images, or all')
+  if (request.range !== undefined && !['main', 'sku', 'main-sku', 'images', 'all'].includes(request.range)) {
+    throw new Error('product-pipeline: range must be main, sku, main-sku, images, or all')
   }
-  if ((request.range === 'main-sku' && request.onlySlots !== undefined)
-    || (request.range === 'images' && (request.retryMain === true || request.onlyMain !== undefined))) {
+  if ((['main', 'sku', 'main-sku'].includes(request.range ?? '') && request.onlySlots !== undefined)
+    || ((request.range === 'images' || request.range === 'sku') && (request.retryMain === true || request.onlyMain !== undefined))) {
     throw new Error('product-pipeline: retry fields conflict with the selected range')
   }
+  if (request.mainBackend !== undefined && !['cloud', 'comfyui'].includes(request.mainBackend)) throw new Error('product-pipeline: mainBackend must be cloud or comfyui')
   if (sourceRoot === undefined || sourceRoot.length === 0) {
     throw new Error('product-pipeline: sourceRoot is not configured')
   }
@@ -529,12 +588,6 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-/** One live product-set job and the Session allowed to cancel it. */
-interface LiveJob {
-  readonly sessionId: string
-  readonly controller: AbortController
-}
-
 /** The Connection Fetch registry this kernel mounts its upload and download routes on. */
 interface ProductPipelineConnection {
   readonly fetch: {
@@ -577,10 +630,13 @@ export class ProductPipeline extends Service {
   private readonly resolved: ResolvedConfig
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
-  private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
-  private readonly jobTails = new Set<Promise<void>>()
+  private jobsReady: Promise<ProductJobs> | undefined
+  private jobsClosing = false
+  private storageContext: Context | undefined
   /** In-flight runs per source folder; an upload commit must not swap `原图/` under one. */
   private readonly activeSources = new Map<string, number>()
+  /** Keep one owner's durable preadmission from counting against another in flight. */
+  private readonly ownerAdmissionTails = new Map<Session['id'], Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
   private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
   private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
@@ -600,13 +656,56 @@ export class ProductPipeline extends Service {
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
     this.registerRoutes()
+    this.ctx.inject(['entitlementPolicy'], (scope) => {
+      scope.effect(() => scope.entitlementPolicy.declare('image2.model', IMAGE2_MODEL_CHOICES), 'productPipeline.modelEntitlement')
+    })
+    this.ctx.inject(['storageDomain'], (storageCtx) => {
+      this.storageContext = storageCtx
+      this.storageClosed = false
+      storageCtx.effect(() => async () => {
+        this.storageContext = undefined
+        this.storageClosed = true
+        const pendingJobs = this.jobsReady
+        const parameterDomain = this.parameterDomain
+        const usageDomain = this.usageDomain
+        try {
+          await Promise.all([
+            pendingJobs?.then(jobs => jobs.close(), (error: unknown) => {
+              this.ctx.logger('productPipeline').error('Product task storage did not initialize; its failed instance has no recoverable executor.', error)
+            }),
+            this.storageTail.then(async () => {
+              await Promise.all([parameterDomain?.then(domain => domain.close()), usageDomain?.then(domain => domain.close())])
+            }),
+          ])
+        } finally {
+          this.jobsReady = undefined
+          this.parameterDomain = undefined
+          this.usageDomain = undefined
+        }
+      }, 'productPipeline.storageLifetime')
+      storageCtx.inject(['sessionProjections'], (projectionCtx) => {
+        projectionCtx.effect(() => projectionCtx.sessionProjections.register(productJobSettlementProjection), 'productPipeline.settlementProjection')
+        projectionCtx.inject(['jobs', 'workspaceRegistry'], async (bridgeCtx) => {
+          try {
+            const jobs = await this.openProductJobs()
+            bridgeCtx.effect(() => bridgeCtx.jobs.registerExternalProvider('product-set', jobs), 'productPipeline.externalJobs')
+            await jobs.reconnect()
+          } catch (error: unknown) {
+            this.ctx.logger('productPipeline').error('Product task recovery is unavailable; no replacement jobs were submitted.', error)
+          }
+        })
+      })
+    })
+    this.ctx.on('session/created', (session) => {
+      if (this.jobsReady === undefined) return
+      void this.jobsReady.then(async (jobs) => {
+        for (const job of jobs.list(session.id)) await jobs.flushSettlement(job.id)
+      }).catch((error: unknown) =>{  this.ctx.logger('productPipeline').error(error) })
+    })
     this.ctx.effect(() => async () => {
-      for (const { controller } of this.liveJobs.values()) controller.abort()
-      await Promise.all(this.jobTails)
+      this.jobsClosing = true
       this.storageClosed = true
       await this.storageTail
-      if (this.parameterDomain !== undefined) await (await this.parameterDomain).close()
-      if (this.usageDomain !== undefined) await (await this.usageDomain).close()
     }, 'productPipeline.jobsAndStorage')
   }
 
@@ -633,6 +732,7 @@ export class ProductPipeline extends Service {
   capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities {
     const folder = this.resolved.uploadFolder
     return Object.freeze({
+      mainBackend: this.resolved.mainBackend, cloudMainModel: this.resolved.cloudMain.model,
       upload: folder === undefined ? null : Object.freeze({
         folder,
         route: PRODUCT_UPLOAD_PATH.slice(1),
@@ -733,7 +833,7 @@ export class ProductPipeline extends Service {
 
   private async openUsageDomain(): Promise<Domain<typeof productTemplateUsageDomain>> {
     if (this.usageDomain !== undefined) return await this.usageDomain
-    const storage = this.ctx.get('storageDomain')
+    const storage = this.storageContext?.get('storageDomain')
     if (storage === undefined) throw new Error('product-pipeline: template usage requires storageDomain')
     const pending = storage.open(productTemplateUsageDomain)
     this.usageDomain = pending
@@ -823,7 +923,7 @@ export class ProductPipeline extends Service {
 
   private async openParameterDomain(): Promise<Domain<typeof productParameterDomain>> {
     if (this.parameterDomain !== undefined) return await this.parameterDomain
-    const storage = this.ctx.get('storageDomain')
+    const storage = this.storageContext?.get('storageDomain')
     if (storage === undefined) throw new Error('product-pipeline: parameter history requires storageDomain')
     const pending = storage.open(productParameterDomain)
     this.parameterDomain = pending
@@ -837,14 +937,14 @@ export class ProductPipeline extends Service {
 
   /**
    * Start one background product-set run and return after the job is admitted.
-   * @param request - live Session and product folder/template inputs.
+   * @param request - live Session and product folder/template inputs, copied before admission waits.
    * @returns a job id or a tagged request/session failure.
    */
   @Remote('start')
-  start(request: ProductPipelineStartRequest): ProductPipelineStartResult {
+  async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
-    return this.startJob(session, request)
+    return await this.startJob(session, request)
   }
 
   /**
@@ -853,16 +953,14 @@ export class ProductPipeline extends Service {
    * @returns whether a live run accepted the abort request.
    */
   @Remote('cancel')
-  cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult {
-    if (this.ctx.sessions.get(request.sessionId) === undefined) {
-      return rejected({ code: 'session-not-found', sessionId: request.sessionId })
-    }
-    const live = this.liveJobs.get(request.jobId)
-    if (live === undefined || live.sessionId !== request.sessionId) {
-      return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: false }))
-    }
-    live.controller.abort()
-    return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: true }))
+  async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult> {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    const jobs = await this.openProductJobs()
+    const idText: string = request.jobId
+    const id = idText as JobId
+    const record = jobs.record(id)
+    if (record === undefined || record.owner !== request.sessionId) return success({ cancelled: false })
+    return success({ cancelled: await jobs.kill(id, request.sessionId) === 'requested' })
   }
 
   /**
@@ -949,7 +1047,7 @@ export class ProductPipeline extends Service {
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
-    request = Object.freeze({ ...request,
+    request = Object.freeze({ ...request, mainBackend: request.mainBackend ?? this.resolved.mainBackend,
       ...(request.parameters === undefined ? {} : {
         parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
       }),
@@ -967,100 +1065,189 @@ export class ProductPipeline extends Service {
   }
 
   private async runFolders(
-    request: ProductPipelineRequest,
-    { sourceFolder, detailFolder, outputName }: ProductRunFolders,
+    request: ProductPipelineRequest, { sourceFolder, detailFolder, outputName }: ProductRunFolders,
+    record?: ProductJobRecord, executionSignal?: AbortSignal,
   ): Promise<ProductPipelineResult> {
     this.validatePaidRange(request)
-    if (this.resolved.outputFolderLayout === 'flat') {
-      await this.assertUniqueCandidate(request.relativePath, outputName)
-    }
-    const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
-    // Serialize on the resolved output folder, not the caller's spelling:
-    // `a/123`, `a\123`, `a/./123` (and `A/123` on Windows) are one folder.
+    if (this.resolved.outputFolderLayout === 'flat') await this.assertUniqueCandidate(request.relativePath, outputName)
+    const deadline = record?.deadline ?? Date.now() + this.resolved.timeoutMs
+    if (deadline <= Date.now()) throw new Error('product-pipeline: task deadline exceeded; retry only unfinished work')
+    const signal = mergeTimeout(executionSignal ?? request.signal, Math.max(1, deadline - Date.now()))
     const folderKey = folderKeyOf(detailFolder)
-    if (this.resolved.testMode) {
-      return await this.folders.run(
-        folderKey,
-        async () => await runTestProductSet(request, detailFolder, signal),
-        signal,
-      )
-    }
-    const templateRoot = path.join(this.resolved.templatesDir, request.workflowId)
-    await validateTemplateBundle(templateRoot, request.workflowId)
-    const template = await loadProductTemplate(templateRoot)
-    if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
-    assertTemplateServesRange(template, request.workflowId, request.range)
-    if (request.range !== 'main-sku' && request.parameters !== undefined) {
-      const page = template.detail?.slots.find(slot => slot[3] === 'parameters')
-      if (page !== undefined) {
-        const layout = layoutProductParameters(request.parameters, page[1], page[2],
-          template.detail?.parameterPage?.alwaysPresent === true, template.detail?.parameterPage?.artwork?.layout)
-        if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
-      }
-    }
-    if (request.range !== 'main-sku') {
-      const retryIds = new Set(template.detail?.slots.map(slot => slot[0]) ?? MODEL_SLOT_IDS)
-      if (request.onlySlots?.some(slot => !retryIds.has(slot))) {
-        throw new Error('product-pipeline: retry page is absent from selected template')
-      }
-    }
+    if (this.resolved.testMode) return await this.folders.run(folderKey,
+      async () => await runTestProductSet(request, detailFolder, signal), signal)
+    const range = request.range ?? 'all'
     await assertOriginalsDir(sourceFolder)
-    const comfy = resolveComfyClient({
-      comfyUrl: this.resolved.comfyUrl,
-      timeoutMs: this.resolved.comfyTimeoutMs,
-    })
-    const cutout = resolveCutoutClient({
-      gatewayUrl: this.resolved.gatewayUrl,
-      token: readGatewayToken(this.resolved.gatewayTokenEnv),
-      workspaceId: this.resolved.gatewayWorkspaceId,
-      userId: this.resolved.gatewayUserId,
-    })
+    const jobs = record === undefined ? undefined : await this.openProductJobs()
+    const initiator = this.ctx.get('agents')?.currentInitiator()
+    const owner = record?.owner ?? initiator?.id
+    const operationId = record?.id ?? randomUUID()
+    const cloudConfig = record?.cloudConfig ?? this.cloudConfig(request)
+    const charges: readonly EntitlementCharge[] = [{ key: 'image2.model', value: cloudConfig.model }]
+    const policy = this.ctx.get('entitlementPolicy')
+    const cloudMain: CloudMainRun = {
+      config: cloudConfig, vendor: this.ctx.imageGeneration, attachments: this.ctx.attachments, deadline,
+      assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
+      resolveClassifierCredential: async () => {
+        const credentials = this.ctx.get('credentials')
+        return credentials === undefined ? process.env[cloudConfig.classifier.apiKeyEnv]
+          : (await credentials.resolve(credentialRef(cloudConfig.classifier.apiKeyEnv)))?.value
+      },
+      ...(record === undefined || jobs === undefined ? {} : {
+        sourceManifest: record.sourceManifest,
+        checkpoint: {
+          read: stem => this.persistJobState(record.id, () => jobs.record(record.id)?.cloud[stem]),
+          save: checkpoint => this.persistJobState(record.id,
+            () => jobs.update(record.id, current => ({
+              ...current, cloud: { ...current.cloud, [checkpoint.stem]: checkpoint },
+            }))).then(() => {}),
+        },
+        classificationCache: {
+          read: (hash, key) => this.persistJobState(record.id, () => jobs.domain.table('classifications').get(hash + ':' + key)),
+          save: (hash, key, classification) => this.persistJobState(record.id,
+            () => jobs.domain.table('classifications').put(hash + ':' + key, classification)),
+        },
+      }),
+      consume: async (stem, hash) => {
+        const receipt = (this.resolved.gatewayWorkspaceId + ':' + operationId + ':' + stem + ':' + hash) as EntitlementOperationId
+        await this.persistJobState(record?.id, () => policy?.consumeOnce(receipt, charges, 1))
+      },
+      onPlan: async (plan) => {
+        if (record !== undefined) this.assertOwnerActive(record)
+        if (plan.pending > 0) {
+          if (policy !== undefined && !policy.allowedOf('image2.model').some(model => model === cloudConfig.model)) {
+            throw new Error('product-pipeline: selected cloud model is unavailable on this account')
+          }
+          const denial = policy?.check(charges, plan.pending)
+          if (denial !== undefined) throw new Error(denial.message)
+        }
+        if (record !== undefined && jobs !== undefined) {
+          await this.persistJobState(record.id, () => jobs.update(record.id, current => ({ ...current, plan })))
+        }
+        if (owner !== undefined && (plan.pending > 0 || this.ctx.sessions.get(owner) !== undefined)) {
+          const session = await this.waitForOwner(owner, signal)
+          session.append('productPipeline/main-plan', { jobId: String(operationId) as ProductPipelineJobId, ...plan })
+          await this.flushOwnerSession(session, record?.id)
+        }
+      },
+      onModelInput: async (input) => {
+        if (record !== undefined) this.assertOwnerActive(record)
+        if (owner === undefined) throw new Error('product-pipeline: cloud generation requires an owner Session')
+        if (input.kind === 'generation') {
+          if (policy !== undefined && !policy.allowedOf('image2.model').some(model => model === cloudConfig.model)) {
+            throw new Error('product-pipeline: selected cloud model is unavailable on this account')
+          }
+          const denial = policy?.check(charges, 1)
+          if (denial !== undefined) throw new Error(denial.message)
+        }
+        const session = await this.waitForOwner(owner, signal)
+        session.append('productPipeline/cloud-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
+        await this.flushOwnerSession(session, record?.id)
+        if (record !== undefined) this.assertOwnerActive(record)
+      },
+    }
     return await this.folders.run(folderKey, async () => {
-      const hasOnlySlots = (request.onlySlots?.length ?? 0) > 0
-      const hasMainRetry = request.retryMain === true || (request.onlyMain?.length ?? 0) > 0
-      if (this.resolved.paidSlotsEnabled && request.range !== 'main-sku' && (!hasMainRetry || hasOnlySlots)) {
-        await this.storageOperation(async () => {
-          if (signal.aborted) throw callerAbortError(signal)
-          await recordProductTemplateUsage(await this.openUsageDomain(), this.resolved.gatewayWorkspaceId, request.workflowId)
-        })
-      }
-      const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
+      const stagingRoot = record?.stagingRoot ?? await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
-        const prototypeBank = request.range === 'images' ? undefined : await this.loadPrototypeBank()
-        const result = await runProductSet({
-          sourceFolder,
-          relativePath: request.relativePath,
-          workflowId: request.workflowId,
+        return await runProductSet({
+          sourceFolder, relativePath: request.relativePath, workflowId: request.workflowId,
           ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
           ...(request.range === undefined ? {} : { range: request.range }),
-          onlyMain: request.onlyMain,
-          retryMain: request.retryMain === true,
-          onlySlots: request.onlySlots,
+          onlyMain: request.onlyMain, retryMain: request.retryMain === true, onlySlots: request.onlySlots,
           stagingRoot,
-          comfy,
-          workflowsDir: this.resolved.workflowsDir,
-          templatesDir: this.resolved.templatesDir,
-          shadowsDir: this.resolved.shadowsDir,
-          cutout,
-          signal,
-          perFolderCutouts: this.resolved.perFolderCutouts,
-          paidSlotConcurrency: this.resolved.paidSlotConcurrency,
-          paidSlotsEnabled: this.resolved.paidSlotsEnabled,
-          angleVision: this.resolved.angleVision,
+          onDetailsReady: () => this.storageOperation(async () => {
+            signal.throwIfAborted()
+            if (record !== undefined) this.assertOwnerActive(record)
+            await recordProductTemplateUsage(await this.openUsageDomain(), this.resolved.gatewayWorkspaceId, request.workflowId)
+          }),
+          ...(record === undefined || jobs === undefined ? {} : { onPublished: (branch, fileNames) =>
+            this.persistJobState(record.id, async () => {
+              const directory = branch === 'main' ? '主图' : branch === 'sku' ? 'SKU' : 'images'
+              const published = await Promise.all(fileNames.map(async (fileName) => {
+                if (path.basename(fileName) !== fileName) throw new Error('product-pipeline: invalid published filename')
+                const bytes = await readFile(path.join(detailFolder, directory, fileName))
+                return { branch, path: directory + '/' + fileName, sha256: createHash('sha256').update(bytes).digest('hex') }
+              }))
+              await jobs.update(record.id, current => ({ ...current,
+                published: [...current.published.filter(item => !published.some(next => next.path === item.path)), ...published] }))
+            }) }),
+          ...(record === undefined ? {} : { assertSourceVersion: async () => {
+            this.assertOwnerActive(record)
+            const sources = await listSourceImages(path.join(sourceFolder, '原图'))
+            if (sources.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
+              !sources.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
+              throw new Error('product-pipeline: original inputs changed before publication; existing outputs were retained')
+            }
+          } }),
+          mainBackend: record?.request.mainBackend ?? request.mainBackend ?? this.resolved.mainBackend,
+          cloudMain,
+          resolveLocal: async () => {
+            if (record !== undefined) this.assertOwnerActive(record)
+            if (record !== undefined) {
+              const current = await listSourceImages(path.join(sourceFolder, '原图'))
+              if (current.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
+                !current.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
+                throw new Error('product-pipeline: original inputs changed since admission; start a new job for changed sources')
+              }
+            }
+            const prototypeBank = request.mainBackend === 'comfyui' && range !== 'images' && range !== 'sku'
+              ? await this.loadPrototypeBank() : undefined
+            return {
+              comfy: resolveComfyClient({ comfyUrl: this.resolved.comfyUrl, timeoutMs: this.resolved.comfyTimeoutMs,
+                deadline, ...(record === undefined || jobs === undefined ? {} : { checkpoint: {
+                  read: key => this.persistJobState(record.id, () => jobs.record(record.id)?.comfy[key]),
+                  save: (key, checkpoint) => this.persistJobState(record.id,
+                    () => jobs.update(record.id, current => ({
+                      ...current, comfy: { ...current.comfy, [key]: checkpoint },
+                    }))).then(() => {}),
+                } }) }),
+              cutout: resolveCutoutClient({ gatewayUrl: this.resolved.gatewayUrl,
+                token: readGatewayToken(this.resolved.gatewayTokenEnv), workspaceId: this.resolved.gatewayWorkspaceId,
+                userId: this.resolved.gatewayUserId }),
+              ...(prototypeBank === undefined ? {} : { prototypeBank }),
+            }
+          },
+          workflowsDir: this.resolved.workflowsDir, templatesDir: this.resolved.templatesDir, shadowsDir: this.resolved.shadowsDir,
+          signal, perFolderCutouts: this.resolved.perFolderCutouts, paidSlotConcurrency: this.resolved.paidSlotConcurrency,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: this.resolved.angleVision,
           anglePrototype: this.resolved.anglePrototype,
-          ...(prototypeBank !== undefined ? { prototypeBank } : {}),
-          scheduler: this.cutouts,
-          imageGeneration: this.ctx.imageGeneration,
-          attachments: this.ctx.attachments,
-          detailFolder,
+          scheduler: this.cutouts, imageGeneration: this.ctx.imageGeneration, attachments: this.ctx.attachments, detailFolder,
         })
-        await rm(stagingRoot, { recursive: true, force: true })
-        return result
-      } catch (error: unknown) {
-        await rm(stagingRoot, { recursive: true, force: true })
-        throw asError(error)
+      } finally {
+        if (record === undefined) await rm(stagingRoot, { recursive: true, force: true })
       }
     }, signal)
+  }
+
+  private async persistJobState<T>(id: JobId | undefined, write: () => T | Promise<T>): Promise<T> {
+    try { return await write() }
+    catch (error: unknown) {
+      if (id === undefined || error instanceof ProductPipelineStateFailure) throw error
+      throw new ProductJobStateFailure(id, error)
+    }
+  }
+
+  private async flushOwnerSession(session: Session, id?: JobId): Promise<void> {
+    await this.persistJobState(id, async () => {
+      if (!await this.ctx.sessions.flush(session)) {
+        throw new Error('product-pipeline: a durable Session writer is required before task submission or notification acknowledgement')
+      }
+    })
+  }
+
+  private async waitForOwner(owner: import('@deepseek-ai/dsh-session/types').SessionId, signal: AbortSignal): Promise<Session> {
+    signal.throwIfAborted()
+    const current = this.ctx.sessions.get(owner)
+    if (current !== undefined) return current
+    return await new Promise<Session>((resolve, reject) => {
+      const off = this.ctx.on('session/created', (session) => {
+        if (session.id !== owner) return
+        cleanup(); resolve(session)
+      })
+      const abort = (): void => { cleanup(); reject(callerAbortError(signal)) }
+      const cleanup = (): void => { off(); signal.removeEventListener('abort', abort) }
+      signal.addEventListener('abort', abort, { once: true })
+    })
   }
 
   private validatePaidRange(request: ProductPipelineRequest): void {
@@ -1100,73 +1287,253 @@ export class ProductPipeline extends Service {
     return await this.prototypeBank
   }
 
-  /** Validate, append the start event, and schedule the run without blocking the caller. */
-  private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
-    try {
-      request = Object.freeze({ ...request,
-        ...(request.parameters === undefined ? {} : {
-          parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
-        }),
+  private cloudConfig(request: ProductPipelineRequest): CloudMainConfig {
+    return { ...this.resolved.cloudMain,
+      prompt: request.workflowId.startsWith('hat-') ? this.resolved.cloudMainHatPrompt : this.resolved.cloudMain.prompt,
+      classifier: { ...this.resolved.angleVision } }
+  }
+
+  private jobRoots(): { sourceRoot: string; detailRoot: string } {
+    const { sourceRoot, detailRoot } = this.resolved
+    if (sourceRoot === undefined || detailRoot === undefined) throw new Error('product-pipeline: sourceRoot and detailRoot are required for persistent jobs')
+    return { sourceRoot, detailRoot }
+  }
+
+  private async openProductJobs(): Promise<ProductJobs> {
+    if (this.jobsClosing) throw new Error('product-pipeline: backend is closing')
+    if (this.jobsReady !== undefined) return await this.jobsReady
+    const storageCtx = this.storageContext
+    const storage = storageCtx?.get('storageDomain')
+    const projections = this.ctx.get('sessionProjections')
+    const workspace = this.ctx.get('workspaceRegistry')
+    if (this.ctx.get('jobs') === undefined || storage === undefined || projections === undefined || workspace === undefined) {
+      throw new Error('product-pipeline: persistent jobs require jobs, storageDomain, sessionProjections and workspaceRegistry')
+    }
+    const pending = (async () => {
+      const domain = await storage.open(productJobsDomain)
+      const jobs = new ProductJobs(this.ctx, domain, {
+        ownerArchived: (owner) => {
+          const current = this.ctx.get('workspaceRegistry')
+          if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+          return current.archivedSessionIds.includes(owner)
+        },
+        publishedFiles: record => this.publishedFiles(record),
+        run: (record, signal) => this.executeProductJob(record, signal),
+        cleanup: async (record) => {
+          const expected = path.join(path.resolve(this.jobRoots().detailRoot), '.dsh-product-jobs')
+          const stage = path.resolve(record.stagingRoot)
+          if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw new Error('product-pipeline: retained job stage is outside the configured staging root')
+          await rm(stage, { recursive: true, force: true })
+        },
+        recordSettlement: async (record) => {
+          const session = this.ctx.sessions.get(record.owner)
+          if (session === undefined || record.settled === undefined) return false
+          const committed = this.ctx.get('sessionProjections')?.stateOf(session, 'productJobSettlements')
+          if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
+          if (!committed.includes(record.id)) {
+            session.append('productPipeline/job-settled', record.settled)
+          }
+          await this.flushOwnerSession(session, record.id)
+          return true
+        },
       })
-      resolveRunFolders(request, this.resolved)
-      this.validatePaidRange(request)
-    } catch (error: unknown) {
-      return rejected<ProductPipelineInvalidRequest>({ code: 'invalid-request', message: asError(error).message })
-    }
-
-    const jobId = randomUUID() as ProductPipelineJobId
-    const controller = new AbortController()
-    const live: LiveJob = { sessionId: session.id, controller }
-    this.liveJobs.set(jobId, live)
-    session.append('productPipeline/job-start', Object.freeze({
-      jobId,
-      relativePath: request.relativePath,
-      workflowId: request.workflowId,
-      ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
-      ...(request.range === undefined ? {} : { range: request.range }),
-    } satisfies ProductPipelineJobStartEventData))
-
-    const task = this.runJob(session, jobId, request, controller).finally(() => {
-      this.liveJobs.delete(jobId)
-      this.jobTails.delete(task)
-    })
-    this.jobTails.add(task)
-    void task
-    return success<ProductPipelineStartValue>(Object.freeze({ jobId }))
+      if (this.jobsClosing || this.storageContext !== storageCtx) { await jobs.close(); throw new Error('product-pipeline: backend closed during job storage initialization') }
+      await jobs.restore()
+      return jobs
+    })()
+    this.jobsReady = pending
+    return await pending
   }
 
-  /** Execute a background run and record exactly one terminal event. */
-  private async runJob(
-    session: Session,
-    jobId: ProductPipelineJobId,
-    request: ProductPipelineJobRequest,
-    controller: AbortController,
-  ): Promise<void> {
-    const identity = {
-      jobId,
-      relativePath: request.relativePath,
-      workflowId: request.workflowId,
-      ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
-      ...(request.range === undefined ? {} : { range: request.range }),
+  private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
+    let request: ProductPipelineRequest & ProductJobRecord['request']
+    try {
+      const onlyMain = input.onlyMain
+      if (onlyMain !== undefined && !Array.isArray(onlyMain)) {
+        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+      }
+      // Capture caller-owned values before the first await, including a queued owner's wait.
+      request = {
+        relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
+        ...(input.range === undefined ? {} : { range: input.range }),
+        ...(input.parameters === undefined ? {} : {
+          parameters: normalizeProductParameters(productParametersSchema.parse(input.parameters)),
+        }),
+        ...(input.onlyMain === undefined ? {} : { onlyMain: [...input.onlyMain] }),
+        ...(input.retryMain === undefined ? {} : { retryMain: input.retryMain }),
+        ...(input.onlySlots === undefined ? {} : { onlySlots: [...input.onlySlots] }),
+      }
+    } catch (error: unknown) {
+      return rejected({ code: 'invalid-request', message: asError(error).message })
+    }
+    const owner = session.id
+    const previous = this.ownerAdmissionTails.get(owner)
+    let release!: () => void
+    const tail = new Promise<void>((resolve) => { release = resolve })
+    this.ownerAdmissionTails.set(owner, tail)
+    try {
+      await previous
+      return await this.admitJob(session, request)
+    } finally {
+      if (this.ownerAdmissionTails.get(owner) === tail) this.ownerAdmissionTails.delete(owner)
+      release()
+    }
+  }
+
+  private async admitJob(session: Session, request: ProductPipelineRequest & ProductJobRecord['request']): Promise<ProductPipelineStartResult> {
+    let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
+    try {
+      const folders = resolveRunFolders(request, this.resolved)
+      this.validatePaidRange(request)
+      const jobs = await this.openProductJobs()
+      const roots = this.jobRoots()
+      const sources = this.resolved.testMode ? [] : await listSourceImages(path.join(folders.sourceFolder, '原图'))
+      const stageBase = path.join(path.resolve(roots.detailRoot), '.dsh-product-jobs')
+      await mkdir(stageBase, { recursive: true })
+      const stagingRoot = await mkdtemp(path.join(stageBase, 'job-'))
+      const startedAt = Date.now()
+      const record = await jobs.admit({
+        owner: session.id, tenant: this.resolved.gatewayWorkspaceId,
+        sourceRoot: path.resolve(roots.sourceRoot), detailRoot: path.resolve(roots.detailRoot),
+        request, cloudConfig: this.cloudConfig(request),
+        sourceManifest: sources.map(source => ({ stem: source.stem, name: source.name, hash: source.hash })),
+        stagingRoot, startedAt, deadline: startedAt + this.resolved.timeoutMs,
+      })
+      admitted = { jobs, record }
+      session.append('productPipeline/job-start', {
+        jobId: String(record.id) as ProductPipelineJobId, relativePath: request.relativePath,
+        workflowId: request.workflowId, ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
+        ...(request.range === undefined ? {} : { range: request.range }),
+      })
+      await this.flushOwnerSession(session, record.id)
+      const registry = this.ctx.get('jobs')
+      if (registry === undefined) throw new Error('product-pipeline: background job registry became unavailable during admission')
+      registry.start({ id: record.id, kind: 'product-set', owner: record.owner,
+        label: 'product-set ' + request.relativePath,
+        run: () => { throw new Error('product-pipeline: durable provider owns execution') } })
+      await jobs.activate(record.id, record.owner)
+      return success({ jobId: String(record.id) as ProductPipelineJobId })
+    } catch (error: unknown) {
+      if (admitted !== undefined) {
+        try { await admitted.jobs.kill(admitted.record.id, admitted.record.owner, 'admission-interrupted') }
+        catch (cancelError: unknown) { this.ctx.logger('productPipeline').error('Product admission outcome is unknown; query the stable task before submitting another.', cancelError) }
+        return rejected({ code: 'admission-outcome-unknown', jobId: String(admitted.record.id) as ProductPipelineJobId,
+          message: '任务准入未确认（' + admitted.record.id + '）：' + asError(error).message + '。请先查询该任务，不要重复提交。' })
+      }
+      return rejected({ code: 'invalid-request', message: asError(error).message })
+    }
+  }
+
+  /** Refuse further model or publication effects for a durably archived owner. */
+  private assertOwnerActive(record: ProductJobRecord): void {
+    const workspace = this.ctx.get('workspaceRegistry')
+    if (workspace === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+    if (workspace.archivedSessionIds.includes(record.owner)) throw new DOMException('商品会话已归档，任务已取消；已交付成品保留', 'AbortError')
+  }
+
+  private async executeProductJob(record: ProductJobRecord, signal: AbortSignal): Promise<ProductJobCompletion> {
+    const jobId = String(record.id) as ProductPipelineJobId
+    const request: ProductPipelineRequest = {
+      relativePath: record.request.relativePath, workflowId: record.request.workflowId, mainBackend: record.request.mainBackend,
+      ...(record.request.range === undefined ? {} : { range: record.request.range }),
+      ...(record.request.parameters === undefined ? {} : { parameters: record.request.parameters }),
+      ...(record.request.onlyMain === undefined ? {} : { onlyMain: record.request.onlyMain }),
+      ...(record.request.retryMain === undefined ? {} : { retryMain: record.request.retryMain }),
+      ...(record.request.onlySlots === undefined ? {} : { onlySlots: record.request.onlySlots }),
+    }
+    const branchIds = ['main', 'sku', 'images'] as const
+    const selected = (branch: typeof branchIds[number]): boolean => {
+      const range = record.request.range ?? 'all'
+      const targetedMain = record.request.retryMain === true || (record.request.onlyMain?.length ?? 0) > 0
+      const targetedSlots = (record.request.onlySlots?.length ?? 0) > 0
+      if (branch === 'main') return range !== 'sku' && range !== 'images' && (!targetedSlots || targetedMain)
+      if (branch === 'sku') return range !== 'main' && range !== 'images' && !targetedMain && !targetedSlots
+      return (range === 'images' || range === 'all') && this.resolved.paidSlotsEnabled && (!targetedMain || targetedSlots)
     }
     try {
-      const result = await this.run({ ...request, signal: controller.signal })
-      session.append('productPipeline/job-end', Object.freeze({
-        ...identity,
-        status: 'succeeded',
-        ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
-        failedSlotCount: result.failedSlots.length,
-      } satisfies ProductPipelineJobEndEventData))
+      signal.throwIfAborted()
+      if (Date.now() >= record.deadline) throw new Error('商品任务已超过生成时限，请检查已有成品后重试未完成部分')
+      const roots = this.jobRoots()
+      if (record.tenant !== this.resolved.gatewayWorkspaceId
+        || record.sourceRoot !== path.resolve(roots.sourceRoot)
+        || record.detailRoot !== path.resolve(roots.detailRoot)) {
+        throw new Error('商品输入或交付位置已变更，旧任务已停止；请确认原成品后重新提交')
+      }
+      const folders = resolveRunFolders(request, this.resolved)
+      const sourceKey = folderKeyOf(folders.sourceFolder)
+      this.activeSources.set(sourceKey, (this.activeSources.get(sourceKey) ?? 0) + 1)
+      let result: ProductPipelineResult
+      try { result = await this.runFolders(request, folders, record, signal) }
+      finally {
+        const remaining = (this.activeSources.get(sourceKey) ?? 1) - 1
+        if (remaining === 0) this.activeSources.delete(sourceKey)
+        else this.activeSources.set(sourceKey, remaining)
+      }
+      const publishedFiles = this.resolved.testMode ? [
+        ...result.failedBranches.some(branch => branch.branch === 'main') ? [] : result.mains.map(main => '主图/' + main.fileName),
+        ...result.failedBranches.some(branch => branch.branch === 'sku') ? [] : result.skus.map(sku => 'SKU/' + sku.fileName),
+        ...result.recoveryRoot !== undefined || result.failedBranches.some(branch => branch.branch === 'images')
+          ? [] : result.slots.map(slot => 'images/' + path.basename(record.request.relativePath) + '_' + slot.slot + '.jpg'),
+      ] : await this.publishedFiles((await this.openProductJobs()).record(record.id) ?? record)
+      const allFailed = !this.resolved.testMode && publishedFiles.length === 0
+      const partial = allFailed || result.failedMain.length > 0 || result.failedSlots.length > 0 || result.failedBranches.length > 0
+      const settled = { jobId, relativePath: record.request.relativePath,
+        mainBackend: record.request.mainBackend, overall: allFailed ? 'failed' as const : partial ? 'partial-success' as const : 'succeeded' as const,
+        branches: branchIds.map(branch => ({ branch,
+          status: !selected(branch) ? 'not-selected' as const
+            : allFailed || result.failedBranches.some(failure => failure.branch === branch)
+              || (branch === 'main' && result.failedMain.length > 0) || (branch === 'images' && result.failedSlots.length > 0)
+              ? 'failed' as const : 'succeeded' as const,
+          failedSources: branch === 'main' ? result.failedMain.map(frame => frame.name)
+            : branch === 'images' ? result.failedSlots.map(slot => slot.slot) : [],
+        })),
+        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null }
+      return { settled, outcome: { status: allFailed ? 'failed' : 'completed', ...(allFailed ? { detail: 'no-deliverables' } : partial ? { detail: 'partial-success' } : {}),
+        result: renderProductSetJobOutput(result, this.delivery === 'download' ? {
+          href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
+        } : undefined) } }
     } catch (error: unknown) {
-      const failure = asError(error)
-      session.append('productPipeline/job-end', Object.freeze({
-        ...identity,
-        status: controller.signal.aborted ? 'cancelled' : 'failed',
-        failedSlotCount: 0,
-        error: failure.message,
-      } satisfies ProductPipelineJobEndEventData))
+      if (signal.aborted && signal.reason instanceof Error && signal.reason.name === 'ProductPipelineSuspended') throw signal.reason
+      if (error instanceof ProductPipelineStateFailure) throw error
+      const cancelled = signal.aborted || (error instanceof Error && error.name === 'AbortError')
+      const message = asError(error).message
+      const current = this.jobsReady === undefined ? record : (await this.jobsReady).record(record.id) ?? record
+      const publishedFiles = await this.publishedFiles(current)
+      const unresolved = Object.values(current.cloud).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+        || Object.values(current.comfy).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+      return {
+        outcome: { status: cancelled ? 'killed' : 'failed', detail: cancelled ? 'cancelled' : message,
+          result: record.request.relativePath + (cancelled ? ' 商品任务已取消，已完成成品保留。'
+            : unresolved ? ' 接单结果未知：' + message + '。请先核查原任务，勿重复提交。'
+              : ' 商品任务未完成：' + message + '。请检查已完成成品，只重试未完成部分。') },
+        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : 'failed',
+          mainBackend: record.request.mainBackend,
+          branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
+          publishedFiles, error: message },
+      }
     }
   }
+
+  /** Return committed publication facts whose destination bytes still match. */
+  private async publishedFiles(record: ProductJobRecord): Promise<string[]> {
+    const destination = resolveOutputFolder(record.request.relativePath, this.resolved).detailFolder
+    const files: string[] = []
+    for (const item of record.published) {
+      const directory = item.branch === 'main' ? '主图' : item.branch === 'sku' ? 'SKU' : 'images'
+      const fileName = item.path.slice(directory.length + 1)
+      if (!item.path.startsWith(directory + '/') || path.basename(fileName) !== fileName || fileName.length === 0) {
+        throw new Error('product-pipeline: invalid persisted publication path')
+      }
+      try {
+        const bytes = await readFile(path.join(destination, directory, fileName))
+        if (createHash('sha256').update(bytes).digest('hex') === item.sha256) files.push(item.path)
+      } catch (error: unknown) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+      }
+    }
+    return files
+  }
+
 }
 
 /**

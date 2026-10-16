@@ -458,7 +458,7 @@ describe('dsh-tool-workflow', () => {
       const session = Session.create(SessionId('caller'))
       const parent: Agent = {
         id: session.id, options: {}, session, inbox: unsupportedInbox(), status: 'idle', ctx,
-        send: () => {}, followup: () => {}, steer: () => {}, inject: () => {}, cancel: () => {},
+        send: () => {}, wakePending: () => {}, followup: () => {}, steer: () => {}, inject: () => {}, cancel: () => {},
         runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve(),
       }
       await ctx.agents.register(parent)
@@ -510,7 +510,7 @@ describe('dsh-tool-workflow', () => {
       const settled = jobs.get(job.id, parent.id)
       expect(settled.detail).toBe('4 agents')
       expect(settled.progress).toBeUndefined()
-      const read = jobs.read(job.id, parent.id)
+      const read = (await jobs.read(job.id, parent.id))
       expect(read.result).toContain('workflow "audit" completed (4 agents)')
       expect(read.result).toContain('"findings": 2')
       expect(engine.disposed).toBe(1)
@@ -671,7 +671,7 @@ describe('dsh-tool-workflow', () => {
       const session = Session.create(SessionId('caller'))
       const parent: Agent = {
         id: session.id, options: {}, session, inbox: unsupportedInbox(), status: 'idle', ctx,
-        send: () => {}, followup: () => {}, steer: () => {}, inject: () => {}, cancel: () => {},
+        send: () => {}, wakePending: () => {}, followup: () => {}, steer: () => {}, inject: () => {}, cancel: () => {},
         runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve(),
       }
       await ctx.agents.register(parent)
@@ -690,7 +690,7 @@ describe('dsh-tool-workflow', () => {
       expect(jobs.get(jobId, parent.id).detail).toBe('0 agents')
       const ring = jobs.readAt(jobId, 0, parent.id).chunks.map(chunk => chunk.text).join('')
       expect(ring).toContain('halfway')
-      expect(jobs.read(jobId, parent.id).result).toContain('"ok": true')
+      expect((await jobs.read(jobId, parent.id)).result).toContain('"ok": true')
     }, 15_000)
   })
 })

@@ -75,6 +75,10 @@
   gap: 16px;
 }
 
+.configurationSections {
+  flex: none;
+}
+
 .parameterTitle {
   font-weight: 500;
 }
@@ -370,7 +374,8 @@
 /* The pane scrolls as one document: its sections keep their content height
  * (flex children would otherwise shrink to the pane and paint over each
  * other), unlike the code pane, whose list owns the shrinking. */
-.cfgPane > .section {
+.configurationSections > .section,
+.configurationSections > .guide {
   flex: none;
 }
 
@@ -556,6 +561,15 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
+}
+
+.guide > .note {
+  padding: 0;
+  margin-top: 4px;
+}
+
+.guide > .note:first-child {
+  margin-top: 0;
 }
 
 .note {

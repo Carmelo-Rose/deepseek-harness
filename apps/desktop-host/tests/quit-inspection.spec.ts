@@ -37,6 +37,10 @@ class RosterOnlyJobRegistry extends JobRegistry {
   wait(): never { throw new Error('unsupported') }
   remove(): never { throw new Error('unsupported') }
   attachController(): () => void { return () => {} }
+  registerExternalProvider(): never { throw new Error('unsupported') }
+  isExternal(): boolean { return false }
+  pendingCompletions(): readonly JobView[] { return [] }
+  acknowledgeCompletion(): never { throw new Error('unsupported') }
 }
 
 function agent(id: string, status: 'idle' | 'running' = 'idle'): AgentState {

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
   CALIBRATED_SHADOW_MAIN_IMAGE_VERSION,
   shadowAssignmentFromResolved,
@@ -38,6 +39,8 @@ import type { AngleVisionConfig } from './vision-angle.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from './angle-reference.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from './vision-angle.ts'
 import { retryWhiteFieldRequest } from './whitefield-retry.ts'
+import { ProductPipelineStateFailure } from './job-state-error.ts'
+import type { CloudMainFailureCode } from './cloud-main.ts'
 
 /** Fixed WhiteField production parameters for main V1 (keep shadow). */
 export const WHITE_FIELD_MAIN_PARAMS = {
@@ -112,10 +115,26 @@ export async function runWhiteFieldWorkflow(
   outputPrefix: string,
   parameters: Record<string, unknown>,
 ): Promise<{ result: ComfyWorkflowResult; qa: WhiteFieldQaReport }> {
+  const stableKey = `${workflowKind}:${source.hash}`
+  let hasCheckpoint: boolean
+  try {
+    hasCheckpoint = await comfy.checkpoint?.read(stableKey) !== undefined
+  } catch (error: unknown) {
+    if (error instanceof ProductPipelineStateFailure) throw error
+    throw new ProductPipelineStateFailure('WhiteField checkpoint read for ' + stableKey, error)
+  }
+  if (hasCheckpoint) {
+    const result = await runComfyWorkflow(comfy, {}, signal, stableKey)
+    return { result, qa: parseWhiteFieldQaReport(result.nodeOutputs['9']) }
+  }
   const extension = path.extname(source.path).toLowerCase() || '.jpg'
+  const sourceBytes = await readFile(source.path)
+  if (createHash('sha256').update(sourceBytes).digest('hex') !== source.hash) {
+    throw new Error('product-pipeline: original changed after admission; start a new job for the changed original')
+  }
   const inputImage = await uploadComfyInput(
     comfy,
-    await readFile(source.path),
+    sourceBytes,
     `${source.hash}${extension}`,
     sourceMimeType(source.path),
     signal,
@@ -125,7 +144,7 @@ export async function runWhiteFieldWorkflow(
     OUTPUT_PREFIX: outputPrefix,
     ...parameters,
   })
-  const result = await runComfyWorkflow(comfy, workflow, signal)
+  const result = await runComfyWorkflow(comfy, workflow, signal, stableKey)
   const qa = parseWhiteFieldQaReport(result.nodeOutputs['9'])
   return { result, qa }
 }
@@ -216,6 +235,19 @@ export interface MainRecord {
   readonly detectedAngleLabel?: string
   readonly angleConfidence?: number
   readonly fallbackReason?: string
+  /** Actual cloud model; absent for local WhiteField records. */
+  readonly model?: string
+  /** Frozen cloud prompt revision; no pixel-preservation guarantee is implied. */
+  readonly promptVersion?: string
+  /** Original encoded bytes that supplied this product reference. */
+  readonly sourceHash?: string
+  /** Durable orientation-corrected reference and committed native result. */
+  readonly sourceAttachment?: ImageAttachmentRef
+  readonly resultAttachment?: ImageAttachmentRef
+  /** Accepted cloud task collected without submitting another generation. */
+  readonly taskId?: string
+  /** True when onlyMain explicitly selected an otherwise unknown original. */
+  readonly manualSelection?: boolean
 }
 
 /** One WhiteField failure that did not abort the rest of the mains. */
@@ -223,6 +255,8 @@ export interface FailedMainFrame {
   readonly stem: string
   readonly name: string
   readonly reason: string
+  /** Stable cloud selection, source or generation diagnosis. Local failures may omit it. */
+  readonly reasonCode?: CloudMainFailureCode
 }
 
 /** Staging result of the main branch (no atomic publish). */
@@ -284,6 +318,7 @@ export async function runMainBranch(
   try {
     bundle = await loadCalibratedShadowBundleWithAutoGold(shadowsDir)
   } catch (error: unknown) {
+    if (error instanceof ProductPipelineStateFailure) throw error
     bundleFailure = error instanceof Error ? error.message : String(error)
   }
   const stage = path.join(stagingRoot, '主图')
@@ -351,6 +386,7 @@ export async function runMainBranch(
               image = composed.result.image
               actualVersion = CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
             } catch (error: unknown) {
+              if (error instanceof ProductPipelineStateFailure) throw error
               if (signal.aborted) throw error
               fallbackReason = `product-pipeline: V2 native render failed: ${error instanceof Error ? error.message : String(error)}`
             }
@@ -373,6 +409,7 @@ export async function runMainBranch(
         })
       })
     } catch (error: unknown) {
+      if (error instanceof ProductPipelineStateFailure) throw error
       if (signal.reason !== undefined) throw error
       failedMain.push({
         stem: item.source.stem,

@@ -13926,11 +13926,11 @@
       }
     },
     {
-      "key": "event:productPipeline/job-end",
+      "key": "event:productPipeline/cloud-input",
       "kind": "event",
-      "event": "productPipeline/job-end",
+      "event": "productPipeline/cloud-input",
       "surface": false,
-      "digest": "2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86",
+      "digest": "f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b",
       "schema": {
         "root": 0,
         "nodes": [
@@ -13944,7 +13944,204 @@
               },
               {
                 "name": "ignorable",
+                "type": 14,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 15,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "jobId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "referenceImage",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "sourceHash",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "stem",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "classification"
+          },
+          {
+            "kind": "literal",
+            "value": "generation"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
                 "type": 13,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/cloud-input"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/job-end",
+      "kind": "event",
+      "event": "productPipeline/job-end",
+      "surface": false,
+      "digest": "625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
                 "optional": true
               },
               {
@@ -13959,7 +14156,7 @@
               },
               {
                 "name": "type",
-                "type": 14,
+                "type": 16,
                 "optional": false
               }
             ],
@@ -14005,7 +14202,7 @@
               },
               {
                 "name": "status",
-                "type": 9,
+                "type": 11,
                 "optional": false
               },
               {
@@ -14060,7 +14257,9 @@
             "types": [
               6,
               7,
-              8
+              8,
+              9,
+              10
             ]
           },
           {
@@ -14073,14 +14272,22 @@
           },
           {
             "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
             "value": "main-sku"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
           },
           {
             "kind": "union",
             "types": [
-              10,
-              11,
-              12
+              12,
+              13,
+              14
             ]
           },
           {
@@ -14107,11 +14314,11 @@
       }
     },
     {
-      "key": "event:productPipeline/job-start",
+      "key": "event:productPipeline/job-settled",
       "kind": "event",
-      "event": "productPipeline/job-start",
+      "event": "productPipeline/job-settled",
       "surface": false,
-      "digest": "76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d",
+      "digest": "ba23ecf2b69238f3910a2bdc4adfb8eb27b9883be101036085fc6600ab6b1989",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14125,22 +14332,234 @@
               },
               {
                 "name": "ignorable",
-                "type": 8,
+                "type": 22,
                 "optional": true
               },
               {
                 "name": "seq",
-                "type": 9,
+                "type": 23,
                 "optional": false
               },
               {
                 "name": "time",
-                "type": 9,
+                "type": 23,
                 "optional": false
               },
               {
                 "name": "type",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "branches",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "mainBackend",
+                "type": 16,
+                "optional": false
+              },
+              {
+                "name": "overall",
+                "type": 19,
+                "optional": false
+              },
+              {
+                "name": "publishedFiles",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "relativePath",
+                "type": 9,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "branch",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "failedSources",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "status",
                 "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "images"
+          },
+          {
+            "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
+          },
+          {
+            "kind": "array",
+            "element": 9
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": "not-selected"
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "union",
+            "types": [
+              9,
+              15
+            ]
+          },
+          {
+            "kind": "primitive",
+            "type": "null"
+          },
+          {
+            "kind": "union",
+            "types": [
+              17,
+              18
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "cloud"
+          },
+          {
+            "kind": "literal",
+            "value": "comfyui"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              13,
+              20,
+              21
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "literal",
+            "value": "partial-success"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/job-settled"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/job-start",
+      "kind": "event",
+      "event": "productPipeline/job-start",
+      "surface": false,
+      "digest": "0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 12,
                 "optional": false
               }
             ],
@@ -14217,7 +14636,9 @@
             "types": [
               5,
               6,
-              7
+              7,
+              8,
+              9
             ]
           },
           {
@@ -14230,7 +14651,15 @@
           },
           {
             "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
             "value": "main-sku"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
           },
           {
             "kind": "literal",
@@ -14243,6 +14672,100 @@
           {
             "kind": "literal",
             "value": "productPipeline/job-start"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/main-plan",
+      "kind": "event",
+      "event": "productPipeline/main-plan",
+      "surface": false,
+      "digest": "bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "eligible",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "pending",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "sourceStems",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/main-plan"
           }
         ]
       }
@@ -26088,7 +26611,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStatus"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:290"
+        "packages/media/product-pipeline/src/types.ts:307"
       ]
     },
     {
@@ -26238,6 +26761,11 @@
       "sources": [
         "packages/experimental/luopan-report/src/types.ts:15"
       ]
+    },
+    {
+      "digest": "0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "0d47a8f3d847243c4488e755ad4cab7a04ac5d4621b9c81865524cf3f4d8536f",
@@ -26509,6 +27037,11 @@
       "sources": []
     },
     {
+      "digest": "1cc124eb4f0a7643ee897c0ec082cfac283814044c988268c8cf898b62569bff",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "1ccb56061942f5ccb0d30c9e4f2883b9d115ff906560029de637b61d3cde896d",
       "names": [],
       "sources": [
@@ -26716,6 +27249,11 @@
       "sources": []
     },
     {
+      "digest": "267cc246d19bbc93b07666c4591563917b46c6b4523a87df4b17ba7d03d5dbf4",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "26c879bdd130e8b8683a6ce588414fad2244783d6573ca399fa0de184a2b0bb1",
       "names": [],
       "sources": []
@@ -26749,11 +27287,6 @@
     },
     {
       "digest": "297fbd8067d7815adae02b89790ec6ff5fb7c2cb0d0eb026e1746c24ec857761",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "2a0016652b34c724aa1f0d5de9b4bd31a9a664508e787952bcf5d6e6d51a5e86",
       "names": [],
       "sources": []
     },
@@ -26844,7 +27377,21 @@
       ]
     },
     {
+      "digest": "2f3e1f84c8b585062d3dc108fa22330a5db5adadb89a1a68cbcd7cc733a3dd3a",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobSettledEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:342"
+      ]
+    },
+    {
       "digest": "2f3f201c8846e19c20bb75c02280e3d4eb3c57509e4715f0c0a4d1d4f91a7a06",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "2f69a4eaddd3c9f1d8c80b3f06e2df422ecae426c5f330464c3a6f6861eb128b",
       "names": [],
       "sources": []
     },
@@ -26987,6 +27534,11 @@
       ]
     },
     {
+      "digest": "38ee620918e7a7d92b3bcdaa5178a33d588897c4e0fece0eba54d7d3a012307d",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "390eed1028aba02774f14408647acec10ec5516e97d4f15ecde2b9989d5a69f2",
       "names": [
         "packages/feedback/message-feedback/src/types.ts#MessageFeedbackRating"
@@ -27007,6 +27559,11 @@
     },
     {
       "digest": "3b4f2c9ef2c1217eac596c7b070173cb7896e2fae09e729bc7c56c801e56bb29",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "3b6bf50ba11c6a5e5d2e7122fa5cca4c9529b5ecd714fe8fed90b414f437cbe4",
       "names": [],
       "sources": []
     },
@@ -27290,15 +27847,6 @@
       "sources": []
     },
     {
-      "digest": "4a4ba1b20aef4d25ca3949f75c131480de90c79aecc806270d33d6eff2e0e35c",
-      "names": [
-        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
-      ],
-      "sources": [
-        "packages/media/product-pipeline/src/types.ts:276"
-      ]
-    },
-    {
       "digest": "4a9bef9f27a942520cc2279ca7dd3082556e4bff543f66b5c0333e1bbed1cd86",
       "names": [
         "packages/subagent/subagent/src/continuation-messages.ts#AgentMessageSource"
@@ -27419,7 +27967,7 @@
         "packages/llm/llm/src/brand.ts:67",
         "packages/media/image2-mode/src/types.ts:15",
         "packages/media/image2-mode/src/types.ts:18",
-        "packages/media/product-pipeline/src/types.ts:12",
+        "packages/media/product-pipeline/src/types.ts:13",
         "packages/media/tool-generate-video/src/direct-types.ts:10",
         "packages/schedule/schedule/src/types.ts:14",
         "packages/session/session-title/src/index.ts:42",
@@ -27715,6 +28263,15 @@
       "sources": []
     },
     {
+      "digest": "5d995efa2cadcb074e0cf5ae307d9648ed17888cd21a4b7640d6299d52222504",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineMainPlanEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:333"
+      ]
+    },
+    {
       "digest": "5dd766ccd1702a1142ad8b4bd44f2242f8e8a6752669ad3de0a5d224329b1438",
       "names": [],
       "sources": [
@@ -27776,6 +28333,11 @@
     },
     {
       "digest": "62458c1f6c5e65dcf46c1d1b45997b87a2ee8dc73ae8423314baed38f21ec166",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462",
       "names": [],
       "sources": []
     },
@@ -27890,6 +28452,11 @@
     },
     {
       "digest": "688e853dc149f0d30b31765c12ec7e3be74169bdf1a4c6463a10b945d50cc1b8",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "68eee19da4bbde536244b66ec624b48fb8c7886ddfc9af3b628b47a2f524c6b6",
       "names": [],
       "sources": []
     },
@@ -28099,6 +28666,11 @@
       "sources": []
     },
     {
+      "digest": "7451dd0b60eccf05cd56e63cb6f87b3b679dc992c1430dbee8888a715e965c96",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "7554565be416b0342053ee6a46256c9dab07c487349b4a5f10bab1edc151c619",
       "names": [],
       "sources": []
@@ -28147,11 +28719,6 @@
       "sources": []
     },
     {
-      "digest": "76f25ae643da9b812cee13c47ff9b8c8aaa0a856f3aee1c890c9e702e13b204d",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "772497036235f6abe58d6eca1eb0e69f04b51f12dcbf21a41793d76e31768f96",
       "names": [],
       "sources": []
@@ -28167,6 +28734,11 @@
       "sources": [
         "packages/core/session/src/types.ts:212"
       ]
+    },
+    {
+      "digest": "799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "79ddc907312f97cf9553d4841e8b3fc937097bd8d97900a790efad3c05255e99",
@@ -28212,6 +28784,15 @@
       "digest": "7c9f44e90a0058f4cc532ae20dad0c10afa6eba22e70a6c79fc79490bad64397",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:310"
+      ]
     },
     {
       "digest": "7d226b9fd95b4ba213d4237c22e930a91c3c769c95ca7f92977b9d625ba13438",
@@ -28296,6 +28877,15 @@
       "digest": "8067b0d232c350f189738e60ee3c9939d46ca3b32b45db5525237b077893f649",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:293"
+      ]
     },
     {
       "digest": "811229eedcec57979dbadca7dbea832a59f8580cff30cb217fca5e2da16314bd",
@@ -28480,6 +29070,13 @@
       ]
     },
     {
+      "digest": "893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f",
+      "names": [],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:347"
+      ]
+    },
+    {
       "digest": "89f6bd286483ec0881dceb15845b03a13812593ba266523c07223b7cd1632f23",
       "names": [],
       "sources": []
@@ -28509,7 +29106,17 @@
       ]
     },
     {
+      "digest": "8ad4f09cbd0cf47a8a1c26442246277dbc2933324fc0da79d903b39fbd5e35ba",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "8af841fc9b265ade3441caf9fe40dd24db24226befba48150e6d0eeccc1389c3",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "8b646780f9230777290c3fb2d061924519c1389b748cd44513f61721f2384343",
       "names": [],
       "sources": []
     },
@@ -28872,6 +29479,11 @@
       "sources": []
     },
     {
+      "digest": "a1ce2ed1cfd93ac063f1247d43c9d81ed772804fc027e496c3398495d22e45d7",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "a2066bd52f61218ba15b758def2641cc6a8bd3d4a594a488ee4c65be356d7e39",
       "names": [],
       "sources": []
@@ -29034,6 +29646,11 @@
     },
     {
       "digest": "aa93010d0e521ad7c42273f58d5c9b8bf1dfc94edf1b805a3971b364a35c1877",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "aab8065b0cdf0b9bd75e35ef098356b1fda71f50cdc696ddcc047f33293bd1a2",
       "names": [],
       "sources": []
     },
@@ -29305,6 +29922,11 @@
       "sources": []
     },
     {
+      "digest": "b7b9d4ae19b354cfd0fa37df587d4f0c0ec110651b224c600817593e2b53316b",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "b815d7b91cdd9fc6ccc7dcba05cfc5ce1d55fab5fc0c0801803cd3630cedb602",
       "names": [],
       "sources": []
@@ -29335,6 +29957,11 @@
       ]
     },
     {
+      "digest": "b92bd65a32856058d142bc1500b0d4412c065b97a731510e3ae29da895fe87f6",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "b9305f0ea75ccd6a6061c27fde19f2ab85534f9f3c1a717b573b077ebae0f611",
       "names": [],
       "sources": []
@@ -29346,6 +29973,11 @@
     },
     {
       "digest": "b993441f8ce7d27b80e619e113e232ae8e62d3d5a8340f6bfe12d8c4c018e62f",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "ba23ecf2b69238f3910a2bdc4adfb8eb27b9883be101036085fc6600ab6b1989",
       "names": [],
       "sources": []
     },
@@ -29393,6 +30025,11 @@
     },
     {
       "digest": "bd499eac047efe091a4df7382eadd06d25cf0cb31fee3981e8b24d85762841cd",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005",
       "names": [],
       "sources": []
     },
@@ -29484,15 +30121,6 @@
       "digest": "c43b119ce579b3e9983a0d3adc4ba402ebb9ba773d89738a2dab01ecf5813943",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "c48c75c4400e4b69b44c5c5d4589f04cc0d5122e2d5f82ebad6c618d1c953fa3",
-      "names": [
-        "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
-      ],
-      "sources": [
-        "packages/media/product-pipeline/src/types.ts:293"
-      ]
     },
     {
       "digest": "c5228b7a55498d84f529591744a0ab26e0b93ade18a70a26db1377a1ecfa6b49",
@@ -29697,6 +30325,11 @@
       ]
     },
     {
+      "digest": "d4bba0c03da27740b730af12968216a67713098df6deb35f8d96fd756cae15f2",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "d4c799e3d51cae1040362ba4968efc484739e14416c9c1df20c2f108b4ef2eb5",
       "names": [],
       "sources": []
@@ -29887,6 +30520,11 @@
       "sources": []
     },
     {
+      "digest": "dfa9740deb290cf1beb9bd92b366dfea5f9cda1888ce086ead73b2ddf7603044",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "dfce5db4aa42b7ebe0bb79eca92553587287e18c06b9eba85cbfb9d332e26acd",
       "names": [
         "packages/experimental/agent-team/src/types.ts#TeamMemberPhase"
@@ -29912,6 +30550,11 @@
     },
     {
       "digest": "e2d0367e5716bc188435e51718ebff8ce873190625fa93b1c5331102d98758fa",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "e2f177fbeef464ee663848560b3bd071739c21d50d55f84e983a828077f729a9",
       "names": [],
       "sources": []
     },
@@ -30190,6 +30833,11 @@
       "sources": []
     },
     {
+      "digest": "f2724bd3554903133dc9436c8533e964401379ecad84f6fe4815eb2b7097367e",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "f29d63336e8266d80dd7baeab219436db86341304f6be1cd0edb36f5134c4a47",
       "names": [],
       "sources": []
@@ -30267,7 +30915,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductParameters"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:18"
+        "packages/media/product-pipeline/src/types.ts:22"
       ]
     },
     {
@@ -30290,7 +30938,21 @@
       ]
     },
     {
+      "digest": "f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductPipelineCloudInputEventData"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:322"
+      ]
+    },
+    {
       "digest": "f789af5ab844827eb5a4f357c0afae1eeed108c6c22d8ca1a56e586b349a7c85",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b",
       "names": [],
       "sources": []
     },
@@ -30351,11 +31013,6 @@
       "sources": []
     },
     {
-      "digest": "fb6564675485029ccb05f716bcaf4529d7b52a98b21de9816ef142aeac4ffbe0",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "fb8b6a2e53cb9cf44c551176de0fb77d1ddc60037b99a891ff8a860b6d5c29a0",
       "names": [],
       "sources": []
@@ -30378,6 +31035,15 @@
       "digest": "fc351843b8ecbd05d739c4ca4fcd4bc7cfad6c0beacbbd48389959bb1bf06cf3",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "fc3b4a200858a8f4935f0930181d8d47c43fb73d4d85a730b8807b26169d1864",
+      "names": [
+        "packages/media/product-pipeline/src/types.ts#ProductMainBackend"
+      ],
+      "sources": [
+        "packages/media/product-pipeline/src/types.ts:19"
+      ]
     },
     {
       "digest": "fcf427290c6213c2a7feb57492d832ce324f5b9737a759f424dab69e6bd101a0",

@@ -13,6 +13,7 @@ import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
   ProductPipelinePanel, type ProductPipelineSelection,
+  rangeNeedsTemplate,
 } from './ProductPipelinePanel.tsx'
 import type { ProductUploadFormProps } from './ProductUploadForm.tsx'
 import type { createProductPipelineStore } from './store.ts'
@@ -86,6 +87,7 @@ export function ProductPipelineChip({
   const selectedPath = useStore(state => state.selectedPath)
   const range = useStore(state => state.range ?? 'main-sku')
   const workflowId = useStore(state => state.workflowId ?? null)
+  const mainBackend = useStore(state => state.mainBackend ?? null)
   // The composer draft decides whether filling it needs an explicit
   // confirmation; the chip never guesses at edits it did not make.
   const draft = useInput(state => state.draft)
@@ -110,6 +112,8 @@ export function ProductPipelineChip({
   // Upload and download controls stay hidden until the Host says it offers
   // them, and a Host that cannot answer simply keeps the drive-only panel.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
+  const [capabilitiesError, setCapabilitiesError] = useState(false)
+  const [capabilitiesRequest, setCapabilitiesRequest] = useState(0)
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -138,12 +142,13 @@ export function ProductPipelineChip({
   useEffect(() => {
     if (!panelOpen || hostCapabilities !== null) return
     let cancelled = false
+    setCapabilitiesError(false)
     void listing.current.capabilities().then(
       (next) => { if (!cancelled) setHostCapabilities(next) },
-      () => {},
+      () => { if (!cancelled) setCapabilitiesError(true) },
     )
     return () => { cancelled = true }
-  }, [panelOpen, hostCapabilities])
+  }, [panelOpen, hostCapabilities, capabilitiesRequest])
 
   useEffect(() => {
     if (codeRequest.seq === 0) return
@@ -255,14 +260,15 @@ export function ProductPipelineChip({
     const { relativePath } = selection
     /* v8 ignore next -- the panel's primary action is disabled without a code */
     if (relativePath === null) return
-    // `main-sku` carries no detail template: the section is hidden and the
-    // parameter is left out of the draft entirely.
-    const template = selection.range === 'main-sku'
-      ? undefined
-      : templates?.find(item => item.workflowId === selection.workflowId)
+    const template = rangeNeedsTemplate(selection.range)
+      ? templates?.find(item => item.workflowId === selection.workflowId)
+      : undefined
     const alwaysPresent = template?.parameterPage?.alwaysPresent === true
     const parameters = selection.parameters ?? (alwaysPresent ? EMPTY_PRODUCT_PARAMETERS : undefined)
     const parts = [t('prompt.range', { label: t(`range.${selection.range}`), range: selection.range })]
+    if (selection.range !== 'sku' && selection.range !== 'images' && selection.mainBackend !== undefined && selection.mainBackend !== null) {
+      parts.push(t('prompt.mainBackend', { label: t(`main.backend.${selection.mainBackend}`), mainBackend: selection.mainBackend }))
+    }
     if (template !== undefined) {
       parts.push(t('prompt.template', { name: template.name[language], workflowId: template.workflowId }))
     }
@@ -278,6 +284,7 @@ export function ProductPipelineChip({
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
+    actions.setMainBackend(selection.mainBackend ?? null)
     setParameterPageEnabled(alwaysPresent ? true : selection.parameterPageEnabled)
     inputActions.setDraft(text)
     lastFilled.current = text
@@ -352,7 +359,10 @@ export function ProductPipelineChip({
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
-          selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
+          capabilities={hostCapabilities}
+          capabilitiesError={capabilitiesError}
+          onRetryCapabilities={() => { setCapabilitiesRequest(current => current + 1) }}
+          selection={{ relativePath: selectedPath, range, workflowId, mainBackend, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
           candidatesLoading={candidatesLoading}

@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import type { EntitlementUsageKey, EntitlementUsageRow } from './types.ts'
+import type { EntitlementMeteringState, EntitlementUsageKey, EntitlementUsageRow } from './types.ts'
 
 /** Runtime schema for one metered value's current-day count. */
 export const entitlementUsageRowSchema = z.object({
@@ -33,4 +33,26 @@ export const entitlementUsageDomainSpec = defineDomain({
   tables: {
     usage: domainTable<EntitlementUsageKey, EntitlementUsageRow>(entitlementUsageRowSchema),
   },
+})
+
+/** Runtime schema for the atomic usage-and-deduplication successor. */
+export const entitlementMeteringStateSchema = z.object({
+  legacyImported: z.boolean(),
+  usage: z.record(z.string(), entitlementUsageRowSchema),
+  operations: z.record(z.string(), z.object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    count: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    charges: z.array(z.string().transform(value => value as EntitlementUsageKey)).readonly(),
+  })),
+}) satisfies z.ZodType<EntitlementMeteringState>
+
+/** Atomic daily usage and stable operation ledger; legacy entitlement_usage stays unchanged. */
+export const entitlementMeteringDomainSpec = defineDomain({
+  name: 'entitlement_metering',
+  version: 1,
+  global: {
+    schema: entitlementMeteringStateSchema,
+    initial: Object.freeze({ legacyImported: false, usage: {}, operations: {} }) satisfies EntitlementMeteringState,
+  },
+  tables: {},
 })

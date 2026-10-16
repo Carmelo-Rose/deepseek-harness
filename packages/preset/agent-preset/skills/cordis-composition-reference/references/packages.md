@@ -336,7 +336,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-image2-mode` | no | Image2 composer-mode Host Remote: generate/regenerate over the shared kernel, collage panel splitting, ignorable session job events, workspace-level history, and saved inspiration templates |
 | `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |
 | `@deepseek-ai/dsh-media-upload-tos` | yes | Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL |
-| `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for product-set cutout, WhiteField main/SKU, paid detail slots, layouts, and publish |
+| `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for cloud main images, local SKU, paid detail slots, and recoverable publication |
 | `@deepseek-ai/dsh-script-cut` | yes | Local script-based action selection, persistent cut versions and review media |
 | `@deepseek-ai/dsh-tool-generate-image` | yes | Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor |
 | `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |

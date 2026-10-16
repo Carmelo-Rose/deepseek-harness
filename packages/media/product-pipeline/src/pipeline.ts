@@ -1,5 +1,5 @@
 /**
- * One folder: prepare, classify, calibrated main, SKU, images, optional publish.
+ * Independently settled cloud/local main, local SKU, and template detail branches.
  * @module @deepseek-ai/dsh-product-pipeline/pipeline
  */
 
@@ -16,16 +16,21 @@ import type { CutoutClient } from './cutout.ts'
 import { runMainBranch } from './main.ts'
 import type { FailedMainFrame, MainRecord } from './main.ts'
 import { prepareFolder } from './prepare.ts'
+import type { PrepareResult } from './prepare.ts'
+import { runCloudMainBranch } from './cloud-main.ts'
+import type { CloudMainRun } from './cloud-main.ts'
 import { atomicPublish, publishNamedFiles } from './publish.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
-import { runSkuBranch } from './sku.ts'
+import { restoreCompletedSku, runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
-import { loadProductTemplate, validateTemplateBundle } from './template.ts'
+import { assertTemplateServesRange, loadProductTemplate, validateTemplateBundle } from './template.ts'
+import { layoutProductParameters } from './parameters.ts'
 import { timeStage } from './timing.ts'
 import type { AnglePrototypeBank } from './angle-prototype.ts'
 import type { AnglePrototypeConfig } from './angle-reference.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
+import { ProductPipelineStateFailure } from './job-state-error.ts'
 
 /** One independently settled deliverable branch. */
 export type PipelineBranchId = 'main' | 'sku' | 'images'
@@ -64,11 +69,16 @@ export interface ProductSetRun {
   readonly retryMain: boolean
   readonly onlySlots: readonly string[] | undefined
   readonly stagingRoot: string
-  readonly comfy: ComfyClient
+  /** Resolved route; legacy internal callers may omit it to exercise the local route. */
+  readonly mainBackend?: 'cloud' | 'comfyui'
+  readonly cloudMain?: CloudMainRun
+  readonly comfy?: ComfyClient
   readonly workflowsDir: string
   readonly templatesDir: string
   readonly shadowsDir: string
-  readonly cutout: CutoutClient
+  readonly cutout?: CutoutClient
+  /** Local credentials and prototypes are resolved only inside a selected local branch. */
+  readonly resolveLocal?: () => Promise<ProductPipelineLocalClients>
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
   readonly paidSlotConcurrency: number
@@ -81,10 +91,24 @@ export interface ProductSetRun {
   readonly imageGeneration?: ImageSlotVendor
   readonly attachments?: ImageByteStore
   readonly detailFolder?: string
+  /** Verify the job's entire frozen original set before any local branch replaces published output. */
+  readonly assertSourceVersion?: () => Promise<void>
+  /** Persist confirmed destination files only after their branch publication succeeds. */
+  readonly onPublished?: (branch: PipelineBranchId, fileNames: readonly string[]) => Promise<void>
+  /** Record detail usage only after the selected template and pages validate, before local preparation or generation. */
+  readonly onDetailsReady?: () => Promise<void>
+}
+
+/** Local processing dependencies; resolving them must not precede a cloud branch. */
+export interface ProductPipelineLocalClients {
+  readonly comfy: ComfyClient
+  readonly cutout: CutoutClient
+  readonly prototypeBank?: AnglePrototypeBank
 }
 
 /**
- * Run the three deliverable branches at once; each failure is recorded alone.
+ * Run the three deliverable branches at once; ordinary failures are recorded alone.
+ * Durable-state failures stop settlement after all active branches become quiescent.
  * @param branches - named work.
  * @returns failures in declaration order.
  */
@@ -92,13 +116,15 @@ export async function runPipelineBranches(
   branches: readonly { id: PipelineBranchId; run: () => Promise<void> }[],
 ): Promise<PipelineBranchFailure[]> {
   const failures = new Map<PipelineBranchId, string>()
-  await Promise.all(branches.map(async ({ id, run }) => {
+  const settled = await Promise.allSettled(branches.map(async ({ id, run }) => {
     try {
       await run()
     } catch (error: unknown) {
+      if (error instanceof ProductPipelineStateFailure) throw error
       failures.set(id, error instanceof Error ? error.message : String(error))
     }
   }))
+  for (const result of settled) if (result.status === 'rejected') throw result.reason
   return branches.flatMap(({ id }) => {
     const reason = failures.get(id)
     return reason === undefined ? [] : [{ branch: id, reason }]
@@ -106,7 +132,8 @@ export async function runPipelineBranches(
 }
 
 /**
- * Cut out `原图/`, classify, write mains, SKU, and images; publish when `detailFolder` is set.
+ * Start selected branches independently and publish each completed cloud main immediately.
+ * Local preparation is shared lazily by local branches; its failure never blocks cloud mains.
  * @param run - resolved folder, clients, staging, and optional publish root.
  * @returns staging and publish records.
  */
@@ -115,26 +142,39 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     const originalDir = path.join(run.sourceFolder, '原图')
     await mkdir(run.stagingRoot, { recursive: true })
     const scheduler = run.scheduler ?? passthroughScheduler
-    const prepared = await prepareFolder(
-      originalDir,
-      path.join(run.stagingRoot, 'masters'),
-      run.relativePath,
-      run.cutout,
-      run.signal,
-      run.perFolderCutouts,
-      scheduler,
-    )
-    if (prepared.classification.colors.length === 0) {
-      throw new Error('product-pipeline: no usable colourway; paid slots were not called')
+    let local: Promise<ProductPipelineLocalClients> | undefined
+    const localClients = (): Promise<ProductPipelineLocalClients> => {
+      local ??= run.resolveLocal === undefined ? Promise.resolve().then(() => {
+        if (run.comfy === undefined || run.cutout === undefined) {
+          throw new Error('product-pipeline: the selected local branch requires ComfyUI and product_cutout clients')
+        }
+        return { comfy: run.comfy, cutout: run.cutout,
+          ...(run.prototypeBank === undefined ? {} : { prototypeBank: run.prototypeBank }) }
+      }) : run.resolveLocal()
+      return local
+    }
+    let preparation: Promise<PrepareResult> | undefined
+    const prepare = (): Promise<PrepareResult> => {
+      preparation ??= localClients().then(async ({ cutout }) => {
+        const prepared = await prepareFolder(
+          originalDir, path.join(run.stagingRoot, 'masters'), run.relativePath,
+          cutout, run.signal, run.perFolderCutouts, scheduler,
+        )
+        if (prepared.classification.colors.length === 0) {
+          throw new Error('product-pipeline: no usable colourway; paid slots were not called')
+        }
+        return prepared
+      })
+      return preparation
     }
     const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
     const hasOnlyMain = run.onlyMain !== undefined && run.onlyMain.length > 0
     const retryMain = run.retryMain || hasOnlyMain
     const isTargetedRetry = hasOnlySlots || retryMain
-    const runMain = run.range !== 'images' && (!isTargetedRetry || retryMain)
-    const runSku = run.range !== 'images' && !isTargetedRetry
+    const runMain = run.range !== 'images' && run.range !== 'sku' && (!isTargetedRetry || retryMain)
+    const runSku = run.range !== 'images' && run.range !== 'main' && !isTargetedRetry
     const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
-      && run.range !== 'main-sku' && (!isTargetedRetry || hasOnlySlots)
+      && run.range !== 'main-sku' && run.range !== 'main' && run.range !== 'sku' && (!isTargetedRetry || hasOnlySlots)
     let recoveryRoot: string | undefined
 
     let mains: MainRecord[] = []
@@ -143,39 +183,75 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     let slots: ImageSlotRecord[] = []
     let failedSlots: FailedModelSlot[] = []
     let imageWarnings: readonly string[] = []
+    let mainWarnings: readonly string[] = []
 
     const branches: { id: PipelineBranchId; run: () => Promise<void> }[] = []
     if (runMain) {
       branches.push({
         id: 'main',
         run: async () => {
+          if (run.mainBackend === 'cloud') {
+            const cloudMain = run.cloudMain
+            if (cloudMain === undefined) throw new Error('product-pipeline: cloud main dependencies are unavailable')
+            let publicationTail = Promise.resolve()
+            const main = await runCloudMainBranch({
+              ...cloudMain, originalDir, stagingRoot: run.stagingRoot,
+              onlyMain: run.onlyMain, signal: run.signal,
+              onRecord: async (record) => {
+                const publication = publicationTail.then(async () => {
+                  if (run.detailFolder !== undefined) {
+                    await run.assertSourceVersion?.()
+                    try {
+                      await publishNamedFiles(path.join(run.stagingRoot, '主图'),
+                        path.join(run.detailFolder, '主图'), new Set([record.fileName]))
+                    } catch (error: unknown) {
+                      if (error instanceof ProductPipelineStateFailure) throw error
+                      throw new ProductPipelineStateFailure('cloud delivery for ' + record.fileName
+                        + '; its generated attachment and staging file are retained', error)
+                    }
+                    await run.onPublished?.('main', [record.fileName])
+                  }
+                  await cloudMain.onRecord?.(record)
+                })
+                publicationTail = publication.then(() => {}, () => {})
+                await publication
+              },
+            })
+            mains = main.records
+            failedMain = main.failedMain
+            mainWarnings = main.warnings
+            return
+          }
+          const [prepared, clients] = await Promise.all([prepare(), localClients()])
           const main = await runMainBranch(
             prepared.prepared,
             prepared.classification,
             run.onlyMain,
             run.stagingRoot,
-            run.comfy,
+            clients.comfy,
             run.workflowsDir,
             run.shadowsDir,
-            run.cutout,
+            clients.cutout,
             run.relativePath,
             run.signal,
             run.perFolderCutouts,
             scheduler,
             run.angleVision,
             run.anglePrototype,
-            run.prototypeBank,
+            clients.prototypeBank,
           )
           mains = [...main.records]
           failedMain = [...main.failedMain]
           const detailFolder = run.detailFolder
           if (detailFolder !== undefined && mains.length > 0) {
             await timeStage('publish.main', { folderKey: run.relativePath }, async () => {
+              await run.assertSourceVersion?.()
               await publishNamedFiles(
                 path.join(run.stagingRoot, '主图'),
                 path.join(detailFolder, '主图'),
                 new Set(mains.map(item => item.fileName)),
               )
+              await run.onPublished?.('main', mains.map(item => item.fileName))
             })
           }
         },
@@ -185,22 +261,29 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       branches.push({
         id: 'sku',
         run: async () => {
-          skus = await runSkuBranch(
-            prepared.classification,
-            prepared.prepared,
-            run.stagingRoot,
-            run.comfy,
-            run.workflowsDir,
-            run.cutout,
-            run.relativePath,
-            run.signal,
-            run.perFolderCutouts,
-            scheduler,
-          )
+          const recovered = await restoreCompletedSku(run.stagingRoot, originalDir, run.signal)
+          if (recovered !== undefined) skus = recovered
+          else {
+            const [prepared, clients] = await Promise.all([prepare(), localClients()])
+            skus = await runSkuBranch(
+              prepared.classification,
+              prepared.prepared,
+              run.stagingRoot,
+              clients.comfy,
+              run.workflowsDir,
+              clients.cutout,
+              run.relativePath,
+              run.signal,
+              run.perFolderCutouts,
+              scheduler,
+            )
+          }
           const detailFolder = run.detailFolder
           if (detailFolder !== undefined && skus.length > 0) {
             await timeStage('publish.sku', { folderKey: run.relativePath }, async () => {
+              await run.assertSourceVersion?.()
               await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(detailFolder, 'SKU'))
+              await run.onPublished?.('sku', skus.map(item => item.fileName))
             })
           }
         },
@@ -216,10 +299,21 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
           const template = await loadProductTemplate(templateRoot)
           if (template.version !== manifest.version) throw new Error('product-pipeline: template.json version does not match manifest')
+          assertTemplateServesRange(template, run.workflowId, run.range)
+          if (run.parameters !== undefined) {
+            const page = template.detail?.slots.find(slot => slot[3] === 'parameters')
+            if (page !== undefined) {
+              const layout = layoutProductParameters(run.parameters, page[1], page[2],
+                template.detail?.parameterPage?.alwaysPresent === true, template.detail?.parameterPage?.artwork?.layout)
+              if (!layout.ok) throw new Error('product-pipeline: parameter ' + layout.field + ' exceeds page capacity')
+            }
+          }
           const pages = activeTemplateSlots(template, run.parameters)
           if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model')))) {
             throw new Error('product-pipeline: retry contains an unsupported template page')
           }
+          await run.onDetailsReady?.()
+          const prepared = await prepare()
           // Replacing a person reference also replaces every portrait that used it.
           const onlySlots = run.onlySlots === undefined ? undefined : [...new Set([
             ...run.onlySlots,
@@ -261,14 +355,20 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           imageWarnings = images.warnings
           const detailFolder = run.detailFolder
           if (publication !== undefined) {
-            if (await publication.publish(slots)) recoveryRoot = undefined
+            await run.assertSourceVersion?.()
+            if (await publication.publish(slots)) {
+              recoveryRoot = undefined
+              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`))
+            }
           } else if (detailFolder !== undefined && slots.length > 0) {
             await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
+              await run.assertSourceVersion?.()
               await publishNamedFiles(
                 path.join(run.stagingRoot, 'images'),
                 path.join(detailFolder, 'images'),
                 new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
               )
+              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`))
             })
           }
         },
@@ -280,7 +380,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     }
 
     const failedBranches = await runPipelineBranches(branches)
-    if (run.signal.aborted) throw new Error('product-pipeline: aborted')
+    run.signal.throwIfAborted()
     if (failedBranches.length === branches.length) {
       throw new Error(
         `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
@@ -297,7 +397,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       stagingRoot: run.stagingRoot,
       ...run.detailFolder === undefined ? {} : { publishedRoot: run.detailFolder },
       warnings: [
-        ...prepared.classification.warnings,
+        ...(preparation === undefined ? [] : await preparation.then(result => result.classification.warnings, () => [])),
+        ...mainWarnings,
         ...imageWarnings,
         ...failedMain.map(item => `main ${item.name} failed: ${item.reason}`),
         ...failedBranches.map(item => `${item.branch} failed; other directories still published: ${item.reason}`),

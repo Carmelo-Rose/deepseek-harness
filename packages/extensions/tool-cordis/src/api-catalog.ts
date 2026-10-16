@@ -1052,7 +1052,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'declare<K extends EntitlementKey>(key: K, vocabulary: readonly EntitlementValue<K>[]): () => void',
-        description: 'Register one key\'s value vocabulary and resolve the narrowing over it. Validates that every configured value names a real member, so a typo like `gpt-image-3` fails this composition\'s load rather than narrowing to nothing at runtime. A configured key that nothing declares cannot be caught here — no Cordis hook says "every plugin has mounted" — which is what the `verify-entitlement-keys` build gate covers instead.',
+        description: 'Register one key\'s value vocabulary and resolve the narrowing over it. Validates that every configured value names a real member, so a typo like `gpt-image-3` fails this composition\'s load rather than narrowing to nothing at runtime. A configured key that nothing declares cannot be caught here — no Cordis hook says "every plugin has mounted" — which is what the `verify-entitlement-keys` build gate covers instead. Multiple consumers may share the same ordered choices; each disposer retracts only its registration. Different choices reject without changing the existing declaration.',
         parameters: [{ name: 'key', description: 'the entitlement key being declared.' }, { name: 'vocabulary', description: 'every value the consumer offers, in display order.' }],
         returns: 'the disposer that retracts the declaration, per registry contribution rules.',
       },
@@ -1076,9 +1076,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async consume(charges: readonly EntitlementCharge[], count: number): Promise<void>',
-        description: 'Spend `count` units against every metered value in `charges`. Called at the point the units become real — one produced image, not one requested image — so a retried failure does not bill the same output twice. Unmetered values write no row at all.',
+        description: 'Spend `count` units against every metered value in `charges`. Called at the point the units become real — one produced image, not one requested image — with concurrent calls serialized into atomic usage commits. Recoverable consumers use consumeOnce for output deduplication. Unmetered values write no usage row.',
         parameters: [{ name: 'charges', description: 'the values this operation spent on.' }, { name: 'count', description: 'units to add to each metered value\'s day.' }],
         returns: 'nothing, once every affected row is durable.',
+      },
+      {
+        signature: 'consumeOnce(operationId: EntitlementOperationId, charges: readonly EntitlementCharge[], count: number): Promise<boolean>',
+        description: 'Atomically commit daily usage and a stable operation identity. A replay with the same charges and count spends nothing, even after a restart or quota-day reset. Operation identities are retained without expiry.',
+        parameters: [{ name: 'operationId', description: 'durable output identity, unique within this tenant.' }, { name: 'charges', description: 'all axes spent by this output; ordering is immaterial.' }, { name: 'count', description: 'nonnegative whole units to add to each metered charge.' }],
+        returns: 'true for the first durable commit, false for an identical replay.',
+        throws: ['EntitlementOperationConflict for different prior charges or count; storage failures leave usage and identity unchanged.'],
       },
       {
         signature: 'remainingOf(charge: EntitlementCharge): number | undefined',
@@ -1463,14 +1470,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
         description: 'Start one generation run.',
-        parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
+        parameters: [{ name: 'request', description: 'validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).' }, { name: 'options', description: 'hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.' }],
         returns: 'a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.',
         throws: ['the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.'],
       },
       {
         signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
         description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed once the poll budget runs out, and is never retried here because a retry would bill again.',
-        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation and progress observation.' }],
+        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.' }],
         returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
       },
     ],
@@ -1510,7 +1517,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'anchor, coalesced output frames, and the terminal status.',
       },
       {
-        signature: '@Remote(\'kill\') kill(request: JobKillRequest): JobKillValue',
+        signature: '@Remote(\'kill\') async kill(request: JobKillRequest): Promise<JobKillValue>',
         description: 'Kill one background job on a human\'s behalf. The request\'s session is the fenced read\'s caller, so the job must be one that session can see: the registry\'s owner fence is the only access rule, and a child session\'s own jobs are killable from its list like any other. The kill records `cancelled by the user` as its reason; it is not one the model requested, so the owning agent still receives the completion notice, and a shell tool waiting on that job reads the reason in its own result.',
         parameters: [{ name: 'request', description: 'Session whose job list carries the job, and the job id.' }],
         returns: 'the registry\'s admission of the kill request.',
@@ -1520,7 +1527,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'jobs',
     summary: 'Abstract background job registry.',
-    description: 'Abstract background job registry. Subclass, implement the abstract members, and load the subclass as a plugin — it registers as `ctx.jobs` (one implementation per context; loading a second throws, which is cordis\' standard duplicate-service behavior).\n\nImplementations must honor these semantics:\n\n- Registrations outlive producer and controller fibers. Owner and service disposal cancel live work and await compliant producers; a throwing teardown cancel force-fails only the record. Such settlements announce `cause: \'teardown\'`, because a job whose owner is being destroyed has no reader left.\n- Owned-job access is fenced by the owner\'s session id. Ids are predictable, so authorization — not secrecy — is the boundary.\n- Settlement is first-wins: one terminal record, released waiters, then one round of contained event delivery, even against a late producer outcome. The `settled` event follows every released waiter and reports whether it released one (`awaited`), so a completion reporter can skip settlements a waiting caller already collected.\n- A settled record stays listed until its owner\'s disposal, service disposal, or an explicit remove by a caller that collected the terminal state itself and never handed the id out.\n- start refuses work while no attached job controller serves the spec\'s owner, so a producer cannot start work that owner cannot collect or stop. One registry serves every composition in the process, so this question — and event delivery under `{ owners: \'scope\' }` — is owner-relative rather than process-wide: registrations made from an unscoped context serve every owner, and registrations made under an agent composition\'s scope serve exactly the agents composed under it.\n- Every job owns one output ring. Pull sources named by the spec are pumped by the registry and drained once more before settlement; pushed appends land whole. The model\'s consuming cursor and observers\' absolute offsets read the same bytes and never disturb each other.\n- Ring retention is bounded. Appends past the live cap drop the oldest retained bytes; a reader below the retained window gets a lossy read, never an error. Settlement trims retention to the settled cap and ends the stream; the ring has no separate lifecycle.',
+    description: 'Abstract background job registry. Subclass, implement the abstract members, and load the subclass as a plugin — it registers as `ctx.jobs` (one implementation per context; loading a second throws, which is cordis\' standard duplicate-service behavior).\n\nImplementations must honor these semantics:\n\n- Process-local registrations outlive producer and controller fibers. Owner and service disposal cancel local work and await compliant producers; a throwing teardown cancel force-fails only the record. Such settlements announce `cause: \'teardown\'`, because a job whose owner is being destroyed has no reader left. External providers retain their own durable records; detaching their registration never implies cancellation.\n- Owned-job access is fenced by the owner\'s session id. Ids are predictable, so authorization — not secrecy — is the boundary.\n- Settlement is first-wins: one terminal record, released waiters, then one round of contained event delivery, even against a late producer outcome. The `settled` event follows every released waiter and reports whether it released one (`awaited`), so a completion reporter can skip settlements a waiting caller already collected.\n- A settled record stays listed until its owner\'s disposal, service disposal, or an explicit remove by a caller that collected the terminal state itself and never handed the id out.\n- start refuses work while no attached job controller serves the spec\'s owner, so a producer cannot start work that owner cannot collect or stop. One registry serves every composition in the process, so this question — and event delivery under `{ owners: \'scope\' }` — is owner-relative rather than process-wide: registrations made from an unscoped context serve every owner, and registrations made under an agent composition\'s scope serve exactly the agents composed under it.\n- Every job owns one output ring. Pull sources named by the spec are pumped by the registry and drained once more before settlement; pushed appends land whole. The model\'s consuming cursor and observers\' absolute offsets read the same bytes and never disturb each other.\n- Ring retention is bounded. Appends past the live cap drop the oldest retained bytes; a reader below the retained window gets a lossy read, never an error. Settlement trims retention to the settled cap and ends the stream; the ring has no separate lifecycle.',
     methods: [
       {
         signature: 'abstract readonly events: JobEvents',
@@ -1531,7 +1538,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract start(spec: JobSpec): JobId',
         description: 'Preflight access, validation, owner cleanup, and implementation-owned admission before starting and atomically registering work. Any preflight rejection leaves no job id or execution resource. A throwing starter leaves nothing registered; after it returns, registration cannot fail.',
         parameters: [{ name: 'spec', description: 'job identity, owner, output sources, and synchronous starter.' }],
-        returns: 'the registry-issued `<kind>-N` id.',
+        returns: 'the local `<kind>-N` id or the external provider\'s stable identity.',
       },
       {
         signature: 'abstract list(caller?: SessionId): JobView[]',
@@ -1546,8 +1553,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a fresh projection.',
       },
       {
-        signature: 'abstract read(id: JobId, caller?: SessionId): JobRead',
-        description: 'Consume the ring from the model cursor and advance it to the current total. After settlement the first read also carries the producer\'s result. Throws for an unknown or foreign job.',
+        signature: 'abstract read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead>',
+        description: 'Consume the ring from the model cursor and advance it to the current total. After settlement the first read also carries the producer\'s result. External providers fulfill only after the consuming cursor and result acknowledgement persist; failed acknowledgement consumes neither. Throws or rejects for an unknown or foreign job.',
         parameters: [{ name: 'id', description: 'job to read.' }, { name: 'caller', description: 'reading session checked against the owner.' }],
         returns: 'the chunks since the cursor, the lossy flag, the result once, and the post-read projection.',
       },
@@ -1558,10 +1565,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'retained chunks overlapping `[from, total)`, the resume offset, and the lossy flag.',
       },
       {
-        signature: 'abstract kill(id: JobId, caller?: SessionId, reason?: string): \'requested\' | \'already-finished\'',
+        signature: 'abstract kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome>',
         description: 'Request cancellation, then mark the job stopping. A producer throw propagates without changing job state. A supplied reason is merged into terminal `detail` when the job settles `killed`. Throws for an unknown or foreign job.',
         parameters: [{ name: 'id', description: 'job to cancel.' }, { name: 'caller', description: 'killing session checked against the owner.' }, { name: 'reason', description: 'cancellation reason forwarded verbatim to the producer.' }],
-        returns: '`requested` for live work, otherwise `already-finished`.',
+        returns: '`requested` for live work, otherwise `already-finished`; external cancellation fulfills after persistence commits.',
       },
       {
         signature: 'abstract wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView>',
@@ -1570,15 +1577,40 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'projection at settlement or timeout.',
       },
       {
-        signature: 'abstract remove(id: JobId, caller?: SessionId): void',
+        signature: 'abstract remove(id: JobId, caller?: SessionId): void | Promise<void>',
         description: 'Drop one settled job\'s record from the visible set and announce `removed`. For a caller that collected the terminal state through its own wait and never handed the id to the model, such as a shell tool\'s foreground call. Throws for a job that is still live, unknown, or foreign.',
         parameters: [{ name: 'id', description: 'settled job to drop.' }, { name: 'caller', description: 'removing session checked against the owner.' }],
+        returns: 'fulfillment after an external provider\'s removal commits; local removal is synchronous.',
       },
       {
         signature: 'abstract attachController(name: string): () => void',
         description: 'Attach an effect-scoped controller that can read and stop jobs. It serves the owners its registering context\'s scope covers, and start refuses an owner no attached controller serves.',
         parameters: [{ name: 'name', description: 'diagnostic label; duplicate names remain independent.' }],
         returns: 'disposer that detaches this controller.',
+      },
+      {
+        signature: 'abstract registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void',
+        description: 'Route one kind through a domain-owned provider as an effect of the calling context. Duplicate kinds fail before registration. Disposal detaches the provider and its event subscription without cancelling durable work.',
+        parameters: [{ name: 'kind', description: 'producer kind routed to the provider.' }, { name: 'provider', description: 'stable jobs, restart recovery, and completion outbox owner.' }],
+        returns: 'disposer that removes only this registration.',
+      },
+      {
+        signature: 'abstract isExternal(id: JobId): boolean',
+        description: 'Determine whether an attached external provider owns a visible identity.',
+        parameters: [{ name: 'id', description: 'candidate job identity.' }],
+        returns: 'whether it is routed to an external provider.',
+      },
+      {
+        signature: 'abstract pendingCompletions(owner: SessionId): readonly JobView[]',
+        description: 'Read pending durable notices for an owner served by the calling scope.',
+        parameters: [{ name: 'owner', description: 'destination Session.' }],
+        returns: 'terminal projections not yet acknowledged; no output is consumed.',
+      },
+      {
+        signature: 'abstract acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void>',
+        description: 'Persist an external job\'s completion acknowledgement after its stable notice enters model history and the Session durability checkpoint succeeds. Process-local jobs leave this operation without effects.',
+        parameters: [{ name: 'id', description: 'job whose stable notice was durably admitted.' }, { name: 'owner', description: 'notified Session checked against the job owner.' }],
+        returns: 'fulfillment after durable acknowledgement commits.',
       },
     ],
   },
@@ -2084,13 +2116,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the new revision, or the latest revision when its facts are identical.',
       },
       {
-        signature: '@Remote(\'start\') start(request: ProductPipelineStartRequest): ProductPipelineStartResult',
+        signature: '@Remote(\'start\') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>',
         description: 'Start one background product-set run and return after the job is admitted.',
         parameters: [{ name: 'request', description: 'live Session and product folder/template inputs.' }],
         returns: 'a job id or a tagged request/session failure.',
       },
       {
-        signature: '@Remote(\'cancel\') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult',
+        signature: '@Remote(\'cancel\') async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult>',
         description: 'Abort one live product-set run owned by the requested Session.',
         parameters: [{ name: 'request', description: 'Session and background job identities.' }],
         returns: 'whether a live run accepted the abort request.',
@@ -5431,6 +5463,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
   },
   {
+    name: 'CloudMainFailureCode',
+    declaration: 'export type CloudMainFailureCode = \'source-changed\' | \'selection-required\' | \'detail-source\' | \'submission-outcome-unknown\' | \'generation-failed\' | \'checkpoint-invalid\';',
+  },
+  {
     name: 'CollectedOutput',
     declaration: 'export interface CollectedOutput {\n    text: string;\n    truncated: boolean;\n    spillPath?: string;\n}',
   },
@@ -5919,6 +5955,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EntitlementMap {\n}',
   },
   {
+    name: 'EntitlementOperationId',
+    declaration: 'export type EntitlementOperationId = Branded<\'EntitlementOperationId\'>;',
+  },
+  {
     name: 'EntitlementValue',
     declaration: 'export type EntitlementValue<K extends EntitlementKey> = K extends keyof EntitlementMap ? EntitlementMap[K] : unknown;',
   },
@@ -5939,8 +5979,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EveryScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'every\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly everySeconds: number;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'ExternalJobProvider',
+    declaration: 'export interface ExternalJobProvider {\n    start(spec: JobSpec): JobId;\n    has(id: JobId): boolean;\n    list(caller?: SessionId): JobView[];\n    get(id: JobId, caller?: SessionId): JobView;\n    read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead>;\n    readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead;\n    kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome>;\n    wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView>;\n    remove(id: JobId, caller?: SessionId): void | Promise<void>;\n    subscribe(listener: JobEventListener): () => void;\n    pendingCompletions(owner: SessionId): readonly JobView[];\n    acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void>;\n}',
+  },
+  {
     name: 'FailedMainFrame',
-    declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n}',
+    declaration: 'export interface FailedMainFrame {\n    readonly stem: string;\n    readonly name: string;\n    readonly reason: string;\n    readonly reasonCode?: CloudMainFailureCode;\n}',
   },
   {
     name: 'FailedModelSlot',
@@ -6407,8 +6451,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageDisplayVariant = \'original\' | \'display\';',
   },
   {
+    name: 'ImageGenerationErrorCode',
+    declaration: 'export type ImageGenerationErrorCode = \'submission-outcome-unknown\' | \'task-checkpoint-failed\' | \'vendor-rejected\' | \'vendor-task-failed\' | \'query-auth-failed\' | \'deadline-exceeded\' | \'persistence-failed\';',
+  },
+  {
     name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly replyType?: ReplyType;\n    readonly maxAttempts?: number;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageGenerationResumeRequest',
@@ -6420,15 +6468,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRunOptions',
-    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n}',
+    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
   },
   {
     name: 'ImageGenerationSlot',
-    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    taskId?: string;\n}',
+    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    errorCode?: ImageGenerationErrorCode;\n    taskId?: string;\n}',
   },
   {
     name: 'ImageGenerationSnapshot',
     declaration: 'export interface ImageGenerationSnapshot {\n    readonly slots: readonly ImageGenerationSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
+  },
+  {
+    name: 'ImageGenerationTaskCheckpoint',
+    declaration: 'export interface ImageGenerationTaskCheckpoint {\n    readonly slotIndex: number;\n    readonly taskId: string;\n    readonly model: string;\n    readonly deadline: number;\n}',
   },
   {
     name: 'ImageMediaType',
@@ -6579,6 +6631,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JobId = Branded<\'JobId\'>;',
   },
   {
+    name: 'JobKillOutcome',
+    declaration: 'export type JobKillOutcome = \'requested\' | \'already-finished\';',
+  },
+  {
     name: 'JobKillRequest',
     declaration: 'export interface JobKillRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: JobId;\n}',
   },
@@ -6628,7 +6684,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'JobSpec',
-    declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
+    declaration: 'export interface JobSpec {\n    id?: JobId;\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
   },
   {
     name: 'JobStatus',
@@ -6796,11 +6852,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MainImageActualVersion',
-    declaration: 'export type MainImageActualVersion = typeof WHITEFIELD_MAIN_IMAGE_VERSION | typeof CALIBRATED_SHADOW_MAIN_IMAGE_VERSION;',
+    declaration: 'export type MainImageActualVersion = typeof WHITEFIELD_MAIN_IMAGE_VERSION | typeof CALIBRATED_SHADOW_MAIN_IMAGE_VERSION | \'cloud-reference-v1\';',
   },
   {
     name: 'MainRecord',
-    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n}',
+    declaration: 'export interface MainRecord {\n    readonly stem: string;\n    readonly fileName: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly actualVersion: MainImageActualVersion;\n    readonly presetId?: string;\n    readonly angleSlot?: number;\n    readonly angleSource?: AngleSource;\n    readonly detectedAngleLabel?: string;\n    readonly angleConfidence?: number;\n    readonly fallbackReason?: string;\n    readonly model?: string;\n    readonly promptVersion?: string;\n    readonly sourceHash?: string;\n    readonly sourceAttachment?: ImageAttachmentRef;\n    readonly resultAttachment?: ImageAttachmentRef;\n    readonly taskId?: string;\n    readonly manualSelection?: boolean;\n}',
   },
   {
     name: 'ManagedWorkspaceAdoptRequest',
@@ -7251,6 +7307,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductEventMap {\n    desktop_app_launch: Record<string, never>;\n    auth_page_view: Record<string, never>;\n    auth_page_click: {\n        button_name: \'sign_in\' | \'api-key\';\n    };\n    api_key_save_click: Record<string, never>;\n    onboarding_page_view: {\n        page_name: OnboardingPage;\n    };\n    onboarding_page_click: {\n        page_name: OnboardingPage;\n        button_name: \'next\' | \'back\' | \'skip\' | \'charge\' | \'later\' | \'continue\';\n        selected_content?: \'office\' | \'code\' | \'code_office\' | \'focus_result\' | \'key_detail\' | \'full_process\';\n    };\n    onboarding_popup_view: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n    };\n    onboarding_popup_click: {\n        popup_name: \'skip_charge\' | \'skip_setting\';\n        button_name: \'charge\' | \'know\' | \'enter\' | \'setting\' | \'close\';\n    };\n    desktop_upgrade_click: Record<string, never>;\n    desktop_upgrade_download_result: {\n        is_success: boolean;\n        error_reason?: string;\n    };\n    desktop_upgrade_install_restart_click: Record<string, never>;\n    send_button_click: {\n        session_id?: SessionId;\n        model_name?: string;\n        thinking_effort?: string;\n        run_mode: \'plan\' | \'goal\' | \'default\';\n        msg_type: \'default\' | \'steer\' | \'queue\';\n    };\n    model_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: string;\n    };\n    thinking_level_switch: {\n        session_id?: SessionId;\n        switch_from: string;\n        switch_to: str /* …truncated — full shape in source */',
   },
   {
+    name: 'ProductMainBackend',
+    declaration: 'export type ProductMainBackend = \'cloud\' | \'comfyui\';',
+  },
+  {
     name: 'ProductParameterHistory',
     declaration: 'export interface ProductParameterHistory {\n    readonly relativePath: string;\n    readonly versions: readonly ProductParameterVersion[];\n}',
   },
@@ -7279,6 +7339,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProductParameterVersionId = Branded<\'ProductParameterVersionId\'>;',
   },
   {
+    name: 'ProductPipelineAdmissionUnknown',
+    declaration: 'export interface ProductPipelineAdmissionUnknown {\n    readonly code: \'admission-outcome-unknown\';\n    readonly jobId: ProductPipelineJobId;\n    readonly message: string;\n}',
+  },
+  {
     name: 'ProductPipelineCancelRequest',
     declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
   },
@@ -7296,7 +7360,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineCapabilities',
-    declaration: 'export interface ProductPipelineCapabilities {\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
+    declaration: 'export interface ProductPipelineCapabilities {\n    readonly mainBackend: ProductMainBackend;\n    readonly cloudMainModel: string;\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
   },
   {
     name: 'ProductPipelineCapabilitiesRequest',
@@ -7312,7 +7376,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineFailure',
-    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest;',
+    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown;',
   },
   {
     name: 'ProductPipelineInvalidRequest',
@@ -7344,7 +7408,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineRange',
-    declaration: 'export type ProductPipelineRange = \'main-sku\' | \'images\' | \'all\';',
+    declaration: 'export type ProductPipelineRange = \'main\' | \'sku\' | \'main-sku\' | \'images\' | \'all\';',
   },
   {
     name: 'ProductPipelineRejected',
@@ -7352,7 +7416,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineRequest',
-    declaration: 'export interface ProductPipelineRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly mainBackend?: \'cloud\' | \'comfyui\';\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineResult',
@@ -7364,11 +7428,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineStartRequest',
-    declaration: 'export interface ProductPipelineStartRequest {\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly mainBackend?: ProductMainBackend;\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineStartResult',
-    declaration: 'export type ProductPipelineStartResult = ProductPipelineSuccess<ProductPipelineStartValue> | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest>;',
+    declaration: 'export type ProductPipelineStartResult = ProductPipelineSuccess<ProductPipelineStartValue> | ProductPipelineRejected<ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown>;',
   },
   {
     name: 'ProductPipelineStartValue',
@@ -7593,6 +7657,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReplayEnvelope',
     declaration: 'export interface ReplayEnvelope {\n    response: unknown;\n    blocks?: readonly unknown[];\n}',
+  },
+  {
+    name: 'ReplyType',
+    declaration: 'export type ReplyType = (typeof REPLY_TYPES)[number];',
   },
   {
     name: 'RequestContext',

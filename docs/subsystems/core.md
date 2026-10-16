@@ -114,6 +114,13 @@ interface Agent {
   send(message: UserMessage, target: InboxTarget, wakeup: boolean): void
 
   /**
+   * Wake existing pending inbox work without inserting another message. An
+   * empty inbox is a no-op. Maintenance and aborted activities defer the wake
+   * until they settle; an activity canceled for disposal cannot latch it.
+   */
+  wakePending(): void
+
+  /**
    * Queue an ordinary follow-up turn and wake the driver. The item becomes the
    * sole ordinary message of its own turn.
    * @param message - identified prompt content and the source that supplied it.

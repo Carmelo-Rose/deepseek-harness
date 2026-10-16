@@ -49,6 +49,7 @@ async function stubAgent(
     status: 'idle',
     acceptsNextStep: false,
     ctx,
+    wakePending() {},
     followup() {},
     steer() {},
     inject() {},
