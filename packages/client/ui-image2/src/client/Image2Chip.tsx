@@ -428,15 +428,15 @@ export function Image2Chip({
             if (id.startsWith(REFERENCE_MODEL_PREFIX)) {
               const choice = id.slice(REFERENCE_MODEL_PREFIX.length) as Image2ReferenceModelChoice
               if (!availableReferences.includes(choice)) return
-              const allAllowed = entitlements.referenceModels.filter(candidate => candidate !== 'nano-banana-2'
-                && (candidate !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
-              const current = storedReferenceModels ?? allAllowed
-              const deselectLast = selectedReferences.length === 1 && current.includes(choice)
-              const next = deselectLast ? [] : current.includes(choice)
+              // Null means the checks visible for this primary. Removing the last
+              // of those keeps ids saved for other primaries. An empty list is
+              // the explicit no-reference selection and turns the toggle off.
+              const current = storedReferenceModels ?? availableReferences
+              const next = current.includes(choice)
                 ? current.filter(candidate => candidate !== choice)
                 : [...current, choice]
               actions.setReferenceModels(next)
-              if (deselectLast) actions.setIncludeReferenceModels(false)
+              if (next.length === 0) actions.setIncludeReferenceModels(false)
               return
             }
             const sep = id.indexOf(':')

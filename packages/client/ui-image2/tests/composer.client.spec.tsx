@@ -1145,6 +1145,64 @@ describe('Image2Chip intercept branches', () => {
     expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: false }))
   })
 
+  it('keeps choices saved for another primary when the last visible reference is cleared', async () => {
+    const scope = 'reference-hidden-primary'
+    const store = makeStore(scope)
+    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setIncludeReferenceModels(true)
+    store.actions.setReferenceModels(['gpt-image-2.5', 'nano-banana-fast'])
+    // GPT Image 2.5 is a reference choice only while the primary is GPT Image 2,
+    // so switching the primary to GPT Image 2.5 leaves Nano Banana Fast as the only visible selection.
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => undefined },
+      releaseDraftAttachment: vi.fn(),
+      submit,
+      t,
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const visible = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
+    fireEvent.mouseEnter(visible.parentElement as HTMLElement)
+    fireEvent.click(within(visible.parentElement as HTMLElement).getByRole('menuitem', { name: 'Nano Banana Fast' }))
+
+    expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(store.getState().includeReferenceModels).toBe(true)
+    const key = `dsh.image2.mode.v9.${scope}`
+    expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ referenceModels: ['gpt-image-2.5'] })
+    await expect(interceptor?.(send({ text: '当前主模型不再出参考' }))).resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({
+      includeReferenceModels: false,
+      referenceModels: ['gpt-image-2.5'],
+    }))
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+1')
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const only = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
+    fireEvent.mouseEnter(only.parentElement as HTMLElement)
+    fireEvent.click(within(only.parentElement as HTMLElement).getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().referenceModels).toEqual([])
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({
+      referenceModels: [], includeReferenceModels: false,
+    })
+    localStorage.removeItem(key)
+  })
+
   it('recomputes reference availability when the primary model changes', () => {
     const store = makeStore('reference-primary-switch')
     store.actions.setIncludeReferenceModels(true)
