@@ -425,7 +425,7 @@ downloadHref(relativePath: string): string
 
 /**
  * Start one background product-set run and return after the job is admitted.
- * @param request - live Session and product folder/template inputs.
+ * @param request - live Session and product folder/template inputs, copied before admission waits.
  * @returns a job id or a tagged request/session failure.
  */
 @Remote('start') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>

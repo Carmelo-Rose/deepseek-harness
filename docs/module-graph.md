@@ -587,13 +587,6 @@ flowchart TD
   pkg_entitlement_policy --> pkg_session_projection
   pkg_entitlement_policy --> pkg_storage_domain
   pkg_grsai_model_status --> pkg_image_generation
-  pkg_product_pipeline --> pkg_attachment
-  pkg_product_pipeline --> pkg_brand
-  pkg_product_pipeline --> pkg_image_generation
-  pkg_product_pipeline --> pkg_llm
-  pkg_product_pipeline --> pkg_session
-  pkg_product_pipeline --> pkg_storage_domain
-  pkg_product_pipeline --> pkg_typert_protocol
   pkg_ptc_runtime --> pkg_sandbox
   pkg_sandbox_local --> pkg_llm
   pkg_sandbox_local --> pkg_sandbox
@@ -1036,6 +1029,8 @@ flowchart TD
   pkg_tool_jobs --> pkg_jobs
   pkg_tool_jobs --> pkg_llm
   pkg_tool_jobs --> pkg_output_retention
+  pkg_tool_jobs --> pkg_session
+  pkg_tool_jobs --> pkg_session_projection
   pkg_tool_jobs --> pkg_system_prompt
   pkg_tool_jobs --> pkg_tools
   pkg_tool_lsp --> pkg_llm
@@ -1048,6 +1043,20 @@ flowchart TD
   pkg_mcp_resources --> pkg_scope
   pkg_mcp_resources --> pkg_system_prompt
   pkg_mcp_resources --> pkg_tools
+  pkg_product_pipeline --> pkg_agent
+  pkg_product_pipeline --> pkg_attachment
+  pkg_product_pipeline --> pkg_brand
+  pkg_product_pipeline --> pkg_credentials
+  pkg_product_pipeline --> pkg_entitlement_policy
+  pkg_product_pipeline --> pkg_image_generation
+  pkg_product_pipeline --> pkg_image2_mode
+  pkg_product_pipeline --> pkg_jobs
+  pkg_product_pipeline --> pkg_llm
+  pkg_product_pipeline --> pkg_session
+  pkg_product_pipeline --> pkg_session_projection
+  pkg_product_pipeline --> pkg_storage_domain
+  pkg_product_pipeline --> pkg_typert_protocol
+  pkg_product_pipeline --> pkg_workspace
   pkg_tool_generate_image --> pkg_attachment
   pkg_tool_generate_image --> pkg_entitlement_policy
   pkg_tool_generate_image --> pkg_image_generation
@@ -1057,10 +1066,6 @@ flowchart TD
   pkg_tool_image_to_prompt --> pkg_llm
   pkg_tool_image_to_prompt --> pkg_prompt_reverse
   pkg_tool_image_to_prompt --> pkg_tools
-  pkg_tool_product_pipeline --> pkg_jobs
-  pkg_tool_product_pipeline --> pkg_llm
-  pkg_tool_product_pipeline --> pkg_product_pipeline
-  pkg_tool_product_pipeline --> pkg_tools
   pkg_tool_script_cut --> pkg_script_cut
   pkg_tool_script_cut --> pkg_tools
   pkg_tool_video_to_prompt --> pkg_fs
@@ -1203,6 +1208,10 @@ flowchart TD
   pkg_tool_generate_video --> pkg_tool_video_to_prompt
   pkg_tool_generate_video --> pkg_tools
   pkg_tool_generate_video --> pkg_typert_protocol
+  pkg_tool_product_pipeline --> pkg_jobs
+  pkg_tool_product_pipeline --> pkg_llm
+  pkg_tool_product_pipeline --> pkg_product_pipeline
+  pkg_tool_product_pipeline --> pkg_tools
   pkg_agent_preset --> pkg_agent_preset_registry
   pkg_session_telemetry_otel --> pkg_anonymous_user_id
   pkg_session_telemetry_otel --> pkg_command_feedback
@@ -1763,7 +1772,6 @@ flowchart TD
 | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | `host` | [`otel`](../packages/telemetry/otel) |
 | [`entitlement-policy`](../packages/interaction/entitlement-policy) | `interaction` | [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain) |
 | [`grsai-model-status`](../packages/media/grsai-model-status) | `media` | [`image-generation`](../packages/media/image-generation) |
-| [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`image-generation`](../packages/media/image-generation), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | `ptc-runtime` | [`sandbox`](../packages/sandbox/sandbox) |
 | [`sandbox-local`](../packages/sandbox/sandbox-local) | `sandbox` | [`llm`](../packages/llm/llm), [`sandbox`](../packages/sandbox/sandbox), [`session`](../packages/core/session) |
 | [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl) | `session` | [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence) |
@@ -1860,12 +1868,12 @@ flowchart TD
 | [`repeat-tool-reminder`](../packages/guard/repeat-tool-reminder) | `guard` | [`agent`](../packages/core/agent), [`tools`](../packages/core/tools) |
 | [`tool-call-timeout-policy`](../packages/guard/timeout-policy) | `guard` | [`llm`](../packages/llm/llm), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |
 | [`tool-ask-user`](../packages/interaction/tool-ask-user) | `interaction` | [`agent`](../packages/core/agent), [`tools`](../packages/core/tools), [`user-questions`](../packages/interaction/user-questions) |
-| [`tool-jobs`](../packages/jobs/tool-jobs) | `jobs` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`output-retention`](../packages/util/output-retention), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
+| [`tool-jobs`](../packages/jobs/tool-jobs) | `jobs` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`output-retention`](../packages/util/output-retention), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`tool-lsp`](../packages/lsp/tool-lsp) | `lsp` | [`llm`](../packages/llm/llm), [`lsp`](../packages/lsp/lsp), [`system-prompt`](../packages/core/system-prompt), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`mcp-resources`](../packages/mcp/mcp-resources) | `mcp` | [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
+| [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`credentials`](../packages/credentials/credentials), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`image-generation`](../packages/media/image-generation), [`image2-mode`](../packages/media/image2-mode), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol), [`workspace`](../packages/workspace/workspace) |
 | [`tool-generate-image`](../packages/media/tool-generate-image) | `media` | [`attachment`](../packages/attachment/attachment), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`image-generation`](../packages/media/image-generation), [`llm`](../packages/llm/llm), [`tools`](../packages/core/tools) |
 | [`tool-image-to-prompt`](../packages/media/tool-image-to-prompt) | `media` | [`attachment`](../packages/attachment/attachment), [`llm`](../packages/llm/llm), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools) |
-| [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | `media` | [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`product-pipeline`](../packages/media/product-pipeline), [`tools`](../packages/core/tools) |
 | [`tool-script-cut`](../packages/media/tool-script-cut) | `media` | [`script-cut`](../packages/media/script-cut), [`tools`](../packages/core/tools) |
 | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | `media` | [`fs`](../packages/fs/fs), [`media-upload`](../packages/media/media-upload), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools), [`video-resolve`](../packages/media/video-resolve) |
 | [`agent-preset-registry`](../packages/preset/agent-preset-registry) | `preset` | [`agent`](../packages/core/agent), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`settings`](../packages/settings/settings), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
@@ -1891,6 +1899,7 @@ flowchart TD
 | [`host-plugin-inventory`](../packages/host/plugin-inventory) | `host` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`brand`](../packages/util/brand), [`typert-protocol`](../packages/typert/protocol) |
 | [`mcp-client`](../packages/mcp/mcp-client) | `mcp` | [`attachment`](../packages/attachment/attachment), [`llm`](../packages/llm/llm), [`mcp-resources`](../packages/mcp/mcp-resources), [`scope`](../packages/core/scope), [`subprocess`](../packages/subprocess/subprocess), [`system-prompt`](../packages/core/system-prompt), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |
 | [`tool-generate-video`](../packages/media/tool-generate-video) | `media` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`client-file-upload`](../packages/client/file-upload), [`fs`](../packages/fs/fs), [`image-generation`](../packages/media/image-generation), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`subprocess`](../packages/subprocess/subprocess), [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tools`](../packages/core/tools), [`typert-protocol`](../packages/typert/protocol) |
+| [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | `media` | [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`product-pipeline`](../packages/media/product-pipeline), [`tools`](../packages/core/tools) |
 | [`agent-preset`](../packages/preset/agent-preset) | `preset` | [`agent-preset-registry`](../packages/preset/agent-preset-registry) |
 | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | `session` | [`anonymous-user-id`](../packages/identity/anonymous-user-id), [`command-feedback`](../packages/feedback/command-feedback), [`llm`](../packages/llm/llm), [`message-feedback`](../packages/feedback/message-feedback), [`otel`](../packages/telemetry/otel), [`session`](../packages/core/session), [`session-telemetry`](../packages/session/session-telemetry) |
 | [`tool-bash`](../packages/shell/tool-bash) | `shell` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`shell`](../packages/shell/shell), [`shell-env`](../packages/shell/shell-env), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`user-approval`](../packages/interaction/user-approval), [`working-directory`](../packages/session/working-directory) |
