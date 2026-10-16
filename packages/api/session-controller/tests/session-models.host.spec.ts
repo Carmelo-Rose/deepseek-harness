@@ -18,6 +18,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import SessionStore from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { buildModelCatalog, hasProviderApiKey } from '../src/catalog.ts'
@@ -124,14 +125,15 @@ async function harness(logged?: {
       reason: 'initial',
     })
   }
-  const agent = {
+  const fixture: Pick<Agent, 'id' | 'session' | 'status' | 'ctx' | 'wakePending' | 'inbox'> = {
     id: session.id,
     session,
     status: 'running',
     ctx,
     wakePending: () => {},
-    inbox: { nextTurn: [], nextStep: [] },
-  } as unknown as Agent
+    inbox: createInboxStub(),
+  }
+  const agent = fixture as Agent
   await ctx.agents.register(agent)
   return { ctx, agent, sessionId: session.id }
 }
