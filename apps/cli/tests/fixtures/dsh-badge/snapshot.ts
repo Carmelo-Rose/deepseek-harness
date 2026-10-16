@@ -47,10 +47,14 @@ try {
     { messages: [], turn: 1, step: 1, signal: new AbortController().signal },
     () => Promise.resolve({ kind: 'enter' as const, messages: [] }),
   )
-  const catalog = decision.kind === 'enter'
-    ? decision.messages.find(message => message.role === 'user'
-      && message.source.kind === 'skill-catalog')?.content
+  const catalogMessage = decision.kind === 'enter'
+    ? decision.messages.find(message => message.role === 'user' && message.source.kind === 'skill-catalog')
     : undefined
+  // Bundled skills differ by platform (Windows registers the sandbox ACL diagnosis skill), so this
+  // fixture reports only whether it advertised the badge, which is the behavior under test.
+  const catalogSource = catalogMessage?.source
+  const advertisesBadge = catalogSource !== undefined && catalogSource.kind === 'skill-catalog'
+    && catalogSource.entries.some(entry => entry.name === 'dsh-badge')
   const summary = (await ctx.skills.list()).find(skill => skill.name === 'dsh-badge')
   const result = await ctx.tools.execute({
     callId: ToolCallId('dsh-badge-snapshot'),
@@ -58,7 +62,7 @@ try {
     arguments: { name: 'dsh-badge' },
     signal: new AbortController().signal,
   })
-  process.stdout.write(`${JSON.stringify({ catalog: catalog ?? null, summary: summary ?? null, result })}\n`)
+  process.stdout.write(`${JSON.stringify({ advertisesBadge, summary: summary ?? null, result })}\n`)
 } finally {
   await ctx.fiber.dispose()
 }

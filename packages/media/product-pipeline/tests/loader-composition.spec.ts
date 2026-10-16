@@ -241,7 +241,7 @@ describe('product-pipeline Loader composition', () => {
     expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
     expect(paidCalls).toBe(range === 'main-sku' ? 0 : pierre ? 9 : scarf ? 12 : 7)
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
-      range === 'main-sku' ? [] : pierre ? Array.from({ length: 9 }, (_, index) => String(index + 1).padStart(2, '0'))
+      range === 'main-sku' ? [] : pierre ? Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
         : scarf ? Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(2, '0')) : range === undefined
           ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
           : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
@@ -256,10 +256,8 @@ describe('product-pipeline Loader composition', () => {
     if (range !== 'main-sku') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
         .resolves.toMatchObject({ width: 790, height: pierre ? 1116 : scarf ? 1330 : 1243 })
-      if (!pierre) {
-        await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
-          .resolves.toMatchObject({ width: 790, height: scarf ? 1324 : range === undefined ? 610 : 1049 })
-      }
+      await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
+        .resolves.toMatchObject({ width: 790, height: pierre ? 730 : scarf ? 1324 : range === undefined ? 610 : 1049 })
     }
     if (workflowId === 'hat-heart-u-v2') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata())

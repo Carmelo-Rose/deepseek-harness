@@ -26,15 +26,17 @@ describe('dsh badge assembled snapshot', () => {
       tsconfigPath,
     })
     const disabledSnapshot: unknown = JSON.parse(disabled.stdout)
-    const enabledSnapshot: unknown = JSON.parse(
-      enabled.stdout.replaceAll(badgeAssetsPath, '{{badgeAssetsPath}}'),
-    )
+    // The fixture prints this directory inside JSON, so Windows backslashes arrive doubled there.
+    const jsonEscapedAssetsPath = badgeAssetsPath.replaceAll('\\', '\\\\')
+    const enabledSnapshot: unknown = JSON.parse(enabled.stdout
+      .replaceAll(jsonEscapedAssetsPath, '{{badgeAssetsPath}}')
+      .replaceAll(badgeAssetsPath, '{{badgeAssetsPath}}'))
 
     expect(disabled.stderr).toBe('')
     expect(enabled.stderr).toBe('')
     expect(disabledSnapshot).toMatchInlineSnapshot(`
       {
-        "catalog": null,
+        "advertisesBadge": false,
         "result": {
           "content": [
             {
@@ -52,21 +54,7 @@ describe('dsh badge assembled snapshot', () => {
     `)
     expect(enabledSnapshot).toMatchInlineSnapshot(`
       {
-        "catalog": [
-          {
-            "text": "<system-reminder>
-      A skill is a reusable set of task-specific instructions. The following skills are available in this session:
-
-      <available_skills>
-      - \`dsh-badge\`: Add the official “powered by dsh” badge to documents, pull requests, merge requests, and other content produced with DeepSeek Harness. Use whenever creating a pull request or merge request. Also use when the user asks for a dsh badge, powered-by-dsh attribution, or a reusable dsh badge asset or snippet.
-      </available_skills>
-
-      If the user names a skill, or the task clearly matches a skill's description, call the \`skill\` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.
-      A user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the \`skill\` tool again for that skill.
-      </system-reminder>",
-            "type": "text",
-          },
-        ],
+        "advertisesBadge": true,
         "result": {
           "content": [
             {

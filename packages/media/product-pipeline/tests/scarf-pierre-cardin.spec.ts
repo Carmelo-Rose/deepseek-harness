@@ -55,12 +55,12 @@ it('keeps nine workbook poses, source wording and marks in fixed presentation', 
   expect(source.pages.flatMap(page => page.layers)).toHaveLength(19)
   expect(template.supportedRanges).toEqual(['images'])
   expect(template.promptProductFacts).toBe(true)
-  expect(template.detail?.parameterPage).toBeUndefined()
+  expect(template.detail?.parameterPage).toEqual({ alwaysPresent: true })
   expect(activeTemplateSlots(template, undefined)).toEqual(
-    pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']),
+    [...pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']), ['10', 790, 730, 'parameters']],
   )
   expect(activeTemplateSlots(template, { code: '123', brand: 'baoluo', name: '围巾',
-    material: '商品材质', size: '商品尺寸' })).toHaveLength(9)
+    material: '商品材质', size: '商品尺寸' })).toHaveLength(10)
   for (const [index, [slot, imageCell, promptCell, lowerPart, upperPart, height, hash]] of pages.entries()) {
     const page = source.pages[index]!
     expect([page.slot, page.imageCell, page.promptCell, page.layers.length]).toEqual([slot, imageCell, promptCell, 2])
