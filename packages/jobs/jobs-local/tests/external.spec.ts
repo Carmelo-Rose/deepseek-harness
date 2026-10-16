@@ -17,7 +17,7 @@ async function setup(maxConcurrentJobsPerOwner?: number) {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(LocalJobRegistry, { maxConcurrentJobsPerOwner })
+  await ctx.plugin(LocalJobRegistry, maxConcurrentJobsPerOwner === undefined ? {} : { maxConcurrentJobsPerOwner })
   ctx.jobs.attachController('durable-test')
   return ctx
 }

@@ -112,7 +112,7 @@ describe('cloud product REAL Loader composition', () => {
     expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toContain('主图已完成')
     const domain = ctx.storageDomain.get('product_jobs')
     if (domain === undefined) throw new Error('expected product job domain')
-    expect(domain.table('jobs').get(JobId(value.jobId))?.read).toBe(true)
+    expect(productJobRecordSchema.parse(domain.table('jobs').get(JobId(value.jobId))).read).toBe(true)
     await ctx.fiber.dispose()
     const restored = await f.boot()
     const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
