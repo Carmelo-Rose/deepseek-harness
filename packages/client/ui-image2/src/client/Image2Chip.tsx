@@ -7,7 +7,7 @@ import {
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { Image2Effort, Image2HdSize, Image2ModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2Effort, Image2HdSize, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
@@ -65,6 +65,7 @@ export interface Image2ChipInjected {
     imageIds: readonly DraftAttachmentId[]
     model: Image2ModeState['model']
     includeReferenceModels: boolean
+    referenceModels: readonly Image2ReferenceModelChoice[] | null
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
     baseImages?: readonly EncodedImageAttachment[]
@@ -107,6 +108,7 @@ type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants'
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
+const REFERENCE_MODEL_PREFIX = 'reference-model:'
 
 /**
  * The Image2 composer tool chip. Idle it is one segment naming the mode;
@@ -129,6 +131,7 @@ export function Image2Chip({
   const model = image2SelectionForNewRun(storedModel)
   const vendorStatus = useModelStatus(snapshot => snapshot)
   const storedIncludeReferenceModels = useStore(s => s.includeReferenceModels)
+  const storedReferenceModels = useStore(s => s.referenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const edgeMode = useStore(s => s.edgeMode)
@@ -137,11 +140,19 @@ export function Image2Chip({
   // Permitted option sets for this account. Absent projection = unrestricted,
   // so a composition without an entitlement policy renders every menu whole.
   const entitlements = image2EntitlementsOf(useProjection('entitlements'))
-  const referenceCount = image2PermittedReferenceChoices(model.model, entitlements).length
+  const availableReferences = image2PermittedReferenceChoices(model.model, entitlements)
+  const selectedReferences = availableReferences.filter(choice => storedReferenceModels === null || storedReferenceModels.includes(choice))
+  const referenceCount = selectedReferences.length
   const includeReferenceModels = storedIncludeReferenceModels && referenceCount > 0
   useEffect(() => {
-    if (storedIncludeReferenceModels && referenceCount === 0) actions.setIncludeReferenceModels(false)
-  }, [storedIncludeReferenceModels, referenceCount, actions])
+    if (storedIncludeReferenceModels && availableReferences.length === 0) actions.setIncludeReferenceModels(false)
+    if (storedReferenceModels !== null) {
+      const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice)
+        && choice !== 'nano-banana-2'
+        && (choice !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
+      if (allowed.length !== storedReferenceModels.length) actions.setReferenceModels(allowed)
+    }
+  }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
   // A stored selection can outlive the entitlement that allowed it — a
   // downgraded account still has last week's model in local storage — so the
   // store is clamped rather than trusted. Clamping here and not in the store
@@ -178,10 +189,10 @@ export function Image2Chip({
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
-  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
+  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
     & { active: boolean; template: Image2TemplateCard | undefined }
-  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode })
-  stateRef.current = { active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode }
+  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode })
+  stateRef.current = { active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode }
   const structured = template?.structuredMode !== undefined
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
@@ -267,6 +278,7 @@ export function Image2Chip({
           imageIds: requestImageIds,
           model: state.model,
           includeReferenceModels: state.includeReferenceModels,
+          referenceModels: state.referenceModels,
           aspectRatio: state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
           ...edgeMasters !== undefined
@@ -370,6 +382,7 @@ export function Image2Chip({
           selectedIds={[
             ...(model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]),
             ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
+            ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
           ]}
           items={entitlements.models.map(choice => ({
             id: choice,
@@ -396,15 +409,34 @@ export function Image2Chip({
               })),
             } : {}),
           }))}
-          footer={referenceCount > 0 ? [
+          footer={availableReferences.length > 0 ? [
             {
               id: INCLUDE_REFERENCE_MODELS_ID,
               label: t('control.referenceModels', { count: referenceCount }),
+              submenu: availableReferences.map(choice => ({
+                id: `${REFERENCE_MODEL_PREFIX}${choice}`,
+                label: t(`referenceModels.model.${choice}`),
+              })),
+              selectableWithSubmenu: true,
             },
           ] : []}
           onSelect={(id) => {
             if (id === INCLUDE_REFERENCE_MODELS_ID) {
               actions.setIncludeReferenceModels(referenceCount > 0 && !includeReferenceModels)
+              return
+            }
+            if (id.startsWith(REFERENCE_MODEL_PREFIX)) {
+              const choice = id.slice(REFERENCE_MODEL_PREFIX.length) as Image2ReferenceModelChoice
+              if (!availableReferences.includes(choice)) return
+              // Null means the checks visible for this primary. Removing the last
+              // of those keeps ids saved for other primaries. An empty list is
+              // the explicit no-reference selection and turns the toggle off.
+              const current = storedReferenceModels ?? availableReferences
+              const next = current.includes(choice)
+                ? current.filter(candidate => candidate !== choice)
+                : [...current, choice]
+              actions.setReferenceModels(next)
+              if (next.length === 0) actions.setIncludeReferenceModels(false)
               return
             }
             const sep = id.indexOf(':')

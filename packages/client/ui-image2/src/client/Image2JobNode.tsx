@@ -131,7 +131,7 @@ export function Image2JobNode({
       // Keep the card compact for a lone primary tile; once reference models
       // join, unlock the full 960px width so their 4-column row can match the
       // main gallery instead of sitting in a 560px strip with empty space.
-      data-single={(variants === 1 && snapshot.referenceModels === undefined) || undefined}
+      data-single={(variants === 1 && !snapshot.referenceModels?.length) || undefined}
       data-image2-job={jobId}
       data-state={reading}
     >
@@ -198,7 +198,7 @@ export function Image2JobNode({
         />
       )}
       {actionError !== null && <p className={jobCss.error} role="alert">{actionError}</p>}
-      {snapshot.referenceModels !== undefined && (
+      {snapshot.referenceModels !== undefined && snapshot.referenceModels.length > 0 && (
         <ReferenceModelResults
           models={snapshot.referenceModels}
           loadImage={loadImage}

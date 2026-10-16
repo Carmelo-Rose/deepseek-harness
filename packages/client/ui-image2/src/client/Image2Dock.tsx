@@ -159,6 +159,7 @@ export function Image2Dock({
       templateId: null,
       model: item.model,
       includeReferenceModels: item.includeReferenceModels === true,
+      referenceModels: item.referenceModels ?? null,
       aspectRatio: item.aspectRatio,
       variants: item.variants,
     })

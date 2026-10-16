@@ -111,6 +111,22 @@ afterEach(async () => {
 })
 
 describe('generate admission', () => {
+  it('omits disallowed references before opening results while retaining allowed references', async () => {
+    const ctx = await mount({ allow: {
+      'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'],
+      'image2.hdSize': ['4K'],
+    } })
+    const session = ctx.sessions.create(SessionId('e-reference-subset'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      includeReferenceModels: true,
+      referenceModels: ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2.1'],
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual(['gpt-image-2'])
+  })
+
   it('refuses a model this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
     const session = ctx.sessions.create(SessionId('e-model'))
@@ -294,7 +310,7 @@ describe('retrySlot is not a bypass', () => {
 })
 
 describe('reference-model entitlement and usage', () => {
-  it('rejects every unauthorized reference call even when a direct caller opts in', async () => {
+  it('omits every unauthorized reference call even when a direct caller opts in', async () => {
     const ctx = await mount({ allow: { 'image2.referenceModel': [] } })
     const session = ctx.sessions.create(SessionId('e-reference-all-denied'))
     const result = await ctx.image2.generate({
@@ -304,14 +320,14 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(1)
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('failed'))
+    expect(result.value.snapshot.referenceModels).toEqual([])
     const vendorRequests = vi.mocked(fetch).mock.calls
       .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
     expect(vendorRequests).toHaveLength(1)
     expect(vendorRequests[0]?.[1]?.body).toEqual(expect.stringContaining('"model":"gpt-image-2.5"'))
   })
 
-  it('denies the swapped GPT Image 2.5 reference without substituting the primary model', async () => {
+  it('omits unauthorized swapped references without substituting the primary model', async () => {
     const ctx = await mount({
       allow: { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] },
     })
@@ -328,10 +344,8 @@ describe('reference-model entitlement and usage', () => {
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(1)
     expect(result.value.snapshot.referenceModels?.map(item => [item.model, item.status])).toEqual([
-      ['gpt-image-2.5', 'failed'],
       ['nano-banana-fast', 'succeeded'],
       ['nano-banana-2-lite', 'succeeded'],
-      ['nano-banana-2.1', 'failed'],
     ])
   })
 
@@ -373,12 +387,12 @@ describe('reference-model entitlement and usage', () => {
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
   })
 
-  it('skips only reference models whose model or 4K balance is unavailable', async () => {
+  it('omits unauthorized references and fails authorized references with exhausted 2K quota', async () => {
     const ctx = await mount({
       allow: {
-        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2'],
+        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1'],
       },
-      dailyLimits: { 'image2.hdSize': { '4K': 0 } },
+      dailyLimits: { 'image2.hdSize': { '2K': 0, '4K': 0 } },
     })
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
@@ -397,17 +411,18 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
-      'succeeded', 'failed', 'succeeded', 'failed',
+    expect(result.value.snapshot.referenceModels?.map(item => [item.model, item.status])).toEqual([
+      ['gpt-image-2', 'succeeded'],
+      ['nano-banana-2-lite', 'succeeded'],
+      ['nano-banana-2.1', 'failed'],
     ])
     expect(bodies.map(body => body.model).sort()).toEqual([
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
     ].sort())
-    expect(result.value.snapshot.referenceModels?.[1]?.error).toMatch(/not available/u)
-    expect(result.value.snapshot.referenceModels?.[3]).toMatchObject({
+    expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
       model: 'nano-banana-2.1', status: 'failed',
     })
-    expect(result.value.snapshot.referenceModels?.[3]?.error).toMatch(/not available/u)
+    expect(result.value.snapshot.referenceModels?.[2]?.error).toMatch(/2K 每天 0 张/u)
   })
 
   it('charges a legacy Nano Banana 2.1 standard request as HD 2K', async () => {

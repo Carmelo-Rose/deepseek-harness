@@ -26,6 +26,9 @@ function data(snapshot, primary) {
       ? { modelV2: { model: primary, quality: 'standard' } }
       : { model: { model: primary, quality: 'standard' } }),
     includeReferenceModels: true,
+    ...(primary === 'gpt-image-2' ? {
+      referenceModels: ['gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1'],
+    } : {}),
     aspectRatio: '16:9',
     variants: 2,
     snapshot: {
