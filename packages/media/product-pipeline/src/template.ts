@@ -21,6 +21,7 @@ const photoSchema = z.object({
   left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
   width: z.number().int().positive(), height: z.number().int().positive(),
   background: z.string().regex(/^#[\da-f]{6}$/iu),
+  fit: z.enum(['contain', 'cover']).optional(),
   overlay: fileName.optional(),
 })
 const modelSlotSchema = z.object({
