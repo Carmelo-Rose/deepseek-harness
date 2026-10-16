@@ -24,7 +24,8 @@ it('adds the business skin-texture wording only to packaged person photographs',
     const template = await loadProductTemplate(join(templates, entry.name))
     const portraits = entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
       : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
-        : ['01', '04', '05', '08', '09', '10']
+        : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
+          : ['01', '04', '05', '08', '09', '10']
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -56,16 +57,22 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'scarf-new-model-v1': [12, 1],
     'scarf-sweet-model-v1': [12, 1],
     'scarf-universal-v1': [9, 1],
+    'scarf-pierre-cardin-v1': [9, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
     .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
-      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾']])
+      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
+      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual([choice.workflowId === 'scarf-universal-v1' ? 'universal' : 'shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'])
+    const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
+      : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin' : 'shomarne'
+    const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
+      : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
+    expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
