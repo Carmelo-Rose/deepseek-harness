@@ -65,10 +65,12 @@ it('reserves all five parameter rows for a retained card, including missing valu
     .toEqual({ ok: false, field: 'material' })
 })
 
-it('changes only the five value regions over the original scarf parameter artwork', async () => {
+for (const [name, expectedFile] of [['scarf-universal-v1', 'scarf-parameter-artwork.expected.json'],
+  ['scarf-pierre-cardin-v1', 'scarf-pierre-cardin-parameter-artwork.expected.json']] as const) {
+it(`changes only the five value regions over the original ${name} parameter artwork`, async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-parameter-artwork-'))
   roots.push(root)
-  const templateRoot = fileURLToPath(new URL('../templates/scarf-universal-v1/', import.meta.url))
+  const templateRoot = fileURLToPath(new URL(`../templates/${name}/`, import.meta.url))
   const template = await loadProductTemplate(templateRoot)
   const artwork = template.detail!.parameterPage!.artwork!
   const background = await readFile(join(templateRoot, artwork.asset))
@@ -100,7 +102,7 @@ it('changes only the five value regions over the original scarf parameter artwor
     snapshot[name] = createHash('sha256').update(pixels).digest('hex')
   }
   expect(`${JSON.stringify(snapshot, null, 2)}\n`)
-    .toBe(await readFile(new URL('expected/scarf-parameter-artwork.expected.json', import.meta.url), 'utf8'))
+    .toBe(await readFile(new URL(`expected/${expectedFile}`, import.meta.url), 'utf8'))
   await renderParameterPage(EMPTY_PRODUCT_PARAMETERS, 790, 730, output, true, { background, layout: artwork.layout })
   const blank = await sharp(output).extract({ left: 470, top: 245, width: 240, height: 215 }).raw().toBuffer()
   expect([...blank].every(channel => channel > 235)).toBe(true)
@@ -112,3 +114,4 @@ it('changes only the five value regions over the original scarf parameter artwor
       .rejects.toThrow('code exceeds page capacity')
   }
 })
+}

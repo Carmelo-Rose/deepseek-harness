@@ -55,7 +55,8 @@ it('keeps nine workbook poses, source wording and marks in fixed presentation', 
   expect(source.pages.flatMap(page => page.layers)).toHaveLength(19)
   expect(template.supportedRanges).toEqual(['images'])
   expect(template.promptProductFacts).toBe(true)
-  expect(template.detail?.parameterPage).toEqual({ alwaysPresent: true })
+  expect(template.detail?.parameterPage).toEqual({ alwaysPresent: true, artwork: { asset: 'parameter-10.png',
+    layout: { left: 470, top: 245, width: 240, rowHeight: 43, fontSize: 28 } } })
   expect(activeTemplateSlots(template, undefined)).toEqual(
     [...pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']), ['10', 790, 730, 'parameters']],
   )
@@ -253,13 +254,14 @@ it('renders all nine photographs with distributed portraits and hero details', a
   }
 })
 
-it('keeps the parameter card with five blank rows when facts are absent', () => {
-  const layout = layoutProductParameters(EMPTY_PRODUCT_PARAMETERS, 790, 730, true)
+it('keeps the parameter card with five blank rows at the artwork value column when facts are absent', async () => {
+  const artwork = (await loadProductTemplate(root)).detail!.parameterPage!.artwork!
+  const layout = layoutProductParameters(EMPTY_PRODUCT_PARAMETERS, 790, 730, true, artwork.layout)
   expect(layout).toEqual({ ok: true, rows: [
-    { field: 'code', lines: [''], baseline: 162 },
-    { field: 'brand', lines: [''], baseline: 206 },
-    { field: 'name', lines: [''], baseline: 250 },
-    { field: 'material', lines: [''], baseline: 294 },
-    { field: 'size', lines: [''], baseline: 338 },
+    { field: 'code', lines: [''], baseline: 273 },
+    { field: 'brand', lines: [''], baseline: 316 },
+    { field: 'name', lines: [''], baseline: 359 },
+    { field: 'material', lines: [''], baseline: 402 },
+    { field: 'size', lines: [''], baseline: 445 },
   ] })
 })
