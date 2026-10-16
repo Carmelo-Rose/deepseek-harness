@@ -43,17 +43,17 @@ async function uploadHarness(origin?: 'subagent'): Promise<{
   })
   const inbox = createInboxStub()
   const followup = vi.fn()
-  const agent = {
+  const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'steer' | 'wakePending' | 'followup' | 'cancel'> = {
     id: session.id,
     session,
     inbox,
     status: 'idle',
-    ctx: undefined,
     steer: vi.fn(),
     wakePending: () => {},
     followup,
     cancel: vi.fn(),
-  } as unknown as Agent
+  }
+  const agent = fixture as Agent
   ;(agent as { ctx: Context }).ctx = createScope(ctx, agent).ctx
   const disposeAgent = await ctx.agents.register(agent)
   expect(scopeOf(agent.ctx)).toBe(agent)
