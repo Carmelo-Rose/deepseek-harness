@@ -69,3 +69,30 @@ it('prefills labeled workbook values but submits the edited form and all five ch
     confirmed: { pageCount: true, order: true, dimensions: true, textAndLogo: true, replacementRegions: true },
   })) })
 })
+
+it('shows durable paid usage and recovery after a model request fails', async () => {
+  const ready = { ...readyDraft(), status: 'review' as const, confirmedAt: 2,
+    pages: readyDraft().pages.map(page => ({ ...page, maskReady: true })) }
+  const interrupted: TemplateDraft = { ...ready, status: 'interrupted', paidSubmissions: 1, revision: 2 }
+  let current: TemplateDraft = ready
+  const list = vi.fn<TemplateAuthoringApi['list']>(async () => [current])
+  const preview = vi.fn<TemplateAuthoringApi['preview']>(async () => {
+    current = interrupted
+    throw new Error('图片生成任务超时')
+  })
+  const api: TemplateAuthoringApi = { list, preview, create: async () => ready,
+    update: async () => ready, submit: async () => ready, resume: async () => ready }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  render(<TemplateAuthoringPage api={api} capability={{ assetRoute: 'api/product-pipeline/template-asset',
+    paidLimit: 18, maxAssetBytes: 25 * 1024 * 1024, paidEnabled: true }}
+  templates={[]} onClose={() => undefined} panelRef={{ current: null }} t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: /人工确认名 · 待审核/u }))
+  fireEvent.click(screen.getByRole('button', { name: '生成本页真实样张' }))
+  await waitFor(() => {
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('图片生成任务超时')).toBeTruthy()
+    expect(screen.getByText(/已用付费预览 1\/18/u)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '恢复中断草稿' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成本页真实样张' }).disabled).toBe(true)
+  })
+})

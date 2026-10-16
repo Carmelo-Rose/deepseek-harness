@@ -125,7 +125,15 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
       setDrafts(rows => [next, ...rows.filter(row => row.id !== next.id)])
       succeeded = next
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      const message = reason instanceof Error ? reason.message : String(reason)
+      try {
+        const latest = await api.list()
+        setDrafts(latest)
+        if (draft !== null) setDraft(latest.find(row => row.id === draft.id) ?? null)
+        setError(message)
+      } catch {
+        setError(`${message} ${t('authoring.reloadRequired')}`)
+      }
     } finally { setBusy(false) }
     if (succeeded !== undefined) onSuccess?.(succeeded)
   }
@@ -397,7 +405,7 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
                 {draft.status === 'interrupted' && <Button size="sm" variant="outline" disabled={busy}
                   onClick={() => { void run(() => api.resume({ id: draft.id })) }}>{t('authoring.resume')}</Button>}
                 <Button size="sm" variant="outline" disabled={busy || !capability.paidEnabled
-                  || draft.status === 'published' || !draft.sampleReady
+                  || (draft.status !== 'editing' && draft.status !== 'review') || !draft.sampleReady
                   || draft.confirmedAt === undefined || draft.pages.some(item => !item.maskReady)
                   || draft.paidSubmissions >= draft.paidLimit}
                 onClick={() => { void run(() => api.preview({ id: draft.id, slot })) }}>{t('authoring.generate')}</Button>
