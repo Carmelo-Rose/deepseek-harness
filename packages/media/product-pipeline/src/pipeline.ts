@@ -7,7 +7,7 @@ import { mkdir, rm, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { ImageByteStore, ImageSlotVendor } from './images.ts'
-import { runImagesBranch, activeTemplateSlots } from './images.ts'
+import { runImagesBranch, activeTemplateSlots, detailImageExtension } from './images.ts'
 import { openDetailPublication } from './detail-publication.ts'
 import type { ProductPipelineRange, ProductParameters } from './types.ts'
 import type { FailedModelSlot, ImageSlotRecord } from './images.ts'
@@ -330,6 +330,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             : await openDetailPublication({
               destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
               baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
+              extension: detailImageExtension(template),
               identitySources: Object.fromEntries(Object.entries(template.modelSlots).flatMap(([id, slot]) =>
                 slot.identityFrom === undefined ? [] : [[id, slot.identityFrom]])),
               ...(onlySlots === undefined ? {} : { onlySlots }),
@@ -359,7 +360,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             await run.assertSourceVersion?.()
             if (await publication.publish(slots)) {
               recoveryRoot = undefined
-              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`))
+              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`))
             }
           } else if (detailFolder !== undefined && slots.length > 0) {
             await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
@@ -367,9 +368,9 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               await publishNamedFiles(
                 path.join(run.stagingRoot, 'images'),
                 path.join(detailFolder, 'images'),
-                new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`)),
+                new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`)),
               )
-              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}.jpg`))
+              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`))
             })
           }
         },

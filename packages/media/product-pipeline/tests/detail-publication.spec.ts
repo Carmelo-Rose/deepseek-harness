@@ -93,3 +93,18 @@ it('retains completed images when the destination volume cannot publish', async 
   expect(await recovered.publish(records)).toBe(true)
   expect(await readdir(join(input.destination, 'images'))).not.toContain('obsolete.jpg')
 })
+
+it('recovers and publishes lossless managed pages by their PNG filenames', async () => {
+  const input = { ...await setup(), extension: '.png' as const }
+  const publication = await openDetailPublication(input)
+  const bytes = Buffer.from('png-page-fixture')
+  await writeFile(join(publication.root, 'images', 'cap_01.png'), bytes)
+  const record = { slot: '01', attempts: 1, qa: 'passed', sha256: createHash('sha256').update(bytes).digest('hex') }
+  await publication.save(record)
+  expect((await openDetailPublication(input)).completed).toEqual([record])
+  await writeFile(join(publication.root, 'images', 'cap_02.png'), bytes)
+  const second = { ...record, slot: '02' }
+  await publication.save(second)
+  expect(await publication.publish([record, second])).toBe(true)
+  expect((await readdir(join(input.destination, 'images'))).sort()).toEqual(['.dsh-template.json', 'cap_01.png', 'cap_02.png'])
+})

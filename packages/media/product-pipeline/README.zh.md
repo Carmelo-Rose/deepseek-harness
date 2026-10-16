@@ -15,6 +15,7 @@ kind: "package-reference"
 ## 目录
 
 - [服务](#service)
+- [固定母版详情模板创建](#fixed-master-template-authoring)
 - [配置](#config)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
@@ -35,7 +36,16 @@ kind: "package-reference"
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
 | `discardUpload(request)` | 删除未完成的批次；`原图/` 保持原样。 |
 
-Host 带 Connection 时，内核还挂载两条鉴权路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+<a id="fixed-master-template-authoring"></a>
+## 固定母版详情模板创建
+
+配置私有持久目录 `templateDraftsDir` 与可写的持久模板目录 `templatesDir` 后，商品套图显示「创建模板」页面。若需继续使用内置模板，首次部署时把完整模板目录复制到 `templatesDir`；草稿目录与正式目录必须分开，两个目录只能由一个 Host 实例写入。`templatePreviewPaidLimit` 默认每份草稿最多提交 18 次真实生图；修改部署配置也会改变现有草稿显示与执行的上限。`templateAssetMaxBytes` 默认每个上传文件上限 25 MiB。`templateReviewerTokenEnv` 指向内部审核密钥的环境变量，默认是 `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN`；开启创建能力但未配置密钥时，插件加载会失败。
+
+业务表单记录 01–99 页的顺序、尺寸、固定文字与 logo 矩形及取景要求。可选 XLSX 工作簿只提供带标签的预填建议与可核对的提取行，提交依据始终是表单。上传每页原图和示例商品实拍后，业务确认页数、顺序、尺寸、固定内容及替换区域。内部人员修正每页建议蒙版，并放大检查真实样张。每次付费预览在联系 `gpt-image-2` 前先占用一次额度；结果未知也计入额度，重试需要显式操作。围法、边缘、文字、logo 和宣传内容五项均通过后，该页才能验收；任一页不合格会阻止上架。
+
+草稿放在 `templatesDir` 之外。上架时校验模板素材哈希及样张蒙版外固定像素，安装新的不可变 `managed-*` 目录，并原子更新 `.managed-active.json`。货架只显示当前生效版本；保留的旧版本仍可由运行中任务按 `workflowId` 加载，也可回退。自助创建的页面以 PNG 交付，并在正式合成后再次核对固定叠图像素；已有 JPEG 模板沿用原格式。新版本无需改动产品代码或重新构建。更换模型或提示词后，应重新制作样张并完成整套视觉验收。内部流程见[创建模板 skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md)。
+
+Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。开启模板创建后，`/api/product-pipeline/template-asset` 读取私有草稿图、接收素材上传及审核决定；审核动作需在请求头提供审核密钥。路由错误只给出校验原因，不暴露 Host 路径。
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2.5`）请求一张标准 1:1 图，保存为 800×800 PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
@@ -61,7 +71,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。`--hash` 拒绝带 CRLF 换行的 `template.json`：Git 以 LF 提交该文件，CRLF 字节的摘要在记录它的同一个提交里就已经失效。
 
-显式 `images` 或 `all` 在付费详情关闭时拒绝。包含详情的范围校验模板支持；仅主图／SKU 不需要详情模板。范围与重试字段冲突时拒绝。详情恢复在 `<商品>/.dsh-images/<workflowId>` 保留已验证 JPEG，全部请求页面齐全后才替换 `images/`；失败保留上一套。每个详情页最多三次尝试。原图、参数或模板变化时要求完整详情生成。恢复路径仅对 Host 可见。
+显式 `images` 或 `all` 在付费详情关闭时拒绝。包含详情的范围校验模板支持；仅主图／SKU 不需要详情模板。范围与重试字段冲突时拒绝。详情恢复在 `<商品>/.dsh-images/<workflowId>` 保留已验证 JPEG 或自助模板 PNG，全部请求页面齐全后才替换 `images/`；失败保留上一套。每个详情页最多三次尝试。原图、参数或模板变化时要求完整详情生成。恢复路径仅对 Host 可见。
 
 付费页可声明 `master: { asset, role }`：`pose` 提供褶皱与场景，`person` 还要求保留参考人物与服装。母版排在商品参考图之前，商品外观只以商品参考图为准。`color: hero` 固定使用首个商品配色，并把该页排除在其余付费页的配色分配之外。可选的 `photo: { left, top, width, height, background, overlay? }` 将照片完整缩放到页内区域，再叠加与页面等大的版式素材；此模式不裁切生成照片。母版和版式素材都必须列入哈希清单。照片区域越界、母版无法读取或版式尺寸不符时，模板校验失败。固定页仍逐字节复制。
 
@@ -101,12 +111,16 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `gatewayWorkspaceId` | `deepseek-harness` | 每个网关请求随 `x-workbench-workspace-id` 发送的租户 id。 |
 | `gatewayUserId` | `product-pipeline` | 每个网关请求随 `x-workbench-user-id` 发送的租户 id。 |
 | `templatesDir` | 包内 `templates/` | 按 `workflowId` 索引的模板包目录。运行时读该路径，绝不使用 `process.cwd()`。 |
+| `templateDraftsDir` | 省略 | 私有持久草稿目录；要求显式配置可写的 `templatesDir` 和审核密钥。 |
+| `templatePreviewPaidLimit` | `18` | 每份草稿的真实样张提交次数；修改配置后也适用于现有草稿。 |
+| `templateAssetMaxBytes` | `26214400` | 每个原图、蒙版、样品图或工作簿的上传字节上限。 |
+| `templateReviewerTokenEnv` | `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN` | 指向内部审核操作授权密钥的环境变量名。 |
 | `shadowsDir` | 包内 `shadows/hat-ps-shadow-v2.5/` | 钉死的标定阴影包。运行时读该路径，绝不使用 `process.cwd()`。包缺失或哈希不匹配时在首次主图合成失败，随后每帧写入 WhiteField V1 字节并记录 `fallbackReason`。 |
 | `activeFolders` | `4` | 并发商品文件夹数；上限 4。 |
 | `perFolderCutouts` | `6` | 单个文件夹内在飞抠图数；上限 6。 |
 | `globalCutouts` | `12` | 跨文件夹在飞抠图数；上限 12。 |
 | `paidSlotConcurrency` | `8` | 在飞付费槽数；上限 8。 |
-| `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
+| `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，并禁用模板创建样张，适合无 MONO_IMAGE 凭证的运行。 |
 | `testMode` | `false` | 在已解析的输出目录写入 `TEST_RESULT.txt` 并返回成功；不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
 | `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 Ark 视觉分类。 |

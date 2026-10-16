@@ -28,7 +28,7 @@ import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
-import { buildModelPrompt } from './template.ts'
+import { buildModelPrompt, PRODUCT_DETAIL_MODEL } from './template.ts'
 
 /** Maximum product angles, in addition to an optional pose or person reference. */
 const PRODUCT_REFERENCE_COUNT = 3
@@ -73,6 +73,14 @@ export function selectModelSlots(onlySlots: readonly string[] | undefined): Deta
  */
 export function templateSlots(template: ProductTemplate): readonly DetailSlot[] {
   return template.detail?.slots ?? DETAIL_SLOTS
+}
+
+/** File extension selected by the bundle's exact-pixel delivery format.
+ * @param template - loaded detail bundle.
+ * @returns the page file extension.
+ */
+export function detailImageExtension(template: ProductTemplate): '.jpg' | '.png' {
+  return template.detail?.outputFormat === 'png' ? '.png' : '.jpg'
 }
 
 /**
@@ -218,6 +226,7 @@ export async function runImagesBranch(input: {
     return item.skuForeground
   })
   const detailStage = path.join(input.stagingRoot, 'images')
+  const extension = detailImageExtension(input.template)
   await mkdir(detailStage, { recursive: true })
   const records: ImageSlotRecord[] = [...completed.values()]
   const recordSuccess = async (record: ImageSlotRecord): Promise<void> => {
@@ -244,7 +253,7 @@ export async function runImagesBranch(input: {
         const rank = slotColorRank.get(slot[0]) ?? 0
         const color = classification.colors[rank]
         if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
-        const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
+        const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
         if (photograph === undefined) {
           photograph = await requestModelPhotograph({
             template: input.template,
@@ -256,7 +265,7 @@ export async function runImagesBranch(input: {
             attachments: input.attachments,
             masterToOriginal,
             ...(input.parameters === undefined ? {} : { parameters: input.parameters }),
-            ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
+            ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}${extension}`) }),
           })
         }
         const record = await composeModelPhotograph({
@@ -297,7 +306,7 @@ export async function runImagesBranch(input: {
       failedSlots.push({ slot: slot[0], reason: fontStop.message })
       continue
     }
-    const output = path.join(detailStage, `${input.baseName}_${slot[0]}.jpg`)
+    const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
     let lastReason: string | undefined
     let saved = false
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
@@ -337,7 +346,7 @@ export async function runImagesBranch(input: {
   for (const record of records) {
     const slot = allSlots.find(item => item[0] === record.slot)
     if (slot === undefined) continue
-    const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}.jpg`)).metadata()
+    const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}${extension}`)).metadata()
     if (meta.width !== slot[1] || meta.height !== slot[2]) {
       throw new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
     }
@@ -398,7 +407,7 @@ async function requestModelPhotograph(input: {
     aspectRatio: nearestAspectRatio(width, height),
     variants: 1,
     referenceImages: references,
-    model: 'gpt-image-2',
+    model: PRODUCT_DETAIL_MODEL,
   }, { signal: input.signal })
   const snapshot = await run.result
   const slotState = snapshot.slots[0]
@@ -444,8 +453,23 @@ async function composeModelPhotograph(input: {
       }
       overlays.push({ input: overlay, left: 0, top: 0 })
     }
-    const composed = await sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
-      .composite(overlays).jpeg({ quality: 95 }).toBuffer()
+    const image = sharp({ create: { width: input.slot[1], height: input.slot[2], channels: 3, background: photo.background } })
+      .composite(overlays)
+    const composed = input.template.detail?.outputFormat === 'png'
+      ? await image.png().toBuffer() : await image.jpeg({ quality: 95 }).toBuffer()
+    if (input.template.detail?.outputFormat === 'png') {
+      if (photo.overlay === undefined) throw new Error('product-pipeline: lossless page requires a fixed overlay')
+      const fixed = await sharp(path.join(input.templateRoot, photo.overlay)).ensureAlpha().raw().toBuffer()
+      const rendered = await sharp(composed).ensureAlpha().raw().toBuffer()
+      for (let pixel = 0; pixel < input.slot[1] * input.slot[2]; pixel += 1) {
+        const offset = pixel * 4
+        if (fixed[offset + 3] !== 255) continue
+        if (fixed[offset] !== rendered[offset] || fixed[offset + 1] !== rendered[offset + 1]
+          || fixed[offset + 2] !== rendered[offset + 2]) {
+          throw new Error(`product-pipeline: fixed pixels changed on page ${input.slot[0]}`)
+        }
+      }
+    }
     await writeFileAtomic(input.output, composed, { mode: 0o644 })
   }
   let warning: string | undefined

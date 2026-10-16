@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-16-product-set-self-service-fixed-masters.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-16-product-set-self-service-fixed-masters.md
+/agent-note-self-service-fixed-master-product-templates:
+  en: 8d42bb8aa553ad47
+  zh: 38454898543e1878
+/agent-note-self-service-fixed-master-product-templates/problem:
+  en: 5d1afd96d5df92c9
+  zh: af7b229b41e6acb3
+/agent-note-self-service-fixed-master-product-templates/decision:
+  en: 22948779d19cc969
+  zh: 5ce5f7b4e056a742
+/agent-note-self-service-fixed-master-product-templates/alternatives-considered:
+  en: 54b092962c1bc13e
+  zh: b475f7670913a877
+/agent-note-self-service-fixed-master-product-templates/consequences:
+  en: db3addf5b4805a5a
+  zh: d261e0895112f616

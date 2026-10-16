@@ -26,6 +26,7 @@ import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
 import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
 import { ProductUploadForm, type ProductUploadFormProps } from './ProductUploadForm.tsx'
+import { TemplateAuthoringPage, type TemplateAuthoringApi } from './TemplateAuthoringPage.tsx'
 import css from './ProductPipelinePanel.module.css'
 
 /** The three choices the panel edits and the chip confirms as one. */
@@ -105,6 +106,7 @@ export interface ProductPipelinePanelProps {
   downloadRoute: string | null
   /** Current main renderer/model and delivery configuration; null before a successful fetch. */
   capabilities: ProductPipelineCapabilities | null
+  templateAuthoring?: TemplateAuthoringApi
   /** Whether the Host configuration read failed and can be retried. */
   capabilitiesError: boolean
   onRetryCapabilities: () => void
@@ -132,7 +134,7 @@ export function ProductPipelinePanel({
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
-  capabilities, capabilitiesError, onRetryCapabilities,
+  capabilities, capabilitiesError, onRetryCapabilities, templateAuthoring,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   // An upload in flight holds the panel open: dismissing it would hide the
@@ -140,6 +142,7 @@ export function ProductPipelinePanel({
   const [uploadBusy, setUploadBusy] = useState(false)
   const [parameterDraft, setParameterDraft] = useState<ProductParametersDraft | null>(null)
   const [view, setView] = useState<'settings' | 'parameters'>('settings')
+  const [authoringOpen, setAuthoringOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [path, setPath] = useState(selection.relativePath)
@@ -235,7 +238,7 @@ export function ProductPipelinePanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || enlarged !== null || saving || uploadBusy) return
+      if (event.key !== 'Escape' || enlarged !== null || saving || uploadBusy || authoringOpen) return
       if (replaceOpen) {
         setReplaceOpen(false)
         return
@@ -244,13 +247,14 @@ export function ProductPipelinePanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [enlarged, onDismiss, replaceOpen, saving, uploadBusy])
+  }, [authoringOpen, enlarged, onDismiss, replaceOpen, saving, uploadBusy])
 
   // An outside press dismisses, and a preview opened on top of the panel is
   // not "outside": while the lightbox is up the guard steps aside so clicking
   // the enlarged image does not tear the panel down behind it. The chip counts
   // as inside too — pressing it toggles the panel rather than dismissing it.
-  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving && !uploadBusy, () => { onDismiss(false) }, anchorRef)
+  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving && !uploadBusy && !authoringOpen,
+    () => { onDismiss(false) }, anchorRef)
 
   const filtered = useMemo(() => {
     if (candidates === null) return null
@@ -460,6 +464,11 @@ export function ProductPipelinePanel({
     </>
   })()
 
+  if (authoringOpen && templateAuthoring !== undefined
+    && capabilities?.templateAuthoring !== null && capabilities?.templateAuthoring !== undefined) {
+    return <TemplateAuthoringPage api={templateAuthoring} capability={capabilities.templateAuthoring} templates={templates ?? []}
+      onClose={() => { setAuthoringOpen(false); onRefreshTemplates() }} panelRef={panelRef} t={t} />
+  }
   return (
     <div
       ref={panelRef}
@@ -614,6 +623,12 @@ export function ProductPipelinePanel({
               <section className={css.section}>
                 <div className={css.sectionHead}>
                   <span className={css.sectionTitle}>{t('panel.section.template')}</span>
+                  {templateAuthoring !== undefined && capabilities?.templateAuthoring !== null
+                    && capabilities?.templateAuthoring !== undefined && (
+                    <Button size="sm" variant="outline" onClick={() => { setAuthoringOpen(true) }}>
+                      {t('authoring.open')}
+                    </Button>
+                  )}
                   {needsTemplate && (
                     <button
                       type="button"

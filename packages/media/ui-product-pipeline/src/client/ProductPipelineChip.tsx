@@ -16,6 +16,7 @@ import {
   rangeNeedsTemplate,
 } from './ProductPipelinePanel.tsx'
 import type { ProductUploadFormProps } from './ProductUploadForm.tsx'
+import type { TemplateAuthoringApi } from './TemplateAuthoringPage.tsx'
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
 
@@ -38,6 +39,8 @@ export interface ProductPipelineCandidateListing {
   capabilities: () => Promise<ProductPipelineCapabilities>
   /** Post and commit one batch of originals; resolves the product path. */
   uploadOriginals: ProductUploadFormProps['onUpload']
+  /** Private template drafts and paid sample generation. */
+  templateAuthoring?: TemplateAuthoringApi
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -80,6 +83,7 @@ function failureMessage(reason: unknown): string {
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  templateAuthoring,
   setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -128,9 +132,10 @@ export function ProductPipelineChip({
   // trigger for another network round-trip.
   const listing = useRef({
     getCachedCandidates, listCandidates, listTemplates, parameterHistory,
-    saveParameters, capabilities, uploadOriginals,
+    saveParameters, capabilities, uploadOriginals, templateAuthoring,
   })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals }
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters,
+    capabilities, uploadOriginals, templateAuthoring }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -360,6 +365,7 @@ export function ProductPipelineChip({
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
           capabilities={hostCapabilities}
+          {...templateAuthoring === undefined ? {} : { templateAuthoring }}
           capabilitiesError={capabilitiesError}
           onRetryCapabilities={() => { setCapabilitiesRequest(current => current + 1) }}
           selection={{ relativePath: selectedPath, range, workflowId, mainBackend, parameterPageEnabled }}

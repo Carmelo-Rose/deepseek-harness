@@ -10,6 +10,8 @@
 
 商品套图的 `ProductParameters` 用编号、品牌、名称、材质和尺寸五个字符串保存用户确认的事实。生成请求及 `productPipeline/job-*` 记录携带本次快照，历史由商品套图的 storage-domain 保存；读取和确认保存通过该服务的 Remote 接口完成，生图不自动消费最新历史。空白字段省略对应图片行，全部为空时省略帽子 V2 参数页。
 
+[`CreateTemplateDraft`](../../packages/media/product-pipeline/src/template-authoring.ts) 固定私有详情模板的页数、货架标签和可选前版本。`UpdateTemplateDraft` 通过预期修订号替换逐页取景说明及固定文字／logo 矩形。`SubmitTemplateDraft` 记录业务在内部审核前对页数、顺序、尺寸、固定内容和替换区域的核对。`TemplateDraft` 暴露逐页素材和审核状态、付费预览上限与已用次数，以及创建时分配的不可变 `workflowId`。蒙版修正和逐页审核需要部署审核密钥；只有全部验收的草稿进入正式货架。存储和发布细节由[商品套图包](../../packages/media/product-pipeline/README.zh.md)负责。
+
 ## 公开类型
 
 [`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) 描述可选的 Host 级供应商维护观察、有效性和每日计划；[`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) 描述一条实际图片模型线路。Image2 的 `modelStatus()` 返回此观察，未挂载监控时返回 `null`。[监控包](../../packages/media/grsai-model-status/README.zh.md)拥有调度与生成准入。
@@ -388,6 +390,42 @@ downloadHref(relativePath: string): string
  * @returns upload controls when `uploadFolder` is set, and the ZIP route.
  */
 @Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
+
+/** List private self-service drafts for the template authoring page.
+ * @param _request - empty request.
+ * @returns durable drafts newest first.
+ */
+@Remote('templateDrafts') async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]>
+
+/** Start one ordered, private detail-template draft.
+ * @param request - confirmed initial catalog fields and page count.
+ * @returns the new draft.
+ */
+@Remote('createTemplateDraft') async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft>
+
+/** Save business-confirmed page structure before real previews.
+ * @param request - full ordered page specification and expected revision.
+ * @returns the updated draft.
+ */
+@Remote('updateTemplateDraft') async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft>
+
+/** Record the business page checklist before internal review.
+ * @param request - the five explicit checks and expected draft revision.
+ * @returns the submitted draft.
+ */
+@Remote('submitTemplateDraft') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>
+
+/** Generate one real preview using the same image channel as product runs.
+ * @param request - draft and page IDs.
+ * @returns the draft with the composited sample or an interrupted status.
+ */
+@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string }): Promise<TemplateDraft>
+
+/** Let an operator fix a draft after an interrupted preview.
+ * @param request - interrupted draft ID.
+ * @returns the editable draft without refunding its paid submission.
+ */
+@Remote('resumeTemplateDraft') async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft>
 
 /**
  * Replace one product's `原图/` with a finished upload batch.

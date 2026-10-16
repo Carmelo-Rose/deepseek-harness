@@ -30,7 +30,10 @@ import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
-import { listProductTemplates } from './template.ts'
+import { listProductTemplates, PRODUCT_DETAIL_MODEL } from './template.ts'
+import { TemplateAuthoringError, TemplateAuthoringStore, type CreateTemplateDraft, type UpdateTemplateDraft,
+  type TemplateDraft, type SubmitTemplateDraft } from './template-authoring.ts'
+import { handleTemplateAuthoringHttp, PRODUCT_TEMPLATE_ASSET_PATH } from './template-authoring-http.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
@@ -214,6 +217,14 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /** Private persistent authoring drafts; omitted disables self-service creation. */
+  templateDraftsDir?: string
+  /** Deployment ceiling for real paid template previews. */
+  templatePreviewPaidLimit?: number
+  /** Per-file limit for authoring originals, masks, samples, and workbooks. */
+  templateAssetMaxBytes?: number
+  /** Environment variable containing the internal review secret. */
+  templateReviewerTokenEnv?: string
   /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
@@ -286,6 +297,11 @@ export const Config: Schema<Config> = z.object({
   gatewayWorkspaceId: z.string().default(DEFAULT_GATEWAY_WORKSPACE_ID).description('Workbench tenant workspace id sent as x-workbench-workspace-id on every gateway request.'),
   gatewayUserId: z.string().default(DEFAULT_GATEWAY_USER_ID).description('Workbench tenant user id sent as x-workbench-user-id on every gateway request.'),
   templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
+  templateDraftsDir: z.string().description('Private persistent folder for self-service template drafts. Omitted disables authoring.'),
+  templatePreviewPaidLimit: z.number().step(1).min(1).default(18).description('Maximum paid preview submissions for one template draft.'),
+  templateAssetMaxBytes: z.number().step(1).min(1024 * 1024).max(100 * 1024 * 1024)
+    .default(25 * 1024 * 1024).description('Per-file template authoring upload ceiling in bytes.'),
+  templateReviewerTokenEnv: z.string().default('DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN').description('Environment variable holding the internal review token.'),
   shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
@@ -326,6 +342,10 @@ export interface ResolvedConfig {
   readonly gatewayWorkspaceId: string
   readonly gatewayUserId: string
   readonly templatesDir: string
+  readonly templateDraftsDir: string | undefined
+  readonly templatePreviewPaidLimit: number
+  readonly templateAssetMaxBytes: number
+  readonly templateReviewerTokenEnv: string
   readonly shadowsDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
@@ -426,6 +446,10 @@ function resolveConfig(config: Config): ResolvedConfig {
     gatewayWorkspaceId: config.gatewayWorkspaceId ?? DEFAULT_GATEWAY_WORKSPACE_ID,
     gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
+    templateDraftsDir: config.templateDraftsDir,
+    templatePreviewPaidLimit: config.templatePreviewPaidLimit ?? 18,
+    templateAssetMaxBytes: config.templateAssetMaxBytes ?? 25 * 1024 * 1024,
+    templateReviewerTokenEnv: config.templateReviewerTokenEnv ?? 'DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN',
     shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
@@ -630,6 +654,7 @@ export class ProductPipeline extends Service {
   private readonly resolved: ResolvedConfig
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
+  private readonly authoring: TemplateAuthoringStore | undefined
   private jobsReady: Promise<ProductJobs> | undefined
   private jobsClosing = false
   private storageContext: Context | undefined
@@ -650,6 +675,23 @@ export class ProductPipeline extends Service {
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'productPipeline')
     this.resolved = resolveConfig(config)
+    if (this.resolved.templateDraftsDir !== undefined) {
+      if (!process.env[this.resolved.templateReviewerTokenEnv]) {
+        throw new Error(`product-pipeline: reviewer secret ${this.resolved.templateReviewerTokenEnv} is not configured`)
+      }
+      if (config.templatesDir === undefined) {
+        throw new Error('product-pipeline: template authoring requires an explicit persistent templatesDir')
+      }
+      const drafts = path.resolve(this.resolved.templateDraftsDir)
+      const published = path.resolve(this.resolved.templatesDir)
+      if (drafts === published || published.startsWith(`${drafts}${path.sep}`)
+        || drafts.startsWith(`${published}${path.sep}`)) {
+        throw new Error('product-pipeline: template drafts and published catalog must be separate')
+      }
+      this.authoring = new TemplateAuthoringStore({ draftsRoot: drafts, publishedRoot: published,
+        maxPaidSubmissions: this.resolved.templatePreviewPaidLimit,
+        reviewerTokenEnv: this.resolved.templateReviewerTokenEnv })
+    }
     this.cutouts = new ProductCutoutScheduler({
       globalCutouts: this.resolved.globalCutouts,
       perFolderCutouts: this.resolved.perFolderCutouts,
@@ -740,7 +782,98 @@ export class ProductPipeline extends Service {
         maxFiles: this.resolved.upload.maxFiles,
       }),
       downloadRoute: PRODUCT_DOWNLOAD_PATH.slice(1),
+      templateAuthoring: this.authoring === undefined ? null : {
+        assetRoute: PRODUCT_TEMPLATE_ASSET_PATH.slice(1),
+        paidLimit: this.resolved.templatePreviewPaidLimit,
+        maxAssetBytes: this.resolved.templateAssetMaxBytes,
+        paidEnabled: this.resolved.paidSlotsEnabled,
+      },
     })
+  }
+
+  /** List private self-service drafts for the template authoring page.
+   * @param _request - empty request.
+   * @returns durable drafts newest first.
+   */
+  @Remote('templateDrafts')
+  async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]> {
+    return await this.requireAuthoring().list()
+  }
+
+  /** Start one ordered, private detail-template draft.
+   * @param request - confirmed initial catalog fields and page count.
+   * @returns the new draft.
+   */
+  @Remote('createTemplateDraft')
+  async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft> {
+    return await this.requireAuthoring().create(request)
+  }
+
+  /** Save business-confirmed page structure before real previews.
+   * @param request - full ordered page specification and expected revision.
+   * @returns the updated draft.
+   */
+  @Remote('updateTemplateDraft')
+  async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft> {
+    return await this.requireAuthoring().update(request)
+  }
+
+  /** Record the business page checklist before internal review.
+   * @param request - the five explicit checks and expected draft revision.
+   * @returns the submitted draft.
+   */
+  @Remote('submitTemplateDraft')
+  async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft> {
+    return await this.requireAuthoring().submit(request)
+  }
+
+  /** Generate one real preview using the same image channel as product runs.
+   * @param request - draft and page IDs.
+   * @returns the draft with the composited sample or an interrupted status.
+   */
+  @Remote('previewTemplatePage')
+  async previewTemplatePage(request: { id: string; slot: string }): Promise<TemplateDraft> {
+    if (!this.resolved.paidSlotsEnabled) {
+      throw new TemplateAuthoringError('product-pipeline: paid detail generation is disabled on this Host')
+    }
+    const authoring = this.requireAuthoring()
+    const prepared = await authoring.preparePreview(request.id, request.slot)
+    let bytes: Uint8Array
+    try {
+      const run = this.ctx.imageGeneration.generate({ prompt: prepared.prompt,
+        aspectRatio: prepared.aspectRatio, variants: 1, referenceImages: [...prepared.referenceImages],
+        model: PRODUCT_DETAIL_MODEL })
+      const result = await run.result
+      const slot = result.slots[0]
+      if (slot?.status !== 'succeeded' || slot.image === undefined) {
+        throw new Error(`product-pipeline: template preview failed: ${slot?.error ?? 'no image'}`)
+      }
+      const stored = await this.ctx.attachments.readImage(slot.image)
+      bytes = stored.data
+    } catch (error: unknown) {
+      await authoring.completePreview(request.id, request.slot, null)
+      throw error
+    }
+    try {
+      return await authoring.completePreview(request.id, request.slot, bytes)
+    } catch (error: unknown) {
+      await authoring.completePreview(request.id, request.slot, null)
+      throw error
+    }
+  }
+
+  /** Let an operator fix a draft after an interrupted preview.
+   * @param request - interrupted draft ID.
+   * @returns the editable draft without refunding its paid submission.
+   */
+  @Remote('resumeTemplateDraft')
+  async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft> {
+    return await this.requireAuthoring().resumeEditing(request.id)
+  }
+
+  private requireAuthoring(): TemplateAuthoringStore {
+    if (this.authoring === undefined) throw new Error('product-pipeline: template authoring is not configured')
+    return this.authoring
   }
 
   /**
@@ -797,6 +930,15 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductDownloadHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.downloadRoute')
+      if (this.authoring !== undefined) {
+        scope.effect(() => connection.fetch.register({
+          path: PRODUCT_TEMPLATE_ASSET_PATH,
+          methods: ['GET', 'POST'],
+          requestBody: 'streaming',
+          fetch: request => handleTemplateAuthoringHttp(this.requireAuthoring(), request,
+            this.resolved.templateAssetMaxBytes),
+        }), 'productPipeline.templateAuthoringRoute')
+      }
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,
