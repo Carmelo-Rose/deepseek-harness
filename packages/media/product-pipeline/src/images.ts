@@ -255,6 +255,7 @@ export async function runImagesBranch(input: {
             imageGeneration: input.imageGeneration,
             attachments: input.attachments,
             masterToOriginal,
+            ...(input.parameters === undefined ? {} : { parameters: input.parameters }),
             ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}.jpg`) }),
           })
         }
@@ -367,6 +368,7 @@ async function requestModelPhotograph(input: {
   readonly imageGeneration: ImageSlotVendor
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
+  readonly parameters?: ProductParameters
   readonly identityPath?: string
 }): Promise<FetchedPhotograph> {
   const design = input.template.modelSlots[input.slot[0]]
@@ -379,6 +381,7 @@ async function requestModelPhotograph(input: {
     input.color.rank,
     width,
     height,
+    input.parameters,
   )
   const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
     .map(member => input.masterToOriginal.get(member.path) ?? member.path)

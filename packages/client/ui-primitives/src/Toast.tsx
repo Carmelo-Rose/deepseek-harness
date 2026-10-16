@@ -35,7 +35,11 @@ const FADE_MS = 1000
  * localized `label` as blue clickable text, flowing after `text` as one
  * sentence. Each press is the owner's to handle (e.g. undo the reported
  * change, then unmount the toast). The banner surface stays click-through —
- * only the action text takes the pointer.
+ * only the action text takes the pointer. Each action is a native button, so
+ * Tab reaches it and Enter activates it.
+ * @param props.live - `alert` (the default) interrupts with `role="alert"`.
+ * `status` announces politely with `role="status"` and `aria-live="polite"`,
+ * for a success notice that must not interrupt the reader.
  * @param props.holdMs - full-opacity hold before the fade; defaults to 3000.
  * @param props.anchor - optional element whose horizontal center the banner
  * follows (e.g. the composer card, so the banner centers over the chat column
@@ -43,13 +47,14 @@ const FADE_MS = 1000
  * @param props.onDone - called once the fade completes; unmount the toast here.
  * @returns the floating banner.
  */
-export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onDone }: {
+export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, live = 'alert', onDone }: {
   text: string
   icon?: ReactNode
   tone?: 'success'
   anchor?: HTMLElement | null
   holdMs?: number
   actions?: readonly { label: string; prefix?: string; onClick: () => void }[]
+  live?: 'alert' | 'status'
   onDone: () => void
 }) {
   const latestOnDone = useRef(onDone)
@@ -75,7 +80,8 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
   return createPortal(
     <div
       className={css.toast}
-      role="alert"
+      role={live === 'status' ? 'status' : 'alert'}
+      {...live === 'status' ? { 'aria-live': 'polite' as const } : {}}
       style={{
         ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,
