@@ -50,7 +50,7 @@ kind: "package-reference"
 
 ### 声明一个键
 
-消费方拥有自己的词表，并在挂载时注册它。该注册是一个 effect，因此会随其 fiber 一同retract。
+消费方拥有自己的词表，并在挂载时注册它。该注册是一个 effect，因此会随其 fiber 一同释放。多个消费方可以用完全相同且顺序一致的词表注册同一个键；每个释放函数只释放自身注册，最后一次释放才移除声明。不同词表会被 `EntitlementDeclarationConflict` 拒绝，已有声明仍可使用。
 
 ```ts ignore-check
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
@@ -68,7 +68,7 @@ ctx.inject(['entitlementPolicy'], (scope) => {
 
 ### 每日限额
 
-限额按本地日统计某个取值的单位数。`check` 用剩余余额准入整个请求；`consume` 在单位真正产生的那一刻扣减。
+限额按本地日统计某个取值的单位数。`check` 用剩余余额准入整个请求；`consume` 在单位真正产生的那一刻扣减。支持恢复的消费方使用 `consumeOnce(entitlementOperationId(outputId), charges, count)`，每次尝试复用同一个稳定产出 ID。该方法原子保存用量和 ID，首次提交返回 `true`，相同重放返回 `false`，进程重启或跨午夜也不会再扣减。同一个 ID 携带不同 charges 或 count 时，以 `EntitlementOperationConflict` 拒绝。准入仍是检查，不预留额度。
 
 ```yaml
 config:
@@ -102,7 +102,9 @@ config:
 
 ### 用量域
 
-`entitlement_usage`（v1）为每个计量取值保存一行，键为 `<key>:<value>`，各自携带一个日期和一个计数。日期不是当前本地日的行读作零，因此每日重置是一次读时比较而非定时任务，行数也由计量取值的数量而非运行时长决定。租户隔离来自后端根目录，而非行内记录的任何内容：默认 `json` 后端以 `dshHomePath('storages')` 为根，而网关给每个租户独立的 DSH_HOME，因此计数既不会在租户间泄漏，也不会因租户切换 workspace 而重置。
+`entitlement_metering` 在一个全局值中保存每日用量和已提交操作 ID。所有 `consume` 和 `consumeOnce` 调用串行执行读取与持久原子替换，并发增量不会互相覆盖，写入失败时用量与去重记录都不提交。销毁时停止接收新写入，等待已接受写入完成后再关闭 domain。日期不是当前本地日的行读作零；操作 ID 跨日仍然有效。租户隔离来自后端根目录：网关给每个租户独立的 DSH_HOME，因此计数既不会在租户间泄漏，也不会因切换 workspace 而重置。
+
+后继 domain 首次打开时，通过 domain API 一次性导入 `entitlement_usage` v1，并原子记录导入完成。旧声明和存储文档保持原样。后续打开使用后继数据，旧版软件无法读取其中的最新余额或操作记录。
 
 ### wire 视图
 
@@ -142,6 +144,7 @@ config:
 - **只收窄，绝不放宽** ——组合无法添加消费方未声明的取值，因此 `allow` 只能缩小提供范围，绝不能扩展它。
 - **只有按日粒度** ——计量周期是一个本地日历日；按小时、按周与滑动窗口既没有配置项，也没有行格式。
 - **没有余额界面** ——剩余单位可在进程内通过 `remainingOf` 读取，但不会送达任何客户端，因此 UI 无法在限额拒绝之前告诉用户还剩多少。
+- **操作记录保留** ——幂等操作记录不会过期；为了在延迟恢复时继续去重，记录数量随已提交产出 ID 增长。
 - **已配置但未声明的键是构建期错误，而非加载期错误** ——运行时无法区分「尚未挂载」与「从未声明」，因此该检查由 `verify-entitlement-keys` 拥有，而在仓库之外组装的组合得不到它。
 
 <a id="dev-note"></a>

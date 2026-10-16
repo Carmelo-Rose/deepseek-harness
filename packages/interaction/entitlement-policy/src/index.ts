@@ -11,15 +11,51 @@ import { z as zod } from 'zod'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
-import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import { entitlementUsageDomainSpec } from './spec.ts'
+import type { DomainGlobal } from '@deepseek-ai/dsh-storage-domain'
+import { entitlementMeteringDomainSpec, entitlementUsageDomainSpec } from './spec.ts'
 import type {
   EntitlementCharge, EntitlementDenial, EntitlementKey, EntitlementUsageKey,
-  EntitlementUsageRow, EntitlementValue,
+  EntitlementMeteringState, EntitlementOperationId, EntitlementUsageRow, EntitlementValue,
 } from './types.ts'
 
 export * from './types.ts'
 export { entitlementUsageDomainSpec, entitlementUsageRowSchema } from './spec.ts'
+export { entitlementMeteringDomainSpec, entitlementMeteringStateSchema } from './spec.ts'
+
+/**
+ * Brand an operation identity already admitted by the consumer that owns the output.
+ * @param value - stable output identity reused by every recovery attempt.
+ * @returns the same identity with the metering-operation brand.
+ */
+export function entitlementOperationId(value: string): EntitlementOperationId {
+  return value as EntitlementOperationId
+}
+
+/** A committed operation identity was reused with different charges or unit count. */
+export class EntitlementOperationConflict extends Error {
+  /** Stable failure identity; the existing operation remains committed. */
+  readonly code = 'operation-id-conflict'
+  /**
+   * @param operationId - existing identity whose original metering must be preserved.
+   */
+  constructor(readonly operationId: EntitlementOperationId) {
+    super(`entitlement-policy: operation ${operationId} was already committed with different charges or count`)
+    this.name = 'EntitlementOperationConflict'
+  }
+}
+
+/** Two consumers declared different ordered choices for the same entitlement key. */
+export class EntitlementDeclarationConflict extends Error {
+  /** Stable load-time failure identity; the previous declaration remains active. */
+  readonly code = 'declaration-conflict'
+  /**
+   * @param key - shared entitlement whose consumers must agree on its ordered choices.
+   */
+  constructor(readonly key: EntitlementKey) {
+    super(`entitlement-policy: ${key} is already declared with a different vocabulary; all consumers must share the same ordered choices`)
+    this.name = 'EntitlementDeclarationConflict'
+  }
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -57,6 +93,8 @@ interface DeclaredKey {
   readonly vocabulary: readonly unknown[]
   /** The permitted subset, in vocabulary order; equal to the vocabulary when unconfigured. */
   readonly allowed: readonly unknown[]
+  /** Active consumer registrations sharing this exact ordered vocabulary. */
+  references: number
 }
 
 /**
@@ -105,7 +143,9 @@ export class EntitlementPolicyService extends Service {
   private readonly declared = new Map<string, DeclaredKey>()
   private readonly allowConfig: Record<string, readonly (string | number)[]>
   private readonly limitConfig: Record<string, Record<string, number>>
-  private table?: KvTable<EntitlementUsageKey, EntitlementUsageRow>
+  private meter?: DomainGlobal<EntitlementMeteringState>
+  private writeChain: Promise<void> = Promise.resolve()
+  private disposing = false
 
   /**
    * @param ctx - the composition context carrying storage and session projections.
@@ -138,11 +178,23 @@ export class EntitlementPolicyService extends Service {
     })
   }
 
-  /** Open and own the deployment's daily-usage domain. */
+  /** Open atomic metering and import legacy usage once without modifying its domain. */
   protected async [Service.init](): Promise<void> {
-    const domain = await this.ctx.storageDomain.open(entitlementUsageDomainSpec)
-    this.ctx.effect(() => async () => { await domain.close() }, 'entitlement-policy.domainClose')
-    this.table = domain.table('usage')
+    const domain = await this.ctx.storageDomain.open(entitlementMeteringDomainSpec)
+    this.ctx.effect(() => async () => {
+      this.disposing = true
+      await this.writeChain
+      await domain.close()
+    }, 'entitlement-policy.domainClose')
+    this.meter = domain.global
+    if (domain.global.get().legacyImported) return
+    const legacy = await this.ctx.storageDomain.open(entitlementUsageDomainSpec)
+    try {
+      const usage = Object.fromEntries(legacy.table('usage').entries())
+      await domain.global.set({ legacyImported: true, usage, operations: {} })
+    } finally {
+      await legacy.close()
+    }
   }
 
   /**
@@ -152,11 +204,23 @@ export class EntitlementPolicyService extends Service {
    * nothing at runtime. A configured key that nothing declares cannot be
    * caught here — no Cordis hook says "every plugin has mounted" — which is
    * what the `verify-entitlement-keys` build gate covers instead.
+   * Multiple consumers may share the same ordered choices; each disposer
+   * retracts only its registration. Different choices reject without changing
+   * the existing declaration.
    * @param key - the entitlement key being declared.
    * @param vocabulary - every value the consumer offers, in display order.
    * @returns the disposer that retracts the declaration, per registry contribution rules.
    */
   declare<K extends EntitlementKey>(key: K, vocabulary: readonly EntitlementValue<K>[]): () => void {
+    const existing = this.declared.get(key)
+    if (existing !== undefined) {
+      if (existing.vocabulary.length !== vocabulary.length
+        || !existing.vocabulary.every((value, index) => value === vocabulary[index])) {
+        throw new EntitlementDeclarationConflict(key)
+      }
+      existing.references += 1
+      return this.releaseDeclaration(key, existing)
+    }
     const configured = this.allowConfig[key]
     if (configured !== undefined) {
       const unknown = configured.filter(value => !vocabulary.some(member => member === value))
@@ -174,8 +238,11 @@ export class EntitlementPolicyService extends Service {
     const allowed = configured === undefined
       ? vocabulary
       : vocabulary.filter(member => configured.some(value => value === member))
-    this.declared.set(key, { vocabulary, allowed })
-    return () => { this.declared.delete(key) }
+    const declaration: DeclaredKey = {
+      vocabulary: Object.freeze([...vocabulary]), allowed: Object.freeze([...allowed]), references: 1,
+    }
+    this.declared.set(key, declaration)
+    return this.releaseDeclaration(key, declaration)
   }
 
   /**
@@ -242,21 +309,51 @@ export class EntitlementPolicyService extends Service {
   /**
    * Spend `count` units against every metered value in `charges`. Called at the
    * point the units become real — one produced image, not one requested image —
-   * so a retried failure does not bill the same output twice. Unmetered values
-   * write no row at all.
+   * with concurrent calls serialized into atomic usage commits. Recoverable
+   * consumers use consumeOnce for output deduplication. Unmetered values write
+   * no usage row.
    * @param charges - the values this operation spent on.
    * @param count - units to add to each metered value's day.
    * @returns nothing, once every affected row is durable.
    */
   async consume(charges: readonly EntitlementCharge[], count: number): Promise<void> {
-    const today = localDay(this.resetTimezone, Date.now())
-    for (const charge of charges) {
-      if (this.limitOf(charge) === undefined) continue
-      const rowKey = entitlementUsageKey(charge.key, charge.value)
-      const current = this.requireTable().get(rowKey)
-      const used = current !== undefined && current.day === today ? current.used : 0
-      await this.requireTable().put(rowKey, Object.freeze({ day: today, used: used + count }))
-    }
+    await this.enqueueWrite(async () => {
+      const state = this.requireMeter().get()
+      const today = localDay(this.resetTimezone, Date.now())
+      const usage = this.addUsage(state.usage, charges, count, today)
+      if (usage !== state.usage) await this.requireMeter().set({ ...state, usage })
+    })
+  }
+
+  /**
+   * Atomically commit daily usage and a stable operation identity. A replay
+   * with the same charges and count spends nothing, even after a restart or
+   * quota-day reset. Operation identities are retained without expiry.
+   * @param operationId - durable output identity, unique within this tenant.
+   * @param charges - all axes spent by this output; ordering is immaterial.
+   * @param count - nonnegative whole units to add to each metered charge.
+   * @returns true for the first durable commit, false for an identical replay.
+   * @throws EntitlementOperationConflict for different prior charges or count;
+   * storage failures leave usage and identity unchanged.
+   */
+  consumeOnce(operationId: EntitlementOperationId, charges: readonly EntitlementCharge[], count: number): Promise<boolean> {
+    const signature = charges.map(charge => entitlementUsageKey(charge.key, charge.value)).sort()
+    return this.enqueueWrite(async () => {
+      const state = this.requireMeter().get()
+      const prior = Object.hasOwn(state.operations, operationId) ? state.operations[operationId] : undefined
+      if (prior !== undefined) {
+        if (prior.count !== count || prior.charges.length !== signature.length
+          || !prior.charges.every((value, index) => value === signature[index])) {
+          throw new EntitlementOperationConflict(operationId)
+        }
+        return false
+      }
+      const today = localDay(this.resetTimezone, Date.now())
+      const usage = this.addUsage(state.usage, charges, count, today)
+      const operation = Object.freeze({ day: today, count, charges: Object.freeze(signature) })
+      await this.requireMeter().set({ ...state, usage, operations: { ...state.operations, [operationId]: operation } })
+      return true
+    })
   }
 
   /**
@@ -278,7 +375,7 @@ export class EntitlementPolicyService extends Service {
 
   /** Units already spent on one charge's value today; a stale row reads as zero. */
   private usedToday(charge: EntitlementCharge): number {
-    const row = this.requireTable().get(entitlementUsageKey(charge.key, charge.value))
+    const row = this.requireMeter().get().usage[entitlementUsageKey(charge.key, charge.value)]
     if (row === undefined) return 0
     return row.day === localDay(this.resetTimezone, Date.now()) ? row.used : 0
   }
@@ -292,11 +389,50 @@ export class EntitlementPolicyService extends Service {
     return view
   }
 
-  /** The opened usage table, or a loud failure when read before `Service.init`. */
-  private requireTable(): KvTable<EntitlementUsageKey, EntitlementUsageRow> {
-    /* v8 ignore next -- cordis does not expose a service on ctx until its Service.init resolves, so no caller can observe `table` unset. */
-    if (this.table === undefined) throw new Error('entitlement-policy: usage domain is not open')
-    return this.table
+  private releaseDeclaration(key: EntitlementKey, declaration: DeclaredKey): () => void {
+    let active = true
+    return () => {
+      if (!active) return
+      active = false
+      declaration.references -= 1
+      if (declaration.references === 0 && this.declared.get(key) === declaration) this.declared.delete(key)
+    }
+  }
+
+  /** Build a replacement usage map without publishing partial charges. */
+  private addUsage(
+    current: Readonly<Record<string, EntitlementUsageRow>>,
+    charges: readonly EntitlementCharge[],
+    count: number,
+    today: string,
+  ): Readonly<Record<string, EntitlementUsageRow>> {
+    if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('entitlement-policy: count must be a nonnegative safe integer')
+    const metered = charges.filter(charge => this.limitOf(charge) !== undefined)
+    if (metered.length === 0) return current
+    const usage = { ...current }
+    for (const charge of metered) {
+      const rowKey = entitlementUsageKey(charge.key, charge.value)
+      const row = usage[rowKey]
+      const used = row?.day === today ? row.used : 0
+      if (!Number.isSafeInteger(used + count)) throw new RangeError('entitlement-policy: usage exceeds the safe integer range')
+      usage[rowKey] = Object.freeze({ day: today, used: used + count })
+    }
+    return usage
+  }
+
+  /** Serialize the read and atomic publish, draining accepted writes before disposal. */
+  private enqueueWrite<T>(write: () => Promise<T>): Promise<T> {
+    if (this.disposing) return Promise.reject(new Error('entitlement-policy: metering service is closing'))
+    const result = this.writeChain.then(write)
+    this.writeChain = result.then(() => {}, () => {})
+    return result
+  }
+
+  /** The opened metering global, or a loud failure before service initialization. */
+  private requireMeter(): DomainGlobal<EntitlementMeteringState> {
+    /* v8 ignore next -- Cordis publishes this service only after Service.init resolves. */
+    if (this.meter === undefined) throw new Error('entitlement-policy: metering domain is not open')
+    return this.meter
   }
 }
 

@@ -49,6 +49,7 @@ function harness(options: HarnessOptions = {}): SessionHarness {
   const agent = {
     id: 'webhook-session',
     session,
+    wakePending() {},
     followup(message: unknown) {
       calls.push('followup')
       if (options.failAt === 'followup') throw new Error('followup failed')

@@ -716,7 +716,7 @@ describe('subagent ownership fence', () => {
     })
     const followup = vi.fn()
     const agent = {
-      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, followup,
+      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, wakePending: () => {}, followup,
     } as unknown as Agent
     await ctx.agents.register(agent)
     const remote = createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
@@ -737,7 +737,7 @@ describe('subagent ownership fence', () => {
     const session = ctx.sessions.create(sid('session-browser-zone'), { meta: { cwd: '/proj' } })
     const followup = vi.fn()
     const agent = {
-      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, followup,
+      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, wakePending: () => {}, followup,
     } as unknown as Agent
     await ctx.agents.register(agent)
     const remote = createSessionTestRemote(ctx, {
@@ -861,6 +861,7 @@ describe('sessions.prompt synchronous rejection', () => {
       inbox: inboxFor(),
       status: 'idle',
       ctx,
+      wakePending: () => {},
       followup,
       steer,
     } as unknown as Agent)
@@ -957,6 +958,7 @@ describe('sessions.prompt synchronous rejection', () => {
       inbox: inboxFor(),
       status: 'idle',
       ctx,
+      wakePending: () => {},
       followup: () => { throw new Error('agent "session-throwing" lifecycle disposed') },
       steer: () => { throw new Error('agent "session-throwing" lifecycle disposed') },
     } as unknown as Agent)

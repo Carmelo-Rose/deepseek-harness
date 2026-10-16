@@ -1,0 +1,104 @@
+{
+  "finalResponse": "p1 主图失败 1 张。云端接单结果未知（rear.png），请先核查原任务，勿重复提交。",
+  "nativeEvents": [
+    {
+      "type": "productPipeline/cloud-input",
+      "data": {
+        "jobId": "{{id:1}}",
+        "stem": "rear",
+        "sourceHash": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "referenceImage": {
+          "attachmentId": "sha256:91a9359de71bd1e9b3134a4d44c323d1b3c5f967656a99060e359c3446dc081c",
+          "mediaType": "image/jpeg",
+          "width": 1,
+          "height": 1,
+          "bytes": 270,
+          "name": "rear.png"
+        },
+        "kind": "classification",
+        "model": "doubao-seed-2.0-lite",
+        "prompt": "你是电商商品原图筛选器。只判断图片是否展示完整的同一件商品，不判断角度模板，不美化或补全商品。只输出JSON：{\"kind\":\"full|detail|unknown\",\"confidence\":0.0,\"reason\":\"简短原因\"}。full：商品整体可见，包括正面、侧面、斜视、俯视、完整背面或背面的扣带朝向；完整背面没有正面Logo也必须是full。detail：仅展示局部面料、刺绣、扣带、内衬、标签或五金等特写，主要商品被画面截断。unknown：商品整体是否完整无法可靠判断、遮挡严重、多件商品或图片无法辨认。不要因商品面积小、没有Logo或缺少角度预设把完整商品判为detail。不要把局部放大图当成full。\n\n判断这张原图是完整商品、局部特写还是无法判断。"
+      }
+    },
+    {
+      "type": "productPipeline/main-plan",
+      "data": {
+        "jobId": "{{id:1}}",
+        "eligible": 1,
+        "pending": 1,
+        "model": "gpt-image-2.5",
+        "sourceStems": [
+          "rear"
+        ]
+      }
+    },
+    {
+      "type": "productPipeline/cloud-input",
+      "data": {
+        "jobId": "{{id:1}}",
+        "stem": "rear",
+        "sourceHash": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640",
+        "referenceImage": {
+          "attachmentId": "sha256:91a9359de71bd1e9b3134a4d44c323d1b3c5f967656a99060e359c3446dc081c",
+          "mediaType": "image/jpeg",
+          "width": 1,
+          "height": 1,
+          "bytes": 270,
+          "name": "rear.png"
+        },
+        "kind": "generation",
+        "model": "gpt-image-2.5",
+        "prompt": "请对唯一参考图中的同一顶棒球帽做商业电商主图精修。严格保留原拍摄视角、朝向、帽型、帽檐曲率、扣带、金属件、真实颜色、刺绣图案与文字的字形和排布、缝线及织物纹理，不换款、不重设计，不主动修饰商品本身。只处理背景、地面阴影和边缘瑕疵，并将完整商品居中排入1:1正方形画面。背景为纯白，清除原图灰白摄影背景、大片投影、硬边阴影与背景杂点。重新生成真实自然的柔和接触阴影：沿帽檐和帽身靠近地面的位置贴合商品，接触处略深，向外逐渐变淡，阴影紧凑不过黑，保留自然落地感。不要灰色地板、明显地平线、椭圆黑块、悬浮感、重复阴影、硬截断、白色光边或反光镜面。保持一个完整帽子，主体约占画面80%到90%，帽檐、帽身和扣带全部可见，不裁断。不要新增文字、水印、道具、人或手。输出一张可作为白底商品主图的照片。"
+      }
+    },
+    {
+      "type": "productPipeline/job-settled",
+      "data": {
+        "jobId": "{{id:1}}",
+        "relativePath": "p1",
+        "mainBackend": "cloud",
+        "overall": "failed",
+        "branches": [
+          {
+            "branch": "main",
+            "status": "failed",
+            "failedSources": [
+              "rear.png"
+            ]
+          },
+          {
+            "branch": "sku",
+            "status": "not-selected",
+            "failedSources": []
+          },
+          {
+            "branch": "images",
+            "status": "not-selected",
+            "failedSources": []
+          }
+        ],
+        "publishedFiles": [],
+        "error": "本次没有新增可交付图片，请确认完整原图并重试未完成分支"
+      }
+    },
+    {
+      "type": "user/message",
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "background job {{id:1}} (product-set: product-set p1) finished [status: failed, no-deliverables]. Read its output with job_output."
+          }
+        ],
+        "source": {
+          "kind": "tool-jobs",
+          "form": "notice",
+          "summary": "product-set product-set p1 [status: failed, no-deliverables]"
+        },
+        "role": "user",
+        "id": "{{message:7}}"
+      },
+      "surfaceOp": "append"
+    }
+  ]
+}

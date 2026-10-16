@@ -55,9 +55,9 @@ async function harness(): Promise<{
   return { ctx, session, agent, controller: ctx.jobController }
 }
 
-function failureCode(run: () => unknown): string {
+async function failureCode(run: () => unknown): Promise<string> {
   try {
-    run()
+    await run()
   } catch (error) {
     const failure = remoteErrorOf(error)
     if (failure !== undefined) return failure.code
@@ -72,7 +72,7 @@ describe('JobController.kill', () => {
     const task = producer('pnpm run watch')
     const id = ctx.jobs.start({ ...task.spec, owner: agent.id })
 
-    expect(controller.kill({ sessionId: session.id, jobId: id })).toEqual({ outcome: 'requested' })
+    expect(await controller.kill({ sessionId: session.id, jobId: id })).toEqual({ outcome: 'requested' })
     expect(task.cancels).toEqual(['cancelled by the user'])
     // The kill reason is recorded for the killed detail; the notice ledger
     // lives in tool-jobs, which never learns of this kill, so the completion
@@ -87,7 +87,7 @@ describe('JobController.kill', () => {
     task.settle({ status: 'completed', detail: 'exit code: 0' })
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    expect(controller.kill({ sessionId: session.id, jobId: id })).toEqual({ outcome: 'already-finished' })
+    expect(await controller.kill({ sessionId: session.id, jobId: id })).toEqual({ outcome: 'already-finished' })
     expect(ctx.jobs.get(id, agent.id).status).toBe('completed')
   })
 
@@ -97,12 +97,12 @@ describe('JobController.kill', () => {
     const id = ctx.jobs.start(task.spec)
     const cold = ctx.sessions.create()
 
-    expect(controller.kill({ sessionId: cold.id, jobId: id })).toEqual({ outcome: 'requested' })
+    expect(await controller.kill({ sessionId: cold.id, jobId: id })).toEqual({ outcome: 'requested' })
   })
 
   it('rejects an unknown job id as job/not-found', async () => {
     const { session, controller } = await harness()
-    expect(failureCode(() => controller.kill({ sessionId: session.id, jobId: 'bash-99' as JobId })))
+    expect(await failureCode(() => controller.kill({ sessionId: session.id, jobId: 'bash-99' as JobId })))
       .toBe('job/not-found')
   })
 
@@ -113,7 +113,7 @@ describe('JobController.kill', () => {
     // The other session cannot see the owned job.
     const other = ctx.sessions.create()
 
-    expect(failureCode(() => controller.kill({ sessionId: other.id, jobId: id })))
+    expect(await failureCode(() => controller.kill({ sessionId: other.id, jobId: id })))
       .toBe('job/not-found')
     expect(ctx.jobs.get(id, agent.id).status).toBe('running')
   })
@@ -131,7 +131,7 @@ describe('JobController.kill', () => {
     })
     // The registry contract: a producer throw propagates with job state
     // unchanged — the Remote must not rewrite it into a lookup failure.
-    expect(() => controller.kill({ sessionId: session.id, jobId: id })).toThrow('cancel boom')
+    await expect(controller.kill({ sessionId: session.id, jobId: id })).rejects.toThrow('cancel boom')
     expect(ctx.jobs.get(id, agent.id).status).toBe('running')
   })
 
@@ -142,7 +142,7 @@ describe('JobController.kill', () => {
     const task = producer('child work')
     const id = ctx.jobs.start({ ...task.spec, owner: childAgent.id })
 
-    expect(controller.kill({ sessionId: child.id, jobId: id })).toEqual({ outcome: 'requested' })
+    expect(await controller.kill({ sessionId: child.id, jobId: id })).toEqual({ outcome: 'requested' })
     expect(task.cancels).toEqual(['cancelled by the user'])
     expect(ctx.jobs.get(id, childAgent.id).status).toBe('stopping')
   })

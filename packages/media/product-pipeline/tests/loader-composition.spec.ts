@@ -219,6 +219,7 @@ describe('product-pipeline Loader composition', () => {
     await context.loader.await()
 
     const result = await context.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId,
       ...(workflowId.endsWith('-v2') ? { parameters: { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' } } : {}),

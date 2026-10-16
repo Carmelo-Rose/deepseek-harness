@@ -8,7 +8,9 @@ Source: [`packages/interaction/entitlement-policy/src/index.ts`](../../packages/
 
 ## Declared vocabulary
 
-A consumer merges its own keys into `EntitlementMap` (empty by default) and calls `declare(key, vocabulary)` at mount; `EntitlementKey` is the union of every merged key, and `EntitlementValue<K>` is the vocabulary type a consumer merged for `K`. An operation builds one `EntitlementCharge` per axis it spends on — for example a model and, when the run asks for one, a high-definition tier — and `check` returns an `EntitlementDenial` naming the first refused charge, or `undefined` when every charge may proceed.
+A consumer merges its own keys into `EntitlementMap` (empty by default) and calls `declare(key, vocabulary)` at mount; `EntitlementKey` is the union of every merged key, and `EntitlementValue<K>` is the vocabulary type a consumer merged for `K`. Consumers may share a key only with the same ordered vocabulary. Each registration has its own disposer; the declaration remains until the last consumer releases it. A conflicting vocabulary throws `EntitlementDeclarationConflict` without changing the existing declaration.
+
+An operation builds one `EntitlementCharge` per axis it spends on — for example a model and, when the run asks for one, a high-definition tier — and `check` returns an `EntitlementDenial` naming the first refused charge, or `undefined` when every charge may proceed.
 
 ```ts type-equiv
 /**
@@ -48,7 +50,9 @@ interface EntitlementDenial {
 
 ## Enforcement and metering
 
-`check(charges, count)` admits a whole operation against the remaining daily balance before anything runs; `consume(charges, count)` spends units at the point they become real, so a retried failure never bills the same output twice. Metering lives in the `entitlement_usage` domain, one row per metered value keyed `<key>:<value>` and dated to the deployment's configured `resetTimezone`; a row whose day is not today reads as zero, so the daily reset needs no sweep.
+`check(charges, count)` admits a whole operation against the remaining daily balance; it does not reserve units. `consume(charges, count)` spends each call. Recoverable consumers use `consumeOnce(entitlementOperationId(outputId), charges, count)` with a stable output identity: the first atomic commit returns `true`, an identical replay returns `false`, and conflicting charges or count throw `EntitlementOperationConflict`.
+
+The `entitlement_metering` global value stores usage and operation identities together. Both write methods serialize atomic replacement, so concurrent calls cannot lose increments or commit deduplication without usage. The deployment's `resetTimezone` dates each metered value; usage dated before today reads as zero. Operation identities remain retained across days and restarts. The first open imports `entitlement_usage` v1 once through its read-only domain API; the legacy declaration and stored document remain unchanged. The [package README](../../packages/interaction/entitlement-policy/README.md) owns storage and rollback limitations.
 
 ## The wire view
 
@@ -76,6 +80,9 @@ Per-composition entitlement narrowing and daily metering. Consumers register the
  * nothing at runtime. A configured key that nothing declares cannot be
  * caught here — no Cordis hook says "every plugin has mounted" — which is
  * what the `verify-entitlement-keys` build gate covers instead.
+ * Multiple consumers may share the same ordered choices; each disposer
+ * retracts only its registration. Different choices reject without changing
+ * the existing declaration.
  * @param key - the entitlement key being declared.
  * @param vocabulary - every value the consumer offers, in display order.
  * @returns the disposer that retracts the declaration, per registry contribution rules.
@@ -114,13 +121,27 @@ check(charges: readonly EntitlementCharge[], count: number): EntitlementDenial |
 /**
  * Spend `count` units against every metered value in `charges`. Called at the
  * point the units become real — one produced image, not one requested image —
- * so a retried failure does not bill the same output twice. Unmetered values
- * write no row at all.
+ * with concurrent calls serialized into atomic usage commits. Recoverable
+ * consumers use consumeOnce for output deduplication. Unmetered values write
+ * no usage row.
  * @param charges - the values this operation spent on.
  * @param count - units to add to each metered value's day.
  * @returns nothing, once every affected row is durable.
  */
 async consume(charges: readonly EntitlementCharge[], count: number): Promise<void>
+
+/**
+ * Atomically commit daily usage and a stable operation identity. A replay
+ * with the same charges and count spends nothing, even after a restart or
+ * quota-day reset. Operation identities are retained without expiry.
+ * @param operationId - durable output identity, unique within this tenant.
+ * @param charges - all axes spent by this output; ordering is immaterial.
+ * @param count - nonnegative whole units to add to each metered charge.
+ * @returns true for the first durable commit, false for an identical replay.
+ * @throws EntitlementOperationConflict for different prior charges or count;
+ * storage failures leave usage and identity unchanged.
+ */
+consumeOnce(operationId: EntitlementOperationId, charges: readonly EntitlementCharge[], count: number): Promise<boolean>
 
 /**
  * Units left today for one metered value.

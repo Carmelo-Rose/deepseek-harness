@@ -3,8 +3,12 @@
  * @module @deepseek-ai/dsh-product-pipeline/sku
  */
 
-import { mkdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import sharp from 'sharp'
+import { z } from 'zod'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { SourceClassification } from './classify.ts'
 import type { ComfyClient } from './comfyui.ts'
 import { downloadComfyOutput } from './comfyui.ts'
@@ -14,7 +18,7 @@ import { requestCutoutBytes } from './cutout.ts'
 import { runWhiteFieldWorkflow, WHITE_FIELD_MAIN_PARAMS } from './main.ts'
 import type { WhiteFieldQaReport } from './main.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
-import { runWithConcurrency } from './prepare.ts'
+import { listSourceImages, partitionSources, runWithConcurrency } from './prepare.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
@@ -70,8 +74,86 @@ export interface SkuRecord {
   readonly fileName: string
 }
 
+const skuCacheSchema = z.object({
+  sourceHash: z.string().regex(/^[a-f0-9]{64}$/u), fileName: z.string().regex(/^SKU[1-9]\d*\.png$/u),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/u), rank: z.number().int().nonnegative(),
+}).strict()
+
+const skuBatchCacheSchema = z.object({
+  sources: z.array(z.object({ name: z.string(), hash: z.string() }).strict()).min(1),
+  records: z.array(skuCacheSchema).min(1),
+}).strict()
+
+async function savedSku(cacheRoot: string, fileName: string, sourceHash: string): Promise<Buffer | undefined> {
+  let json: Buffer
+  try {
+    json = await readFile(path.join(cacheRoot, fileName + '.json'))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  }
+  const saved: unknown = JSON.parse(json.toString('utf8'))
+  const state = skuCacheSchema.parse(saved)
+  if (state.sourceHash !== sourceHash || state.fileName !== fileName) {
+    throw new Error('product-pipeline: cached SKU refers to a changed original; start a new job')
+  }
+  let bytes: Buffer
+  try {
+    bytes = await readFile(path.join(cacheRoot, fileName))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  }
+  const metadata = await sharp(bytes).metadata()
+  if (createHash('sha256').update(bytes).digest('hex') !== state.sha256
+    || metadata.width !== 800 || metadata.height !== 800 || metadata.format !== 'png') {
+    throw new Error('product-pipeline: cached SKU failed integrity or size verification; inspect its saved output before retrying')
+  }
+  return bytes
+}
+
 /**
- * Render one SKU PNG per colourway into `stagingRoot/SKU`. Does not publish.
+ * Restore a fully completed SKU batch before resolving local credentials or preparation.
+ * Changed originals or damaged cache data fail visibly; they never authorize a new submit.
+ * @param stagingRoot - persistent product-job staging root.
+ * @param originalDir - current originals for frozen-source validation.
+ * @param signal - caller cancellation.
+ * @returns restored records, or undefined when this job has no complete SKU batch.
+ */
+export async function restoreCompletedSku(
+  stagingRoot: string, originalDir: string, signal: AbortSignal,
+): Promise<SkuRecord[] | undefined> {
+  signal.throwIfAborted()
+  const cacheRoot = path.join(stagingRoot, '.sku-results')
+  let bytes: Buffer
+  try {
+    bytes = await readFile(path.join(cacheRoot, 'complete.json'))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  }
+  const json: unknown = JSON.parse(bytes.toString('utf8'))
+  const state = skuBatchCacheSchema.parse(json)
+  const { article } = partitionSources(await listSourceImages(originalDir))
+  if (article.length !== state.sources.length || article.some(source =>
+    !state.sources.some(saved => saved.name === source.name && saved.hash === source.hash))) {
+    throw new Error('product-pipeline: completed SKU originals changed; start a new job for the changed source set')
+  }
+  const stage = path.join(stagingRoot, 'SKU')
+  await mkdir(stage, { recursive: true })
+  for (const record of state.records) {
+    signal.throwIfAborted()
+    const png = await savedSku(cacheRoot, record.fileName, record.sourceHash)
+    if (png === undefined) throw new Error('product-pipeline: completed SKU cache is missing an output; inspect its saved results')
+    await writeFileAtomic(path.join(stage, record.fileName), png, { mode: 0o644 })
+  }
+  return state.records.map(({ rank, fileName }) => ({ rank, fileName }))
+}
+
+/**
+ * Render one SKU PNG per colourway into stagingRoot/SKU. Completed PNGs and original
+ * hashes are also committed outside that publish directory, so restart and publication
+ * retries restore them without ComfyUI or another matte request. Does not publish.
  * @param classification - colourways whose representatives are recut on the plate.
  * @param prepared - prepare-pass frames keyed by master path.
  * @param stagingRoot - per-run staging directory.
@@ -98,13 +180,22 @@ export async function runSkuBranch(
 ): Promise<SkuRecord[]> {
   const byMaster = new Map(prepared.map(item => [item.master, item]))
   const stage = path.join(stagingRoot, 'SKU')
+  const cacheRoot = path.join(stagingRoot, '.sku-results')
   await mkdir(stage, { recursive: true })
+  await mkdir(cacheRoot, { recursive: true })
   const records: SkuRecord[] = []
   await runWithConcurrency(classification.colors, concurrency, async (color) => {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     const item = byMaster.get(color.representative.path)
     if (item === undefined) {
       throw new Error(`product-pipeline: missing SKU representative intermediates: ${color.representative.path}`)
+    }
+    const fileName = `SKU${color.rank + 1}.png`
+    const cached = await savedSku(cacheRoot, fileName, item.source.hash)
+    if (cached !== undefined) {
+      await writeFileAtomic(path.join(stage, fileName), cached, { mode: 0o644 })
+      records.push({ rank: color.rank, fileName })
+      return
     }
     await timeStage('sku.frame', { stem: item.source.stem, folderKey, detail: `SKU${color.rank + 1}` }, async () => {
       const field = await scheduler.runExclusive(
@@ -123,11 +214,23 @@ export async function runSkuBranch(
         signal,
       )
       const { foreground, box } = await composeSkuFromField(field.image, mask)
-      const fileName = `SKU${color.rank + 1}.png`
       await composeSquareDeliverable(foreground, box, path.join(stage, fileName))
+      const bytes = await readFile(path.join(stage, fileName))
+      await writeFileAtomic(path.join(cacheRoot, fileName), bytes, { mode: 0o644 })
+      await writeFileAtomic(path.join(cacheRoot, fileName + '.json'), JSON.stringify({
+        sourceHash: item.source.hash, fileName, rank: color.rank,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      }) + '\n', { mode: 0o644 })
       records.push({ rank: color.rank, fileName })
     })
   })
   records.sort((a, b) => a.rank - b.rank)
+  const cached = await Promise.all(records.map(async (record) => {
+    const json: unknown = JSON.parse((await readFile(path.join(cacheRoot, record.fileName + '.json'))).toString('utf8'))
+    return skuCacheSchema.parse(json)
+  }))
+  await writeFileAtomic(path.join(cacheRoot, 'complete.json'), JSON.stringify({
+    sources: prepared.map(item => ({ name: item.source.name, hash: item.source.hash })), records: cached,
+  }) + '\n', { mode: 0o644 })
   return records
 }

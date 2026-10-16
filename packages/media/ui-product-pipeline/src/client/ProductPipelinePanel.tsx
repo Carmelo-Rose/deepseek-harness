@@ -19,7 +19,8 @@ import {
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineRange, ProductPipelineUploadCapability, ProductTemplateChoice,
+  ProductMainBackend, ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineRange,
+  ProductPipelineUploadCapability, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
@@ -39,12 +40,14 @@ export interface ProductPipelineSelection {
   range: ProductPipelineRange
   /** Detail template bundle, or null when none is confirmed. */
   workflowId: string | null
+  /** Explicit main renderer; null follows the Host's advertised default. */
+  mainBackend?: ProductMainBackend | null
 }
 
 /** Deliverable branches offered by the range group, in reading order. */
-export const RANGE_IDS: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all']
+export const RANGE_IDS: readonly ProductPipelineRange[] = ['main-sku', 'main', 'sku', 'images', 'all']
 
-/** Branches that consume a detail template; `main-sku` never does. */
+/** Branches that consume a detail template; independent main/SKU branches never do. */
 export const TEMPLATE_RANGES: readonly ProductPipelineRange[] = ['images', 'all']
 
 /** Whether a branch needs a template at all. */
@@ -100,6 +103,11 @@ export interface ProductPipelinePanelProps {
   onUpload: ProductUploadFormProps['onUpload']
   /** Document-relative ZIP route for published sets; null hides the download links. */
   downloadRoute: string | null
+  /** Current main renderer/model and delivery configuration; null before a successful fetch. */
+  capabilities: ProductPipelineCapabilities | null
+  /** Whether the Host configuration read failed and can be retried. */
+  capabilitiesError: boolean
+  onRetryCapabilities: () => void
   /**
    * Discard the pending edits and leave the panel.
    * @param restoreFocus - true when the keyboard should return to the chip
@@ -124,6 +132,7 @@ export function ProductPipelinePanel({
   templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
+  capabilities, capabilitiesError, onRetryCapabilities,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   // An upload in flight holds the panel open: dismissing it would hide the
@@ -136,6 +145,7 @@ export function ProductPipelinePanel({
   const [path, setPath] = useState(selection.relativePath)
   const [range, setRange] = useState(selection.range)
   const [workflowId, setWorkflowId] = useState(selection.workflowId)
+  const [mainBackend, setMainBackend] = useState(selection.mainBackend ?? null)
   const [query, setQuery] = useState('')
   // Reopen inside the confirmed product's business folder: starting at the
   // brand list would leave that product outside the loaded codes, so the panel
@@ -153,6 +163,9 @@ export function ProductPipelinePanel({
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
+  const includesMain = range === 'main' || range === 'main-sku' || range === 'all'
+  const includesSku = range === 'sku' || range === 'main-sku' || range === 'all'
+  const resolvedBackend = mainBackend ?? capabilities?.mainBackend
   const chosen = templates?.find(item => item.workflowId === workflowId)
   const parameterPage = needsTemplate ? chosen?.parameterPage : undefined
   const alwaysPresent = parameterPage?.alwaysPresent === true
@@ -267,11 +280,11 @@ export function ProductPipelinePanel({
 
   useEffect(() => {
     setReplaceOpen(false)
-  }, [path, range, workflowId, draft, templates, templatesLoading])
+  }, [path, range, workflowId, mainBackend, capabilities, draft, templates, templatesLoading])
 
   const commit = (): void => {
     if (missing !== null) return
-    const selection: ProductPipelineSelection = { relativePath: path, range, workflowId,
+    const selection: ProductPipelineSelection = { relativePath: path, range, workflowId, mainBackend,
       ...(parameterPage === undefined || parameterDraft === null ? {} : {
         parameters: normalizeProductParameters(parameterDraft.parameters),
         parameterPageEnabled: alwaysPresent || parameterDraft.enabled,
@@ -556,6 +569,48 @@ export function ProductPipelinePanel({
                   ))}
                 </div>
               </section>
+              {includesMain && <section className={css.section} aria-label={t('main.source.aria')}>
+                <div className={css.sectionHead}>
+                  <span className={css.sectionTitle}>{t('main.source.title')}</span>
+                </div>
+                <div className={css.ranges} role="radiogroup" aria-label={t('main.source.aria')}>
+                  <label className={css.rangeCard} data-selected={mainBackend === null || undefined}>
+                    <input className={css.radio} type="radio" name={`${groupName}-main-backend`}
+                      disabled={saving} checked={mainBackend === null} onChange={() => { setMainBackend(null) }} />
+                    <span className={css.rangeText}>
+                      <strong className={css.rangeName}>{capabilities === null ? t('main.backend.default')
+                        : t('main.backend.default.resolved', { backend: t(`main.backend.${capabilities.mainBackend}`) })}</strong>
+                      <span className={css.rangeHint}>{t('main.backend.default.hint')}</span>
+                    </span>
+                  </label>
+                  {(['cloud', 'comfyui'] as const).map(backend => (
+                    <label key={backend} className={css.rangeCard} data-selected={mainBackend === backend || undefined}>
+                      <input className={css.radio} type="radio" name={`${groupName}-main-backend`}
+                        disabled={saving} checked={mainBackend === backend} onChange={() => { setMainBackend(backend) }} />
+                      <span className={css.rangeText}>
+                        <strong className={css.rangeName}>{t(`main.backend.${backend}`)}</strong>
+                        <span className={css.rangeHint}>{t(`main.backend.${backend}.hint`)}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {resolvedBackend === 'comfyui' ? <p className={css.note}>{t('main.local')}</p> : capabilities === null ? <div className={css.guide}>
+                  <p className={css.note} role={capabilitiesError ? 'alert' : 'status'}>
+                    {t(capabilitiesError ? 'main.configuration.failed' : 'main.configuration.pending')}
+                  </p>
+                  {capabilitiesError && <Button size="sm" variant="outline" onClick={onRetryCapabilities}>{t('main.configuration.retry')}</Button>}
+                  {mainBackend === 'cloud' && <p className={css.note}>{t('main.billing')}</p>}
+                </div> : <div className={css.guide}>
+                  <strong className={css.guideTitle}>{t('main.model', { model: capabilities.cloudMainModel })}</strong>
+                  <p className={css.note}>{t('main.billing')}</p>
+                  <p className={css.note}>{t('main.review')}</p>
+                </div>}
+                <p className={css.note}>{t('main.recovery')}</p>
+              </section>}
+              {includesSku && <div className={css.guide}>
+                <strong className={css.guideTitle}>{t('sku.local')}</strong>
+                <p className={css.note}>{t(range === 'sku' ? 'sku.only' : 'sku.recovery')}</p>
+              </div>}
               <section className={css.section}>
                 <div className={css.sectionHead}>
                   <span className={css.sectionTitle}>{t('panel.section.template')}</span>

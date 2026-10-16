@@ -42,6 +42,10 @@ interface ImageGenerationRequest {
   readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /** Vendor reply mode for this request; omitted uses the service configuration. */
+  readonly replyType?: ReplyType
+  /** Maximum submissions per slot; omitted uses the service configuration. Accepted tasks are never re-submitted. */
+  readonly maxAttempts?: number
   /**
    * High-definition output size. Omission selects the vendor default except
    * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
@@ -71,6 +75,27 @@ interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+  /** Absolute epoch-millisecond deadline, including resumed polling and downloads; omitted uses the configured run budget. */
+  readonly deadline?: number
+  /**
+   * Awaited after acceptance and before polling or downloading. A rejection
+   * retains taskId and stops this slot without another submission.
+   */
+  readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>
+}
+```
+
+```ts type-equiv
+/** Facts a durable consumer must commit before collecting an accepted task. */
+interface ImageGenerationTaskCheckpoint {
+  /** Zero-based variant slot. */
+  readonly slotIndex: number
+  /** Vendor-assigned task identifier. */
+  readonly taskId: string
+  /** Model used for this task. */
+  readonly model: string
+  /** Original absolute deadline; resuming does not extend it. */
+  readonly deadline: number
 }
 ```
 
@@ -102,9 +127,11 @@ interface ImageGenerationRun {
 
 ## Vendor contract and slot lifecycle
 
-One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with `{ model, prompt, images, aspectRatio, replyType: "json" }` plus `imageSize` when the request carried one — except for `gpt-image-2-vip`, whose size rides as pixel dimensions in `aspectRatio` and which sends no `imageSize`; a direct URL in the response (`results[0].url`/`url`/`imageUrl`/`data.url`) ends the attempt, otherwise the kernel polls `{baseUrl}{resultPath}?id=` with the task id (`id`/`task_id`/`data.id`) every `pollIntervalMs` under the upstream-fixed 120s per-attempt budget, with up to `maxAttempts` attempts per slot. A transient poll failure keeps polling — it never re-submits generate, because the in-flight submission is likely billable.
+One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with the prompt, references, model, ratio, and resolved `replyType`; `replyType` and `maxAttempts` may be overridden per request. Pixel-dimension models encode output size in `aspectRatio` and omit `imageSize`. A direct URL ends collection; an accepted task id is collected through `{baseUrl}{resultPath}?id=`. Transient polling failures use bounded backoff through `pollBackoffMaxMs` within the original deadline and never submit another generation request.
 
-`cancel()` is a soft stop: it blocks the next attempt or unstarted slot while in-flight vendor requests complete. The caller's `AbortSignal` hard-aborts and rejects `result`. A whole run also ends at the service's `timeoutMs`.
+Before polling or downloading an accepted task, the kernel awaits `onTaskAccepted` so its consumer can commit the checkpoint durably. A failed checkpoint returns `task-checkpoint-failed` with the task id retained. Failed collection also retains the id for `resume`; a successful attachment commit clears it. Query authentication denials continue bounded polling and report `query-auth-failed` if unresolved by the original deadline; they do not confirm task failure. An async submission whose acceptance cannot be confirmed returns `submission-outcome-unknown` and is not automatically retried. The [package README](../../packages/media/image-generation/README.md) owns failure details and recovery usage.
+
+`cancel()` is a soft stop: it blocks the next attempt or unstarted slot while in-flight vendor requests complete. The caller's `AbortSignal` hard-aborts and rejects `result`. Generation, polling, response-body reads, and downloads share the configured `timeoutMs` budget or the caller's absolute `deadline`. Passing the original deadline to `resume` prevents a restart from extending that budget.
 
 Result bytes download with `redirect: 'error'` and commit through `ctx.attachments.saveImage` with their own retry loop, so a transient download failure never re-bills the vendor. Reference images arrive as http(s)/data URLs or already-admitted attachments; the kernel encodes attachments as data URLs itself.
 
@@ -292,7 +319,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 /**
  * Start one generation run.
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
  * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
@@ -305,7 +332,7 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * failed once the poll budget runs out, and is never retried here because a
  * retry would bill again.
  * @param request - the checkpointed task id and the model it ran with.
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
@@ -401,14 +428,14 @@ downloadHref(relativePath: string): string
  * @param request - live Session and product folder/template inputs.
  * @returns a job id or a tagged request/session failure.
  */
-@Remote('start') start(request: ProductPipelineStartRequest): ProductPipelineStartResult
+@Remote('start') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>
 
 /**
  * Abort one live product-set run owned by the requested Session.
  * @param request - Session and background job identities.
  * @returns whether a live run accepted the abort request.
  */
-@Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
+@Remote('cancel') async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult>
 
 /**
  * List product folders containing an immediate `原图/` directory, grouped

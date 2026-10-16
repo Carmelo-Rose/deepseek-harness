@@ -1,5 +1,5 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { ProductMainBackend, ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline/types'
 
 /**
  * Persisted product-pipeline selection. Whether the mode is engaged lives in
@@ -10,6 +10,8 @@ export interface ProductPipelineState {
   selectedPath: string | null
   range?: ProductPipelineRange
   workflowId?: string | null
+  /** Explicit main renderer; null follows the current deployment default. */
+  mainBackend?: ProductMainBackend | null
 }
 
 type ProductPipelineActions = {
@@ -17,6 +19,7 @@ type ProductPipelineActions = {
   setRange: (draft: ProductPipelineState, range: ProductPipelineRange) => void
   /** `null` clears the template — a range change can leave the stored one unsupported. */
   setTemplate: (draft: ProductPipelineState, workflowId: string | null) => void
+  setMainBackend: (draft: ProductPipelineState, backend: ProductMainBackend | null) => void
 }
 
 /**
@@ -29,12 +32,14 @@ export function createProductPipelineStore(): EngineStoreHandle<ProductPipelineS
       selectedPath: null,
       range: 'main-sku',
       workflowId: null,
+      mainBackend: null,
     }),
     persist: 'dsh.product-pipeline.mode',
     actions: {
       select: (draft, selectedPath: string | null) => { draft.selectedPath = selectedPath },
       setRange: (draft, range: ProductPipelineRange) => { draft.range = range },
       setTemplate: (draft, workflowId: string | null) => { draft.workflowId = workflowId },
+      setMainBackend: (draft, backend: ProductMainBackend | null) => { draft.mainBackend = backend },
     },
   })
 }

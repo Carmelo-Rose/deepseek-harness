@@ -12,10 +12,11 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { installJobArchiveAdmission } from './archive-admission.ts'
-import type { JobEvents, JobId, JobOutputRead, JobRead, JobSpec, JobView } from './types.ts'
+import type { ExternalJobProvider, JobEvents, JobId, JobKillOutcome, JobKind, JobOutputRead, JobRead, JobSpec, JobView } from './types.ts'
 
 export { JobId } from './types.ts'
 export type {
+  ExternalJobProvider,
   JobAppendOptions,
   JobChannel,
   JobChunk,
@@ -27,6 +28,7 @@ export type {
   JobHooks,
   JobKind,
   JobKindMap,
+  JobKillOutcome,
   JobOutcome,
   JobOutputRead,
   JobOutputSource,
@@ -51,11 +53,12 @@ declare module '@deepseek-ai/cordis' {
  * standard duplicate-service behavior).
  *
  * Implementations must honor these semantics:
- * - Registrations outlive producer and controller fibers. Owner and
- *   service disposal cancel live work and await compliant producers; a
+ * - Process-local registrations outlive producer and controller fibers. Owner and
+ *   service disposal cancel local work and await compliant producers; a
  *   throwing teardown cancel force-fails only the record. Such settlements
  *   announce `cause: 'teardown'`, because a job whose owner is being destroyed
- *   has no reader left.
+ *   has no reader left. External providers retain their own durable records;
+ *   detaching their registration never implies cancellation.
  * - Owned-job access is fenced by the owner's session id. Ids are
  *   predictable, so authorization — not secrecy — is the boundary.
  * - Settlement is first-wins: one terminal record, released waiters, then one
@@ -105,7 +108,7 @@ export abstract class JobRegistry extends Service {
    * rejection leaves no job id or execution resource. A throwing starter
    * leaves nothing registered; after it returns, registration cannot fail.
    * @param spec - job identity, owner, output sources, and synchronous starter.
-   * @returns the registry-issued `<kind>-N` id.
+   * @returns the local `<kind>-N` id or the external provider's stable identity.
    */
   abstract start(spec: JobSpec): JobId
 
@@ -128,12 +131,14 @@ export abstract class JobRegistry extends Service {
   /**
    * Consume the ring from the model cursor and advance it to the current
    * total. After settlement the first read also carries the producer's
-   * result. Throws for an unknown or foreign job.
+   * result. External providers fulfill only after the consuming cursor and
+   * result acknowledgement persist; failed acknowledgement consumes neither.
+   * Throws or rejects for an unknown or foreign job.
    * @param id - job to read.
    * @param caller - reading session checked against the owner.
    * @returns the chunks since the cursor, the lossy flag, the result once, and the post-read projection.
    */
-  abstract read(id: JobId, caller?: SessionId): JobRead
+  abstract read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead>
 
   /**
    * Read retained ring output without moving the model cursor. Resume with
@@ -155,9 +160,9 @@ export abstract class JobRegistry extends Service {
    * @param id - job to cancel.
    * @param caller - killing session checked against the owner.
    * @param reason - cancellation reason forwarded verbatim to the producer.
-   * @returns `requested` for live work, otherwise `already-finished`.
+   * @returns `requested` for live work, otherwise `already-finished`; external cancellation fulfills after persistence commits.
    */
-  abstract kill(id: JobId, caller?: SessionId, reason?: string): 'requested' | 'already-finished'
+  abstract kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome>
 
   /**
    * Wait for settlement or timeout without cancelling the job. Caller abort
@@ -179,8 +184,9 @@ export abstract class JobRegistry extends Service {
    * foreground call. Throws for a job that is still live, unknown, or foreign.
    * @param id - settled job to drop.
    * @param caller - removing session checked against the owner.
+   * @returns fulfillment after an external provider's removal commits; local removal is synchronous.
    */
-  abstract remove(id: JobId, caller?: SessionId): void
+  abstract remove(id: JobId, caller?: SessionId): void | Promise<void>
 
   /**
    * Attach an effect-scoped controller that can read and stop jobs. It serves the
@@ -190,6 +196,40 @@ export abstract class JobRegistry extends Service {
    * @returns disposer that detaches this controller.
    */
   abstract attachController(name: string): () => void
+
+  /**
+   * Route one kind through a domain-owned provider as an effect of the calling
+   * context. Duplicate kinds fail before registration. Disposal detaches the
+   * provider and its event subscription without cancelling durable work.
+   * @param kind - producer kind routed to the provider.
+   * @param provider - stable jobs, restart recovery, and completion outbox owner.
+   * @returns disposer that removes only this registration.
+   */
+  abstract registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void
+
+  /**
+   * Determine whether an attached external provider owns a visible identity.
+   * @param id - candidate job identity.
+   * @returns whether it is routed to an external provider.
+   */
+  abstract isExternal(id: JobId): boolean
+
+  /**
+   * Read pending durable notices for an owner served by the calling scope.
+   * @param owner - destination Session.
+   * @returns terminal projections not yet acknowledged; no output is consumed.
+   */
+  abstract pendingCompletions(owner: SessionId): readonly JobView[]
+
+  /**
+   * Persist an external job's completion acknowledgement after its stable notice
+   * enters model history and the Session durability checkpoint succeeds.
+   * Process-local jobs leave this operation without effects.
+   * @param id - job whose stable notice was durably admitted.
+   * @param owner - notified Session checked against the job owner.
+   * @returns fulfillment after durable acknowledgement commits.
+   */
+  abstract acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void>
 }
 
 export default JobRegistry

@@ -42,6 +42,10 @@ interface ImageGenerationRequest {
   readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /** Vendor reply mode for this request; omitted uses the service configuration. */
+  readonly replyType?: ReplyType
+  /** Maximum submissions per slot; omitted uses the service configuration. Accepted tasks are never re-submitted. */
+  readonly maxAttempts?: number
   /**
    * High-definition output size. Omission selects the vendor default except
    * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
@@ -71,6 +75,27 @@ interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+  /** Absolute epoch-millisecond deadline, including resumed polling and downloads; omitted uses the configured run budget. */
+  readonly deadline?: number
+  /**
+   * Awaited after acceptance and before polling or downloading. A rejection
+   * retains taskId and stops this slot without another submission.
+   */
+  readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>
+}
+```
+
+```ts type-equiv
+/** Facts a durable consumer must commit before collecting an accepted task. */
+interface ImageGenerationTaskCheckpoint {
+  /** Zero-based variant slot. */
+  readonly slotIndex: number
+  /** Vendor-assigned task identifier. */
+  readonly taskId: string
+  /** Model used for this task. */
+  readonly model: string
+  /** Original absolute deadline; resuming does not extend it. */
+  readonly deadline: number
 }
 ```
 
@@ -102,9 +127,11 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位以 `{ model, prompt, images, aspectRatio, replyType: "json" }`（请求携带 `imageSize` 时再加上它——但 `gpt-image-2-vip` 例外，它的尺寸以像素形式写进 `aspectRatio`，不发 `imageSize`）提交 `POST {baseUrl}{generatePath}`；响应中的直链 URL（`results[0].url`/`url`/`imageUrl`/`data.url`）结束本次尝试，否则内核以任务 id（`id`/`task_id`/`data.id`）按 `pollIntervalMs` 在上游固定的 120s 单次预算内轮询 `{baseUrl}{resultPath}?id=`，每槽最多 `maxAttempts` 次尝试。轮询的瞬时失败继续轮询——绝不重新提交 generate，因为已提交的请求大概率已计费。
+一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`；每次请求可以覆盖 `replyType` 与 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio` 并省略 `imageSize`。响应直链结束结果收集；已接单的任务 id 则通过 `{baseUrl}{resultPath}?id=` 收集。瞬时轮询失败按 `pollBackoffMaxMs` 限制退避，在原时限内继续轮询，不会重新提交生图请求。
 
-`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。整轮运行同样受服务的 `timeoutMs` 约束。
+轮询或下载已接单任务之前，内核等待 `onTaskAccepted` 完成，消费方可先持久提交检查点。检查点失败返回 `task-checkpoint-failed` 并保留任务 id。结果收集失败同样保留 id，供 `resume` 使用；附件提交成功才清除 id。查询鉴权拒绝会继续有限轮询，原时限内未恢复时返回 `query-auth-failed`，不据此确认任务失败。异步提交无法确认接单结果时返回 `submission-outcome-unknown`，不会自动重试。[包 README](../../packages/media/image-generation/README.zh.md)负责错误详情与恢复用法。
+
+`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。生图、轮询、响应体读取和下载共用配置的 `timeoutMs` 预算或调用方的绝对 `deadline`。向 `resume` 传入原时限可避免重启延长该预算。
 
 结果字节以 `redirect: 'error'` 下载并经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费。参考图以 http(s)/data URL 或已准入附件到达；内核自己把附件编码为 data URL。
 
@@ -292,7 +319,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 /**
  * Start one generation run.
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
  * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
@@ -305,7 +332,7 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * failed once the poll budget runs out, and is never retried here because a
  * retry would bill again.
  * @param request - the checkpointed task id and the model it ran with.
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
@@ -401,14 +428,14 @@ downloadHref(relativePath: string): string
  * @param request - live Session and product folder/template inputs.
  * @returns a job id or a tagged request/session failure.
  */
-@Remote('start') start(request: ProductPipelineStartRequest): ProductPipelineStartResult
+@Remote('start') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>
 
 /**
  * Abort one live product-set run owned by the requested Session.
  * @param request - Session and background job identities.
  * @returns whether a live run accepted the abort request.
  */
-@Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
+@Remote('cancel') async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult>
 
 /**
  * List product folders containing an immediate `原图/` directory, grouped

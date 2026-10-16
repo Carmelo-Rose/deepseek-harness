@@ -129,6 +129,7 @@ async function harness(logged?: {
     session,
     status: 'running',
     ctx,
+    wakePending: () => {},
     inbox: { nextTurn: [], nextStep: [] },
   } as unknown as Agent
   await ctx.agents.register(agent)

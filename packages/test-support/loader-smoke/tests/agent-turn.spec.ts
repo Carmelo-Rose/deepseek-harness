@@ -27,6 +27,7 @@ function turnHarness(): {
   const agent = {
     session,
     whenIdle,
+    wakePending: () => {},
     followup: vi.fn((message: { readonly id: unknown }) => { followup(message) }),
   }
   const ctx = {
