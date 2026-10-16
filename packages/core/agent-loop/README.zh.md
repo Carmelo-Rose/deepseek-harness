@@ -70,8 +70,7 @@ const handle = await ctx.agents.create({
 
 每次 inbox 变更都会提交一条规范化的 `agent/inbox/spliced` 事件。投影注册表会同步折叠该事件，因此 `Session.append()` 返回时，实时投影已经反映该 splice。插入、编辑、移除、领取与取消都通过同一组标准 splice 坐标回放。普通删除携带 `outcome: 'canceled'` 并发出 `agent/inbox/discarded { message }`；领取使用不带 outcome 的纯删除，并发出 `agent/inbox/claimed`。每次插入都会发出 `agent/inbox/inserted { message }`。`MessageId` 在两个待处理列表之间保持唯一。需要被移除消息的消费方应使用 claimed 或 discarded 通知，而不依赖 splice 前的 `session/event` 投影视图。
 
-<a id="wake-pending"></a>
-`Agent.wakePending()` 恢复 inbox 中的待处理工作而不再次插入消息。它让空收件箱保持空闲，轮次活跃时共用已有驱动器，维护任务或已中止活动尚未结束时则延后唤醒。销毁会抑制延后的唤醒；活动结束前移除待处理工作也会抑制它。
+<a id="wake-pending"></a>`Agent.wakePending()` 恢复 inbox 中的待处理工作而不再次插入消息。它让空收件箱保持空闲，轮次活跃时共用已有驱动器，维护任务或已中止活动尚未结束时则延后唤醒。销毁会抑制延后的唤醒；活动结束前移除待处理工作也会抑制它。
 
 ### 一个步骤做什么
 

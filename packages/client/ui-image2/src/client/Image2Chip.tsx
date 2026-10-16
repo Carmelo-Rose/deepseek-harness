@@ -191,8 +191,12 @@ export function Image2Chip({
   const template = image2TemplateCard(cards, templateId)
   type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
     & { active: boolean; template: Image2TemplateCard | undefined }
-  const stateRef = useRef<Image2SendState>({ active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode })
-  stateRef.current = { active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode }
+  const stateRef = useRef<Image2SendState>({
+    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
+  })
+  stateRef.current = {
+    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
+  }
   const structured = template?.structuredMode !== undefined
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
