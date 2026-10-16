@@ -15,7 +15,7 @@ import { buildModelPrompt, loadProductTemplate, validateTemplateBundle } from '.
 const root = fileURLToPath(new URL('../templates/scarf-pierre-cardin-v1', import.meta.url))
 const digest = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex')
 
-it('keeps the workbook sources while using safe scene masters and fixed presentation', async () => {
+it('keeps nine workbook poses, source wording and marks in fixed presentation', async () => {
   const manifest = await validateTemplateBundle(root, 'scarf-pierre-cardin-v1')
   const template = await loadProductTemplate(root)
   const source = JSON.parse(await readFile(join(root, 'source-map.json'), 'utf8')) as {
@@ -54,11 +54,13 @@ it('keeps the workbook sources while using safe scene masters and fixed presenta
   expect(source.pages).toHaveLength(10)
   expect(source.pages.flatMap(page => page.layers)).toHaveLength(19)
   expect(template.supportedRanges).toEqual(['images'])
-  expect(template.detail?.parameterPage?.alwaysPresent).toBe(true)
-  expect(activeTemplateSlots(template, undefined)).toEqual([
-    ...pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']),
-    ['10', 790, 730, 'parameters'],
-  ])
+  expect(template.promptProductFacts).toBe(true)
+  expect(template.detail?.parameterPage).toBeUndefined()
+  expect(activeTemplateSlots(template, undefined)).toEqual(
+    pages.map(([slot, , , , , height]) => [slot, 790, height, 'model']),
+  )
+  expect(activeTemplateSlots(template, { code: '123', brand: 'baoluo', name: '围巾',
+    material: '商品材质', size: '商品尺寸' })).toHaveLength(9)
   for (const [index, [slot, imageCell, promptCell, lowerPart, upperPart, height, hash]] of pages.entries()) {
     const page = source.pages[index]!
     expect([page.slot, page.imageCell, page.promptCell, page.layers.length]).toEqual([slot, imageCell, promptCell, 2])
@@ -74,25 +76,65 @@ it('keeps the workbook sources while using safe scene masters and fixed presenta
     expect(design.master).toEqual({ asset: `master-${slot}.jpg`,
       role: ['01', '04', '05', '06'].includes(slot) ? 'person' : 'pose' })
     expect(design.identityFrom).toBeUndefined()
-    expect(design.photo?.overlay).toBe(`overlay-${slot}.svg`)
+    expect(design.photo?.overlay).toBe(`overlay-${slot}.png`)
+    expect(design.photo?.fit).toBe('cover')
     expect(design.photo?.left).toBe(0)
     expect(design.photo?.width).toBe(790)
     expect(design.photo!.top + design.photo!.height).toBeLessThanOrEqual(height)
+    if (slot === '02') expect([design.photo!.top, design.photo!.height]).toEqual([0, height])
     for (const sampleFact of ['Pierre Cardin', 'pierre cardin', '皮尔·卡丹', '黑灰', '纯黑', '抗起球', 'NO PILLING', '羊绒', '羊毛混纺']) {
       expect(design.framing).not.toContain(sampleFact)
     }
     const master = await readFile(join(root, design.master!.asset))
     expect(await sharp(master).metadata()).toMatchObject({ width: 790, height: design.photo!.height, format: 'jpeg' })
+    if (!design.person) {
+      const { data, info } = await sharp(master).greyscale().raw().toBuffer({ resolveWithObject: true })
+      let totalDifference = 0
+      for (let y = 0; y < info.height; y += 1) {
+        for (let x = 1; x < info.width; x += 1) {
+          const offset = y * info.width + x
+          totalDifference += Math.abs(data[offset]! - data[offset - 1]!)
+        }
+      }
+      expect(totalDifference / (info.height * (info.width - 1))).toBeGreaterThan(1.5)
+    }
     expect(manifest.files[design.master!.asset]?.sha256).toBe(digest(master))
     const overlay = await readFile(join(root, design.photo!.overlay!))
-    expect(await sharp(overlay).metadata()).toMatchObject({ width: 790, height })
+    expect(await sharp(overlay).metadata()).toMatchObject({ width: 790, height, format: 'png' })
     expect(manifest.files[design.photo!.overlay!]?.sha256).toBe(digest(overlay))
-    for (const sampleClaim of ['Pierre Cardin', 'pierre cardin', '皮尔·卡丹', 'NO PILLING', '抗起球', '羊绒']) {
-      expect(overlay.toString()).not.toContain(sampleClaim)
+    const sourcePixels = await sharp(await readFile(join(root, page.layers[1]!.asset)))
+      .ensureAlpha().raw().toBuffer()
+    const overlayPixels = await sharp(overlay).ensureAlpha().raw().toBuffer()
+    let fixedPixels = 0
+    let replaceablePixels = 0
+    let fixedDifference = 0
+    for (let offset = 0; offset < overlayPixels.length; offset += 4) {
+      const alpha = overlayPixels[offset + 3]!
+      if (alpha >= 254) {
+        fixedPixels += 1
+        for (let channel = 0; channel < 3; channel += 1) {
+          fixedDifference += Math.abs(overlayPixels[offset + channel]! - sourcePixels[offset + channel]!)
+        }
+      }
+      if (alpha <= 1) replaceablePixels += 1
+    }
+    expect(fixedPixels).toBeGreaterThan(1000)
+    expect(replaceablePixels).toBeGreaterThan(50_000)
+    expect(fixedDifference / (fixedPixels * 3)).toBeLessThan(2)
+    const fixedHeaderHeights: Readonly<Record<string, number>> = {
+      '01': 210, '03': 380, '04': 176, '05': 27, '06': 46, '07': 208, '08': 65,
+    }
+    const fixedHeaderHeight = fixedHeaderHeights[slot]
+    if (fixedHeaderHeight !== undefined) {
+      let minimumHeaderAlpha = 255
+      for (let offset = 3; offset < 790 * fixedHeaderHeight * 4; offset += 4) {
+        minimumHeaderAlpha = Math.min(minimumHeaderAlpha, overlayPixels[offset]!)
+      }
+      expect(minimumHeaderAlpha).toBe(255)
     }
     const prompt = buildModelPrompt(template, slot, 0, design.photo!.width, design.photo!.height)
     expect(prompt).not.toContain(page.originalPrompt)
-    expect(prompt).toContain('参考图1仅提供人物或围巾摆放姿势')
+    expect(prompt).toContain('参考图1是本页固定摄影母版')
     expect(prompt).toContain('Product references start at image 2.')
     const confirmedPrompt = buildModelPrompt(template, slot, 0, design.photo!.width, design.photo!.height, {
       code: 'SC-42', brand: '实际品牌', name: '细条纹围巾', material: '棉', size: '170 × 30 cm',
@@ -193,6 +235,10 @@ it('renders all nine photographs with distributed portraits and hero details', a
       signal: new AbortController().signal, paidSlotConcurrency: 1,
     })
     expect(result.failedSlots).toEqual([])
+    const page02Corner = await sharp(join(stage, 'images', 'colours_02.jpg'))
+      .extract({ left: 4, top: 4, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
+    expect(page02Corner[0]).toBeLessThan(210)
+    expect(page02Corner[1]).toBeLessThan(160)
     const requests = generate.mock.calls.map(([request]) => request)
     expect(requests).toHaveLength(9)
     const productReferences = await Promise.all(samples.map(async ({ bytes }) =>

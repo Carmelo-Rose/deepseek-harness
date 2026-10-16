@@ -433,7 +433,7 @@ async function composeModelPhotograph(input: {
     await writeFileAtomic(input.output, framed, { mode: 0o644 })
   } else {
     const placed = await sharp(input.photograph.data)
-      .resize(width, height, { fit: 'contain', background: photo.background }).toBuffer()
+      .resize(width, height, { fit: photo.fit ?? 'contain', background: photo.background }).toBuffer()
     const overlays: OverlayOptions[] = [{ input: placed, left: photo.left, top: photo.top }]
     if (photo.overlay !== undefined) {
       const overlayFile = await readFile(path.join(input.templateRoot, photo.overlay))

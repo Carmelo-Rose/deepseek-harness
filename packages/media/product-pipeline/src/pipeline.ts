@@ -322,7 +322,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           ])]
           const fingerprint = createHash('sha256')
             .update(await readFile(path.join(templateRoot, 'manifest.json')))
-            .update(template.detail?.slots.some(slot => slot[3] === 'parameters') ? JSON.stringify(run.parameters ?? null) : '')
+            .update(template.detail?.slots.some(slot => slot[3] === 'parameters') || template.promptProductFacts === true
+              ? JSON.stringify(run.parameters ?? null) : '')
             .update(JSON.stringify([...prepared.article, ...prepared.namedDetails].map(source => [source.name, source.hash])))
             .digest('hex')
           const publication = template.detail === undefined || run.detailFolder === undefined ? undefined
