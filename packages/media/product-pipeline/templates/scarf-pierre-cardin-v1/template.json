@@ -226,7 +226,17 @@
     "order": 0,
     "preview": "preview.jpg",
     "parameterPage": {
-      "alwaysPresent": true
+      "alwaysPresent": true,
+      "artwork": {
+        "asset": "parameter-10.png",
+        "layout": {
+          "left": 470,
+          "top": 245,
+          "width": 240,
+          "rowHeight": 43,
+          "fontSize": 28
+        }
+      }
     },
     "slots": [
       [

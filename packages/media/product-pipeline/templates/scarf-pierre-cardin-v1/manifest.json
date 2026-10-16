@@ -73,6 +73,10 @@
       "sha256": "c7988a3572efc30543e29587bd3686a2946ed983e0dd67f7cae0dbdffd29d92d",
       "kind": "asset"
     },
+    "parameter-10.png": {
+      "sha256": "5859454b42b2d405b2853c5f6436f29a5108476c3feb540fccadaa2dec13b5b2",
+      "kind": "asset"
+    },
     "preview.jpg": {
       "sha256": "651b5840f0a6d08dd594239a049c500910fb8f53ab2c3d084c4053ac5a3fe33e",
       "kind": "asset"
@@ -158,7 +162,7 @@
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "378720e6bbb351d1a5cbd77d3e369cd9993c4903e114ddeee1382fe650cdcff6",
+      "sha256": "9df4f3958c4bf3a89a4c7dac294fbcbee237cb037ada1b805392974340483b0e",
       "kind": "template"
     }
   }
