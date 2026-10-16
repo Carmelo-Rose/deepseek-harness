@@ -454,7 +454,8 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
 
   // The submenu card is absolutely positioned outside the list box; the
   // scroll clip would crop it, so only submenu-free menus get the height cap.
-  const scrollable = ![...items, ...(footer ?? [])].some(entry => !isSeparator(entry) && !isLabel(entry) && entry.submenu !== undefined && entry.submenu.length > 0)
+  const scrollable = ![...items, ...(footer ?? [])].some(entry => !isSeparator(entry) && !isLabel(entry)
+    && entry.submenu !== undefined && entry.submenu.length > 0)
 
   const renderEntry = (entry: MenuEntry) => {
     if (isSeparator(entry)) {

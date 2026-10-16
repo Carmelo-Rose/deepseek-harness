@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 ## Summary
 
 
-The Image2 browser surface: the keyed `generate_image` toolview — prompt-titled batch row, selectable gallery, overlay continue and download actions, lightbox — plus, when the Host mounts `image2`, the composer tool chip, the inspiration-template track (this build's templates and the reader's own, arranged by them), model and per-model-quality selector, the `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node with its batch re-roll and per-image re-run, the panel-split confirmation and its committed-split Node, the history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host already owns, and never guesses an attachment id. The model menu lets each browser session choose and remember the permitted reference models for parallel generation.
+Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row, selectable gallery, overlay continue and download, lightbox), plus, when the Host mounts `image2`, the composer tool chip, the inspiration-template track (bundled and reader templates grouped by author), model and per-model-quality selector, `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node with batch re-roll and per-image re-run, panel-split confirmation and committed-split Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host owns, never guessing an attachment id. Its model menu lets each session choose and remember permitted parallel reference models.
 
 ## Table of Contents
 

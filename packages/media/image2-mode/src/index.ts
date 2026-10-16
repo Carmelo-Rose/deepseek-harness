@@ -725,7 +725,7 @@ export class Image2ModeService extends TypertRemoteService {
       throw new Error(`image2: slotMasterCount must equal variants (${String(request.variants)}), got ${String(request.slotMasterCount)}`)
     }
     if (request.referenceModels !== undefined && (!Array.isArray(request.referenceModels)
-      || !request.referenceModels.every(model => IMAGE2_REFERENCE_MODEL_CHOICES.includes(model)))) {
+      || !request.referenceModels.every(model => IMAGE2_REFERENCE_MODEL_CHOICES.some(choice => choice === model)))) {
       throw new Error('image2: invalid reference model selection')
     }
     const references = await this.admitImages(request.images, request.slotMasterCount)

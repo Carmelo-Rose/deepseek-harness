@@ -81,7 +81,7 @@ async function commandHarness(
   const inbox = createInboxStub()
   const steer = vi.fn((message: UserMessage) => { inbox.append('next-step', message) })
   const cancel = vi.fn()
-  const agent = {
+  const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'steer' | 'wakePending' | 'followup' | 'cancel'> = {
     id: session.id,
     session,
     inbox,
@@ -91,7 +91,8 @@ async function commandHarness(
     wakePending: () => {},
     followup: vi.fn(),
     cancel,
-  } as unknown as Agent
+  }
+  const agent = fixture as Agent
   await ctx.agents.register(agent)
   ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)
   ctx.provide('agentDefaultModel', {

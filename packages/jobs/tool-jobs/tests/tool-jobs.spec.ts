@@ -6,7 +6,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import AgentRegistry, { emitAgentEvent } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import { bindScopeParent, createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
@@ -55,15 +55,16 @@ interface FakeDelivery {
 async function fakeAgent(ctx: Context, sessionId: string, delivery: FakeDelivery = {}): Promise<Agent> {
   const scopeFiber = ctx.plugin(() => {})
   const id = SessionId(sessionId)
-  const agent = {
+  const fixture: Pick<Agent, 'id' | 'ctx' | 'inject' | 'followup' | 'wakePending' | 'status' | 'session'> = {
     id,
     ctx: scopeFiber.ctx,
     inject: delivery.inject ?? (() => {}),
     followup: delivery.followup ?? (() => {}),
     wakePending: () => {},
     status: delivery.status ?? 'running',
-    session: { id, header: { version: 0, id, createdAt: 0 } },
-  } as unknown as Agent
+    session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } } as Agent['session'],
+  }
+  const agent = fixture as Agent
   agentRegistryDisposers.set(agent, await ctx.agents.register(agent))
   agentScopeFibers.set(agent, scopeFiber)
   return agent
@@ -700,13 +701,17 @@ describe('completion notices across scoped mounts', () => {
     bindScopeParent(agentKey, scopeOf(standingA.ctx) as object)
 
     const inject = vi.fn()
-    const owner = {
+    const fixture: Pick<Agent, 'id' | 'ctx' | 'inject' | 'wakePending' | 'session'> = {
       id: SessionId('sess-scoped'),
       ctx: agentScope.ctx,
       inject,
       wakePending: () => {},
-      session: { id: SessionId('sess-scoped'), header: { version: 0, id: SessionId('sess-scoped'), createdAt: 0 } },
-    } as unknown as Agent
+      session: {
+        id: SessionId('sess-scoped'),
+        header: { version: SESSION_FORMAT_VERSION, id: SessionId('sess-scoped'), createdAt: 0 },
+      } as Agent['session'],
+    }
+    const owner = fixture as Agent
     const dispose = await ctx.agents.register(owner)
 
     try {
