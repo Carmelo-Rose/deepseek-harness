@@ -1,5 +1,5 @@
 /** Browser upload and internal-review endpoints for private product-template drafts. */
-import { readTemplateWorkbook, TemplateAuthoringError, type TemplateAuthoringStore,
+import { readTemplateWorkbook, TemplateAuthoringError, type TemplateAuthoringStore, type TemplateDraft,
   type TemplateReviewerChecks } from './template-authoring.ts'
 import { ZodError } from 'zod'
 
@@ -20,6 +20,25 @@ async function bodyWithinLimit(request: Request, maxAssetBytes: number): Promise
     }
   } finally { reader.releaseLock() }
   return Buffer.concat(chunks)
+}
+
+/** A raw body is the product mask alone; multipart carries `mask` and an optional `hole` overlay-hole mask. */
+async function saveMasks(store: TemplateAuthoringStore, request: Request, id: string, slot: string,
+  bytes: Buffer, reviewerToken: string): Promise<TemplateDraft> {
+  const type = request.headers.get('content-type') ?? ''
+  if (!type.startsWith('multipart/form-data')) return await store.saveMask(id, slot, bytes, reviewerToken)
+  const form = await new Response(new Uint8Array(bytes), { headers: { 'content-type': type } }).formData().catch(() => {
+    throw new TemplateAuthoringError('product-pipeline: invalid mask form')
+  })
+  const part = async (name: string): Promise<Uint8Array | undefined> => {
+    const value = form.get(name)
+    if (value === null) return undefined
+    if (typeof value === 'string') throw new TemplateAuthoringError(`product-pipeline: mask form field ${name} must be a file`)
+    return new Uint8Array(await value.arrayBuffer())
+  }
+  const mask = await part('mask')
+  if (mask === undefined) throw new TemplateAuthoringError('product-pipeline: mask form has no product mask')
+  return await store.saveMask(id, slot, mask, reviewerToken, await part('hole'))
 }
 
 /** Route one draft asset upload/read or a reviewer decision.
@@ -48,9 +67,11 @@ export async function handleTemplateAuthoringHttp(store: TemplateAuthoringStore,
       const kind = url.searchParams.get('kind')
       const slot = url.searchParams.get('slot') ?? undefined
       const bytes = await bodyWithinLimit(request, maxAssetBytes)
-      const draft = kind === 'mask' ? await store.saveMask(id, slot ?? '', bytes, reviewerToken)
-        : kind === 'source' || kind === 'sample' || kind === 'workbook'
-          ? await store.saveAsset(id, kind, bytes, slot) : null
+      const sample = Number(url.searchParams.get('sample') ?? '1')
+      const draft = kind === 'mask' ? await saveMasks(store, request, id, slot ?? '', bytes, reviewerToken)
+        : kind === 'master' ? await store.saveMaster(id, slot ?? '', bytes, reviewerToken)
+          : kind === 'source' || kind === 'sample' || kind === 'workbook'
+            ? await store.saveAsset(id, kind, bytes, slot, sample) : null
       if (draft === null) throw new TemplateAuthoringError('product-pipeline: unknown template asset kind')
       return Response.json(draft)
     }

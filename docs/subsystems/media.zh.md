@@ -415,11 +415,11 @@ downloadHref(relativePath: string): string
  */
 @Remote('submitTemplateDraft') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>
 
-/** Generate one real preview using the same image channel as product runs.
- * @param request - draft and page IDs.
+/** Generate one more real preview run using the same image channel as product runs.
+ * @param request - draft and page IDs, and the sample product number (default 1).
  * @returns the draft with the composited sample or an interrupted status.
  */
-@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string }): Promise<TemplateDraft>
+@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>
 
 /** Let an operator fix a draft after an interrupted preview.
  * @param request - interrupted draft ID.

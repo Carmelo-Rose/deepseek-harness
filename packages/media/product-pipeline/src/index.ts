@@ -827,17 +827,17 @@ export class ProductPipeline extends Service {
     return await this.requireAuthoring().submit(request)
   }
 
-  /** Generate one real preview using the same image channel as product runs.
-   * @param request - draft and page IDs.
+  /** Generate one more real preview run using the same image channel as product runs.
+   * @param request - draft and page IDs, and the sample product number (default 1).
    * @returns the draft with the composited sample or an interrupted status.
    */
   @Remote('previewTemplatePage')
-  async previewTemplatePage(request: { id: string; slot: string }): Promise<TemplateDraft> {
+  async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft> {
     if (!this.resolved.paidSlotsEnabled) {
       throw new TemplateAuthoringError('product-pipeline: paid detail generation is disabled on this Host')
     }
     const authoring = this.requireAuthoring()
-    const prepared = await authoring.preparePreview(request.id, request.slot)
+    const prepared = await authoring.preparePreview(request.id, request.slot, request.sample ?? 1)
     let bytes: Uint8Array
     try {
       const run = this.ctx.imageGeneration.generate({ prompt: prepared.prompt,

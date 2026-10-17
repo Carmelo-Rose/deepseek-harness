@@ -44,10 +44,34 @@ async function image(color: string): Promise<Buffer> {
   return await sharp({ create: { width: 40, height: 48, channels: 3, background: color } }).png().toBuffer()
 }
 
-async function mask(): Promise<Buffer> {
+async function mask(left = 8, top = 8, right = 32, bottom = 40): Promise<Buffer> {
   const pixels = Buffer.alloc(40 * 48 * 4)
-  for (let y = 8; y < 40; y += 1) for (let x = 8; x < 32; x += 1) pixels.fill(255, (y * 40 + x) * 4, (y * 40 + x + 1) * 4)
+  for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) pixels.fill(255, (y * 40 + x) * 4, (y * 40 + x + 1) * 4)
   return await sharp(pixels, { raw: { width: 40, height: 48, channels: 4 } }).png().toBuffer()
+}
+
+/** Fixture hole that also frees a 4px band around the product mask, like fringe or a longer tail. */
+const holeMask = async (): Promise<Buffer> => await mask(4, 4, 36, 44)
+
+async function sourceGrey(store: TemplateAuthoringStore, id: string): Promise<Buffer> {
+  return await sharp(await store.asset(id, 'source-01.png')).greyscale().extractChannel(0).raw().toBuffer()
+}
+
+/** Grey master built from the original page, with pixels inside the given box darkened and the rest offset. */
+async function reviewedMaster(grey: Buffer, box: readonly [number, number, number, number], offset = 0): Promise<Buffer> {
+  const [left, top, right, bottom] = box
+  const pixels = Buffer.from(grey)
+  for (let y = 0; y < 48; y += 1) {
+    for (let x = 0; x < 40; x += 1) {
+      const at = y * 40 + x
+      pixels[at] = x >= left && x < right && y >= top && y < bottom ? 30 : Math.min(255, (grey[at] ?? 0) + offset)
+    }
+  }
+  return await sharp(pixels, { raw: { width: 40, height: 48, channels: 1 } }).png().toBuffer()
+}
+
+async function alphaAt(png: Buffer, x: number, y: number): Promise<number | undefined> {
+  return (await sharp(png).ensureAlpha().raw().toBuffer())[(y * 40 + x) * 4 + 3]
 }
 
 async function uploadPages(store: TemplateAuthoringStore, id: string, count: number): Promise<void> {
@@ -76,7 +100,7 @@ it('keeps nine pages private until every real preview and edge check passes, the
   }
   await expect(store.publish(draft.id, token)).rejects.toThrow('every page')
   expect(await listProductTemplates(published).catch(() => [])).toEqual([])
-  const preview = await readFile(path.join(store.draftFolder(draft.id), 'preview-09.png'))
+  const preview = await readFile(path.join(store.draftFolder(draft.id), 'preview-09-1.png'))
   const original = await sharp(await store.asset(draft.id, 'source-09.png')).raw().toBuffer()
   const rendered = await sharp(preview).raw().toBuffer()
   expect(rendered.subarray(0, 3)).toEqual(original.subarray(0, 3))
@@ -266,3 +290,152 @@ it('extracts labeled workbook suggestions without treating them as a submitted t
   expect((await store.get(draft.id)).workbookReady).toBe(false)
   await expect(store.asset(draft.id, 'source.xlsx')).rejects.toMatchObject({ code: 'ENOENT' })
 }, 15_000)
+
+it('cuts the overlay hole from its own superset mask and checks fixed pixels against that hole', async () => {
+  const { store } = await setup()
+  const draft = await store.create({ ...input, pageCount: 1 })
+  await uploadPages(store, draft.id, 1)
+  expect((await store.get(draft.id)).pages[0]?.holeMask).toBe('product')
+  expect(await alphaAt(await store.asset(draft.id, 'overlay-01.png'), 6, 6)).toBe(255)
+  await expect(store.saveMask(draft.id, '01', await mask(), token, await mask(10, 10, 30, 38)))
+    .rejects.toThrow('must contain the whole product mask')
+  const saved = await store.saveMask(draft.id, '01', await mask(), token, await holeMask())
+  expect(saved.pages[0]).toMatchObject({ maskReady: true, holeMask: 'custom', masterSource: 'blurred' })
+  const overlay = await store.asset(draft.id, 'overlay-01.png')
+  expect(await alphaAt(overlay, 6, 6)).toBe(0)
+  expect(await alphaAt(overlay, 20, 20)).toBe(0)
+  expect(await alphaAt(overlay, 1, 1)).toBe(255)
+  const productMask = await sharp(await store.asset(draft.id, 'mask-01.png')).greyscale().raw().toBuffer()
+  const hole = await sharp(await store.asset(draft.id, 'hole-01.png')).greyscale().raw().toBuffer()
+  expect([productMask[6 * 40 + 6], hole[6 * 40 + 6]]).toEqual([0, 255])
+  await store.preparePreview(draft.id, '01')
+  const reviewable = await store.completePreview(draft.id, '01', await image('#aabbcc'))
+  expect(reviewable.status).toBe('review')
+  const preview = await sharp(await store.asset(draft.id, 'preview-01-1.png')).removeAlpha().raw().toBuffer()
+  expect([...preview.subarray((6 * 40 + 6) * 3, (6 * 40 + 6) * 3 + 3)]).toEqual([0xaa, 0xbb, 0xcc])
+  const original = await sharp(await store.asset(draft.id, 'source-01.png')).removeAlpha().raw().toBuffer()
+  expect(preview.subarray((40 + 1) * 3, (40 + 1) * 3 + 3)).toEqual(original.subarray((40 + 1) * 3, (40 + 1) * 3 + 3))
+})
+
+it('accepts a reviewed master only when pixels outside the overlay hole stay close to the original page', async () => {
+  const { store } = await setup()
+  const draft = await store.create({ ...input, pageCount: 1 })
+  await uploadPages(store, draft.id, 1)
+  await store.saveMask(draft.id, '01', await mask(), token, await holeMask())
+  await store.preparePreview(draft.id, '01')
+  await store.completePreview(draft.id, '01', await image('#aabbcc'))
+  const grey = await sourceGrey(store, draft.id)
+  const tail = [4, 4, 36, 44] as const
+  await expect(store.saveMaster(draft.id, '01', await reviewedMaster(grey, tail), 'wrong')).rejects.toThrow('authorization failed')
+  await expect(store.saveMaster(draft.id, '01', await sharp({ create: { width: 30, height: 48, channels: 3,
+    background: '#808080' } }).png().toBuffer(), token)).rejects.toThrow('master size differs')
+  await expect(store.saveMaster(draft.id, '01', await reviewedMaster(grey, [0, 0, 40, 48]), token))
+    .rejects.toThrow('outside the overlay hole')
+  await expect(store.saveMaster(draft.id, '01', await reviewedMaster(grey, tail, 60), token))
+    .rejects.toThrow('outside the overlay hole')
+  const saved = await store.saveMaster(draft.id, '01', await reviewedMaster(grey, tail, 10), token)
+  expect(saved.pages[0]).toMatchObject({ maskReady: true, masterSource: 'reviewed', previewReady: false, previews: [],
+    review: 'pending' })
+  expect(saved.status).toBe('editing')
+  const master = await sharp(await store.asset(draft.id, 'master-01.jpg')).greyscale().raw().toBuffer()
+  expect(master[6 * 40 + 6]).toBeLessThan(45)
+  const kept = await store.saveMask(draft.id, '01', await mask(), token, await holeMask())
+  expect(kept.pages[0]?.masterSource).toBe('reviewed')
+  expect((await sharp(await store.asset(draft.id, 'master-01.jpg')).greyscale().raw().toBuffer())[6 * 40 + 6]).toBeLessThan(45)
+  const reverted = await store.saveMask(draft.id, '01', await mask(), token)
+  expect(reverted.pages[0]).toMatchObject({ holeMask: 'product', masterSource: 'blurred' })
+  expect((await sharp(await store.asset(draft.id, 'master-01.jpg')).greyscale().raw().toBuffer())[6 * 40 + 6])
+    .toBeGreaterThan(150)
+})
+
+it('derives the product lock from the category instead of scarf-only wording', async () => {
+  const { store } = await setup()
+  const draft = await store.create({ ...input, pageCount: 1,
+    category: { id: 'tee', zh: 'T恤', en: 'T-shirt', order: 0 } })
+  await uploadPages(store, draft.id, 1)
+  const request = await store.preparePreview(draft.id, '01')
+  const template = JSON.parse(await readFile(path.join(store.draftFolder(draft.id), 'bundle', 'template.json'), 'utf8')) as
+    { productLock: string }
+  expect(template.productLock).toContain('T恤')
+  expect(template.productLock).not.toContain('围法')
+  expect(request.prompt).toContain(template.productLock)
+})
+
+it('keeps several preview runs per page, across comparison products, inside the paid limit', async () => {
+  const { store, published } = await setup(4)
+  const draft = await store.create({ ...input, pageCount: 1 })
+  await uploadPages(store, draft.id, 1)
+  await expect(store.saveAsset(draft.id, 'sample', await image('#00ff00'), undefined, 3)).rejects.toThrow('in order')
+  await store.saveAsset(draft.id, 'sample', await image('#00ff00'), undefined, 2)
+  await store.saveAsset(draft.id, 'sample', await image('#ff00ff'), undefined, 3)
+  expect((await store.get(draft.id)).extraSamples).toBe(2)
+  const first = await store.preparePreview(draft.id, '01')
+  await store.completePreview(draft.id, '01', await image('#aabbcc'))
+  const second = await store.preparePreview(draft.id, '01', 2)
+  expect(second.referenceImages[1]).not.toBe(first.referenceImages[1])
+  const twoRuns = await store.completePreview(draft.id, '01', await image('#ccbbaa'))
+  expect(twoRuns.pages[0]).toMatchObject({ previewReady: true, previews: [1, 2] })
+  const runOne = await sharp(await store.asset(draft.id, 'preview-01-1.png')).removeAlpha().raw().toBuffer()
+  const runTwo = await sharp(await store.asset(draft.id, 'preview-01-2.png')).removeAlpha().raw().toBuffer()
+  expect([...runOne.subarray((20 * 40 + 20) * 3, (20 * 40 + 20) * 3 + 3)]).toEqual([0xaa, 0xbb, 0xcc])
+  expect([...runTwo.subarray((20 * 40 + 20) * 3, (20 * 40 + 20) * 3 + 3)]).toEqual([0xcc, 0xbb, 0xaa])
+  await expect(store.asset(draft.id, 'preview-01-0.png')).rejects.toThrow('invalid draft asset')
+  await store.preparePreview(draft.id, '01', 3)
+  const interrupted = await store.completePreview(draft.id, '01', null)
+  expect(interrupted.status).toBe('interrupted')
+  expect(interrupted.pages[0]).toMatchObject({ previewReady: true, previews: [1, 2] })
+  expect((await store.resumeEditing(draft.id)).status).toBe('review')
+  await store.saveAsset(draft.id, 'sample', await image('#ffff00'), undefined, 3)
+  expect((await store.get(draft.id)).pages[0]?.previews).toEqual([1, 2])
+  await store.review(draft.id, '01', true, '两次样张一致', checks, token)
+  await store.preparePreview(draft.id, '01')
+  await store.completePreview(draft.id, '01', await image('#112233'))
+  expect((await store.get(draft.id)).pages[0]).toMatchObject({ previews: [1, 2, 1], review: 'pending' })
+  await expect(store.preparePreview(draft.id, '01')).rejects.toThrow('limit reached')
+  await store.review(draft.id, '01', true, '三次样张一致', checks, token)
+  const sample2 = path.join(store.draftFolder(draft.id), 'sample-2.png')
+  const approved = await readFile(sample2)
+  await writeFile(sample2, await image('#000000'))
+  await expect(store.publish(draft.id, token)).rejects.toThrow('reviewed assets changed on page 01')
+  await writeFile(sample2, approved)
+  await store.publish(draft.id, token)
+  expect((await listProductTemplates(published)).map(row => row.workflowId)).toEqual([draft.workflowId])
+
+  const other = await store.create({ ...input, pageCount: 1 })
+  await uploadPages(store, other.id, 1)
+  await store.saveAsset(other.id, 'sample', await image('#00ff00'), undefined, 2)
+  await store.preparePreview(other.id, '01', 2)
+  await store.completePreview(other.id, '01', await image('#aabbcc'))
+  const replaced = await store.saveAsset(other.id, 'sample', await image('#0000ff'), undefined, 2)
+  expect(replaced.pages[0]).toMatchObject({ previewReady: false, previews: [] })
+  await expect(store.preparePreview(other.id, '01', 3)).rejects.toThrow('sample product 3 has not been uploaded')
+})
+
+it('accepts the product mask with a separate overlay hole and a reviewed master over HTTP', async () => {
+  const { store } = await setup()
+  const draft = await store.create({ ...input, pageCount: 1 })
+  await uploadPages(store, draft.id, 1)
+  const upload = (kind: string): string =>
+    `http://localhost${PRODUCT_TEMPLATE_ASSET_PATH}?${new URLSearchParams({ id: draft.id, action: 'upload', kind, slot: '01' })}`
+  const form = new FormData()
+  form.append('mask', new Blob([new Uint8Array(await mask())], { type: 'image/png' }), 'mask.png')
+  form.append('hole', new Blob([new Uint8Array(await holeMask())], { type: 'image/png' }), 'hole.png')
+  const masks = await handleTemplateAuthoringHttp(store, new Request(upload('mask'),
+    { method: 'POST', headers: { 'x-product-template-reviewer': token }, body: form }), 25 * 1024 * 1024)
+  expect(masks.status).toBe(200)
+  expect((await store.get(draft.id)).pages[0]?.holeMask).toBe('custom')
+  const missing = new FormData()
+  missing.append('hole', new Blob([new Uint8Array(await holeMask())], { type: 'image/png' }), 'hole.png')
+  const rejected = await handleTemplateAuthoringHttp(store, new Request(upload('mask'),
+    { method: 'POST', headers: { 'x-product-template-reviewer': token }, body: missing }), 25 * 1024 * 1024)
+  expect(rejected.status).toBe(400)
+  expect(await rejected.json()).toEqual({ error: 'product-pipeline: mask form has no product mask' })
+  const master = await reviewedMaster(await sourceGrey(store, draft.id), [4, 4, 36, 44])
+  const denied = await handleTemplateAuthoringHttp(store, new Request(upload('master'),
+    { method: 'POST', body: new Uint8Array(master) }), 25 * 1024 * 1024)
+  expect(denied.status).toBe(400)
+  const accepted = await handleTemplateAuthoringHttp(store, new Request(upload('master'),
+    { method: 'POST', headers: { 'x-product-template-reviewer': token }, body: new Uint8Array(master) }), 25 * 1024 * 1024)
+  expect(accepted.status).toBe(200)
+  expect((await store.get(draft.id)).pages[0]?.masterSource).toBe('reviewed')
+})

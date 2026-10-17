@@ -2111,9 +2111,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the submitted draft.',
       },
       {
-        signature: '@Remote(\'previewTemplatePage\') async previewTemplatePage(request: { id: string; slot: string }): Promise<TemplateDraft>',
-        description: 'Generate one real preview using the same image channel as product runs.',
-        parameters: [{ name: 'request', description: 'draft and page IDs.' }],
+        signature: '@Remote(\'previewTemplatePage\') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>',
+        description: 'Generate one more real preview run using the same image channel as product runs.',
+        parameters: [{ name: 'request', description: 'draft and page IDs, and the sample product number (default 1).' }],
         returns: 'the draft with the composited sample or an interrupted status.',
       },
       {

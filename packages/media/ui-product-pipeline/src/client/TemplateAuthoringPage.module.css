@@ -53,6 +53,15 @@
 .comparison button:has(img) { padding: 0; border: 0; background: none; cursor: zoom-in; }
 .maskStack { position: relative; }
 .maskStack canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .4; touch-action: none; cursor: crosshair; }
+.maskStack canvas[data-inactive] { opacity: .15; pointer-events: none; }
+.page label.inline { flex-direction: row; align-items: center; }
+.samples { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.sampleItem { display: flex; flex-direction: column; gap: 4px; }
+.runs { display: flex; flex-direction: column; gap: 8px; }
+.runGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.runGrid figure { margin: 0; min-width: 0; }
+.runGrid img { display: block; width: 100%; object-fit: contain; }
+.runGrid button { padding: 0; border: 0; background: none; cursor: zoom-in; }
 .review { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 12px; }
 .review label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
 .publish { justify-content: flex-end; padding-bottom: 20px; }

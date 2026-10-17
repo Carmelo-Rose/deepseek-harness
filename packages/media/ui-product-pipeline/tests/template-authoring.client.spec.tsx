@@ -96,3 +96,27 @@ it('shows durable paid usage and recovery after a model request fails', async ()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成本页真实样张' }).disabled).toBe(true)
   })
 })
+
+it('shows every kept preview run side by side and runs the page again with a chosen comparison product', async () => {
+  const base = readyDraft()
+  const ready: TemplateDraft = { ...base, status: 'review', confirmedAt: 2, extraSamples: 1,
+    pages: base.pages.map(page => ({ ...page, maskReady: true, holeMask: 'custom' as const, masterSource: 'reviewed' as const,
+      ...(page.slot === '01' ? { previewReady: true, previews: [1, 2] } : {}) })) }
+  const preview = vi.fn<TemplateAuthoringApi['preview']>(async () => ready)
+  const api: TemplateAuthoringApi = { list: async () => [ready], preview, create: async () => ready,
+    update: async () => ready, submit: async () => ready, resume: async () => ready }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  render(<TemplateAuthoringPage api={api} capability={{ assetRoute: 'api/product-pipeline/template-asset',
+    paidLimit: 18, maxAssetBytes: 25 * 1024 * 1024, paidEnabled: true }}
+  templates={[]} onClose={() => undefined} panelRef={{ current: null }} t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: /人工确认名/u }))
+  const runs = screen.getByRole('region', { name: '本页真实样张（2 张，并排对照）' })
+  expect([...runs.querySelectorAll('img')].map(image => image.getAttribute('alt')))
+    .toEqual(['第 1 次 · 商品 1', '第 2 次 · 商品 2'])
+  expect(runs.querySelector('img')?.getAttribute('src')).toContain('name=preview-01-1.png')
+  expect(screen.getByText('来源：审核上传')).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('单独设置叠图洞（比商品区域大，容纳流苏、更长的尾端）').checked).toBe(true)
+  fireEvent.change(screen.getByLabelText('本次使用的商品'), { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('button', { name: '再跑一次本页样张' }))
+  await waitFor(() => { expect(preview).toHaveBeenCalledWith({ id: ready.id, slot: '01', sample: 2 }) })
+})

@@ -14,7 +14,7 @@ export interface TemplateAuthoringApi {
   readonly create: (request: CreateTemplateDraft) => Promise<TemplateDraft>
   readonly update: (request: UpdateTemplateDraft) => Promise<TemplateDraft>
   readonly submit: (request: SubmitTemplateDraft) => Promise<TemplateDraft>
-  readonly preview: (request: { id: string; slot: string }) => Promise<TemplateDraft>
+  readonly preview: (request: { id: string; slot: string; sample?: number }) => Promise<TemplateDraft>
   readonly resume: (request: { id: string }) => Promise<TemplateDraft>
 }
 
@@ -60,12 +60,18 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
   const [submitChecks, setSubmitChecks] = useState<SubmitTemplateDraft['confirmed']>(EMPTY_SUBMISSION_CHECKS)
   const [reviewNote, setReviewNote] = useState('')
   const [tool, setTool] = useState<'add' | 'erase'>('add')
+  const [layer, setLayer] = useState<'product' | 'hole'>('product')
+  const [customHole, setCustomHole] = useState(false)
+  const [runSample, setRunSample] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
   const maskRef = useRef<HTMLCanvasElement | null>(null)
+  const holeRef = useRef<HTMLCanvasElement | null>(null)
   const drawing = useRef(false)
   const page = draft?.pages.find(item => item.slot === slot)
+  const sampleCount = draft === null ? 0 : (draft.sampleReady ? 1 : 0) + (draft.extraSamples ?? 0)
+  const runs = page?.previews ?? []
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const route = `/${capability.assetRoute.replace(/^\//u, '')}`
   const asset = (name: string): string => draft === null ? ''
@@ -95,25 +101,34 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
     setRects(page?.lockedRects ?? [])
     setChecks(page?.reviewerChecks ?? EMPTY_CHECKS)
     setReviewNote(page?.reviewNote ?? '')
+    setCustomHole(page?.holeMask === 'custom')
+    setLayer('product')
     const canvas = maskRef.current
     if (canvas === null || page?.width === undefined || page.height === undefined) return
-    canvas.width = page.width
-    canvas.height = page.height
-    const context = canvas.getContext('2d')
-    if (context === null) return
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    if (page.maskReady) {
-      const image = new Image()
-      image.onload = () => { if (!cancelled) context.drawImage(image, 0, 0, canvas.width, canvas.height) }
-      image.src = asset(`mask-${slot}.png`)
-    } else {
-      context.fillStyle = '#ffffff'
-      context.beginPath()
-      context.ellipse(canvas.width / 2, canvas.height / 2, canvas.width * 0.27, canvas.height * 0.32, 0, 0, Math.PI * 2)
-      context.fill()
+    const load = (target: HTMLCanvasElement | null, name: string | null): void => {
+      if (target === null || page.width === undefined || page.height === undefined) return
+      target.width = page.width
+      target.height = page.height
+      const context = target.getContext('2d')
+      if (context === null) return
+      context.clearRect(0, 0, target.width, target.height)
+      if (name !== null) {
+        const image = new Image()
+        image.onload = () => { if (!cancelled) context.drawImage(image, 0, 0, target.width, target.height) }
+        image.src = asset(name)
+      } else if (target === canvas) {
+        context.fillStyle = '#ffffff'
+        context.beginPath()
+        context.ellipse(target.width / 2, target.height / 2, target.width * 0.27, target.height * 0.32, 0, 0, Math.PI * 2)
+        context.fill()
+      }
     }
+    load(canvas, page.maskReady ? `mask-${slot}.png` : null)
+    load(holeRef.current, page.maskReady && page.holeMask === 'custom' ? `hole-${slot}.png` : null)
     return () => { cancelled = true }
-  }, [draft?.id, draft?.revision, slot, page?.width, page?.height, page?.maskReady])
+  }, [draft?.id, draft?.revision, slot, page?.width, page?.height, page?.maskReady, page?.holeMask])
+
+  useEffect(() => { if (runSample > sampleCount) setRunSample(1) }, [runSample, sampleCount])
 
   const run = async (operation: () => Promise<TemplateDraft>, onSuccess?: (draft: TemplateDraft) => void): Promise<void> => {
     setBusy(true)
@@ -138,12 +153,14 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
     if (succeeded !== undefined) onSuccess?.(succeeded)
   }
 
-  const post = async (action: string, body: BodyInit, kind?: string): Promise<TemplateDraft> => {
+  const post = async (action: string, body: BodyInit, kind?: string, sample?: number): Promise<TemplateDraft> => {
     if (draft === null) throw new Error(t('authoring.select'))
-    const query = new URLSearchParams({ id: draft.id, action, ...(kind === undefined ? {} : { kind }), slot })
+    const query = new URLSearchParams({ id: draft.id, action, ...(kind === undefined ? {} : { kind }), slot,
+      ...(sample === undefined ? {} : { sample: String(sample) }) })
     const response = await fetch(`${route}?${query}`, { method: 'POST', body,
       headers: { 'x-product-template-reviewer': reviewerToken,
-        'content-type': kind === undefined ? 'application/json' : 'application/octet-stream' } })
+        ...(body instanceof FormData ? {}
+          : { 'content-type': kind === undefined ? 'application/json' : 'application/octet-stream' }) } })
     const data: unknown = await response.json()
     if (!response.ok) {
       const message = data !== null && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
@@ -153,14 +170,15 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
     return data as TemplateDraft
   }
 
-  const upload = (kind: 'source' | 'sample' | 'workbook', file: File | undefined): void => {
+  const upload = (kind: 'source' | 'sample' | 'workbook' | 'master', file: File | undefined, sample?: number): void => {
     if (file === undefined) return
     if (file.size > capability.maxAssetBytes) {
       setError(t('authoring.upload.tooLarge', { mb: Math.floor(capability.maxAssetBytes / 1024 / 1024) }))
       return
     }
-    void run(() => post('upload', file, kind), kind === 'workbook' ? undefined
-      : () => { setSubmitChecks(EMPTY_SUBMISSION_CHECKS) })
+    const clearsSubmission = kind === 'source' || (kind === 'sample' && (sample ?? 1) === 1)
+    void run(() => post('upload', file, kind, sample), clearsSubmission
+      ? () => { setSubmitChecks(EMPTY_SUBMISSION_CHECKS) } : undefined)
   }
 
   const prefill = (file: File | undefined): void => {
@@ -193,7 +211,7 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
 
   const paint = (event: PointerEvent<HTMLCanvasElement>): void => {
     if (!drawing.current) return
-    const canvas = maskRef.current
+    const canvas = customHole && layer === 'hole' ? holeRef.current : maskRef.current
     const context = canvas?.getContext('2d')
     if (canvas === null || context == null) return
     const bounds = canvas.getBoundingClientRect()
@@ -207,17 +225,45 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
     context.globalCompositeOperation = 'source-over'
   }
 
+  const enableCustomHole = (enabled: boolean): void => {
+    setCustomHole(enabled)
+    setLayer(enabled ? 'hole' : 'product')
+    const product = maskRef.current
+    const hole = holeRef.current
+    const context = hole?.getContext('2d')
+    if (!enabled || product === null || hole == null || context == null) return
+    hole.width = product.width
+    hole.height = product.height
+    context.clearRect(0, 0, hole.width, hole.height)
+    context.drawImage(product, 0, 0)
+  }
+
   const saveMask = (): void => {
     const canvas = maskRef.current
+    const hole = holeRef.current
     if (canvas === null) return
+    const png = async (source: HTMLCanvasElement): Promise<Blob> => await new Promise<Blob>((resolve, reject) => {
+      source.toBlob((value) => {
+        if (value === null) reject(new Error(t('authoring.failed')))
+        else resolve(value)
+      }, 'image/png')
+    })
     void run(async () => {
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((value) => {
-          if (value === null) reject(new Error(t('authoring.failed')))
-          else resolve(value)
-        }, 'image/png')
-      })
-      return await post('upload', blob, 'mask')
+      const form = new FormData()
+      form.append('mask', await png(canvas), 'mask.png')
+      if (customHole && hole !== null) {
+        // Union with the product layer: the Host rejects a hole that leaves any product pixel uncovered.
+        const union = document.createElement('canvas')
+        union.width = canvas.width
+        union.height = canvas.height
+        const context = union.getContext('2d')
+        if (context === null) throw new Error(t('authoring.failed'))
+        context.drawImage(hole, 0, 0)
+        context.globalCompositeOperation = 'lighten'
+        context.drawImage(canvas, 0, 0)
+        form.append('hole', await png(union), 'hole.png')
+      }
+      return await post('upload', form, 'mask')
     })
   }
 
@@ -313,10 +359,26 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
             <label>{t('authoring.workbook')} <input type="file" accept=".xlsx" disabled={busy || draft.status === 'published'}
               onChange={(event) => { upload('workbook', event.target.files?.[0]) }} /></label>
           </div>
-          {draft.sampleReady && <button type="button" className={css.samplePreview}
-            onClick={() => { setZoom({ src: asset('sample.png'), alt: t('authoring.sample') }) }}>
-            <img src={asset('sample.png')} alt={t('authoring.sample')} />
-          </button>}
+          {draft.sampleReady && <div className={css.samples}>
+            {Array.from({ length: sampleCount }, (_, index) => index + 1).map(number => {
+              const name = number === 1 ? 'sample.png' : `sample-${number}.png`
+              const label = t('authoring.samples.label', { n: number })
+              return <div key={number} className={css.sampleItem}>
+                <button type="button" className={css.samplePreview}
+                  onClick={() => { setZoom({ src: asset(name), alt: label }) }}>
+                  <img src={asset(name)} alt={label} />
+                </button>
+                <span>{label}</span>
+                {number > 1 && <label>{t('authoring.samples.replace', { n: number })}
+                  <input type="file" accept="image/png,image/jpeg" disabled={busy || draft.status === 'published'}
+                    onChange={(event) => { upload('sample', event.target.files?.[0], number) }} /></label>}
+              </div>
+            })}
+            {sampleCount < 4 && <label>{t('authoring.samples.extra')}
+              <input type="file" accept="image/png,image/jpeg" aria-label={t('authoring.samples.add')}
+                disabled={busy || draft.status === 'published'}
+                onChange={(event) => { upload('sample', event.target.files?.[0], sampleCount + 1) }} /></label>}
+          </div>}
           {draft.workbookHints.length > 0 && <details><summary>{t('authoring.workbook.hints')}</summary>
             <ul>{draft.workbookHints.map((hint, index) => <li key={index}>{hint}</li>)}</ul>
           </details>}
@@ -367,13 +429,26 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
                 <img src={asset(`source-${slot}.png`)} alt={t('authoring.original')} /></button></div>
               <div><strong>{t('authoring.mask')}</strong><div className={css.maskStack}>
                 <img src={asset(`source-${slot}.png`)} alt="" />
-                <canvas ref={maskRef} onPointerDown={(event) => {
-                  drawing.current = true
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                  paint(event)
-                }} onPointerMove={paint} onPointerUp={() => { drawing.current = false }}
-                onPointerCancel={() => { drawing.current = false }} />
+                {(['product', 'hole'] as const).map(name => <canvas key={name} ref={name === 'product' ? maskRef : holeRef}
+                  data-layer={name} hidden={name === 'hole' && !customHole}
+                  data-inactive={(customHole && layer !== name) || undefined} onPointerDown={(event) => {
+                    drawing.current = true
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    paint(event)
+                  }} onPointerMove={paint} onPointerUp={() => { drawing.current = false }}
+                  onPointerCancel={() => { drawing.current = false }} />)}
               </div>
+              <label className={css.inline}><input type="checkbox" checked={customHole}
+                onChange={(event) => { enableCustomHole(event.target.checked) }} />{t('authoring.mask.customHole')}</label>
+              {customHole && <>
+                <div className={css.actions}>
+                  <Button size="sm" variant={layer === 'product' ? 'primary' : 'outline'}
+                    onClick={() => { setLayer('product') }}>{t('authoring.mask.layer.product')}</Button>
+                  <Button size="sm" variant={layer === 'hole' ? 'primary' : 'outline'}
+                    onClick={() => { setLayer('hole') }}>{t('authoring.mask.layer.hole')}</Button>
+                </div>
+                <small>{t('authoring.mask.holeHint')}</small>
+              </>}
               <div className={css.actions}>
                 <Button size="sm" variant={tool === 'add' ? 'primary' : 'outline'} onClick={() => { setTool('add') }}>{t('authoring.mask.add')}</Button>
                 <Button size="sm" variant={tool === 'erase' ? 'primary' : 'outline'} onClick={() => { setTool('erase') }}>{t('authoring.mask.erase')}</Button>
@@ -384,31 +459,50 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
               {page.maskReady && <div><strong>{t('authoring.master')}</strong><button type="button" onClick={() => {
                 setZoom({ src: asset(`master-${slot}.jpg`), alt: t('authoring.master') })
               }}>
-                <img src={asset(`master-${slot}.jpg`)} alt={t('authoring.master')} /></button></div>}
+                <img src={asset(`master-${slot}.jpg`)} alt={t('authoring.master')} /></button>
+              <span>{t(page.masterSource === 'reviewed' ? 'authoring.master.reviewed' : 'authoring.master.blurred')}</span>
+              <label>{t('authoring.master.upload')} <input type="file" accept="image/png,image/jpeg"
+                disabled={busy || reviewerToken === '' || draft.status === 'published'}
+                onChange={(event) => { upload('master', event.target.files?.[0]) }} /></label></div>}
               {page.maskReady && <div><strong>{t('authoring.overlay')}</strong><button type="button" onClick={() => {
                 setZoom({ src: asset(`overlay-${slot}.png`), alt: t('authoring.overlay') })
               }}>
                 <img src={asset(`overlay-${slot}.png`)} alt={t('authoring.overlay')} /></button></div>}
-              {page.previewReady && <div><strong>{t('authoring.preview')}</strong>
-                <button type="button" onClick={() => {
-                  setZoom({ src: asset(`preview-${slot}.png`), alt: t('authoring.preview') })
-                }}>
-                  <img src={asset(`preview-${slot}.png`)} alt={t('authoring.preview')} />
-                </button>
-              </div>}
             </div>}
+            {runs.length > 0 && <section className={css.runs} aria-label={t('authoring.previews', { count: runs.length })}>
+              <strong>{t('authoring.previews', { count: runs.length })}</strong>
+              <div className={css.runGrid}>
+                {runs.map((sample, index) => {
+                  const name = `preview-${slot}-${index + 1}.png`
+                  const label = t('authoring.previewRun', { run: index + 1, sample })
+                  return <figure key={name}>
+                    <button type="button" onClick={() => { setZoom({ src: asset(name), alt: label }) }}>
+                      <img src={asset(name)} alt={label} />
+                    </button>
+                    <figcaption>{label}</figcaption>
+                  </figure>
+                })}
+              </div>
+            </section>}
             <div className={css.review}>
               {!capability.paidEnabled && <p role="status">{t('authoring.paidDisabled')}</p>}
               <label>{t('authoring.reviewer')} <input type="password" autoComplete="off" value={reviewerToken}
                 onChange={(event) => { setReviewerToken(event.target.value) }} /></label>
+              <small>{t('authoring.runs.hint')}</small>
               <div className={css.actions}>
                 {draft.status === 'interrupted' && <Button size="sm" variant="outline" disabled={busy}
                   onClick={() => { void run(() => api.resume({ id: draft.id })) }}>{t('authoring.resume')}</Button>}
+                {sampleCount > 1 && <label className={css.inline}>{t('authoring.generate.sample')}
+                  <select value={runSample} onChange={(event) => { setRunSample(Number(event.target.value)) }}>
+                    {Array.from({ length: sampleCount }, (_, index) => index + 1).map(number =>
+                      <option key={number} value={number}>{t('authoring.samples.label', { n: number })}</option>)}
+                  </select></label>}
                 <Button size="sm" variant="outline" disabled={busy || !capability.paidEnabled
                   || (draft.status !== 'editing' && draft.status !== 'review') || !draft.sampleReady
                   || draft.confirmedAt === undefined || draft.pages.some(item => !item.maskReady)
                   || draft.paidSubmissions >= draft.paidLimit}
-                onClick={() => { void run(() => api.preview({ id: draft.id, slot })) }}>{t('authoring.generate')}</Button>
+                onClick={() => { void run(() => api.preview({ id: draft.id, slot, ...(runSample === 1 ? {} : { sample: runSample }) })) }}>
+                  {t(runs.length > 0 ? 'authoring.generate.again' : 'authoring.generate')}</Button>
               </div>
               {page.previewReady && <>
                 {(['pose', 'edges', 'text', 'logo', 'claims'] as const).map(key => <label key={key}>
