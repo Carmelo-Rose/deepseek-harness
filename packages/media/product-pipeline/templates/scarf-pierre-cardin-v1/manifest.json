@@ -2,7 +2,7 @@
   "version": "scarf-pierre-cardin-v1",
   "files": {
     "master-01.jpg": {
-      "sha256": "55c1010735ee85eef14a0c02d0b3a0f1e52f6ebea533c571b19dca66e4022792",
+      "sha256": "c72a92b05df1b7d573146b02374af632d77c4a183a6445ebd000827b171fe7d0",
       "kind": "asset"
     },
     "master-02.jpg": {
@@ -38,7 +38,7 @@
       "kind": "asset"
     },
     "overlay-01.png": {
-      "sha256": "f4c1a1c1202f7a226cb79e57883993a13711ca2c9a3b5005720a5977704b0a8d",
+      "sha256": "1c59313b93beb1854f9a218dd669c34757108460f4e906345a0712d8f121971e",
       "kind": "asset"
     },
     "overlay-02.png": {
@@ -162,7 +162,7 @@
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "9df4f3958c4bf3a89a4c7dac294fbcbee237cb037ada1b805392974340483b0e",
+      "sha256": "d75d6e07f8492d443988de9d2149865a51b47b758b210fe58682c678c98b4bc7",
       "kind": "template"
     }
   }
